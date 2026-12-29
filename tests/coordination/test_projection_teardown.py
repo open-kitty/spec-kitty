@@ -765,11 +765,7 @@ def test_first_run_does_not_approve_a_tip_that_moved_during_the_projection(tmp_p
     A concurrent commit landing WHILE the projection runs must leave the anchor at the pre-window tip.
     The teardown then refuses at the projection teardown gate's compare-and-swap (the anchor no longer
     matches the live ref) and keeps the branch, so a tip nobody proved can never become "what teardown
-    approved". The injected commit touches ``status.json``, the DERIVED snapshot: the late-window
-    assertion excludes it by rule (#7198 -- the projection rematerializes it from the proved event log,
-    so its own bytes are never an independent record) and the projection never carries it -- so the
-    refusal under test is the gate's, not the assertion's. A ``meta.json`` injection would now refuse at
-    the assertion instead, which is the #7198 behaviour and not what this case is pinning.
+    approved".
     """
     from specify_cli.coordination.teardown import ProjectionTeardownAbort
 
@@ -1017,31 +1013,6 @@ def test_a_composed_directory_change_already_on_the_target_tears_down(tmp_path: 
 
     assert run.coord_tip_after_projection == late
     assert not _branch_exists(run.main_repo, run.lanes_manifest.mission_branch)
-
-
-@pytest.mark.parametrize("form", ["materialized", "transitions_only"])
-def test_a_composed_status_snapshot_is_judged_against_the_targets_own_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> None:
-    """A ``status.json`` under the composed name is derived while the target's OWN log reduces to its copy (#7271).
-
-    Both forms consolidation has committed count: the full materialization, and the
-    transitions-only reduction it wrote before #8025.
-    """
-    from specify_cli.consolidation.bookkeeping_projection import _rematerialize_status_snapshot, _transitions_only_snapshot
-
-    composed = f"{SLUG}-composed"
-    monkeypatch.setattr(phase_teardown, "mission_dir_aliases", lambda _repo, slug: frozenset({slug, composed}))
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    target_dir = run.main_repo / "kitty-specs" / SLUG
-    log = (target_dir / "status.events.jsonl").read_bytes()
-    snapshot = _rematerialize_status_snapshot(log, target_dir, existing_snapshot=None) if form == "materialized" else _transitions_only_snapshot(log, target_dir)
-    (target_dir / "status.json").write_bytes(snapshot)
-    _git(run.main_repo, "add", "-A")
-    _git(run.main_repo, "commit", "-qm", "the target's derived snapshot")
-    late = _commit_in_coord_worktree(worktree, f"kitty-specs/{composed}/status.json", '{"stale": true}\n', "a stale composed snapshot")
-
-    phase_teardown._teardown_coordination_triple(run)
-
-    assert run.coord_tip_after_projection == late
 
 
 def test_an_event_log_the_union_cannot_read_is_refused_with_its_remedy(tmp_path: Path) -> None:
@@ -1630,12 +1601,8 @@ def test_first_run_refuses_a_rename_whose_source_the_target_still_holds(tmp_path
     assert _branch_exists(run.main_repo, branch)
 
 
-def test_first_run_refuses_a_status_snapshot_outside_the_derived_surface(tmp_path: Path) -> None:
-    """#7198 review (MAJOR): the derived exclusion is for the MISSION's snapshot, not any basename.
-
-    ``research/status.json`` is a research artifact. Classifying by basename alone exempted it, so its
-    branch-only bytes were approved with no target copy at all.
-    """
+def test_first_run_refuses_a_research_artifact_named_status_json(tmp_path: Path) -> None:
+    """#7198 review (MAJOR): ``research/status.json`` is a research artifact, never exempt for its basename."""
     run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
     branch = run.lanes_manifest.mission_branch
     rel = f"kitty-specs/{SLUG}/research/status.json"
@@ -1677,19 +1644,17 @@ def test_resume_refuses_a_status_event_the_target_log_does_not_carry(tmp_path: P
     assert run.coord_tip_after_projection == tip
 
 
-def test_a_status_json_only_window_tears_down(tmp_path: Path) -> None:
-    """#7198: ``status.json`` stays excluded -- by RULE, because the target's copy IS the log's reduction.
-
-    The derived file is rematerialized from the unioned events by the projection itself, so its own bytes
-    are not an independent record. This is the path the gate-CAS fixture injects, so the exclusion has to
-    be real and checkable rather than accidental.
-    """
+def test_a_status_json_the_target_does_not_hold_is_refused_like_any_other_record(tmp_path: Path) -> None:
+    """#7198: Core writes no ``status.json``, so a late one is not derived from anything: its bytes must land."""
     run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    _commit_in_coord_worktree(worktree, f"kitty-specs/{SLUG}/status.json", '{"work_packages": {"WP01": "approved"}}\n', "derived snapshot")
+    rel = f"kitty-specs/{SLUG}/status.json"
+    _commit_in_coord_worktree(worktree, rel, '{"work_packages": {"WP01": "approved"}}\n', "a snapshot only the coordination branch holds")
 
-    phase_teardown._teardown_coordination_triple(run)
+    with pytest.raises(run_state.CoordinationTeardownError) as caught:
+        phase_teardown._teardown_coordination_triple(run)
 
-    assert not _branch_exists(run.main_repo, run.lanes_manifest.mission_branch), "a derived snapshot is not a record to prove"
+    assert rel in " ".join(str(caught.value).split())
+    assert _branch_exists(run.main_repo, run.lanes_manifest.mission_branch)
 
 
 # ---------------------------------------------------------------------------
@@ -1785,34 +1750,6 @@ def test_a_fully_landed_rename_passes(tmp_path: Path) -> None:
     _append_coord_commit(repo, coord, new_rel, body, "the coordination branch renamed the record")
 
     _assert_window(repo, coord, base)  # no refusal: both halves match
-
-
-def test_a_snapshot_that_is_not_the_logs_reduction_is_not_exempt(tmp_path: Path) -> None:
-    """#7198 review: ``status.json`` is exempt only while it IS the reduction of the committed log.
-
-    The target's log is VALID and reduces successfully, but the target's committed snapshot disagrees with
-    that reduction -- so the snapshot is not derived, and the coordination-side copy is a record the target
-    does not carry. (An unreadable log would prove the same thing for a different reason; this fixture
-    keeps the reduction path exercised.)
-    """
-    from specify_cli.consolidation.bookkeeping_projection import LateProjectionRefused
-
-    repo = _init_repo(tmp_path)
-    log_rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    snapshot_rel = f"kitty-specs/{SLUG}/status.json"
-    approved = _late_event("01M380R6EVENTWP01000000000048", "approved")
-    _commit_path_on_main(repo, log_rel, json.dumps(approved) + "\n", "a VALID committed log")
-    from specify_cli.status import materialize_to_json, read_events_from_text, reduce
-
-    target_snapshot = json.loads((_mission_dir(repo) / "status.json").read_text(encoding="utf-8"))
-    reduction = materialize_to_json(reduce(read_events_from_text(_mission_dir(repo), json.dumps(approved) + "\n")))
-    assert json.loads(reduction) != target_snapshot, "fixture invalid: the target snapshot is the reduction after all"
-    coord = _make_coord_branch(repo)
-    base = _rev(repo, coord)
-    _append_coord_commit(repo, coord, snapshot_rel, '{"work_packages": {"WP01": "approved"}}\n', "a snapshot the target does not hold")
-
-    with pytest.raises(LateProjectionRefused, match="status.json"):
-        _assert_window(repo, coord, base)
 
 
 def test_a_failed_blob_read_is_never_a_verdict(tmp_path: Path) -> None:

@@ -8,15 +8,15 @@ Test quality requirement: Tests call _should_advance_wp_step() directly.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
-from specify_cli.status.models import Lane
+from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.wp_state import wp_state_for
 from tests._support.mission_definition import record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
+from tests._support.status_seed import seed_status_events, start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -87,61 +87,37 @@ def _write_status_events(
     *,
     provenance: dict[str, str] | None = None,
 ) -> None:
-    """Write a minimal status.events.jsonl with given WP lanes.
+    """Record each WP at the given lane in the Mission's ledger.
 
     ``provenance`` (T007, #3780) optionally maps a WP id whose ``final_lane``
     is ``CANCELED`` to a ``reason_source`` value — ``"operator"`` marks an
     operator-authored cancellation (a real, non-empty note). A WP omitted
-    from ``provenance`` (the default) writes the CLI's synthetic
-    cancellation shape (``reason=None, reason_source=None``) — the
-    fail-closed case ``committed_authority.wp_ending`` must still block on.
+    from ``provenance`` (the default) records a cancellation without a reason
+    or a source, the fail-closed case ``committed_authority.wp_ending`` reads
+    as synthetic.
     """
-    from specify_cli.status.models import Lane as _Lane
-
-    events_path = feature_dir / "status.events.jsonl"
-    lines = []
     provenance = provenance or {}
-    # Build events: planned -> (claimed) -> actual_lane for each WP
+    events: list[StatusEvent] = []
     for wp_id, final_lane in wp_lanes.items():
-        # Always start with planned
-        lines.append(
-            json.dumps(
-                {
-                    "actor": "test",
-                    "at": "2026-04-09T00:00:00+00:00",
-                    "event_id": f"01TEST{wp_id}PLANNED",
-                    "evidence": None,
-                    "execution_mode": "worktree",
-                    "feature_slug": "test-feature",
-                    "force": False,
-                    "from_lane": "planned",
-                    "reason": None,
-                    "review_ref": None,
-                    "to_lane": "planned",
-                    "wp_id": wp_id,
-                }
+        source = provenance.get(wp_id) if final_lane == Lane.CANCELED else None
+        planned = final_lane == Lane.PLANNED
+        events.append(
+            StatusEvent(
+                event_id=f"01TEST{wp_id}",
+                mission_slug="test-feature",
+                wp_id=wp_id,
+                from_lane=Lane.GENESIS if planned else Lane.PLANNED,
+                to_lane=final_lane,
+                at="2026-04-09T00:01:00+00:00",
+                actor="test",
+                force=not planned,
+                execution_mode="worktree",
+                reason="Operator-authored cancellation for test" if source else None,
+                reason_source=source,
             )
         )
-        if final_lane != _Lane.PLANNED:
-            event: dict[str, object] = {
-                "actor": "test",
-                "at": "2026-04-09T00:01:00+00:00",
-                "event_id": f"01TEST{wp_id}CLAIM",
-                "evidence": None,
-                "execution_mode": "worktree",
-                "feature_slug": "test-feature",
-                "force": False,
-                "from_lane": "planned",
-                "reason": None,
-                "review_ref": None,
-                "to_lane": str(final_lane),
-                "wp_id": wp_id,
-            }
-            if final_lane == _Lane.CANCELED and wp_id in provenance:
-                event["reason_source"] = provenance[wp_id]
-                event["reason"] = "Operator-authored cancellation for test"
-            lines.append(json.dumps(event))
-    events_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
+    seed_status_events(feature_dir, events)
 
 
 def _write_wp_file(tasks_dir: Path, wp_id: str) -> None:

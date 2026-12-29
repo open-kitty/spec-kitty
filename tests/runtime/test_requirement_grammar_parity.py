@@ -37,6 +37,7 @@ from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -59,6 +60,9 @@ _SPEC_FIXTURE = """# Test Spec
 
 - **SC-001**: First success criterion.
 """
+
+
+_MISSION_ID = "01KREQ00000000000000000001"
 
 
 def _write_wp_frontmatter(tasks_dir: Path, wp_id: str, refs: list[str]) -> None:
@@ -109,8 +113,9 @@ def _seed_fixture(tmp_path: Path, wp_refs: dict[str, list[str]], *, variant: str
         _write_wp_frontmatter(tasks_dir, wp_id, frontmatter_refs)
         sections.append(_tasks_md_section(wp_id, label_refs=label_refs))
     (feature_dir / "tasks.md").write_text("# Tasks\n\n" + "\n".join(sections), encoding="utf-8")
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": "001-test"}), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -216,7 +221,7 @@ def test_accepting_case_both_gates_agree(tmp_path: Path, variant: str) -> None:
 def test_research_kind_parity_both_gates_agree(tmp_path: Path, variant: str) -> None:
     # #8389: research declares DR, AR and QR only; its C-001 row below is not a requirement ID.
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["DR-001", "AR-001", "QR-001"]}, variant=variant)
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": "research"}))
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": "001-test", "mission_type": "research"}))
     shutil.rmtree(feature_dir / "mission-type")
     record_mission_type(feature_dir, "research", source=pinned_with_work_packages(tmp_path / "research", "research"))
     (feature_dir / "spec.md").write_text(

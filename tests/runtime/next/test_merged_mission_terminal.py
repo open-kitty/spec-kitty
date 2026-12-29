@@ -91,7 +91,7 @@ def _write_meta(
     feature_dir.mkdir(parents=True, exist_ok=True)
     meta: dict[str, object] = {
         "mission_slug": mission_slug,
-        "mission_id": "01KZEE00000000000000000EE",
+        "mission_id": "01KZEE000000000000000000EE",
         "mission_number": mission_number,
         "mission_type": mission_type,
     }

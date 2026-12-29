@@ -201,10 +201,9 @@ def test_the_refusal_names_the_code_the_events_and_the_remedy(repo: Path) -> Non
     assert isinstance(error, BookkeepingError) and error.error_code == "COORD_STATUS_SURFACE_DIVERGED"
     assert text.startswith("COORD_STATUS_SURFACE_DIVERGED")
     assert all(event_id in text for event_id in ("EV-A", "EV-B", "EV-C"))
-    # The unscoped form flattens every other mission, so both heals must be scoped to this one.
-    assert "`spec-kitty doctor coordination --fix --mission m-01KXTM73`" in text
-    assert "`spec-kitty consolidate --resume --mission m-01KXTM73`" in text
-    assert "checkout HEAD -- kitty-specs/m-01KXTM73/status.events.jsonl kitty-specs/m-01KXTM73/status.json" in text
+    assert "checkout HEAD -- kitty-specs/m-01KXTM73/status.events.jsonl`" in text
+    # Core writes no status.json: the printed command must not name a path the branch may not hold.
+    assert "status.json" not in text
 
 
 def _door(repo: Path, *paths: Path) -> list[str]:

@@ -27,6 +27,8 @@ from runtime.next.mission_definition import load_mission_definition
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests._perf_helpers import assert_timing_budget
 from tests.lane_test_utils import write_single_lane_manifest
+from tests._support.default_ledger import use_empty_services
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import analysis_is_current
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk
@@ -72,6 +74,7 @@ def _scaffold_project(
     )
     # A Mission runs from the definition recorded in it at create (FR-003).
     record_mission_type(feature_dir, mission_type)
+    start_ledger(feature_dir)
 
     return repo_root
 
@@ -81,16 +84,12 @@ def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
     from specify_cli.status.models import Lane, StatusEvent
     from tests._support.status_seed import seed_status_event
 
-    # Map legacy aliases to canonical lane names
-    _lane_alias = {"doing": "in_progress"}
-    canonical_lane = _lane_alias.get(lane, lane)
-
     event = StatusEvent(
-        event_id=f"test-{wp_id}-{canonical_lane}",
+        event_id=f"test-{wp_id}-{lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
         from_lane=Lane.PLANNED,
-        to_lane=Lane(canonical_lane),
+        to_lane=Lane(lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
         force=True,
@@ -206,13 +205,18 @@ class TestGetOrStartRun:
     def test_feature_runs_index_persisted(self, tmp_path: Path) -> None:
         repo_root = _scaffold_project(tmp_path)
 
+        meta_path = repo_root / "kitty-specs" / "042-test-feature" / "meta.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        del meta["mission_id"]
+        meta_path.write_text(json.dumps(meta), encoding="utf-8")
+
         from runtime.next.runtime_bridge import get_or_start_run
         from runtime.next.runtime_bridge_io import _feature_runs_path, load_feature_runs
 
         get_or_start_run("042-test-feature", repo_root, "software-dev")
         index = load_feature_runs(_feature_runs_path(repo_root))
         # WP05 / FR-016 (C-003): the index is keyed by mission_id; a mission
-        # without one (this scaffold's meta.json) lands under ``legacy-<slug>``
+        # without one (removed above) lands under ``legacy-<slug>``
         # and the bare slug is never a key.
         assert set(index) == {"legacy-042-test-feature"}
         assert "run_id" in index["legacy-042-test-feature"]
@@ -226,11 +230,11 @@ class TestGetOrStartRun:
 
         get_or_start_run("042-test-feature", repo_root, "software-dev")
         index = load_feature_runs(_feature_runs_path(repo_root))
-        entry = index["legacy-042-test-feature"]
+        mission_id = json.loads((repo_root / "kitty-specs" / "042-test-feature" / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+        entry = index[mission_id]
         # mission_slug is display-only (WP05) but must always be present
         assert entry.get("mission_slug") == "042-test-feature"
-        # mission_id may be None when no meta.json exists, but the key must be present
-        assert "mission_id" in entry
+        assert entry["mission_id"] == mission_id
 
 
 class TestRuntimeBridgeCompatibilityHelpers:
@@ -697,6 +701,7 @@ class TestWPStepHelpers:
         from runtime.next.runtime_bridge_guards import _should_advance_wp_step
         from specify_cli.status.lane_reader import CanonicalStatusNotFoundError
 
+        use_empty_services()  # the Mission has work packages but no ledger
         with pytest.raises(CanonicalStatusNotFoundError):
             _should_advance_wp_step("implement", feature_dir)
 
@@ -1801,7 +1806,6 @@ class TestWrapWithDecisionGitLogOwnedCheckout:
             surface=TopologySurface.COORD,
             coord_state_before=None,
             establishment=Establishment.NONE,
-            seed=None,
         )
         seen: list[object] = []
         self._patch_placement_seam(monkeypatch, location, record_owned=seen)
@@ -1845,7 +1849,6 @@ class TestWrapWithDecisionGitLogOwnedCheckout:
             surface=TopologySurface.PRIMARY,
             coord_state_before=None,
             establishment=Establishment.NONE,
-            seed=None,
         )
         self._patch_placement_seam(monkeypatch, location)
         owned_root = tmp_path / "owned-checkout"
@@ -1946,7 +1949,6 @@ class TestWrapWithDecisionGitLogOwnedCheckout:
             surface=TopologySurface.COORD,
             coord_state_before=None,
             establishment=Establishment.NONE,
-            seed=None,
         )
         self._patch_placement_seam(monkeypatch, location)
 

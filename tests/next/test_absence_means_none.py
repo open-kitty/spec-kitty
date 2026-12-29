@@ -103,7 +103,7 @@ def _write_type(directory: Path, definition: str) -> Path:
 
 
 @pytest.fixture
-def mission(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
+def mission(tmp_path: Path, real_events: object) -> tuple[Path, dict[str, str], str]:
     repo, env = _project(tmp_path)
     _write_type(repo / ".kittify" / "mission-types" / _TYPE, _DEFINITION)
     _git(repo, "add", "-A")
@@ -228,12 +228,11 @@ def test_work_package_commands_refuse_a_record_they_cannot_read_by_its_own_code(
 
 def test_status_validate_finds_no_illegal_transition_in_a_mission_without_work_packages(mission: tuple[Path, dict[str, str], str]) -> None:
     repo, env, slug = mission
-    _run(repo, env, "agent", "status", "materialize", "--mission", slug, "--json")
     proc = _run(repo, env, "agent", "status", "validate", "--mission", slug, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_status_validate_warns_about_history_it_has_no_lifecycle_to_check_by(tmp_path: Path) -> None:
+def test_status_validate_warns_about_history_it_has_no_lifecycle_to_check_by(tmp_path: Path, real_events: object) -> None:
     """A Mission landed before definitions were recorded keeps sound history: validation says it was not checked, and passes."""
     repo, env = _project(tmp_path)
     mission_dir = repo / "kitty-specs" / "old-mission"
@@ -251,7 +250,6 @@ def test_status_validate_warns_about_history_it_has_no_lifecycle_to_check_by(tmp
         execution_mode="worktree",
     )
     seed_status_events(mission_dir, [event], record_definition=False)
-    _run(repo, env, "agent", "status", "materialize", "--mission", "old-mission", "--json")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "old")
 

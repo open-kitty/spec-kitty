@@ -34,6 +34,7 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import MissionTopology
+from tests._support.status_seed import start_ledger
 from specify_cli.core.mission_creation import _create_mission_core_failure_atomic, create_mission_core
 from specify_cli.lanes.branch_naming import resolve_mid8
 from tests.core._mission_create_repo import PRIMARY_BRANCH, build_repo, git
@@ -323,6 +324,7 @@ def test_idempotent_recreate_resolves_protection_once(tmp_path: Path, monkeypatc
     prior = repo / "kitty-specs" / f"{slug}-{_FIXED_MID8}"
     prior.mkdir(parents=True)
     (prior / "meta.json").write_text('{"mission_type": "software-dev"}\n', encoding="utf-8")
+    start_ledger(prior)
     log = _install_git_shim(tmp_path, repo, monkeypatch)
     sequence, error = _traced_create(repo, tmp_path, monkeypatch, slug, mission_id=_FIXED_MISSION_ID)
     assert error is None

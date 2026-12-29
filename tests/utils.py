@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,16 +50,17 @@ def _seed_canonical_wp_state(
     timestamp: str,
 ) -> None:
     from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-    from specify_cli.status.reducer import materialize, reduce
-    from specify_cli.status.store import read_event_stream, read_events
-    from tests._support.status_seed import seed_status_events
-    from tests._support.status_seed import seed_status_event
+    from specify_cli.status import has_event_log, materialize_snapshot
+    from tests._support.status_seed import seed_status_event, seed_status_events
 
     feature_dir = repo_root / "kitty-specs" / feature
     canonical_target = _canonical_lane(lane)
-    existing_events = read_events(feature_dir)
-    snapshot = reduce(existing_events)
-    current_lane = snapshot.work_packages.get(wp_id, {}).get("lane")
+
+    def recorded() -> dict[str, Any]:
+        """What the read service serves for the work package (nothing before the Mission's first row)."""
+        return dict(materialize_snapshot(feature_dir).work_packages.get(wp_id, {})) if has_event_log(feature_dir) else {}
+
+    current_lane = recorded().get("lane")
 
     if current_lane != canonical_target:
         from_lane = current_lane or "genesis"
@@ -70,7 +72,7 @@ def _seed_canonical_wp_state(
             seed_status_event(
                 feature_dir,
                 StatusEvent(
-                    event_id=f"TEST{wp_id}{len(existing_events) + 1:020d}",
+                    event_id=f"TEST{wp_id}{1:020d}",
                     mission_slug=feature,
                     wp_id=wp_id,
                     from_lane=Lane(from_lane),
@@ -83,10 +85,9 @@ def _seed_canonical_wp_state(
                     policy_metadata={"agent": actor},
                 ),
             )
-            existing_events = read_events(feature_dir)
             from_lane = "claimed"
         event = StatusEvent(
-            event_id=f"TEST{wp_id}{len(existing_events) + 1:020d}",
+            event_id=f"TEST{wp_id}{2:020d}",
             mission_slug=feature,
             wp_id=wp_id,
             # T028: use "genesis" as the default (not "planned") so an unseeded WP
@@ -101,18 +102,14 @@ def _seed_canonical_wp_state(
         )
         seed_status_event(feature_dir, event)
 
-    event_stream = read_event_stream(feature_dir)
-    runtime_state = reduce(
-        event_stream.transitions,
-        event_stream.annotations,
-    ).work_packages.get(wp_id, {})
+    runtime_state = recorded()
     shell_pid_value = int(shell_pid) if shell_pid else None
     if runtime_state.get("agent") != actor or runtime_state.get("assignee") != assignee or runtime_state.get("shell_pid") != shell_pid_value:
         seed_status_events(
             feature_dir,
             [
                 InnerStateChanged(
-                    event_id=(f"01H{len(event_stream.transitions) + len(event_stream.annotations) + 1:023d}"),
+                    event_id=f"01H{1:023d}",
                     wp_id=wp_id,
                     at=_event_timestamp(timestamp),
                     actor="test-fixture",
@@ -125,7 +122,6 @@ def _seed_canonical_wp_state(
                 )
             ],
         )
-    materialize(feature_dir)
 
 
 def write_wp(

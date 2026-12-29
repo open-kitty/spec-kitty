@@ -27,6 +27,7 @@ from mission_runtime import ActionContextError, OwnedRefusalCode
 from mission_runtime.resolution import resolve_action_context
 from specify_cli.core.owned_mission import resolve_owned_mission
 from specify_cli.task_utils.support import locate_work_package
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -94,7 +95,7 @@ def _owned_repo(tmp_path: Path, *, stale_root_wps: list[str] | None = None) -> t
 
     p = tmp_path / "P"
     _git(r, "worktree", "add", "-qb", _TARGET, str(p))
-    _write_mission(p, ["WP01", "WP02"])
+    start_ledger(_write_mission(p, ["WP01", "WP02"]))
     _git(p, "add", "-A")
     _git(p, "commit", "-qm", "owned mission")
 

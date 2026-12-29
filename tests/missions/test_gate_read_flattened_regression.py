@@ -34,6 +34,7 @@ from specify_cli.missions._read_path_resolver import (
     resolve_planning_read_dir,
 )
 from tests._support.mission_definition import record_without_path_conventions
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -82,8 +83,8 @@ def _git(repo_root: Path, *args: str) -> None:
 def flattened_mission(tmp_path: Path) -> tuple[Path, Path]:
     """A flattened/single-branch mission (NO coordination branch).
 
-    Returns ``(repo_root, feature_dir)``. Both planning docs and the status event
-    log live on the single feature dir; ``meta.json`` carries ``target_branch`` but
+    Returns ``(repo_root, feature_dir)``. The planning docs live on the single
+    feature dir and the status in the Mission's ledger; ``meta.json`` carries ``target_branch`` but
     NO ``coordination_branch`` — the topology is flattened.
     """
     repo_root = tmp_path
@@ -106,7 +107,7 @@ def flattened_mission(tmp_path: Path) -> tuple[Path, Path]:
     record_without_path_conventions(feature_dir)
     for name in _PLANNING_FILES:
         (feature_dir / name).write_text(f"# {name}\n\nContent.\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_STATUS_EVENT) + "\n", encoding="utf-8")
+    seed_status_rows(feature_dir, [_STATUS_EVENT])
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (tasks_dir / "WP01-sample.md").write_text(

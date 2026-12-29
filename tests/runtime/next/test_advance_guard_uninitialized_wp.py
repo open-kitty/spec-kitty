@@ -31,6 +31,7 @@ from specify_cli.status.wp_state import UninitializedState, wp_state_for
 from runtime.next.lifecycle_definition import mission_work
 from runtime.next.mission_definition import load_mission_definition
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from tests._support.status_seed import start_ledger
 
 #: The ``implement`` step as the pinned software-dev records it (its moves and ``completes_when``).
 _IMPLEMENT = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev")).step("implement")
@@ -44,15 +45,14 @@ _WP_ID = "WP01"
 def _build_non_coord_fixture(tmp_path: Path, *, with_tasks_dir: bool = True) -> Path:
     """A plain (non-coord) ``feature_dir`` directly containing ``tasks/``.
 
-    ``status.events.jsonl`` is touched empty (never any event appended for
-    ``_WP_ID``) so ``committed_authority.wp_ending`` folds the WP to
+    The Mission's ledger is started and holds no work package, so ``committed_authority.wp_ending`` folds the WP to
     ``WpEnding(lane="uninitialized", acceptable=False, reason_source=None)`` --
     a genuinely never-claimed WP, not a mocked stand-in for one.
     """
     feature_dir = tmp_path / "feature"
     feature_dir.mkdir()
     record_mission_type(feature_dir)
-    (feature_dir / "status.events.jsonl").touch()
+    start_ledger(feature_dir)
     if with_tasks_dir:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir()

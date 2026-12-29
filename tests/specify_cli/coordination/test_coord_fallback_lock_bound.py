@@ -27,8 +27,8 @@ from tests.status.conftest import seed_wp_to_planned
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 MISSION_SLUG = "coord-fallback-lock-bound"
-MID8 = "01M1LKBD"
-MISSION_ID = "01M1LKBD000000000000000000"
+MID8 = "01M1AKBD"
+MISSION_ID = "01M1AKBD000000000000000000"
 MISSION_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 COORD_BRANCH = f"kitty/mission-{MISSION_DIRNAME}"
 

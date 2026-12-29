@@ -1,7 +1,7 @@
 """Owned WP13 test (#2816 IC-10 / T054, FR-016 / SC-010 / C-010).
 
-The lane-transition guard's subtask-completion authority is the reduced
-event-log ``subtasks`` slot — NOT the ``- [ ] T###`` markdown checkbox, which
+The lane-transition guard's subtask-completion authority is the Mission
+ledger's ``subtasks`` slot — NOT the ``- [ ] T###`` markdown checkbox, which
 the cutover retires as an incoherent proxy (research D-13: a raw checkbox edit
 without ``mark-status`` showed frozen progress). This file is the NON-VACUOUS
 proof that the rerouted guard reads the snapshot.
@@ -28,14 +28,15 @@ from specify_cli.core.subtask_rows import (
     SubtaskRosterResolutionError,
     UNCHECKED_SUBTASK_ROW,
     authored_subtask_roster,
-    unchecked_subtask_ids_from_event_stream,
+    unchecked_subtask_ids_from_state,
     unchecked_subtask_ids_from_snapshot,
 )
-from specify_cli.status import emit_inner_state_changed
+from specify_cli.status import emit_inner_state_changed, wp_snapshot_state
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
-from specify_cli.status.store import read_event_stream, read_events
+from specify_cli.status.store import read_events
 from specify_cli.status.models import Lane, SubtaskStatus, SubtaskValue, WPInnerStateDelta
+from tests._support.status_seed import start_ledger
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -71,6 +72,7 @@ def _seed_feature_dir(tmp_path: Path, *, tasks_md: str | None) -> Path:
     )
     if tasks_md is not None:
         (feature_dir / "tasks.md").write_text(tasks_md, encoding="utf-8")
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -285,9 +287,9 @@ def test_unchecked_from_snapshot_fail_closed_and_terminal_detection(tmp_path: Pa
 
     _emit_subtasks(feature_dir, "WP01", {"T002": terminal})
     assert unchecked_subtask_ids_from_snapshot(feature_dir, "WP01", roster) == []
-    # The transactional (event-stream) resolver shares the same terminal rule.
-    stream = read_event_stream(feature_dir)
-    assert unchecked_subtask_ids_from_event_stream(stream, "WP01", roster) == []
+    # The resolver over an already-served state shares the same terminal rule.
+    assert unchecked_subtask_ids_from_state(wp_snapshot_state(feature_dir, "WP01"), roster) == []
+    assert unchecked_subtask_ids_from_state(None, roster) == roster
 
     # An empty roster is nothing to block on regardless of snapshot state.
     assert unchecked_subtask_ids_from_snapshot(feature_dir, "WP01", []) == []

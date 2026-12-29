@@ -1,4 +1,4 @@
-"""FR-008 / SC-002: the transactional doors announce a transition only after it is recorded and committed."""
+"""FR-008 / SC-002: the transactional doors announce a transition only after it is recorded."""
 
 from __future__ import annotations
 
@@ -10,10 +10,9 @@ from typing import Any
 import pytest
 
 from specify_cli.coordination import status_transition as st
-from tests._support.status_seed import seed_status_events
 from specify_cli.coordination.transaction import BookkeepingTransaction
-from specify_cli.coordination.workspace import CoordinationWorkspace
-from specify_cli.status.models import Lane, StatusEvent, TransitionRequest, WPInnerStateDelta
+from specify_cli.status.store import read_events
+from specify_cli.status.models import Lane, TransitionRequest, WPInnerStateDelta
 from tests.specify_cli.coordination.test_status_transition import (
     COORD_BRANCH,
     MID8,
@@ -22,7 +21,7 @@ from tests.specify_cli.coordination.test_status_transition import (
     MISSION_SLUG,
     _git,
     _request,
-    _seed_planned_on_coord,
+    _seed_planned,
 )
 from tests._support.mission_definition import ensure_recorded_lifecycle
 
@@ -57,7 +56,7 @@ def repo(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def order(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
-    """Record the relative order of durable commits and status fan-outs.
+    """Record the relative order of recorded moves and status fan-outs.
 
     Patches the same three ``fire_status_fanout`` boundaries as
     ``tests.conftest_fanout_sink.mock_fanout_sink`` so every fan-out path (flat
@@ -76,11 +75,6 @@ def order(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
 def _force_fallback_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """Take the ``_transaction_topology_available`` False arm (FR-004 row 7)."""
     monkeypatch.setattr(st, "_transaction_topology_available", lambda *_args, **_kwargs: False)
-
-
-def _coord_events_path(repo_root: Path) -> Path:
-    coord_worktree = CoordinationWorkspace.worktree_path(repo_root, MISSION_SLUG, MID8)
-    return coord_worktree / "kitty-specs" / MISSION_DIRNAME / "status.events.jsonl"
 
 
 def _batch(repo_root: Path) -> list[TransitionRequest]:
@@ -111,59 +105,31 @@ def _emit_batch(repo_root: Path) -> None:
 @pytest.mark.parametrize(
     ("emit", "expected"),
     [
-        pytest.param(_emit_single, ["commit", "fan_out"], id="single"),
-        pytest.param(_emit_batch, ["commit", "fan_out", "fan_out"], id="batch"),
+        pytest.param(_emit_single, ["record", "fan_out"], id="single"),
+        pytest.param(_emit_batch, ["record", "fan_out", "fan_out"], id="batch"),
     ],
 )
-def test_transactional_door_fans_out_only_after_commit(
+def test_transactional_door_fans_out_only_after_the_move_is_recorded(
     repo: Path,
     order: list[str],
     monkeypatch: pytest.MonkeyPatch,
     emit: Any,
     expected: list[str],
 ) -> None:
-    """The transactional doors defer fan-out behind ``BookkeepingTransaction.commit``."""
-    _seed_planned_on_coord(repo)
-    real_commit = BookkeepingTransaction.commit
+    """The transactional doors defer fan-out behind the write service's answer."""
+    _seed_planned(repo)
+    real_append = BookkeepingTransaction.append_events
 
-    def _recording_commit(self: BookkeepingTransaction, *args: Any, **kwargs: Any) -> Any:
-        order.append("commit")
-        return real_commit(self, *args, **kwargs)
+    def _recording_append(self: BookkeepingTransaction, *args: Any, **kwargs: Any) -> Any:
+        recorded = real_append(self, *args, **kwargs)
+        order.append("record")
+        return recorded
 
-    monkeypatch.setattr(BookkeepingTransaction, "commit", _recording_commit)
+    monkeypatch.setattr(BookkeepingTransaction, "append_events", _recording_append)
 
     emit(repo)
 
     assert order == expected
-
-
-def _seed_in_progress_on_coord(repo_root: Path) -> None:
-    """Seed WP01 to ``in_progress`` on the coordination branch (committed)."""
-    seeds = []
-    for index, (from_lane, to_lane) in enumerate(((Lane.GENESIS, Lane.PLANNED), (Lane.PLANNED, Lane.CLAIMED), (Lane.CLAIMED, Lane.IN_PROGRESS))):
-        seeds.append(
-            StatusEvent(
-                event_id=f"01SEEDINPROGRESS00000000{index:02d}",
-                mission_slug=MISSION_SLUG,
-                mission_id=MISSION_ID,
-                wp_id="WP01",
-                from_lane=from_lane,
-                to_lane=to_lane,
-                at=f"2026-05-31T00:00:0{index}+00:00",
-                actor="seed",
-                force=False,
-                reason="seed",
-                execution_mode="worktree",
-            )
-        )
-    worktree = repo_root / ".worktrees" / "seed-in-progress"
-    _git(repo_root, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_DIRNAME
-    for seed in seeds:
-        seed_status_events(coord_feature_dir, [seed])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->in_progress")
-    _git(repo_root, "worktree", "remove", "-f", str(worktree))
 
 
 @pytest.mark.parametrize("emit", [_emit_single, _emit_batch], ids=["single", "batch"])
@@ -172,7 +138,7 @@ def test_coord_claim_reads_dependencies_from_primary(repo: Path, monkeypatch: py
     """Coord status is current, but PRIMARY owns the WP's declared dependencies."""
     from specify_cli.status.emit import TransitionError
 
-    _seed_planned_on_coord(repo)
+    _seed_planned(repo)
     primary_tasks = repo / "kitty-specs" / MISSION_DIRNAME / "tasks"
     primary_tasks.mkdir()
     (primary_tasks / "WP01-test.md").write_text("---\nwork_package_id: WP01\ntitle: Test\ndependencies: [WP02]\n---\n", encoding="utf-8")
@@ -180,4 +146,4 @@ def test_coord_claim_reads_dependencies_from_primary(repo: Path, monkeypatch: py
         _force_fallback_path(monkeypatch)
     with pytest.raises(TransitionError, match="unsatisfied dependencies"):
         emit(repo)
-    assert '"to_lane": "claimed"' not in _coord_events_path(repo).read_text(encoding="utf-8")
+    assert [event.to_lane for event in read_events(repo / "kitty-specs" / MISSION_DIRNAME)] == [Lane.PLANNED]

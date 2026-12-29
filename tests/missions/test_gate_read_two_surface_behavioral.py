@@ -68,6 +68,7 @@ from specify_cli.missions._read_path_resolver import (
     resolve_planning_read_dir,
 )
 from tests._support.mission_definition import record_without_path_conventions
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -123,7 +124,8 @@ _STATUS_EVENT = {
 # ---------------------------------------------------------------------------
 # Fixture: ONE composed coord-topology mission with split surfaces.
 #   * PRIMARY  (kitty-specs/<slug>-<mid8>): meta.json (target_branch) + planning docs
-#   * COORD    (.worktrees/<slug>-<mid8>-coord/...): status events + acceptance matrix
+#   * COORD    (.worktrees/<slug>-<mid8>-coord/...): the coordination surface (no planning docs)
+#   * STATUS   the Mission's one ledger
 # ---------------------------------------------------------------------------
 
 
@@ -158,18 +160,13 @@ def _plant_planning(feature_dir: Path) -> None:
     )
 
 
-def _plant_status_events(feature_dir: Path) -> None:
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_STATUS_EVENT) + "\n", encoding="utf-8")
-
-
 @pytest.fixture
 def coord_mission(tmp_path: Path) -> tuple[Path, Path, Path]:
     """A composed ``<slug>-<mid8>`` coord-topology mission with split surfaces.
 
     Returns ``(repo_root, primary_feature_dir, coord_feature_dir)``. Planning docs
-    live on PRIMARY (the post-mission home, INV-5); the status event log + WP tasks
-    live on the materialized COORD worktree. The coord branch is materialized so the
+    live on PRIMARY (the post-mission home, INV-5); the status is in the Mission's
+    ledger, and the materialized COORD worktree carries no planning docs. The coord branch is materialized so the
     topology classifies as COORD (not a stale husk).
     """
     repo_root = tmp_path
@@ -195,7 +192,7 @@ def coord_mission(tmp_path: Path) -> tuple[Path, Path, Path]:
     coord_root = CoordinationWorkspace.worktree_path(repo_root, _SLUG, _MID8)
     coord_feature_dir = coord_root / "kitty-specs" / _HANDLE
     _write_meta(coord_feature_dir, with_target=False)
-    _plant_status_events(coord_feature_dir)
+    seed_status_rows(primary_feature_dir, [_STATUS_EVENT])
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "seed composed coord mission")
@@ -298,11 +295,11 @@ def test_planning_seam_red_when_routed_to_coord(
 def test_accept_gate_reads_primary_planning_and_coord_status(
     coord_mission: tuple[Path, Path, Path],
 ) -> None:
-    """Accept gate: planning docs found on PRIMARY (no mis-block) AND status on COORD.
+    """Accept gate: planning docs found on PRIMARY (no mis-block) AND the recorded status read.
 
     Drives the PRE-EXISTING entry point ``collect_feature_summary``. Planning docs
-    live ONLY on primary and the status event log ONLY on coord, so a single run
-    proves BOTH partitions resolved correctly (#2085 / #2107 accept facet).
+    live ONLY on primary and the status ONLY in the ledger, so a single run
+    proves BOTH reads resolved correctly (#2085 / #2107 accept facet).
     """
     repo_root, _primary_dir, _coord_dir = coord_mission
 
@@ -312,9 +309,10 @@ def test_accept_gate_reads_primary_planning_and_coord_status(
     assert summary.missing_artifacts == [], (
         "Accept gate mis-blocked planning artifacts — it read the coord surface instead of primary (planning-read split regressed)."
     )
-    # STATUS → coord: the event log (coord-only) is consulted, no "no canonical state".
+    # STATUS → the ledger's WP01 row is consulted, no "no canonical state".
+    assert summary.lanes["planned"] == ["WP01"]
     assert not [issue for issue in summary.activity_issues if "No canonical state found" in issue], (
-        "Accept gate lost the status event log — it read primary instead of coord (C-002 status leniency regressed)."
+        "Accept gate lost the recorded status (C-002 status leniency regressed)."
     )
 
 
@@ -412,6 +410,7 @@ def test_write_twin_resolves_target_branch_not_main(
     fallback (RED).
     """
     repo_root, _primary_dir, coord_dir = coord_mission
+    coord_files = {path: path.read_bytes() for path in coord_dir.rglob("*") if path.is_file()}
 
     assert get_feature_target_branch(repo_root, _HANDLE) == _TARGET, (
         "get_feature_target_branch must anchor on the PRIMARY meta.json (target_branch), not the topology candidate."
@@ -429,7 +428,7 @@ def test_write_twin_resolves_target_branch_not_main(
     assert placement.ref == _TARGET, f"finalize-tasks TASKS_INDEX commit must resolve target_branch, not the protected repo primary (got {placement.ref!r})."
 
     # The STATUS/coord surface is untouched by the write-twin resolution.
-    assert (coord_dir / "status.events.jsonl").exists()
+    assert {path: path.read_bytes() for path in coord_dir.rglob("*") if path.is_file()} == coord_files
 
 
 def test_write_twin_anchors_on_primary_not_candidate(

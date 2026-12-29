@@ -76,6 +76,7 @@ import pytest
 from click.testing import Result
 from typer.testing import CliRunner
 
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.analysis_report import write_analysis_report
 from specify_cli.cli.commands.agent import workflow
 from specify_cli.core.stale_detection import LIVE_CLAIM_PROCESS_REASON, check_wp_staleness
@@ -141,10 +142,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
-    )
     return repo_root
 
 
@@ -197,7 +194,7 @@ def _claim_wp01(mission_slug: str = _MISSION_SLUG, agent: str = "test-agent") ->
 class TestStaleSweepResolvesLivenessFromSnapshot:
     def test_live_snapshot_pid_after_real_claim_suppresses_stale(self, workflow_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A real ``implement`` claim carries the claiming shell's live PID
-        (``os.getppid()``) in the emitted event's ``policy_metadata``. This
+        (``os.getppid()``), recorded as a claim fact of the work package. This
         test does not fake the PID: it lets the real claim path capture the
         actual test-runner process PID, then asserts stale-sweep sees it as
         alive via the real ``is_process_alive`` check (no liveness stub)."""
@@ -210,7 +207,7 @@ class TestStaleSweepResolvesLivenessFromSnapshot:
         events = read_events(feature_dir)
         claimed = [e for e in events if e.wp_id == "WP01" and str(e.to_lane) == "claimed"]
         assert claimed, f"expected a claimed transition, got: {events}"
-        assert isinstance(claimed[-1].policy_metadata["shell_pid"], int)
+        assert isinstance(materialize_snapshot(feature_dir).work_packages["WP01"]["shell_pid"], int)
 
         outcome = check_wp_staleness(
             "WP01",

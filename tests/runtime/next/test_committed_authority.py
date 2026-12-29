@@ -22,6 +22,7 @@ from unittest.mock import patch
 import pytest
 
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.default_ledger import use_empty_services
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -72,7 +73,7 @@ def _write_meta(feature_dir: Path, *, mission_number: int | None, merged_at: obj
     feature_dir.mkdir(parents=True, exist_ok=True)
     meta: dict[str, object] = {
         "mission_slug": _SLUG,
-        "mission_id": "01KZAB00000000000000000AB",
+        "mission_id": "01KZAB000000000000000000AB",
         "mission_number": mission_number,
         "mission_type": "software-dev",
     }
@@ -177,29 +178,30 @@ class TestWpEnding:
 
     @pytest.mark.regression
     def test_absent_event_log_raises_fail_loud(self, tmp_path: Path) -> None:
-        """A genuinely-absent committed status log RAISES — never a silent None
+        """A Mission whose ledger was never started RAISES — never a silent None
         (D6/C-003: the naive ``wp_snapshot_state`` swap this WP guards against)."""
         from runtime.next.committed_authority import wp_ending
         from specify_cli.status.lane_reader import CanonicalStatusNotFoundError
 
         missing_dir = tmp_path / "no-status-here"
-        missing_dir.mkdir()
+        _write_meta(missing_dir, mission_number=None)
+        use_empty_services()
 
         with pytest.raises(CanonicalStatusNotFoundError):
             wp_ending(missing_dir, "WP01")
 
     @pytest.mark.regression
-    def test_wp_ending_performs_exactly_one_reduction(self, tmp_path: Path) -> None:
+    def test_wp_ending_performs_exactly_one_status_read(self, tmp_path: Path) -> None:
         """Single-reduction property (C-004): no ``get_wp_lane`` + ``wp_snapshot_state``
-        double read — exactly ONE ``reduce()`` call per ``wp_ending`` invocation."""
+        double read — exactly ONE status read per ``wp_ending`` invocation."""
         import runtime.next.committed_authority as committed_authority_module
 
         _seed(tmp_path, "WP01", from_lane=Lane.APPROVED, to_lane=Lane.DONE)
 
-        with patch.object(committed_authority_module, "reduce", wraps=committed_authority_module.reduce) as reduce_spy:
+        with patch.object(committed_authority_module, "materialize_snapshot", wraps=committed_authority_module.materialize_snapshot) as read_spy:
             committed_authority_module.wp_ending(tmp_path, "WP01")
 
-        reduce_spy.assert_called_once()
+        read_spy.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -258,13 +260,13 @@ class TestMissionTerminalVerdict:
 
     @pytest.mark.regression
     def test_committed_log_genuinely_absent_is_none_not_conflict(self, tmp_path: Path) -> None:
-        """C-003/D9: a genuinely-absent committed status log is ``none``, never
+        """C-003/D9: a Mission with no ledger is ``none``, never
         misread as a conflict."""
         from runtime.next.committed_authority import mission_terminal_verdict
 
         primary = tmp_path / "kitty-specs" / _SLUG
         _write_meta(primary, mission_number=7)
-        # No status.events.jsonl written under `primary` at all.
+        use_empty_services()
 
         with patch(
             "runtime.next.runtime_bridge_identity._primary_runtime_feature_dir",

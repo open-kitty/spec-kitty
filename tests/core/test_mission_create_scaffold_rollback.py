@@ -281,8 +281,8 @@ def test_coord_rollback_orphans_scaffold_only_for_a_deleted_minted_branch(tmp_pa
 
 
 def test_create_commit_rejection_is_recognised_through_the_cause_chain() -> None:
-    """#7494: both create commit points are recognised, wrapped or bare; other failures are not."""
-    from specify_cli.core.mission_creation import CoordCreateEventsCommitError, ScaffoldCommitFailedError
+    """#7494: a rejected scaffold commit is recognised, wrapped or bare; other failures are not."""
+    from specify_cli.core.mission_creation import ScaffoldCommitFailedError
     from specify_cli.core.mission_creation_rollback import _failure_is_create_commit_rejection
 
     def _wrapped(inner: BaseException) -> BaseException:
@@ -294,7 +294,7 @@ def test_create_commit_rejection_is_recognised_through_the_cause_chain() -> None
         except RuntimeError as outer:
             return outer
 
-    assert _failure_is_create_commit_rejection(CoordCreateEventsCommitError("hook aborted")) is True
+    assert _failure_is_create_commit_rejection(ScaffoldCommitFailedError("hook aborted")) is True
     assert _failure_is_create_commit_rejection(_wrapped(ScaffoldCommitFailedError("hook aborted"))) is True
     assert _failure_is_create_commit_rejection(RuntimeError("injected MissionCreated persistence failure")) is False
     assert _failure_is_create_commit_rejection(OSError("no space left on device")) is False

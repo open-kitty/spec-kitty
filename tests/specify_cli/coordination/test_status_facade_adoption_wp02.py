@@ -17,6 +17,7 @@ Two binding regressions are covered here (execution-context-unification-01KTPKST
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -97,11 +98,10 @@ def _status_event(wp_id: str, from_lane: str, to_lane: str, event_id: str, at: s
 def sparse_lane_repo(tmp_path: Path) -> tuple[Path, Path]:
     """Build a flattened mission with a sparse-checkout lane worktree.
 
-    The lane worktree's copy of ``kitty-specs/<slug>/status.events.jsonl`` and
-    ``status.json`` is removed (mirroring the lane sparse policy), so reading
-    status from the lane filesystem is physically impossible. This is the F-007
-    condition: a transaction-identity derivation that anchors on the lane CWD
-    would read the (absent) lane surface instead of the canonical authority.
+    The lane worktree's copy of ``kitty-specs/<slug>/`` is removed (mirroring
+    the lane sparse policy), so the Mission cannot be identified from the lane
+    filesystem. This is the F-007 condition: a transaction-identity derivation
+    that anchors on the lane CWD would find no Mission there.
 
     Returns ``(repo_root, lane_worktree)``.
     """
@@ -124,7 +124,6 @@ def sparse_lane_repo(tmp_path: Path) -> tuple[Path, Path]:
             _status_event("WP01", "claimed", "in_progress", "01KTFACADE000000000000I01", "2026-06-09T10:00:02+00:00"),
         ],
     )
-    (feature_dir / "status.json").write_text(json.dumps({"event_count": 0, "work_packages": {}}), encoding="utf-8")
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed flattened mission")
@@ -135,16 +134,7 @@ def sparse_lane_repo(tmp_path: Path) -> tuple[Path, Path]:
     lane.parent.mkdir(exist_ok=True)
     _git(repo, "worktree", "add", "-q", str(lane), lane_branch)
 
-    # Simulate the lane sparse-checkout policy: the event log and snapshot are
-    # physically absent from the lane filesystem (this is the condition under
-    # which the old derivation misread ``genesis``). We remove them directly,
-    # which keeps this flattened bare-slug fixture (matching the real
-    # execution-context-unification mission layout) independent of the
-    # sparse-checkout machinery.
-    lane_feature_dir = lane / "kitty-specs" / _MISSION_SLUG
-    (lane_feature_dir / "status.events.jsonl").unlink()
-    (lane_feature_dir / "status.json").unlink()
-    assert not (lane_feature_dir / "status.events.jsonl").exists()
+    shutil.rmtree(lane / "kitty-specs" / _MISSION_SLUG)
 
     return repo, lane
 
@@ -189,8 +179,8 @@ def test_identity_anchor_is_cwd_invariant(sparse_lane_repo: tuple[Path, Path]) -
 def test_f007_lane_state_parity_no_genesis_misread(sparse_lane_repo: tuple[Path, Path]) -> None:
     """F-007: lane state read from a sparse lane CWD matches the primary checkout.
 
-    The transactional read driven from the sparse lane worktree (whose event log
-    is absent) and from the primary checkout must resolve the SAME ``in_progress``
+    The transactional read driven from the sparse lane worktree (which holds no
+    Mission folder) and from the primary checkout must resolve the SAME ``in_progress``
     lane — no ``genesis`` misread. This is the regression F-007 documents:
     move-task/mark-status must produce identical results from either CWD.
     """

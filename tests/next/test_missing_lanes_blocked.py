@@ -178,12 +178,10 @@ def test_a_rejected_board_still_points_at_doctor(tmp_path: Path) -> None:
 
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
     assert bridge._history_execution_has_begun(slug, repo, None) is False
-    emit_status_transition(feature_dir, wp_id="WP01", to_lane="claimed", actor="claude", mission_slug=slug, repo_root=repo, fan_out=False)
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="claimed", actor="claude", mission_slug=slug, repo_root=repo)
     # The recorded lifecycle resets from in_progress (event reset); force bridges guards along declared edges only (FR-009).
-    emit_status_transition(feature_dir, wp_id="WP01", to_lane="in_progress", actor="claude", mission_slug=slug, repo_root=repo, fan_out=False)
-    emit_status_transition(
-        feature_dir, wp_id="WP01", to_lane="planned", actor="reviewer", mission_slug=slug, repo_root=repo, fan_out=False, force=True, reason="rejected"
-    )
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="in_progress", actor="claude", mission_slug=slug, repo_root=repo)
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="planned", actor="reviewer", mission_slug=slug, repo_root=repo, force=True, reason="rejected")
 
     assert bridge._history_execution_has_begun(slug, repo, None) is True
     assert bridge._history_execution_has_begun("no-such-mission", repo, None) is False

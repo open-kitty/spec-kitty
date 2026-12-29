@@ -23,6 +23,7 @@ from runtime.next.decision import DecisionKind
 from specify_cli import app as cli_app
 from tests._factories import provision_test_charter
 from tests.lane_test_utils import write_single_lane_manifest
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import analysis_is_current
 
 pytestmark = pytest.mark.git_repo
@@ -94,6 +95,7 @@ def _scaffold_project(
     if mission_type in PINNED_MISSION_TYPES:
         # ``agent mission create`` records the definition the Mission runs from (FR-003).
         record_mission_type(feature_dir, mission_type)
+    start_ledger(feature_dir)
 
     return repo_root
 
@@ -119,16 +121,12 @@ def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
     from specify_cli.status.models import Lane, StatusEvent
     from tests._support.status_seed import seed_status_event
 
-    # Map legacy aliases to canonical lane names
-    _lane_alias = {"doing": "in_progress"}
-    canonical_lane = _lane_alias.get(lane, lane)
-
     event = StatusEvent(
-        event_id=f"test-{wp_id}-{canonical_lane}",
+        event_id=f"test-{wp_id}-{lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
         from_lane=Lane.PLANNED,
-        to_lane=Lane(canonical_lane),
+        to_lane=Lane(lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
         force=True,
@@ -363,7 +361,7 @@ class TestNextCommandProgress:
             feature_dir,
             {
                 "WP01": "done",
-                "WP02": "doing",
+                "WP02": "in_progress",
                 "WP03": "planned",
             },
         )

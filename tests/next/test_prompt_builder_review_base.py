@@ -1,10 +1,10 @@
 """Unit tests for the review-range block of ``prompt_builder`` (site 1; #7578 WP05, FR-008/FR-013).
 
-Real git repositories and real ``status.events.jsonl`` files; the workspace and
+Real git repositories and a real Mission ledger; the workspace and
 WP metadata are lightweight stand-ins because only the fields the block reads
 (``lane_id``, ``branch_name``, ``owned_files``, ``requirement_refs``) matter here.
-The events are seeded without stamps, so the ``single_branch`` range is derived
-from the claim and submission event commits.
+Each move carries the stamps the status pipeline records (``lane_head``, and ``wp_window`` on an
+opening move), so the range runs from the recorded window open to the recorded submission.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import pytest
 
 from runtime.next.prompt_builder import _review_command_lines
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -51,6 +52,7 @@ def mission_dir(tmp_path: Path) -> Path:
     directory.mkdir(parents=True)
     meta = {"mission_slug": _SLUG, "mission_id": "01M3M2ZB000000000000000001", "topology": "single_branch", "target_branch": "main", "mission_type": "software-dev"}
     (directory / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    ensure_recorded_lifecycle(directory)
     write_single_lane_manifest(directory, wp_ids=("WP01",))
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "mission")
@@ -58,6 +60,11 @@ def mission_dir(tmp_path: Path) -> Path:
 
 
 def _event(directory: Path, event_id: str, from_lane: Lane, to_lane: Lane) -> str:
+    """Record the move with the stamps the pipeline puts on it; returns the head it was recorded at."""
+    head = _git(directory.parents[1], "rev-parse", "HEAD")
+    stamps: dict[str, Any] = {"lane_head": head}
+    if to_lane in (Lane.CLAIMED, Lane.IN_PROGRESS):
+        stamps["wp_window"] = {"schema_version": 1, "open_sha": head}
     seed_status_event(
         directory,
         StatusEvent(
@@ -70,12 +77,10 @@ def _event(directory: Path, event_id: str, from_lane: Lane, to_lane: Lane) -> st
             actor="tester",
             force=True,
             execution_mode="direct_repo",
+            policy_metadata=stamps,
         ),
     )
-    repo = directory.parents[1]
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", f"status: {to_lane}")
-    return _git(repo, "rev-parse", "HEAD")
+    return head
 
 
 def _claim(directory: Path) -> str:
@@ -83,7 +88,7 @@ def _claim(directory: Path) -> str:
 
 
 def _work_and_submit(directory: Path, *paths: str) -> str:
-    """Start, commit *paths* (one commit each) and submit WP01; returns the submission event commit."""
+    """Start, commit *paths* (one commit each) and submit WP01; returns the submitted head."""
     repo = directory.parents[1]
     _event(directory, _PROGRESS_ID, Lane.CLAIMED, Lane.IN_PROGRESS)
     for path in paths:
@@ -121,19 +126,19 @@ def test_lane_workspace_renders_the_wp_review_range_not_a_lane_base(mission_dir:
 
     lines = _lines(mission_dir, _workspace(lane_id=lane_id), _meta("wp01.py"))
 
-    assert lines[0] == f"REVIEW RANGE (WP01): {claim[:12]}..{tip[:12]}  [derived]"
+    assert lines[0] == f"REVIEW RANGE (WP01): {claim[:12]}..{tip[:12]}  [recorded]"
     assert _commands(lines) == [f"  git log --oneline {claim}..{tip} -- wp01.py", f"  git diff {claim}..{tip} -- wp01.py"]
     assert not [line for line in lines[: lines.index("")] if "..HEAD" in line], "the block names no lane base..HEAD range"
 
 
-def test_lane_less_root_checkout_diffs_against_the_claim_commit_scoped_to_owned_files(mission_dir: Path) -> None:
+def test_lane_less_root_checkout_diffs_from_the_window_open_scoped_to_owned_files(mission_dir: Path) -> None:
     claim = _claim(mission_dir)
     tip = _work_and_submit(mission_dir, "wp01.py", "docs/wp01.md")
 
     lines = _lines(mission_dir, _workspace(lane_id=None), _meta("wp01.py", "docs/wp01.md"))
 
-    assert f"  base: {claim[:12]} (claim event commit)" in lines
-    assert f"  tip:  {tip[:12]} (for_review event commit)" in lines
+    assert f"  base: {claim[:12]} (window open)" in lines
+    assert f"  tip:  {tip[:12]} (for_review submission)" in lines
     assert f"  git log --oneline {claim}..{tip} -- wp01.py docs/wp01.md" in lines
     assert f"  git diff {claim}..{tip} -- wp01.py docs/wp01.md" in lines
 

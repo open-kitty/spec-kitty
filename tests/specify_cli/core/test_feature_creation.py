@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from specify_cli.status.reducer import materialize_snapshot
 from tests._support.mission_definition import supply_mission_types, write_definition
 from specify_cli.core.mission_creation import (
     MissionCreationError,
@@ -141,16 +142,16 @@ def test_happy_path_creates_directory_and_returns_result(tmp_path: Path) -> None
     assert (result.feature_dir / "checklists").is_dir()
     assert (result.feature_dir / "research").is_dir()
 
-    # status.events.jsonl: on a real ``main`` the default coord create mints the
-    # coordination branch, and the log lives on the coordination surface (re-pinned
-    # on a real ``main``, equal or stronger, verified on the unchanged base f0f3daa55).
+    # On a real ``main`` the default coord create mints the coordination branch. Status is in the
+    # Mission's ledger, so no checkout and no branch holds a status log.
     assert result.coordination_branch == meta["coordination_branch"]
     assert result.coordination_branch_created is True
-    assert not (result.feature_dir / "status.events.jsonl").exists()
-    [log] = [p for p in result.created_files if p.name == "status.events.jsonl"]
-    assert log.exists()
-    committed = _git_out(tmp_path, "ls-tree", "-r", "--name-only", meta["coordination_branch"]).split()
-    assert committed == [f"kitty-specs/{result.mission_slug}/status.events.jsonl"]
+    assert not list(tmp_path.rglob("status.events.jsonl"))
+    assert (
+        _git_out(tmp_path, "ls-tree", "-r", "--name-only", meta["coordination_branch"]).split()
+        == _git_out(tmp_path, "ls-tree", "-r", "--name-only", "main").split()
+    )
+    assert materialize_snapshot(result.feature_dir).work_packages == {}
 
 
 def test_result_created_files_populated(tmp_path: Path) -> None:
@@ -161,9 +162,9 @@ def test_result_created_files_populated(tmp_path: Path) -> None:
 
     # Re-pinned on a real ``main`` (equal or stronger, verified on f0f3daa55): the scaffold
     # commit onto protected ``main`` is a bootstrap skip, so the create reports
-    # every file it wrote, the coordination status log included.
+    # every file it wrote.
     names = sorted(f.name for f in result.created_files)
-    assert names == [".gitkeep", "README.md", "meta.json", "spec.md", "status.events.jsonl"]
+    assert names == [".gitkeep", "README.md", "meta.json", "spec.md"]
     assert sorted(f.name for f in result.uncommitted_files) == [".gitkeep", "README.md", "meta.json", "spec.md"]
 
 

@@ -258,7 +258,7 @@ def test_a_run_linked_only_through_the_index_resolves_its_mission(project: Path)
 
 
 FINISHED_SLUG = "003-finished-mission"
-FINISHED_ID = "01FINI0000000000000000000D"
+FINISHED_ID = "01F1N10000000000000000000D"
 
 
 def _all_wps_done_unmerged_mission(repo: Path) -> Path:

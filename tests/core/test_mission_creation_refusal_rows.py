@@ -37,6 +37,7 @@ import pytest
 from ulid import ULID
 
 from mission_runtime import MissionTopology
+from tests._support.status_seed import start_ledger
 from specify_cli.core import mission_creation
 from specify_cli.core.mission_creation import (
     MissionAlreadyExistsError,
@@ -222,23 +223,8 @@ class TestProtectedMintBranches:
 _HOOK_REFUSE = 'case "$(git rev-parse --abbrev-ref HEAD)" in\n  kitty/mission-*) echo "refused by test hook" >&2; exit 1 ;;\nesac\nexit 0\n'
 
 
-def _install_hook_refusing_mission_branch_commits(repo: Path) -> None:
-    """Real fault: a ``pre-commit`` hook that refuses any commit on ``kitty/mission-*``.
-
-    Hooks live in the common git dir, so the coordination worktree runs it too.
-    ``core.hooksPath`` is pinned repo-locally so a global setting cannot bypass it.
-    """
-    hooks_dir = repo / ".git" / "hooks"
-    hooks_dir.mkdir(parents=True, exist_ok=True)
-    hook = hooks_dir / "pre-commit"
-    hook.write_text("#!/bin/sh\n" + _HOOK_REFUSE, encoding="utf-8")
-    hook.chmod(0o755)
-    _git(repo, "config", "core.hooksPath", str(hooks_dir))
-
-
 class TestMetaAndEventBranches:
-    """Rows 3-6: ``_build_create_meta``, ``_emit_create_events``,
-    ``_commit_coord_create_events`` and ``_commit_create_scaffold`` branches."""
+    """Rows 3-6: ``_build_create_meta``, ``_emit_create_events`` and ``_commit_create_scaffold`` branches."""
 
     def test_row3_topology_corroboration_failure_refuses(self, tmp_path: Path) -> None:
         """Row 3: a stale ``meta.json`` carrying a ``coordination_branch`` in the exact scaffold
@@ -248,12 +234,13 @@ class TestMetaAndEventBranches:
         slug_formatted = mission_dir_name("row-three", mid8=resolve_mid8("", mission_id=str(pinned)))
         # Genesis-shaped stale prior (spec uncommitted, no events): the #4033
         # guard treats it as abandoned, so the create reaches the corroboration.
-        _plant_prior_mission(
+        prior = _plant_prior_mission(
             repo,
             slug_formatted,
             meta={"mission_type": "software-dev", "coordination_branch": "kitty/mission-stale-coord"},
             commit_spec=False,
         )
+        start_ledger(prior)
 
         with pytest.raises(MissionCreationError) as excinfo:
             _create(repo, "row-three", topology=MissionTopology.SINGLE_BRANCH, target_branch=_TOPIC, mission_id=str(pinned))
@@ -280,27 +267,6 @@ class TestMetaAndEventBranches:
         assert str(excinfo.value).startswith("MissionCreated could not be recorded for 'row-four-")
         assert "the contract refuses this value" in str(excinfo.value)
         assert predetermined_ledger.writes == []
-
-    def test_row5_coordination_commit_failure_rolls_back_coord_surface(self, tmp_path: Path) -> None:
-        """Row 5: the creation-events commit onto the coordination branch fails (a real
-        ``pre-commit`` hook refuses it); the failed-create rollback leaves no coordination
-        branch or worktree behind (a create invariant)."""
-        repo = _init_repo_with_target(tmp_path, target_branch=_TOPIC, protected_primary=True)
-        _install_hook_refusing_mission_branch_commits(repo)
-        topic_tip = _git(repo, "rev-parse", _TOPIC)
-
-        with pytest.raises(MissionCreationError) as excinfo:
-            _create(repo, "row-five", topology=MissionTopology.COORD, target_branch=_TOPIC)
-
-        message = str(excinfo.value)
-        assert message.startswith("Failed to commit mission-creation events onto the coordination branch for 'row-five-")
-        assert "status='error'" in message
-        assert "refused by test hook" in message
-        assert _mission_branches(repo) == []
-        assert "row-five" not in _git(repo, "worktree", "list", "--porcelain")
-        assert list(repo.glob(".worktrees/row-five*")) == []
-        assert _git(repo, "branch", "--show-current") == _TOPIC
-        assert _git(repo, "rev-parse", _TOPIC) == topic_tip
 
     def test_row6_lanes_on_protected_target_refused_before_scaffold(self, tmp_path: Path) -> None:
         """Row 6a (#7632, operator ruling 2026-11-13): LANES on protected ``main`` used to reach

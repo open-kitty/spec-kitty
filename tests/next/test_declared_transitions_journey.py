@@ -376,7 +376,9 @@ def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_writ
     slug = "042-on-main"
     scaffold_software_dev(repo, slug, with_spec=True)
     meta = repo / "kitty-specs" / slug / "meta.json"
-    meta.write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    # The Mission keeps the identity its ledger is recorded under.
+    mission_id = json.loads(meta.read_text(encoding="utf-8"))["mission_id"]
+    meta.write_text(json.dumps({"mission_type": "software-dev", "mission_id": mission_id}), encoding="utf-8")
     _git(repo, "commit", "-qam", "a Mission recorded on main without commit_to_target")
     env = _env(tmp_path)
     mission = _Mission(repo, env, slug)
@@ -386,7 +388,7 @@ def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_writ
     assert "--commit-to-target" in refused["reason"]
     assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists(), "nothing is written"
 
-    meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
+    meta.write_text(json.dumps({**direct_on_main_meta("software-dev"), "mission_id": mission_id}), encoding="utf-8")
     _git(repo, "commit", "-qam", "commit_to_target")
     assert mission.advance()["kind"] == "step"
     log = repo / "kitty-specs" / slug / "mission-events.jsonl"

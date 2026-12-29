@@ -1,11 +1,9 @@
 """T032 (coord-artifact-single-home-01M3V4BE, FR-002a / US1.4-1.5).
 
-Seeding the coordination surface at create time must not depend on the
-TARGET-branch scaffold commit landing (US1.4, protected-primary), and a
-create that fails after the coordination seed/commit must undo it
-failure-atomically: the coordination worktree and a newly-minted branch are
-removed; a branch this create merely REUSED is CAS-reset to its own
-pre-create tip, never deleted (US1.5).
+Opening the coordination surface at create time must not depend on the TARGET-branch scaffold
+commit landing (US1.4, protected-primary), and a create that fails after it must undo it
+failure-atomically: the coordination worktree and a newly-minted branch are removed; a branch
+this create merely REUSED is kept at its own pre-create tip, never deleted (US1.5).
 
 Drives the real production entry point (``create_mission_core``) over real
 temporary git repositories -- no commit mocks for the assertions.
@@ -20,7 +18,7 @@ import pytest
 from ulid import ULID as _RealULID
 
 from mission_runtime import MissionTopology
-from specify_cli.core.mission_creation import MissionCreationError, _create_mission_core_failure_atomic, create_mission_core
+from specify_cli.core.mission_creation import _create_mission_core_failure_atomic, create_mission_core
 from specify_cli.lanes.branch_naming import mission_dir_name, resolve_mid8
 from specify_cli.missions._create import coordination_branch_name
 
@@ -78,14 +76,14 @@ def _cwd_outside_any_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 # ---------------------------------------------------------------------------
-# (a) Protected-primary create still materializes and seeds (US1.4)
+# (a) Protected-primary create still materializes (US1.4)
 # ---------------------------------------------------------------------------
 
 
-def test_protected_primary_still_seeds_coordination_surface(tmp_path: Path) -> None:
+def test_protected_primary_still_opens_the_coordination_surface(tmp_path: Path) -> None:
     """``main`` is protected by default -- the target scaffold commit is a
     disclosed bootstrap skip, but the coordination surface is still
-    materialized, seeded and committed (unconditionally, T031/T032)."""
+    materialized (unconditionally, T031/T032)."""
     _init_repo(tmp_path, branch="main")
 
     result = create_mission_core(
@@ -101,7 +99,7 @@ def test_protected_primary_still_seeds_coordination_surface(tmp_path: Path) -> N
     coordination_branch = result.meta["coordination_branch"]
     assert coordination_branch, "a coord create must mint a coordination branch even on a protected primary"
     coord_tree = _git(tmp_path, "ls-tree", "-r", "--name-only", coordination_branch).splitlines()
-    assert f"kitty-specs/{result.mission_slug}/status.events.jsonl" in coord_tree
+    assert list((tmp_path / ".worktrees").glob(f"*/kitty-specs/{result.mission_slug}")), "the coordination Mission dir must be open"
     assert f"kitty-specs/{result.mission_slug}/meta.json" not in coord_tree, "no PRIMARY file belongs on the coordination branch (US1.3)"
     # The target branch, meanwhile, never received a scaffold commit at all
     # (the bootstrap skip): it still sits at its pre-create tip.
@@ -110,12 +108,12 @@ def test_protected_primary_still_seeds_coordination_surface(tmp_path: Path) -> N
 
 
 # ---------------------------------------------------------------------------
-# (b) Failure-atomic rollback after the seed (US1.5)
+# (b) Failure-atomic rollback after the surface was opened (US1.5)
 # ---------------------------------------------------------------------------
 
 
-def test_rollback_after_seed_removes_worktree_and_branch(tmp_path: Path) -> None:
-    """A failure injected right after the coordination seed/commit undoes both
+def test_rollback_removes_worktree_and_branch(tmp_path: Path) -> None:
+    """A failure injected after the coordination surface was opened undoes both
     the coordination worktree and the branch THIS create minted, and restores
     the operator's original checkout."""
     _init_repo(tmp_path, branch="work")
@@ -148,13 +146,13 @@ def test_rollback_after_seed_removes_worktree_and_branch(tmp_path: Path) -> None
 
 
 # ---------------------------------------------------------------------------
-# (c) A pre-existing coordination branch is RESET, not deleted
+# (c) A pre-existing coordination branch is kept, not deleted
 # ---------------------------------------------------------------------------
 
 
-def test_preexisting_coordination_branch_is_reset_not_deleted(tmp_path: Path) -> None:
+def test_preexisting_coordination_branch_is_kept_at_its_tip(tmp_path: Path) -> None:
     """A coordination branch that pre-dates this create (silently reused,
-    ``created=False``) is CAS-reset to its OWN pre-create tip on rollback --
+    ``created=False``) stays at its OWN pre-create tip on rollback --
     never deleted, since it is not this run's own mint (it may belong to
     another create / a prior healed Mission)."""
     _init_repo(tmp_path, branch="work")
@@ -171,12 +169,9 @@ def test_preexisting_coordination_branch_is_reset_not_deleted(tmp_path: Path) ->
     # will silently reuse rather than mint.
     _git(tmp_path, "branch", coordination_branch, "work")
     pre_existing_tip = _git(tmp_path, "rev-parse", coordination_branch).strip()
-    # A real failure of the target scaffold commit. Non-vacuity: the hook records
-    # the coordination branch tip at the failure, proving the seed/creation-events
-    # commit genuinely moved the branch past its pre-existing tip, so "reset, not
-    # deleted" below is a real CAS-reset regression guard.
-    tip_marker = tmp_path / ".git" / "coordination-tip-at-failure"
-    probe = f'git rev-parse "{coordination_branch}" > "{tip_marker}"; '
+    # A real failure of the target scaffold commit, after the coordination worktree was opened.
+    marker = tmp_path / ".git" / "coordination-checked-out-at-failure"
+    probe = f'git worktree list --porcelain | grep -c "refs/heads/{coordination_branch}" > "{marker}"; '
     _install_hook(tmp_path, _refuse_on_branch("work", "injected failure on reuse", before=probe))
 
     with pytest.raises(RuntimeError, match="injected failure on reuse"):
@@ -189,25 +184,17 @@ def test_preexisting_coordination_branch_is_reset_not_deleted(tmp_path: Path) ->
             **{"mission": "software-dev", **_summary("reset-not-delete")},
         )
 
-    tip_seen_before_failure = tip_marker.read_text(encoding="utf-8").split()
-    assert tip_seen_before_failure and tip_seen_before_failure[0] != pre_existing_tip, (
-        "the coordination seed/creation-events commit must move the branch before the injected failure (non-vacuity)"
-    )
-    # Still present (never deleted) and reset back to its pre-create tip
-    # (the seed/creation-events commit that landed before the injected
-    # failure must be undone).
+    assert marker.read_text(encoding="utf-8").strip() == "1", "the reused branch must be checked out at the failure (non-vacuity)"
+    # Still present (never deleted), at its pre-create tip, and no longer checked out.
+    assert coordination_branch not in _git(tmp_path, "worktree", "list", "--porcelain")
     assert _git(tmp_path, "rev-parse", "--verify", coordination_branch).strip()
     assert _git(tmp_path, "rev-parse", coordination_branch).strip() == pre_existing_tip
 
 
 # ---------------------------------------------------------------------------
 # (d) B2 (review cycle 2, HIGH): the rollback context must be recorded BEFORE
-# ``write_dir`` runs, not only once ``_seed_coord_surface_for_create``
-# returns -- a failure INSIDE the seed (after ``write_dir`` has already
+# ``write_dir`` runs -- a failure INSIDE ``write_dir`` (after it has already
 # materialized the worktree) must not orphan the minted branch/worktree.
-# Three points a failure can strike between materialization and the
-# coordination commit landing: two injected (parametrized below) and the
-# coordination commit itself, failed for real by a git hook.
 # ---------------------------------------------------------------------------
 
 
@@ -229,15 +216,13 @@ def _assert_no_coordination_leftovers(repo: Path, slug: str, original_branch: st
         # coordination worktree (the exact half-built-surface shape US1.5
         # forbids: the generic rollback's ``git branch -D`` would otherwise
         # fail because the branch is still checked out in the worktree).
-        "specify_cli.coordination.coord_seed._seed_coord_surface",
-        # After the seed returns, before the coordination commit. No real
-        # reproduction exists for a failure at exactly this step, so the
-        # orchestrator's own call is replaced (kept with rationale).
+        "specify_cli.coordination.coord_write_location._open_mission_dir",
+        # After the surface is open, where the ledger-starting write fails.
         "specify_cli.core.mission_creation._emit_create_events",
     ],
-    ids=["inside_write_dir_seed", "emit_create_events"],
+    ids=["inside_write_dir", "emit_create_events"],
 )
-def test_rollback_covers_every_seed_injection_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_target: str) -> None:
+def test_rollback_covers_every_injection_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_target: str) -> None:
     """B2: no leftover branch, worktree or worktree-registry entry at the injected points."""
     _init_repo(tmp_path, branch="work")
     original_branch = _git(tmp_path, "branch", "--show-current").strip()
@@ -260,26 +245,6 @@ def test_rollback_covers_every_seed_injection_point(tmp_path: Path, monkeypatch:
     _assert_no_coordination_leftovers(tmp_path, slug, original_branch, failure_target)
 
 
-def test_rollback_covers_a_failed_coordination_commit(tmp_path: Path) -> None:
-    """B2, third injection point: the coordination commit itself fails for real (a
-    ``pre-commit`` hook refuses every commit on ``kitty/mission-*``)."""
-    _init_repo(tmp_path, branch="work")
-    original_branch = _git(tmp_path, "branch", "--show-current").strip()
-    _install_hook(tmp_path, _refuse_on_branch("kitty/mission-*", "injected coordination commit refusal"))
-
-    slug = "probe-commit-coord-create-events"
-    with pytest.raises(MissionCreationError, match="injected coordination commit refusal"):
-        create_mission_core(
-            tmp_path,
-            slug,
-            topology=MissionTopology.COORD,
-            allow_worktree_context=True,
-            **{"mission": "software-dev", **_summary(slug)},
-        )
-
-    _assert_no_coordination_leftovers(tmp_path, slug, original_branch, "commit_coord_create_events")
-
-
 # ---------------------------------------------------------------------------
 # (e) #7494: no scaffold survives that names the deleted coordination branch
 # ---------------------------------------------------------------------------
@@ -290,30 +255,16 @@ def _scaffold_dirs(repo: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("topology", [MissionTopology.COORD, MissionTopology.LANES_WITH_COORD], ids=lambda t: t.value)
-@pytest.mark.parametrize(
-    ("refused_branch", "expected_error"),
-    [
-        # The repository's hook aborts every commit: the coordination
-        # creation-events commit is the first one, so it fails there.
-        ("*", "Failed to commit mission-creation events"),
-        # The hook aborts only on the target: the scaffold commit fails after
-        # the coordination branch has been minted and seeded.
-        ("work", "meta.json commit failed"),
-    ],
-    ids=["hook_aborts_coord_commit", "hook_aborts_scaffold_commit"],
-)
-def test_hook_abort_removes_scaffold_naming_deleted_coordination_branch(
-    tmp_path: Path, topology: MissionTopology, refused_branch: str, expected_error: str
-) -> None:
+def test_hook_abort_removes_scaffold_naming_deleted_coordination_branch(tmp_path: Path, topology: MissionTopology) -> None:
     """#7494: the rollback deletes the coordination branch this create minted,
     so the scaffold whose ``meta.json`` declares it goes too, and a retry after
     the operator fixes the hook creates exactly one Mission."""
     _init_repo(tmp_path, branch="work")
     original_branch = _git(tmp_path, "branch", "--show-current").strip()
-    _install_hook(tmp_path, _refuse_on_branch(refused_branch, "no usable Python interpreter - commit ABORTED"))
+    _install_hook(tmp_path, _refuse_on_branch("*", "no usable Python interpreter - commit ABORTED"))
 
     slug = "hook-abort"
-    with pytest.raises(RuntimeError, match=expected_error):
+    with pytest.raises(RuntimeError, match="meta.json commit failed"):
         _create_mission_core_failure_atomic(
             tmp_path,
             slug,
@@ -323,7 +274,7 @@ def test_hook_abort_removes_scaffold_naming_deleted_coordination_branch(
             **{"mission": "software-dev", **_summary(slug)},
         )
 
-    _assert_no_coordination_leftovers(tmp_path, slug, original_branch, f"hook refusing {refused_branch}")
+    _assert_no_coordination_leftovers(tmp_path, slug, original_branch, "hook refusing every commit")
     assert _scaffold_dirs(tmp_path) == [], "no scaffold may survive that names the deleted coordination branch"
 
     (tmp_path / ".git" / "hooks" / "pre-commit").unlink()  # the operator fixes the hook

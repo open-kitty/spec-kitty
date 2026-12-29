@@ -16,6 +16,7 @@ from pathlib import Path
 
 from mission_runtime import MissionTopology as _MissionTopology
 from runtime.next.decision import AnalysisVerdict
+from tests._support.status_seed import start_ledger
 from tests._support.mission_definition import record_mission_type, write_definition
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission as _golden_create_mission,
@@ -162,6 +163,7 @@ def scaffold_software_dev(
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
     if with_spec:
         write_spec_md(feature_dir, requirement_ids or ["FR-001"])
     if with_plan:
@@ -287,24 +289,6 @@ def scaffold_coord_software_dev(
     coord_root = _golden_materialize_coord_worktree(repo_root, result)
     coord_mission_dir = coord_root / "kitty-specs" / result.mission_slug
     coord_mission_dir.mkdir(parents=True, exist_ok=True)
-
-    # coord-artifact-single-home-01M3V4BE WP09 (review cycle 2, same-family
-    # B1-residual fix): the coordination log must CARRY FORWARD the root
-    # checkout's already-committed status events before the WP-lane sentinel
-    # events below are appended -- mirroring what the REAL coord_seed carry-
-    # over does (``contracts/seed.md``). Before this, the coord log's ONLY
-    # content was the hand-seeded ``seed-<wp>-<lane>`` sentinels with no
-    # shared history at all with root's real ``MissionCreated``-style events --
-    # an un-related-histories shape ``establish_coord_write_location``'s fork
-    # detection correctly calls a genuine fork (``CoordSeedForkRefused``) once
-    # a bare-slug ``write_dir`` call (e.g. ``_wrap_with_decision_git_log``)
-    # actually resolves this Mission's real coordination surface instead of
-    # silently degrading to PRIMARY for an unresolved handle (the bug this
-    # same mission's WP09 fixes). This fixture never exercised that fork
-    # check before, because the bug it fixes was masking it.
-    root_status_log = result.feature_dir / "status.events.jsonl"
-    if root_status_log.exists():
-        (coord_mission_dir / "status.events.jsonl").write_bytes(root_status_log.read_bytes())
 
     write_wp_task_files(result.feature_dir, wps)
     (result.feature_dir / "spec.md").write_text("# Spec\n\n## Functional Requirements\n- FR-001: x\n", encoding="utf-8")

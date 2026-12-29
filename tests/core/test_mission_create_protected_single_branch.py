@@ -28,6 +28,7 @@ import pytest
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
+from specify_cli.status.store import read_events
 from specify_cli import app as root_app
 from specify_cli.core import mission_creation
 from specify_cli.core.mission_creation import MissionCreationError, MissionCreationResult, _create_mission_core_failure_atomic
@@ -446,25 +447,25 @@ def _finalized_protected_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     return repo, slug, minted, feature_dir
 
 
-def test_status_transition_commits_to_mission_branch_not_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """W1: the REAL committing status path (`implement` claim via the commit
-    router) lands a NEW commit carrying the status change on `mission_branch`;
-    the protected target never moves."""
-    repo, slug, minted, _feature_dir = _finalized_protected_mission(tmp_path, monkeypatch, "status-commit")
+@pytest.mark.usefixtures("real_events")
+def test_claim_is_recorded_in_the_ledger_and_leaves_both_branches_free_of_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """W1: the `implement` claim is recorded in the Mission's ledger; the protected target
+    never moves, no branch gains a status file, and the write checkout stays on `mission_branch`."""
+    repo, slug, minted, feature_dir = _finalized_protected_mission(tmp_path, monkeypatch, "status-commit")
     main_before = _git(repo, "rev-parse", "main")
-    tip_before = _git(repo, "rev-parse", minted)
 
     implement = runner.invoke(root_app, ["implement", "WP01", "--mission", slug, "--json"])
     assert implement.exit_code == 0, implement.output
 
-    tip_after = _git(repo, "rev-parse", minted)
-    assert tip_after != tip_before, "the claim transition must commit a NEW tip on mission_branch"
-    changed = _git(repo, "diff", "--name-only", tip_before, tip_after).splitlines()
-    assert any(path.endswith("status.events.jsonl") for path in changed), changed
+    assert [str(event.to_lane) for event in read_events(feature_dir)] == ["planned", "claimed", "in_progress"]
+    for branch in ("main", minted):
+        tree = _git(repo, "ls-tree", "-r", "--name-only", branch).splitlines()
+        assert not [path for path in tree if path.endswith(("status.events.jsonl", "status.json"))], branch
     assert _git(repo, "rev-parse", "main") == main_before, "the protected target must never move"
     assert _git(repo, "branch", "--show-current") == minted
 
 
+@pytest.mark.usefixtures("real_events")
 def test_implement_wrong_branch_refused_naming_mission_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """US3.2: with the write checkout switched to another branch, `implement`
     on the protected mission is refused, naming `mission_branch`."""

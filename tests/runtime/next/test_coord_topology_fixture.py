@@ -61,8 +61,9 @@ from specify_cli.missions._read_path_resolver import (
     coord_feature_dir as _compose_coord_feature_dir,
 )
 from specify_cli.status.models import Lane, StatusEvent
+from specify_cli.status.store import read_events
 from specify_cli.status.wp_state import wp_state_for
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests._support.mission_definition import record_mission_type
 from runtime.next.lifecycle_definition import mission_work
 from runtime.next.mission_definition import load_mission_definition
@@ -121,17 +122,14 @@ def claim_and_start_events(wp_id: str = _DEFAULT_WP_ID) -> list[dict[str, Any]]:
     ]
 
 
-def _write_events(feature_dir: Path, mission_slug: str, wp_events: list[dict[str, Any]] | None) -> None:
-    """Write *wp_events* to ``feature_dir``'s ``status.events.jsonl`` via the
-    real ``tests._support.status_seed.seed_status_event`` I/O path (never hand-
-    crafted JSON) -- an empty (zero-line) file when *wp_events* is falsy,
-    which folds to ``Lane.UNINITIALIZED`` on read (WP01's own default-variant
-    reuse case, tasks file T001 step 3)."""
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.touch()
+def _record_events(primary_dir: Path, mission_slug: str, wp_events: list[dict[str, Any]] | None) -> None:
+    """Record *wp_events* in the Mission's ledger. With none, the ledger is started and holds no
+    work package, which reads as ``Lane.UNINITIALIZED`` (WP01's own default-variant reuse case,
+    tasks file T001 step 3)."""
+    start_ledger(primary_dir)
     for index, spec in enumerate(wp_events or []):
         seed_status_event(
-            feature_dir,
+            primary_dir,
             StatusEvent(
                 event_id=f"wp02-fixture-{index:03d}",
                 mission_slug=mission_slug,
@@ -155,19 +153,14 @@ def build_coord_topology_fixture(tmp_path: Path, *, wp_events: list[dict[str, An
     real ``meta.json`` (``topology: coord``) and a real ``tasks/WP01-
     sample.md``; a real coordination branch; and a ``coord_feature_dir`` --
     the EXACT directory ``specify_cli.missions._read_path_resolver.
-    coord_feature_dir`` composes for that branch -- holding ONLY
-    ``status.events.jsonl`` seeded with *wp_events* (never ``tasks/``, never
-    ``meta.json``: the coordination worktree genuinely never receives the
+    coord_feature_dir`` composes for that branch -- holding
+    nothing (never ``tasks/``, never ``meta.json``: the coordination worktree genuinely never receives the
     PRIMARY-partition artifacts a coord-topology mission's coordination
     branch is cut before ``specify``/``plan``/``tasks`` ever run, per spec.md's
     Scope Narrowing section).
 
-    The SAME *wp_events* are also written to ``primary_dir``'s own
-    ``status.events.jsonl`` (T004's regression-pin surface): this is the
-    realistic shape a flattened/``single_branch`` mission's feature_dir
-    genuinely has (``tasks/`` and ``status.events.jsonl`` co-located), which
-    is exactly what makes the T004 pin a genuine parallel comparison rather
-    than an artificial one.
+    *wp_events* go to the Mission's one ledger, so the coordination and the
+    PRIMARY directory read the same status and differ only in ``tasks/``.
 
     ``wp_events`` defaults to ``None`` (zero events, folds to
     ``Lane.UNINITIALIZED``) so WP01 can reuse this default for its own
@@ -211,8 +204,7 @@ def build_coord_topology_fixture(tmp_path: Path, *, wp_events: list[dict[str, An
     coord_dir = _compose_coord_feature_dir(repo_root, _MISSION_SLUG, _FIXTURE_MID8)
     coord_dir.mkdir(parents=True)
 
-    _write_events(coord_dir, _MISSION_SLUG, wp_events)
-    _write_events(primary_dir, _MISSION_SLUG, wp_events)
+    _record_events(primary_dir, _MISSION_SLUG, wp_events)
 
     return CoordTopologyFixture(
         primary_dir=primary_dir,
@@ -228,13 +220,10 @@ def build_coord_topology_fixture(tmp_path: Path, *, wp_events: list[dict[str, An
 
 
 class TestT001FixtureBuilder:
-    def test_coord_side_never_receives_tasks_and_carries_only_the_events_file(self, tmp_path: Path) -> None:
+    def test_coord_side_receives_neither_tasks_nor_a_status_copy(self, tmp_path: Path) -> None:
         fixture = build_coord_topology_fixture(tmp_path, wp_events=claim_and_start_events())
 
-        assert not (fixture.coord_feature_dir / "tasks").exists()
-        assert not (fixture.coord_feature_dir / "meta.json").exists()
-        coord_contents = sorted(p.name for p in fixture.coord_feature_dir.iterdir())
-        assert coord_contents == ["status.events.jsonl"]
+        assert list(fixture.coord_feature_dir.iterdir()) == []
 
     def test_primary_side_carries_the_real_wp_task_file(self, tmp_path: Path) -> None:
         fixture = build_coord_topology_fixture(tmp_path, wp_events=claim_and_start_events())
@@ -246,15 +235,15 @@ class TestT001FixtureBuilder:
     def test_wp_events_content_matches_what_was_supplied(self, tmp_path: Path) -> None:
         fixture = build_coord_topology_fixture(tmp_path, wp_events=claim_and_start_events())
 
-        raw_lines = (fixture.coord_feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()
-        transitions = [(json.loads(line)["from_lane"], json.loads(line)["to_lane"]) for line in raw_lines if line]
-        assert transitions == [("planned", "claimed"), ("claimed", "in_progress")]
+        for directory in (fixture.primary_dir, fixture.coord_feature_dir):
+            transitions = [(str(event.from_lane), str(event.to_lane)) for event in read_events(directory)]
+            assert transitions[-2:] == [("planned", "claimed"), ("claimed", "in_progress")]
 
-    def test_default_wp_events_is_none_folds_to_an_empty_events_file(self, tmp_path: Path) -> None:
+    def test_default_wp_events_is_none_leaves_a_ledger_without_work_packages(self, tmp_path: Path) -> None:
         fixture = build_coord_topology_fixture(tmp_path)
 
-        assert (fixture.coord_feature_dir / "status.events.jsonl").read_text(encoding="utf-8") == ""
-        assert (fixture.primary_dir / "status.events.jsonl").read_text(encoding="utf-8") == ""
+        assert read_events(fixture.coord_feature_dir) == []
+        assert read_events(fixture.primary_dir) == []
 
 
 # ---------------------------------------------------------------------------
@@ -360,8 +349,7 @@ class TestT003Fr009IsolatedReproduction:
 class TestT004RegressionPin:
     def test_should_advance_wp_step_already_correctly_blocks_for_primary_dir(self, tmp_path: Path) -> None:
         """Passes today, unmodified. The SAME `in_progress` event content,
-        read directly from `primary_dir` (`tasks/` and `status.events.jsonl`
-        co-located there -- no coord split, exactly the shape a flattened /
+        read directly from `primary_dir` (`tasks/` is there -- no coord split, exactly the shape a flattened /
         `single_branch` mission's `feature_dir` genuinely has), already
         correctly blocks. This is what proves T003's RED is SPECIFICALLY the
         coord-anchoring gap and not `_wp_blocks_step`'s own logic: same
