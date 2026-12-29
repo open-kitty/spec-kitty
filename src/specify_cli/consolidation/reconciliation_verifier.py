@@ -1056,12 +1056,9 @@ class MergeOutcomeVerifier:
     def _commit_is_content(self, sha: str, claim: ApprovedWpCommitSet) -> bool:
         """True when *sha* changes at least one path that is NOT mission bookkeeping.
 
-        A commit is spec-kitty housekeeping (NOT content) when every path it
-        changed is either toolchain-generated churn (the canonical status/meta/
-        matrix denylist) or lives under the mission's planning/status directory
-        (``planning_prefix`` — covers the retrospective/tasks/plan artifacts that
-        are not status-state kinds). A commit with any other changed path is real
-        content, subject to the closed-world attribution check above.
+        A commit is housekeeping when every path it changed is toolchain churn (the canonical status/meta/matrix
+        denylist) or lives under the mission's planning/status directory (``planning_prefix``: retrospective, tasks
+        and plan artifacts). Any other changed path is content, subject to the closed-world attribution check above.
         """
         return bool(self._content_paths(sha, changed_paths_of(self._repo, sha), claim))
 
