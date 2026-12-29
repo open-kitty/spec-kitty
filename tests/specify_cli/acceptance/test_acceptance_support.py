@@ -16,7 +16,7 @@ from specify_cli.acceptance.recorded_conventions import RecordedConfig, Recorded
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
 from specify_cli.status.models import ReviewResult
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, record_evidence_prerequisites
 from tests._support.mission_definition import record_without_path_conventions
 
@@ -98,6 +98,7 @@ def _review_evidence(wp_id: str) -> dict[str, dict[str, str]]:
 def _approve_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
     """The implementer implements and submits *wp_id*; another tool claims the review and approves it."""
     _start_wp(feature_repo, mission_slug, wp_id)
+    _implement(feature_repo, mission_slug, wp_id)
     _move(feature_repo, mission_slug, wp_id, ("in_progress", "for_review"), _IMPLEMENTER)
     _move(feature_repo, mission_slug, wp_id, ("for_review", "in_review"), _REVIEWER)
     _move(
@@ -114,38 +115,44 @@ def _approve_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
 def _land_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
     """Implement, independently approve and land *wp_id* (``approved -> done``, the only edge into ``done``).
 
-    Its implementation is committed on its code lane first (:func:`_record_implementation`), so
-    ``implementation-ready`` finds the owned change the approving edges require.
+    Its lane is cut first (:func:`_prepare_lanes`), so the claim opens the work window its implementation lands in.
     """
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, wp_id)
     _move(feature_repo, mission_slug, wp_id, ("approved", "done"), _REVIEWER, evidence=_review_evidence(wp_id))
 
 
-def _record_implementation(feature_repo: Path, mission_slug: str) -> None:
-    """#6715: give each work package on the shared lane its own owned files and its own lane commit.
+def _prepare_lanes(feature_repo: Path, mission_slug: str) -> None:
+    """Before any claim: give each work package its own owned files, and cut each code lane.
 
-    A planning lane has no branch of its own: its work is committed where it is written, on the
-    checked-out branch, which its evidence window (planning commit .. that branch) reads.
+    The claim records the work window at the head of the branch the work is written to, so a code
+    lane's branch exists by then. A planning lane has no branch of its own.
     """
+    feature_dir = feature_repo / "kitty-specs" / mission_slug
+    lanes = require_lanes_json(feature_dir).lanes
+    for lane in lanes:
+        for wp_id in lane.wp_ids:
+            declare_owned_files(feature_dir, [wp_id], [f"src/{wp_id.lower()}/**"])
+    record_evidence_prerequisites(feature_repo, feature_dir)
+    for lane in lanes:
+        if lane.lane_id != "lane-planning":
+            create_lane_branch(feature_repo, feature_dir, lane_id=lane.lane_id)
+
+
+def _implement(feature_repo: Path, mission_slug: str, wp_id: str) -> None:
+    """After the claim: commit *wp_id*'s owned change on its lane, or for a planning lane on the checked-out branch."""
     from tests.utils import run
 
     feature_dir = feature_repo / "kitty-specs" / mission_slug
-    lanes = require_lanes_json(feature_dir).lanes
-    wp_ids = [wp_id for lane in lanes for wp_id in lane.wp_ids]
-    for wp_id in wp_ids:
-        declare_owned_files(feature_dir, [wp_id], [f"src/{wp_id.lower()}/**"])
-    record_evidence_prerequisites(feature_repo, feature_dir)
-    for lane in lanes:
-        for wp_id in lane.wp_ids:
-            path = f"src/{wp_id.lower()}/impl.py"
-            if lane.lane_id != "lane-planning":
-                commit_lane_implementation(feature_repo, feature_dir, lane_id=lane.lane_id, path=path)
-                continue
-            (feature_repo / path).parent.mkdir(parents=True, exist_ok=True)
-            (feature_repo / path).write_text(f"# implementation of {path}\n", encoding="utf-8")
-            run(["git", "add", path], cwd=feature_repo)
-            run(["git", "commit", "-m", f"feat: implement {path}"], cwd=feature_repo)
+    lane = next(lane for lane in require_lanes_json(feature_dir).lanes if wp_id in lane.wp_ids)
+    path = f"src/{wp_id.lower()}/impl.py"
+    if lane.lane_id != "lane-planning":
+        commit_lane_implementation(feature_repo, feature_dir, lane_id=lane.lane_id, path=path)
+        return
+    (feature_repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (feature_repo / path).write_text(f"# implementation of {path}\n", encoding="utf-8")
+    run(["git", "add", path], cwd=feature_repo)
+    run(["git", "commit", "-m", f"feat: implement {path}"], cwd=feature_repo)
 
 
 def _seed_convention_dirs(feature_repo: Path, mission_slug: str) -> None:
@@ -333,7 +340,7 @@ def test_accept_command_reports_approved_wps_without_closing(feature_repo: Path,
     write_acceptance_matrix(feature_dir, _passing_acceptance_matrix(mission_slug))
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Add more WPs and meta"], cwd=feature_repo)
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
 
     # WP-path gathering (_gather_work_packages): planned WPs are bucketed in
     # task-file order and drive the non-terminal-lane fix-order entry.
@@ -435,7 +442,7 @@ def test_accept_no_commit_reports_merge_pending_without_mutation(feature_repo: P
     write_acceptance_matrix(feature_dir, _passing_acceptance_matrix(mission_slug))
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Add meta"], cwd=feature_repo)
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
@@ -596,7 +603,7 @@ def test_accept_diagnose_does_not_mutate_matrix_metadata_or_events(feature_repo:
     run(["git", "branch", "-M", "main"], cwd=feature_repo)
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Prepare accepted lane mission"], cwd=feature_repo)
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
@@ -661,7 +668,7 @@ def test_accept_diagnose_does_not_execute_custom_negative_invariants(feature_rep
     run(["git", "branch", "-M", "main"], cwd=feature_repo)
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Prepare custom invariant mission"], cwd=feature_repo)
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
@@ -705,9 +712,11 @@ def test_accept_does_not_require_done_evidence_for_approved_wp(feature_repo: Pat
     write_acceptance_matrix(feature_dir, _passing_acceptance_matrix(mission_slug))
     run(["git", "add", "."], cwd=feature_repo)
     run(["git", "commit", "-m", "Add meta"], cwd=feature_repo)
-    _record_implementation(feature_repo, mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
 
     for lane in ("claimed", "in_progress", "for_review", "in_review"):
+        if lane == "for_review":
+            _implement(feature_repo, mission_slug, "WP01")
         emit_status_transition(
             feature_dir=feature_dir,
             mission_slug=mission_slug,
@@ -917,6 +926,9 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     """Doing and for_review WPs should still require assignee."""
     from tests.utils import run
 
+    write_single_lane_manifest(feature_repo / "kitty-specs" / mission_slug)
+    _prepare_lanes(feature_repo, mission_slug)
+
     # Test doing lane
     _start_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
@@ -926,6 +938,7 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     assert any("missing assignee" in issue for issue in summary.metadata_issues), "Doing lane should still require assignee"
 
     # Test for_review lane
+    _implement(feature_repo, mission_slug, "WP01")
     _move(feature_repo, mission_slug, "WP01", ("in_progress", "for_review"), _IMPLEMENTER)
     run(["git", "commit", "-am", "Move to for_review without assignee"], cwd=feature_repo)
 

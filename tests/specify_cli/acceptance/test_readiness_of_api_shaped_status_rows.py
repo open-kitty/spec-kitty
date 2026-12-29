@@ -126,9 +126,10 @@ def _cancel_wp02(feature_dir: Path, variant: str) -> None:
 def _seed_mission(tmp_path: Path, *, wp02_cancel: str | None) -> Path:
     repo_root, feature_dir = _create_test_feature(tmp_path, _SLUG, omit_status_events=True)
     # The removed API wrote these rows for Missions recorded before Open Packs v0.6.0 declared
-    # ``review-independent``: its bare-string actors record no role, which that guard reads. The
+    # ``review-independent``: its bare-string actors record no role, which that guard reads, and its
+    # claims record no work window, which ``implementation-ready`` reads now. The
     # Mission records the definition as such a repository holds it.
-    record_without_path_conventions(feature_dir, dropped_guards=("review-independent",))
+    record_without_path_conventions(feature_dir, dropped_guards=("review-independent", "implementation-ready"))
     _git(repo_root, "branch", "-M", "main")
     mission_id = derive_mission_id(_SLUG)
     meta_path = feature_dir / "meta.json"
