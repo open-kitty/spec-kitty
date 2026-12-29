@@ -442,6 +442,8 @@ _ALLOWED_ENGINE_ACCESS: dict[str, frozenset[str]] = {
             "TransitionEventError",
             "check_reported_event",
             "declared_event_transitions",
+            # The step issued again when a success clears its block: the engine records and writes it.
+            "reissue_blocked_step",
         }
     ),
     "_planner": frozenset({"plan_next"}),
