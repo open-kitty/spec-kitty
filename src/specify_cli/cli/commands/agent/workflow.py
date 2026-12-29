@@ -2656,8 +2656,11 @@ def review(
         # this clone holds no ref for the branch at all.
         from specify_cli.coordination.surface_resolver import materialize_coord_surface_for_write
 
-        _executor.refuse_mission_without_work_packages(main_repo_root, mission_slug, action="review")
+        # Refused before the write when the Mission is here to judge; in a clone that holds it
+        # only on the unmaterialized branch, its definition can be read only afterwards.
+        _executor.refuse_mission_without_work_packages(main_repo_root, mission_slug, action="review", only_if_held=True)
         materialize_coord_surface_for_write(main_repo_root, mission_slug)
+        _executor.refuse_mission_without_work_packages(main_repo_root, mission_slug, action="review")
 
         # Determine which WP to review
         if request.wp_id:

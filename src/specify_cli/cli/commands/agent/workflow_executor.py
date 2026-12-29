@@ -617,20 +617,23 @@ def ensure_workspace_materialized(
         raise typer.Exit(1)
 
 
-def refuse_mission_without_work_packages(repo_root: Path, mission_slug: str, *, action: str) -> None:
+def refuse_mission_without_work_packages(repo_root: Path, mission_slug: str, *, action: str, only_if_held: bool = False) -> None:
     """Refuse ``agent action <action>`` on a Mission with no work-package lifecycle to decide by (FR-005).
 
     A Mission whose recorded definition declares none has no Work Packages
     (``MISSION_HAS_NO_WORK_PACKAGES``); one that recorded no definition, or whose record
     cannot be read, refuses by that error's own code. All before a Work Package is looked
     up, with nothing written. A Mission that cannot be resolved is left to the doors that
-    already refuse it.
+    already refuse it. ``only_if_held``: say nothing about a Mission whose files this
+    checkout does not hold yet, for a caller that materializes them and asks again.
     """
     from specify_cli.cli.commands._work_package_door import require_work_package_lifecycle  # noqa: PLC0415
 
     try:
         planning_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     except (ActionContextError, OSError, ValueError):
+        return
+    if only_if_held and not (planning_dir / "meta.json").is_file():
         return
     try:
         require_work_package_lifecycle(planning_dir, f"agent action {action}")

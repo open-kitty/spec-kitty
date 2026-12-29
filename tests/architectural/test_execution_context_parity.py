@@ -140,6 +140,7 @@ import pytest
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [
     pytest.mark.architectural,
@@ -277,6 +278,7 @@ def _build_mission_dir(repo_root: Path, slug: str) -> Path:
 
     # Mission metadata
     (feature_dir / "meta.json").write_text(_META_JSON, encoding="utf-8")
+    ensure_recorded_lifecycle(feature_dir)  # recorded at create (FR-003)
 
     # WP task files
     (tasks_dir / "WP01.md").write_text(_WP01_MD, encoding="utf-8")
