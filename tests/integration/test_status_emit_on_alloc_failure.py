@@ -68,6 +68,12 @@ def _read_events(mission: Mission) -> list[dict[str, Any]]:
     return [event for event in map(json.loads, filter(str.strip, lines)) if "kind" not in event]
 
 
+def _is_tester(event: dict[str, Any]) -> bool:
+    """Whether the run's ``--actor tester`` recorded *event* (a structured actor, #6400)."""
+    actor = event.get("actor")
+    return actor == "tester" or (isinstance(actor, dict) and actor.get("tool") == "tester")
+
+
 def _dependency_conflict_mission(repo: Path) -> Mission:
     """WP02 (lane-b) depends on an approved WP01 (lane-a) whose lane conflicts with the mission branch."""
     mission = build_mission(
@@ -108,7 +114,7 @@ def _assert_left_planned_with_next_step(mission: Mission, output: str, wp_id: st
     # ``blocked`` lane ever entered, and no lifecycle event at all for this run.
     events = _read_events(mission)
     assert all(e["to_lane"] != "blocked" for e in events)
-    assert [e for e in events if e["wp_id"] == wp_id and e.get("actor") == "tester"] == []
+    assert [e for e in events if e["wp_id"] == wp_id and _is_tester(e)] == []
     assert len(mission.events_path.read_text(encoding="utf-8").splitlines()) == events_before
 
     # Observable STATE 3: the actionable next_step is surfaced verbatim, through the
@@ -192,7 +198,7 @@ def test_rerun_after_resolution_acquires_no_review_cycle_pointer(repo: Path) -> 
     events = _read_events(mission)
     # The normal claim actually happened (proceeded, not an unblock detour).
     assert (wp_snapshot_state(mission.feature_dir, "WP02") or {}).get("lane") == "in_progress"
-    wp02_claim = [(e["from_lane"], e["to_lane"]) for e in events if e.get("actor") == "tester" and e["wp_id"] == "WP02"]
+    wp02_claim = [(e["from_lane"], e["to_lane"]) for e in events if _is_tester(e) and e["wp_id"] == "WP02"]
     assert wp02_claim == [("planned", "claimed"), ("claimed", "in_progress")]
     # No ``blocked`` lane was ever entered across both runs.
     assert all(e["to_lane"] != "blocked" for e in events)

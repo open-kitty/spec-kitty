@@ -33,7 +33,7 @@ from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
 from specify_cli.status.store import read_event_stream
 from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, write_single_lane_manifest
 from tests.terminus.conftest import pin_planning_commit
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -109,9 +109,9 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "seed ac5 hash-guard fixture")
-    # #6715: pin the planning commit and commit WP01's owned change on its lane.
+    # Pin the planning commit and cut the lane, so the claim opens WP01's work window there.
     pin_planning_commit(repo, feature_dir, commit_message="record planning commit")
-    commit_lane_implementation(repo, feature_dir, lane_id="lane-a", path="src/core.py")
+    create_lane_branch(repo, feature_dir)
 
     # Seed genesis -> planned so the WP exists in the log at planned.
     seed_status_event(
@@ -186,6 +186,7 @@ def test_ac5_hash_stable_across_driven_lifecycle_with_proof_of_drive(tmp_path: P
 
     # 1. claim (planned -> claimed): claim triple rides the transition sidecar.
     drive("claim", ["move-task", "WP01", "--to", "claimed", "--shell-pid", "424242", "--agent", "claude", "--note", "claiming for work", *m])
+    commit_lane_implementation(repo, feature_dir, lane_id="lane-a", path="src/core.py")
     # 2. mark-subtask-done: CHECKBOX completion is event-sourced (no tasks.md write).
     drive("mark-subtask-done", ["mark-status", "T001", "--status", "done", *m])
     # 3. add note (claimed -> in_progress): the note is an off-axis annotation.

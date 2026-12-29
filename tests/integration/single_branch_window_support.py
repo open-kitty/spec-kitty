@@ -186,8 +186,8 @@ def submit(m: Mission, wp: str) -> None:
     emit(m, wp, "in_review", "bob")
 
 
-def approve(m: Mission, wp: str) -> None:
-    emit(m, wp, "approved", "bob", "--review-result-json", _REVIEW)
+def approve(m: Mission, wp: str, *extra: str) -> None:
+    emit(m, wp, "approved", "bob", "--review-result-json", _REVIEW, *extra)
 
 
 def send_back(m: Mission, wp: str) -> None:

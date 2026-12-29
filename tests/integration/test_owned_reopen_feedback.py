@@ -202,6 +202,10 @@ def test_explicit_profiles_preserved_on_actual_owned_hops(
     ]:
         result = _move(case, target, profile, *(["--reviewer", "reviewer-renata"] if target == "approved" else []))
         assert result.exit_code == 0, (target, result.output)
+        if target == "in_progress":  # the implementer's change, inside the window the claim opened
+            (case.owned_root / "src/wp01/main.zig").write_text("pub fn answer() u8 { return 43; }\n")
+            _git(case.owned_root, "add", "src")
+            _git(case.owned_root, "commit", "-qm", "controlled implementation after the claim")
         event = list(read_events(case.mission_dir))[-1]
         assert event.to_lane == target
         assert event.force is False, event.to_dict()

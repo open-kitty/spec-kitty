@@ -241,7 +241,8 @@ def test_unstamped_approval_refuses_then_attest_lifts(mission: Mission, monkeypa
     submit(mission, "WP01")
     with monkeypatch.context() as patch:
         patch.setattr(lane_head, "_read_lane_head", lambda **_kwargs: lane_head.LaneHeadReading.not_applicable())
-        approve(mission, "WP01")
+        # With no window to read, ``implementation-ready`` refuses the unforced verdict: the reviewer forces it.
+        approve(mission, "WP01", "--force", "--reason", "reviewed; the window could not be read")
     before = tip(mission, TARGET)
 
     rc, out = consolidate(mission)

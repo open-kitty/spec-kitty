@@ -37,7 +37,7 @@ from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.migration.mission_state import LANES_REBUILT_ACTION, repair_repo
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.emit import emit_status_transition
-from tests.lane_test_utils import commit_lane_implementation
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch
 from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -154,7 +154,7 @@ def test_repaired_wedge_advances_to_approval_on_default_lane_cli(tmp_path: Path,
     (non-``--owned-checkout``) lane path. GREEN here proves
     FR-003/NFR-001/SC-002/User-Story-1/T013 for the mainstream path: after
     ``doctor mission-state --fix``, the recovered mission's WP claims,
-    progresses, and reaches ``approved`` without any transition refusing.
+    progresses, and reaches ``approved`` once it is claimed again.
     """
     repo, feature_dir = _build_wedged_repo(tmp_path)
 
@@ -169,8 +169,7 @@ def test_repaired_wedge_advances_to_approval_on_default_lane_cli(tmp_path: Path,
     # target-branch tip rather than a bare ``None``.
     assert lanes.planning_commit_sha is not None
 
-    # #6715: the implementer's owned-file change lives on the rebuilt lane's branch.
-    commit_lane_implementation(repo, feature_dir, lane_id=lanes.lanes[0].lane_id, path="src/wp01/mod.py")
+    create_lane_branch(repo, feature_dir, lane_id=lanes.lanes[0].lane_id)
     monkeypatch.chdir(repo)
 
     def _move(to: str, *extra: str, agent: str = _AGENT) -> None:
@@ -180,16 +179,23 @@ def test_repaired_wedge_advances_to_approval_on_default_lane_cli(tmp_path: Path,
         )
         assert invocation.exit_code == 0, invocation.output
 
-    # WP01 is already "claimed" (the wedge) -- resume to in_progress, then
-    # drive the rest of the chain through to approval. No step should refuse.
+    # The wedged claim was made with no lanes.json, so it recorded no work window, and
+    # ``implementation-ready`` reads only a recorded one. Follow the route its refusal names:
+    # reset to planned from in_progress, claim again, implement, then drive the rest to approval.
     _move("doing")
+    reason = tmp_path / "claim-again.md"
+    reason.write_text("**Issue**: the wedged claim recorded no work window.\n", encoding="utf-8")
+    _move("planned", "--review-feedback-file", str(reason))
+    _move("claimed")
+    _move("doing")
+    commit_lane_implementation(repo, feature_dir, lane_id=lanes.lanes[0].lane_id, path="src/wp01/mod.py")
     _move("for_review")
     _move("in_review", "--reviewer", "reviewer", agent=_REVIEWER)
     _move("approved", "--reviewer", "reviewer", "--approval-ref", "local-review", agent=_REVIEWER)
 
     events = [json.loads(line) for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
     transitions = [row["to_lane"] for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
-    assert transitions == ["planned", "claimed", "in_progress", "for_review", "in_review", "approved"]
+    assert transitions == ["planned", "claimed", "in_progress", "planned", "claimed", "in_progress", "for_review", "in_review", "approved"]
 
     final_state = json.loads((feature_dir / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
     assert final_state["lane"] == "approved"

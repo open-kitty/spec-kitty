@@ -42,6 +42,7 @@ from tests.integration.test_review_durability_matrix import (
     _disable_branch_protection_for_coord_cell,
     _seed_coord_wp_in_review,
 )
+from tests.lane_test_utils import claim_window
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_move_task_durability import (
     _FaultInjectableCoordRouter,
@@ -194,7 +195,7 @@ def test_for_review_move_task_with_note_leaves_clean_coord_tree(tmp_path: Path) 
     record_wp01_implementation(ctx)  # #6715: the ->for_review hop reads implementation evidence
     # Seed WP01 currently in_progress on the coord husk (fresh, single event).
     ctx.status_events_path.unlink()
-    _seed_wp_event(ctx.coord_feature_dir, _WP_ID, "in_progress", seq=0)
+    _seed_wp_event(ctx.coord_feature_dir, _WP_ID, "in_progress", seq=0, policy_metadata=claim_window(ctx.primary_feature_dir, "in_progress"))
     _commit_coord_baseline(ctx, "test: commit coord in_progress baseline")
 
     assert _coord_status_porcelain(ctx) == "", "precondition failed: coord status tree must be clean before the move"

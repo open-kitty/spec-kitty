@@ -39,6 +39,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 import typer
@@ -179,7 +180,8 @@ def _seed_event_at(seq: int) -> str:
     return f"2026-01-01T00:{seq:02d}:00+00:00"
 
 
-def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str, *, seq: int) -> None:
+def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str, *, seq: int, policy_metadata: dict[str, Any] | None = None) -> None:
+    """Seed one forced hop; *policy_metadata* carries the work window a real claim records (``claim_window``)."""
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -192,6 +194,7 @@ def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str, *, seq: int) -> 
             actor="test",
             force=True,
             execution_mode="worktree",
+            policy_metadata=policy_metadata,
         ),
     )
 

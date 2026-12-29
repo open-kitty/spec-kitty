@@ -354,10 +354,11 @@ def test_a_landed_default_mission_is_never_sent_to_its_retained_mission_branch(t
     _git(mission.repo, "switch", "-q", "-c", "verdict/fr-002", _TARGET)  # the printed remedy
     retried = _sk(mission, "agent", "status", "emit", "WP01", "--to", "planned", "--actor", "operator", "--force", "--reason", "r", "--mission", mission.slug)
 
-    assert retried.returncode == 0, retried.stdout[-2000:] + retried.stderr[-2000:]  # the refused command, retried as told
-    emitted_heads = _heads(mission)
-    assert {name for name in emitted_heads if emitted_heads[name] != before.get(name)} == {"verdict/fr-002"}  # committed there only
-    assert emitted_heads["verdict/fr-002"] != before[_TARGET]
+    # The placement now resolves, so the lifecycle decides the refused command: ``done`` is terminal, forced or not.
+    out = " ".join((retried.stdout + retried.stderr).split())
+    assert retried.returncode != 0 and "done -> planned is not an edge" in out, out
+    assert "PLANNING_CHECKOUT_MISSING" not in out, out
+    assert _heads(mission) == {**before, "verdict/fr-002": before[_TARGET]}, "a refused move commits nothing"
 
     payload = _verdict(mission, "pass")
 

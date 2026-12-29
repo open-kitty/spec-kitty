@@ -96,6 +96,7 @@ from tests.integration.test_review_durability_matrix import (
     _coord_cell_ports,
     _disable_branch_protection_for_coord_cell,
 )
+from tests.lane_test_utils import claim_window
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_move_task_durability import (
     _FaultInjectableCoordRouter,
@@ -177,7 +178,7 @@ def test_coord_surface_tasks_md_never_reaches_primary_safe_commit_bundle(
 
     # Seed WP01 in_progress on the authoritative coord status log.
     ctx.status_events_path.unlink()
-    _seed_wp_event(ctx.coord_feature_dir, _WP_ID, "in_progress", seq=0)
+    _seed_wp_event(ctx.coord_feature_dir, _WP_ID, "in_progress", seq=0, policy_metadata=claim_window(ctx.primary_feature_dir, "in_progress"))
 
     # ``tasks-finalize`` leaves a ``tasks.md`` in the coordination worktree's
     # mission dir (step 3 of the issue's reproduction). Create it there so the

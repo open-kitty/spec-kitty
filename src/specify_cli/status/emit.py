@@ -808,7 +808,9 @@ def _owned_change_detail(wp_id: str, verdict: Any) -> str:
     """What the evidence read: the work window diffed, or why there is none (``wp_evidence.OwnedChangeVerdict``)."""
     if verdict.window is None:
         return (
-            f"{wp_id} has no work window: {verdict.detail}. Claim it again from planned and commit its change after that claim, "
+            f"{wp_id} has no work window: {verdict.detail}. Reset it to planned from in_progress "
+            "with --review-feedback-file (a reset out of review keeps the old window), "
+            "claim it again and commit its change after that claim, "
             "or, when the work is there and reviewed, move it with --force and a --note that says so"
         )
     base, tip = verdict.window

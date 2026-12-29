@@ -660,8 +660,9 @@ content by the approval-stamp bound and lists the gap, as before. But `consolida
 v0.6.0) the run stops there and rolls back. Move the work package to `done` first, with
 `move-task <WP> --to done --force --note "<why>" --done-override-reason "<why>"`, then consolidate. A Mission recorded from an earlier definition is not affected.
 
-The routes are those the refusal prints: claim the work package again and commit its change after that
-claim, or move it with `--force` and a note. Force bridges the guard on a declared edge only, is
+The routes are those the refusal prints: reset the work package to `planned` from `in_progress`, claim it
+again and commit its change after that claim, or move it with `--force` and a note. A reset out of
+`in_review` or `approved` is rework and keeps the old window (ADR `2026-11-08-2`), so it does not help. Force bridges the guard on a declared edge only, is
 recorded, and does not stand in for a review.
 
 Before this change, `finalize-tasks` could write `owned_files: []` into the task file of
