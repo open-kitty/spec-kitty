@@ -10,6 +10,7 @@ import subprocess
 from kernel.clock import now_utc
 from kernel.site_urls import DOCS_BASE_URL
 from pathlib import Path
+from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, NoReturn
 
@@ -254,6 +255,14 @@ def _validated_agent_selection(
     return selected
 
 
+#: This re-run brought the project's files to this release's shape and recorded the release.
+#: `upgrade` still exists and still runs the steps this re-run leaves out (per-clone
+#: git excludes and hooks, the migration record), so the panel names it for those only.
+_UPGRADE_HINT = (
+    "This re-run brought the project to this Spec Kitty release. [cyan]spec-kitty upgrade[/cyan]\nstill runs the upgrade steps a re-run of init leaves out."
+)
+
+
 def _already_initialized_message(stated_empty: bool, requested_agents: list[str] | None) -> str:
     """Render the Already-Initialized panel body for the project's agent-list shape (#6493).
 
@@ -270,8 +279,7 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
             "naming the affected paths — shared command skills with the recovery command\n"
             "[cyan]spec-kitty agent config sync --create-missing --keep-orphaned[/cyan];\n"
             "an unusable per-agent skill file is preserved untouched, so rename or\n"
-            "remove it and re-run init.\n"
-            "Run [cyan]spec-kitty upgrade[/cyan] to migrate to the latest version."
+            "remove it and re-run init.\n" + _UPGRADE_HINT
         )
     body = (
         "[yellow]Already initialized.[/yellow]\n"
@@ -287,7 +295,7 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
             "well; run `spec-kitty agent config add <agent>` only if that is the\n"
             "ownership you want."
         )
-    return body + "\nRun [cyan]spec-kitty upgrade[/cyan] to migrate to the latest version."
+    return body + "\n" + _UPGRADE_HINT
 
 
 def _check_initialized_command_skills(project: Path, requested: str | None) -> list[str]:
@@ -620,8 +628,124 @@ def _converge_existing_project_git_files(project_path: Path) -> None:
         _console.print("[dim]Review and commit these changes so every clone gets them.[/dim]")
 
 
+def _finish_existing_project_convergence(project_path: Path) -> None:
+    """Remove what an earlier release left in this clone, and record the release the project is at.
+
+    Each step decides from the files alone and keeps no record, so a second run finds
+    nothing to do and prints nothing:
+
+    * a project-local Codex home the narrowed ``.gitignore`` would expose is excluded in
+      this clone's ``.git/info/exclude`` (#7729);
+    * generated copies of surfaces Spec Kitty no longer generates (agent profiles, the
+      ``charter`` command skill) are removed where a manifest proves them unchanged;
+    * generated project-local command files (written before 3.1.2) are removed where
+      they carry Spec Kitty's version marker;
+    * ``.kittify/metadata.yaml`` records this CLI's version.
+
+    Anything Spec Kitty cannot prove it wrote is kept and named.
+
+    Raises:
+        ValueError: a proven copy could not be removed, the Codex home could not be
+            excluded, or ``metadata.yaml`` is not valid YAML.
+    """
+    from specify_cli.agent_utils.codex_home_exclusion import exclude_project_local_codex_home
+    from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
+    from specify_cli.skills.generated_copy_removal import remove_proven_generated_copies
+
+    assert _console is not None
+    codex_home = exclude_project_local_codex_home(project_path)
+    copies = remove_proven_generated_copies(project_path)
+    commands = remove_generated_project_command_files(project_path)
+    if copies.removed:
+        folders = Counter(path.rsplit("/", 1)[0] + "/" for path in copies.removed)
+        where = ", ".join(f"{folder} ({count})" for folder, count in sorted(folders.items()))
+        _console.print(
+            f"Removed {len(copies.removed)} generated file(s) Spec Kitty no longer generates, each unchanged since it was generated: {where}",
+            style="dim",
+            markup=False,
+            soft_wrap=True,
+        )
+    for change in (*codex_home.changes, *commands.changes):
+        _console.print(change, style="dim", markup=False, soft_wrap=True)
+    for warning in (*codex_home.warnings, *copies.warnings, *commands.warnings):
+        _console.print(warning, style="yellow", markup=False, soft_wrap=True)
+    errors = (*codex_home.errors, *copies.errors)
+    if errors:
+        raise ValueError("; ".join(errors))
+    stamped = _record_cli_version(project_path)
+    if stamped is not None:
+        note = f"Recorded Spec Kitty {stamped[1]} in .kittify/metadata.yaml (was {stamped[0]}). Commit it with the other changes."
+        _console.print(note, style="dim", markup=False, soft_wrap=True)
+
+
+def _record_cli_version(project_path: Path) -> tuple[str, str] | None:
+    """Record this CLI's version in ``metadata.yaml``; ``(before, after)`` when it changed, else ``None``.
+
+    Only an existing, readable ``metadata.yaml`` is stamped (the floor check before
+    this point refuses a project recorded below 3.2.7, and a project with no readable
+    record is left as it is). Every other key of the file is kept.
+    """
+    from specify_cli import __version__
+    from specify_cli.upgrade.metadata import ProjectMetadata
+
+    kittify_dir = project_path / ".kittify"
+    metadata = ProjectMetadata.load(kittify_dir)
+    if metadata is None or metadata.version == __version__:
+        return None
+    before = metadata.version
+    metadata.version = __version__
+    metadata.last_upgraded_at = now_utc()
+    metadata.save(kittify_dir)
+    return before, __version__
+
+
+def _warn_about_unfinished_missions(project_path: Path) -> None:
+    """Name the Missions an earlier release created that this release cannot continue.
+
+    A Mission runs only from the Mission Type definition recorded in it. One created
+    by a release before 4.0 records none: nothing here refuses or changes it, the
+    operator is told which ones are affected and what the two ways on are.
+    """
+    from specify_cli.core.governance_provider import record_command
+    from specify_cli.upgrade.in_flight import survey_missions
+
+    assert _console is not None
+    try:
+        survey = survey_missions(project_path)
+    except (OSError, ValueError) as exc:
+        _console.print(f"Could not check this project's Missions for a recorded Mission Type definition: {exc}", style="yellow", markup=False, soft_wrap=True)
+        return
+    if not survey.in_flight and not survey.settled_unlanded:
+        return
+    _console.print(
+        "These Missions record no Mission Type definition, so this release cannot continue them (`spec-kitty next`, `accept` and `consolidate` refuse them):",
+        style="yellow",
+        markup=False,
+        soft_wrap=True,
+    )
+    for mission in survey.in_flight:
+        _console.print(f"  • {mission.slug}: {mission.reason}", style="yellow", markup=False, soft_wrap=True)
+    for slug in survey.settled_unlanded:
+        _console.print(f"  • {slug}: no work outstanding, not landed", style="yellow", markup=False, soft_wrap=True)
+    _console.print(
+        "Finish them with the Spec Kitty release that created them, or record a definition for each with "
+        f"`{record_command(project_path)}`. Nothing was changed in them.",
+        style="yellow",
+        markup=False,
+        soft_wrap=True,
+    )
+
+
+#: Merge-driver lines an earlier release wrote that map a driver onto a pattern it is no
+#: longer registered for. Stable 3.2.6 and 3.2.7 wrote the ``issue-matrix.md`` line; the
+#: driver merges ``issue-matrix.json`` only, and the merge attribute guard refuses a judged
+#: merge of a path under an unregistered pattern (#7217). Matched as a whole line, so a
+#: line the team wrote differently is never touched.
+_RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset({"kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"})
+
+
 def _ensure_event_log_merge_attributes(project_path: Path) -> bool:
-    """Ensure new projects get Spec Kitty git attributes."""
+    """Bring ``.gitattributes`` to the lines Spec Kitty writes: add the missing ones, drop the retired ones."""
     attributes_path = project_path / ".gitattributes"
     lines: list[str] = []
     if attributes_path.exists():
@@ -632,10 +756,11 @@ def _ensure_event_log_merge_attributes(project_path: Path) -> bool:
 
     required_entries = (*merge_attribute_seed_lines(), *_GITHUB_DIFF_GITATTRIBUTES_ENTRIES)
     missing = [entry for entry in required_entries if entry not in lines]
-    if not missing:
+    kept = [line for line in lines if line.strip() not in _RETIRED_GITATTRIBUTES_ENTRIES]
+    if not missing and len(kept) == len(lines):
         return False
 
-    lines.extend(missing)
+    lines = [*kept, *missing]
     attributes_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return True
 
@@ -1311,10 +1436,12 @@ def init(  # noqa: C901
                 selected = _check_initialized_command_skills(project_path, ai_assistant)
                 _restore_native_project_skills(project_path, selected)
             _converge_existing_project_git_files(project_path)
+            _finish_existing_project_convergence(project_path)
         except (OSError, ValueError, AgentConfigError) as exc:
             _console.print(f"[red]Initialization incomplete:[/red] {exc}")
             raise typer.Exit(1) from exc
         _restore_clone_merge_drivers(project_path)
+        _warn_about_unfinished_missions(project_path)
         if resumed:
             raise typer.Exit(0)
         _console.print(

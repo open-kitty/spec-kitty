@@ -360,9 +360,7 @@ _LANES_MANIFEST_UNREADABLE_FINDING = "LANES_MANIFEST_UNREADABLE"
 # whether execution has begun (finalize-tasks refuses once a WP is past ``planned``;
 # ``doctor mission-state --fix`` rebuilds only from the event log once execution has begun).
 _TOPOLOGY_REMEDIES: dict[str, str] = {
-    _SINGLE_BRANCH_CODE_LANES_UNMIGRATED_FINDING: (
-        "spec-kitty migrate backfill-topology --restamp-single-branch (or `spec-kitty upgrade`, which runs migration m_4_0_0rc5_single_branch_code_lanes_restamp)"
-    ),
+    _SINGLE_BRANCH_CODE_LANES_UNMIGRATED_FINDING: ("spec-kitty migrate backfill-topology --restamp-single-branch"),
     _LANES_MANIFEST_UNREADABLE_FINDING: (
         "restore lanes.json from git history: `git checkout <ref> -- kitty-specs/{slug}/lanes.json`; "
         "or delete it and rebuild: `spec-kitty agent mission finalize-tasks --mission {slug}` "

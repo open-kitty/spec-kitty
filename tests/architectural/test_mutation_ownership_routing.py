@@ -111,6 +111,12 @@ _INIT_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "init.py"
 _AGENT_CONFIG_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "agent" / "config.py"
 _RESEARCH_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "research.py"
 _MIGRATIONS_DIR = SPECIFY_CLI_ROOT / "upgrade" / "migrations"
+#: Removal rules that `init` on an existing project runs, moved out of the migrations
+#: directory so they outlive it; they stay in the scan.
+_CONVERGENCE_REMOVALS = (
+    SPECIFY_CLI_ROOT / "skills" / "generated_copy_removal.py",
+    SPECIFY_CLI_ROOT / "agent_utils" / "project_command_files.py",
+)
 
 _GUARD_CALL = "guard_destructive_removal("
 _RESEARCH_PY_REL = "src/specify_cli/cli/commands/research.py"
@@ -121,6 +127,7 @@ def _module_set() -> list[Path]:
         _INIT_PY,
         _AGENT_CONFIG_PY,
         _RESEARCH_PY,
+        *_CONVERGENCE_REMOVALS,
         *iter_py_files(_MIGRATIONS_DIR),
     ]
 
@@ -273,9 +280,9 @@ _ALLOWLIST: dict[CensusKey, str] = {
         "package-state marker: unlinks the .kittify pending-command-skills record only after a "
         "changed-check raises — a machine-written pointer, never user content."
     ),
-    # --- m_4_0_0_remove_pack_rendered_commands (1): empty-only rmdir after guard ----
+    # --- skills/generated_copy_removal (1): empty-only rmdir after guard ----
     CensusKey(
-        rel="src/specify_cli/upgrade/migrations/m_4_0_0_remove_pack_rendered_commands.py",
+        rel="src/specify_cli/skills/generated_copy_removal.py",
         qualname="_remove_copy",
         token_line="parent . rmdir ( )",
         op="Path.rmdir",
@@ -302,9 +309,12 @@ _ROUTED_MODULES: frozenset[str] = frozenset(
         # #6954: proven generated command files and empty command directories
         # are removed through the guard, preserving every unproven user file.
         "upgrade/migrations/m_4_0_0rc8_stamp_globalize_commands.py",
-        # The consolidated 4.0.0 migration removes manifest-proven, unchanged copies of
-        # surfaces Core no longer generates through the guard; everything else is kept.
-        "upgrade/migrations/m_4_0_0_remove_pack_rendered_commands.py",
+        # Manifest-proven, unchanged copies of surfaces Core no longer generates are removed
+        # through the guard (by `init` and the 4.0.0 upgrade step); everything else is kept.
+        "skills/generated_copy_removal.py",
+        # Marked project-local command files (written before 3.1.2) and the folder they
+        # leave empty are removed through the guard; an unmarked file is kept.
+        "agent_utils/project_command_files.py",
     }
 )
 

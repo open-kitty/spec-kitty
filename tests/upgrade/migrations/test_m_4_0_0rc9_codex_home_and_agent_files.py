@@ -16,7 +16,7 @@ import pytest
 
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import GitignoreManager
-from specify_cli.upgrade.migrations import m_4_0_0rc9_exclude_project_local_codex_home as exclusion
+from specify_cli.agent_utils import codex_home_exclusion as exclusion
 from specify_cli.upgrade.migrations import m_4_0_0rc9_report_exposed_agent_files as notice
 from specify_cli.upgrade.migrations.m_4_0_0rc9_exclude_project_local_codex_home import ExcludeProjectLocalCodexHomeMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc9_report_exposed_agent_files import ReportExposedAgentFilesMigration

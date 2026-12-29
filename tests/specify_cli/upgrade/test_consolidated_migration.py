@@ -30,7 +30,8 @@ from typing import Any
 import pytest
 
 from specify_cli.skills.manifest_store import fingerprint_file
-from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration, _removable_copies
+from specify_cli.skills.generated_copy_removal import _removable_copies
+from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.git_repo]
@@ -153,7 +154,7 @@ def test_an_unreadable_command_manifest_proves_nothing(tmp_path: Path) -> None:
 
 def test_a_copy_edited_after_it_was_proven_is_kept_by_the_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The guard re-proves each copy at removal: one edited between the plan and the removal stays."""
-    from specify_cli.upgrade.migrations import m_4_0_0_remove_pack_rendered_commands as module
+    from specify_cli.skills import generated_copy_removal as module
 
     project, _env = _rc9_project(tmp_path)
     real_guard = module.guard_destructive_removal
