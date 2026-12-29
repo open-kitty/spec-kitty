@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status import store as _store
 from specify_cli.status.emit import _infer_subtasks_complete
 from specify_cli.status.models import (
     InnerStateChanged,
@@ -26,9 +25,9 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import StoreError, is_non_lane_event, read_event_stream
+from specify_cli.status.store import StoreError, is_non_lane_event, read_event_stream_from_text
 from specify_cli.status.wp_state import annotate
-from tests._support.status_seed import seed_status_event, seed_status_events
+from tests._support.status_seed import seed_status_event, seed_status_events, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -122,6 +121,7 @@ def test_infer_subtasks_silent_snapshot_blocks_fail_closed(tmp_path: Path) -> No
     is gone — an emptied ``tasks.md`` can no longer fall the gate open. A WP with
     no authored roster is 'nothing to block on' -> complete."""
     _seed_roster(tmp_path, "WP01", ["T001"])
+    start_ledger(tmp_path)
     # No snapshot subtasks slot -> silent -> fail-closed BLOCK on the roster id.
     assert _infer_subtasks_complete(tmp_path, "WP01") is False
     # A resolvable WP with an explicitly empty authored roster has nothing to block.
@@ -140,24 +140,22 @@ def test_is_non_lane_event_never_skips_annotation() -> None:
 
 
 # ---------------------------------------------------------------------------
-# store.read_event_stream fail-loud paths (581-582, 587)
+# store.read_event_stream_from_text fail-loud paths (581-582, 587)
 # ---------------------------------------------------------------------------
 
 
-def test_read_event_stream_malformed_annotation_raises(tmp_path: Path) -> None:
+def test_a_stored_malformed_annotation_raises() -> None:
     """A kind==annotation line missing required keys fails loud (never silent)."""
-    events_path = tmp_path / _store.EVENTS_FILENAME
-    events_path.write_text(json.dumps({"kind": "annotation", "wp_id": "WP01"}) + "\n", encoding="utf-8")
+    stored = json.dumps({"kind": "annotation", "wp_id": "WP01"}) + "\n"
     with pytest.raises(StoreError, match="Invalid event structure on line 1"):
-        read_event_stream(tmp_path)
+        read_event_stream_from_text(Path("mission"), stored)
 
 
-def test_read_event_stream_unknown_kind_raises(tmp_path: Path) -> None:
+def test_a_stored_row_of_unknown_kind_raises() -> None:
     """An unknown ``kind`` is never silently skipped."""
-    events_path = tmp_path / _store.EVENTS_FILENAME
-    events_path.write_text(json.dumps({"kind": "bogus", "wp_id": "WP01"}) + "\n", encoding="utf-8")
+    stored = json.dumps({"kind": "bogus", "wp_id": "WP01"}) + "\n"
     with pytest.raises(StoreError, match="Unknown event kind 'bogus' on line 1"):
-        read_event_stream(tmp_path)
+        read_event_stream_from_text(Path("mission"), stored)
 
 
 # ---------------------------------------------------------------------------

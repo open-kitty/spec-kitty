@@ -37,7 +37,10 @@ from tests._support.eacces import deny_path_method
 from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.retrospective_rows import seed_retro_mission
-from tests._support.served_rows import served_wire_page
+from tests._support.served_rows import serve_done_work_package, state_mission_ledger
+from tests._support.status_seed import seed_status_rows
+from specify_cli.status.mission_rows import MissionRowRefused
+from specify_cli.status.read_client import StatusReadRefused
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -90,54 +93,16 @@ def _write_kitty_meta(kitty_dir: Path, mission_id: str, mission_slug: str) -> No
     )
 
 
-def _write_status_events_all_done(feature_dir: Path, mission_slug: str) -> None:
-    """Write a status.events.jsonl with all WPs in 'done' lanes."""
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    events = [
-        {
-            "event_id": "01KS000000000000000000WP01",
-            "at": "2026-05-01T10:00:00+00:00",
-            "actor": "test",
-            "feature_slug": mission_slug,
-            "wp_id": "WP01",
-            "from_lane": "planned",
-            "to_lane": "done",
-            "force": False,
-            "reason": None,
-            "review_ref": None,
-            "evidence": None,
-            "execution_mode": "main",
-        }
-    ]
-    (feature_dir / "status.events.jsonl").write_text(
-        "\n".join(json.dumps(e) for e in events),
-        encoding="utf-8",
-    )
+def _record_wp01(feature_dir: Path, mission_id: str, mission_slug: str, lane: str) -> None:
+    """A Mission whose ledger holds WP01 in *lane*."""
+    _write_meta(feature_dir, mission_id, mission_slug)
+    _record_wp01_in_ledger(feature_dir, mission_slug, lane)
 
 
-def _write_status_events_open_wp(feature_dir: Path, mission_slug: str) -> None:
-    """Write a status.events.jsonl with WP01 in 'in_progress' (non-terminal)."""
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    events = [
-        {
-            "event_id": "01KS000000000000000000WP01",
-            "at": "2026-05-01T10:00:00+00:00",
-            "actor": "test",
-            "feature_slug": mission_slug,
-            "wp_id": "WP01",
-            "from_lane": "planned",
-            "to_lane": "in_progress",
-            "force": False,
-            "reason": None,
-            "review_ref": None,
-            "evidence": None,
-            "execution_mode": "main",
-        }
-    ]
-    (feature_dir / "status.events.jsonl").write_text(
-        "\n".join(json.dumps(e) for e in events),
-        encoding="utf-8",
-    )
+def _record_wp01_in_ledger(feature_dir: Path, mission_slug: str, lane: str) -> None:
+    move = {"wp_id": "WP01", "from_lane": "planned", "to_lane": lane, "force": True, "reason": "seed", "actor": "test"}
+    context = {"event_id": "seed", "at": "2026-05-01T10:00:00+00:00", "mission_slug": mission_slug, "execution_mode": "worktree"}
+    seed_status_rows(feature_dir, [{**move, **context}])
 
 
 def _make_minimal_gen_record(
@@ -220,7 +185,7 @@ class TestCreateCommand:
 
         feature_dir = kitty_specs_dir / MISSION_SLUG_OPEN
         _write_kitty_meta(feature_dir, MISSION_ID_OPEN, MISSION_SLUG_OPEN)
-        _write_status_events_open_wp(feature_dir, MISSION_SLUG_OPEN)
+        _record_wp01(feature_dir, MISSION_ID_OPEN, MISSION_SLUG_OPEN, "in_progress")
 
         resolved = _build_resolved_mission(MISSION_ID_OPEN, MISSION_SLUG_OPEN, feature_dir)
         open_wps = [{"wp_id": "WP01", "lane": "in_progress"}]
@@ -672,54 +637,35 @@ class TestResolveHandleErrorPaths:
 class TestCheckMissionCompleted:
     """Tests for _check_mission_completed helper."""
 
-    def test_check_completed_feature_dir_none(self, tmp_path: Path) -> None:
-        """Returns [] when feature_dir is None."""
+    def test_a_mission_without_a_directory_is_refused(self, tmp_path: Path) -> None:
+        """No directory names no ledger: an unread status is never "no open work packages"."""
         from specify_cli.cli.commands.retrospect import _check_mission_completed
 
-        resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir=None)
-        # Override to have feature_dir = None
-        from specify_cli.context.mission_resolver import ResolvedMission
+        resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, tmp_path / "kitty-specs" / MISSION_SLUG_COMPLETED)
 
-        resolved = ResolvedMission(
-            mission_id=MISSION_ID_COMPLETED,
-            mission_slug=MISSION_SLUG_COMPLETED,
-            feature_dir=None,
-            mid8=MISSION_ID_COMPLETED[:8],
-        )
+        with pytest.raises(MissionRowRefused):
+            _check_mission_completed(resolved, tmp_path)
 
-        result = _check_mission_completed(resolved, tmp_path)
-        assert result == []
-
-    def test_check_completed_read_events_fails(self, tmp_path: Path) -> None:
-        """Returns [] when read_events raises an exception."""
+    def test_a_refused_status_read_propagates(self, tmp_path: Path) -> None:
+        """The Mission has no ledger: the refusal reaches the operator instead of reading as completed."""
         from specify_cli.cli.commands.retrospect import _check_mission_completed
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG_COMPLETED
-        feature_dir.mkdir(parents=True, exist_ok=True)
-        # Write a corrupted status.events.jsonl
-        (feature_dir / "status.events.jsonl").write_text("not json!\n", encoding="utf-8")
-
+        _write_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
         resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir)
 
-        # Patch read_events to raise
-        with patch("specify_cli.cli.commands.retrospect.read_events", side_effect=Exception("bad")):
-            result = _check_mission_completed(resolved, tmp_path)
+        with pytest.raises(StatusReadRefused):
+            _check_mission_completed(resolved, tmp_path)
 
-        assert result == []
-
-    def test_check_completed_empty_events(self, tmp_path: Path) -> None:
-        """Returns [] when events list is empty."""
+    def test_a_ledger_without_work_packages_has_none_open(self, tmp_path: Path) -> None:
         from specify_cli.cli.commands.retrospect import _check_mission_completed
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG_COMPLETED
-        feature_dir.mkdir(parents=True, exist_ok=True)
-
+        _write_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
+        state_mission_ledger(feature_dir)
         resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir)
 
-        with patch("specify_cli.cli.commands.retrospect.read_events", return_value=[]):
-            result = _check_mission_completed(resolved, tmp_path)
-
-        assert result == []
+        assert _check_mission_completed(resolved, tmp_path) == []
 
     def test_check_completed_with_open_wps(self, tmp_path: Path) -> None:
         """Returns non-empty list when WPs are in non-terminal lanes."""
@@ -727,7 +673,7 @@ class TestCheckMissionCompleted:
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG_COMPLETED
         feature_dir.mkdir(parents=True, exist_ok=True)
-        _write_status_events_open_wp(feature_dir, MISSION_SLUG_COMPLETED)
+        _record_wp01(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, "in_progress")
 
         resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir)
 
@@ -742,7 +688,7 @@ class TestCheckMissionCompleted:
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG_COMPLETED
         feature_dir.mkdir(parents=True, exist_ok=True)
-        _write_status_events_all_done(feature_dir, MISSION_SLUG_COMPLETED)
+        _record_wp01(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, "done")
 
         resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir)
 
@@ -900,7 +846,7 @@ def _seed_completed_mission_repo(repo: Path) -> Path:
     _init_git_repo(repo, auto_commit=True)
     feature_dir = repo / "kitty-specs" / MISSION_SLUG_COMPLETED
     _write_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, target_branch=_MISSION_BRANCH)
-    _write_status_events_all_done(feature_dir, MISSION_SLUG_COMPLETED)
+    _record_wp01(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, "done")
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")
     return feature_dir
@@ -1042,7 +988,7 @@ def _seed_published_coord_mission_repo(repo: Path, *, mission_slug: str) -> Path
     feature_dir = repo / "kitty-specs" / mission_slug
     _write_meta(
         feature_dir,
-        "01PUBLSH00000000000000000",
+        "01PVB1SH000000000000000000",
         mission_slug,
         target_branch=target_branch,
         topology="coord",
@@ -1057,7 +1003,7 @@ def _seed_published_coord_mission_repo(repo: Path, *, mission_slug: str) -> Path
         # names this step explicitly ("stamp merged_at").
         merged_at="2026-10-01T00:00:00+00:00",
     )
-    _write_status_events_all_done(feature_dir, mission_slug)
+    _record_wp01_in_ledger(feature_dir, mission_slug, "done")
     _git(repo, "add", "--", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "mission scaffold")
     # ``target_branch``/``coordination_branch`` are DECLARED in meta.json but
@@ -1089,9 +1035,8 @@ class TestPublishedCoordMissionCreate:
         post-merge is the NORMAL time to run retrospect, so this was a
         regression on the main path. The `plan.design.published-status-state-
         write` ruling (mission_runtime.resolution) fixes it at the root: a
-        PUBLISHED Mission's STATUS_STATE write now joins the PUBLISHED/E2
-        short-circuit, so the event log resolves to the primary checkout
-        instead of re-probing the torn-down coordination branch."""
+        PUBLISHED Mission joins the PUBLISHED/E2 short-circuit, so its record
+        resolves to the primary checkout instead of re-probing the torn-down coordination branch."""
         repo = tmp_path / "repo"
         mission_slug = "published-coord-mission-wp14"
         feature_dir = _seed_published_coord_mission_repo(repo, mission_slug=mission_slug)
@@ -1103,14 +1048,13 @@ class TestPublishedCoordMissionCreate:
         payload = json.loads(result.stdout)
         assert payload["result"] == "success"
         assert (feature_dir / "retrospective.yaml").is_file()
-        assert (feature_dir / "status.events.jsonl").is_file()
-        # The record and the event log both land -- and commit -- on the
+        # The record lands -- and commits -- on the
         # resolved Primary Branch (this single-repo fixture has no remote, so
         # the current checkout branch IS the resolved Primary Branch); never
         # a raised CoordinationBranchDeleted, never a fallback write to a
         # DIFFERENT (uncommitted) root-checkout copy.
         status = _git(repo, "status", "--porcelain")
-        assert status == "", f"retrospective record/event log left uncommitted: {status!r}"
+        assert status == "", f"retrospective record left uncommitted: {status!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -1968,27 +1912,6 @@ class RetrospectProject:
         )
 
 
-def _walk_wp01_to_done(feature_dir: Path, repo: Path) -> None:
-    """Walk WP01 planned -> done through the production status seam."""
-    from specify_cli.status.emit import emit_status_transition
-    from specify_cli.status.models import ReviewResult
-
-    for lane in ("planned", "claimed", "in_progress", "for_review", "in_review", "approved", "done"):
-        reviewing = lane in ("in_review", "approved", "done")
-        emit_status_transition(
-            feature_dir,
-            wp_id="WP01",
-            to_lane=lane,
-            actor="reviewer-renata" if reviewing else "implementer-ivan",
-            mission_slug=MISSION_SLUG_COMPLETED,
-            repo_root=repo,
-            fan_out=False,
-            evidence=_REVIEW_EVIDENCE if lane in ("approved", "done") else None,
-            review_ref="review-WP01" if lane == "approved" else None,
-            review_result=ReviewResult(reviewer="reviewer-renata", verdict="approved", reference="review-WP01") if lane == "approved" else None,
-        )
-
-
 def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: StubbedEvents, *, branch: str) -> RetrospectProject:
     """A real project on *branch*, the completed mission's target branch."""
     import kernel.clock as clock_module
@@ -2015,9 +1938,7 @@ def _build_retrospect_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e
         "---\nwork_package_id: WP01\ntitle: The thing\nsubtasks: []\n---\n# WP01\n\nCovers FR-001.\n", encoding="utf-8"
     )
     ensure_recorded_lifecycle(feature_dir)  # its Work Package moves are decided by the recorded lifecycle (FR-005)
-    events.read.serve_ledger(MISSION_ID_COMPLETED)  # MissionCreated started the Mission's ledger
-    events.read.serve(f"/missions/{MISSION_ID_COMPLETED}/history?eventType=ReviewerSelfApproval&order=asc&limit=500", served_wire_page(MISSION_ID_COMPLETED, []))
-    _walk_wp01_to_done(feature_dir, repo)
+    serve_done_work_package(events.read, MISSION_ID_COMPLETED)
     _git(repo, "add", "--", ".kittify", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "init")
     monkeypatch.chdir(repo)
@@ -2060,7 +1981,7 @@ class TestCreateHarness:
             "mission_slug": MISSION_SLUG_COMPLETED,
             "record_path": str(project.record_path),
             "findings_status": "has_findings",
-            "counts": {"helped": 0, "not_helpful": 0, "gaps": 1, "proposals": 0, "evidence_refs": 6},
+            "counts": {"helped": 0, "not_helpful": 0, "gaps": 1, "proposals": 0, "evidence_refs": 5},
             "provenance_kind": "explicit_create",
             "policy_source": {"enabled": "<default>", "timing": "<default>", "failure_policy": "<default>"},
             "next_step": "This record carries findings and no proposals: `retrospect create` does not generate proposals (tracked in #3947).",
@@ -2070,12 +1991,12 @@ class TestCreateHarness:
         assert record["provenance"]["kind"] == "explicit_create"
         assert record["provenance"]["command"] == "spec-kitty retrospect create"
         assert [gap["summary"] for gap in record["gaps"]] == [_GENERATED_GAP]
-        assert len(record["evidence_refs"]) == 6
+        assert len(record["evidence_refs"]) == 5
         (captured,) = project.rows("RetrospectiveCaptured")
         # #5868: the row records a repository-relative record_path.
         assert captured["record_path"] == project.record_path.relative_to(project.repo).as_posix()
         assert captured["findings_status"] == "has_findings"
-        assert captured["evidence_ref_count"] == 6
+        assert captured["evidence_ref_count"] == 5
         assert captured["provenance_kind"] == "explicit_create"
         assert project.git("log", "--format=%s", f"{head_before}..HEAD") == _CREATE_MESSAGE
         assert project.git("show", "--name-only", "--format=", "HEAD").splitlines() == [
@@ -2119,20 +2040,18 @@ class TestCreateHarness:
         assert f"no RetrospectiveCaptured row was recorded for mission '{MISSION_SLUG_COMPLETED}' (EVENTS_SERVICE_ADDRESS_UNREACHABLE)" in warning
         assert "answered 401" in warning
 
-    def test_create_warns_when_the_mission_has_no_ledger(self, retrospect_project: RetrospectProject) -> None:
-        """A Mission whose ledger MissionCreated never started (pre-Events 13): the row is refused, nothing is
-        sent, the record is still written and committed, and the refusal is named on stderr."""
+    def test_create_refuses_when_the_mission_has_no_ledger(self, retrospect_project: RetrospectProject) -> None:
+        """A Mission whose ledger never started has no known status, so it is not taken for completed: no record, no row."""
         project = retrospect_project
         project.events.read.served.pop(f"/api/v1/missions/{MISSION_ID_COMPLETED}")  # the stub serves no ledger
 
         result = _create("--json")
 
-        assert result.exit_code == 0, result.output
-        assert json.loads(result.stdout)["result"] == "success"
-        assert project.record_path.is_file()
+        assert result.exit_code == 1
+        assert isinstance(result.exception, StatusReadRefused)
+        assert result.exception.error_code == "MISSION_LEDGER_NOT_FOUND"
+        assert not project.record_path.exists()
         assert project.events.write.writes() == []
-        warning = " ".join(strip_ansi(result.stderr).split())
-        assert f"no RetrospectiveCaptured row was recorded for mission '{MISSION_SLUG_COMPLETED}' (MISSION_LEDGER_NOT_FOUND)" in warning
 
     def test_create_without_json_renders_the_authored_panel(self, retrospect_project: RetrospectProject) -> None:
         result = _create()

@@ -19,21 +19,19 @@ resolver stubs. It is purely a re-export facade.
 from tests.integration.coord_topology_fixture import (  # noqa: F401
     CoordTopologyContext,
     FlatTopologyContext,
-    assert_both_legs,
     assert_reads_primary,
-    assert_status_from_coord,
     coord_topology_mission,
     coord_topology_mission_sentinel_meta,
     flat_topology_mission,
+    record_fixture_status,
 )
 
 __all__ = [
     "CoordTopologyContext",
     "FlatTopologyContext",
-    "assert_both_legs",
     "assert_reads_primary",
-    "assert_status_from_coord",
     "coord_topology_mission",
     "coord_topology_mission_sentinel_meta",
     "flat_topology_mission",
+    "record_fixture_status",
 ]

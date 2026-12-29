@@ -1,8 +1,7 @@
-"""Tests for FR-019 (safe_commit insertion) and FR-020 (done events in git history).
+"""Tests for FR-019 (safe_commit insertion) and FR-020 (done events recorded).
 
-``TestLanesConsolidateRecordsDoneForEveryWp`` runs a real LANES-topology
-``spec-kitty consolidate`` and reads ``status.events.jsonl`` / ``status.json`` back
-from the target branch with ``git show`` (never from the working tree).
+Real ``spec-kitty consolidate`` runs: the ``done`` moves are read back from the Mission's ledger,
+the landing's own bookkeeping (``meta.json``) from the target branch with ``git show``.
 """
 
 from __future__ import annotations
@@ -18,6 +17,8 @@ import typer
 from specify_cli.cli.commands.consolidate import _record_baseline_merge_commit
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from specify_cli.status import materialize_snapshot
+from tests._support.status_seed import status_rows
 from tests.terminus.conftest import CoordMission, build_coord_mission, run_terminus, sha_reachable
 from tests._support.git_cli import git_out
 from tests.terminus.lanes_fixture import build_lanes_mission
@@ -86,7 +87,7 @@ class TestAssertMergedWpsReachedDoneAbsentLog:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         feature_dir.mkdir(parents=True)
 
-        # The status read door finds the Mission dir with no event log in it (WP07):
+        # The status read door finds the Mission dir with no status file in it (WP07):
         # a deliberate typer.Exit, NOT an uncaught error.
         with pytest.raises(typer.Exit):
             _assert_merged_wps_reached_done(tmp_path, mission_slug, ["WP01"])
@@ -134,7 +135,7 @@ class _RealMerge:
 
 
 @pytest.fixture(scope="module")
-def real_merge(tmp_path_factory: pytest.TempPathFactory) -> _RealMerge:
+def real_merge(tmp_path_factory: pytest.TempPathFactory, module_real_events: object) -> _RealMerge:
     """ONE real ``spec-kitty consolidate`` (squash, default teardown) on a real coord mission.
 
     Real lanes, real reconciliation/bake/#4900 mission-number verification, real
@@ -163,10 +164,9 @@ class TestRealMergeCommitsBookkeeping:
 
     Supersedes the removed mock tests ``test_safe_commit_is_called_with_correct_files``,
     ``test_merge_commits_baseline_merge_commit_metadata`` and
-    ``test_safe_commit_called_before_worktree_removal``: their contracts (status
-    pair committed; baseline recorded in the committed meta.json; events
-    persisted before the coordination worktree is destroyed) are asserted here
-    against ``git show <target>:...`` after a real teardown.
+    ``test_safe_commit_called_before_worktree_removal``: their contracts (``done``
+    recorded; baseline recorded in the committed meta.json) are asserted here
+    after a real teardown.
     """
 
     def _target_show(self, real_merge: _RealMerge, relpath: str) -> str:
@@ -177,12 +177,11 @@ class TestRealMergeCommitsBookkeeping:
         result = real_merge.result
         assert result.returncode == 0, f"the real merge must succeed\nstdout={result.stdout}\nstderr={result.stderr}"
 
-    def test_status_pair_with_done_event_is_committed_on_target(self, real_merge: _RealMerge) -> None:
+    def test_the_done_move_is_recorded_in_the_ledger(self, real_merge: _RealMerge) -> None:
         _require_merge_succeeded(real_merge)
-        events = [json.loads(line) for line in self._target_show(real_merge, "status.events.jsonl").splitlines() if line.strip()]
-        assert any(e["wp_id"] == "WP01" and e["to_lane"] == "done" for e in events)
-        snapshot = json.loads(self._target_show(real_merge, "status.json"))
-        assert snapshot["work_packages"]["WP01"]["lane"] == "done"
+        feature_dir = real_merge.mission.feature_dir
+        assert any(row.get("wp_id") == "WP01" and row.get("to_lane") == "done" for row in status_rows(feature_dir))
+        assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == "done"
 
     def test_baseline_merge_commit_is_recorded_in_committed_meta(self, real_merge: _RealMerge) -> None:
         _require_merge_succeeded(real_merge)
@@ -196,8 +195,7 @@ class TestRealMergeCommitsBookkeeping:
         assert git_out(mission.repo, "cat-file", "-t", baseline).strip() == "commit"
         assert sha_reachable(mission.repo, baseline, mission.target_branch)
 
-    def test_bookkeeping_survives_coordination_teardown(self, real_merge: _RealMerge) -> None:
-        """The events are on the target although the coordination branch/worktree were destroyed."""
+    def test_the_coordination_branch_and_worktree_are_removed(self, real_merge: _RealMerge) -> None:
         _require_merge_succeeded(real_merge)
         mission = real_merge.mission
         branches = git_out(mission.repo, "branch", "--list", mission.coord_branch).strip()
@@ -210,19 +208,10 @@ class TestRealMergeCommitsBookkeeping:
             if line.startswith("worktree ")
         ]
         assert coord_wt.resolve() not in registered
-        assert '"to_lane": "done"' in self._target_show(real_merge, "status.events.jsonl")
-
-    def test_bookkeeping_commit_subject_is_on_target_branch(self, real_merge: _RealMerge) -> None:
-        """The ``record done transitions`` bookkeeping commit itself is in the target's history."""
-        _require_merge_succeeded(real_merge)
-        mission = real_merge.mission
-        subjects = git_out(mission.repo, "log", mission.target_branch, "--format=%s").splitlines()
-        expected = f"chore({mission.slug}): record done transitions"
-        assert any(subject.startswith(expected) for subject in subjects), subjects
 
 
 # ---------------------------------------------------------------------------
-# FR-020 -- done events for EVERY WP land on the target (real LANES consolidate)
+# FR-020 -- done events for EVERY WP are recorded (real LANES consolidate)
 # ---------------------------------------------------------------------------
 
 
@@ -235,20 +224,17 @@ class TestLanesConsolidateRecordsDoneForEveryWp:
     target defaults to ``develop`` (a protected ``main`` target crashes, #5385).
     """
 
-    def test_every_wp_has_done_event_and_snapshot_on_target(self, tmp_path: Path) -> None:
+    @pytest.mark.usefixtures("real_events")
+    def test_every_wp_has_done_event_and_snapshot(self, tmp_path: Path) -> None:
         wps = ("WP01", "WP02")
         mission = build_lanes_mission(tmp_path, wps=wps)
 
         result = run_terminus(mission, ["consolidate", "--mission", mission.slug, "--yes"])
         assert result.returncode == 0, f"the real LANES consolidate must succeed\nstdout={result.stdout}\nstderr={result.stderr}"
 
-        # Read from the target branch's git history, never from the working tree.
-        prefix = f"{mission.target_branch}:kitty-specs/{mission.slug}"
-        events = [json.loads(line) for line in git_out(mission.repo, "show", f"{prefix}/status.events.jsonl").splitlines() if line.strip()]
-        assert {e["wp_id"] for e in events if e.get("to_lane") == "done"} == set(wps)
-
-        snapshot = json.loads(git_out(mission.repo, "show", f"{prefix}/status.json"))
-        assert {wp: snapshot["work_packages"][wp]["lane"] for wp in wps} == dict.fromkeys(wps, "done")
+        assert {row["wp_id"] for row in status_rows(mission.feature_dir) if row.get("to_lane") == "done"} == set(wps)
+        snapshot = materialize_snapshot(mission.feature_dir)
+        assert {wp: snapshot.work_packages[wp]["lane"] for wp in wps} == dict.fromkeys(wps, "done")
 
 
 # ---------------------------------------------------------------------------

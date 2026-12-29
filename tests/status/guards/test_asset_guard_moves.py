@@ -311,10 +311,8 @@ def test_a_move_decided_from_another_state_than_its_guards_were_run_from_is_refu
 
 # -- the transactional doors: a Mission whose status surface is its coordination branch ----
 #
-# Shaped after the coordination fixture of ``tests/status/test_authority_on_edges.py``. WP01
-# stands in ``planned`` on the coordination branch only; the Mission directory a caller
-# names (the primary one) holds no status log, so it reads ``genesis``. The guards must be
-# run from the state the door's own surface holds.
+# Shaped after the coordination fixture of ``tests/status/test_authority_on_edges.py``. The
+# guards must be run from the state the Mission's ledger holds (WP01 stands in ``planned``).
 
 _COORD_SLUG = "asset-guard-coord"
 _COORD_MID8 = "01KT2468"
@@ -364,12 +362,7 @@ def coord_mission(tmp_path: Path) -> Path:
         reason="seed",
         execution_mode="worktree",
     )
-    worktree = repo / ".worktrees" / "seed-genesis"
-    _coord_git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    seed_status_events(worktree / "kitty-specs" / _COORD_DIRNAME, [seed])
-    _coord_git(worktree, "add", "kitty-specs")
-    _coord_git(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _coord_git(repo, "worktree", "remove", "-f", str(worktree))
+    seed_status_events(feature_dir, [seed])
     return repo
 
 
@@ -397,7 +390,6 @@ def test_the_transactional_single_door_runs_the_guards_from_the_state_its_own_su
 
     repo = coord_mission
     _refuse_flat_door(monkeypatch)
-    assert not (repo / "kitty-specs" / _COORD_DIRNAME / "status.events.jsonl").exists()  # the named directory reads genesis
 
     event = emit_status_transition_transactional(_coord_request(repo, "claimed"))
 

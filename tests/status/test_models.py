@@ -6,6 +6,7 @@ import pytest
 
 from specify_cli.status.models import (
     NON_DISPLAY_LANES,
+    ULID_PATTERN,
     DoneEvidence,
     Lane,
     RepoEvidence,
@@ -13,7 +14,6 @@ from specify_cli.status.models import (
     StatusEvent,
     StatusSnapshot,
     SubtaskStatus,
-    ULID_PATTERN,
     VerificationResult,
     WPInnerStateDelta,
 )

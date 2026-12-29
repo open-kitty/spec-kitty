@@ -21,6 +21,8 @@ from contextlib import AbstractContextManager
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from tests._support.served_rows import state_mission_ledger
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import mission_finalize
@@ -62,8 +64,7 @@ def _committed_router_result_coord_split() -> CommitRouterResult:
     #2549 facet B: under coord topology, ``commit_for_mission`` issues TWO
     commits -- one for primary-partition artifacts (tasks.md, lanes.json,
     tasks/WP*) landing on the feature branch, one for placement-partition
-    artifacts (status.events.jsonl, status.json, acceptance-matrix.json,
-    issue-matrix.md) landing on the coordination branch. The legacy single
+    artifacts (acceptance-matrix.json, issue-matrix.md) landing on the coordination branch. The legacy single
     ``commit_hash`` still names the feature-branch commit (the caller
     partition); ``commit_hashes`` carries BOTH.
     """
@@ -84,6 +85,7 @@ def _build_feature(tmp_path: Path) -> tuple[Path, Path]:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    state_mission_ledger(feature_dir)
     ensure_recorded_lifecycle(feature_dir)
 
     (feature_dir / "spec.md").write_text(

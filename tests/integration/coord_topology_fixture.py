@@ -3,12 +3,13 @@
 Materialises a post-#2106 coordination-topology mission shape:
 
 * PRIMARY checkout: ``meta.json`` (``topology=coord`` + ``coordination_branch``),
-  ``tasks/WP01.md``, ``lanes.json``, and a DECOY ``status.events.jsonl``.
-* Coord worktree (STATUS-only husk): ``status.events.jsonl`` only —
+  ``tasks/WP01.md``, ``lanes.json``, and a stored ``status.events.jsonl``.
+* Coord worktree (coordination husk): a stored ``status.events.jsonl`` only —
   no ``tasks/``, no ``lanes.json``, no ``meta.json``.
 
-A decoy events file with a DIFFERENT marker on primary makes wrong-leg status
-reads fail LOUDLY rather than silently pass.
+The stored status files are what an earlier release left; they name different lanes, and no status read
+takes either. A Mission's status is in its Events ledger: a test that needs one records it with
+:func:`record_fixture_status`.
 
 Also provides a flat/single-branch mission fixture for neutrality tests.
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 import json
 import subprocess
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -29,8 +31,7 @@ import pytest
 from tests._support.mission_definition import record_mission_type
 
 # ---------------------------------------------------------------------------
-# Marker constants — coord vs. primary decoy must be distinct so wrong-leg
-# reads are detectable in assert_status_from_coord.
+# Marker constants — the two stored status files differ.
 # ---------------------------------------------------------------------------
 
 _COORD_EVENT_MARKER = "COORD_AUTHORITY_MARKER_WP01_01KW2E7A"
@@ -92,10 +93,10 @@ class CoordTopologyContext:
     """``<repo>/.worktrees/<slug>-coord/kitty-specs/<slug>/`` in the coord husk."""
 
     status_events_path: Path
-    """Canonical ``status.events.jsonl`` on the coord husk (authoritative STATUS)."""
+    """The ``status.events.jsonl`` an earlier release stored on the coord husk."""
 
     decoy_events_path: Path
-    """Decoy ``status.events.jsonl`` on the primary (distinct content — wrong-leg probe)."""
+    """The ``status.events.jsonl`` an earlier release stored on the primary (distinct content)."""
 
     coord_husk_meta_path: Path | None = None
     """Husk ``meta.json`` path when the SENTINEL variant wrote one, else ``None``.
@@ -316,10 +317,10 @@ def _build_coord_topology(tmp_path: Path, *, write_husk_meta: bool) -> CoordTopo
         ``mission_id = 01KW2E7AFC0000000000000001``, ``mission_type=software-dev``
       - ``tasks/WP01.md``
       - ``lanes.json``
-      - ``status.events.jsonl``  — DECOY (distinct content from coord)
+      - stored ``status.events.jsonl`` (distinct content from coord)
 
     * ``<repo>/.worktrees/<slug>-coord/kitty-specs/<slug>/`` (coord husk):
-      - ``status.events.jsonl``  — AUTHORITATIVE (coord marker)
+      - stored ``status.events.jsonl`` (coord marker)
       - NO ``tasks/``, NO ``lanes.json``
       - ``meta.json`` — ONLY when ``write_husk_meta`` (the FR-009 sentinel: a
         PRESENT-but-WRONG meta whose ``mission_id`` / ``mission_type`` differ from
@@ -369,9 +370,7 @@ def _build_coord_topology(tmp_path: Path, *, write_husk_meta: bool) -> CoordTopo
 
     _write_lanes_json(primary_feature_dir, slug=slug, mission_id=mission_id)
 
-    # DECOY: primary carries a status.events.jsonl with a distinct marker.
-    # A wrong-leg read that returns the primary path will expose the decoy marker,
-    # causing assert_status_from_coord to fail LOUDLY.
+    # The primary's stored status log says something else than the coord husk's.
     decoy_events_path = primary_feature_dir / "status.events.jsonl"
     decoy_events_path.write_text(
         _status_event_line(
@@ -581,6 +580,33 @@ def flat_topology_mission(tmp_path: Path) -> FlatTopologyContext:
     return build_flat_topology_mission(tmp_path)
 
 
+def record_fixture_status(ctx: CoordTopologyContext | FlatTopologyContext, *hops: str, wp_id: str = "WP01") -> None:
+    """Opt-in: start *wp_id* in the Mission's ledger and move it through *hops* (default ``claimed``).
+
+    The fixture Mission records no status by itself: the ``status.events.jsonl`` files it carries are what an
+    earlier release stored, and no reader takes a Mission's status from them. ``planned`` alone starts the
+    work package and makes no further move.
+    """
+    from tests._support.status_seed import seed_status_rows
+
+    walked = ("genesis", "planned", *(hop for hop in (hops or ("claimed",)) if hop != "planned"))
+    row = {
+        "actor": "coord-fixture",
+        "at": "2026-06-26T00:00:00+00:00",
+        "evidence": None,
+        "execution_mode": "worktree",
+        "force": False,
+        "mission_slug": ctx.slug,
+        "reason": None,
+        "review_ref": None,
+        "wp_id": wp_id,
+    }
+    seed_status_rows(
+        ctx.primary_feature_dir,
+        [{**row, "event_id": f"01KW2E7A0F1XTVRE00000000{index:02d}", "from_lane": held, "to_lane": to} for index, (held, to) in enumerate(pairwise(walked))],
+    )
+
+
 def record_wp01_implementation(ctx: CoordTopologyContext) -> tuple[str, str]:
     """Opt-in (#6715): give WP01 the implementation evidence a real Mission carries.
 
@@ -633,56 +659,6 @@ def assert_reads_primary(
     )
 
 
-def assert_status_from_coord(
-    events_path: Path,
-    ctx: CoordTopologyContext,
-) -> None:
-    """Assert *events_path* is the authoritative coord-husk events file.
-
-    The assertion is TWO-PRONGED so a wrong-leg read fails LOUDLY:
-
-    1. **Path check**: ``events_path`` must equal ``ctx.status_events_path``
-       (the coord husk path), NOT the primary decoy.
-    2. **Content check**: the events file must contain the coord marker
-       (``_COORD_EVENT_MARKER``) and must NOT contain the decoy marker.
-
-    A wrong-leg read that returns the primary decoy path — or ANY path that
-    holds the decoy content — triggers an AssertionError with a clear message.
-    """
-    assert events_path == ctx.status_events_path, (
-        f"STATUS read path mismatch.\n"
-        f"  Expected (coord husk) : {ctx.status_events_path}\n"
-        f"  Got                   : {events_path}\n"
-        "The resolver landed on the PRIMARY decoy instead of the coord husk."
-    )
-    content = events_path.read_text(encoding="utf-8")
-    assert _COORD_EVENT_MARKER in content, (
-        f"Coord marker absent in {events_path}.\n  Marker expected : {_COORD_EVENT_MARKER!r}\nWrong-leg read: the events file content looks like the primary decoy."
-    )
-    assert _DECOY_EVENT_MARKER not in content, (
-        f"Primary DECOY marker found in {events_path}.\n"
-        f"  Decoy marker    : {_DECOY_EVENT_MARKER!r}\n"
-        "Wrong-leg read confirmed: reading from the primary decoy, not the coord husk."
-    )
-
-
-def assert_both_legs(
-    resolved_primary_path: Path,
-    events_path: Path,
-    ctx: CoordTopologyContext,
-    *,
-    wp_id: str = "WP01",
-) -> None:
-    """Assert the full PRIMARY+STATUS split for a coord-topology mission.
-
-    Combines :func:`assert_reads_primary` (tasks from PRIMARY) and
-    :func:`assert_status_from_coord` (events from COORD) so per-site tests
-    can assert the complete routing invariant in one call.
-    """
-    assert_reads_primary(resolved_primary_path, ctx, wp_id=wp_id)
-    assert_status_from_coord(events_path, ctx)
-
-
 __all__ = [
     "SENTINEL_HUSK_MISSION_ID",
     "SENTINEL_HUSK_MISSION_TYPE",
@@ -690,11 +666,10 @@ __all__ = [
     "FLAT_TOPOLOGY_SLUG",
     "FlatTopologyContext",
     "build_flat_topology_mission",
-    "assert_both_legs",
     "assert_reads_primary",
-    "assert_status_from_coord",
     "coord_topology_mission",
     "coord_topology_mission_sentinel_meta",
     "flat_topology_mission",
+    "record_fixture_status",
     "record_wp01_implementation",
 ]

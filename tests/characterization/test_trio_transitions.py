@@ -1,13 +1,13 @@
-"""Status-reducer transition characterization for the coord-authority trio.
+"""Served-status transition characterization for the coord-authority trio.
 
 WP01 (coord-authority-trio-degod-01KX7094) -- T004. Two things are pinned
 here:
 
-1. ``acceptance._collect_snapshot_wps`` (the trio's sole read of the reduced
-   status snapshot) across a genuine ``next``/decision-loop event sequence:
+1. ``acceptance._collect_snapshot_wps`` (the trio's sole read of the
+   served status) across a genuine ``next``/decision-loop event sequence:
    claim -> implement -> review -> REJECT -> RESUME -> re-review -> approve
    -> done. Rejection carries a ``review_ref`` pointer (the rewind); resume
-   is the implementer re-claiming after rejection; both must reduce to the
+   is the implementer re-claiming after rejection; both must be served as the
    correct current lane at every checkpoint.
 
 2. The lenient not-exists DEGRADE contract of the trio's status reads
@@ -29,17 +29,19 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+from tests._support.status_seed import start_ledger
 
 from kernel.clock import UTC, datetime, timedelta
 from specify_cli.acceptance import AcceptanceError, _collect_snapshot_wps, _status_read_feature_dir
 from specify_cli.cli.commands.agent.workflow import _canonical_status_feature_dir
-from specify_cli.status import EVENTS_FILENAME, Lane, StatusEvent
+from specify_cli.status import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.unit]
 
 # Fixed base instant + a monotonic per-event offset -- deterministic ordering
-# for the reducer's ``(at, event_id)`` sort without any wall-clock read
+# of the recorded instants without any wall-clock read
 # (repo-local guard: no live ``datetime.now()`` inside test assertions).
 _BASE_INSTANT = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -65,7 +67,7 @@ def _event(*, wp_id: str, from_lane: Lane, to_lane: Lane, event_id: str, seq: in
 
 
 class TestCollectSnapshotWpsAcrossTheDecisionLoop:
-    """``_collect_snapshot_wps`` wraps ``reduce(read_events(...))`` -- pin the
+    """``_collect_snapshot_wps`` reads the served status -- pin the
     lane it reports at every checkpoint of a full rejection/resume cycle."""
 
     def test_full_lifecycle_including_rejection_and_resume(self, tmp_path: Path) -> None:
@@ -104,7 +106,7 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
         assert _lane_after(_event(wp_id="WP01", from_lane=Lane.IN_REVIEW, to_lane=Lane.APPROVED, event_id="01STEP0000000000000000009", seq=9)) == "approved"
         assert _lane_after(_event(wp_id="WP01", from_lane=Lane.APPROVED, to_lane=Lane.DONE, event_id="01STEP0000000000000000010", seq=10)) == "done"
 
-        # Assert: no activity issues accumulated across a clean, fully-reduced lifecycle
+        # Assert: no activity issues accumulated across a clean, complete lifecycle
         assert activity_issues == []
 
     def test_blocked_then_force_reopen_is_reduced_correctly(self, tmp_path: Path) -> None:
@@ -127,35 +129,34 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
         assert snapshot["WP01"]["lane"] == "in_progress"
         assert activity_issues == []
 
-    def test_missing_events_file_appends_bootstrap_hint_and_returns_empty(self, tmp_path: Path) -> None:
+    def _mission(self, tmp_path: Path) -> Path:
         feature_dir = tmp_path / "kitty-specs" / "trio-mission"
         feature_dir.mkdir(parents=True)
+        (feature_dir / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000006"}', encoding="utf-8")
+        return feature_dir
+
+    def test_a_mission_without_a_ledger_gets_the_bootstrap_hint_and_no_work_packages(self, tmp_path: Path) -> None:
         activity_issues: list[str] = []
 
-        # Assumption check
-        assert not (feature_dir / EVENTS_FILENAME).exists()
-
-        snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
+        snapshot = _collect_snapshot_wps("trio-mission", self._mission(tmp_path), activity_issues)
 
         assert snapshot == {}
         assert len(activity_issues) == 1
         assert "finalize-tasks" in activity_issues[0]
 
-    def test_corrupted_events_file_raises_acceptance_error(self, tmp_path: Path) -> None:
-        feature_dir = tmp_path / "kitty-specs" / "trio-mission"
-        feature_dir.mkdir(parents=True)
-        (feature_dir / EVENTS_FILENAME).write_text("not-json-at-all\n", encoding="utf-8")
-        activity_issues: list[str] = []
+    def test_a_status_that_cannot_be_read_raises_acceptance_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def _unreadable(*_args: object, **_kwargs: object) -> object:
+            raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+        monkeypatch.setattr("specify_cli.status.served_status.read_seam", _unreadable)
 
         with pytest.raises(AcceptanceError, match="could not be read"):
-            _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
+            _collect_snapshot_wps("trio-mission", self._mission(tmp_path), [])
 
-    def test_empty_events_file_appends_bootstrap_hint(self, tmp_path: Path) -> None:
-        """An events file that exists but reduces to zero work packages
-        (e.g. truncated to empty) is treated the same as "missing"."""
-        feature_dir = tmp_path / "kitty-specs" / "trio-mission"
-        feature_dir.mkdir(parents=True)
-        (feature_dir / EVENTS_FILENAME).write_text("", encoding="utf-8")
+    def test_a_ledger_without_work_packages_gets_the_bootstrap_hint(self, tmp_path: Path) -> None:
+        """A Mission whose ledger records no work package yet is treated the same as one without a ledger."""
+        feature_dir = self._mission(tmp_path)
+        start_ledger(feature_dir)
         activity_issues: list[str] = []
 
         snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)

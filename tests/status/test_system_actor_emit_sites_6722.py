@@ -18,6 +18,7 @@ import pytest
 
 from specify_cli.status.actor import build_system_actor
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -33,6 +34,7 @@ def _bootstrap(tmp_path: Path, _mp: pytest.MonkeyPatch) -> list[Any]:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     for wp_id in ("WP01", "WP02"):
         (tasks_dir / f"{wp_id}.md").write_text(f"---\nwork_package_id: {wp_id}\ntitle: T\n---\n\n# T\n", encoding="utf-8")
     assert bootstrap_canonical_state(feature_dir, "060-test-feature").newly_seeded == 2

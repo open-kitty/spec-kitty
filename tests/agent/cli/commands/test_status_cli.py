@@ -1,4 +1,4 @@
-"""Integration tests for CLI status commands (emit & materialize)."""
+"""Integration tests for CLI status commands."""
 
 from __future__ import annotations
 
@@ -78,7 +78,9 @@ def feature_dir(tmp_path: Path) -> Path:
 
 
 from tests.status.conftest import seed_wp_to_planned as _seed_wp_to_planned
+from specify_cli.status import CoreReadCode, StatusReadRefused
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, status_rows
 
 
 def _seed_planned(feature_dir: Path, wp_id: str = "WP01", slug: str = "034-test-feature") -> None:
@@ -88,7 +90,7 @@ def _seed_planned(feature_dir: Path, wp_id: str = "WP01", slug: str = "034-test-
 
 @pytest.fixture
 def feature_dir_with_events(feature_dir: Path) -> Path:
-    """Feature directory pre-populated with a valid events file."""
+    """Feature directory whose ledger holds a claim."""
     event = {
         "event_id": "01HXYZ0000000000000000TEST",
         "mission_slug": "034-test-feature",
@@ -103,11 +105,7 @@ def feature_dir_with_events(feature_dir: Path) -> Path:
         "review_ref": None,
         "evidence": None,
     }
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        json.dumps(event, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [event])
     return feature_dir
 
 
@@ -195,9 +193,7 @@ class TestEmitCommand:
         assert "WP01" in result.output
         assert "claimed" in result.output
 
-        # Verify events file was created
-        events_path = feature_dir / "status.events.jsonl"
-        assert events_path.exists()
+        assert [row["to_lane"] for row in status_rows(feature_dir) if "to_lane" in row] == ["planned", "claimed"]
 
     def test_emit_invalid_transition_exits_1(self, tmp_path: Path, feature_dir: Path):
         """An illegal transition (planned -> done without evidence) should fail."""
@@ -432,10 +428,7 @@ class TestLifecycleCommand:
             "review_ref": None,
             "evidence": None,
         }
-        (feature_dir / "status.events.jsonl").write_text(
-            json.dumps(event, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        seed_status_rows(feature_dir, [event])
 
     def test_lifecycle_command_human_output(self, tmp_path: Path, feature_dir: Path):
         self._recent_feature(feature_dir)
@@ -481,16 +474,18 @@ class TestLifecycleCommand:
         assert data["state"] == "active"
         assert data["surface_state"] == "active"
 
-    def test_lifecycle_json_reports_corrupt_event_log(
+    def test_lifecycle_json_reports_a_refused_status_read(
         self,
         tmp_path: Path,
         feature_dir: Path,
     ):
-        (feature_dir / "status.events.jsonl").write_text("not json\n", encoding="utf-8")
+        """A status the read service refuses is an error by name, never an empty Mission."""
+        refusal = StatusReadRefused(CoreReadCode.LEDGER_UNPARSEABLE, "1 line of the ledger cannot be read")
         patches = _patch_detection(tmp_path)
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
+            patch("specify_cli.status.lane_reader.has_event_log", side_effect=refusal),
         ):
             result = runner.invoke(
                 app,
@@ -504,4 +499,4 @@ class TestLifecycleCommand:
 
         assert result.exit_code == 1
         data = _extract_json(result.output)
-        assert data["error"] == "Invalid JSON on line 1: Expecting value: line 1 column 1 (char 0)"
+        assert "STATUS_LEDGER_UNPARSEABLE" in data["error"]

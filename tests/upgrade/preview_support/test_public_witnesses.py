@@ -90,12 +90,10 @@ def test_original_legacy_downgrade_is_rejected_semantically(tmp_path: Path) -> N
 #: Frozen Mission fixtures, checked in and pinned by
 #: ``tests/audit/test_audit_architecture.py``. Copied verbatim, never generated.
 AUDIT_FIXTURES = LANE / "tests" / "audit" / "fixtures"
-#: Directory name under ``kitty-specs/`` -> frozen fixture. ``snapshot-drift`` carries the
-#: blocker class the live-corpus witness caught (#5862): a ``status.json`` whose
-#: ``event_count`` disagrees with its event log. Its ``mission_id`` is also not a valid
-#: ULID, so the fixture reports ``IDENTITY_INVALID`` too; both are pinned below.
+#: Directory name under ``kitty-specs/`` -> frozen fixture. ``identity-invalid`` names a
+#: ``mission_id`` that is not a valid ULID, which blocks the audit.
 CLEAN_MISSION = ("clean-modern", "clean_modern")
-BLOCKER_MISSION = ("snapshot-drift", "snapshot_drift")
+BLOCKER_MISSION = ("identity-invalid", "identity_invalid")
 
 
 def _seed_corpus(case: PreviewCase, *missions: tuple[str, str]) -> None:
@@ -140,8 +138,8 @@ def test_original_blocker_gate_on_frozen_corpus(tmp_path: Path) -> None:
     assert code == 1, data["repo_summary"]
     assert data["repo_summary"]["missions_with_blockers"] == 1, data["repo_summary"]
     by_slug = {m["mission_slug"]: m for m in data["missions"]}
-    assert set(by_slug) == {"clean-modern", "snapshot-drift"}, data["missions"]
+    assert set(by_slug) == {"clean-modern", "identity-invalid"}, data["missions"]
     assert not by_slug["clean-modern"]["has_blockers"], by_slug["clean-modern"]
-    assert by_slug["snapshot-drift"]["has_blockers"], by_slug["snapshot-drift"]
-    codes = {f["code"] for f in by_slug["snapshot-drift"]["findings"]}
-    assert codes == {"IDENTITY_INVALID", "SNAPSHOT_DRIFT"}, by_slug["snapshot-drift"]
+    assert by_slug["identity-invalid"]["has_blockers"], by_slug["identity-invalid"]
+    codes = {f["code"] for f in by_slug["identity-invalid"]["findings"]}
+    assert codes == {"IDENTITY_INVALID"}, by_slug["identity-invalid"]

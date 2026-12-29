@@ -41,8 +41,8 @@ from specify_cli.status import adapters
 from specify_cli.status import emit as _emit_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
-from tests._support.status_seed import seed_status_rows
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 

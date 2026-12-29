@@ -18,12 +18,11 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import MissionTopology
-
+from specify_cli.lanes.compute import LaneComputationError, LaneMembershipFrozenError
 from specify_cli.lanes.compute_and_persist import (
     LaneGlobValidationError,
     compute_and_write_lanes,
 )
-from specify_cli.lanes.compute import LaneComputationError, LaneMembershipFrozenError
 from specify_cli.lanes.frozen_membership import FrozenLaneMembership
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json

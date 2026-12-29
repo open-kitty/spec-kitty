@@ -51,7 +51,6 @@ _INSCOPE_COMMAND_NAMES: tuple[str, ...] = (
     "agent context",
     "agent mission",
     "charter lint",
-    "materialize",
     "validate-encoding",
     "verify",
 )

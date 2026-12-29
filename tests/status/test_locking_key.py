@@ -35,6 +35,7 @@ from specify_cli.status.locking import (
     _read_holder,
     feature_status_lock_path,
 )
+from specify_cli.status.store import read_event_stream
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 from tests._perf_helpers import assert_timing_budget
 from tests.status.conftest import seed_wp_to_planned
@@ -216,6 +217,7 @@ def test_annotation_waits_for_transition_directory_lock(repo: Path, monkeypatch:
     from specify_cli.status.models import WPInnerStateDelta
 
     fd = _mission_dir(repo, "foo-01AAAAAA", "foo")
+    seed_wp_to_planned(fd, "WP01", slug="foo")
     entered = threading.Event()
     completed = threading.Event()
     errors: list[BaseException] = []
@@ -244,4 +246,4 @@ def test_annotation_waits_for_transition_directory_lock(repo: Path, monkeypatch:
     assert not errors
     assert not thread.is_alive()
     assert not wrote_inside_lock, "annotation wrote while the transition lock was held"
-    assert (fd / "status.events.jsonl").exists()
+    assert [annotation.delta.note for annotation in read_event_stream(fd).annotations] == ["annotation"]

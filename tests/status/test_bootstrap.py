@@ -17,12 +17,11 @@ from specify_cli.status.bootstrap import (
     BootstrapResult,
     bootstrap_canonical_state,
 )
+from specify_cli.status.models import StatusEvent
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
-from specify_cli.status.models import StatusEvent
-from tests._support.status_seed import seed_status_rows, start_ledger
 from tests._support.mission_definition import ensure_recorded_lifecycle
-
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 # ---------------------------------------------------------------------------
 # Helpers

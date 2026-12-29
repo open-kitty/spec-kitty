@@ -11,8 +11,10 @@ import kernel.clock as clock_module
 import pytest
 
 from specify_cli.agent_utils.status import show_kanban_status
+from specify_cli.status import StatusSnapshot
+from tests._support.status_seed import seed_status_rows
 
-pytestmark = pytest.mark.fast
+pytestmark = pytest.mark.integration
 
 
 def _write_project_root(project: Path) -> None:
@@ -54,11 +56,8 @@ def _write_wp(tasks_dir: Path, wp_id: str, title: str) -> Path:
     return wp_file
 
 
-def _write_events(feature_dir: Path, events: list[dict]) -> None:
-    (feature_dir / "status.events.jsonl").write_text(
-        "\n".join(json.dumps(event) for event in events) + "\n",
-        encoding="utf-8",
-    )
+def _seed_events(feature_dir: Path, events: list[dict]) -> None:
+    seed_status_rows(feature_dir, events)
 
 
 def _event(
@@ -123,7 +122,7 @@ def test_show_kanban_status_reports_rejected_artifact_under_wp_slug_dir(
         "---\nverdict: rejected\n---\n# Review\n",
         encoding="utf-8",
     )
-    _write_events(
+    _seed_events(
         feature_dir,
         [
             _event(
@@ -143,7 +142,7 @@ def test_show_kanban_status_reports_rejected_artifact_under_wp_slug_dir(
                 mission_slug,
                 "WP01",
                 "done",
-                from_lane="approved",
+                from_lane="in_progress",
                 at="2026-01-01T00:00:00+00:00",
             ),
         ],
@@ -170,7 +169,7 @@ def test_show_kanban_status_reports_stalled_in_review_wp(
 
     fake_now = datetime(2026, 4, 30, 12, 0, 0, tzinfo=UTC)
     event_time = fake_now - timedelta(minutes=45)
-    _write_events(
+    _seed_events(
         feature_dir,
         [
             _event(
@@ -203,12 +202,9 @@ def test_show_kanban_status_excludes_every_non_display_lane_wp(
     lane resolves to *any* non-display sentinel — today ``GENESIS`` and
     ``UNINITIALIZED`` — never inflates ``total_wps`` / the bucket counts.
 
-    This module builds its lane map from ``reduce()`` (event-log snapshot),
-    which never assigns ``UNINITIALIZED`` as a WP's current lane in
-    practice (the default for an eventless WP is ``Lane.GENESIS``). So this
-    test injects an ``UNINITIALIZED``-lane entry directly via the
-    ``specify_cli.status.reduce`` seam to pin the *filter's* behavior
-    rather than only today's reachable inputs.
+    The served status never puts a WP in ``UNINITIALIZED``, so this test adds
+    such an entry to the snapshot to pin the *filter's* behavior rather than
+    only today's reachable inputs.
     """
     mission_slug = "test-non-display-exclusion"
     _write_project_root(tmp_path)
@@ -218,7 +214,7 @@ def test_show_kanban_status_excludes_every_non_display_lane_wp(
     _write_wp(tasks_dir, "WP01", "Planned work")
     _write_wp(tasks_dir, "WP02", "Ghost work")
 
-    _write_events(
+    _seed_events(
         feature_dir,
         [
             _event(
@@ -234,16 +230,14 @@ def test_show_kanban_status_excludes_every_non_display_lane_wp(
 
     import specify_cli.status as status_pkg
 
-    original_reduce = status_pkg.reduce
+    served_snapshot = status_pkg.materialize_snapshot
 
-    def _fake_reduce(events):
-        snapshot = original_reduce(events)
-        # Simulate the UNINITIALIZED read sentinel appearing as a WP's
-        # current lane in the reduced snapshot.
+    def _with_a_sentinel_lane(feature_dir: Path) -> StatusSnapshot:
+        snapshot = served_snapshot(feature_dir)
         snapshot.work_packages["WP02"] = {"lane": "uninitialized"}
         return snapshot
 
-    monkeypatch.setattr(status_pkg, "reduce", _fake_reduce)
+    monkeypatch.setattr(status_pkg, "materialize_snapshot", _with_a_sentinel_lane)
 
     result = show_kanban_status(mission_slug)
 

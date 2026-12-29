@@ -56,8 +56,8 @@ change without an explicit, reviewed update to this suite)
   own big prompt banner to an OS-temp-dir ``spec-kitty-review-prompts/...``
   path. Pinned:
   "Claimed WP01 for review", "Created workspace:", the prompt-file pointer,
-  both ``move-task --to approved`` / ``move-task --to planned
-  --review-feedback-file`` next-step hints, and the commit-recorded summary.
+  and both ``move-task --to approved`` / ``move-task --to planned
+  --review-feedback-file`` next-step hints.
 
 GAP NOTE 1 (DIRECTIVE_044 -- canonical sources, no silent workaround): the WP
 prompt that generated this suite asked for all 4 surfaces to be
@@ -112,6 +112,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests._support.status_seed import status_rows
 from typer.testing import CliRunner
 
 from specify_cli import app as root_app
@@ -427,8 +428,7 @@ class TestAcceptJsonDiagnose:
         """
         repo_root, mission_slug = coord_repo
         mission_dir = repo_root / "kitty-specs" / mission_slug
-        status_log = mission_dir / "status.events.jsonl"
-        before_events = status_log.read_bytes()
+        before_rows = status_rows(mission_dir)
         before_meta = (mission_dir / "meta.json").read_bytes()
         before_head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_root, check=True, capture_output=True, text=True).stdout
         payload = self._run(repo_root, mission_slug)
@@ -442,7 +442,7 @@ class TestAcceptJsonDiagnose:
         assert payload["ok"] is False
         assert any(c["check"] == "acceptance_matrix_cannot_evaluate" for c in payload["blocked_checks"]), payload["blocked_checks"]
         assert any("SURFACE_CANNOT_HOLD_FACT" in c["detail"] for c in payload["blocked_checks"]), payload["blocked_checks"]
-        assert status_log.read_bytes() == before_events
+        assert status_rows(mission_dir) == before_rows
         assert (mission_dir / "meta.json").read_bytes() == before_meta
         assert subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_root, check=True, capture_output=True, text=True).stdout == before_head
 
@@ -553,7 +553,6 @@ class TestAgentActionReviewTextEnvelope:
         assert "NEXT STEP: Read the full prompt file now" in text
         assert "spec-kitty agent tasks move-task WP01 --to approved" in text
         assert "spec-kitty agent tasks move-task WP01 --to planned --review-feedback-file" in text
-        assert "[review] Commits recorded:" in text
 
     def test_flat_mission_prompt_skeleton(self, flat_repo_for_review: tuple[Path, str]) -> None:
         repo_root, mission_slug = flat_repo_for_review
@@ -561,21 +560,11 @@ class TestAgentActionReviewTextEnvelope:
         self._assert_skeleton(text)
 
     def test_coord_mission_prompt_skeleton(self, coord_repo_for_review: tuple[Path, str]) -> None:
-        """A coord review without lane commits fails, honestly reporting the committed claim.
+        """A coord review whose lane has no branch fails at the lane sync, and says the claim stands.
 
-        The former raw ``FileNotFoundError`` is gone. The review claim's
-        coordination commit lands, then the follow-up lane sync fails (this
-        ``for_review`` fixture has no lane commits to sync), so the command
-        exits 1 and discloses the failure in prose
-        (``WP01 claim was committed; the lane sync after ... failed``). The
-        revert of that commit is refused because its status rows are already
-        committed at HEAD (``STATUS_ROLLBACK_REFUSED`` /
-        ``RollbackRefusal.TAIL_ALREADY_COMMITTED``), so the commit summary
-        honestly renders the present commit as ``[ok]`` rather than
-        mislabelling it ``[refused]`` -- the misleading-receipt behaviour
-        closed by #5440 (and #5819 / #5804). Re-pinned by mission
-        ``green-reds-coord-review-repin`` (#5928 / #5948): the prior ``[refused]``
-        expectation encoded the pre-#5440 mislabel and was stale.
+        The review claim is recorded in the Mission's ledger before the lane sync; the sync then fails
+        (this ``for_review`` fixture has no lane to sync) and the command exits 1. A recorded move is
+        never rolled back, so the message says the work package stays claimed and names both ways on.
         """
         repo_root, mission_slug = coord_repo_for_review
         result = runner.invoke(
@@ -586,16 +575,9 @@ class TestAgentActionReviewTextEnvelope:
         assert result.exit_code == 1
         text = normalize_envelope(result.output, repo_root)
         assert "Error: [Errno 2]" not in text
-        assert "[review] Commits recorded:" in text
-        # The lane sync after the review claim's coordination commit failed, but
-        # the commit is present (its revert was refused), so the receipt reads
-        # the honest ``[ok]`` and the failure is disclosed in prose -- never a
-        # mislabelled ``[refused]`` (the #5440 misleading-receipt discipline).
-        assert "claim was committed; the lane sync after" in text
-        # Anchor the glyph assertions to the review-claim receipt itself (the
-        # summary carries exactly this one receipt for this single-commit
-        # fixture), rather than matching ``[ok]``/``[refused]`` anywhere in the
-        # output.
-        assert "chore: Start WP01 review" in text
-        assert "[ok]" in text
+        assert "LANE_AUTO_REBASE_FAILED" in text
+        assert "WP01 stays claimed and its lane was not updated" in text
+        assert f"spec-kitty agent action implement WP01 --mission {mission_slug}" in text
+        moves = [row for row in status_rows(repo_root / "kitty-specs" / mission_slug) if "to_lane" in row]
+        assert moves[-1]["to_lane"] == "in_review"
         assert "[refused]" not in text

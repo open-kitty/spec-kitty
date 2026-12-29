@@ -6,8 +6,8 @@ drive the claim seam (``_commit_wp_claim_status``) directly on a real repository
 CLI cannot reach (a ``meta.json`` that is dirty before the claim, WP prompt and ``tasks.md`` edits,
 ``--no-auto-commit`` staging).
 
-The claim-written set is the primary-surface status pair, plus the mission's ``meta.json`` only when
-the claim itself wrote the VCS lock and it was clean before, plus the claimed WP prompt only when workspace
+The claim itself is recorded in the Mission's ledger, which is no file. The claim-written set is the mission's
+``meta.json`` when the claim itself wrote the VCS lock and it was clean before, plus the claimed WP prompt only when workspace
 allocation stamped it in this claim (lanes and coord topologies) and it was clean before. Never
 ``.kittify/config.yaml``, another WP's prompt or ``tasks.md``. Every case that asserts the commit's file set is red on the unfixed base.
 """
@@ -15,6 +15,7 @@ allocation stamped it in this claim (lanes and coord topologies) and it was clea
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ from typing import Any
 import pytest
 
 from specify_cli.cli.commands import implement_claim
+from tests._support.default_ledger import events_address_variables
 from tests._support.git_cli import git_out
 from tests.specify_cli.cli.commands.test_single_branch_implement_refusals import _build_mission
 from tests.upgrade.preview_support.process import child_environment
@@ -50,6 +52,7 @@ def _child_env(tmp_path: Path) -> dict[str, str]:
     env["PYTHONPATH"] = str(_CHECKOUT / "src")
     env["SPEC_KITTY_NO_UPGRADE_CHECK"] = "1"
     env["PATH"] = f"{Path(sys.executable).parent}:{env['PATH']}"
+    env.update({name: os.environ[name] for name in events_address_variables()})
     return env
 
 
@@ -81,12 +84,11 @@ def _claim_commit_files(repo: Path, env: dict[str, str]) -> set[str]:
     return set(_git(repo, "show", "--name-only", "--format=", shas[0], env=env).split())
 
 
-def _expected_claim_set(repo: Path) -> set[str]:
-    base = {f"kitty-specs/{_SLUG}/status.events.jsonl", f"kitty-specs/{_SLUG}/meta.json"}
-    snapshot = f"kitty-specs/{_SLUG}/status.json"
-    return base | ({snapshot} if (repo / snapshot).exists() else set())
+#: What a first claim on a ``single_branch`` Mission writes: the VCS lock in ``meta.json``.
+_CLAIM_WRITTEN = {f"kitty-specs/{_SLUG}/meta.json"}
 
 
+@pytest.mark.usefixtures("real_events")
 def test_claim_commit_leaves_a_dirty_config_and_unrelated_work_out(tmp_path: Path) -> None:
     """US4-1: a dirty ``.kittify/config.yaml`` is not swept into the claim commit.
 
@@ -106,11 +108,12 @@ def test_claim_commit_leaves_a_dirty_config_and_unrelated_work_out(tmp_path: Pat
     done = _implement(repo, env)
 
     assert done.returncode == 0, f"{done.stdout}\n{done.stderr}"
-    assert _claim_commit_files(repo, env) == _expected_claim_set(repo)
+    assert _claim_commit_files(repo, env) == _CLAIM_WRITTEN
     assert "operator_edit: true" in _git(repo, "diff", "--", ".kittify/config.yaml", env=env)
     assert _git(repo, "diff", "--cached", "--name-only", env=env) == ""
 
 
+@pytest.mark.usefixtures("real_events")
 def test_claim_commit_with_clean_config_is_exactly_the_claim_written_set(tmp_path: Path) -> None:
     """US4-2 positive control. Kills a "commit nothing" mutant and a "drop meta.json although the
     claim wrote the VCS lock" mutant. Red on the base too: the WP file is in today's bundle."""
@@ -120,7 +123,7 @@ def test_claim_commit_with_clean_config_is_exactly_the_claim_written_set(tmp_pat
     done = _implement(repo, env)
 
     assert done.returncode == 0, f"{done.stdout}\n{done.stderr}"
-    assert _claim_commit_files(repo, env) == _expected_claim_set(repo)
+    assert _claim_commit_files(repo, env) == _CLAIM_WRITTEN
 
 
 # ---------------------------------------------------------------------------
@@ -156,8 +159,6 @@ def seam(tmp_path: Path) -> SimpleNamespace:
     wp_file.write_text("---\nwork_package_id: WP01\n---\nbody\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps(_META_BASE), encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text('{"n":1}\n', encoding="utf-8")
-    (feature_dir / "status.json").write_text('{"n":1}\n', encoding="utf-8")
     config = repo / ".kittify" / "config.yaml"
     config.parent.mkdir()
     config.write_text("x: 1\n", encoding="utf-8")
@@ -166,13 +167,10 @@ def seam(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(repo=repo, feature_dir=feature_dir, wp_file=wp_file, config=config)
 
 
-def _simulate_claim_writes(env: SimpleNamespace, *, lock_vcs: bool) -> None:
-    """What the claim writes: the status pair and, on a first claim, the VCS lock in ``meta.json``."""
-    (env.feature_dir / "status.events.jsonl").write_text('{"n":1}\n{"n":2}\n', encoding="utf-8")
-    (env.feature_dir / "status.json").write_text('{"n":2}\n', encoding="utf-8")
-    if lock_vcs:
-        meta_path = env.feature_dir / "meta.json"
-        meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "vcs": "git"}), encoding="utf-8")
+def _lock_vcs(env: SimpleNamespace) -> None:
+    """What a first claim writes: the VCS lock in ``meta.json``."""
+    meta_path = env.feature_dir / "meta.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "vcs": "git"}), encoding="utf-8")
 
 
 def _claim(env: SimpleNamespace, *, auto_commit: bool | None = True, meta_written: bool = False, meta_dirty_before: bool = False) -> None:
@@ -196,12 +194,11 @@ def test_a_meta_json_dirty_before_the_claim_is_left_uncommitted_with_a_warning(s
     """Case 3. Kills a mutant that commits ``meta.json`` whenever it exists or whenever the claim wrote it."""
     meta_path = seam.feature_dir / "meta.json"
     meta_path.write_text(json.dumps({**_META_BASE, "operator_note": "x"}), encoding="utf-8")
-    _simulate_claim_writes(seam, lock_vcs=True)
+    _lock_vcs(seam)
 
     _claim(seam, meta_written=True, meta_dirty_before=True)
 
-    assert git_out(seam.repo, "log", "-1", "--format=%s") == _CLAIM_SUBJECT
-    assert _head_files(seam.repo) == {f"kitty-specs/{_SLUG}/status.events.jsonl", f"kitty-specs/{_SLUG}/status.json"}
+    assert git_out(seam.repo, "log", "-1", "--format=%s") == "seed", "the claim wrote nothing else, so there is nothing to commit"
     assert "operator_note" in git_out(seam.repo, "diff", "--", f"kitty-specs/{_SLUG}/meta.json")
     out = capsys.readouterr().out
     assert "meta.json" in out
@@ -209,7 +206,7 @@ def test_a_meta_json_dirty_before_the_claim_is_left_uncommitted_with_a_warning(s
 
 
 def test_operator_edits_to_the_wp_prompt_and_tasks_md_stay_out_of_the_claim_commit(seam: SimpleNamespace) -> None:
-    """Case 4. Kills "the WP file is still bundled" and "``tasks.md`` is still bundled via the status artifacts"."""
+    """Case 4. Kills "the WP file is still bundled" and "``tasks.md`` is still bundled"."""
     seam.wp_file.write_text("---\nwork_package_id: WP01\n---\noperator edit\n", encoding="utf-8")
     tasks_md = seam.feature_dir / "tasks.md"
     tasks_md.write_text("# Tasks\noperator edit\n", encoding="utf-8")
@@ -217,11 +214,11 @@ def test_operator_edits_to_the_wp_prompt_and_tasks_md_stay_out_of_the_claim_comm
     (seam.repo / "notes" / "staged.md").write_text("staged\n", encoding="utf-8")
     git_out(seam.repo, "add", "notes/staged.md")
     (seam.repo / "scratch.txt").write_text("scratch\n", encoding="utf-8")
-    _simulate_claim_writes(seam, lock_vcs=False)
+    _lock_vcs(seam)
 
-    _claim(seam)
+    _claim(seam, meta_written=True)
 
-    assert _head_files(seam.repo) == {f"kitty-specs/{_SLUG}/status.events.jsonl", f"kitty-specs/{_SLUG}/status.json"}
+    assert _head_files(seam.repo) == _CLAIM_WRITTEN
     assert git_out(seam.repo, "diff", "--cached", "--name-only") == "notes/staged.md"
     assert "?? scratch.txt" in git_out(seam.repo, "status", "--porcelain")
     assert "operator edit" in seam.wp_file.read_text(encoding="utf-8")
@@ -235,17 +232,13 @@ def test_no_auto_commit_stages_exactly_the_claim_written_set(seam: SimpleNamespa
     seam.wp_file.write_text("---\nwork_package_id: WP01\n---\noperator edit\n", encoding="utf-8")
     (seam.feature_dir / "tasks.md").write_text("# Tasks\noperator edit\n", encoding="utf-8")
     seam.config.write_text("x: 2\n", encoding="utf-8")
-    _simulate_claim_writes(seam, lock_vcs=True)
+    _lock_vcs(seam)
     head_before = git_out(seam.repo, "rev-parse", "HEAD")
 
     _claim(seam, auto_commit=False, meta_written=True)
 
     assert git_out(seam.repo, "rev-parse", "HEAD") == head_before
-    assert set(git_out(seam.repo, "diff", "--cached", "--name-only").split()) == {
-        f"kitty-specs/{_SLUG}/status.events.jsonl",
-        f"kitty-specs/{_SLUG}/status.json",
-        f"kitty-specs/{_SLUG}/meta.json",
-    }
+    assert set(git_out(seam.repo, "diff", "--cached", "--name-only").split()) == _CLAIM_WRITTEN
 
 
 # ---------------------------------------------------------------------------
@@ -320,7 +313,8 @@ def test_a_concurrent_edit_to_the_wp_prompt_during_allocation_is_not_taken_for_t
     done = implement_cli("WP02", "--mission", SLUG, "--actor", "tester", "--auto-commit")
 
     assert done.exit_code == 0, done.output
-    assert f"kitty-specs/{SLUG}/tasks/WP02-test.md" not in _committed_files(repo, "chore: WP02 claimed for implementation")
+    assert "concurrent operator edit" in prompt.read_text(encoding="utf-8")
+    assert "concurrent operator edit" not in git_out(repo, "show", f"HEAD:kitty-specs/{SLUG}/tasks/WP02-test.md")
 
 
 def test_lanes_no_auto_commit_stages_the_stamped_wp_prompt(repo: Path) -> None:

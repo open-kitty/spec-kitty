@@ -21,6 +21,7 @@ from specify_cli.cli.commands.agent.status import app
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
 from specify_cli.status.store import read_events
+from tests._support.status_seed import status_rows
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = pytest.mark.fast
@@ -145,10 +146,9 @@ def test_migration_actor_is_refused_and_nothing_is_written(mission_repo: Path) -
     (``#6400`` review F3). The refusal replaces that behaviour rather than narrowing it
     silently, and it writes nothing.
     """
-    from specify_cli.status.models import SEED_SHAPED_IDENTITY_REFUSAL, MIGRATION_ACTOR_PREFIX
-    from specify_cli.status.store import read_events_raw
+    from specify_cli.status.models import MIGRATION_ACTOR_PREFIX, SEED_SHAPED_IDENTITY_REFUSAL
 
-    before = read_events_raw(_feature_dir(mission_repo))
+    before = status_rows(_feature_dir(mission_repo))
     with (
         patch("specify_cli.cli.commands.agent.status.locate_project_root", return_value=mission_repo),
         patch("specify_cli.cli.commands.agent.status._find_mission_slug", return_value=_SLUG),
@@ -158,4 +158,4 @@ def test_migration_actor_is_refused_and_nothing_is_written(mission_repo: Path) -
     refusal = SEED_SHAPED_IDENTITY_REFUSAL.format(option="--actor", prefix=MIGRATION_ACTOR_PREFIX)
     assert result.exit_code == 1, result.stdout
     assert refusal in result.stdout
-    assert read_events_raw(_feature_dir(mission_repo)) == before
+    assert status_rows(_feature_dir(mission_repo)) == before

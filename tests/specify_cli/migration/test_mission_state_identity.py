@@ -1,6 +1,6 @@
 """Checkout-identity reconciliation for ``doctor mission-state`` (WP04).
 
-FR-004 / FR-009; #3051 / #3541. Fixed defect (T012, permanent guard): from a foreign lane worktree
+FR-004; #3051 / #3541. Fixed defect (T012, permanent guard): from a foreign lane worktree
 the pre-fix behavior was a silent primary canonicalization on ``--fix`` and a
 false-green on ``--audit`` (both modes re-anchor to the primary and read it at
 *both* ends). After WP04:
@@ -13,8 +13,6 @@ false-green on ``--audit`` (both modes re-anchor to the primary and read it at
   the invoking checkout's *own* ``.git`` (the WP01 guard), never a false-green
   from reading the redirected primary at both ends.
 
-FR-009 manifest honesty (T014): the canonicalization manifest enumerates every
-touched field, **including removed fields**.
 Landing-pass coherence fold (#3567 review): ``repair_repo`` itself was UNGATED
 -- the guard above was wired only into the CLI shell
 (``_mission_state_doctor.py::_refuse_foreign_lane_fix``), so any other caller
@@ -34,11 +32,9 @@ from pathlib import Path
 import pytest
 
 from specify_cli.core.checkout_identity import FailClosedRefusal
-from specify_cli.migration.canonicalization import MigrationContext
 from specify_cli.migration.mission_state import (
     CheckoutDisagreement,
     MissionStateWriteRefused,
-    _rule_strip_legacy_keys,
     audit_invocation_disagreement,
     enforce_primary_write_ownership,
     repair_repo,
@@ -153,55 +149,6 @@ def test_owner_audit_never_disagrees_with_itself(tmp_path) -> None:
     primary, _lane = _make_primary_and_lane(tmp_path, primary_status='{"v": "primary"}', lane_status='{"v": "lane"}')
 
     assert audit_invocation_disagreement(primary, primary, mission=_SLUG) == []
-
-
-# --- T014: manifest honesty (FR-009) -----------------------------------------
-
-
-def _ctx() -> MigrationContext:
-    return MigrationContext(
-        mission_slug=_SLUG,
-        mission_id="01J0000000000000000MANIFEST",
-        line_number=1,
-    )
-
-
-def _normalized_row_with_extra_field() -> dict[str, object]:
-    return {
-        "event_id": "01J000000000000000000EVENT",
-        "mission_slug": _SLUG,
-        "wp_id": "WP04",
-        "from_lane": "planned",
-        "to_lane": "claimed",
-        "at": "2026-08-18T20:00:00+00:00",
-        "actor": "claude",
-        "force": False,
-        "execution_mode": "worktree",
-        # A field the closed allowlist drops — the manifest must say so.
-        "legacy_aggregate_id": "value-that-gets-removed",
-    }
-
-
-def test_manifest_enumerates_removed_field(tmp_path) -> None:
-    """A repair that drops a field lists it as ``removed_key:<key>`` (FR-009)."""
-    result = _rule_strip_legacy_keys(_normalized_row_with_extra_field(), _ctx())
-
-    assert result.error is None
-    assert "removed_key:legacy_aggregate_id" in result.actions
-    # The dropped field is genuinely gone from the canonical row.
-    assert result.state is not None
-    assert "legacy_aggregate_id" not in result.state
-
-
-def test_manifest_reports_no_removal_when_nothing_dropped(tmp_path) -> None:
-    """A row with only allowlisted fields records no phantom ``removed_key``."""
-    row = _normalized_row_with_extra_field()
-    del row["legacy_aggregate_id"]
-
-    result = _rule_strip_legacy_keys(row, _ctx())
-
-    assert result.error is None
-    assert not any(a.startswith("removed_key:") for a in result.actions)
 
 
 # --- repair_repo self-protection (#3567 landing-pass coherence fold) ---------

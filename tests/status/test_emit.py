@@ -22,7 +22,6 @@ from specify_cli.status.emit import (
     TransitionError,
     _build_done_evidence,
     _derive_from_lane,
-    _legacy_alias_collapses_to_current_lane,
     _load_mission_id,
     _status_fan_out,
     emit_status_transition,
@@ -38,9 +37,9 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_event_stream, read_events
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event, start_ledger
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
-from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = pytest.mark.fast
 # ── Fixtures ──────────────────────────────────────────────────
@@ -107,7 +106,6 @@ class TestDeriveFromLane:
             force=False,
             execution_mode="worktree",
         )
-        from tests._support.status_seed import seed_status_event
 
         seed_status_event(feature_dir, event)
 
@@ -116,7 +114,6 @@ class TestDeriveFromLane:
 
     def test_filters_by_wp_id(self, feature_dir: Path):
         """Only considers events for the specified WP."""
-        from tests._support.status_seed import seed_status_event
 
         event_wp01 = StatusEvent(
             event_id="01HXYZ0000000000000000TST1",
@@ -148,7 +145,6 @@ class TestDeriveFromLane:
 
     def test_unknown_wp_returns_genesis(self, feature_dir: Path):
         """WP with no events in existing log derives 'genesis' (pre-finalize)."""
-        from tests._support.status_seed import seed_status_event
 
         event = StatusEvent(
             event_id="01HXYZ0000000000000000TST3",
@@ -437,55 +433,13 @@ class TestEmitStatusTransition:
         events = read_events(feature_dir)
         assert len(events) == 4
 
-    def test_alias_resolution_doing(self, feature_dir: Path):
-        """'doing' alias resolves to 'in_progress'."""
+    def test_the_retired_doing_name_is_refused_as_an_unknown_lane(self, feature_dir: Path):
+        """``doing`` is no other name of ``in_progress``: the move is refused and nothing is recorded."""
         _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        # First move to claimed
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="claimed",
-                actor="agent-1",
-            )
-        )
-        # Now use 'doing' alias
-        event = emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="doing",
-                actor="agent-1",
-            )
-        )
-        assert event.to_lane == Lane.IN_PROGRESS
+        before = read_events(feature_dir)
 
-    def test_alias_collapse_noop_returns_without_new_event(self, feature_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
-        """Legacy alias to the current lane is a locked no-op, not a duplicate event."""
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="claimed",
-                actor="agent-1",
-            )
-        )
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="doing",
-                actor="agent-1",
-            )
-        )
-
-        with caplog.at_level("INFO"):
-            event = emit_status_transition(
+        with pytest.raises(TransitionError, match="Unknown lane: doing"):
+            emit_status_transition(
                 TransitionRequest(
                     feature_dir=feature_dir,
                     mission_slug="034-test-feature",
@@ -495,12 +449,7 @@ class TestEmitStatusTransition:
                 )
             )
 
-        assert event.from_lane == Lane.IN_PROGRESS
-        assert event.to_lane == Lane.IN_PROGRESS
-        # genesis->planned seed + planned->claimed + claimed->in_progress; the
-        # final doing alias collapses to a no-op (no new event).
-        assert len(read_events(feature_dir)) == 3
-        assert "Collapsing legacy alias doing to existing lane in_progress" in caplog.text
+        assert read_events(feature_dir) == before
 
     def test_invalid_transition_rejected_no_persistence(self, feature_dir: Path):
         """Invalid transition raises TransitionError and persists nothing."""
@@ -871,17 +820,7 @@ class TestDoneEvidence:
         assert len(events) == 5
 
 
-class TestIdentityAndAliasCompatibility:
-    def test_legacy_alias_collapses_only_when_alias_resolves_to_current_lane(self) -> None:
-        # With in_review now a first-class lane, this collapse no longer applies.
-        # The function still works for any OTHER alias that might collapse, so
-        # test with a hypothetical scenario using "doing" -> "in_progress".
-        assert _legacy_alias_collapses_to_current_lane("doing", "in_progress", "in_progress") is True
-        assert _legacy_alias_collapses_to_current_lane("in_progress", "in_progress", "in_progress") is False
-        assert _legacy_alias_collapses_to_current_lane("doing", "in_progress", "planned") is False
-        # in_review is no longer an alias — it resolves to itself, so raw == resolved
-        assert _legacy_alias_collapses_to_current_lane("in_review", "in_review", "in_review") is False
-
+class TestIdentityCompatibility:
     def test_emit_status_transition_accepts_mission_alias_for_review_to_in_review(
         self,
         feature_dir: Path,
@@ -1338,37 +1277,6 @@ class TestBatchEmit:
                 ]
             )
 
-    def test_batch_all_alias_collapses_returns_empty(self, feature_dir: Path) -> None:
-        seed_status_event(
-            feature_dir,
-            StatusEvent(
-                event_id="01HXYZ0000000000000000CLPS",
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T12:00:00Z",
-                actor="agent",
-                force=False,
-                execution_mode="worktree",
-            ),
-        )
-
-        events = emit_status_transition_batch(
-            [
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug="034-test-feature",
-                    wp_id="WP01",
-                    to_lane="doing",
-                    actor="agent",
-                )
-            ]
-        )
-
-        assert events == []
-        assert [event.to_lane for event in read_events(feature_dir)][-1] == Lane.IN_PROGRESS
-
     def test_batch_invalid_transition_is_rejected_without_persisting(self, feature_dir: Path) -> None:
         with pytest.raises(TransitionError, match="Illegal transition"):
             emit_status_transition_batch(
@@ -1563,28 +1471,6 @@ class TestFlatShellFanOutSeam:
     ``tests/status/test_emit_fanout_after_adapter.py``.
     """
 
-    def test_single_fan_out_false_skips_both_fan_out_calls(self, feature_dir: Path) -> None:
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        with (
-            patch.object(emit_module, "_status_fan_out") as status_fan_out,
-            patch.object(emit_module, "_resolved_binding_fan_out") as binding_fan_out,
-        ):
-            event = emit_status_transition(
-                _wp02_request(
-                    feature_dir,
-                    "claimed",
-                    annotation_delta=WPInnerStateDelta(role="implementer", agent_profile="python-pedro"),
-                ),
-                fan_out=False,
-            )
-        assert event.to_lane == Lane.CLAIMED
-        status_fan_out.assert_not_called()
-        binding_fan_out.assert_not_called()
-        # Persistence is untouched by the seam: transition + annotation landed.
-        stream = read_event_stream(feature_dir)
-        assert stream.transitions[-1].event_id == event.event_id
-        assert len(stream.annotations) == 1
-
     def test_single_fan_out_default_fires_after_release(self, feature_dir: Path) -> None:
         _seed_planned(feature_dir, "WP01", slug="034-test-feature")
         with (
@@ -1601,28 +1487,6 @@ class TestFlatShellFanOutSeam:
         status_fan_out.assert_called_once()
         assert status_fan_out.call_args.args[0] is event
         binding_fan_out.assert_called_once()
-
-    def test_batch_fan_out_false_skips_both_fan_out_calls(self, feature_dir: Path) -> None:
-        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
-        with (
-            patch.object(emit_module, "_status_fan_out") as status_fan_out,
-            patch.object(emit_module, "_resolved_binding_fan_out") as binding_fan_out,
-        ):
-            events = emit_status_transition_batch(
-                [
-                    _wp02_request(
-                        feature_dir,
-                        "claimed",
-                        annotation_delta=WPInnerStateDelta(role="implementer", agent_profile="python-pedro"),
-                    ),
-                    _wp02_request(feature_dir, "in_progress", workspace_context="worktree:/nonexistent/wp01"),
-                ],
-                fan_out=False,
-            )
-        assert [event.to_lane for event in events] == [Lane.CLAIMED, Lane.IN_PROGRESS]
-        status_fan_out.assert_not_called()
-        binding_fan_out.assert_not_called()
-        assert len(read_event_stream(feature_dir).annotations) == 1
 
 
 class TestFlatShellLockAndValidation:

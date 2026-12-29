@@ -15,13 +15,13 @@ import pytest
 
 from specify_cli.status.actor import build_system_actor
 from specify_cli.status.models import ActorField, Lane, StatusEvent
-from specify_cli.status.work_package_lifecycle import ActorClass, classify_actor, is_participant, is_stand_in
 from specify_cli.status.review_roles import (
     implementer_identities,
     independent_of_implementers,
     latest_implementer_event,
     profileless_identity_warning,
 )
+from specify_cli.status.work_package_lifecycle import ActorClass, classify_actor, is_participant, is_stand_in
 
 pytestmark = pytest.mark.unit
 

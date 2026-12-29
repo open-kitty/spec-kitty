@@ -12,6 +12,8 @@ from contextlib import AbstractContextManager
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests._support.served_rows import state_mission_ledger
+from tests._support.status_seed import start_ledger
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
@@ -75,8 +77,9 @@ def _build_feature_with_wps_yaml(
     feature_dir = tmp_path / "kitty-specs" / "069-test"
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    (feature_dir / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000008", "target_branch": "main"}\n', encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
 
     # Minimal spec.md with a functional requirement
     (feature_dir / "spec.md").write_text(
@@ -295,8 +298,9 @@ class TestFinalizTasksWithWpsYaml:
         feature_dir = tmp_path / "kitty-specs" / "069-test"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
-        (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+        (feature_dir / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000008", "target_branch": "main"}\n', encoding="utf-8")
         record_mission_type(feature_dir, "software-dev")
+        start_ledger(feature_dir)
 
         # Minimal spec.md
         (feature_dir / "spec.md").write_text(
@@ -537,9 +541,17 @@ class TestFinalizeKeepsFrontmatterDepsWhenManifestOmitsThem:
 class TestFrontmatterFallbackDependencies:
     """Focused cases for ``_frontmatter_fallback_dependencies`` (#5448)."""
 
+    @pytest.fixture()
+    def tasks_dir(self, tmp_path: Path) -> Path:
+        """The ``tasks/`` directory of a Mission with a ledger: reading a WP file reads the Mission's status."""
+        directory = tmp_path / "007-feat" / "tasks"
+        directory.mkdir(parents=True)
+        state_mission_ledger(directory.parent)
+        return directory
+
     @staticmethod
-    def _write(tmp_path: Path, name: str, content: str) -> Path:
-        path = tmp_path / name
+    def _write(tasks_dir: Path, name: str, content: str) -> Path:
+        path = tasks_dir / name
         path.write_text(content, encoding="utf-8")
         return path
 
@@ -548,16 +560,16 @@ class TestFrontmatterFallbackDependencies:
 
         assert mission_finalize._frontmatter_fallback_dependencies is mission_finalize_validation._frontmatter_fallback_dependencies
 
-    def test_non_empty_frontmatter_is_returned(self, tmp_path: Path) -> None:
-        wp = self._write(tmp_path, "WP03-x.md", _wp_file(3, "[WP02]"))
+    def test_non_empty_frontmatter_is_returned(self, tasks_dir: Path) -> None:
+        wp = self._write(tasks_dir, "WP03-x.md", _wp_file(3, "[WP02]"))
         assert mission_finalize._frontmatter_fallback_dependencies([wp], set()) == {"WP03": ["WP02"]}
 
-    def test_explicit_id_is_skipped_even_with_non_empty_frontmatter(self, tmp_path: Path) -> None:
-        wp = self._write(tmp_path, "WP03-x.md", _wp_file(3, "[WP02]"))
+    def test_explicit_id_is_skipped_even_with_non_empty_frontmatter(self, tasks_dir: Path) -> None:
+        wp = self._write(tasks_dir, "WP03-x.md", _wp_file(3, "[WP02]"))
         assert mission_finalize._frontmatter_fallback_dependencies([wp], {"WP03"}) == {}
 
-    def test_empty_frontmatter_is_not_in_map(self, tmp_path: Path) -> None:
-        wp = self._write(tmp_path, "WP03-x.md", _wp_file(3, "[]"))
+    def test_empty_frontmatter_is_not_in_map(self, tasks_dir: Path) -> None:
+        wp = self._write(tasks_dir, "WP03-x.md", _wp_file(3, "[]"))
         assert mission_finalize._frontmatter_fallback_dependencies([wp], set()) == {}
 
     @pytest.mark.parametrize(
@@ -568,37 +580,32 @@ class TestFrontmatterFallbackDependencies:
             pytest.param(b"---\nwork_package_id: WP02\ntitle: \xff\xfe\n---\n", id="non-utf8"),
         ],
     )
-    def test_unreadable_file_is_skipped_without_raising(self, tmp_path: Path, bad_content: bytes) -> None:
-        bad = tmp_path / "WP02-x.md"
+    def test_unreadable_file_is_skipped_without_raising(self, tasks_dir: Path, bad_content: bytes) -> None:
+        bad = tasks_dir / "WP02-x.md"
         bad.write_bytes(bad_content)
-        good = self._write(tmp_path, "WP03-x.md", _wp_file(3, "[WP02]"))
+        good = self._write(tasks_dir, "WP03-x.md", _wp_file(3, "[WP02]"))
         assert mission_finalize._frontmatter_fallback_dependencies([bad, good], set()) == {"WP03": ["WP02"]}
 
-    def test_os_error_on_read_is_skipped_without_raising(self, tmp_path: Path) -> None:
-        not_a_file = tmp_path / "WP02-x.md"
+    def test_os_error_on_read_is_skipped_without_raising(self, tasks_dir: Path) -> None:
+        not_a_file = tasks_dir / "WP02-x.md"
         not_a_file.mkdir()
-        good = self._write(tmp_path, "WP03-x.md", _wp_file(3, "[WP02]"))
+        good = self._write(tasks_dir, "WP03-x.md", _wp_file(3, "[WP02]"))
         assert mission_finalize._frontmatter_fallback_dependencies([not_a_file, good], set()) == {"WP03": ["WP02"]}
 
-    def test_non_wp_filename_is_ignored(self, tmp_path: Path) -> None:
-        other = self._write(tmp_path, "notes.md", _wp_file(3, "[WP02]"))
+    def test_non_wp_filename_is_ignored(self, tasks_dir: Path) -> None:
+        other = self._write(tasks_dir, "notes.md", _wp_file(3, "[WP02]"))
         assert mission_finalize._frontmatter_fallback_dependencies([other], set()) == {}
 
-    def test_corrupt_status_log_is_skipped_without_raising(self, tmp_path: Path) -> None:
-        """A corrupt status.events.jsonl must not crash the fallback (#5448).
+    def test_a_work_package_whose_status_cannot_be_read_is_skipped_without_raising(self, tmp_path: Path) -> None:
+        """A status read refusal must not crash the fallback (#5448).
 
-        ``_read_wp_frontmatter`` resolves runtime fields from the status
-        snapshot (``feature_dir = wp.parent.parent``), so a WP in a realistic
-        ``<feature>/tasks/WPxx.md`` layout with a corrupt sibling
-        ``status.events.jsonl`` raises ``StoreError`` -- which is not an
-        ``OSError``. The flat-``tmp_path`` cases above never build a status log,
-        so they do not exercise this. The fallback must skip the WP, not
-        propagate.
+        ``_read_wp_frontmatter`` resolves runtime fields from the served status, and a Mission
+        without a ledger refuses that read. The fallback must skip the WP, not propagate.
         """
         feature = tmp_path / "007-feat"
         (feature / "tasks").mkdir(parents=True)
+        (feature / "meta.json").write_text('{"mission_id": "01KNXQSBGG0000000000000007"}', encoding="utf-8")
         wp = feature / "tasks" / "WP03-x.md"
         wp.write_text(_wp_file(3, "[WP02]"), encoding="utf-8")
-        (feature / "status.events.jsonl").write_text("{ not valid json\n", encoding="utf-8")
 
         assert mission_finalize._frontmatter_fallback_dependencies([wp], set()) == {}

@@ -3,9 +3,9 @@
 ``agent action review --profile reviewer-renata`` records the review claim's
 resolved binding. The reviewer's own verdict (``move-task --to approved`` with no
 ``--profile``/``--model``/``--invocation-id``) used to resolve an all-``None``
-binding and stamp it as explicit-absence sentinels, which the latest-wins fold
+binding and stamp it as explicit-absence sentinels, which the latest-wins rule
 then applied over the claim's profile. These tests drive the real ``move-task``
-CLI on a seeded review claim and read the reduced snapshot and the event log.
+CLI on a seeded review claim and read the served status and history.
 
 The explicit-absence semantics for a real pick-up stay pinned in
 ``test_resolved_binding_reducer.py`` and ``test_resolved_binding_linkage.py``.
@@ -18,7 +18,7 @@ from pathlib import Path
 from typer.testing import CliRunner, Result
 
 from specify_cli.status.models import WPInnerStateDelta
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.resolved_binding import RESOLVED_PROFILE_ABSENT, ResolvedBinding
 from specify_cli.status.store import read_event_stream
 from tests.specify_cli.status.test_execution_mode_stamp_paths import _build_mission
@@ -61,19 +61,15 @@ def _move_task(mission_slug: str, to: str, *extra: str) -> Result:
 
 
 def _wp_snapshot(feature_dir: Path) -> dict[str, object]:
-    wp: dict[str, object] = materialize(feature_dir).work_packages["WP01"]
+    wp: dict[str, object] = materialize_snapshot(feature_dir).work_packages["WP01"]
     return wp
 
 
 def _binding_annotations_after_seed(feature_dir: Path) -> list[dict[str, object]]:
-    deltas: list[dict[str, object]] = []
-    for annotation in read_event_stream(feature_dir).annotations:
-        if annotation.event_id == _CLAIM_BINDING_EVENT_ID:
-            continue
-        fields = annotation.delta.to_dict()
-        if "agent_profile" in fields:
-            deltas.append(fields)
-    return deltas
+    deltas = [annotation.delta.to_dict() for annotation in read_event_stream(feature_dir).annotations]
+    seeded, *later = [fields for fields in deltas if "agent_profile" in fields]
+    assert seeded["agent_profile"] == _REVIEWER_PROFILE
+    return later
 
 
 @pytest.fixture

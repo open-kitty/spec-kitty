@@ -5,13 +5,13 @@ Locks three foundational contracts before the product code exists:
 1. ``Lane.UNINITIALIZED`` is a real StrEnum member (value ``"uninitialized"``)
    distinct from ``Lane.GENESIS``.
 2. ``get_wp_lane`` returns a pure ``Lane.UNINITIALIZED`` (never a bare
-   ``str``) for both the empty-event-log path and the WP-absent-from-
+   ``str``) for both the empty-ledger path and the WP-absent-from-
    snapshot path.
 3. ``specify_cli.status.transitions`` remains import-safe once the member
    exists (the FSM sweeps every ``Lane`` member at import time).
 
-See also: the display-exclusion assertion, which pins that the reducer's
-summary never leaks an ``"uninitialized"`` key (T043's regression guard).
+See also: the display-exclusion assertion, which pins that the
+served summary never leaks an ``"uninitialized"`` key (T043's regression guard).
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ import pytest
 
 from specify_cli.status.lane_reader import get_wp_lane
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import reduce
-from specify_cli.status.store import EVENTS_FILENAME, read_events
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_events
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -40,7 +40,7 @@ def _make_event(
     at: str = "2026-07-15T12:00:00Z",
     actor: str = "claude-opus",
 ) -> StatusEvent:
-    """Helper to build a production-shaped StatusEvent (mirrors test_reducer.py)."""
+    """Helper to build a production-shaped StatusEvent."""
     return StatusEvent(
         event_id=event_id,
         mission_slug=mission_slug,
@@ -98,14 +98,13 @@ class TestFsmImportSafety:
         assert Lane.UNINITIALIZED.value not in {lane for edge in lifecycle.edges for lane in edge}
 
 
-class TestGetWpLaneEmptyEventLog:
-    """Contract 2a: event log exists but is empty -> Lane.UNINITIALIZED."""
+class TestGetWpLaneEmptyLedger:
+    """Contract 2a: the Mission has a ledger and no work-package history -> Lane.UNINITIALIZED."""
 
-    def test_returns_uninitialized_member_for_empty_log(self, tmp_path: Path) -> None:
+    def test_returns_uninitialized_member_for_empty_ledger(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "060-lane-uninitialized"
         feature_dir.mkdir(parents=True)
-        # File exists but has zero events (has_event_log() True, read_events() []).
-        (feature_dir / EVENTS_FILENAME).touch()
+        start_ledger(feature_dir)
 
         result = get_wp_lane(feature_dir, "WP01")
 
@@ -135,11 +134,9 @@ class TestGetWpLaneAbsentFromSnapshot:
 class TestDisplayExclusion:
     """Regression guard for T043: no ``"uninitialized"`` key in any summary."""
 
-    def test_reducer_summary_excludes_uninitialized(self) -> None:
-        events = [
-            _make_event(event_id="01HXYZ0000000000000000000A", wp_id="WP01"),
-        ]
-        snapshot = reduce(events)
+    def test_served_summary_excludes_uninitialized(self, tmp_path: Path) -> None:
+        feature_dir = tmp_path / "kitty-specs" / "060-lane-uninitialized"
+        feature_dir.mkdir(parents=True)
+        seed_status_event(feature_dir, _make_event(wp_id="WP01"))
 
-        assert "uninitialized" not in snapshot.summary
-        assert Lane.UNINITIALIZED.value not in snapshot.summary
+        assert Lane.UNINITIALIZED.value not in materialize_snapshot(feature_dir).summary

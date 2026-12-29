@@ -121,7 +121,7 @@ def test_flat_shell_goes_through_the_port(feature_dir: Path, recorder: _Recordin
     assert len(recorder.calls) == 1
     unit = recorder.calls[0]
     assert unit.write_location == feature_dir
-    assert unit.rows[0].event_id == event.event_id
+    assert (unit.rows[0].wp_id, str(unit.rows[0].to_lane)) == ("WP01", "claimed")
     assert read_events(feature_dir)[-1].event_id == event.event_id
 
 
@@ -130,7 +130,8 @@ def test_batch_door_hands_one_unit_to_the_port(feature_dir: Path, recorder: _Rec
         [_request(feature_dir, "claimed"), _request(feature_dir, "in_progress", workspace_context="worktree:/x")],
     )
     assert len(recorder.calls) == 1
-    assert [row.event_id for row in recorder.calls[0].rows][: len(events)] == [event.event_id for event in events]
+    assert [str(row.to_lane) for row in recorder.calls[0].rows][: len(events)] == ["claimed", "in_progress"]
+    assert [row.event_id for row in read_events(feature_dir)][-len(events) :] == [event.event_id for event in events], "the ledger's ids are returned"
 
 
 def test_coordination_transaction_goes_through_the_port(txn_repo: Path, recorder: _RecordingPort) -> None:

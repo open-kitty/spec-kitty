@@ -22,7 +22,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -195,7 +195,7 @@ def test_emit_does_not_call_transactional_emit_directly(
     assert seen == [slug]
 
 
-def test_emit_persists_transition_event_to_status_events_log(tmp_path: Path) -> None:
+def test_emit_records_the_move_in_the_ledger(tmp_path: Path) -> None:
     """Observable-contract replacement for the source-as-text wiring guard (WP08).
 
     The retired guard read the command module's *source text* and asserted a
@@ -203,8 +203,8 @@ def test_emit_persists_transition_event_to_status_events_log(tmp_path: Path) -> 
     around the aggregate at runtime. This test exercises ``emit`` end-to-end
     with no ``@patch`` on the aggregate/transactional path (only the CLI's
     project-root/slug resolution boundary is patched, as elsewhere in this
-    file) and asserts the transition actually landed in the persisted
-    ``status.events.jsonl`` event log -- proof the command reaches the real
+    file) and asserts the transition actually landed in the Mission's
+    ledger -- proof the command reaches the real
     write path through ``MissionStatus.transition`` rather than merely lacking
     a string in its source.
     """
@@ -214,11 +214,7 @@ def test_emit_persists_transition_event_to_status_events_log(tmp_path: Path) -> 
     exit_code, payload = _emit_via_command(repo, slug)
     assert exit_code == 0, payload
 
-    events_path = repo / "kitty-specs" / slug / "status.events.jsonl"
-    assert events_path.exists(), "expected the emit command to persist an event log"
-    lines = [line for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert lines, "expected at least one persisted event"
-    persisted_event = json.loads(lines[-1])
+    persisted_event = [row for row in status_rows(repo / "kitty-specs" / slug) if "to_lane" in row][-1]
 
     assert persisted_event["wp_id"] == "WP01"
     assert persisted_event["from_lane"] == "planned"
@@ -231,7 +227,7 @@ def test_emit_persists_transition_event_to_status_events_log(tmp_path: Path) -> 
 # T006 — behavior parity with the prior direct transactional path
 # ---------------------------------------------------------------------------
 
-_VOLATILE_EVENT_FIELDS = {"event_id", "at"}
+_VOLATILE_EVENT_FIELDS = {"event_id", "at", "mission_id"}
 
 
 def _emit_via_command(repo: Path, slug: str) -> tuple[int, dict]:
@@ -522,7 +518,6 @@ def test_emit_resolves_bare_modern_mission_slug_before_aggregate_load(
         result = runner.invoke(app, _emit_args(bare_slug))
 
     assert result.exit_code == 0, result.stdout
-    payload = json.loads(result.stdout)
     assert calls == [
         (
             full_slug,
@@ -533,11 +528,11 @@ def test_emit_resolves_bare_modern_mission_slug_before_aggregate_load(
 
 
 @patch("specify_cli.cli.commands.agent.status.locate_project_root")
-def test_emit_json_reports_coord_write_target_after_worktree_materialization(
+def test_emit_json_reports_the_recorded_move_on_a_coordination_mission(
     mock_root,
     tmp_path: Path,
 ) -> None:
-    """Coord-branch writes must report the event log actually affected."""
+    """The reported lanes are the ledger's, whatever branch is checked out."""
     slug = "coord-ahead"
     mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
@@ -564,23 +559,14 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
     )
     seed_status_rows(
         primary_dir,
-        [_status_event(slug, "WP01", "planned", "claimed", "01HXYZ0123456789ABCDEFGH40")],
-    )
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "primary claimed")
-
-    _git(repo, "checkout", "-b", coord_branch)
-    coord_branch_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
-    seed_status_rows(
-        coord_branch_dir,
         [
             _status_event(slug, "WP01", "planned", "claimed", "01HXYZ0123456789ABCDEFGH41"),
             _status_event(slug, "WP01", "claimed", "in_progress", "01HXYZ0123456789ABCDEFGH42"),
         ],
     )
     _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "coord in progress")
-    _git(repo, "checkout", "main")
+    _git(repo, "commit", "-m", "seed mission")
+    _git(repo, "branch", coord_branch)
     mock_root.return_value = repo
 
     result = runner.invoke(
@@ -604,8 +590,4 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
     assert payload["from_lane"] == "in_progress"
     assert payload["to_lane"] == "for_review"
 
-    from specify_cli.coordination.workspace import CoordinationWorkspace
-
-    coord_worktree_dir = CoordinationWorkspace.worktree_path(repo, slug, mid8) / "kitty-specs" / f"{slug}-{mid8}"
-    assert (primary_dir / "status.events.jsonl").read_text(encoding="utf-8").count("\n") == 1
-    assert (coord_worktree_dir / "status.events.jsonl").read_text(encoding="utf-8").count("\n") == 3
+    assert len(status_rows(primary_dir)) == 4  # placed, claimed, in progress, and this move

@@ -10,8 +10,7 @@ The row shape below follows the output of the migration's own ``apply()`` on a M
 current release created, captured before the removal: the six added values are that row's.
 ``lamport_clock`` is ``None`` there; an earlier build of the migration wrote ``0`` instead, so
 both values exist on disk and the readable-row tests run over both. The tests feed the row to
-the readers of local rows that judge a ``MissionCreated`` row: the snapshot reducer and the
-mission-state audit. (The resume probe no longer reads local rows: it reads the Mission's ledger.)
+the one reader of stored rows that judges a ``MissionCreated`` row: the mission-state audit.
 """
 
 from __future__ import annotations
@@ -24,9 +23,10 @@ import pytest
 
 from specify_cli.audit.engine import run_audit
 from specify_cli.audit.models import AuditOptions, Severity
-from specify_cli.status import emit_status_transition, is_rewritten_lifecycle_envelope
-from specify_cli.status.reducer import materialize
+from specify_cli.status import is_rewritten_lifecycle_envelope
+from specify_cli.status.models import Lane, StatusEvent
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.stored_rows import store_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -100,9 +100,21 @@ def _mission(repo_root: Path) -> Path:
         "project_uuid": _PROJECT_UUID,
         "project_slug": "proj",
     }
-    (feature_dir / _LOG).write_text(json.dumps(created, sort_keys=True) + "\n", encoding="utf-8")
-    for lane in ("planned", "claimed"):
-        emit_status_transition(feature_dir=feature_dir, mission_slug=_SLUG, wp_id="WP01", to_lane=lane, actor="claude")
+    moves = [
+        StatusEvent(
+            event_id=f"01ABCDEF00000000000000000{n}",
+            mission_slug=_SLUG,
+            wp_id="WP01",
+            from_lane=source,
+            to_lane=target,
+            at=f"2026-08-22T09:00:0{n}+00:00",
+            actor="claude",
+            force=False,
+            execution_mode="worktree",
+        ).to_dict()
+        for n, source, target in ((2, Lane.GENESIS, Lane.PLANNED), (3, Lane.PLANNED, Lane.CLAIMED))
+    ]
+    store_rows(feature_dir / _LOG, [created, *moves])
     return feature_dir
 
 
@@ -131,19 +143,6 @@ def test_only_the_shape_the_migration_wrote_counts_as_rewritten(tmp_path: Path) 
     assert not is_rewritten_lifecycle_envelope({**_as_rewritten(created), "project_uuid": None})
     assert not is_rewritten_lifecycle_envelope({key: value for key, value in _as_rewritten(created).items() if key != "node_id"})
     assert not is_rewritten_lifecycle_envelope({"event_type": "MissionCreated", "schema_version": "3.0.0"})
-
-
-@_CLOCKS
-def test_the_snapshot_is_the_same_with_a_rewritten_creation_row(tmp_path: Path, clock: int | None) -> None:
-    feature_dir = _mission(tmp_path)
-    before = materialize(feature_dir)
-
-    _rewrite_mission_created(feature_dir, lambda row: _as_rewritten(row, clock))
-    after = materialize(feature_dir)
-
-    assert after.work_packages == before.work_packages
-    assert after.work_packages["WP01"]["lane"] == "claimed"
-    assert after.summary == before.summary
 
 
 def _audit_findings(repo_root: Path) -> list[Any]:

@@ -25,8 +25,7 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status.reducer import reduce as reduce_snapshot
-from specify_cli.status.store import read_event_stream
+from specify_cli.status.reducer import wp_snapshot_state
 from specify_cli.task_utils.support import activity_entries
 from tests._support.status_seed import seed_status_event
 
@@ -46,18 +45,19 @@ def _flag_on_feature_dir(tmp_path: Path) -> Path:
 
 # The logical content, authored ONCE. Each history row is a lane transition
 # (rendered note == its ``reason``); each activity row is a note annotation.
-# Timestamps end in ``Z`` so the legacy body parser (which requires a
-# ``...Z`` timestamp) can reproduce them from an authored golden body.
+# The ledger writes the UTC offset as ``+00:00``; the legacy body format writes
+# ``Z``, so the golden body is authored with ``Z`` and compared as instants.
 _HISTORY_ROWS = [
-    ("2026-01-01T00:00:01Z", Lane.PLANNED, Lane.CLAIMED, "claim: picked up"),
-    ("2026-01-01T00:00:02Z", Lane.CLAIMED, Lane.IN_PROGRESS, "started the work"),
-    ("2026-01-01T00:00:03Z", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "ready for review"),
+    ("2026-01-01T00:00:00+00:00", Lane.GENESIS, Lane.PLANNED, "planned by finalize-tasks"),
+    ("2026-01-01T00:00:01+00:00", Lane.PLANNED, Lane.CLAIMED, "claim: picked up"),
+    ("2026-01-01T00:00:02+00:00", Lane.CLAIMED, Lane.IN_PROGRESS, "started the work"),
+    ("2026-01-01T00:00:03+00:00", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "ready for review"),
 ]
 _ACTIVITY_NOTES = [
-    ("2026-01-01T00:00:04Z", "first activity note"),
-    ("2026-01-01T00:00:05Z", "second activity note"),
+    ("2026-01-01T00:00:04+00:00", "first activity note"),
+    ("2026-01-01T00:00:05+00:00", "second activity note"),
 ]
-_REVIEW = ("2026-01-01T00:00:06Z", "approved: looks good")
+_REVIEW = ("2026-01-01T00:00:06+00:00", "approved: looks good")
 
 
 def _seed_history(feature_dir: Path, *, skip_note: str | None = None) -> None:
@@ -109,7 +109,7 @@ def _serialize_activity(entries: list[dict[str, str]]) -> list[str]:
     """Canonical serialization of the MEANINGFUL content (timestamp, agent,
     note) of each rendered activity/history row — lane/shell_pid are volatile
     render-shape fields, not meaningful content, so they are excluded."""
-    return sorted(f"{e['timestamp']}|{e['agent']}|{e['note']}" for e in entries)
+    return sorted(f"{e['timestamp'].replace('Z', '+00:00')}|{e['agent']}|{e['note']}" for e in entries)
 
 
 def _legacy_golden_body(*, skip_note: str | None = None) -> str:
@@ -118,22 +118,20 @@ def _legacy_golden_body(*, skip_note: str | None = None) -> str:
     """
     lines = ["# WP01", "", "## Activity Log", ""]
     for at, _frm, to, reason in _HISTORY_ROWS:
-        lines.append(f"- {at} – {_AGENT} – lane={to} – {reason}")
+        lines.append(f"- {at.replace('+00:00', 'Z')} – {_AGENT} – lane={to} – {reason}")
     for at, text in _ACTIVITY_NOTES:
         if text == skip_note:
             continue
         # A note row is authored with the WP's working lane so the legacy parser
         # (which requires a ``lane=``) reproduces it; lane is not meaningful
         # content and is excluded from the parity comparison.
-        lines.append(f"- {at} – {_AGENT} – lane=in_progress – {text}")
+        lines.append(f"- {at.replace('+00:00', 'Z')} – {_AGENT} – lane=in_progress – {text}")
     return "\n".join(lines) + "\n"
 
 
 def _review_render(feature_dir: Path) -> dict[str, str] | None:
     """Event-sourced review render: the reduced snapshot's ``review`` slot."""
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce_snapshot(stream.transitions, stream.annotations)
-    wp_state = snapshot.work_packages.get(_WP_ID) or {}
+    wp_state = wp_snapshot_state(feature_dir, _WP_ID) or {}
     review = wp_state.get("review")
     return dict(review) if review else None
 

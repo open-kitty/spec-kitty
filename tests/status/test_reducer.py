@@ -1,8 +1,7 @@
-"""Tests for the deterministic status reducer."""
+"""The served review verdict: how Core reads it, and the gate that consults it."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -12,26 +11,21 @@ from specify_cli.post_merge.review_artifact_consistency import (
 )
 from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status.models import (
-    NON_DISPLAY_LANES,
     DoneEvidence,
     InnerStateChanged,
     Lane,
-    ReviewApproval,
     ReviewOverride,
     ReviewResult,
     StatusEvent,
-    StatusSnapshot,
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import (
     ReviewResultLookup,
     event_sourced_review_result,
-    materialize_to_json,
-    reduce,
     review_result_from_state,
+    wp_snapshot_state,
 )
-from tests._support.status_seed import seed_status_events
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events
 from tests.reliability.fixtures import (
     MissionFixture,
     WorkPackageSpec,
@@ -98,585 +92,6 @@ def _write_review_cycle_artifact(
     return path
 
 
-class TestReduceEmpty:
-    """Tests for reducing an empty event list."""
-
-    def test_reduce_empty_events(self) -> None:
-        snapshot = reduce([])
-
-        assert snapshot.mission_slug == ""
-        assert snapshot.event_count == 0
-        assert snapshot.last_event_id is None
-        assert snapshot.work_packages == {}
-        # NON_DISPLAY_LANES (genesis, uninitialized) are excluded from the summary
-        assert snapshot.summary == {lane.value: 0 for lane in Lane if lane not in NON_DISPLAY_LANES}
-
-
-class TestReduceSingleEvent:
-    """Tests for reducing a single event."""
-
-    def test_reduce_single_event(self) -> None:
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-            actor="claude-opus",
-        )
-        snapshot = reduce([event])
-
-        assert snapshot.mission_slug == "034-feature-name"
-        assert snapshot.event_count == 1
-        assert snapshot.last_event_id == "01HXYZ0000000000000000000A"
-        assert "WP01" in snapshot.work_packages
-        wp = snapshot.work_packages["WP01"]
-        assert wp["lane"] == "claimed"
-        assert wp["actor"] == "claude-opus"
-        assert wp["last_transition_at"] == "2026-02-08T12:00:00Z"
-        assert wp["last_event_id"] == "01HXYZ0000000000000000000A"
-        assert wp["force_count"] == 0
-        assert snapshot.summary["claimed"] == 1
-
-
-class TestReduceOrderedEvents:
-    """Tests for reducing events already in order."""
-
-    def test_reduce_ordered_events(self) -> None:
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T13:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000C",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.FOR_REVIEW,
-                at="2026-02-08T14:00:00Z",
-            ),
-        ]
-        snapshot = reduce(events)
-
-        assert snapshot.event_count == 3
-        assert snapshot.work_packages["WP01"]["lane"] == "for_review"
-        assert snapshot.summary["for_review"] == 1
-
-
-class TestReduceOutOfOrder:
-    """Tests for reducing events that arrive out of order."""
-
-    def test_reduce_out_of_order_events(self) -> None:
-        """Events are sorted by (at, event_id), so order in list doesn't matter."""
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000C",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.FOR_REVIEW,
-                at="2026-02-08T14:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T13:00:00Z",
-            ),
-        ]
-        snapshot = reduce(events)
-
-        assert snapshot.work_packages["WP01"]["lane"] == "for_review"
-        assert snapshot.last_event_id == "01HXYZ0000000000000000000C"
-
-
-class TestReduceDeduplication:
-    """Tests for deduplication by event_id."""
-
-    def test_reduce_deduplication(self) -> None:
-        """Duplicate event_ids are deduplicated; first occurrence kept."""
-        event = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-            actor="claude-opus",
-        )
-        # Same event_id but different actor (simulating corruption)
-        duplicate = _make_event(
-            event_id="01HXYZ0000000000000000000A",
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-02-08T12:00:00Z",
-            actor="other-agent",
-        )
-        snapshot = reduce([event, duplicate])
-
-        assert snapshot.event_count == 1
-        assert snapshot.work_packages["WP01"]["actor"] == "claude-opus"
-
-
-class TestReduceMultipleWPs:
-    """Tests for reducing events across multiple work packages."""
-
-    def test_reduce_multiple_wps(self) -> None:
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-                actor="agent-a",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP02",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T12:30:00Z",
-                actor="agent-b",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000C",
-                wp_id="WP03",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.BLOCKED,
-                at="2026-02-08T13:00:00Z",
-                actor="agent-c",
-            ),
-        ]
-        snapshot = reduce(events)
-
-        assert len(snapshot.work_packages) == 3
-        assert snapshot.work_packages["WP01"]["lane"] == "claimed"
-        assert snapshot.work_packages["WP02"]["lane"] == "in_progress"
-        assert snapshot.work_packages["WP03"]["lane"] == "blocked"
-        assert snapshot.summary["claimed"] == 1
-        assert snapshot.summary["in_progress"] == 1
-        assert snapshot.summary["blocked"] == 1
-
-
-class TestReduceForceCount:
-    """Tests for force_count tracking."""
-
-    def test_reduce_force_count_tracked(self) -> None:
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-                force=False,
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T13:00:00Z",
-                force=True,
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000C",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.FOR_REVIEW,
-                at="2026-02-08T14:00:00Z",
-                force=True,
-            ),
-        ]
-        snapshot = reduce(events)
-
-        assert snapshot.work_packages["WP01"]["force_count"] == 2
-
-
-class TestReduceConcurrentRollbackPrecedence:
-    """Tests for rollback-aware conflict resolution."""
-
-    def test_in_review_to_in_progress_rollback_beats_concurrent_approval(self) -> None:
-        """Current reviewer rollback transition wins over same-timestamp approval."""
-        at = "2026-02-08T15:00:00Z"
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.IN_REVIEW,
-                to_lane=Lane.IN_PROGRESS,
-                at=at,
-                actor="reviewer-a",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP01",
-                from_lane=Lane.IN_REVIEW,
-                to_lane=Lane.APPROVED,
-                at=at,
-                actor="reviewer-b",
-                review_ref="review://WP01/approved",
-            ),
-        ]
-
-        snapshot = reduce(events)
-
-        assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
-        assert snapshot.work_packages["WP01"]["last_event_id"] == "01HXYZ0000000000000000000A"
-        assert snapshot.summary["in_progress"] == 1
-        assert snapshot.summary["approved"] == 0
-
-    def test_legacy_for_review_to_in_progress_rollback_still_beats_concurrent_forward_event(self) -> None:
-        """Legacy reviewer rollback shape keeps rollback precedence."""
-        at = "2026-02-08T15:00:00Z"
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.FOR_REVIEW,
-                to_lane=Lane.IN_PROGRESS,
-                at=at,
-                actor="reviewer-a",
-                review_ref="review://WP01/changes-requested",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP01",
-                from_lane=Lane.FOR_REVIEW,
-                to_lane=Lane.APPROVED,
-                at=at,
-                actor="reviewer-b",
-                review_ref="review://WP01/approved",
-            ),
-        ]
-
-        snapshot = reduce(events)
-
-        assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
-        assert snapshot.work_packages["WP01"]["last_event_id"] == "01HXYZ0000000000000000000A"
-        assert snapshot.summary["in_progress"] == 1
-        assert snapshot.summary["approved"] == 0
-
-
-class TestSummaryCounts:
-    """Tests that summary counts match WP states."""
-
-    def test_summary_counts_match_wp_states(self) -> None:
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T12:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000B",
-                wp_id="WP02",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T12:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000C",
-                wp_id="WP03",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.FOR_REVIEW,
-                at="2026-02-08T13:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000000D",
-                wp_id="WP04",
-                from_lane=Lane.FOR_REVIEW,
-                to_lane=Lane.DONE,
-                at="2026-02-08T14:00:00Z",
-                actor="reviewer",
-            ),
-        ]
-        snapshot = reduce(events)
-
-        # Count lanes from WP states manually (NON_DISPLAY_LANES excluded)
-        lane_counts: dict[str, int] = {lane.value: 0 for lane in Lane if lane not in NON_DISPLAY_LANES}
-        for wp_state in snapshot.work_packages.values():
-            lane_counts[wp_state["lane"]] += 1
-
-        assert snapshot.summary == lane_counts
-
-
-class TestByteIdenticalOutput:
-    """Tests for deterministic JSON serialization."""
-
-    def test_byte_identical_output(self) -> None:
-        """Two calls to materialize_to_json with the same snapshot produce
-        identical byte strings."""
-        snapshot = StatusSnapshot(
-            mission_slug="034-feature-name",
-            materialized_at="2026-02-08T15:00:00Z",
-            event_count=2,
-            last_event_id="01HXYZ0000000000000000000B",
-            work_packages={
-                "WP01": {
-                    "lane": "in_progress",
-                    "actor": "claude-opus",
-                    "last_transition_at": "2026-02-08T13:00:00Z",
-                    "last_event_id": "01HXYZ0000000000000000000B",
-                    "force_count": 0,
-                },
-            },
-            summary={
-                "planned": 0,
-                "claimed": 0,
-                "in_progress": 1,
-                "for_review": 0,
-                "in_review": 0,
-                "approved": 0,
-                "done": 0,
-                "blocked": 0,
-                "canceled": 0,
-            },
-        )
-
-        json_a = materialize_to_json(snapshot)
-        json_b = materialize_to_json(snapshot)
-
-        assert json_a == json_b
-        assert json_a.endswith("\n")
-
-        # Verify it's valid JSON
-        parsed = json.loads(json_a)
-        assert parsed["mission_slug"] == "034-feature-name"
-
-    def test_byte_identical_across_reduce_calls(self) -> None:
-        """Two reduce calls with the same events and a fixed materialized_at
-        produce identical JSON."""
-        events = [
-            _make_event(
-                event_id="01HXYZ0000000000000000000A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T12:00:00Z",
-            ),
-        ]
-
-        # ``reduce`` reads no clock: ``materialized_at`` derives from the last
-        # transition's ``at``, so no clock patch is needed (#7703 sweep).
-        snapshot_a = reduce(events)
-        snapshot_b = reduce(events)
-
-        json_a = materialize_to_json(snapshot_a)
-        json_b = materialize_to_json(snapshot_b)
-        assert json_a == json_b
-
-    def test_sorted_keys_in_json_output(self) -> None:
-        """JSON output has sorted keys for deterministic diff-friendly output."""
-        snapshot = StatusSnapshot(
-            mission_slug="034-parity-test",
-            materialized_at="2026-02-08T15:00:00+00:00",
-            event_count=1,
-            last_event_id="01HXYZ0000000000000000000A",
-            work_packages={
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": "2026-02-08T12:00:00+00:00",
-                    "last_event_id": "01HXYZ0000000000000000000A",
-                    "force_count": 0,
-                },
-            },
-            summary={
-                "planned": 0,
-                "claimed": 1,
-                "in_progress": 0,
-                "for_review": 0,
-                "done": 0,
-                "blocked": 0,
-                "canceled": 0,
-            },
-        )
-
-        json_str = materialize_to_json(snapshot)
-        parsed = json.loads(json_str)
-
-        # Top-level keys should be sorted
-        top_keys = list(parsed.keys())
-        assert top_keys == sorted(top_keys)
-
-
-class TestRealisticEventLog:
-    """Test determinism with a realistic multi-WP event sequence.
-
-    Relocated from the retired ``tests/status/test_parity.py``
-    (``TestFullEventLogParity``, WP09 / NFR-006): no other test pins these
-    realistic-log invariants.
-    """
-
-    def _build_realistic_event_log(self) -> list[StatusEvent]:
-        """Build a realistic event log covering multiple WPs and lanes."""
-        evidence = DoneEvidence(
-            review=ReviewApproval(
-                reviewer="reviewer-1",
-                verdict="approved",
-                reference="PR#100",
-            ),
-        )
-        return [
-            # WP01: planned -> claimed -> in_progress -> for_review -> done
-            _make_event(
-                event_id="01HXYZ0000000000000000WP1A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T10:00:00+00:00",
-                actor="agent-1",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000WP1B",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T10:30:00+00:00",
-                actor="agent-1",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000WP1C",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.FOR_REVIEW,
-                at="2026-02-08T14:00:00+00:00",
-                actor="agent-1",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000WP1D",
-                wp_id="WP01",
-                from_lane=Lane.FOR_REVIEW,
-                to_lane=Lane.DONE,
-                at="2026-02-08T16:00:00+00:00",
-                actor="reviewer-1",
-                evidence=evidence,
-            ),
-            # WP02: planned -> claimed -> in_progress -> blocked
-            _make_event(
-                event_id="01HXYZ0000000000000000WP2A",
-                wp_id="WP02",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T10:15:00+00:00",
-                actor="agent-2",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000WP2B",
-                wp_id="WP02",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T10:45:00+00:00",
-                actor="agent-2",
-            ),
-            _make_event(
-                event_id="01HXYZ0000000000000000WP2C",
-                wp_id="WP02",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.BLOCKED,
-                at="2026-02-08T12:00:00+00:00",
-                actor="agent-2",
-            ),
-            # WP03: planned -> canceled
-            _make_event(
-                event_id="01HXYZ0000000000000000WP3A",
-                wp_id="WP03",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CANCELED,
-                at="2026-02-08T11:00:00+00:00",
-                actor="lead",
-                force=True,
-                reason="Descoped from release",
-            ),
-            # WP04: stays planned (no events beyond initial state)
-        ]
-
-    def test_realistic_log_produces_expected_summary(self) -> None:
-        """A realistic event log produces the expected lane summary."""
-        events = self._build_realistic_event_log()
-
-        snap = reduce(events)
-
-        assert snap.event_count == 8
-        assert snap.work_packages["WP01"]["lane"] == "done"
-        assert snap.work_packages["WP02"]["lane"] == "blocked"
-        assert snap.work_packages["WP03"]["lane"] == "canceled"
-        # WP04 has no events so it's not in the snapshot
-        assert "WP04" not in snap.work_packages
-
-        assert snap.summary["done"] == 1
-        assert snap.summary["blocked"] == 1
-        assert snap.summary["canceled"] == 1
-        assert snap.summary["planned"] == 0
-        assert snap.summary["claimed"] == 0
-        assert snap.summary["in_progress"] == 0
-        assert snap.summary["for_review"] == 0
-
-    def test_realistic_log_json_roundtrip_stable(self) -> None:
-        """Serialize -> parse -> re-serialize is stable for realistic log."""
-        events = self._build_realistic_event_log()
-
-        snap = reduce(events)
-
-        json_1 = materialize_to_json(snap)
-        parsed = json.loads(json_1)
-        roundtrip = StatusSnapshot.from_dict(parsed)
-        json_2 = materialize_to_json(roundtrip)
-
-        assert json_1 == json_2
-
-
-class TestReduceDeterministicMaterializedAt:
-    """Tests for deterministic materialized_at after T001 fix."""
-
-    def test_same_events_produce_same_materialized_at(self) -> None:
-        """Same input → same materialized_at (no wall-clock dependency)."""
-        event = _make_event(at="2026-02-08T12:00:00Z")
-        snapshot1 = reduce([event])
-        snapshot2 = reduce([event])
-        assert snapshot1.materialized_at == snapshot2.materialized_at
-
-    def test_materialized_at_equals_last_event_at(self) -> None:
-        """materialized_at is the timestamp of the last event."""
-        e1 = _make_event(event_id="01A", at="2026-01-01T00:00:00Z")
-        e2 = _make_event(
-            event_id="01B",
-            at="2026-02-01T00:00:00Z",
-            wp_id="WP02",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-        )
-        snapshot = reduce([e1, e2])
-        assert snapshot.materialized_at == "2026-02-01T00:00:00Z"
-
-    def test_empty_events_stable_materialized_at(self) -> None:
-        """Empty event list → materialized_at is stable empty string."""
-        s1 = reduce([])
-        s2 = reduce([])
-        assert s1.materialized_at == s2.materialized_at == ""
-
-
 def _in_review_exit_events(
     *,
     review_result: ReviewResult | None,
@@ -686,9 +101,7 @@ def _in_review_exit_events(
 ) -> list[StatusEvent]:
     """Build a planned->claimed->in_review->target event chain for WP01.
 
-    The final hop is the ONLY transition class that writes the new
-    ``review_result`` slot (from_lane == IN_REVIEW) — see
-    ``reducer._wp_state_from_event``'s docstring.
+    The final hop carries the verdict.
     """
     return [
         _make_event(
@@ -719,159 +132,14 @@ def _in_review_exit_events(
     ]
 
 
-class TestReviewResultSlot:
-    """T025/T026 (WP07) — the reducer's new ``review_result`` slot."""
+class TestServedVerdictSlots:
+    """``review_result`` and ``review`` (the arbiter override) never collapse, and an old verdict stops counting."""
 
-    def test_approved_review_result_populates_slot(self) -> None:
-        rr = ReviewResult(reviewer="reviewer-a", verdict="approved", reference="review-cycle://m/WP01/review-cycle-1.md")
-        snapshot = reduce(_in_review_exit_events(review_result=rr, target=Lane.APPROVED))
-        state = snapshot.work_packages["WP01"]
-        assert "review_result" in state
-        assert state["review_result"] == rr.to_dict()
-
-    def test_changes_requested_review_result_populates_slot_identically(self) -> None:
-        """Edge case (T025): a rejection populates the slot the same way as an approval."""
+    def test_both_slots_populated_independently(self, tmp_path: Path) -> None:
+        """An override recorded after a standing rejection: both facts survive, neither erases the other."""
+        feature_dir = tmp_path / "kitty-specs" / "069-override"
+        feature_dir.mkdir(parents=True)
         rr = ReviewResult(reviewer="reviewer-a", verdict="changes_requested", reference="feedback://m/WP01/review-cycle-1.md")
-        snapshot = reduce(_in_review_exit_events(review_result=rr, target=Lane.IN_PROGRESS))
-        state = snapshot.work_packages["WP01"]
-        assert "review_result" in state
-        assert state["review_result"] == rr.to_dict()
-
-    def test_slot_absent_for_never_reviewed_wp(self) -> None:
-        """T027: a WP that never exits in_review carries no review_result key at all."""
-        events = [
-            _make_event(
-                event_id="01A",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T10:00:00Z",
-            ),
-            _make_event(
-                event_id="01B",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T11:00:00Z",
-            ),
-        ]
-        snapshot = reduce(events)
-        assert "review_result" not in snapshot.work_packages["WP01"]
-
-    def test_slot_carried_forward_after_unrelated_transition(self) -> None:
-        """Once set, a later transition NOT from in_review must not erase it (sticky)."""
-        rr = ReviewResult(reviewer="reviewer-a", verdict="approved", reference="review-cycle://m/WP01/review-cycle-1.md")
-        events = _in_review_exit_events(review_result=rr, target=Lane.DONE)
-        events.append(
-            _make_event(
-                event_id="01HXYZ00000000000000000A4",
-                wp_id="WP01",
-                from_lane=Lane.DONE,
-                to_lane=Lane.BLOCKED,
-                at="2026-02-08T13:00:00Z",
-                actor="ops",
-                force=True,
-                reason="unrelated block, unforced FSM edge",
-            )
-        )
-        snapshot = reduce(events)
-        state = snapshot.work_packages["WP01"]
-        assert state["lane"] == "blocked"
-        assert state["review_result"] == rr.to_dict()
-
-    def test_forced_in_review_exit_with_no_review_result_records_null(self) -> None:
-        """T028: a --force in_review exit with no ReviewResult records an
-        explicit ``None`` — present in the snapshot, distinct from absent."""
-        events = _in_review_exit_events(
-            review_result=None,
-            target=Lane.PLANNED,
-            force=True,
-            reason="operator override, no review performed",
-        )
-        snapshot = reduce(events)
-        state = snapshot.work_packages["WP01"]
-        assert "review_result" in state
-        assert state["review_result"] is None
-
-    def test_single_hop_in_progress_to_approved_with_review_result_populates_slot(
-        self,
-    ) -> None:
-        """Reviewer finding: emit applies no ``from_lane`` filter, so a
-        single-hop ``in_progress -> approved`` (a legal edge per
-        ``InProgressState.allowed_targets``, e.g. ``agent status emit
-        --to approved``) carrying evidence AND a
-        populated ``ReviewResult`` is constructible without ever passing
-        through ``in_review``. A trigger keyed solely on
-        ``from_lane == IN_REVIEW`` would silently drop this verdict -- the
-        slot must be populated regardless of which edge carried it."""
-        rr = ReviewResult(reviewer="reviewer-a", verdict="approved", reference="review-cycle://m/WP01/review-cycle-1.md")
-        events = [
-            _make_event(
-                event_id="01HXYZ00000000000000000D1",
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T10:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ00000000000000000D2",
-                wp_id="WP01",
-                from_lane=Lane.CLAIMED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-02-08T11:00:00Z",
-            ),
-            _make_event(
-                event_id="01HXYZ00000000000000000D3",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.APPROVED,
-                at="2026-02-08T12:00:00Z",
-                actor="reviewer-a",
-                review_result=rr,
-            ),
-        ]
-        snapshot = reduce(events)
-        state = snapshot.work_packages["WP01"]
-        assert state["lane"] == "approved"
-        assert "review_result" in state
-        assert state["review_result"] == rr.to_dict()
-
-    def test_single_hop_in_progress_to_approved_overrides_stale_carried_forward_verdict(
-        self,
-    ) -> None:
-        """Reviewer finding: a prior in_review cycle's carried-forward
-        ``changes_requested`` must NOT survive a later single-hop
-        ``in_progress -> approved`` that carries its OWN, new ``review_result``
-        -- the new event's verdict wins, never the stale carry-forward."""
-        stale = ReviewResult(reviewer="old", verdict="changes_requested", reference="feedback://m/WP01/review-cycle-1.md")
-        fresh = ReviewResult(reviewer="reviewer-a", verdict="approved", reference="review-cycle://m/WP01/review-cycle-2.md")
-        events = _in_review_exit_events(review_result=stale, target=Lane.IN_PROGRESS)
-        events.append(
-            _make_event(
-                event_id="01HXYZ00000000000000000E1",
-                wp_id="WP01",
-                from_lane=Lane.IN_PROGRESS,
-                to_lane=Lane.APPROVED,
-                at="2026-02-08T13:00:00Z",
-                actor="reviewer-a",
-                review_result=fresh,
-            )
-        )
-        snapshot = reduce(events)
-        state = snapshot.work_packages["WP01"]
-        assert state["lane"] == "approved"
-        assert state["review_result"] == fresh.to_dict()
-        assert state["review_result"] != stale.to_dict()
-
-
-class TestReviewResultPrecedence:
-    """T026 (WP07) — ``review_result`` and ``review`` (arbiter override) never collapse."""
-
-    def test_both_slots_populated_independently(self) -> None:
-        """An override recorded after a standing rejection: both facts survive,
-        neither erases the other (T026's precedence rule)."""
-        rr = ReviewResult(reviewer="reviewer-a", verdict="changes_requested", reference="feedback://m/WP01/review-cycle-1.md")
-        events = _in_review_exit_events(review_result=rr, target=Lane.IN_PROGRESS)
         override = ReviewOverride(at="2026-02-08T13:00:00Z", actor="arbiter-a", wp_id="WP01", reason="ship anyway")
         annotation = InnerStateChanged(
             event_id="01HXYZ00000000000000000B1",
@@ -880,18 +148,26 @@ class TestReviewResultPrecedence:
             actor="arbiter-a",
             delta=WPInnerStateDelta(review=override),
         )
-        snapshot = reduce(events, [annotation])
-        state = snapshot.work_packages["WP01"]
+        seed_status_events(feature_dir, [*_in_review_exit_events(review_result=rr, target=Lane.IN_PROGRESS), annotation])
+
+        state = wp_snapshot_state(feature_dir, "WP01")
+
+        assert state is not None
         assert state["review_result"] == rr.to_dict()
         assert state["review"] == override.to_dict()
 
-    def test_review_result_alone_unaffected_by_absent_override(self) -> None:
-        """Edge case: the single-slot-populated case is unchanged by T026's addition."""
+    def test_a_verdict_older_than_the_latest_start_of_work_no_longer_counts(self, tmp_path: Path) -> None:
+        """The work package goes back, is claimed again and returns to review: the first cycle's approval is not this one's."""
+        feature_dir = tmp_path / "kitty-specs" / "069-second-cycle"
+        feature_dir.mkdir(parents=True)
         rr = ReviewResult(reviewer="reviewer-a", verdict="approved", reference="review-cycle://m/WP01/review-cycle-1.md")
-        snapshot = reduce(_in_review_exit_events(review_result=rr, target=Lane.APPROVED))
-        state = snapshot.work_packages["WP01"]
-        assert state["review_result"] == rr.to_dict()
-        assert "review" not in state
+        seed_status_events(feature_dir, _in_review_exit_events(review_result=rr, target=Lane.APPROVED))
+        assert event_sourced_review_result(feature_dir, "WP01").result == rr
+
+        hops = [(Lane.APPROVED, Lane.PLANNED), (Lane.PLANNED, Lane.CLAIMED), (Lane.CLAIMED, Lane.IN_PROGRESS), (Lane.IN_PROGRESS, Lane.FOR_REVIEW)]
+        seed_status_events(feature_dir, [_make_event(from_lane=source, to_lane=target, force=True, reason="again") for source, target in hops])
+
+        assert event_sourced_review_result(feature_dir, "WP01") == ReviewResultLookup(slot_present=True, result=None, cleared_without_verdict=True)
 
 
 class TestEventSourcedReviewResultReader:
@@ -954,61 +230,20 @@ class TestEventSourcedReviewResultReader:
 
         assert lookup == ReviewResultLookup(slot_present=False, result=None)
 
-    def test_event_sourced_review_result_coord_primary_partition_slot_absent(self, tmp_path: Path) -> None:
-        """T027 DoD (#3220 fold): a coord-topology mission's PRIMARY-partition
-        checkout has no reduced entry for a WP whose lane transitions live on
-        the coordination branch instead -- slot-absent, the un-migrated shape
-        T027 exists to handle. The reader is never gated on ``status_phase``;
-        the synthetic ``meta.json`` below omits it only to preserve that
-        framing, matching :func:`test_event_sourced_review_result_never_reviewed_wp_slot_absent`'s
-        pattern.
-
-        Landing-pass fold, #3220: this test used to read this repository's
-        OWN, live, un-migrated ``kitty-specs/review-cycle-verdict-seam-rebuild-01KZ2W7W/meta.json``
-        as a "not only a synthetic one" fixture. That mission was later
-        migrated (it now carries a ``status_phase`` key), so the live
-        precondition silently stopped holding and the test went red for a
-        reason unrelated to the reader it exists to cover. The synthetic
-        fixture here reproduces the same shape deterministically: a WP that
-        was created and moved through a lane transition (so it is not simply
-        absent from history) but has no reduced entry in THIS checkout's own
-        event log, exactly what a coord-topology mission's primary partition
-        looks like for a WP whose authoritative transitions live on the
-        coordination branch.
-        """
-        feature_dir = tmp_path / "kitty-specs" / "069-coord-primary"
+    def test_event_sourced_review_result_unknown_wp_slot_absent(self, tmp_path: Path) -> None:
+        """A work package the ledger does not name has no verdict slot."""
+        feature_dir = tmp_path / "kitty-specs" / "069-other-wp"
         feature_dir.mkdir(parents=True)
-        meta_path = feature_dir / "meta.json"
-        meta = {"mission_slug": "069-coord-primary", "topology": "coord"}
-        meta_path.write_text(json.dumps(meta), encoding="utf-8")
-        assert "status_phase" not in meta
-
-        seed_status_event(
-            feature_dir,
-            _make_event(
-                event_id="01A",
-                wp_id="WP07",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.CLAIMED,
-                at="2026-02-08T10:00:00Z",
-            ),
-        )
+        seed_status_event(feature_dir, _make_event(wp_id="WP07"))
 
         lookup = event_sourced_review_result(feature_dir, "WP99")
 
-        # WP99 never appears in this checkout's event log at all -- the
-        # coord-primary shape: its authoritative status.events.jsonl lives on
-        # the coordination branch, not here, so this checkout's own reduced
-        # snapshot has no entry for it. Slot-absent, and NOT gated on the
-        # (absent) status_phase key above.
         assert lookup == ReviewResultLookup(slot_present=False, result=None)
 
-    def test_event_sourced_review_result_fails_closed_on_corrupted_event_log(self, tmp_path: Path) -> None:
-        """T027: an unreadable event log must not crash the reader — fail-closed
-        to slot-absent, consistent with the module's declared polarity."""
-        feature_dir = tmp_path / "kitty-specs" / "069-corrupted"
+    def test_event_sourced_review_result_fails_closed_on_a_refused_read(self, tmp_path: Path) -> None:
+        """A refused status read must not crash the reader: fail closed to slot-absent."""
+        feature_dir = tmp_path / "kitty-specs" / "069-no-ledger"
         feature_dir.mkdir(parents=True)
-        (feature_dir / "status.events.jsonl").write_text("{not valid json\n", encoding="utf-8")
 
         lookup = event_sourced_review_result(feature_dir, "WP01")
 
@@ -1178,8 +413,7 @@ class TestFindRejectedReviewArtifactConflictsEventSourced:
     def test_arbiter_override_clears_gate_over_changes_requested_review_result(self, tmp_path: Path) -> None:
         """T026's precedence rule, exercised at the gate: an arbiter override
         clears the gate over a ``review_result`` of ``changes_requested`` --
-        without erasing that ``review_result`` value (asserted separately via
-        the reducer-level ``TestReviewResultPrecedence`` above)."""
+        without erasing that ``review_result`` value (``TestServedVerdictSlots`` above)."""
         mission = create_mission_fixture(tmp_path, mission_slug="034-verdict-seam")
         write_work_package(mission, WorkPackageSpec(lane="approved"))
         rr = ReviewResult(

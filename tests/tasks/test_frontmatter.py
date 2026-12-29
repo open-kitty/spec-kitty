@@ -234,11 +234,11 @@ subtasks:
         assert req_line < subtasks_line, "requirement_refs should come before subtasks"
 
     def test_field_order_excludes_mutable_lane_fields(self):
-        """Test WP_FIELD_ORDER does not include mutable lane fields (moved to event log)."""
+        """Test WP_FIELD_ORDER does not include mutable lane fields (kept in the ledger)."""
         manager = FrontmatterManager()
 
-        # Lane state is now tracked in status.events.jsonl, not frontmatter
-        assert "lane" not in manager.WP_FIELD_ORDER, "lane should not be in WP_FIELD_ORDER (use event log)"
+        # Lane state lives in the Mission's ledger, not frontmatter
+        assert "lane" not in manager.WP_FIELD_ORDER, "lane should not be in WP_FIELD_ORDER (use the ledger)"
         assert "review_feedback" not in manager.WP_FIELD_ORDER, "review_feedback should not be in WP_FIELD_ORDER"
         assert "reviewed_by" not in manager.WP_FIELD_ORDER, "reviewed_by should not be in WP_FIELD_ORDER"
 

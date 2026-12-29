@@ -25,8 +25,8 @@ from specify_cli.status.emit import (
     emit_status_transition,
     emit_status_transition_batch,
 )
-from specify_cli.status.lane_head import LaneHeadReading
 from specify_cli.status.guards.context import OwnedChangeEvidence
+from specify_cli.status.lane_head import LaneHeadReading
 from specify_cli.status.models import (
     FORCE_NOTE_HINT,
     FORCE_NOTE_REQUIRED,
@@ -39,8 +39,8 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.transition_pipeline import PreparedTransition, prepare_transition
-from tests.status.conftest import seed_wp_to_planned as _seed_planned
 from tests._support.mission_definition import EVIDENCE_GUARDS, foundation_lifecycle
+from tests.status.conftest import seed_wp_to_planned as _seed_planned
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -124,21 +124,7 @@ def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **ex
 # ── T010: behavioural contract ───────────────────────────────────────────────
 
 
-class TestAliasHandling:
-    def test_doing_alias_resolves_to_in_progress(self, feature_dir: Path) -> None:
-        prepared = _prepare(feature_dir, _request(to_lane="doing", workspace_context="worktree:/x"), Lane.CLAIMED)
-        assert prepared.event is not None
-        assert prepared.event.to_lane == Lane.IN_PROGRESS
-        assert prepared.resolved_lane == Lane.IN_PROGRESS
-
-    def test_alias_collapse_is_a_no_op(self, feature_dir: Path) -> None:
-        prepared = _prepare(feature_dir, _request(to_lane="doing"), Lane.IN_PROGRESS)
-        assert prepared == PreparedTransition(
-            event=None,
-            resolved_lane=Lane.IN_PROGRESS,
-            annotation=None,
-        )
-
+class TestRequiredArguments:
     def test_missing_wp_id_raises_type_error(self, feature_dir: Path) -> None:
         with pytest.raises(TypeError, match="requires wp_id, to_lane, and actor"):
             _prepare(feature_dir, _request(wp_id=None), Lane.PLANNED)
@@ -434,18 +420,18 @@ def test_pipeline_performs_no_writes_locks_or_git() -> None:
 
 
 class _ReadCounters:
-    """Count ``_derive_from_lane`` and full-log ``read_events`` calls on the emit path.
+    """Count ``_derive_from_lane`` calls and status reads on the emit path.
 
     ``reads_before_append`` is the read count when the unit is handed to the write service: the emit path's own cost.
     """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.derive = 0
-        self.read_events = 0
+        self.reads = 0
         self.reads_before_append: int | None = None
         self.appends = 0
         real_derive = emit_module._derive_from_lane
-        real_read = emit_module._store.read_events
+        real_read = emit_module._reducer.materialize_snapshot
         real_append = emit_module._record_work_package_transition
 
         def counting_derive(*args: Any, **kwargs: Any) -> Any:
@@ -453,20 +439,20 @@ class _ReadCounters:
             return real_derive(*args, **kwargs)
 
         def counting_read(*args: Any, **kwargs: Any) -> Any:
-            self.read_events += 1
+            self.reads += 1
             return real_read(*args, **kwargs)
 
         def observing_append(*args: Any, **kwargs: Any) -> Any:
             self.appends += 1
-            self.reads_before_append = self.read_events
+            self.reads_before_append = self.reads
             return real_append(*args, **kwargs)
 
         monkeypatch.setattr(emit_module, "_derive_from_lane", counting_derive)
-        monkeypatch.setattr(emit_module._store, "read_events", counting_read)
+        monkeypatch.setattr(emit_module._reducer, "materialize_snapshot", counting_read)
         monkeypatch.setattr(emit_module, "_record_work_package_transition", observing_append)
 
 
-def test_emit_reads_the_log_twice(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_emit_reads_the_status_twice(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """One flat-shell emit: one read for the operator-authority decision before the lock (FR-017), one in it."""
     _seed_planned(feature_dir, "WP01", slug=_SLUG)
     counters = _ReadCounters(monkeypatch)
@@ -478,7 +464,7 @@ def test_emit_reads_the_log_twice(feature_dir: Path, monkeypatch: pytest.MonkeyP
     assert counters.reads_before_append == 2
 
 
-def test_batch_emit_reads_the_log_twice_for_the_whole_batch(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_batch_emit_reads_the_status_twice_for_the_whole_batch(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A batch of N: one read for the operator-authority decision before the lock (FR-017), one in it -- not one per member."""
     _seed_planned(feature_dir, "WP01", slug=_SLUG)
     counters = _ReadCounters(monkeypatch)

@@ -21,15 +21,13 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
-    """Seed a WP into a specific lane in the event log."""
-    _lane_alias = {"doing": "in_progress"}
-    canonical_lane = _lane_alias.get(lane, lane)
+    """Record a WP's status in *lane*."""
     event = StatusEvent(
-        event_id=f"test-{wp_id}-{canonical_lane}",
+        event_id=f"test-{wp_id}-{lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
         from_lane=Lane.PLANNED,
-        to_lane=Lane(canonical_lane),
+        to_lane=Lane(lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
         force=True,
@@ -66,12 +64,7 @@ class TestFindFeatureSlug:
 
 
 class TestStatusInProgressLane:
-    """Tests for status subcommand lane alias resolution (issue #204).
-
-    The 7-lane model persists 'in_progress' as the canonical lane name,
-    but the status subcommand previously used 'doing' as the dict key,
-    causing WPs with lane: in_progress to fall through to 'other'.
-    """
+    """The status board counts a work package that is in progress (issue #204)."""
 
     @patch("specify_cli.cli.commands.agent.tasks.get_status_read_root")
     @patch("specify_cli.cli.commands.agent.tasks._ensure_target_branch_checked_out")
@@ -87,12 +80,10 @@ class TestStatusInProgressLane:
         feature_dir = repo_root / "kitty-specs" / "042-test"
         mock_status_read.return_value = repo_root
 
-        # WP with canonical 'in_progress' lane (as persisted by 7-lane model)
         (tasks_dir / "WP01-alpha.md").write_text('---\nwork_package_id: "WP01"\ntitle: "Alpha"\nlane: "in_progress"\n---\nContent\n')
         _seed_wp_lane(feature_dir, "WP01", "in_progress")
-        # WP with legacy alias 'doing' -> seeded as canonical 'in_progress'
-        (tasks_dir / "WP02-beta.md").write_text('---\nwork_package_id: "WP02"\ntitle: "Beta"\nlane: "doing"\n---\nContent\n')
-        _seed_wp_lane(feature_dir, "WP02", "doing")
+        (tasks_dir / "WP02-beta.md").write_text('---\nwork_package_id: "WP02"\ntitle: "Beta"\nlane: "in_progress"\n---\nContent\n')
+        _seed_wp_lane(feature_dir, "WP02", "in_progress")
         # WP exists but has no canonical seed yet: it must be reported as genesis,
         # not silently treated as planned.
         (tasks_dir / "WP03-gamma.md").write_text('---\nwork_package_id: "WP03"\ntitle: "Gamma"\nlane: "planned"\n---\nContent\n')
@@ -110,16 +101,13 @@ class TestStatusInProgressLane:
         assert result.exit_code == 0, f"stdout: {result.stdout}"
         output = json.loads(result.stdout)
 
-        # Both WP01 (in_progress) and WP02 (doing alias) should be counted
-        # under the canonical 'in_progress' key
         assert output["by_lane"].get("in_progress", 0) == 2, f"Expected 2 in_progress WPs, got by_lane: {output['by_lane']}"
         assert output["by_lane"].get("planned", 0) == 0
         assert output["by_lane"].get("genesis", 0) == 1
 
-        # Verify individual WP lane values are canonicalized
         wp_lanes = {wp["id"]: wp["lane"] for wp in output["work_packages"]}
         assert wp_lanes["WP01"] == "in_progress"
-        assert wp_lanes["WP02"] == "in_progress"  # 'doing' resolved to 'in_progress'
+        assert wp_lanes["WP02"] == "in_progress"
         assert wp_lanes["WP03"] == "genesis"
 
     @patch("specify_cli.cli.commands.agent.tasks.get_status_read_root")

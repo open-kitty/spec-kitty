@@ -1,20 +1,8 @@
-"""Regression tests for FR-010: read_events tolerates non-lane-transition events.
+"""FR-010: the parser of a stored ``status.events.jsonl`` skips rows that are not lane transitions.
 
-The status event log (`status.events.jsonl`) is shared by two cooperating
-subsystems with incompatible schemas:
-
-- The status emitter writes lane-transition events (carrying ``wp_id``,
-  ``from_lane``, ``to_lane``).
-- The Decision Moment Protocol writes mission-level events
-  (``DecisionPointOpened``, ``DecisionPointResolved``,
-  ``DecisionPointDeferred``, ``DecisionPointCanceled``,
-  ``DecisionPointWidened``) that carry a top-level ``event_type`` field
-  instead of ``wp_id``.
-
-`read_events()` discriminates on ``event_type`` PRESENCE (not a specific
-value allowlist) so it tolerates current AND future mission-level event
-types while still failing loud on malformed lane-transition events that
-lack BOTH ``wp_id`` AND ``event_type``.
+Earlier releases wrote lane transitions (``wp_id``, ``from_lane``, ``to_lane``) and Mission-level rows (an
+``event_type``, for example ``DecisionPointOpened``) to one file. The parser discriminates on the PRESENCE of
+``event_type``, not on a list of values, and still fails loud on a malformed lane row that has neither key.
 """
 
 from __future__ import annotations
@@ -25,19 +13,15 @@ from typing import Any
 
 import pytest
 
-from specify_cli.status.store import StoreError, read_events
-
+from specify_cli.status.models import StatusEvent
+from specify_cli.status.store import StoreError, read_events_from_text
 
 pytestmark = [pytest.mark.unit]
 
 
-def _write_events_jsonl(feature_dir: Path, events: list[dict[str, Any]]) -> None:
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        "\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n",
-        encoding="utf-8",
-    )
+def _parse(events: list[dict[str, Any]]) -> list[StatusEvent]:
+    parsed: list[StatusEvent] = read_events_from_text(Path("feature"), "".join(json.dumps(event, sort_keys=True) + "\n" for event in events))
+    return parsed
 
 
 def _make_lane_event(event_id: str, wp_id: str, to_lane: str = "claimed") -> dict[str, Any]:
@@ -83,70 +67,40 @@ def _make_decision_resolved(event_id: str) -> dict[str, Any]:
     }
 
 
-def test_read_events_skips_decision_point_events_returns_lane_events(
-    tmp_path: Path,
-) -> None:
+def test_read_events_skips_decision_point_events_returns_lane_events() -> None:
     """Mixed event log: skip DecisionPoint events, preserve lane events in order."""
-    feature_dir = tmp_path / "feature"
-
     events: list[dict[str, Any]] = [
         _make_decision_opened("01EVT0001"),
         _make_lane_event("01EVT0002", "WP01"),
         _make_decision_resolved("01EVT0003"),
         _make_lane_event("01EVT0004", "WP02"),
     ]
-    _write_events_jsonl(feature_dir, events)
-
-    result = read_events(feature_dir)
+    result = _parse(events)
 
     assert len(result) == 2, [e.event_id for e in result]
     assert [e.event_id for e in result] == ["01EVT0002", "01EVT0004"]
     assert [e.wp_id for e in result] == ["WP01", "WP02"]
 
 
-def test_read_events_with_only_decision_events_returns_empty(
-    tmp_path: Path,
-) -> None:
+def test_read_events_with_only_decision_events_returns_empty() -> None:
     """Decision-only event log returns empty list (no lane transitions to surface)."""
-    feature_dir = tmp_path / "feature"
-    _write_events_jsonl(
-        feature_dir,
-        [_make_decision_opened("01EVT0001"), _make_decision_resolved("01EVT0002")],
-    )
-    assert read_events(feature_dir) == []
+    assert _parse([_make_decision_opened("01EVT0001"), _make_decision_resolved("01EVT0002")]) == []
 
 
-def test_read_events_skips_retrospective_lifecycle_type_events(
-    tmp_path: Path,
-) -> None:
+def test_read_events_skips_retrospective_lifecycle_type_events() -> None:
     """Retrospective lifecycle records share status.events.jsonl but are not lanes."""
-    feature_dir = tmp_path / "feature"
-    _write_events_jsonl(
-        feature_dir,
-        [
-            {"type": "RetrospectiveCaptured", "mission_id": "01KQRETRO"},
-            _make_lane_event("01EVT0002", "WP01"),
-        ],
-    )
-
-    result = read_events(feature_dir)
+    result = _parse([{"type": "RetrospectiveCaptured", "mission_id": "01KQRETRO"}, _make_lane_event("01EVT0002", "WP01")])
 
     assert [event.event_id for event in result] == ["01EVT0002"]
 
 
-def test_read_events_still_raises_on_invalid_json(tmp_path: Path) -> None:
+def test_read_events_still_raises_on_invalid_json() -> None:
     """Preserve existing fail-loud contract for malformed JSON."""
-    feature_dir = tmp_path / "feature"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.events.jsonl").write_text("{not json", encoding="utf-8")
-
     with pytest.raises(StoreError, match="Invalid JSON on line 1"):
-        read_events(feature_dir)
+        read_events_from_text(Path("feature"), "{not json")
 
 
-def test_read_events_still_raises_on_event_missing_wp_id_AND_event_type(
-    tmp_path: Path,
-) -> None:
+def test_read_events_still_raises_on_event_missing_wp_id_AND_event_type() -> None:
     """A corrupted lane-transition event missing wp_id MUST still raise.
 
     The event_type-presence guard intentionally only skips events whose
@@ -155,18 +109,15 @@ def test_read_events_still_raises_on_event_missing_wp_id_AND_event_type(
     surface, not silently disappear. Preserves the contract that malformed
     lane events fail loudly.
     """
-    feature_dir = tmp_path / "feature"
-
     # Has neither wp_id nor event_type — a corrupted lane event.
     corrupted = _make_lane_event("01EVT0006", "WP04")
     del corrupted["wp_id"]
-    _write_events_jsonl(feature_dir, [corrupted])
 
     with pytest.raises(StoreError, match="Invalid event structure on line 1"):
-        read_events(feature_dir)
+        _parse([corrupted])
 
 
-def test_read_events_still_raises_on_malformed_lane_event(tmp_path: Path) -> None:
+def test_read_events_still_raises_on_malformed_lane_event() -> None:
     """A lane-transition event with a bad from_lane MUST still raise.
 
     Pins the discriminator choice (event_type PRESENCE, not wp_id ABSENCE).
@@ -174,12 +125,9 @@ def test_read_events_still_raises_on_malformed_lane_event(tmp_path: Path) -> Non
     swallow this malformed lane event instead of preserving the existing
     fail-loud contract for malformed lane fields.
     """
-    feature_dir = tmp_path / "feature"
-
     # has wp_id (so passes the event_type-presence guard) but bad lane name
     bad = _make_lane_event("01EVT0005", "WP03")
     bad["from_lane"] = "not_a_lane"
-    _write_events_jsonl(feature_dir, [bad])
 
     with pytest.raises(StoreError, match="Invalid event structure on line 1"):
-        read_events(feature_dir)
+        _parse([bad])

@@ -124,7 +124,7 @@ def _disable_status_fanout_for_local_status_tests(
 
     The dedicated fan-out preservation tests opt out by file name because they
     intentionally exercise the adapter registry. Ordinary status tests assert
-    JSONL/materialization semantics and should not start auth, tracker, or
+    what is recorded and served and should not start auth, tracker, or
     dashboard-daemon flows.
     """
     if Path(str(request.node.fspath)).name in ("test_emit_fanout_after_adapter.py",):

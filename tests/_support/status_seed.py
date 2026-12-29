@@ -137,10 +137,25 @@ def edit_status_rows(feature_dir: Path, edit: Callable[[dict[str, Any]], dict[st
         replace_status_rows(feature_dir, edited)
 
 
+#: What a fixture's row need not say (the service mints the event id; the mission slug is the Mission's own).
+_ROW_DEFAULTS: Mapping[str, Any] = {
+    "event_id": "minted by the service",
+    "mission_slug": "",
+    "from_lane": None,
+    "at": "2026-01-01T00:00:00+00:00",
+    "actor": "test",
+    "force": False,
+    "execution_mode": "worktree",
+}
+
+
 def _event(row: Mapping[str, Any]) -> StatusEvent | InnerStateChanged:
     row = {**row, "at": _utc(str(row["at"]))} if "at" in row else row
     if "delta" in row:
         return InnerStateChanged.from_dict(dict(row))
+    if "wp_id" in row and "to_lane" in row:
+        row = {**_ROW_DEFAULTS, **row}
+        row["from_lane"] = row["from_lane"] or "genesis"  # a ledger serves the first move with no state before it
     return StatusEvent.from_dict(dict(row))
 
 
@@ -161,7 +176,17 @@ def _from_the_first_move(feature_dir: Path, mission_id: str, rows: list[Any]) ->
     for row in rows:
         if isinstance(row, StatusEvent) and row.wp_id not in held and str(row.from_lane) != "genesis":
             complete.append(
-                replace(row, from_lane="genesis", to_lane=row.from_lane, force=False, evidence=None, review_ref=None, review_result=None, policy_metadata=None)
+                replace(
+                    row,
+                    from_lane="genesis",
+                    to_lane=row.from_lane,
+                    force=False,
+                    reason=None,
+                    evidence=None,
+                    review_ref=None,
+                    review_result=None,
+                    policy_metadata=None,
+                )
             )
         if isinstance(row, StatusEvent):
             held.add(row.wp_id)

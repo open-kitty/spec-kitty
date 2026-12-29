@@ -26,11 +26,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._support.status_seed import start_ledger
 
 from mission_runtime import OwnedCheckout
 from mission_runtime.context import MissionTopology
 from specify_cli.status.models import TransitionRequest
 from tests._owned_fixtures import RSnapshotter, claim_counter
+from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.served_rows import state_mission_ledger
 from tests.integration.conftest import (
     OwnedCheckouts,
     make_owned_checkouts,
@@ -38,7 +41,6 @@ from tests.integration.conftest import (
     owned_checkouts,
     r_snapshot,
 )
-from tests._support.mission_definition import ensure_recorded_lifecycle
 
 __all__ = ["claim_counter", "make_owned_checkouts", "make_r_snapshot", "owned_checkouts", "r_snapshot"]
 
@@ -242,6 +244,7 @@ def test_read_events_transactional_with_owned_fact_is_zero_revalidation(tmp_path
     monkeypatch.setattr("specify_cli.core.owned_mission.resolve_owned_mission", _must_not_run)
 
     fact = _mint_owned_git(tmp_path)
+    state_mission_ledger(fact.mission_dir)
     events = read_events_transactional(
         feature_dir=fact.mission_dir,
         mission_slug=fact.mission_slug,
@@ -296,7 +299,7 @@ def test_bootstrap_canonical_state_seeds_with_zero_revalidation(tmp_path: Path, 
         json.dumps(
             {
                 "mission_slug": fact.mission_slug,
-                "mission_id": fact.mission_slug,
+                "mission_id": "01M1A900000000000000000000",
                 "mid8": mid8,
                 # Declared explicitly (matching ``fact.topology``) so
                 # ``_warrants_legacy_warning`` classifies this as a modern
@@ -310,6 +313,7 @@ def test_bootstrap_canonical_state_seeds_with_zero_revalidation(tmp_path: Path, 
         + "\n",
         encoding="utf-8",
     )
+    state_mission_ledger(fact.mission_dir)
     subprocess.run(["git", "add", "kitty-specs"], cwd=fact.owned_root, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "seed"], cwd=fact.owned_root, check=True)
 
@@ -654,6 +658,7 @@ class TestExactlyOneOwnershipValidation:
         owned_checkouts: OwnedCheckouts,
         claim_counter: list[Path | None],
         monkeypatch: pytest.MonkeyPatch,
+        real_events: object,
     ) -> None:
         from typer.testing import CliRunner
 
@@ -662,6 +667,7 @@ class TestExactlyOneOwnershipValidation:
         from specify_cli.workspace.context import clear_workspace_resolution_caches
 
         _write_finalizable_tasks_md(owned_checkouts)
+        start_ledger(owned_checkouts.mission_dir)
         monkeypatch.chdir(owned_checkouts.repository_root)
         clear_workspace_resolution_caches()
         claim_counter.clear()

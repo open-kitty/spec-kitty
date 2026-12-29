@@ -14,7 +14,6 @@ from specify_cli.status.progress import (
     WPProgress,
     compute_weighted_progress,
 )
-from specify_cli.status.reducer import reduce
 from tests._support.status_seed import seed_status_event
 
 # ---------------------------------------------------------------------------

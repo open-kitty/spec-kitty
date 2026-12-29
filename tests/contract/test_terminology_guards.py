@@ -46,7 +46,6 @@ INSCOPE_FEATURE_FREE_FILES: tuple[str, ...] = (
     "src/specify_cli/cli/commands/agent/mission.py",
     # src/specify_cli/cli/commands/charter/lint.py left with ``charter lint`` (core-consumes-only,
     # removed_commands.json).
-    "src/specify_cli/cli/commands/materialize.py",
     "src/specify_cli/cli/commands/validate_encoding.py",
     "src/specify_cli/cli/commands/verify.py",
     # 8 user-facing command files de-aliased in mission feature-alias-removal-
@@ -352,8 +351,6 @@ def test_reference_examples_match_runtime_requirements() -> None:
         r"^spec-kitty agent action review WP01 --agent claude$",
         r"^spec-kitty agent action review --agent gemini$",
         r"^spec-kitty agent status emit WP01 --to claimed --actor claude$",
-        r"^spec-kitty agent status materialize$",
-        r"^spec-kitty agent status materialize --json$",
         r"^spec-kitty agent status doctor$",
         r"^spec-kitty agent status doctor --stale-claimed-days 3 --json$",
         r"^spec-kitty agent status validate$",

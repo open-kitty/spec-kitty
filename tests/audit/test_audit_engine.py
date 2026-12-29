@@ -196,13 +196,12 @@ def test_corrupt_jsonl_does_not_crash_engine(tmp_path: Path) -> None:
     """Engine handles a corrupt status.events.jsonl without raising.
 
     The corrupt line causes CORRUPT_JSONL to appear in findings.
-    SNAPSHOT_DRIFT must NOT appear because skip_drift=True was applied.
     """
     specs_dir = tmp_path / "kitty-specs"
     mission_dir = specs_dir / "bad-events-mission"
     _write_meta(mission_dir, _ULID_A)
 
-    # Write a valid status.json (minimal) so the drift check would normally run
+    # A readable stored status.json beside the corrupt log
     (mission_dir / "status.json").write_text(json.dumps({"wps": {}}) + "\n", encoding="utf-8")
 
     # Write a corrupt status.events.jsonl
@@ -216,7 +215,6 @@ def test_corrupt_jsonl_does_not_crash_engine(tmp_path: Path) -> None:
     codes = {f.code for f in result.findings}
 
     assert "CORRUPT_JSONL" in codes, f"Expected CORRUPT_JSONL in {codes}"
-    assert "SNAPSHOT_DRIFT" not in codes, f"SNAPSHOT_DRIFT should be suppressed, got {codes}"
 
 
 def test_non_object_meta_and_status_json_do_not_crash_engine(tmp_path: Path) -> None:

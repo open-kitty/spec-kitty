@@ -33,8 +33,6 @@ from tests.integration.test_placement_partition_golden_path import _create_missi
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_SEED_TRAILER = "Spec-Kitty-Coordination-Seed"
-
 
 def _root_porcelain(coord: CoordMission) -> str:
     relpath = f"kitty-specs/{coord.mission_dir_name}"
@@ -44,23 +42,6 @@ def _root_porcelain(coord: CoordMission) -> str:
         text=True,
         check=True,
     ).stdout
-
-
-def _seed_commit_count(coord: CoordMission) -> int:
-    trailer = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(coord.repo_root),
-            "log",
-            f"--format=%(trailers:key={_SEED_TRAILER},valueonly)",
-            coord.coordination_branch,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return len([line for line in trailer.splitlines() if line.strip()])
 
 
 def _append(coord: CoordMission, *, category: str = "tooling-friction", entry: str = "a finding", actor: str = "tester") -> WriteSeamResult:
@@ -96,11 +77,9 @@ def test_tracer_append_lands_on_coord_with_no_root_residue(tmp_path: Path, topol
     assert _root_porcelain(coord) == root_status_before
 
 
-def test_tracer_append_prefix_empty_seeds_then_writes_in_place(tmp_path: Path) -> None:
-    """Pre-fix EMPTY coordination surface: the first append seeds the
-    surface from root content (one seed commit, trailer present), then the
-    finding is written in place on the coordination Mission dir -- never
-    staged on the root checkout."""
+def test_tracer_append_prefix_empty_writes_in_place(tmp_path: Path) -> None:
+    """Pre-fix EMPTY coordination surface: the finding is written in place on
+    the coordination Mission directory -- never staged on the root checkout."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
     root_status_before = _root_porcelain(coord)
 
@@ -110,7 +89,6 @@ def test_tracer_append_prefix_empty_seeds_then_writes_in_place(tmp_path: Path) -
     coord_file = coord.coord_mission_dir / "traces" / "tooling-friction.md"
     assert coord_file.exists()
     assert "a finding" in coord_file.read_text(encoding="utf-8")
-    assert _seed_commit_count(coord) == 1
     root_file = coord.root_mission_dir / "traces" / "tooling-friction.md"
     assert not root_file.exists()
     assert _root_porcelain(coord) == root_status_before
@@ -131,8 +109,6 @@ def test_tracer_append_two_sequential_appends_merge(tmp_path: Path) -> None:
     content = coord_file.read_text(encoding="utf-8")
     assert "first finding" in content
     assert "second finding" in content
-    # Exactly one seed commit -- the second append never re-seeds.
-    assert _seed_commit_count(coord) == 1
 
 
 def test_tracer_append_remote_only_refuses_before_any_write(tmp_path: Path) -> None:
@@ -244,9 +220,6 @@ def test_tracer_append_succeeds_after_a_real_status_transition_already_committed
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
     monkeypatch.chdir(coord.repo_root)
     _commit_real_status_transition(coord)
-    assert (coord.coord_mission_dir / "status.events.jsonl").exists(), (
-        "fixture invariant: the move-task CLI must have committed real content onto the coordination Mission dir"
-    )
 
     result = _append(coord)
 

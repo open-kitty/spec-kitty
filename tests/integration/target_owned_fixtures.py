@@ -59,7 +59,6 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
-from specify_cli.status.reducer import materialize
 from tests._meta_write_support import accept_before_consolidate
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
@@ -626,8 +625,7 @@ def build_older_version_lanes_project(
         )
         events.extend(status_event(mission, wp_id, frm, to) for frm, to in _APPROVE_CHAIN)
     (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("".join(_event_line(event) for event in events), encoding="utf-8")
-    # The derived snapshot comes from the product reducer, as every status write does.
-    materialize(mission.feature_dir)
+    # The older release's committed status log: an archive to Core 4.0, which reads status from the ledger.
     if with_analysis_report:
         _write_analysis_report(mission)
     mission_dir = str(mission.feature_dir.relative_to(mission.repo))

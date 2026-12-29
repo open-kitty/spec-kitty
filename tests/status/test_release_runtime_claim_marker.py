@@ -26,11 +26,14 @@ for the end-to-end ``move-task`` drive of the same fix.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pytest
 
-from specify_cli.status.models import InnerStateChanged, Lane, WPInnerStateDelta
-from spec_kitty_events.diary import _apply_annotation_delta
-from specify_cli.status.reducer import reduce
+from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
+from specify_cli.status.reducer import wp_snapshot_state
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.fast]
 
@@ -48,87 +51,41 @@ def _ulid(suffix: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_release_marker_clears_agent_and_shell_pid_over_a_live_claim() -> None:
-    """A ``release_runtime_claim=True`` delta clears a real, live claim."""
-    state: dict[str, object] = {
-        "lane": str(Lane.IN_PROGRESS),
-        "agent": "claude-code",
-        "shell_pid": 41417,
-        "shell_pid_created_at": "2026-08-15T00:00:00+00:00",
-    }
-
-    _apply_annotation_delta(state, WPInnerStateDelta(release_runtime_claim=True))
-
-    assert state["agent"] is None
-    assert state["shell_pid"] is None
-    assert state["shell_pid_created_at"] is None
+def _state_after(tmp_path: Path, *deltas: WPInnerStateDelta) -> dict[str, Any]:
+    """WP01's served state after *deltas* are recorded in turn over a live claim."""
+    feature_dir = tmp_path / "kitty-specs" / "release-marker"
+    feature_dir.mkdir(parents=True)
+    claim = WPInnerStateDelta(agent="claude-code", shell_pid=41417, shell_pid_created_at="123.45", assignee="alice", role="implementer", model="m1")
+    seed_status_events(feature_dir, [_annotation(_ulid(f"A{n}"), f"2026-08-15T00:00:0{n}+00:00", delta) for n, delta in enumerate((claim, *deltas))])
+    state = wp_snapshot_state(feature_dir, "WP01")
+    assert state is not None
+    return dict(state)
 
 
-def test_bare_empty_agent_delta_remains_a_noop_over_a_live_claim() -> None:
-    """The discriminating control: a bare ``agent=""`` delta (marker absent)
-    is STILL a no-op over a real recorded claim — the #2960 protection is
-    untouched by this fix."""
-    state: dict[str, object] = {"lane": str(Lane.IN_PROGRESS), "agent": "claude-code"}
-    # Bypass the write-boundary normalization (mirrors the legacy-log defense
-    # in test_2960_blanked_runtime_slot.py) to exercise the reducer's own
-    # no-op guard directly, independent of __post_init__.
-    legacy = WPInnerStateDelta.from_dict({"agent": ""})
-    object.__setattr__(legacy, "agent", "")
+def test_release_marker_clears_only_the_claim(tmp_path: Path) -> None:
+    """A release clears a live claim; ``assignee`` and the resolved binding are not part of it and survive."""
+    state = _state_after(tmp_path, WPInnerStateDelta(release_runtime_claim=True))
 
-    _apply_annotation_delta(state, legacy)
+    assert not state.get("agent")
+    assert not state.get("shell_pid")
+    assert not state.get("shell_pid_created_at")
+    assert (state["assignee"], state["role"], state["model"]) == ("alice", "implementer", "m1")
+
+
+def test_a_blank_agent_without_the_marker_leaves_the_live_claim(tmp_path: Path) -> None:
+    """The discriminating control: a bare ``agent=""`` beside another change records no agent (#2960)."""
+    state = _state_after(tmp_path, WPInnerStateDelta(agent="", note="still working"))
 
     assert state["agent"] == "claude-code"
-    assert legacy.release_runtime_claim is False
+    assert state["shell_pid"] == 41417
 
 
-def test_release_marker_via_reduce_end_to_end() -> None:
-    """Same discriminating pair, driven through the public ``reduce()`` seam
-    (annotation fold) rather than the private ``_apply_annotation_delta``."""
-    claimed = _annotation(
-        _ulid("A1"),
-        "2026-08-15T00:00:01+00:00",
-        WPInnerStateDelta(agent="claude-code", shell_pid=41417),
-    )
-    released = _annotation(
-        _ulid("A2"),
-        "2026-08-15T00:00:02+00:00",
-        WPInnerStateDelta(release_runtime_claim=True),
-    )
-
-    wp = reduce([], [claimed, released]).work_packages["WP01"]
-
-    assert not wp.get("agent")
-    assert not wp.get("shell_pid")
-
-
-def test_same_delta_concrete_override_wins_over_release() -> None:
-    """A concrete value present in the SAME delta as the release marker (an
-    explicit re-plant, e.g. ``move-task --to planned --agent fresh-claimer``)
-    overrides the release — the reducer applies the clear BEFORE the
-    replace-slot loop, so the loop's present value wins."""
-    state: dict[str, object] = {"lane": str(Lane.IN_PROGRESS), "agent": "claude-code"}
-
-    _apply_annotation_delta(state, WPInnerStateDelta(release_runtime_claim=True, agent="fresh-claimer"))
+def test_same_delta_concrete_override_wins_over_release(tmp_path: Path) -> None:
+    """``move-task --to planned --agent fresh-claimer`` releases the old claim and plants the new agent."""
+    state = _state_after(tmp_path, WPInnerStateDelta(release_runtime_claim=True, agent="fresh-claimer"))
 
     assert state["agent"] == "fresh-claimer"
-
-
-def test_release_marker_does_not_touch_assignee_or_resolved_binding() -> None:
-    """The release marker clears only the claim triple — ``assignee`` and the
-    resolved-binding actuals are NOT part of "the claim" and survive."""
-    state: dict[str, object] = {
-        "lane": str(Lane.IN_PROGRESS),
-        "agent": "claude-code",
-        "assignee": "alice",
-        "role": "implementer",
-        "model": "claude-opus",
-    }
-
-    _apply_annotation_delta(state, WPInnerStateDelta(release_runtime_claim=True))
-
-    assert state["assignee"] == "alice"
-    assert state["role"] == "implementer"
-    assert state["model"] == "claude-opus"
+    assert not state.get("shell_pid")
 
 
 # ---------------------------------------------------------------------------
@@ -169,18 +126,3 @@ def test_release_marker_false_is_omitted_from_wire() -> None:
     predate this field byte-compatible with a no-release delta)."""
     delta = WPInnerStateDelta(agent="claude")
     assert "release_runtime_claim" not in delta.to_dict()
-
-
-def test_reduced_snapshot_from_persisted_release_event_clears_claim() -> None:
-    """A reduced snapshot built from a persisted (wire round-tripped) release
-    annotation clears the claim — proves the marker survives the full
-    encode -> decode -> reduce path, not just the in-memory dataclass."""
-    claimed_delta = WPInnerStateDelta.from_dict(WPInnerStateDelta(agent="claude-code", shell_pid=41417).to_dict())
-    released_delta = WPInnerStateDelta.from_dict(WPInnerStateDelta(release_runtime_claim=True).to_dict())
-    claimed = _annotation(_ulid("B1"), "2026-08-15T00:01:01+00:00", claimed_delta)
-    released = _annotation(_ulid("B2"), "2026-08-15T00:01:02+00:00", released_delta)
-
-    wp = reduce([], [claimed, released]).work_packages["WP01"]
-
-    assert not wp.get("agent")
-    assert not wp.get("shell_pid")

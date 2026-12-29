@@ -15,8 +15,9 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, start_ledger
 
-pytestmark = pytest.mark.fast
+pytestmark = pytest.mark.integration
 
 runner = CliRunner()
 
@@ -82,10 +83,9 @@ def _setup_feature(
     tmp_path: Path,
     mission_slug: str = "034-test-feature",
     events: list[dict] | None = None,
-    materialize: bool = True,
     wp_files: dict[str, str] | None = None,
 ) -> Path:
-    """Set up a feature directory with optional events and WP files.
+    """Set up a feature directory whose ledger holds *events*, and optional WP files.
 
     Returns the feature_dir path.
     """
@@ -93,16 +93,10 @@ def _setup_feature(
     feature_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
 
-    # Write events file
     if events:
-        lines = [json.dumps(e, sort_keys=True) for e in events]
-        (feature_dir / "status.events.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-        # Materialize snapshot
-        if materialize:
-            from specify_cli.status.reducer import materialize as do_materialize
-
-            do_materialize(feature_dir)
+        seed_status_rows(feature_dir, events)
+    else:
+        start_ledger(feature_dir)
 
     # Write WP files
     if wp_files:
@@ -138,7 +132,7 @@ class TestValidateCommand:
         mock_locate,
         tmp_path,
     ):
-        """Valid log, matching snapshot -> exit 0, no errors."""
+        """Valid history -> exit 0, no errors."""
         mission_slug = "034-test-feature"
         events = [
             _make_event(
@@ -163,62 +157,13 @@ class TestValidateCommand:
 
     @patch("specify_cli.cli.commands.agent.status.locate_project_root")
     @patch("specify_cli.cli.commands.agent.status.get_main_repo_root")
-    def test_validate_ignores_retrospective_events(
-        self,
-        mock_main_root,
-        mock_locate,
-        tmp_path,
-    ):
-        """Retrospective rows share status.events.jsonl but are not lane transitions."""
-        mission_slug = "034-test-feature"
-        events = [
-            _make_event(
-                from_lane="planned",
-                to_lane="claimed",
-                at="2026-02-08T12:00:00Z",
-            ),
-            {
-                "actor": {"kind": "agent", "id": "agent", "profile_id": None},
-                "at": "2026-02-08T12:01:00Z",
-                "event_id": "01HXYZ0123456789ABCDEFGHJM",
-                "event_name": "retrospective.proposal.applied",
-                "mid8": "01HXYZ01",
-                "mission_id": "01HXYZ0123456789ABCDEFGHJK",
-                "mission_slug": mission_slug,
-                "payload": {
-                    "applied_by": {"kind": "agent", "id": "agent", "profile_id": None},
-                    "kind": "synthesize_directive",
-                    "proposal_id": "01HXYZ0123456789ABCDEFGHJN",
-                    "provenance_ref": ".kittify/doctrine/directive/.provenance/example.yaml",
-                    "target_urn": "doctrine:directive:example",
-                },
-            },
-        ]
-        _setup_feature(
-            tmp_path,
-            mission_slug,
-            events=events,
-            wp_files={"WP01": "claimed"},
-        )
-
-        mock_locate.return_value = tmp_path
-        mock_main_root.return_value = tmp_path
-
-        result = runner.invoke(app, ["validate", "--mission", mission_slug, "--json"])
-        assert result.exit_code == 0
-        data = _extract_json(result.output)
-        assert data["passed"] is True
-        assert data["error_count"] == 0
-
-    @patch("specify_cli.cli.commands.agent.status.locate_project_root")
-    @patch("specify_cli.cli.commands.agent.status.get_main_repo_root")
     def test_validate_illegal_transition(
         self,
         mock_main_root,
         mock_locate,
         tmp_path,
     ):
-        """Log with planned -> done (illegal) -> exit 1, error reported."""
+        """History with planned -> done (illegal) -> exit 1, error reported."""
         mission_slug = "034-test-feature"
         events = [
             _make_event(
@@ -273,33 +218,20 @@ class TestValidateCommand:
 
     @patch("specify_cli.cli.commands.agent.status.locate_project_root")
     @patch("specify_cli.cli.commands.agent.status.get_main_repo_root")
-    def test_validate_json_reports_corrupt_event_log(
-        self,
-        mock_main_root,
-        mock_locate,
-        tmp_path,
-    ):
-        """Corrupt status.events.jsonl returns a JSON error payload."""
+    def test_validate_json_refuses_a_mission_without_a_ledger(self, mock_main_root, mock_locate, tmp_path, real_events):
+        """No ledger is a refusal, never an empty history that passes."""
         mission_slug = "034-test-feature"
-        feature_dir = _setup_feature(
-            tmp_path,
-            mission_slug,
-            events=None,
-            materialize=False,
-        )
-        (feature_dir / "status.events.jsonl").write_text("not json\n", encoding="utf-8")
-
+        feature_dir = tmp_path / "kitty-specs" / mission_slug
+        feature_dir.mkdir(parents=True)
+        (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01HXYZ0123456789ABCDEFGHJK", "mission_slug": mission_slug}), encoding="utf-8")
         mock_locate.return_value = tmp_path
         mock_main_root.return_value = tmp_path
 
         result = runner.invoke(app, ["validate", "--mission", mission_slug, "--json"])
 
         assert result.exit_code == 1
-        data = _extract_json(result.output)
-        assert data["mission_slug"] == mission_slug
-        assert data["passed"] is False
-        assert data["error_count"] == 1
-        assert "Invalid JSON on line 1" in data["errors"][0]
+        assert "passed" not in _extract_json(result.output)
+        assert "MISSION_LEDGER_NOT_FOUND" in result.output
 
     @patch("specify_cli.cli.commands.agent.status.locate_project_root")
     @patch("specify_cli.cli.commands.agent.status.get_main_repo_root")
@@ -382,13 +314,12 @@ class TestValidateCommand:
         mock_locate,
         tmp_path,
     ):
-        """No event log: no errors, exit 0."""
+        """A ledger with no work-package history: no errors, exit 0."""
         mission_slug = "034-test-feature"
         _setup_feature(
             tmp_path,
             mission_slug,
             events=None,
-            materialize=False,
         )
 
         mock_locate.return_value = tmp_path
@@ -411,7 +342,6 @@ class TestValidateCommand:
             tmp_path,
             mission_slug,
             events=None,
-            materialize=False,
         )
 
         mock_locate.return_value = tmp_path

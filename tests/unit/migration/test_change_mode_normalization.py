@@ -73,7 +73,7 @@ def test_canonicalize_meta_records_action_for_legacy_change_mode(tmp_path: Path)
     mission = tmp_path / "legacy-mission"
     _write_meta(mission, change_mode="regular")
 
-    meta, actions = _canonicalize_meta(mission, [])
+    meta, actions = _canonicalize_meta(mission)
 
     assert "change_mode" not in meta
     assert "normalized_change_mode:regular" in actions
@@ -83,7 +83,7 @@ def test_canonicalize_meta_no_action_when_change_mode_absent(tmp_path: Path) -> 
     mission = tmp_path / "ordinary-mission"
     _write_meta(mission, change_mode=None)
 
-    meta, actions = _canonicalize_meta(mission, [])
+    meta, actions = _canonicalize_meta(mission)
 
     assert "change_mode" not in meta
     assert not any(action.startswith("normalized_change_mode") for action in actions)
@@ -93,7 +93,7 @@ def test_canonicalize_meta_preserves_bulk_edit(tmp_path: Path) -> None:
     mission = tmp_path / "bulk-edit-mission"
     _write_meta(mission, change_mode="bulk_edit")
 
-    meta, actions = _canonicalize_meta(mission, [])
+    meta, actions = _canonicalize_meta(mission)
 
     assert meta["change_mode"] == "bulk_edit"
     assert not any(action.startswith("normalized_change_mode") for action in actions)
@@ -111,7 +111,7 @@ def test_canonicalize_meta_records_dropped_value_faithfully(tmp_path: Path, chan
     mission = tmp_path / "legacy-mission"
     _write_meta(mission, change_mode=change_mode)
 
-    meta, actions = _canonicalize_meta(mission, [])
+    meta, actions = _canonicalize_meta(mission)
 
     assert "change_mode" not in meta
     assert expected_action in actions
@@ -138,7 +138,7 @@ def test_canonicalize_meta_records_dropped_null_change_mode(tmp_path: Path) -> N
     }
     (mission / "meta.json").write_text(json.dumps(meta_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    meta, actions = _canonicalize_meta(mission, [])
+    meta, actions = _canonicalize_meta(mission)
 
     assert "change_mode" not in meta
     assert "normalized_change_mode:None" in actions

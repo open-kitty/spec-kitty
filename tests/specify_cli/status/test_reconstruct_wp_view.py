@@ -13,8 +13,7 @@ and the reroute of the three hand-rolled snapshot gates onto it:
   ``authored`` group and an EMPTY ``resolved`` group; the authored value NEVER
   appears in the ``resolved`` group (no masquerade).
 
-Fixtures seed synthetic event logs (the real dogfood re-seed rides ``feat``, not
-this lane) via the production emit seams.
+Fixtures record their history through the production emit seams.
 """
 
 from __future__ import annotations
@@ -43,7 +42,8 @@ from specify_cli.status.wp_view import (
     _authored_group,
     _resolved_group,
 )
-from tests._support.status_seed import seed_status_event
+from tests._support.served_rows import state_mission_ledger
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -72,6 +72,7 @@ def _make_feature_dir(root: Path, *, status_phase: int | None = None) -> Path:
     if status_phase is not None:
         meta["status_phase"] = str(status_phase)
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    state_mission_ledger(feature_dir)
     return feature_dir
 
 
@@ -181,7 +182,7 @@ def _seed_binding(
 
 
 def test_reader_surfaces_resolved_and_authored_as_distinct_groups(tmp_path: Path) -> None:
-    """A fully-seeded WP: resolved = the event-log actual; authored = frontmatter.
+    """A fully-seeded WP: resolved = the recorded actual; authored = frontmatter.
     The two groups never share a value (the split-brain the mission closes)."""
     feature_dir = _make_feature_dir(tmp_path)
     _write_wp_file(feature_dir)
@@ -259,7 +260,7 @@ def test_reader_accepts_prepassed_metadata_without_reading_frontmatter_agent(tmp
 
 
 def test_never_reclaimed_wp_has_empty_resolved_and_populated_authored(tmp_path: Path) -> None:
-    """A WP with no event log: resolved is EMPTY, authored is populated, and the
+    """A WP with no recorded move: resolved is EMPTY, authored is populated, and the
     authored value NEVER appears in the resolved group (INV-7, no masquerade)."""
     feature_dir = _make_feature_dir(tmp_path)
     _write_wp_file(feature_dir)
@@ -286,7 +287,7 @@ def test_never_reclaimed_wp_has_empty_resolved_and_populated_authored(tmp_path: 
 
 
 def test_reader_does_not_crash_without_tasks_dir(tmp_path: Path) -> None:
-    """No event log AND no WP file: both groups empty, no crash."""
+    """No recorded move AND no WP file: both groups empty, no crash."""
     feature_dir = _make_feature_dir(tmp_path)
     view = reconstruct_wp_view(feature_dir, _WP_ID)
     assert view.resolved.is_empty
@@ -342,8 +343,8 @@ def test_latest_actual_after_review_claim_with_zero_bytes_to_wp_file(tmp_path: P
     assert view.authored.agent_profile == _AUTHORED_PROFILE
     assert view.authored.model == _AUTHORED_MODEL
 
-    # INV-8: the reconstruction + the claim-seam binding emits write to the event
-    # log ONLY — 0 bytes to the WP file.
+    # INV-8: the reconstruction + the claim-seam binding emits write to the
+    # ledger ONLY — 0 bytes to the WP file.
     assert wp_file.read_bytes() == before
 
 
@@ -354,6 +355,7 @@ def test_resolved_model_absent_sentinel_normalized_to_none_but_binding_present(t
     resolved group is not empty and authored is not substituted."""
     feature_dir = _make_feature_dir(tmp_path)
     _write_wp_file(feature_dir)
+    start_ledger(feature_dir)
     _seed_binding(feature_dir, tmp_path, role="implementer", profile="resolver-profile", model=None, actor="claude", tool="claude")
 
     # Snapshot slot really carries the sentinel (guards against a vacuous test).

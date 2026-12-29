@@ -25,7 +25,7 @@ from specify_cli.status.actor import ActorRole, actor_from_option, build_status_
 from specify_cli.status.emit import build_resolved_actor, build_self_asserting_actor
 from specify_cli.status.models import Lane, ProfileSource, StatusEvent, actor_full_identity, actor_identities_independent, decode_actor, is_migration_actor
 from specify_cli.status.resolved_binding import ResolvedBinding
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -59,8 +59,6 @@ def test_profile_source_values_are_the_contract_set() -> None:
         ("claimed", "in_progress", "implementer"),
         ("in_progress", "blocked", "implementer"),
         ("blocked", "planned", "implementer"),
-        ("claimed", "doing", "implementer"),
-        ("doing", "for_review", "implementer"),
         (None, "planned", "implementer"),
         (Lane.IN_REVIEW, Lane.PLANNED, "reviewer"),
         (Lane.PLANNED, Lane.CLAIMED, "implementer"),
@@ -176,9 +174,10 @@ def test_delegating_builders_emit_the_four_key_value() -> None:
 
 
 def _feature_dir_at(tmp_path: Path, lane: Lane | None) -> Path:
-    """A Mission dir whose WP01 sits in ``lane`` (``None``: no event log at all)."""
+    """A Mission dir whose WP01 sits in ``lane`` (``None``: a ledger without work packages)."""
     feature_dir = tmp_path / "kitty-specs" / "m"
     feature_dir.mkdir(parents=True)
+    start_ledger(feature_dir)
     if lane is not None:
         seed_status_event(
             feature_dir,
@@ -200,11 +199,11 @@ def _feature_dir_at(tmp_path: Path, lane: Lane | None) -> Path:
 @pytest.mark.parametrize(
     ("lane", "to_lane", "expected"),
     [
-        pytest.param(None, None, "implementer", id="note-no-event-log"),
+        pytest.param(None, None, "implementer", id="note-not-placed"),
         pytest.param(Lane.IN_PROGRESS, None, "implementer", id="note-in-progress"),
         pytest.param(Lane.FOR_REVIEW, None, "implementer", id="note-for-review"),
         pytest.param(Lane.IN_REVIEW, None, "reviewer", id="note-in-review"),
-        pytest.param(None, Lane.CLAIMED, "implementer", id="hop-no-event-log"),
+        pytest.param(None, Lane.CLAIMED, "implementer", id="hop-not-placed"),
         pytest.param(Lane.FOR_REVIEW, Lane.IN_REVIEW, "reviewer", id="hop-review-claim"),
         pytest.param(Lane.IN_REVIEW, Lane.IN_PROGRESS, "reviewer", id="hop-leaving-review"),
         pytest.param(Lane.CLAIMED, Lane.IN_PROGRESS, "implementer", id="hop-start"),

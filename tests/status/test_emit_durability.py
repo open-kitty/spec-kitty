@@ -23,8 +23,8 @@ Covers:
   -- never a silent drop. Driven through 2 real OS processes because
   ``feature_status_lock`` is an inter-process ``FileLock``; a threaded
   harness would not exercise the real serialization boundary.
-* **T013/FR-008** -- the event append alone is sufficient for the reducer
-  snapshot to carry the recorded verdict, with a non-vacuity guard proving
+* **T013/FR-008** -- recording the event alone is sufficient for the served
+  status to carry the recorded verdict, with a non-vacuity guard proving
   the assertion is not a tautology.
 * **T014/NFR-001** -- no ``git``/subprocess call is ever made while the
   durability lock is held (the append discipline is the serialization, not
@@ -52,7 +52,7 @@ import pytest
 import specify_cli.status.emit as emit_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest
-from specify_cli.status.reducer import event_sourced_review_result, materialize
+from specify_cli.status.reducer import event_sourced_review_result
 
 # 2026-08-08 (WP06, #3256, mission verdict-seam-boundary-hardening-01KZG179):
 # WHY this module-level mark is STILL `fast`, not `stress` -- read before
@@ -192,8 +192,8 @@ def _record_verdict(
 
 
 class TestT013EventAppendIsAuthoritative:
-    """FR-008: the event-log append persists a recorded verdict; the
-    reducer snapshot carries it after the append alone."""
+    """FR-008: recording the event persists a verdict; the served status
+    carries it with nothing else written."""
 
     def test_review_result_transition_persists_via_event_append(self, feature_dir: Path) -> None:
         _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
@@ -275,11 +275,6 @@ def test_two_concurrent_distinct_verdicts_are_both_durable(feature_dir: Path) ->
     errors = [r for r in results if r[0] == "error"]
     oks = [r for r in results if r[0] == "ok"]
     assert oks, f"neither concurrent verdict succeeded (errors={errors})"
-
-    # A fresh materialize from the parent guarantees we read the union of
-    # both processes' appends, regardless of which one happened to finish
-    # materializing last.
-    materialize(feature_dir)
 
     if len(oks) == 2:
         # Both writers reported success -- SC-003 requires both durable.

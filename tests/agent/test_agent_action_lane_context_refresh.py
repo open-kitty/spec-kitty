@@ -45,7 +45,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 runner = CliRunner()
 
 MISSION_SLUG = "agent-lane-refresh"
-MID8 = "01M66LCR"
+MID8 = "01M66QCR"
 MISSION_ID = MID8 + "0" * 18
 MISSION_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 TARGET_BRANCH = "agent-lane-refresh-target"
@@ -82,21 +82,13 @@ def _manifest() -> LanesManifest:
 
 
 def _seed_events_on_coord(repo: Path, events: list[StatusEvent]) -> None:
-    """Record status events in the mission's materialized coord worktree.
-
-    The worktree is left in place (``.worktrees/<mission>-coord``) — the real
-    mission shape — so the canonical-status read the pre-commit guard performs
-    resolves the coordination surface instead of degrading to a primary
-    checkout that never carried the event log.
-    """
+    """Materialize the mission's coord worktree, the real mission shape, and record its status events."""
     from tests._support.status_seed import seed_status_events
 
     worktree = repo / ".worktrees" / f"{MISSION_DIRNAME}-coord"
     _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
     for event in events:
         seed_status_events(worktree / "kitty-specs" / MISSION_DIRNAME, [event])
-    _git(worktree, "add", "-A")
-    _git(worktree, "commit", "-q", "-m", "seed status events")
 
 
 def _event(n: int, wp_id: str, to_lane: Lane, from_lane: Lane) -> StatusEvent:

@@ -30,11 +30,10 @@ from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
 from specify_cli.status.ledger_services import bound_seams
-from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions, stop_applies
 from specify_cli.version_utils import get_version
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
-from tests._support.status_seed import seed_status_events
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
@@ -50,7 +49,7 @@ _MISSION_ID = "01MABMDP0FCY4MN0NFN6MF6NQA"
 
 
 def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged: bool = False) -> Path:
-    """A Mission as an earlier release left it: ``meta.json``, a status log, no ``mission-type/``."""
+    """A Mission as an earlier release left it: ``meta.json``, a committed status log, no ``mission-type/`` and no ledger."""
     mission_dir = project / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
     meta: dict[str, object] = {"mission_id": _MISSION_ID, "mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}
@@ -58,22 +57,22 @@ def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged
         meta["merged_at"] = "2026-12-01T00:00:00+00:00"
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     (mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
-    events = [
-        StatusEvent(
-            event_id=f"seed-{wp}",
-            mission_slug=slug,
-            wp_id=wp,
-            from_lane=Lane.PLANNED,
-            to_lane=Lane(lane),
-            at="2026-01-01T00:00:00+00:00",
-            actor="fixture",
-            force=True,
-            execution_mode="worktree",
-        )
-        for wp, lane in lanes.items()
+    rows = [
+        {
+            "event_id": f"01KZ{number:022d}",
+            "mission_slug": slug,
+            "wp_id": wp,
+            "from_lane": "planned",
+            "to_lane": lane,
+            "at": "2026-01-01T00:00:00+00:00",
+            "actor": "fixture",
+            "force": True,
+            "execution_mode": "worktree",
+        }
+        for number, (wp, lane) in enumerate(lanes.items())
     ]
-    if events:
-        seed_status_events(mission_dir, events, record_definition=False)  # as an earlier release left it
+    if rows:
+        (mission_dir / "status.events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     return mission_dir
 
 
@@ -372,6 +371,7 @@ def _legacy_mission(tmp_path: Path) -> tuple[Path, Path]:
     """A Mission that records no definition (as an earlier release created it), committed."""
     repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
     mission_dir = repo / "kitty-specs" / _SLUG
+    start_ledger(mission_dir)
     shutil.rmtree(mission_dir / "mission-type")
     commit_all(repo, "a Mission created by an earlier release: no recorded definition")
     return repo, mission_dir
@@ -415,6 +415,8 @@ def test_a_mission_created_with_a_definition_is_never_re_recorded(tmp_path: Path
 
 def test_a_definition_without_the_current_step_is_refused_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
+    start_ledger(repo / "kitty-specs" / _SLUG)
+    commit_all(repo, "the Mission's identity")
     code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _SLUG, "--result", "success", "--json")
     assert code == 0, output
     issued = json.loads(output)["step_id"]
@@ -547,6 +549,7 @@ def test_a_branch_mission_with_a_runtime_step_issued_is_in_flight_when_surveyed_
     meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
     meta["mission_id"] = _BRANCH_MISSION_ID
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    start_ledger(mission_dir)
     commit_all(repo, "the Mission's identity")
     code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _BRANCH_SLUG, "--result", "success", "--json")
     assert code == 0, output

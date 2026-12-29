@@ -1209,6 +1209,9 @@ class TestFinalizeTasksCommand:
         mock_find.return_value = feature_dir
         record_mission_type(feature_dir, "software-dev")
 
+        recorded = {"mission_slug": "001-test", "mission_id": "01KXFXTR000000000000000000", "target_branch": "main"}
+        (feature_dir / "meta.json").write_text(json.dumps(recorded), encoding="utf-8")
+        state_created_ledger(recorded["mission_id"])
         (feature_dir / "spec.md").write_text(
             """# Spec
 ## Functional Requirements
@@ -1236,7 +1239,7 @@ title: "WP01"
         result = runner.invoke(app, ["finalize-tasks", "--json", "--target-branch", "main"])
         assert result.exit_code == 1
 
-        payload = json.loads(result.stdout.strip().split("\n")[0])
+        payload = json.loads(result.stdout.strip().split("\n")[-1])
         assert payload["error"] == "Requirement mapping validation failed"
         assert payload["missing_requirement_refs_wps"] == ["WP01"]
 
