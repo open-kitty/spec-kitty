@@ -385,34 +385,6 @@ guard's code; re-run `spec-kitty archive reclaim <mission>`.
 │                                                          pr_merge_evidence,  │
 │                                                          never presented as  │
 │                                                          a git proof.        │
-│ --attest-no-imple…                           <str>       Operator            │
-│                                                          attestation         │
-│                                                          (repeatable, one WP │
-│                                                          id each): the named │
-│                                                          approved work       │
-│                                                          package owes no     │
-│                                                          implementation (for │
-│                                                          example its         │
-│                                                          deliverable already │
-│                                                          exists). Lifts      │
-│                                                          IMPLEMENTATION_MIS… │
-│                                                          for that work       │
-│                                                          package only; never │
-│                                                          lifts               │
-│                                                          REVIEW_NOT_INDEPEN… │
-│                                                          and is never read   │
-│                                                          as a review.        │
-│                                                          Requires            │
-│                                                          --attest-reason;    │
-│                                                          recorded durably in │
-│                                                          the status event    │
-│                                                          log before the      │
-│                                                          readiness checks.   │
-│ --attest-reason                              <str>       Why no              │
-│                                                          implementation is   │
-│                                                          owed, recorded with │
-│                                                          --attest-no-implem… │
-│                                                          (required with it). │
 │ --waive-path-conv…                                       Treat missing       │
 │                                                          layout directories  │
 │                                                          (src/, tests/,      │
@@ -780,35 +752,30 @@ _Governance guidance from the project's governance provider_
 │                                                            commits made      │
 │                                                            after a recorded  │
 │                                                            approval.         │
-│ --attest-no-impl…                         <str>            Operator          │
+│ --attest-lost-wi…                         <str>            Operator          │
 │                                                            attestation       │
 │                                                            (repeatable, one  │
 │                                                            WP id each): the  │
 │                                                            named approved    │
-│                                                            work package owes │
-│                                                            no implementation │
-│                                                            (for example its  │
-│                                                            deliverable       │
-│                                                            already exists).  │
-│                                                            Lifts             │
-│                                                            IMPLEMENTATION_M… │
-│                                                            for that work     │
-│                                                            package only;     │
-│                                                            never lifts       │
-│                                                            REVIEW_NOT_INDEP… │
-│                                                            and is never read │
-│                                                            as a review.      │
+│                                                            work package's    │
+│                                                            reviewed work is  │
+│                                                            there, although   │
+│                                                            its work window   │
+│                                                            cannot be         │
+│                                                            determined.       │
 │                                                            Requires          │
-│                                                            --attest-reason;  │
-│                                                            recorded durably  │
-│                                                            in the status     │
-│                                                            event log.        │
+│                                                            --attest-reason.  │
+│                                                            Does not lift a   │
+│                                                            window that can   │
+│                                                            be read and holds │
+│                                                            no change to its  │
+│                                                            owned files.      │
 │ --attest-reason                           <str>            What you checked, │
 │                                                            recorded with     │
 │                                                            --attest-cancele… │
 │                                                            --attest-approve… │
 │                                                            or                │
-│                                                            --attest-no-impl… │
+│                                                            --attest-lost-wi… │
 │                                                            (required with    │
 │                                                            each); one reason │
 │                                                            serves every      │

@@ -105,6 +105,17 @@ def test_a_lost_window_refuses_before_anything_moves_and_an_attestation_lands_it
     assert reviewers["WP01"] == reviewers["WP02"], "the attesting operator is not named as the reviewer"
 
 
+def test_the_printed_command_keeps_the_attestations_already_given(tmp_path: Path) -> None:
+    mission = _build(tmp_path, "lanes")
+    for wp_id in ("WP01", "WP02"):
+        _edit_window(mission, wp_id, None)
+
+    rc, flat = _consolidate(mission, *_attest("WP01"))
+
+    assert rc == 1 and _CODE in flat, flat
+    assert f"spec-kitty consolidate --mission {mission.slug} {_FLAG} WP01 {_FLAG} WP02 --attest-reason" in flat, flat
+
+
 def test_an_attestation_does_not_lift_a_window_that_holds_no_owned_change(tmp_path: Path) -> None:
     mission = _build(tmp_path, "lanes")
     _edit_window(mission, "WP01", git_rev(mission.repo, mission.lane_branches["WP01"]))

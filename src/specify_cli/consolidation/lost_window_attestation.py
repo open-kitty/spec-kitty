@@ -103,14 +103,15 @@ def landing_evidence_refusal(
         error_code=LANDING_EVIDENCE_REFUSED,
         message=f"the Mission's lifecycle does not let consolidate record this work as done: {lines}.",
         destination_ref=lanes_manifest.target_branch,
-        next_step=_next_step(mission_slug, lost, others=len(lost) < len(remaining)),
+        next_step=_next_step(mission_slug, lost, attested, others=len(lost) < len(remaining)),
     )
 
 
-def _next_step(mission_slug: str, lost: Sequence[str], *, others: bool) -> str:
+def _next_step(mission_slug: str, lost: Sequence[str], attested: Sequence[str], *, others: bool) -> str:
+    """The way out; the printed command repeats the attestations this run already gave, since nothing recorded them."""
     steps: list[str] = []
     if lost:
-        flags = " ".join(f"{ATTEST_LOST_WINDOW_FLAG} {wp_id}" for wp_id in lost)
+        flags = " ".join(f"{ATTEST_LOST_WINDOW_FLAG} {wp_id}" for wp_id in dict.fromkeys([*attested, *lost]))
         steps.append(
             f"after checking that the reviewed work of {', '.join(lost)} is there, run "
             f'spec-kitty consolidate --mission {mission_slug} {flags} {ATTEST_REASON_FLAG} "<what you checked>"'

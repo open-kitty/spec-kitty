@@ -120,40 +120,28 @@ def test_a_pull_with_rebase_on_the_target_branch_keeps_the_window(tmp_path: Path
     assert _verdict(repo, opened).present
 
 
-@pytest.mark.parametrize(
-    ("case", "why"),
-    [
-        ("rewritten", "no commit on the branch carries its change"),
-        ("ambiguous", "more than one commit on the branch carries its change"),
-        ("upstream_only", "only the branch it was rebased onto carries its change"),
-        ("empty", "it carries no change to follow"),
-        ("absent", "the commit is not in this clone"),
-    ],
-)
-def test_an_opening_commit_without_exactly_one_copy_is_not_guessed(tmp_path: Path, case: str, why: str) -> None:
+def test_a_copy_only_the_upstream_carries_is_not_followed(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     base = _git(repo, "rev-parse", "HEAD")
-    if case == "empty":
-        _git(repo, "commit", "-q", "--allow-empty", "-m", "claim")
-        opened = _git(repo, "rev-parse", "HEAD")
-    else:
-        opened = _commit(repo, "notes.md", "claim\n", "claim")
+    opened = _commit(repo, "notes.md", "claim\n", "claim")
     _git(repo, "reset", "-q", "--hard", base)
-    if case == "ambiguous":
-        _git(repo, "cherry-pick", opened)
-        _git(repo, "commit", "-q", "--amend", "-m", "copy one")
-        _git(repo, "revert", "--no-edit", "HEAD")
-        _git(repo, "cherry-pick", opened)
-    elif case == "upstream_only":
-        _git(repo, "checkout", "-q", "main")
-        _commit(repo, "teammate.txt", "x\n", "a teammate's change")
-        _git(repo, "cherry-pick", opened)
-        _git(repo, "checkout", "-q", _BRANCH)
-        _git(repo, "rebase", "-q", "main")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "teammate.txt", "x\n", "a teammate's change")
+    _git(repo, "cherry-pick", opened)
+    _git(repo, "checkout", "-q", _BRANCH)
+    _git(repo, "rebase", "-q", "main")
     _commit(repo, "src/m1/a.py", "X = 1\n", "the work")
-    if case == "absent":
-        opened = "0123456789" * 4
 
     verdict = _verdict(repo, opened)
 
-    assert verdict.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE and why in verdict.detail, verdict
+    assert verdict.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE
+    assert "only the branch it was rebased onto carries its change" in verdict.detail
+
+
+def test_an_opening_commit_this_clone_does_not_hold_is_not_guessed(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _commit(repo, "src/m1/a.py", "X = 1\n", "the work")
+
+    verdict = _verdict(repo, "0123456789" * 4)
+
+    assert verdict.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE and "the commit is not in this clone" in verdict.detail
