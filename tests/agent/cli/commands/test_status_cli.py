@@ -303,10 +303,7 @@ class TestEmitCommand:
                 )
                 assert r.exit_code == 0, f"Failed at {to_lane}: {r.output}"
 
-        # Now transition to done with evidence
-        # NOTE: in_review -> done requires ReviewResult (guard),
-        # but the CLI doesn't expose --review-result-json yet.
-        # Use --force to bypass the guard while testing evidence parsing.
+        # Now approve with evidence; --force bridges the approving edge's review-result guard.
         evidence = {
             "review": {
                 "reviewer": "alice",
@@ -325,7 +322,7 @@ class TestEmitCommand:
                     "emit",
                     "WP01",
                     "--to",
-                    "done",
+                    "approved",
                     "--actor",
                     "test-agent",
                     "--mission",
@@ -341,7 +338,7 @@ class TestEmitCommand:
 
         assert result.exit_code == 0, f"stdout: {result.output}"
         data = _extract_json(result.output)
-        assert data["to_lane"] == "done"
+        assert data["to_lane"] == "approved"
 
     def test_emit_invalid_evidence_json(self, tmp_path: Path, feature_dir: Path):
         """Invalid --evidence-json should produce a clear error and exit 1."""
@@ -400,30 +397,21 @@ class TestEmitCommand:
         assert "error" in data
 
     def test_emit_force_transition(self, tmp_path: Path, feature_dir: Path):
-        """--force flag should allow bypassing guard conditions."""
+        """--force bridges a guard of a declared edge: an approval with no review result."""
+        _seed_planned(feature_dir)
         patches = _patch_detection(tmp_path)
+        base = ["emit", "WP01", "--actor", "test-agent", "--mission", "034-test-feature"]
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
             patches["status_fan_out"],
         ):
-            result = runner.invoke(
-                app,
-                [
-                    "emit",
-                    "WP01",
-                    "--to",
-                    "in_progress",
-                    "--actor",
-                    "test-agent",
-                    "--mission",
-                    "034-test-feature",
-                    "--force",
-                    "--reason",
-                    "resuming after crash",
-                ],
-            )
+            for to_lane in ("claimed", "in_progress", "for_review", "in_review"):
+                assert runner.invoke(app, [*base, "--to", to_lane]).exit_code == 0
+            unforced = runner.invoke(app, [*base, "--to", "approved"])
+            result = runner.invoke(app, [*base, "--to", "approved", "--force", "--reason", "reviewed offline"])
 
+        assert unforced.exit_code == 1, unforced.output
         assert result.exit_code == 0, f"stdout: {result.output}"
 
 

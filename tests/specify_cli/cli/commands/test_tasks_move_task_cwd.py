@@ -86,7 +86,7 @@ from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.core.paths import is_worktree_context
 from specify_cli.lanes.claim_base import record_claim_base
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
+from tests._support.mission_definition import EVIDENCE_GUARDS, pinned_with_work_packages, record_mission_type, without_guards
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -380,7 +380,8 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
         ),
         encoding="utf-8",
     )
-    record_mission_type(feature_dir, "research", source=pinned_with_work_packages(root / "research", "research"))
+    source = without_guards(pinned_with_work_packages(root / "research", "research"), EVIDENCE_GUARDS)
+    record_mission_type(feature_dir, "research", source=source)
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
         "---\n"
         "work_package_id: WP01\n"

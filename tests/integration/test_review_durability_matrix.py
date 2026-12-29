@@ -2874,8 +2874,8 @@ def test_sc004_two_concurrent_processes_never_clobber_a_verdict_over_50_iteratio
         _sc004_stop(processes, inputs)
 
     # Deterministic same-WP wait-in-line witness. A is held inside the real
-    # evidence commit; B must not reach that seam until A clears it, then both
-    # production commands must return distinct durable pairs within ten seconds.
+    # evidence commit; B must not reach that seam until A clears it; then A's
+    # verdict is durable and B, whose work package A returned to planned, is refused, within ten seconds.
     a_at_commit, b_at_commit, release_a = ctx.Event(), ctx.Event(), ctx.Event()
     never_release = ctx.Event()
     processes, inputs, output = _sc004_start_workers(
@@ -2901,7 +2901,7 @@ def test_sc004_two_concurrent_processes_never_clobber_a_verdict_over_50_iteratio
         never_release.set()
         pair = _sc004_get_pair(output, 50)
         diagnostics = _sc004_pair_diagnostics(pair)
-        assert _sc004_oracle(repo, mission, expected, pair) == "durable", diagnostics
+        assert _sc004_oracle(repo, mission, expected, pair) == "durable_with_valid_refusal", diagnostics
         assert all(result.elapsed_seconds < 10 for result in pair), diagnostics
     finally:
         release_a.set()

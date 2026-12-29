@@ -219,18 +219,18 @@ class TestE2EEmitForceTransition:
     """T077: Force transitions bypass guards."""
 
     def test_e2e_emit_force_transition(self, tmp_path: Path):
-        """Force allows an illegal transition when actor and reason are given."""
+        """Force bridges the guards of a declared edge when actor and reason are given; the row records it."""
         feature_dir = _setup_feature(tmp_path)
         slug = "099-test"
         repo_root = feature_dir.parent.parent
 
-        # planned -> done is illegal normally
+        _seed_planned(feature_dir, slug, "WP01", repo_root)
         event = emit_status_transition(
             TransitionRequest(
                 feature_dir=feature_dir,
                 mission_slug=slug,
                 wp_id="WP01",
-                to_lane="done",
+                to_lane="canceled",
                 actor="admin",
                 force=True,
                 reason="Emergency closure for abandoned work",
@@ -239,12 +239,12 @@ class TestE2EEmitForceTransition:
         )
 
         assert event.force is True
-        assert event.to_lane == Lane.DONE
+        assert event.to_lane == Lane.CANCELED
 
         # Verify persisted
         events = read_events(feature_dir)
-        assert len(events) == 1
-        assert events[0].force is True
+        assert len(events) == 2
+        assert events[-1].force is True
 
     def test_e2e_force_without_reason_fails(self, tmp_path: Path):
         """Force requires both actor and reason."""

@@ -21,10 +21,8 @@ import pytest
 
 from specify_cli.consolidation.approved_attestation import record_approved_reviewed_attestation
 from specify_cli.consolidation.approved_bound import APPROVED_REVIEWED, ATTEST_APPROVED_FLAG
-from specify_cli.coordination.status_transition import emit_status_transition_transactional
 from specify_cli.coordination.surface_resolver import resolve_status_surface
-from specify_cli.status import TransitionRequest
-from tests.terminus.canceled_dependency_support import ACTOR, LANE_A
+from tests.terminus.canceled_dependency_support import LANE_A
 from tests.terminus.conftest import CoordMission, blob_present_at, git_rev, run_terminus
 from tests.terminus.conftest import _git as run_git
 from tests.terminus.mixed_lane_support import collapse
@@ -138,22 +136,37 @@ def test_an_approval_recorded_without_a_lane_head_warns_at_approval_time(tmp_pat
         mission.slug,
     ]
 
+    # A review approval is an unforced claim into in_review, then the verdict. The verdict is forced: once the
+    # lane branch is gone, ``implementation-ready`` has no window to read and refuses it.
+    withdraw = [
+        *emit[:4],
+        "--to",
+        "in_progress",
+        "--force",
+        "--actor",
+        reviewer,
+        "--reason",
+        "review again",
+        "--review-ref",
+        "review-again",
+        "--mission",
+        mission.slug,
+    ]
+    resubmit = [*emit[:4], "--to", "for_review", "--force", "--actor", "implementer-bot", "--reason", "review again", "--mission", mission.slug]
+    claim = [*emit[:4], "--to", "in_review", "--actor", reviewer, "--mission", mission.slug]
+
+    def back_in_review() -> None:
+        for step in (withdraw, resubmit, claim):
+            moved = run_terminus(mission, step)
+            assert moved.returncode == 0, moved.stderr
+
+    back_in_review()
     stamped = run_terminus(mission, emit)
     assert stamped.returncode == 0 and _WARNING_PREFIX not in stamped.stderr, stamped.stderr
 
     run_git(mission.repo, "worktree", "remove", "--force", str(lane_worktree(mission, LANE_A)))
     run_git(mission.repo, "branch", "-D", mission.lane_branches["WP01"])
-    forced = run_terminus(mission, emit)
-    # A forced approval out of ``approved`` is no review (#5721): its own warning speaks, the unstamped line is not repeated.
-    assert forced.returncode == 0 and "is not a review approval" in forced.stderr and _WARNING_PREFIX not in forced.stderr, forced.stderr
-
-    # A review approval (an unforced claim into in_review, then the verdict) recorded with no lane head warns as unstamped.
-    # The verdict is forced: with the lane branch gone, ``implementation-ready`` has no window to read and refuses it.
-    resubmit = [*emit[:4], "--to", "for_review", "--force", "--actor", "implementer-bot", "--reason", "review again", "--mission", mission.slug]
-    claim = [*emit[:4], "--to", "in_review", "--actor", reviewer, "--mission", mission.slug]
-    for step in (resubmit, claim):
-        moved = run_terminus(mission, step)
-        assert moved.returncode == 0, moved.stderr
+    back_in_review()
     unstamped = run_terminus(mission, emit)
 
     assert unstamped.returncode == 0, unstamped.stderr
@@ -229,27 +242,20 @@ def test_attestation_is_refused_for_an_approval_that_already_has_a_stamp(tmp_pat
     assert git_rev(mission.repo, mission.target_branch) == target
 
 
-def test_forced_done_without_an_approval_refuses_as_unstamped(tmp_path: Path) -> None:
-    """A work package that counts as approved without any ``approved`` transition has no stamp; the ``done`` record is never the bound."""
+def test_done_without_an_approval_refuses_as_unstamped(tmp_path: Path) -> None:
+    """A work package that counts as approved without any ``approved`` transition has no stamp; the ``done`` record is never the bound.
+
+    No writer makes this move now (FR-009); the row is one an earlier release could leave in the log.
+    """
     mission = build_post_approval_mission(tmp_path, "lanes")
     log = resolve_status_surface(mission.repo, mission.slug)
-    kept = [line for line in log.read_text(encoding="utf-8").splitlines() if not _is_approval_of(line, "WP01")]
-    log.write_text("\n".join(kept) + "\n", encoding="utf-8")
-    for command in (["add", str(log)], ["commit", "-qm", "test: drop the approval of WP01"]):
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if _is_approval_of(json.dumps(row), "WP01"):
+            row.update(to_lane="done", force=True, reason="forced to done with no approval")
+    log.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    for command in (["add", str(log)], ["commit", "-qm", "test: WP01 is done with no approval"]):
         run_git(mission.repo, *command)
-    emit_status_transition_transactional(
-        TransitionRequest(
-            feature_dir=mission.feature_dir,
-            mission_slug=mission.slug,
-            wp_id="WP01",
-            to_lane="done",
-            actor=ACTOR,
-            repo_root=mission.repo,
-            force=True,
-            reason="forced to done with no approval",
-            evidence={"review": {"reviewer": ACTOR, "verdict": "approved", "reference": "forced"}},
-        )
-    )
 
     rc, flat = _consolidate(mission)
 

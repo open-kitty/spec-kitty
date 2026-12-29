@@ -20,10 +20,12 @@ from specify_cli.status.transitions import (
     validate_transition,
 )
 from specify_cli.status.wp_state import _check_review_result_consistency
-from tests._support.mission_definition import foundation_lifecycle
+from tests._support.mission_definition import EVIDENCE_GUARDS, foundation_lifecycle
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
+#: The same without the guards that judge committed work and reviewer identity, for the approving edges' other guards.
+APPROVAL_LIFECYCLE = foundation_lifecycle(without=EVIDENCE_GUARDS)
 
 pytestmark = pytest.mark.fast
 
@@ -156,6 +158,7 @@ class TestLegalTransitions:
                 "done",
                 {"evidence": DoneEvidence(review=ReviewApproval(reviewer="r", verdict="approved", reference="ref"))},
             ),
+            ("for_review", "in_progress", {"review_ref": "feedback-123"}),
             ("approved", "in_progress", {"review_ref": "feedback-789"}),
             ("approved", "planned", {"review_ref": "feedback-999"}),
             ("in_progress", "planned", {"reason": "reassigning"}),
@@ -181,7 +184,7 @@ class TestLegalTransitions:
         to_lane: str,
         kwargs: dict,
     ) -> None:
-        ok, error = validate_transition(from_lane, to_lane, GuardContext(**kwargs), lifecycle=LIFECYCLE)
+        ok, error = validate_transition(from_lane, to_lane, GuardContext(**kwargs), lifecycle=APPROVAL_LIFECYCLE)
         assert ok is True, f"Expected ok for {from_lane}->{to_lane}: {error}"
         assert error is None
 
@@ -198,10 +201,9 @@ class TestIllegalTransitions:
             ("claimed", "approved"),
             ("claimed", "done"),
             ("claimed", "planned"),
-            # for_review outbound: only in_review, blocked, canceled are legal
+            # for_review outbound: only in_review, blocked, canceled and the withdrawal to in_progress are legal
             ("for_review", "approved"),
             ("for_review", "done"),
-            ("for_review", "in_progress"),
             ("for_review", "planned"),
             ("done", "planned"),
             ("done", "in_progress"),
@@ -216,24 +218,13 @@ class TestIllegalTransitions:
         ],
     )
     def test_illegal_transition_rejected(self, from_lane: str, to_lane: str) -> None:
-        # A review pointer, so Core's own rewind check (for_review -> in_progress) is not what refuses: the edge is.
-        ok, error = validate_transition(from_lane, to_lane, GuardContext(review_ref="feedback://1"), lifecycle=LIFECYCLE)
+        ok, error = validate_transition(from_lane, to_lane, GuardContext(), lifecycle=LIFECYCLE)
         assert ok is False
         assert error is not None
         assert "Illegal transition" in error
 
 
 class TestForceOverride:
-    def test_force_allows_terminal_exit(self) -> None:
-        ok, error = validate_transition(
-            "done",
-            "planned",
-            GuardContext(force=True, actor="admin", reason="reopening"),
-            lifecycle=LIFECYCLE,
-        )
-        assert ok is True
-        assert error is None
-
     def test_force_without_actor_rejected(self) -> None:
         ok, error = validate_transition("done", "planned", GuardContext(force=True, reason="reopening"), lifecycle=LIFECYCLE)
         assert ok is False
@@ -253,10 +244,10 @@ class TestForceOverride:
         assert ok is False
 
     def test_force_on_legal_transition_bypasses_guards(self) -> None:
-        # in_review -> done normally requires review_result, but force bypasses
+        # in_review -> approved normally requires review_result, but force bypasses
         ok, error = validate_transition(
             "in_review",
-            "done",
+            "approved",
             GuardContext(force=True, actor="admin", reason="emergency override"),
             lifecycle=LIFECYCLE,
         )
@@ -328,7 +319,7 @@ class TestGuardConditions:
             "in_review",
             "approved",
             GuardContext(review_result=ReviewResult(reviewer="r", verdict="approved", reference="PR#42")),
-            lifecycle=LIFECYCLE,
+            lifecycle=APPROVAL_LIFECYCLE,
         )
         assert ok is True
 
@@ -500,18 +491,17 @@ class TestUnknownLanes:
         assert "Unknown lane" in error
 
 
-class TestTerminalForceExitParity:
-    """Dedicated terminal force-exit parity (T002): done/canceled -> any lane."""
+class TestTerminalHasNoExit:
+    """Terminal means terminal: no exit from done/canceled, forced or not (FR-009)."""
 
     @pytest.mark.parametrize("terminal", ["done", "canceled"])
     @pytest.mark.parametrize(
         "target",
         ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"],
     )
-    def test_force_exit_from_terminal_with_actor_and_reason(self, terminal: str, target: str) -> None:
+    def test_force_opens_no_exit_from_a_terminal_lane(self, terminal: str, target: str) -> None:
         ok, err = validate_transition(terminal, target, GuardContext(force=True, actor="admin", reason="reopen"), lifecycle=LIFECYCLE)
-        assert ok is True
-        assert err is None
+        assert (ok, err) == (False, f"Illegal transition: {terminal} -> {target} is not an edge of the lifecycle 'work-package'")
 
     @pytest.mark.parametrize("terminal", ["done", "canceled"])
     def test_force_exit_requires_actor(self, terminal: str) -> None:

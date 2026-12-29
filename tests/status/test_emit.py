@@ -417,7 +417,8 @@ class TestEmitStatusTransition:
         real_materialize = emit_module._reducer.materialize
 
         def tracking_derive(*args: object, **kwargs: object):
-            assert lock_state["held"] is True
+            if not lock_state["held"]:  # the operator-authority decision reads the state before the lock (FR-017)
+                return real_derive(*args, **kwargs)
             observed.append("derive")
             return real_derive(*args, **kwargs)
 
@@ -653,23 +654,6 @@ class TestEmitStatusTransition:
 class TestForceTransitions:
     """Tests for force transition handling."""
 
-    def test_force_illegal_transition_succeeds(self, feature_dir: Path):
-        """Force allows normally-illegal transitions (e.g. planned -> done)."""
-        event = emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="done",
-                actor="admin",
-                force=True,
-                reason="Emergency fix deployed directly",
-            )
-        )
-        assert event.to_lane == Lane.DONE
-        assert event.force is True
-        assert event.reason == "Emergency fix deployed directly"
-
     def test_force_without_actor_rejected(self, feature_dir: Path):
         """Force transition without actor raises TransitionError."""
         with pytest.raises(TransitionError):
@@ -732,48 +716,21 @@ class TestForceTransitions:
         events_path = feature_dir / EVENTS_FILENAME
         assert not events_path.exists()
 
-    def test_force_from_done_state(self, feature_dir: Path):
-        """Force can exit the terminal done state."""
-        # First force to done
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="done",
-                actor="admin",
-                force=True,
-                reason="Initial done",
-            )
-        )
-        # Force back to in_progress
-        event = emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="in_progress",
-                actor="admin",
-                force=True,
-                reason="Reopening for fixes",
-            )
-        )
-        assert event.from_lane == Lane.DONE
-        assert event.to_lane == Lane.IN_PROGRESS
-
     def test_force_to_done_without_evidence(self, feature_dir: Path):
-        """Force to done bypasses evidence requirement."""
-        event = emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug="034-test-feature",
-                wp_id="WP01",
-                to_lane="done",
-                actor="admin",
-                force=True,
-                reason="Emergency override, no evidence needed",
+        """Force bridges the evidence guard of the declared ``approved -> done`` edge."""
+        _seed_planned(feature_dir, "WP01", slug="034-test-feature")
+        for to_lane in ("claimed", "in_progress", "for_review", "in_review", "approved", "done"):
+            event = emit_status_transition(
+                TransitionRequest(
+                    feature_dir=feature_dir,
+                    mission_slug="034-test-feature",
+                    wp_id="WP01",
+                    to_lane=to_lane,
+                    actor="admin",
+                    force=True,
+                    reason="Emergency override, no evidence needed",
+                )
             )
-        )
         assert event.to_lane == Lane.DONE
         assert event.evidence is None
 
@@ -1844,6 +1801,8 @@ class TestBatchShellLock:
 
         def spy(name: str, real: Callable[..., object]) -> Callable[..., object]:
             def wrapped(*args: object, **kwargs: object) -> object:
+                if name == "derive" and state["held"] is not True:  # the operator-authority decision reads the state before the lock (FR-017)
+                    return real(*args, **kwargs)
                 assert state["held"] is True, f"{name} ran outside the lock"
                 observed.append(name)
                 return real(*args, **kwargs)

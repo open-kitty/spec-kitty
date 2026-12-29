@@ -442,7 +442,7 @@ def test_migration_actor_never_writes_wp_window(tmp_path: Path) -> None:
         pytest.param("blocked", Lane.IN_PROGRESS, {}, id="blocked-from-in-progress"),
         pytest.param("for_review", Lane.IN_PROGRESS, {"force": True, "reason": "ready"}, id="for-review"),
         pytest.param("canceled", Lane.PLANNED, {"force": True, "reason": "dropped"}, id="canceled"),
-        pytest.param("planned", Lane.CLAIMED, {"force": True, "reason": "released"}, id="planned"),
+        pytest.param("planned", Lane.IN_PROGRESS, {"force": True, "reason": "released"}, id="planned"),
     ],
 )
 def test_blocked_and_other_lanes_never_write_wp_window(tmp_path: Path, to_lane: str, from_lane: str, extra: dict[str, Any]) -> None:

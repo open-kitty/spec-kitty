@@ -54,7 +54,7 @@ from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
 from tests.utils import run
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -344,13 +344,13 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
     _assert_no_wp_activity_log(wp_file)
 
 
-def test_move_task_self_review_fallback_without_agent_records_operator(tmp_path: Path) -> None:
+def test_move_task_self_review_fallback_without_agent_records_the_review_claimant(tmp_path: Path) -> None:
     """Self-review fallback payload must not impersonate the assigned implementer."""
     mission_slug = "test-move-task-self-review-actor"
     feature_dir, wp_file = _build_wp_file(tmp_path, mission_slug, "WP01")
-    _seed_wp_event(feature_dir, "WP01", "for_review")
-    # Even with an assigned snapshot agent, the self-review fallback records the
-    # operator as the implementing actor, never the assigned implementer.
+    _seed_wp_event(feature_dir, "WP01", "in_review")
+    # Even with an assigned snapshot agent, the self-review fallback records who
+    # claimed the review ("test", the seeding actor), never the assigned implementer.
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
 
     with setup_mocked_env(
@@ -376,6 +376,8 @@ def test_move_task_self_review_fallback_without_agent_records_operator(tmp_path:
                 "reviewbot",
                 "--reviewer-failure-reason",
                 "review agent exited 1",
+                "--note",
+                "Self-review: the review agent is unavailable",
                 "--no-auto-commit",
             ],
         )
@@ -383,7 +385,7 @@ def test_move_task_self_review_fallback_without_agent_records_operator(tmp_path:
     assert result.exit_code == 0, result.output
     lifecycle_events = [event for event in read_lifecycle_events(mission_event_log_path(feature_dir)) if event.get("event_type") == REVIEWER_SELF_APPROVAL]
     assert len(lifecycle_events) == 1
-    assert lifecycle_events[0]["payload"]["implementing_actor"] == "user"
+    assert lifecycle_events[0]["payload"]["implementing_actor"] == "test"
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
 
@@ -1519,7 +1521,7 @@ def _init_real_git_mission_repo(tmp_path: Path, mission_slug: str) -> tuple[Path
         # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
         meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "lanes"}
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    record_mission_type(feature_dir)
+    ensure_recorded_lifecycle(feature_dir)
     run(["git", "add", "."], cwd=tmp_path)
     run(["git", "commit", "-m", "init"], cwd=tmp_path)
     return feature_dir, wp01_file

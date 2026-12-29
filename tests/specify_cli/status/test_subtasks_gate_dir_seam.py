@@ -26,10 +26,10 @@ import pytest
 
 from specify_cli.missions._read_path_resolver import resolve_subtasks_gate_dir
 from specify_cli.status.models import Lane, TransitionRequest
-from tests._support.mission_definition import foundation_lifecycle
+from tests._support.mission_definition import EVIDENCE_GUARDS, foundation_lifecycle
 
-#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
+#: The foundation work-package lifecycle, less the guards that judge committed work: the subtasks check is the subject.
+LIFECYCLE = foundation_lifecycle(without=EVIDENCE_GUARDS)
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

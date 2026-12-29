@@ -206,9 +206,11 @@ class TestValidateEventSchema:
         findings = validate_event_schema(event)
         assert not any("review_ref" in f for f in findings)
 
-    @pytest.mark.parametrize(("force", "from_lane", "flagged"), [(True, "approved", False), (False, "approved", True), (True, "for_review", True)])
-    def test_a_forced_rewind_needs_a_review_ref_only_across_an_undeclared_edge(self, force, from_lane, flagged):
-        """The writer's own rule: the foundation lifecycle declares ``approved -> in_progress``, not ``for_review -> in_progress``."""
+    @pytest.mark.parametrize(
+        ("force", "from_lane", "flagged"), [(True, "approved", False), (False, "approved", True), (True, "for_review", False), (False, "for_review", True)]
+    )
+    def test_only_an_unforced_rewind_needs_a_review_ref_on_a_declared_edge(self, force, from_lane, flagged):
+        """The writer's own rule: force bridges the ``review-ref`` guard of an edge the lifecycle declares."""
         event = _make_event(from_lane=from_lane, to_lane="in_progress", force=force, reason="rework")
         findings = validate_event_schema(event, foundation_lifecycle())
         assert any("without review_ref" in f for f in findings) is flagged

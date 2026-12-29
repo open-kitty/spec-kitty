@@ -10,7 +10,7 @@ from typing import Any
 from specify_cli.frontmatter import write_frontmatter
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent, StatusSnapshot
 from specify_cli.status.reducer import materialize
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
@@ -149,7 +149,7 @@ def create_mission_fixture(
         **(ACCEPTED_META_FIELDS if accepted else {}),
     }
     (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    record_mission_type(mission_dir)  # as create does
+    ensure_recorded_lifecycle(mission_dir)  # as create does
 
     if branch_context is not None:
         (mission_dir / "workspace-context.json").write_text(

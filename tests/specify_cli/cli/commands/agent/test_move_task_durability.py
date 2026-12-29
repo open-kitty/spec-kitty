@@ -52,7 +52,6 @@ from specify_cli.agent_tasks_ports import (
     TasksPorts,
 )
 from specify_cli.cli.commands.agent import tasks_move_task as _tmt
-from specify_cli.cli.commands.agent import tasks_move_task_executor as _tmt_executor
 from specify_cli.cli.commands.agent import tasks_verdict_persistence as _tvp
 from specify_cli.cli.commands.agent.tasks import _do_move_task, _MoveTaskArgs
 from specify_cli.cli.commands.agent.tasks_finalize_validation import (
@@ -219,7 +218,6 @@ def _seed_rejection_result_event(feature_dir: Path, wp_id: str, *, seq: int) -> 
     event sorts at its intended position relative to sibling
     ``_seed_wp_event`` calls in the same fixture, not merely by event_id.
     """
-    from specify_cli.status.models import ReviewResult
 
     seed_status_event(
         feature_dir,
@@ -618,7 +616,7 @@ def _rejection_args(feedback: Path, reviewer: str) -> _MoveTaskArgs:
     )
 
 
-def _assert_queued_rejection_records(
+def _assert_first_rejection_stands(
     repo: Path,
     feature_dir: Path,
     first_router: _FaultInjectableCoordRouter,
@@ -626,98 +624,47 @@ def _assert_queued_rejection_records(
     first_feedback: Path,
     second_feedback: Path,
 ) -> None:
-    """Assert both queued writes survive as exact evidence/event pairs."""
+    """The first verdict is the current one, exact in event and evidence; the refused second recorded no event and overwrote nothing."""
     assert len(first_router.status_results) == 1
-    assert len(second_router.status_results) == 1
+    assert second_router.status_results == []
     first_event = first_router.status_results[0].event
-    second_event = second_router.status_results[0].event
     assert first_event is not None
-    assert second_event is not None
-    assert first_event.review_result is not None
-    assert second_event.review_result is not None, "second queued rejection lost its exact ReviewResult on planned -> planned"
-
     first_result = first_event.review_result
-    second_result = second_event.review_result
+    assert first_result is not None
     first_resolved = resolve_review_cycle_pointer(repo, first_result.reference)
-    second_resolved = resolve_review_cycle_pointer(repo, second_result.reference)
     assert first_resolved.path is not None
-    assert second_resolved.path is not None
-    assert first_resolved.path != second_resolved.path
-    assert ReviewCycleArtifact.from_file(first_resolved.path).body == (first_feedback.read_text(encoding="utf-8"))
-    assert ReviewCycleArtifact.from_file(second_resolved.path).body == (second_feedback.read_text(encoding="utf-8"))
+    assert ReviewCycleArtifact.from_file(first_resolved.path).body == first_feedback.read_text(encoding="utf-8")
+    committed = subprocess.run(["git", "show", f"main:{first_resolved.path.relative_to(repo)}"], cwd=repo, check=True, capture_output=True)
+    assert committed.stdout == first_resolved.path.read_bytes()
 
-    first_blob = first_resolved.path.read_bytes()
-    second_blob = second_resolved.path.read_bytes()
-    assert first_blob != second_blob
-    for resolved, blob in ((first_resolved, first_blob), (second_resolved, second_blob)):
-        relpath = resolved.path.relative_to(repo)
-        committed = subprocess.run(
-            ["git", "show", f"main:{relpath}"],
-            cwd=repo,
-            check=True,
-            capture_output=True,
-        )
-        assert committed.stdout == blob
-
-    assert (
-        first_event.event_id,
-        first_event.from_lane,
-        first_event.to_lane,
-        first_result.reviewer,
-        first_result.verdict,
-        first_result.reference,
-        first_result.feedback_path,
-    ) == (
-        first_event.event_id,
-        Lane.IN_REVIEW,
-        Lane.PLANNED,
+    assert (first_event.from_lane, first_event.to_lane) == (Lane.IN_REVIEW, Lane.PLANNED)
+    assert (first_result.reviewer, first_result.verdict, first_result.feedback_path) == (
         "reviewer-first",
         "changes_requested",
-        first_result.reference,
         first_resolved.path.resolve().relative_to(repo.resolve()).as_posix(),  # #7907
     )
-    assert (
-        second_event.event_id,
-        second_event.from_lane,
-        second_event.to_lane,
-        second_result.reviewer,
-        second_result.verdict,
-        second_result.reference,
-        second_result.feedback_path,
-    ) == (
-        second_event.event_id,
-        Lane.PLANNED,
-        Lane.PLANNED,
-        "reviewer-second",
-        "changes_requested",
-        second_result.reference,
-        second_resolved.path.resolve().relative_to(repo.resolve()).as_posix(),  # #7907
-    )
 
-    recorded = read_events(feature_dir)
-    assert sum(event.event_id == first_event.event_id for event in recorded) == 1
-    assert sum(event.event_id == second_event.event_id for event in recorded) == 1
-    current = event_sourced_review_result(feature_dir, _WP_ID)
-    assert current.slot_present is True
-    assert current.result == second_result
+    reviewers = [event.review_result.reviewer for event in read_events(feature_dir) if event.review_result is not None]
+    assert reviewers.count("reviewer-first") == 1
+    assert "reviewer-second" not in reviewers
+    assert event_sourced_review_result(feature_dir, _WP_ID).result == first_result
+    # The evidence commit precedes the refused move and is reverted with it (T048).
+    artifacts = [ReviewCycleArtifact.from_file(path) for path in first_resolved.path.parent.glob("review-cycle-*.md")]
+    assert second_feedback.read_text(encoding="utf-8") not in [artifact.body for artifact in artifacts]
 
 
-@pytest.mark.parametrize("drop_serialized_result", [False, True], ids=["canonical", "causal-mutation"])
-def test_two_queued_rejections_preserve_each_exact_cycle_and_event(
+def test_a_queued_second_rejection_is_refused_and_leaves_the_first_verdict_current(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    drop_serialized_result: bool,
 ) -> None:
-    """Two real commands serialize evidence, then each publish its own verdict.
+    """Two real commands serialize evidence; the one that finds the work package back in ``planned`` is refused.
 
     The first writer is paused while holding the real checkout queue.  The
     second command resolves the same ``in_review`` state and reaches the queue,
     but cannot allocate evidence until the first is released.  Writer B then
     pauses after its real Git commit until writer A's real status event lands,
-    deterministically forcing B's event to be ``planned -> planned``.
-
-    The mutation case restores the former result-dropping behavior only for
-    that second hop and proves the same end-to-end oracle fails causally.
+    deterministically forcing B's move to be ``planned -> planned``: no edge of
+    the lifecycle, forced or not (FR-009).
     """
     repo = tmp_path
     feature_dir = _setup_fixture(repo)
@@ -753,23 +700,6 @@ def test_two_queued_rejections_preserve_each_exact_cycle_and_event(
             yield lock_path
 
     monkeypatch.setattr(_tvp, "acquire_verdict_save_queue", _observed_queue)
-    if drop_serialized_result:
-        real_hop_result = _tmt._mt_hop_review_result
-
-        def _drop_second_hop_result(
-            st: _tmt._MoveTaskState,
-            event: StatusEvent | None,
-            current_event_lane: str,
-            target: str,
-            hop_actor: str,
-        ) -> ReviewResult | None:
-            result = real_hop_result(st, event, current_event_lane, target, hop_actor)
-            if event is None and current_event_lane == Lane.PLANNED and target == Lane.PLANNED:
-                return None
-            return result
-
-        monkeypatch.setattr(_tmt_executor, "_mt_hop_review_result", _drop_second_hop_result)
-
     failures: list[BaseException] = []
 
     def _worker(args: _MoveTaskArgs, ports: TasksPorts) -> None:
@@ -814,36 +744,17 @@ def test_two_queued_rejections_preserve_each_exact_cycle_and_event(
 
     assert not first.is_alive()
     assert not second.is_alive()
-    assert failures == []
-    if drop_serialized_result:
-        with pytest.raises(AssertionError, match="second queued rejection lost"):
-            _assert_queued_rejection_records(
-                repo,
-                feature_dir,
-                first_router,
-                second_router,
-                first_feedback,
-                second_feedback,
-            )
-    else:
-        _assert_queued_rejection_records(
-            repo,
-            feature_dir,
-            first_router,
-            second_router,
-            first_feedback,
-            second_feedback,
-        )
+    assert [type(failure) for failure in failures] == [typer.Exit]
+    assert [failure.exit_code for failure in failures if isinstance(failure, typer.Exit)] == [1]
+    _assert_first_rejection_stands(repo, feature_dir, first_router, second_router, first_feedback, second_feedback)
 
 
-@pytest.mark.parametrize("drop_serialized_result", [False, True], ids=["canonical", "causal-mutation"])
 @pytest.mark.performance
 def test_two_queued_rejections_completes_within_budget(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    drop_serialized_result: bool,
 ) -> None:
-    """#4015 timing counterpart of ``..._preserve_each_exact_cycle_and_event``.
+    """#4015 timing counterpart of ``test_a_queued_second_rejection_is_refused_...``.
 
     Reruns the identical real-checkout-queue, two-thread choreography and
     asserts only the wall-clock budget; the functional per-write correctness
@@ -883,22 +794,6 @@ def test_two_queued_rejections_completes_within_budget(
             yield lock_path
 
     monkeypatch.setattr(_tvp, "acquire_verdict_save_queue", _observed_queue)
-    if drop_serialized_result:
-        real_hop_result = _tmt._mt_hop_review_result
-
-        def _drop_second_hop_result(
-            st: _tmt._MoveTaskState,
-            event: StatusEvent | None,
-            current_event_lane: str,
-            target: str,
-            hop_actor: str,
-        ) -> ReviewResult | None:
-            result = real_hop_result(st, event, current_event_lane, target, hop_actor)
-            if event is None and current_event_lane == Lane.PLANNED and target == Lane.PLANNED:
-                return None
-            return result
-
-        monkeypatch.setattr(_tmt_executor, "_mt_hop_review_result", _drop_second_hop_result)
 
     def _worker(args: _MoveTaskArgs, ports: TasksPorts) -> None:
         # timing-only: correctness lives on the sibling per-PR test

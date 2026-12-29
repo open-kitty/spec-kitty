@@ -260,8 +260,9 @@ def test_cores_integrity_checks_hold_whatever_the_lifecycle_declares(tmp_path: P
     assert validate_transition("in_review", "planned", GuardContext(actor="rita", review_result=review), lifecycle=lifecycle) == (True, None)
 
     forced_rewind = validate_transition("for_review", "in_progress", GuardContext(actor="op", reason="rewind", force=True), lifecycle=lifecycle)
-    assert forced_rewind[0] is False
-    assert "requires review_ref" in (forced_rewind[1] or "")
+    assert forced_rewind == (False, "Illegal transition: for_review -> in_progress is not an edge of the lifecycle 'work-package'")
+    unforced_rewind = validate_transition("approved", "in_progress", GuardContext(actor="op"), lifecycle=lifecycle)
+    assert unforced_rewind == (False, "Transition requires review_ref (review feedback reference)")
     assert validate_transition("planned", "genesis", GuardContext(actor="op", reason="x", force=True), lifecycle=lifecycle)[0] is False
 
 

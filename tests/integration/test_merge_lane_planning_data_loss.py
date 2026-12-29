@@ -45,7 +45,7 @@ from specify_cli.consolidation import phase_bookkeeping
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events
 from tests._meta_write_support import ACCEPTED_META_FIELDS
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -328,7 +328,7 @@ def _write_meta(feature_dir: Path, slug: str, *, mission_id: str | None = None) 
     if mission_id is not None:
         meta["mission_id"] = mission_id
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    record_mission_type(feature_dir)
+    ensure_recorded_lifecycle(feature_dir)
 
 
 def _write_lanes_manifest(
@@ -786,8 +786,6 @@ def _seed_wp_approved(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
     """Drive a WP to ``approved`` via the real status-emit pipeline."""
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import ReviewResult, TransitionRequest
-
-    from tests._support.mission_definition import ensure_recorded_lifecycle
 
     ensure_recorded_lifecycle(feature_dir)  # its moves are decided by the recorded lifecycle (FR-005)
     # Seed out of the non-display 'genesis' state into 'planned' (as

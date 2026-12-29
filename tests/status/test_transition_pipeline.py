@@ -27,6 +27,7 @@ from specify_cli.status.emit import (
     emit_status_transition_batch,
 )
 from specify_cli.status.lane_head import LaneHeadReading
+from specify_cli.status.guards.context import OwnedChangeEvidence
 from specify_cli.status.models import (
     FORCE_NOTE_HINT,
     FORCE_NOTE_REQUIRED,
@@ -40,10 +41,12 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.transition_pipeline import PreparedTransition, prepare_transition
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
-from tests._support.mission_definition import foundation_lifecycle
+from tests._support.mission_definition import EVIDENCE_GUARDS, foundation_lifecycle
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
+#: The same without the guards that judge committed work and reviewer identity, where event construction is the subject.
+APPROVAL_LIFECYCLE = foundation_lifecycle(without=EVIDENCE_GUARDS)
 
 pytestmark = pytest.mark.fast
 
@@ -104,6 +107,7 @@ class _Fakes:
             "resolve_subtasks_dir": self.resolve_subtasks_dir,
             "infer_subtasks_complete": self.infer_subtasks_complete,
             "infer_implementation_evidence": self.infer_implementation_evidence,
+            "infer_owned_change": lambda **_: OwnedChangeEvidence(None, "an owned file changed in the work window"),
         }
 
 
@@ -114,8 +118,7 @@ def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **ex
         mission_slug=_SLUG,
         mission_id=_MISSION_ID,
         from_lane=from_lane,
-        **extra,
-        lifecycle=LIFECYCLE,
+        **{"lifecycle": LIFECYCLE, **extra},
     )
 
 
@@ -236,14 +239,14 @@ class TestReviewGateInference:
 class TestEventConstruction:
     def test_evidence_dict_becomes_done_evidence(self, feature_dir: Path) -> None:
         evidence = {"review": {"reviewer": "rev", "verdict": "approved", "reference": "PR#1"}}
-        prepared = _prepare(feature_dir, _request(to_lane="done", actor="rev", evidence=evidence), Lane.APPROVED)
+        prepared = _prepare(feature_dir, _request(to_lane="done", actor="rev", evidence=evidence), Lane.APPROVED, lifecycle=APPROVAL_LIFECYCLE)
         assert prepared.event is not None
         assert isinstance(prepared.event.evidence, DoneEvidence)
         assert prepared.event.evidence.review.reviewer == "rev"
 
     def test_malformed_evidence_is_refused_before_validation(self, feature_dir: Path) -> None:
         with pytest.raises(TransitionError, match="review.reviewer"):
-            _prepare(feature_dir, _request(to_lane="done", evidence={"review": {}}), Lane.APPROVED)
+            _prepare(feature_dir, _request(to_lane="done", evidence={"review": {}}), Lane.APPROVED, lifecycle=APPROVAL_LIFECYCLE)
 
     def test_build_receives_provenance_policy_review_result_and_identity(self, feature_dir: Path) -> None:
         review_result = ReviewResult(reviewer="rev", verdict="approved", reference="review-1")
@@ -259,6 +262,7 @@ class TestEventConstruction:
                 review_ref="review-1",
             ),
             Lane.IN_REVIEW,
+            lifecycle=APPROVAL_LIFECYCLE,
         )
         event = prepared.event
         assert event is not None
@@ -478,20 +482,20 @@ class _ReadCounters:
         monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", observing_append)
 
 
-def test_emit_reads_log_once(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """One flat-shell emit: ``_derive_from_lane`` == 1, one full-log read before the write."""
+def test_emit_reads_the_log_twice(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One flat-shell emit: one read for the operator-authority decision before the lock (FR-017), one in it."""
     _seed_planned(feature_dir, "WP01", slug=_SLUG)
     counters = _ReadCounters(monkeypatch)
     with patch.object(emit_module, "_status_fan_out"):
         event = emit_status_transition(_request(feature_dir=feature_dir))
     assert isinstance(event, StatusEvent)
     assert counters.appends == 1
-    assert counters.derive == 1
-    assert counters.reads_before_append == 1
+    assert counters.derive == 2
+    assert counters.reads_before_append == 2
 
 
-def test_batch_emit_reads_log_once_for_the_whole_batch(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A batch of N: one derive, one full read before the single write -- from_lane chains in memory."""
+def test_batch_emit_reads_the_log_twice_for_the_whole_batch(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A batch of N: one read for the operator-authority decision before the lock (FR-017), one in it -- not one per member."""
     _seed_planned(feature_dir, "WP01", slug=_SLUG)
     counters = _ReadCounters(monkeypatch)
     with patch.object(emit_module, "_status_fan_out"):
@@ -504,8 +508,8 @@ def test_batch_emit_reads_log_once_for_the_whole_batch(feature_dir: Path, monkey
         )
     assert [event.to_lane for event in events] == [Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW]
     assert counters.appends == 1
-    assert counters.derive == 1
-    assert counters.reads_before_append == 1
+    assert counters.derive == 2
+    assert counters.reads_before_append == 2
 
 
 # ── WP03 (mixed-lane-authorship-soundness-01M3M7Y0, FR-001/T015): lane-head

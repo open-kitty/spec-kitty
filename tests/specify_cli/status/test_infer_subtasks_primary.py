@@ -32,7 +32,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.tasks_shared import _check_unchecked_subtasks
 from specify_cli.cli.commands.agent.status import app
 from tests._support.status_seed import seed_status_rows
-from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -104,7 +104,8 @@ def _write_roster(feature_dir: Path, wp_id: str, subtasks: list[str]) -> None:
         lines.extend(f"- {task_id}" for task_id in subtasks)
     else:
         lines.append("subtasks: []")
-    lines.extend(["---", "", f"# {wp_id}", ""])
+    # An authored empty ``owned_files`` owes no implementation, so the subtasks check alone decides ``implementation-ready``.
+    lines.extend(["owned_files: []", "---", "", f"# {wp_id}", ""])
     (tasks_dir / f"{wp_id}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -165,7 +166,7 @@ def _build_coord_mission(
         ),
         encoding="utf-8",
     )
-    ensure_recorded_lifecycle(primary_dir)
+    record_mission_type(primary_dir)
     if tasks_md_body is not None:
         (primary_dir / "tasks.md").write_text(tasks_md_body, encoding="utf-8")
     if roster is not None:
@@ -395,7 +396,7 @@ def _build_flat_mission(
         json.dumps({"mission_id": mission_id, "mission_slug": slug, "topology": "single_branch"}),
         encoding="utf-8",
     )
-    ensure_recorded_lifecycle(primary_dir)
+    record_mission_type(primary_dir)
     _write_roster(primary_dir, "WP01", roster)
     seed_status_rows(
         primary_dir,

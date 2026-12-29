@@ -49,7 +49,7 @@ from specify_cli.analysis_report import check_analysis_report_current, write_ana
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.lane_test_utils import derive_mission_id
 from tests.utils import _seed_canonical_wp_state, write_wp
 
@@ -209,7 +209,7 @@ def _build_two_lane_coord_mission(
         "created_at": "2026-01-01T00:00:00+00:00",
     }
     (target_feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    record_mission_type(target_feature_dir)
+    ensure_recorded_lifecycle(target_feature_dir)
 
     # WP files land on PRIMARY only -- seed_canonical=False so no *primary*
     # status.events.jsonl copy is written (canonical status lives on coord
@@ -332,7 +332,7 @@ def _build_flat_two_lane_mission(
         "created_at": "2026-01-01T00:00:00+00:00",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    record_mission_type(feature_dir)
+    ensure_recorded_lifecycle(feature_dir)
 
     write_wp(repo_root, mission_dirname, "planned", "WP01")
     write_wp(repo_root, mission_dirname, "planned", "WP02")

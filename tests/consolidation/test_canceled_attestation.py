@@ -58,11 +58,16 @@ def _attestation(seq: int, wp_id: str = "WP02") -> StatusEvent:
     return _event(seq, wp_id, Lane.CANCELED, Lane.CANCELED, reason_source=_OPERATOR, marker=ca.CANCELED_SUPERSEDED)
 
 
-def test_forced_self_transition_is_a_legal_fsm_edge_only_under_force() -> None:
-    """The record rides the FSM's own force rule: actor AND reason are required."""
-    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason="checked"), lifecycle=LIFECYCLE) == (True, None)
-    assert validate_transition("canceled", "canceled", GuardContext(force=False, actor="op", reason="checked"), lifecycle=LIFECYCLE)[0] is False
-    assert validate_transition("canceled", "canceled", GuardContext(force=True, actor="op", reason=""), lifecycle=LIFECYCLE)[0] is False
+def test_the_attested_self_transition_is_admitted_only_under_force() -> None:
+    """The record rides the FSM's own force rule: actor AND reason are required, and the marker names the attestation."""
+
+    def decide(ctx: GuardContext, attestation: str | None = ca.CANCELED_SUPERSEDED) -> bool:
+        return validate_transition("canceled", "canceled", ctx, lifecycle=LIFECYCLE, attestation=attestation)[0]
+
+    assert decide(GuardContext(force=True, actor="op", reason="checked")) is True
+    assert decide(GuardContext(force=False, actor="op", reason="checked")) is False
+    assert decide(GuardContext(force=True, actor="op", reason="")) is False
+    assert decide(GuardContext(force=True, actor="op", reason="checked"), attestation=None) is False
 
 
 def test_valid_attestation_is_recognised() -> None:

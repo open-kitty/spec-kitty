@@ -1108,10 +1108,9 @@ def test_review_lane_resume_admits_the_real_implementer_past_an_appended_seed(tm
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
     _append_backfill_seed(feature_dir)
 
-    # Admitted as the implementer of record (no claim conflict); the withdrawal is then decided by the
-    # Mission's lifecycle, which declares no for_review -> in_progress edge.
-    with pytest.raises(WorkPackageStartRejected, match="not an edge of this Mission's lifecycle"):
-        _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
+    result = _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
+
+    assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
 
 
 @pytest.mark.regression

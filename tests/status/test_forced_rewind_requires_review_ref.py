@@ -1,25 +1,15 @@
-"""#6514: a forced status rewind out of review must be refused before it is appended.
+"""A rewind out of review cites its review feedback, or is forced across an edge the Mission's lifecycle declares.
 
-The defect: `agent status emit WP01 --to in_progress --force --reason ...` on a WP in
-``for_review`` appended a ``for_review -> in_progress`` event with ``review_ref: null`` and
-reported success, while ``agent status validate`` refuses exactly that row. The log is
-append-only, so the malformed row was permanent.
-
-``for_review`` has no backward edge in the foundation lifecycle, so force is the only route
-into ``in_progress`` from it, and the force gate used to check nothing but actor + reason.
-The requirement is Core's integrity check (``status.wp_state.integrity_refusal``), which every
-write door reaches before any append, so a refusal leaves the ledger byte-identical. On an
-edge the lifecycle declares (``in_review`` / ``approved -> in_progress``) a forced rewind
-yields to the authored ``review-ref`` guard, which force bridges (Operator ruling, 26 Dec 2026).
-
-Every refusal assertion here is paired with a pointer-carrying request on the SAME fixture
-that must append — without that positive control "nothing was written" cannot be
-distinguished from "the probe cannot see a write".
+#6514: a forced ``for_review -> in_progress`` once appended a row with ``review_ref: null``
+that ``agent status validate`` then refused for good. The requirement is Core's integrity check
+on an unforced rewind (``status.wp_state.integrity_refusal``). A forced one bridges the authored
+``review-ref`` guard of its declared edge (Operator ruling, 26 Dec 2026), which the auditor
+accepts too, and no force crosses an undeclared edge (FR-009,
+``tests/status/test_recorded_lifecycle_legality.py``).
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -76,25 +66,6 @@ def _advance_to(feature_dir: Path, target: str) -> None:
         assert result.exit_code == 0, f"seed hop to {to_lane} failed: {result.stdout}"
 
 
-def _advance_to_for_review(feature_dir: Path) -> None:
-    _advance_to(feature_dir, "for_review")
-
-
-@pytest.fixture
-def repo_in_review(tmp_path: Path) -> Path:
-    """A mission whose WP01 sits in ``for_review``, driven through ``agent status emit``."""
-    repo = tmp_path / "repo"
-    feature_dir = repo / "kitty-specs" / _MISSION_SLUG
-    feature_dir.mkdir(parents=True)
-    (repo / ".kittify").mkdir()
-    with (
-        patch("specify_cli.cli.commands.agent.status.locate_project_root", return_value=repo),
-        patch("specify_cli.cli.commands.agent.status._find_mission_slug", return_value=_MISSION_SLUG),
-    ):
-        _advance_to_for_review(feature_dir)
-    return repo
-
-
 def _invoke(repo: Path, argv: list[str]):
     with (
         patch("specify_cli.cli.commands.agent.status.locate_project_root", return_value=repo),
@@ -124,16 +95,6 @@ def _forced_rewind(repo: Path, *extra: str):
     )
 
 
-def _digest(path: Path) -> str:
-    """Raw-byte digest: the whole point is that a refused command writes no bytes at all.
-
-    ``charter.hasher.hash_content`` would normalise a BOM and line endings, which is
-    exactly the difference a stray rewrite could hide, so this is a file-integrity
-    check rather than a reuse of the charter hasher (TID251's sanctioned exception).
-    """
-    return hashlib.sha256(path.read_bytes()).hexdigest()  # noqa: TID251 -- byte identity, not charter content
-
-
 def _rows(feature_dir: Path) -> list[dict]:
     return [json.loads(line) for line in feature_dir.joinpath("status.events.jsonl").read_text().splitlines() if line.strip()]
 
@@ -147,79 +108,6 @@ def _assert_validate_clean(repo: Path) -> None:
     payload = json.loads(result.stdout)
     assert payload["passed"] is True, payload["errors"]
     assert result.exit_code == 0, result.stdout
-
-
-@pytest.mark.regression
-def test_invalid_forced_rewind_is_refused_before_append(repo_in_review: Path) -> None:
-    """#6514: no ``review_ref`` ⇒ refused, and the ledger is byte-identical afterwards."""
-    feature_dir = repo_in_review / "kitty-specs" / _MISSION_SLUG
-    log_path = feature_dir / "status.events.jsonl"
-    snapshot_path = feature_dir / "status.json"
-    log_before, snapshot_before = _digest(log_path), _digest(snapshot_path)
-    rows_before = len(_rows(feature_dir))
-
-    result = _forced_rewind(repo_in_review)
-
-    assert result.exit_code != 0, f"the pointerless rewind was accepted: {result.stdout}"
-    assert _digest(log_path) == log_before, "the refused rewind appended to status.events.jsonl"
-    assert _digest(snapshot_path) == snapshot_before, "the refused rewind rematerialized status.json"
-    assert len(_rows(feature_dir)) == rows_before
-
-    payload = json.loads(result.stdout)
-    assert "error" in payload, payload
-    assert "event_id" not in payload, "a refused transition must not claim an event id"
-    assert "to_lane" not in payload, "a refused transition must not claim a target lane"
-    assert "review_ref" in payload["error"], payload["error"]
-    assert "--review-ref" in payload["error"], "the refusal must name the flag that supplies the pointer"
-
-
-@pytest.mark.regression
-def test_validation_still_passes_after_the_refusal(repo_in_review: Path) -> None:
-    """#6514: because nothing was appended, the mission's own auditor stays green."""
-    assert _forced_rewind(repo_in_review).exit_code != 0
-
-    _assert_validate_clean(repo_in_review)
-
-
-@pytest.mark.regression
-def test_pointer_carrying_forced_rewind_still_appends(repo_in_review: Path) -> None:
-    """Positive control on the same fixture: force + a real pointer is still a legal override."""
-    feature_dir = repo_in_review / "kitty-specs" / _MISSION_SLUG
-    before = len(_rows(feature_dir))
-
-    result = _forced_rewind(repo_in_review, "--review-ref", "review-cycle://WP01/1")
-
-    assert result.exit_code == 0, result.stdout
-    assert json.loads(result.stdout)["to_lane"] == "in_progress"
-    rows = _rows(feature_dir)
-    assert len(rows) == before + 1
-    appended = _lane_rows(rows)[-1]
-    assert (appended["from_lane"], appended["to_lane"]) == ("for_review", "in_progress")
-    assert appended["force"] is True
-    assert appended["review_ref"] == "review-cycle://WP01/1"
-
-    _assert_validate_clean(repo_in_review)
-
-
-@pytest.mark.regression
-def test_whitespace_only_review_ref_is_treated_as_absent(repo_in_review: Path) -> None:
-    """A blank pointer is no pointer, matching the ``review_ref.strip()`` convention."""
-    feature_dir = repo_in_review / "kitty-specs" / _MISSION_SLUG
-    log_path = feature_dir / "status.events.jsonl"
-    digest_before = _digest(log_path)
-
-    result = _forced_rewind(repo_in_review, "--review-ref", "   ")
-
-    assert result.exit_code != 0, f"a whitespace-only review_ref was accepted: {result.stdout}"
-    assert _digest(log_path) == digest_before
-    assert "review_ref" in json.loads(result.stdout)["error"]
-
-
-# ---------------------------------------------------------------------------
-# #6955: the gated family reaches past ``for_review``. A pointerless rewind from
-# ``in_review`` or ``approved`` also produced a row the pinned wire contract
-# rejects; every door refuses it now, and the pointer-carrying twin still lands.
-# ---------------------------------------------------------------------------
 
 
 def _repo_at(tmp_path: Path, lane: str) -> Path:
@@ -236,9 +124,9 @@ def _repo_at(tmp_path: Path, lane: str) -> Path:
     return repo
 
 
-@pytest.fixture(params=["in_review", "approved"])
+@pytest.fixture(params=["for_review", "in_review", "approved"])
 def repo_in_gated_lane(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[Path, str]:
-    """A mission whose WP01 sits in a gated lane past ``for_review`` (#6955, #7080)."""
+    """A mission whose WP01 sits in a lane of the gated family (#6514, #6955, #7080)."""
     lane = str(request.param)
     return _repo_at(tmp_path, lane), lane
 
@@ -337,17 +225,6 @@ def test_requires_review_ref_excludes_every_other_edge(from_lane: str, to_lane: 
     assert requires_review_ref(from_lane, to_lane) is False
 
 
-def test_force_cannot_override_the_review_ref_requirement() -> None:
-    """Across an edge the lifecycle does not declare there is no authored guard to yield to: Core's check holds."""
-    ok, error = _decide("for_review", "in_progress", _ctx())
-
-    assert ok is False
-    assert error is not None
-    assert "review_ref" in error
-    assert "--review-ref" in error
-    assert "for_review -> in_progress" in error
-
-
 @pytest.mark.parametrize("review_ref", ["force-override", "review-cycle://WP01/1"])
 def test_a_forced_rewind_with_a_pointer_is_admitted(review_ref: str) -> None:
     assert _decide("for_review", "in_progress", _ctx(review_ref=review_ref)) == (True, None)
@@ -355,17 +232,9 @@ def test_a_forced_rewind_with_a_pointer_is_admitted(review_ref: str) -> None:
 
 @pytest.mark.parametrize("review_ref", ["", "   ", None])
 def test_a_blank_pointer_does_not_satisfy_the_requirement(review_ref: str | None) -> None:
-    ok, _ = _decide("for_review", "in_progress", _ctx(review_ref=review_ref))
+    ok, error = _decide("for_review", "in_progress", GuardContext(actor="codex", review_ref=review_ref))
 
-    assert ok is False
-
-
-def test_unforced_attempt_keeps_the_historical_refusal_text() -> None:
-    """Contract C-5: the force message (naming ``--review-ref``) only appears on the force path."""
-    ok, error = _decide("for_review", "in_progress", GuardContext(actor="codex", reason="why"))
-
-    assert ok is False
-    assert error == "Transition requires review_ref (review feedback reference)"
+    assert (ok, error) == (False, "Transition requires review_ref (review feedback reference)")
 
 
 @pytest.mark.parametrize(
@@ -436,7 +305,7 @@ def test_a_non_string_pointer_is_not_a_pointer(review_ref: object) -> None:
     from specify_cli.status.wp_state import has_review_ref
 
     assert has_review_ref(review_ref) is False
-    ok, _ = _decide("for_review", "in_progress", _ctx(review_ref=review_ref))
+    ok, _ = _decide("for_review", "in_progress", GuardContext(actor="codex", review_ref=review_ref))  # type: ignore[arg-type]
     assert ok is False
 
     findings = validate_event_schema(
@@ -460,10 +329,6 @@ def test_a_non_string_pointer_is_not_a_pointer(review_ref: object) -> None:
 @pytest.mark.parametrize(
     ("from_lane", "to_lane"),
     [
-        ("done", "in_progress"),
-        ("canceled", "planned"),
-        ("planned", "in_progress"),
-        ("for_review", "planned"),
         ("in_review", "planned"),
         ("approved", "planned"),
         ("in_progress", "planned"),
@@ -474,7 +339,7 @@ def test_a_non_string_pointer_is_not_a_pointer(review_ref: object) -> None:
     ],
 )
 def test_force_elsewhere_is_unchanged(from_lane: str, to_lane: str) -> None:
-    """T008: every forced edge outside the requirement set still admits actor + reason.
+    """T008: every forced declared edge outside the requirement set still admits actor + reason.
 
     ``in_review -> in_progress`` moved OUT of this list in #7080 (it is a gated edge
     now, and its pointer-carrying arm is pinned below). ``approved -> planned`` and
@@ -491,20 +356,11 @@ def test_force_elsewhere_is_unchanged(from_lane: str, to_lane: str) -> None:
     assert (ok, error) == (True, None), f"{from_lane} -> {to_lane} changed: {error}"
 
 
-@pytest.mark.parametrize("target", ["planned", "blocked", "canceled"])
-def test_forced_exits_from_done_still_work(target: str) -> None:
-    """The terminal-exit ratchet: ``done`` stays force-only and force still admits it."""
-    ok, error = _decide("done", target, GuardContext(force=True, actor="admin", reason="reopen"))
-
-    assert (ok, error) == (True, None), error
-    # ... and still refuses without force, as before.
-    assert _decide("done", target, GuardContext(actor="admin", reason="reopen"))[0] is False
-
-
 def test_migration_actor_is_exempt_from_the_requirement() -> None:
     """A ``migration:`` actor reconstructs state; it follows the #5446 exemption, an operator does not."""
-    assert _decide("for_review", "in_progress", _ctx(actor="migration:backfill")) == (True, None)
-    assert _decide("for_review", "in_progress", _ctx(actor="codex"))[0] is False
+    migration = _decide("for_review", "in_progress", GuardContext(actor="migration:backfill"))
+    assert "guard 'review-ref' fail" in str(migration[1])  # Core's own check let it through; the authored guard has no exemption
+    assert _decide("for_review", "in_progress", GuardContext(actor="codex")) == (False, "Transition requires review_ref (review feedback reference)")
 
 
 def test_move_task_for_review_to_planned_is_not_given_the_sentinel_by_the_edge_rule() -> None:

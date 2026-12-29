@@ -29,7 +29,7 @@ from specify_cli.cli.commands.agent.tasks import (
     app,
 )
 from specify_cli.coordination.commit_router import CommitRouterResult
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 
 
@@ -522,7 +522,7 @@ Test content.
         meta = {"mission_type": "software-dev", "target_branch": "status-test"}
         (feature_dir / "meta.json").write_text(json.dumps(meta))
         # A Mission runs only from the definition recorded in it.
-        record_mission_type(feature_dir)
+        ensure_recorded_lifecycle(feature_dir)
         _append_status_event(
             feature_dir,
             mission_slug="017-test-feature",

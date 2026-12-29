@@ -128,6 +128,7 @@ def __getattr__(name: str) -> Path:
 
 #: ``PINNED_DEFINITIONS`` is also exported, through the module ``__getattr__`` below.
 __all__ = [
+    "EVIDENCE_GUARDS",
     "ALL_PINNED_MISSION_TYPES",
     "OPEN_PACKS_RELEASE",
     "OPEN_PACKS_SHA",
@@ -217,33 +218,73 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
     freeze_definition(load_mission_definition(source or pinned_definitions() / mission_type), feature_dir, provenance)
 
 
+#: The two guards of the foundation lifecycle that judge a hand-off or an approval on evidence outside the
+#: move itself: a committed change in the work window, and the recorded actors. A fixture whose subject is
+#: neither records its definition without them; ``tests/status/test_review_guards_at_the_move.py`` and
+#: ``tests/status/guards/`` hold the guards themselves.
+EVIDENCE_GUARDS = ("implementation-ready", "review-independent")
+
+
 @functools.cache
-def foundation_lifecycle() -> RecordedLifecycle:
-    """The foundation ``work-package`` lifecycle, as the pinned software-dev records it.
+def foundation_lifecycle(*, without: tuple[str, ...] = ()) -> RecordedLifecycle:
+    """The foundation ``work-package`` lifecycle, as the pinned software-dev records it, less the guards *without* names.
 
     For tests that decide a move under a Mission's lifecycle without recording a
     Mission: Core holds no lifecycle of its own (FR-005).
     """
+    import tempfile
+
     from runtime.next.mission_definition import load_mission_definition
 
-    lifecycle = load_mission_definition(pinned_definitions() / "software-dev").lifecycle
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        source = Path(staging) / "software-dev"
+        shutil.copytree(pinned_definitions() / "software-dev", source)
+        lifecycle = load_mission_definition(without_guards(source, without)).lifecycle
     assert lifecycle is not None, "the pinned software-dev authors the foundation work-package lifecycle"
     return lifecycle
 
 
 def ensure_recorded_lifecycle(feature_dir: Path, mission_type: str = "software-dev") -> None:
-    """Record the pinned ``mission_type`` in ``feature_dir`` unless it already records a definition.
+    """Record the pinned ``mission_type`` in ``feature_dir``, less its :data:`EVIDENCE_GUARDS`, unless it already records a definition.
 
     A Mission's Work Package moves are decided by the lifecycle its recorded definition
     authors, and one that records none has no Work Packages (FR-005). A fixture that moves
     Work Packages therefore records one; the pinned software-dev authors the foundation
-    ``work-package`` lifecycle.
+    ``work-package`` lifecycle. The status history such a fixture writes by hand carries no work
+    window and no reviewer role, the facts the two evidence guards judge, so they are left
+    out. ``implementation-ready`` also carries the completed-subtasks check, so a test about
+    that check, or about either guard, records the whole definition (:func:`record_mission_type`).
     """
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 
     if not (feature_dir / FROZEN_DEFINITION_DIRNAME).is_dir():
         feature_dir.mkdir(parents=True, exist_ok=True)
-        record_mission_type(feature_dir, mission_type)
+        record_mission_type(feature_dir, mission_type, source=_definition_without_evidence_guards(mission_type))
+
+
+@functools.cache
+def _definition_without_evidence_guards(mission_type: str) -> Path:
+    """The staged pinned ``mission_type`` less :data:`EVIDENCE_GUARDS`, built once per process."""
+    import atexit
+    import tempfile
+
+    staging = Path(tempfile.mkdtemp(prefix="definition-"))
+    atexit.register(shutil.rmtree, staging, ignore_errors=True)
+    source = staging / mission_type
+    shutil.copytree(pinned_definitions() / mission_type, source)
+    return without_guards(source, EVIDENCE_GUARDS, mission_type)
+
+
+def record_with_edge(feature_dir: Path, source_lane: str, target_lane: str) -> None:
+    """Record the software-dev that :func:`ensure_recorded_lifecycle` records, with one more unguarded edge in its lifecycle."""
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        definition = Path(staging) / "software-dev"
+        shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
+        (path,) = (definition / "lifecycles").glob("*.lifecycle.yaml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["transitions"].append({"from": source_lane, "to": target_lane})
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        record_mission_type(feature_dir, source=definition)
 
 
 def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str], *, deliverables: str | None = None) -> Path:

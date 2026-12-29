@@ -26,6 +26,8 @@ still reproduces the pre-mission behaviour verbatim.
 
 from __future__ import annotations
 
+import dataclasses
+
 import json
 from pathlib import Path
 from typing import Any
@@ -36,24 +38,20 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_transition_core import (
-    _GUARDS,
     Emit,
     MoveTaskRequest,
     RefuseExit1,
     TransitionPlan,
-    _done_exit_message,
     _guard_agent_ownership,
-    _guard_done_exit,
-    _guard_rejected_verdict,
     _guard_subtasks,
     _ownership_role_allowance,
-    _planned_rollback_message,
     arbiter_persist_signal,
     build_transition_plan,
     decide_transition,
     override_persist_signal,
 )
 from specify_cli.status import GENERIC_IMPLEMENTATION_ACTORS, latest_implementer_actor
+from runtime.next.lifecycle_definition import Edge, RecordedLifecycle
 from tests._support.mission_definition import foundation_lifecycle
 from specify_cli.status.models import (
     InnerStateChanged,
@@ -429,10 +427,16 @@ def test_agent_mismatch_real_owner_still_refuses_without_force() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _lifecycle_with_arbiter_edges() -> RecordedLifecycle:
+    """The foundation lifecycle plus the edges an arbiter override takes out of ``planned``, which it does not declare (FR-009)."""
+    lifecycle = foundation_lifecycle()
+    return dataclasses.replace(lifecycle, edges={**lifecycle.edges, **{("planned", target): Edge() for target in ("for_review", "approved", "done")}})
+
+
 def _approve_request(**overrides: Any) -> MoveTaskRequest:
     return _base_request(
         target_lane="approved",
-        old_lane="for_review",
+        old_lane="in_review",
         force=True,  # bypass subtasks + currency to isolate the verdict guard
         effective_reviewer="reviewer-renata",
         effective_approval_ref="PR#42",
@@ -647,7 +651,6 @@ def test_blocked_resume_hint_is_fsm_gated_not_hardcoded(monkeypatch: pytest.Monk
     resume line is gone while the generic legal-targets line still renders from the
     (simulated) adjacency.
     """
-    import dataclasses
 
     import specify_cli.cli.commands.agent.tasks_transition_core as core
 
@@ -667,12 +670,8 @@ def test_planned_rollback_from_terminal_reports_not_reachable(source_lane: str, 
     outcome = _planned_rollback_no_feedback(source_lane, force)
     assert isinstance(outcome, RefuseExit1)
     assert "requires review feedback" not in outcome.error
-    if not force:
-        # Unforced, the Mission's lifecycle refuses the undeclared edge first, naming no onward move.
-        assert f"Moves from '{source_lane}': none." in outcome.error
-        return
-    assert "not reachable" in outcome.error
-    assert "terminal" in outcome.error
+    # The Mission's lifecycle refuses the undeclared edge first, forced or not, naming no onward move.
+    assert f"Moves from '{source_lane}': none." in outcome.error
 
 
 @pytest.mark.parametrize("source_lane", ["genesis", "in_review"])
@@ -981,6 +980,7 @@ def test_arbiter_override_sets_arbiter_forward() -> None:
             old_lane="planned",
             force=True,
             is_arbiter_override=True,
+            lifecycle=_lifecycle_with_arbiter_edges(),
         )
     )
     assert isinstance(outcome, Emit)
@@ -1265,7 +1265,8 @@ def _sentinel_mission(root: Path, slug: str) -> Path:
     (feature_dir / "tasks").mkdir(parents=True)
     (root / ".kittify").mkdir(exist_ok=True)
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Fixture WP01\nexecution_mode: code_change\nagent: testbot\nsubtasks: []\n---\n\n# WP01\n\n## Activity Log\n",
+        "---\nwork_package_id: WP01\ntitle: Fixture WP01\nexecution_mode: code_change\nagent: testbot\n"
+        "owned_files: []\nsubtasks: []\n---\n\n# WP01\n\n## Activity Log\n",
         encoding="utf-8",
     )
     (feature_dir / "tasks.md").write_text("# Work Packages\n\n## WP01 - fixture\n- [ ] T001 do a thing\n", encoding="utf-8")
@@ -1470,9 +1471,19 @@ def _arbiter_request(**overrides: Any) -> MoveTaskRequest:
         "target_lane": "approved",
         "force": True,
         "is_arbiter_override": True,
+        "lifecycle": _lifecycle_with_arbiter_edges(),
     }
     fields.update(overrides)
     return _base_request(**fields)
+
+
+def test_a_forced_move_is_judged_on_the_edge_it_takes_before_anything_is_recorded() -> None:
+    """Every hop of planned -> ... -> approved is declared, but a forced move takes none of them: it goes straight there."""
+    req = _arbiter_request(lifecycle=foundation_lifecycle())
+    outcome = decide_transition(req)
+    assert isinstance(outcome, RefuseExit1)
+    assert "planned -> approved is not an edge" in outcome.error
+    assert arbiter_persist_signal(req) is False
 
 
 def test_arbiter_persist_signal_true_when_preceding_guards_clear() -> None:
@@ -1503,12 +1514,12 @@ def test_arbiter_persist_signal_true_ignores_issue_matrix_blocker() -> None:
 
 
 # ---------------------------------------------------------------------------
-# unforced exit from done (#5447)
+# exit from done (#5447)
 # ---------------------------------------------------------------------------
 #
-# ``done`` is terminal: an unforced move out of it is refused by
-# ``_guard_done_exit`` before anything is recorded, and ``build_transition_plan``
-# never promotes a ``done`` source to a forced move.
+# ``done`` is terminal in the foundation lifecycle: a move out of it is refused by
+# ``_guard_lifecycle_edge`` before anything is recorded, forced or not (FR-009), and
+# ``build_transition_plan`` never promotes a ``done`` source to a forced move.
 
 _DONE_EXIT_TARGETS = ("approved", "in_progress", "for_review", "in_review", "claimed", "planned")
 _DONE_EXIT_MISSION = "m-01ABC"
@@ -1523,102 +1534,36 @@ _VALID_FEEDBACK: dict[str, Any] = {
 
 def _done_exit_request(target: str, **overrides: Any) -> MoveTaskRequest:
     """``done -> target``; a ``planned`` target carries valid feedback facts."""
-    fields: dict[str, Any] = {"old_lane": "done", "target_lane": target, "mission_slug": _DONE_EXIT_MISSION}
+    fields: dict[str, Any] = {"old_lane": "done", "target_lane": target, "mission_slug": _DONE_EXIT_MISSION, "lifecycle": foundation_lifecycle()}
     if target == "planned":
         fields.update(_VALID_FEEDBACK)
     fields.update(overrides)
     return _base_request(**fields)
 
 
+@pytest.mark.parametrize("force", [False, True])
 @pytest.mark.parametrize("target", [*_DONE_EXIT_TARGETS, "doing"])
-def test_unforced_exit_from_done_refuses_with_recovery_hint(target: str) -> None:
-    outcome = decide_transition(_done_exit_request(target))
+def test_exit_from_done_is_refused_forced_or_not(target: str, force: bool) -> None:
+    outcome = decide_transition(_done_exit_request(target, force=force, note="x"))
     assert isinstance(outcome, RefuseExit1)
-    canonical = "in_progress" if target == "doing" else target
-    assert f"Cannot move WP01 from 'done' to '{canonical}' without --force" in outcome.error
-    flags = "--review-feedback-file <file> --force --note" if canonical == "planned" else "--force --note"
-    assert f"move-task WP01 --mission {_DONE_EXIT_MISSION} --to {canonical} {flags}" in outcome.error
-    assert f"spec-kitty mission reopen {_DONE_EXIT_MISSION} --reason" in outcome.error
-    assert "Lane." not in outcome.error
-    assert "backward rewind" not in outcome.error
+    assert "Cannot move WP01 from 'done'" in outcome.error
+    assert "is not an edge of this Mission's lifecycle" in outcome.error
+    assert "Moves from 'done': none." in outcome.error
+    assert "--force" not in outcome.error  # force would be refused too
 
 
-def test_done_exit_message_without_mission_uses_placeholder() -> None:
-    message = _done_exit_message("WP01", "in_progress", None)
-    assert "--mission <mission> --to in_progress --force" in message
-    assert "spec-kitty mission reopen <mission> --reason" in message
+@pytest.mark.parametrize("force", [False, True])
+def test_a_refused_exit_from_done_persists_no_override(force: bool) -> None:
+    assert override_persist_signal(_rejected_override_request(old_lane="done", force=force, lifecycle=foundation_lifecycle())) is False
 
 
-@pytest.mark.parametrize("target", _DONE_EXIT_TARGETS)
-def test_forced_exit_from_done_is_unchanged(target: str) -> None:
-    req = _done_exit_request(target, force=True)
-    assert _guard_done_exit(req) is None
-    outcome = decide_transition(req)
-    assert isinstance(outcome, Emit)
-    assert outcome.plan.emit_force is True
-
-
-def test_bare_force_exit_from_done_keeps_synthesized_reason() -> None:
-    outcome = decide_transition(_done_exit_request("in_progress", force=True))
-    assert isinstance(outcome, Emit)
-    assert outcome.plan.emit_reason == "Force move to in_progress"
-
-
-def test_forced_exit_from_done_to_approved_keeps_the_note_as_reason() -> None:
-    # bare_review_exit_force applies to in_review/approved SOURCES only.
-    outcome = decide_transition(_done_exit_request("approved", force=True, note="x"))
-    assert isinstance(outcome, Emit)
-    assert outcome.plan.emit_reason == "x"
-
-
-def test_done_to_planned_without_feedback_keeps_the_planned_rollback_text() -> None:
-    # No Mission resolved (no lifecycle): the planned-rollback guard is what answers.
-    outcome = decide_transition(_base_request(old_lane="done", target_lane="planned", lifecycle=None))
-    assert isinstance(outcome, RefuseExit1)
-    assert outcome.error == _planned_rollback_message("WP01", "done", "planned", None)
-
-
-@pytest.mark.parametrize(
-    ("facts", "expected"),
-    [
-        ({"feedback_exists": False}, "Review feedback file not found"),
-        ({"feedback_is_file": False}, "Review feedback path is not a file"),
-        ({"feedback_content": "   "}, "Review feedback file is empty"),
-    ],
-)
-def test_done_to_planned_with_unusable_feedback_keeps_the_feedback_errors(facts: dict[str, Any], expected: str) -> None:
-    req = _done_exit_request("planned", lifecycle=None, **facts)  # no Mission resolved: the feedback guards answer
-    assert _guard_done_exit(req) is None
-    outcome = decide_transition(req)
-    assert isinstance(outcome, RefuseExit1)
-    assert expected in outcome.error
-
-
-_NOT_A_DONE_EXIT = [("done", "blocked"), ("done", "canceled"), ("done", "done"), ("approved", "in_progress"), ("for_review", "in_progress")]
-
-
-@pytest.mark.parametrize(("old", "target"), _NOT_A_DONE_EXIT)
-def test_done_exit_guard_ignores_non_backward_and_non_done_moves(old: str, target: str) -> None:
-    assert _guard_done_exit(_base_request(old_lane=old, target_lane=target)) is None
-
-
-def test_done_exit_guard_gates_the_override_persist() -> None:
-    assert override_persist_signal(_rejected_override_request(old_lane="done", force=False)) is False
-    assert override_persist_signal(_rejected_override_request(old_lane="done", force=True)) is True
-
-
-def test_done_exit_guard_gates_the_arbiter_persist() -> None:
-    req = _base_request(old_lane="done", target_lane="approved", is_arbiter_override=True)
+def test_a_refused_exit_from_done_persists_no_arbiter_decision() -> None:
+    req = _base_request(old_lane="done", target_lane="approved", is_arbiter_override=True, lifecycle=foundation_lifecycle())
     assert arbiter_persist_signal(req) is False
 
 
-def test_done_exit_guard_sits_between_ownership_and_rejected_verdict() -> None:
-    index = _GUARDS.index(_guard_done_exit)
-    assert _GUARDS.index(_guard_agent_ownership) < index < _GUARDS.index(_guard_rejected_verdict)
-
-
 def test_agent_ownership_pre_empts_the_done_exit_refusal() -> None:
-    outcome = decide_transition(_base_request(old_lane="done", target_lane="approved", agent="bob", current_agent="alice"))
+    outcome = decide_transition(_base_request(old_lane="done", target_lane="approved", agent="bob", current_agent="alice", lifecycle=foundation_lifecycle()))
     assert isinstance(outcome, RefuseExit1)
     assert "Agent mismatch" in outcome.error
     assert "Cannot move WP01 from 'done'" not in outcome.error

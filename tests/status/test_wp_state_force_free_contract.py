@@ -143,16 +143,11 @@ def test_t013_in_review_rejection_needs_review_evidence_not_force(target: Lane) 
     assert "review_result" in error
 
 
-def test_t013_for_review_has_no_backward_edge() -> None:
-    """``for_review`` carries no backward edge; rejection routes via ``in_review``.
-
-    Pinned so a phantom ``for_review -> {planned, in_progress}`` edge (which no
-    context, force-free or otherwise, currently satisfies) is caught as drift.
-    """
-    for target in (Lane.PLANNED, Lane.IN_PROGRESS):
-        assert lifecycle_allows_edge(foundation_lifecycle(), "for_review", target.value) is False
-        ok, _ = _decide("for_review", target, _review_ref_only())
-        assert ok is False
+def test_t013_for_review_has_no_edge_back_to_planned() -> None:
+    """Rejection routes via ``in_review``; the one backward edge out of ``for_review`` is the operator's withdrawal to ``in_progress``."""
+    assert lifecycle_allows_edge(foundation_lifecycle(), "for_review", Lane.PLANNED.value) is False
+    ok, _ = _decide("for_review", Lane.PLANNED, _review_ref_only())
+    assert ok is False
 
 
 # ---------------------------------------------------------------------------

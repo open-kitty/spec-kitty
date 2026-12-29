@@ -23,7 +23,8 @@ Evidence-gated force-free edges (persisted ``force`` falsy):
 
 Genuine-force positive control (persisted ``force`` truthfully ``True``):
 
-* leaving terminal ``done`` via ``--force`` — non-vacuous: fails loudly if T007
+* an operator's ``--force`` over the guard of a declared edge (``for_review ->
+  in_progress``) — non-vacuous: fails loudly if T007
   over-suppresses (silent provenance loss the other way).
 
 Truthful-force control (force-free-legal, but no CLI flag reaches its evidence):
@@ -191,17 +192,17 @@ def test_in_review_to_in_progress_stays_force_free_with_review_ref(
 
 
 # ---------------------------------------------------------------------------
-# Genuine-force positive control (non-vacuous): leaving terminal `done`
+# Genuine-force positive control (non-vacuous): an operator force over a declared guard
 # ---------------------------------------------------------------------------
 
 
-def test_genuine_force_leaving_done_persists_force_truthy(tmp_path: Path) -> None:
-    """Leaving a terminal ``done`` state has no FSM edge, so ``--force`` is a real
-    guard-bypass and the persisted ``force`` MUST stay truthful. Fails loudly if
+def test_genuine_force_over_a_declared_guard_persists_force_truthy(tmp_path: Path) -> None:
+    """``for_review -> in_progress`` is guarded by a review reference, so ``--force`` is a
+    real guard-bypass and the persisted ``force`` MUST stay truthful. Fails loudly if
     T007 over-suppresses (silent provenance loss the other way)."""
-    mission_slug = "prov-done-force"
+    mission_slug = "prov-withdraw-force"
     wp_id = "WP05"
-    feature_dir = _seed_wp_in_lane(tmp_path, mission_slug=mission_slug, wp_id=wp_id, lane="done")
+    feature_dir = _seed_wp_in_lane(tmp_path, mission_slug=mission_slug, wp_id=wp_id, lane="for_review")
 
     result = _invoke(
         tmp_path,
@@ -213,7 +214,7 @@ def test_genuine_force_leaving_done_persists_force_truthy(tmp_path: Path) -> Non
             "in_progress",
             "--force",
             "--note",
-            "genuine force: leaving terminal done",
+            "genuine force: withdrawing from review",
             "--mission",
             mission_slug,
             "--no-auto-commit",
@@ -221,7 +222,7 @@ def test_genuine_force_leaving_done_persists_force_truthy(tmp_path: Path) -> Non
     )
 
     assert result.exit_code == 0, f"forced move failed:\n{result.output}"
-    assert _persisted_force(feature_dir, wp_id) is True, "leaving terminal done via --force must persist force=True (genuine bypass)"
+    assert _persisted_force(feature_dir, wp_id) is True, "withdrawing from review via --force must persist force=True (genuine bypass)"
 
 
 # ---------------------------------------------------------------------------

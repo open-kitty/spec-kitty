@@ -4,11 +4,7 @@
 and leave the event log, the review-cycle artifacts, the git index/HEAD and
 ``status validate`` exactly as they were. Under the Mission's recorded lifecycle
 (Open Packs v0.6.0) ``done`` has no exit, forced or not (FR-009, DM
-01MASVE6ABTG14NRCDNFDK1V94), so the refusal offers no force. Under Core's
-incumbent machine (a Mission recorded without a lifecycle) leaving ``done`` needs an
-explicit ``--force``, and the refusal names the forced command plus ``spec-kitty
-mission reopen`` for a merged mission; that machine is deleted with WP09 and no longer
-exercised here (the forced exit exists only because force could create the edge).
+01MASVE6ABTG14NRCDNFDK1V94), so the refusal offers no force.
 
 ``done -> blocked|canceled`` keep today's pipeline refusal, and non-done backward
 moves keep today's behaviour.

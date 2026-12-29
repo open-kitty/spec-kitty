@@ -431,17 +431,18 @@ def test_a_rejected_work_package_still_counts_as_begun_for_the_rebuild(tmp_path:
     from specify_cli.migration.mission_state import _work_package_ever_left_planned
 
     feature_dir = _build_wedged_mission(tmp_path)
-    emit_status_transition(
-        feature_dir,
-        wp_id="WP01",
-        to_lane="planned",
-        actor="test-reviewer",
-        mission_slug=_MISSION_SLUG,
-        repo_root=tmp_path,
-        fan_out=False,
-        force=True,
-        reason="rejected",
-    )
+    for to_lane in ("in_progress", "planned"):
+        emit_status_transition(
+            feature_dir,
+            wp_id="WP01",
+            to_lane=to_lane,
+            actor="test-reviewer",
+            mission_slug=_MISSION_SLUG,
+            repo_root=tmp_path,
+            fan_out=False,
+            force=True,
+            reason="rejected",
+        )
 
     assert _work_package_ever_left_planned(feature_dir) is True
     assert _work_package_ever_left_planned(tmp_path / "kitty-specs" / "absent-mission") is False

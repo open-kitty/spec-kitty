@@ -413,20 +413,6 @@ def test_emit_prints_the_forced_approval_warning(tmp_path: Path, feature_dir: Pa
 
     monkeypatch.setattr(approved_bound, "_maps_to_code_lane", lambda *_args: True)
     _walk_to_in_review(tmp_path, feature_dir)
-    # #7080: ``in_review -> in_progress`` is review-ref-gated, so the operator's pull-back
-    # cites the review feedback it is rewinding; the warning under test is the approval one.
-    rejected = _emit(
-        tmp_path,
-        "--to",
-        "in_progress",
-        "--force",
-        "--reason",
-        "operator pulls it back",
-        "--review-ref",
-        "review-cycle://WP01/1",
-    )
-    assert rejected.exit_code == 0, rejected.output
-
     result = _emit(
         tmp_path,
         "--to",
@@ -455,10 +441,10 @@ def test_emit_prints_no_forced_approval_warning_for_a_review_verdict(tmp_path: P
     assert "not a review approval" not in strip_ansi(result.stderr)
 
 
-def test_emit_rejection_from_for_review_records_the_reviewer_role(tmp_path: Path, feature_dir: Path) -> None:
-    """#8099: an ``emit`` that records a review verdict records its actor as the reviewer, from ``for_review`` too."""
+def test_emit_rejection_records_the_reviewer_role(tmp_path: Path, feature_dir: Path) -> None:
+    """#8099: an ``emit`` that records a review verdict records its actor as the reviewer."""
     seed_wp_to_planned(feature_dir, "WP01", slug=MISSION_SLUG)
-    for lane in ("claimed", "in_progress", "for_review"):
+    for lane in ("claimed", "in_progress", "for_review", "in_review"):
         assert _emit(tmp_path, "--to", lane).exit_code == 0
 
     verdict = json.dumps({"reviewer": "test-agent", "verdict": "changes_requested", "reference": "review:WP01"})
@@ -466,5 +452,5 @@ def test_emit_rejection_from_for_review_records_the_reviewer_role(tmp_path: Path
 
     assert rejected.exit_code == 0, rejected.output
     last = json.loads((feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
-    assert (last["from_lane"], last["to_lane"]) == ("for_review", "planned")
+    assert (last["from_lane"], last["to_lane"]) == ("in_review", "planned")
     assert last["actor"]["role"] == "reviewer", last["actor"]

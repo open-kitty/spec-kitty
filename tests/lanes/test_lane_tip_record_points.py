@@ -545,24 +545,10 @@ def test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref(monkeypat
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
     monkeypatch.chdir(repo)
 
-    result = runner.invoke(
-        status_app,
-        [
-            "emit",
-            _WP_SELF,
-            "--to",
-            "for_review",
-            "--actor",
-            "test-agent",
-            "--mission",
-            _MISSION_SLUG,
-            "--force",
-            "--reason",
-            "M9 planning-wp force jump to for_review",
-            "--json",
-        ],
-    )
-    assert result.exit_code == 0, result.output
+    for to_lane in ("planned", "claimed", "in_progress", "for_review"):
+        move = ["emit", _WP_SELF, "--to", to_lane, "--actor", "test-agent", "--mission", _MISSION_SLUG]
+        result = runner.invoke(status_app, [*move, "--force", "--reason", "M9 planning-wp forced to for_review", "--json"])
+        assert result.exit_code == 0, result.output
 
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
     snapshot = materialize(feature_dir)

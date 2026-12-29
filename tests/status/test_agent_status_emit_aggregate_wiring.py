@@ -561,7 +561,7 @@ def test_emit_json_reports_coord_write_target_after_worktree_materialization(
     tasks_dir = primary_dir / "tasks"
     tasks_dir.mkdir()
     (tasks_dir / "WP01.md").write_text(
-        "---\nwork_package_id: WP01\nsubtasks: []\n---\n",
+        "---\nwork_package_id: WP01\nowned_files: []\nsubtasks: []\n---\n",
         encoding="utf-8",
     )
     seed_status_rows(

@@ -369,7 +369,8 @@ def test_transactional_arm_done_transition_clears_claim_base(tmp_path: Path) -> 
     assert read_claim_base(repo, _TXN_MISSION_SLUG, _TXN_WP_ID) is not None, "a non-terminal transition must not clear the claim base"
 
     _txn_transition(repo, "in_progress")
-    _txn_transition(repo, "approved")
+    for lane in ("for_review", "in_review", "approved"):
+        _txn_transition(repo, lane, force=True)
     _txn_transition(repo, "done")
 
     assert read_claim_base(repo, _TXN_MISSION_SLUG, _TXN_WP_ID) is None
@@ -441,7 +442,8 @@ def test_primary_fallback_arm_done_transition_clears_claim_base(tmp_path: Path) 
     assert read_claim_base(repo, _ANCESTRY_MISSION_SLUG, _WP_DEP) is not None, "a non-terminal transition must not clear the claim base"
 
     _primary_fallback_transition(repo, feature_dir, _ANCESTRY_MISSION_SLUG, _WP_DEP, "in_progress")
-    _primary_fallback_transition(repo, feature_dir, _ANCESTRY_MISSION_SLUG, _WP_DEP, "approved")
+    for lane in ("for_review", "in_review", "approved"):
+        _primary_fallback_transition(repo, feature_dir, _ANCESTRY_MISSION_SLUG, _WP_DEP, lane, force=True)
     _primary_fallback_transition(repo, feature_dir, _ANCESTRY_MISSION_SLUG, _WP_DEP, "done")
 
     assert read_claim_base(repo, _ANCESTRY_MISSION_SLUG, _WP_DEP) is None
@@ -561,7 +563,8 @@ def test_coord_fallback_arm_done_transition_clears_claim_base(tmp_path: Path) ->
     _coord_fallback_transition(repo, "in_progress")
     assert read_claim_base(repo, _TXN_MISSION_SLUG, _TXN_WP_ID) is not None
 
-    _coord_fallback_transition(repo, "approved")
+    for lane in ("for_review", "in_review", "approved"):
+        _coord_fallback_transition(repo, lane, force=True)
     _coord_fallback_transition(repo, "done")
 
     assert read_claim_base(repo, _TXN_MISSION_SLUG, _TXN_WP_ID) is None
