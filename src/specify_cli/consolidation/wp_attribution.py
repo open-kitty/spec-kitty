@@ -43,6 +43,7 @@ from specify_cli.status_lanes import NEVER_STARTED_FROM_LANES, NEVER_STARTED_LAN
 from .git_probes import (
     GitProbeError,
     changed_paths_of,
+    content_paths_at,
     commit_parents,
     commits_in_range,
     first_parent_commits_in_range,
@@ -520,7 +521,7 @@ def _content_commits(
             merge_cache[sha] = is_merge_commit(repo_root, sha)
         if merge_cache[sha]:
             continue
-        yield idx, sha, [path for path in changed_paths_of(repo_root, sha) if not is_bookkeeping(path)]
+        yield idx, sha, content_paths_at(repo_root, sha, changed_paths_of(repo_root, sha), is_bookkeeping)
 
 
 @dataclass(frozen=True)

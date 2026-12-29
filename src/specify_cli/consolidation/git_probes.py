@@ -15,7 +15,7 @@ import contextlib
 import re
 import subprocess
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -45,8 +45,13 @@ from specify_cli.git.destructive_guard import (
     guarded_reset_hard,
 )
 from specify_cli.git.ref_advance import ResidueClassifier
+from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 from specify_cli.git.merge_tree_probe import merge_tree_write_tree_available, remerge_diff_available
 from specify_cli.consolidation._constants import LINEAR_HISTORY_REJECTION_TOKENS, logger
+
+
+#: git's tree modes of a regular file; a symbolic link is ``120000`` and a submodule ``160000``.
+_REGULAR_FILE_MODES = frozenset({"100644", "100755"})
 
 
 def _lane_already_integrated(repo_root: Path, lane_branch: str, mission_branch: str) -> bool:
@@ -885,6 +890,24 @@ def path_state_at(repo_root: Path, ref: str, path: str) -> str | None:
         raise GitProbeError(f"git ls-tree {ref} -- {path} refused: {exc}") from exc
     # A present path yields its entry; an absent one is a genuine ``None`` state.
     return None if entry is None else entry.oid
+
+
+def content_paths_at(repo_root: Path, ref: str, paths: Iterable[str], is_bookkeeping: Callable[[str], bool]) -> list[str]:
+    """The *paths* that are content at *ref*: every one *is_bookkeeping* does not claim, plus a claimed ledger that is no regular file.
+
+    ``is_bookkeeping`` judges a name. The Events services write regular files only, so a symbolic link (or a
+    submodule) under a ledger's name was put there by someone else and is judged like any other content. A
+    path *ref* does not hold (a deletion) is judged by its name alone. Raises :class:`GitProbeError` on a git error.
+    """
+    return [path for path in paths if not is_bookkeeping(path) or (path.startswith(STORAGE_PATH_PREFIX) and _is_irregular_at(repo_root, ref, path))]
+
+
+def _is_irregular_at(repo_root: Path, ref: str, path: str) -> bool:
+    try:
+        entry = tree_entry(repo_root, ref, path)
+    except GitCommandError as exc:
+        raise GitProbeError(f"git ls-tree {ref} -- {path} failed (exit {exc.returncode}): {exc.stderr.strip()}") from exc
+    return entry is not None and entry.mode not in _REGULAR_FILE_MODES
 
 
 def commit_parents(repo_root: Path, sha: str) -> list[str]:

@@ -24,6 +24,7 @@ pytestmark = [pytest.mark.non_sandbox, pytest.mark.fast]
 
 PROFILES = Path(__file__).parents[1] / "specify_cli" / "invocation" / "fixtures" / "profiles"
 SLUG = "demo-mission"
+MISSION_ID = "01MB18Q3ZHQQX4DVRJWPCV0Q68"
 
 
 @pytest.fixture
@@ -78,12 +79,34 @@ def test_a_real_file_after_approval_is_still_content(lane: tuple[Path, Path]) ->
     ("path", "bookkeeping"),
     [
         ("kitty-events/.gitignore", True),
-        ("kitty-events/01ABC/mission.jsonl", True),
-        ("kitty-events/01ABC/tool.py", False),
-        ("kitty-events/notes.md", False),
-        ("src/kitty-events/01ABC/mission.jsonl", False),
+        (f"kitty-events/{MISSION_ID}/mission.events.jsonl", True),
+        (f"kitty-events/{MISSION_ID}/status.events.jsonl", True),
+        (f"kitty-events/{MISSION_ID}/tool.py", False),
+        (f"kitty-events/{MISSION_ID}/other.jsonl", False),
+        (f"kitty-events/{MISSION_ID}/deep/mission.events.jsonl", False),
+        (f"kitty-events/{MISSION_ID}/mission.events.jsonl\n", False),
+        ("kitty-events/payload/mission.events.jsonl", False),
+        ("kitty-events/notes.jsonl", False),
+        (f"src/kitty-events/{MISSION_ID}/mission.events.jsonl", False),
     ],
 )
 def test_a_committed_ledger_is_bookkeeping_and_other_files_in_its_folder_are_content(path: str, bookkeeping: bool) -> None:
     """Users commit the Events storage with their ordinary commits; code hidden in its folder is still judged (T089)."""
     assert _bookkeeping()(path) is bookkeeping
+
+
+def test_a_symbolic_link_under_a_ledger_name_is_content(lane: tuple[Path, Path]) -> None:
+    """The service writes regular files only: a link under a ledger's name was put there by someone else."""
+    _, lane_root = lane
+    ledger = lane_root / "kitty-events" / MISSION_ID / "mission.events.jsonl"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text("{}\n", encoding="utf-8")
+    run_git(lane_root, "add", "kitty-events")
+    run_git(lane_root, "commit", "-m", "ledger")
+    regular = run_git(lane_root, "rev-parse", "HEAD")
+    ledger.unlink()
+    ledger.symlink_to("../../app.py")
+    run_git(lane_root, "commit", "-am", "link")
+    link = run_git(lane_root, "rev-parse", "HEAD")
+
+    assert content_commits(lane_root, [link, regular], _bookkeeping()) == [(link, ledger.relative_to(lane_root).as_posix())]

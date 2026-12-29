@@ -42,11 +42,14 @@ _APPROVED_MEMBERSHIP_LANES: frozenset[str] = REVIEWED_LANES
 # commit on an approved lane is spec-kitty's own bookkeeping, not unreviewed work.
 _KITTY_OPS_ROOT_RECORD = ROOT_KITTY_OPS_RECORD_RE
 
-# The Events services' storage at the repository root: the service writes ``.jsonl`` ledgers and its own ``.gitignore`` there
-# and the user commits the folder with their ordinary commits, on a Mission branch too (spec-kitty-events ``LAUNCHER.md``).
-# Only those files: any other file placed in the folder is content and needs a review.
+# The Events services' storage at the repository root: the write service keeps its own ``.gitignore`` and, per Mission,
+# ``<mission_id>/mission.events.jsonl`` and ``<mission_id>/status.events.jsonl`` there (its ``LedgerLayout``), and the user
+# commits the folder with their ordinary commits, on a Mission branch too (spec-kitty-events ``LAUNCHER.md``).
+# Exactly those files: anything else placed in the folder is content and needs a review, and so is a symbolic link under one
+# of these names (``git_probes.content_paths_at``). Any Mission's id is accepted on purpose: one storage folder holds every
+# Mission's ledger, so a commit on this Mission's branch ordinarily carries rows of other Missions too.
 # Interim until open-kitty/spec-kitty-events#465 decides where ledgers live.
-_SERVICE_STORAGE_FILE = re.compile(rf"{re.escape(STORAGE_DIRECTORY)}/(?:\.gitignore|(?:[^/]+/)*[^/]+\.jsonl)")
+_SERVICE_STORAGE_FILE = re.compile(rf"{re.escape(STORAGE_DIRECTORY)}/(?:\.gitignore|[0-9A-HJKMNP-TV-Z]{{26}}/(?:mission|status)\.events\.jsonl)")
 
 
 def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | None) -> bool:
