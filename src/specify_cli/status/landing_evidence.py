@@ -2,13 +2,14 @@
 
 The one "has this Mission landed" signal is the reopen-aware ``merged_at`` marker
 (:func:`mission_runtime.mission_has_landed`). A Mission that landed before consolidation wrote it
-(#4090) has none. This module answers, from the committed status log only, whether such a
-Mission's log shows a landing; the ``merged_at`` backfill and the ``COORDINATION_BRANCH_DELETED``
+(#4090) has none. This module answers, from the Mission's own records, whether its
+status log shows a landing; the ``merged_at`` backfill and the ``COORDINATION_BRANCH_DELETED``
 remedy both ask it, so the rule exists once (operator ruling 2026-11-08):
 
 * **Holds** when every work package in the log is terminal (``done`` or ``canceled``), at least
-  one is ``done``, and the Mission's ledger (read through the Events services) records no
-  ``MissionReopened`` row.
+  one is ``done``, and no ``MissionReopened`` row is recorded, neither in that log (where Core
+  up to 3.2.7 wrote it; such a Mission has no ledger) nor in the Mission's ledger (where Core
+  writes it now, read through the Events services).
 * **Date** is the ``at`` of the latest transition to ``done`` in that log, as an aware-UTC
   ISO-8601 string (naive stamps are read as UTC).
 
@@ -136,23 +137,26 @@ def _has_done(work_packages: Mapping[str, Any]) -> bool:
     return any(isinstance(state, Mapping) and str(state.get("lane", "")) == _DONE for state in work_packages.values())
 
 
-def _is_reopened(surface: StatusReadSurface) -> bool:
-    """Whether the Mission's ledger records a ``MissionReopened`` row (read through the Events services)."""
+def _is_reopened(surface: StatusReadSurface, text: str) -> bool:
+    """Whether a ``MissionReopened`` row is recorded in the log *text* or in the Mission's ledger (the module's *Holds* rule)."""
     from specify_cli.core.constants import KITTY_SPECS_DIR
     from specify_cli.status.lifecycle import post_mission_rows
     from specify_cli.status.lifecycle_events import MISSION_REOPENED
+    from specify_cli.status.store import read_events_raw_from_text
 
+    if any(row.get("event_type") == MISSION_REOPENED for row in read_events_raw_from_text(text)):
+        return True
     mission_dir = surface.repo_root / KITTY_SPECS_DIR / surface.mission_dir_name
     return any(row.event_type == MISSION_REOPENED for row in post_mission_rows(mission_dir, surface.repo_root))
 
 
-def _evidence_from_text(parser_dir: Path, text: str | None, is_reopened: Callable[[], bool]) -> LandingEvidence:
+def _evidence_from_text(parser_dir: Path, text: str | None, is_reopened: Callable[[str], bool]) -> LandingEvidence:
     from specify_cli.status.reducer import reduce
     from specify_cli.status.store import read_event_stream_from_text
 
     if text is None or not text.strip():
         return LandingEvidence(LandingVerdict.NO_STATUS_LOG)
-    if is_reopened():
+    if is_reopened(text):
         return LandingEvidence(LandingVerdict.REOPENED)
     stream = read_event_stream_from_text(parser_dir, text)
     work_packages = reduce(stream.transitions, stream.annotations).work_packages
@@ -194,7 +198,7 @@ def landing_evidence_from_surface(surface: StatusReadSurface) -> LandingEvidence
     """The verdict on the log at *surface* (raises the door's read errors)."""
     from specify_cli.status.read_surface import read_status_text
 
-    return _evidence_from_text(surface.parser_dir, read_status_text(surface), lambda: _is_reopened(surface))
+    return _evidence_from_text(surface.parser_dir, read_status_text(surface), lambda text: _is_reopened(surface, text))
 
 
 def read_landing_evidence(repo_root: Path, mission: str) -> LandingEvidence:

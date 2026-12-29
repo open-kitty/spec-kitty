@@ -31,7 +31,7 @@ from specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at import Backfil
 from specify_cli.upgrade.runner import MigrationRunner
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
-from tests._support.status_seed import seed_status_events
+from tests._support.status_seed import seed_status_events, seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -247,13 +247,28 @@ def test_all_canceled_mission_is_not_stamped(repo: Path) -> None:
     assert (feature_dir / "meta.json").read_bytes() == before
 
 
-def test_reopened_mission_is_never_stamped(repo: Path, predetermined_ledger: PredeterminedLedger) -> None:
+@pytest.mark.parametrize("recorded_in", ["status_log", "ledger"])
+def test_reopened_mission_is_never_stamped(repo: Path, predetermined_ledger: PredeterminedLedger, recorded_in: str) -> None:
+    """3.2.7 wrote the reopen as a row of the status log, for a Mission with no ledger; Core writes it to the ledger now."""
     feature_dir = _mission(repo, "reopened-mission", _ALL_TERMINAL, commit=False)
     meta = _meta(feature_dir)
     # ``mission reopen`` records the row and clears merged_*; reproduce that end state.
+    at = "2026-04-01T00:00:00+00:00"
+    payload = {"mission_slug": "reopened-mission", "reason": "follow-up", "reopened_by": "tester", "reopened_at": at}
     mission_id = str(meta["mission_id"])
-    reopened = {"mission_slug": "reopened-mission", "reason": "follow-up", "reopened_by": "tester", "reopened_at": "2026-04-01T00:00:00+00:00"}
-    predetermined_ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionReopened", "2026-04-01T00:00:00+00:00", reopened)]))
+    reopened = {
+        "event_id": "01KZREPENED000000000000000",
+        "event_type": "MissionReopened",
+        "aggregate_id": mission_id,
+        "aggregate_type": "Mission",
+        "schema_version": "3.0.0",
+        "timestamp": at,
+        "payload": {**payload, "mission_id": mission_id, "cleared_merge": {"merged_at": _LATEST_DONE}},
+    }
+    if recorded_in == "ledger":
+        predetermined_ledger.serve("mission_history", mission_id, served_history(mission_id, [("MissionReopened", at, payload)]))
+    else:
+        seed_status_rows(feature_dir, [reopened])
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "reopen")
     before = (feature_dir / "meta.json").read_bytes()
