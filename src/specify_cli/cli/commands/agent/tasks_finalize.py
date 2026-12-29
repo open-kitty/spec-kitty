@@ -28,7 +28,7 @@ the conftest ``console`` rebinding, and the port adapters constructed by
 authority). ``tasks.py`` re-imports the family in the explicit ``as``
 re-export form, so ``tasks.<name>`` stays a module attribute. Symbols with
 ZERO patch sites and a canonical home outside ``tasks.py`` (the
-``tasks_finalize_validation`` gates, the pre30 guard, ``TASKS_MD_FILENAME``)
+``tasks_finalize_validation`` gates, ``TASKS_MD_FILENAME``)
 are imported directly at module scope (cycle-safe: none of those modules
 import ``tasks``). read-surface-ssot-closeout WP08 (FR-001/NFR-001): the
 former ``resolve_feature_dir_for_mission`` pre30-guard-wiring seam is
@@ -70,7 +70,6 @@ from specify_cli.cli.commands.agent.tasks_finalize_validation import (
 )
 from specify_cli.cli.commands.agent.tasks_outline import TASKS_MD_FILENAME
 from specify_cli.status import BootstrapResult
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
 if TYPE_CHECKING:
     from specify_cli.status import WPMetadata
@@ -121,16 +120,12 @@ def _default_finalize_ports() -> TasksPorts:
 
 
 def _ft_resolve_context(st: _FinalizeState, ports: TasksPorts) -> None:
-    """Phase A: repo/branch/read-dir resolution + the pre30 guard + existence checks.
+    """Phase A: repo/branch/read-dir resolution + existence checks.
 
-    FR-010 / T035: the pre30-guard read is GUARD-ONLY (the coord-husk var fed ONLY
-    ``check_pre30_layout`` before being reassigned to the primary read), so migrate
-    it onto the kind-aware WORK_PACKAGE_TASK authority via the ``FsReader`` port.
     ``tasks.md`` and ``tasks/`` are PRIMARY-partition (FR-001 / C-001 per-leg split),
-    so this single read feeds BOTH the guard and the parse. The WP02 T013 proof
-    establishes the guard outcome is byte-identical across legs on a modern mission
-    (SC-002/NFR-001). Only the STATUS artifacts (bootstrap, event log) use the
-    coord-aware resolver in phase C.
+    read through the kind-aware WORK_PACKAGE_TASK authority via the ``FsReader`` port.
+    Only the STATUS artifacts (bootstrap, event log) use the coord-aware resolver in
+    phase C.
     """
     from specify_cli.cli.commands.agent import tasks as _tasks
 
@@ -145,12 +140,6 @@ def _ft_resolve_context(st: _FinalizeState, ports: TasksPorts) -> None:
     st.main_repo_root, st.target_branch = _tasks._ensure_target_branch_checked_out(repo_root, st.mission_slug, st.json_output)
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug)
     st.primary_feature_dir = ports.fs.planning_read_dir(handle, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
-    # Boundary guard — hard-reject pre-3.0 layout before any WP mutation (#1057)
-    try:
-        check_pre30_layout(st.primary_feature_dir)
-    except Pre30LayoutError as e:
-        _tasks._output_error(st.json_output, str(e))
-        raise typer.Exit(1) from None
     st.tasks_md = st.primary_feature_dir / TASKS_MD_FILENAME
     st.tasks_dir = st.primary_feature_dir / "tasks"
 

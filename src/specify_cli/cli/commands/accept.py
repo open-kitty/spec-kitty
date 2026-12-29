@@ -61,7 +61,6 @@ from specify_cli.git.origin_freshness import (
     resolve_origin_check_mode,
 )
 from specify_cli.git.origin_gate import run_origin_gate, verdict_payloads
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError
 from specify_cli.cli import StepTracker
 from specify_cli.cli.commands._owned_checkout import OwnedCheckoutOption, emit_owned_refusal, resolve_owned_or_adopt
 from specify_cli.cli.selector_resolution import resolve_mission_dir_with_bare_modern_fold
@@ -1312,11 +1311,7 @@ def _collect_summary_or_exit(
             owned=run.owned,
             path_conventions_waiver_reason=run.path_conventions_waiver_reason,
         )
-    except (Pre30LayoutError, AcceptanceError, AcceptanceMatrixParseError) as exc:
-        # #1057 / squad Blocker 1: a pre-3.0 lane-directory mission must hard-reject
-        # with the `spec-kitty upgrade` instruction and write NOTHING — never fall
-        # through to a vacuous all-done summary that auto-commits an unmigrated
-        # mission.
+    except (AcceptanceError, AcceptanceMatrixParseError) as exc:
         # T021 (mgifford, #2318): a malformed acceptance-matrix.json item
         # (a bad negative_invariants/criteria entry) is REPORTED here —
         # which item, why — instead of crashing with an unhandled TypeError

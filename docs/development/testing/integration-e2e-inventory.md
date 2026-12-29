@@ -149,7 +149,6 @@ A dated snapshot of the 184 test files under `tests/integration` (177) and `test
 | `test_post_merge_custom_mission_loader.py` | unit | D (done) | In-memory registry. |
 | `test_post_merge_index_refresh.py` | keep | - | Patched subprocess. |
 | `test_post_merge_unrelated_untracked.py` | partly | 2 (done) | The untracked-files consolidate moved to `consolidate/consolidate.feature`; the porcelain classifier tests are unit-level and the tracked-change case patches the porcelain read, so they stay. |
-| `test_pre30_layout_coord_husk_noop.py` | keep | - | Crafted husk. |
 | `test_prompt_builder_owned_arms.py` | keep | - | `build_prompt` with seeded events. |
 | `test_protected_primary_spec_commit.py` | keep | - | Stubbed `commit_for_mission`. |
 | `test_quickstart_end_to_end.py` | partly | 1c (done) | Steps 1, 3 and 5 moved to `charter/charter.feature`; step 2 stubs freshness and step 4 calls the pack validator API, so they stay. |

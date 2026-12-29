@@ -121,7 +121,6 @@ from specify_cli.core.agent_config import get_auto_commit_default as get_auto_co
 # relocated ``_ft_apply_writes`` body routes back through ``_tasks.<attr>``.
 from specify_cli.status import bootstrap_canonical_state as bootstrap_canonical_state
 from specify_cli.workspace.context import resolve_workspace_for_wp
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
 
 # ``locate_work_package`` (D7 ×16) keeps an explicit ``as`` re-export: the
@@ -594,7 +593,7 @@ from specify_cli.cli.commands.agent.tasks_map_requirements import (
     # the kind-aware ``tasks/`` read resolver — relocated in the final
     # registration-shim sweep. Explicit ``as`` re-export: a live
     # ``@patch("...agent.tasks._map_requirements_feature_dir")`` seam
-    # (test_pre30_guard_wiring.py, test_map_requirements_read_surface.py,
+    # (test_map_requirements_read_surface.py,
     # test_tasks_map_requirements_seam.py) and a direct-import surface
     # (test_coord_loop_tasks.py, test_requirement_mapping_coord_surface.py).
     _map_requirements_feature_dir as _map_requirements_feature_dir,
@@ -1260,17 +1259,6 @@ def add_history(
         # Ensure we operate on the target branch for this feature
         _ah_main_repo_root, _ = _ensure_target_branch_checked_out(repo_root, mission_slug, json_output)
 
-        # Boundary guard — hard-reject pre-3.0 layout before any WP mutation.
-        # Resolve through the kind-aware authority (resolution-authority gate:
-        # add_history is a WRITE-classified function, so a kind-blind
-        # resolve_feature_dir_for_mission here would be a coord-authority violation).
-        _ah_feature_dir = placement_seam(_ah_main_repo_root, mission_slug).read_dir(MissionArtifactKind.TASKS_INDEX)
-        try:
-            check_pre30_layout(_ah_feature_dir)
-        except Pre30LayoutError as e:
-            _output_error(json_output, str(e))
-            raise typer.Exit(1) from None
-
         # Load work package
         wp = locate_work_package(repo_root, mission_slug, task_id)
 
@@ -1484,17 +1472,6 @@ def validate_workflow(
         # Ensure we operate on the target branch for this feature
         _vw_main_repo_root, _ = _ensure_target_branch_checked_out(repo_root, mission_slug, json_output)
 
-        # Boundary guard — hard-reject pre-3.0 layout before reading any WP.
-        # Resolve through the kind-aware authority (resolution-authority gate:
-        # validate_workflow is WRITE-classified, so a kind-blind resolver here
-        # would be a coord-authority violation).
-        _vw_guard_feature_dir = placement_seam(_vw_main_repo_root, mission_slug).read_dir(MissionArtifactKind.TASKS_INDEX)
-        try:
-            check_pre30_layout(_vw_guard_feature_dir)
-        except Pre30LayoutError as e:
-            _output_error(json_output, str(e))
-            raise typer.Exit(1) from None
-
         # Load work package
         wp = locate_work_package(repo_root, mission_slug, task_id)
 
@@ -1615,21 +1592,8 @@ def list_dependents(
 
         mission_slug = _find_mission_slug(explicit_mission=mission, json_output=json_output, repo_root=repo_root)
         main_repo_root, _ = _ensure_target_branch_checked_out(repo_root, mission_slug, json_output)
-        # WP08 (FR-010 / T035): the pre30 guard read is GUARD-ONLY — the variable was
-        # reassigned to the primary WORK_PACKAGE_TASK read immediately after the guard,
-        # so the kind-blind coord-husk resolve_feature_dir_for_mission probe here served
-        # no purpose beyond the guard. Migrate it onto the kind-aware WORK_PACKAGE_TASK
-        # authority (``tasks/`` is PRIMARY-partition), so this single resolve now feeds
-        # BOTH the boundary guard and the graph builder. The WP02 T013 proof establishes
-        # the guard outcome is byte-identical across legs on a modern mission
-        # (SC-002/NFR-001); the redundant second reassignment is removed.
+        # ``tasks/`` is PRIMARY-partition: the kind-aware WORK_PACKAGE_TASK read feeds the graph builder.
         feature_dir = placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-        # Boundary guard — hard-reject pre-3.0 layout before reading any WP (#1057)
-        try:
-            check_pre30_layout(feature_dir)
-        except Pre30LayoutError as e:
-            _output_error(json_output, str(e))
-            raise typer.Exit(1) from None
 
         if not feature_dir.exists():
             _output_error(json_output, f"Mission directory not found: {feature_dir}")

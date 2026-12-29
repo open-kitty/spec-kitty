@@ -91,7 +91,6 @@ def test_add_history_on_a_coord_mission_records_to_the_coord_surface(tmp_path: P
     monkeypatch.setattr(tasks_module, "_emit_sparse_session_warning", lambda *_a, **_k: None)
     monkeypatch.setattr(tasks_module, "_find_mission_slug", lambda **_k: ctx.slug)
     monkeypatch.setattr(tasks_module, "_ensure_target_branch_checked_out", lambda root, *_a, **_k: (root, None))
-    monkeypatch.setattr(tasks_module, "check_pre30_layout", lambda *_a, **_k: None)
     monkeypatch.setattr(tasks_module, "locate_work_package", lambda *_a, **_k: SimpleNamespace(path=wp_path, agent="a", shell_pid=""))
 
     tasks_module.add_history(task_id="WP01", note="COORD-NOTE", mission=ctx.slug, agent="a", shell_pid=None, json_output=True)

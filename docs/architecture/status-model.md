@@ -829,23 +829,20 @@ writers that append raw decision and retrospective rows (`append_raw_rows_atomic
 do not pass through the status transaction, so they do not run this check
 (#5644).
 
-### Pre-3.0 layout rejection
+### Lane-directory layout
 
-Active `spec-kitty` commands (task, status, acceptance) require a post-3.0
-project layout — flat `tasks/WP*.md` files and `status.events.jsonl` as the
-status source of truth. Commands that encounter a pre-3.0 lane-directory layout
-(`tasks/planned/`, `tasks/doing/`, `tasks/for_review/`, `tasks/done/`
-containing `.md` files) will refuse to proceed:
-
-```
-Pre-3.0 layout detected (tasks/planned/ directories or frontmatter lane state).
-Run `spec-kitty upgrade` to migrate before continuing.
-```
-
-**Migration path**: Run `spec-kitty upgrade` (or
-`spec-kitty upgrade --migration 0.9.0_frontmatter_only_lanes`) to move WP
-files from lane subdirectories to flat `tasks/`. After upgrade, all active
-commands will work normally.
+Active `spec-kitty` commands (task, status, acceptance) read flat
+`tasks/WP*.md` files, with `status.events.jsonl` as the status source of
+truth. Work package files that still sit in the lane subdirectories of early
+releases (`tasks/planned/`, `tasks/doing/`, `tasks/for_review/`,
+`tasks/done/`) are not read, so the Mission is treated as having no work
+packages: `move-task`, `add-history` and `validate-workflow` report the work
+package as not found, and `accept` refuses and reports `tasks/WP*.md` as
+missing. This CLI does not
+migrate that layout. A project older than the upgrade floor is upgraded
+through Spec Kitty 3.2.7 first (see
+[`upgrade-floor.md`](../migrations/upgrade-floor.md)); a single leftover
+folder is repaired by moving its work package files into `tasks/`.
 
 The `lane` frontmatter field is historical/migration-only and is not written
 or read by any active command. Status is tracked exclusively through

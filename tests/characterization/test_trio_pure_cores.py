@@ -1027,7 +1027,6 @@ class TestCollectFeatureSummaryWiring:
 
         monkeypatch.setattr("mission_runtime.placement_seam", lambda *_a, **_k: SimpleNamespace(read_dir=lambda _kind: feature_dir))
         monkeypatch.setattr(acceptance_module, "_primary_anchor_feature_dir", lambda *_a, **_k: feature_dir)
-        monkeypatch.setattr(acceptance_module, "check_pre30_layout", lambda _fd: None)
         monkeypatch.setattr(acceptance_module, "_resolve_git_context", lambda _repo: ("kitty/mission-x", tmp_path, tmp_path, []))
         monkeypatch.setattr(acceptance_module, "_status_read_feature_dir", lambda *_a, **_k: feature_dir)
         monkeypatch.setattr(acceptance_module, "_accept_dirty_gate", lambda *_a, **_k: [])
@@ -1201,7 +1200,6 @@ class TestCollectFeatureSummaryWiring:
 
         monkeypatch.setattr("mission_runtime.placement_seam", lambda *_a, **_k: SimpleNamespace(read_dir=lambda _kind: coord_dir))
         monkeypatch.setattr(acceptance_module, "_primary_anchor_feature_dir", lambda *_a, **_k: primary_dir)
-        monkeypatch.setattr(acceptance_module, "check_pre30_layout", lambda _fd: None)
         monkeypatch.setattr(acceptance_module, "_resolve_git_context", lambda _repo: ("kitty/mission-x", tmp_path, tmp_path, []))
         monkeypatch.setattr(acceptance_module, "_status_read_feature_dir", lambda *_a, **_k: coord_dir)
         monkeypatch.setattr(acceptance_module, "_accept_dirty_gate", lambda *_a, **_k: [])

@@ -24,7 +24,6 @@ from mission_runtime import ActionContextError
 from specify_cli.cli.commands.agent import tasks, tasks_move_task, workflow
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.status import Lane
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -46,7 +45,6 @@ class Harness:
     skip_commit: bool = False
     protected_error: str | None = None
     self_review_error: str | None = None
-    pre30: bool = False
     old_lane: Lane = Lane.PLANNED
 
     @property
@@ -74,11 +72,6 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
         h.record("_output_error", json_output, message)
         h.errors.append(message)
 
-    def pre30(feature_dir: Path) -> None:
-        h.record("check_pre30_layout", feature_dir)
-        if h.pre30:
-            raise Pre30LayoutError(feature_dir, ["planned"])
-
     def placement(root: Path, slug: str, *, owned: Any = None) -> Any:
         h.record("placement_seam", root, slug, owned=owned)
         return SimpleNamespace(read_dir=lambda kind: h.tmp / "primary" / str(kind))
@@ -101,7 +94,6 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
     monkeypatch.setattr(tasks_move_task, "resolve_mission_identity", fake("resolve_mission_identity", SimpleNamespace(mission_id="01KZZZZZMISSIONID000000000")))
     monkeypatch.setattr(tasks_move_task, "_self_review_fallback_option_error", fake("_self_review_fallback_option_error", lambda: h.self_review_error))
     monkeypatch.setattr(tasks_move_task, "_mt_warn_worktree_kitty_specs", fake("_mt_warn_worktree_kitty_specs"))
-    monkeypatch.setattr(tasks_move_task, "check_pre30_layout", pre30)
     monkeypatch.setattr(tasks_move_task, "_read_transactional_wp_lane", fake("_read_transactional_wp_lane", lambda: h.old_lane))
     monkeypatch.setattr(tasks_move_task, "_mt_guard_planned_boundary_lanes", fake("_mt_guard_planned_boundary_lanes"))
     monkeypatch.setattr(tasks_move_task, "_mt_resolve_owned_review_base", fake("_mt_resolve_owned_review_base", "base-sha"))
@@ -274,21 +266,6 @@ def test_protected_branch_reports_a_self_review_option_error_instead(harness: Ha
         "intended_reviewer": None,
         "failure_reason": None,
     }
-
-
-def test_pre30_layout_refuses_before_locating_the_work_package(harness: Harness) -> None:
-    harness.pre30 = True
-    st = _state()
-
-    with pytest.raises(typer.Exit) as exit_info:
-        _resolve(harness, st)
-
-    assert exit_info.value.exit_code == 1
-    assert harness.errors == [
-        "Pre-3.0 layout detected (tasks/planned/ directories or frontmatter lane state).\nRun `spec-kitty upgrade` to migrate before continuing."
-    ]
-    assert "locate_work_package" not in harness.calls
-    assert st.mt_feature_dir == harness.coord_dir
 
 
 # ---------------------------------------------------------------------------

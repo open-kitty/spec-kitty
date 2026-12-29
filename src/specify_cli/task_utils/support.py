@@ -612,8 +612,7 @@ def locate_work_package(
 
     candidates = []
 
-    # Flat-layout only: search flat tasks/ directory (lane from frontmatter).
-    # The boundary guard (WP02) prevents pre-3.0 projects from reaching here.
+    # Flat-layout only: search the flat tasks/ directory.
     for path in tasks_root.glob("*.md"):
         if path.name.lower() == "readme.md":
             continue

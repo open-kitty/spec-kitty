@@ -150,7 +150,6 @@ from specify_cli.task_utils import (
     WorkPackage,
     ensure_lane,
 )
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
 from specify_cli.cli.commands.agent.tasks_move_task_hops import (
     commits_status_record as commits_status_record,
@@ -697,17 +696,6 @@ def _mt_refuse_protected_status_commit(st: _MoveTaskState) -> None:
     raise typer.Exit(1)
 
 
-def _mt_require_post30_layout(st: _MoveTaskState, feature_dir: Path) -> None:
-    """Validate: hard-reject a pre-3.0 lane-directory layout before any WP mutation (renders the error, exits 1)."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    try:
-        check_pre30_layout(feature_dir)
-    except Pre30LayoutError as e:
-        _tasks._output_error(st.json_output, str(e))
-        raise typer.Exit(1) from None
-
-
 def _mt_require_owned_source_lane(st: _MoveTaskState) -> None:
     """Validate: an owned checkout moves a WP only out of the local review lifecycle, up to approval."""
     if st.owned is not None and st.old_lane not in _OWNED_LIFECYCLE_LANES:
@@ -722,7 +710,7 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
 
     Thin orchestration (#7410): resolvers (``_mt_locate_checkout``,
     ``_mt_resolve_binding``) return values, validators
-    (``_mt_refuse_protected_status_commit``, ``_mt_require_post30_layout``,
+    (``_mt_refuse_protected_status_commit``,
     ``_mt_require_owned_source_lane``, ``_mt_guard_planned_boundary_lanes``)
     refuse or return, and only this function writes the resolved targets into
     *st*. The order is load-bearing: every refusal fires before the first read
@@ -757,17 +745,15 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     _mt_refuse_protected_status_commit(st)
     st.tracker_ref_values = tuple(t.strip() for t in (st.tracker_ref or []) if t and t.strip())
     _mt_warn_worktree_kitty_specs(st)
-    # Boundary guard — hard-reject pre-3.0 layout before any WP mutation.
     # WP06 FR-010 (T027): the shared coord-status dir STAYS on the coord husk.
     # ``feature_write_dir`` wraps ``resolve_feature_dir_for_mission`` (the kind-blind
     # coord-husk leg) — the SAME on-disk dir the pre-rewire body read; it feeds the
-    # pre30 guard, the authoritative event-log lane read (``_read_transactional_wp_lane``),
+    # authoritative event-log lane read (``_read_transactional_wp_lane``),
     # and the coord override persist. It is NEVER repointed to a primary kind — that
     # would move the event-log read off the coord husk and reintroduce the split-brain
     # FR-010 closes.
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug, owned=st.owned)
     st.mt_feature_dir = ports.coord.feature_write_dir(handle)
-    _mt_require_post30_layout(st, st.mt_feature_dir)
     st.wp = _tasks.locate_work_package(
         repo_root,
         st.mission_slug,

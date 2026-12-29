@@ -93,7 +93,6 @@ from specify_cli.core.subtask_rows import (
 from specify_cli.core.owned_mission import require_unstaged_index
 from specify_cli.status import Lane, SubtaskStatus, SubtaskValue, mission_lock_key, normalize_wp_id, resolve_subtask_status_alias, wp_snapshot_state
 from specify_cli.status import ActorRole, build_status_actor
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
 #: The tool slot of the mark-status actor when no ``--agent`` names one (FR-008).
 _OPERATOR_TOOL = "user"
@@ -263,7 +262,7 @@ def _ms_resolve_context(st: _MarkStatusState) -> None:
 
 
 def _ms_resolve_read_dir(st: _MarkStatusState, ports: TasksPorts) -> None:
-    """Phase B(ii): resolve the TASKS_INDEX read dir + status WRITE dir, + pre30 guard.
+    """Phase B(ii): resolve the TASKS_INDEX read dir + status WRITE dir.
 
     #2154 (FR-001 / T008): ``tasks.md`` is a TASKS_INDEX (primary-partition)
     artifact — resolve the READ leg through the SAME kind-aware authority the
@@ -280,20 +279,12 @@ def _ms_resolve_read_dir(st: _MarkStatusState, ports: TasksPorts) -> None:
     back to PRIMARY) instead of materializing/seeding the real coordination
     surface this writer must land on.
     """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug, owned=st.owned)
     st.feature_dir = ports.fs.planning_read_dir(handle, kind=MissionArtifactKind.TASKS_INDEX)
     # #3027: this TASKS_INDEX-resolved dir is also handed to
     # owning_wp_from_authored_roster, which reads WORK_PACKAGE_TASK-kinded
     # ``tasks/*.md`` files — see the pinning comment on that function.
     st.status_dir = ports.coord.feature_write_dir(handle)
-    # Boundary guard — hard-reject pre-3.0 layout before any WP mutation
-    try:
-        check_pre30_layout(st.feature_dir)
-    except Pre30LayoutError as e:
-        _tasks._output_error(st.json_output, str(e))
-        raise typer.Exit(1) from None
     st.tasks_md = st.feature_dir / TASKS_MD_FILENAME
 
 

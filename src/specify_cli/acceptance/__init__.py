@@ -38,7 +38,6 @@ from specify_cli.task_utils.support import TaskCliError
 from specify_cli.lanes.landing_route import lands_by_consolidation as _lands_by_consolidation
 from specify_cli.lanes.landing_route import mission_lands_through_consolidation
 from specify_cli.lanes.persistence import CorruptLanesError
-from specify_cli.upgrade.pre30_guard import check_pre30_layout
 from specify_cli.validators.paths import normalize_path_token
 
 # WP04 (coord-authority-trio-degod-01KX7094) split: pure lane-gate checks live
@@ -817,12 +816,7 @@ class AcceptanceResult:
 
 
 def _iter_work_packages(repo_root: Path, feature: str, *, owned: OwnedCheckout | None = None) -> Iterable[WorkPackage]:
-    """Iterate over work packages in flat tasks/ directory layout.
-
-    Pre-3.0 missions (lane-directory layout) are hard-rejected with
-    :class:`~specify_cli.upgrade.pre30_guard.Pre30LayoutError` — run
-    ``spec-kitty upgrade`` to migrate before running the acceptance scan.
-    """
+    """Iterate over work packages in flat tasks/ directory layout."""
     # WORK_PACKAGE_TASK is a PRIMARY-partition kind: route the WP-task read
     # through the kind-aware seam so a coord-topology mission reads its tasks off
     # the PRIMARY surface (where they live), not the materialized -coord husk
@@ -835,15 +829,6 @@ def _iter_work_packages(repo_root: Path, feature: str, *, owned: OwnedCheckout |
     tasks_dir = feature_path / "tasks"
     if not tasks_dir.exists():
         raise AcceptanceError(f"Feature '{feature}' has no tasks directory at {tasks_dir}.")
-
-    # Pre-3.0 layout: hard-reject (defense-in-depth — collect_feature_summary
-    # also guards eagerly). The retirement of the legacy reader must NOT degrade
-    # into a silent warn-and-skip: yielding zero work packages makes
-    # AcceptanceSummary vacuously ``all_done`` and lets ``accept`` auto-commit an
-    # unmigrated mission whose real (possibly un-done) WPs still sit in
-    # ``tasks/planned/`` etc. (#1057 / squad Blocker 1). Fail closed with the
-    # ``spec-kitty upgrade`` migration message, matching the task commands.
-    check_pre30_layout(feature_path)
 
     # Flat-layout: tasks/ directory, lane from frontmatter.
     for path in sorted(tasks_dir.glob("*.md")):
@@ -1596,15 +1581,6 @@ def collect_feature_summary(
     tasks_dir = feature_dir / "tasks"
     if not feature_dir.exists():
         raise AcceptanceError(f"Mission directory not found: {feature_dir}")
-
-    # #1057 / squad Blocker 1: hard-reject a pre-3.0 lane-directory mission BEFORE
-    # building the summary. WP tasks are a PRIMARY-partition kind, so they live on
-    # the primary anchor dir; the legacy detector reads ``tasks/{lane}/`` there.
-    # Without this guard the retired legacy reader degraded into an empty WP set →
-    # vacuously ``all_done`` → ``accept`` auto-committed an unmigrated mission. The
-    # raised ``Pre30LayoutError`` carries the ``spec-kitty upgrade`` instruction and
-    # is surfaced as exit 1 by every acceptance/verify entrypoint.
-    check_pre30_layout(feature_dir)
 
     branch, worktree_root, primary_repo_root, git_dirty_raw = _resolve_git_context(repo_root)
 

@@ -68,7 +68,6 @@ from specify_cli.coordination.commit_outcome import (
 )
 from specify_cli.requirement_mapping import CoverageSummary, RequirementKinds, grammar
 from specify_cli.status import mission_write_lock
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
 #: ``actor`` recorded on the ``tracker_refs`` ``InnerStateChanged`` annotation
 #: (WP08 / T030) -- mirrors the ``<FOO>_COMMAND_NAME`` convention used by the
@@ -369,12 +368,6 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
         if st.owned
         else _tasks._map_requirements_feature_dir(st.main_repo_root, st.mission_slug)
     )
-    # Boundary guard — hard-reject pre-3.0 layout before any WP mutation.
-    try:
-        check_pre30_layout(st.feature_dir)
-    except Pre30LayoutError as e:
-        _tasks._output_error(st.json_output, str(e))
-        raise typer.Exit(1) from None
     # PRIMARY-input invariant: ``spec.md`` is authored on PRIMARY — unchanged.
     # FR-011 / T012: fold the handle to its canonical dir NAME first so a bare
     # mid8 / human slug resolves the durable ``<slug>-<mid8>`` home (ambiguous
@@ -966,7 +959,7 @@ def _do_map_requirements(
 # (``resolve_planning_read_dir`` / ``MissionArtifactKind`` are module-scope
 # imports here already; neither is a ``tasks``-namespace patch seam). The
 # ``_mr_resolve_read_dirs`` call site above keeps routing through
-# ``_tasks.<attr>``, so the pre30-guard-wiring / read-surface
+# ``_tasks.<attr>``, so the read-surface
 # ``@patch("...agent.tasks._map_requirements_feature_dir")`` contracts keep
 # INTERCEPTING; ``tasks.py`` re-imports the name in the explicit ``as``
 # re-export form (NFR-002).

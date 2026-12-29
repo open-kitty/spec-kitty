@@ -202,8 +202,7 @@ def test_patched_render_intercepts_unknown_wp_gate_json_leg(tmp_path: Path) -> N
 def test_patched_map_requirements_feature_dir_intercepts_resolve_read_dirs(
     tmp_path: Path,
 ) -> None:
-    """``tasks._map_requirements_feature_dir`` (the pre30-guard-wiring patch
-    seam, tests/upgrade/test_pre30_guard_wiring.py) bites through
+    """``tasks._map_requirements_feature_dir`` (a patch seam) bites through
     ``_mr_resolve_read_dirs``'s ``_tasks.<attr>`` route."""
     st = _make_state()
     st.main_repo_root = tmp_path

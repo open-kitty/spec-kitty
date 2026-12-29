@@ -185,8 +185,7 @@ def test_patched_output_error_intercepts_validate_inputs_empty_ids() -> None:
 
 def test_resolve_read_dir_routes_tasks_index_kind_through_fs_port(tmp_path: Path) -> None:
     """``_ms_resolve_read_dir`` resolves the TASKS_INDEX surface through the
-    injected ``FsReader`` port (#2154 kind-aware WRITE-leg authority) and the
-    pre30 error leg routes ``tasks._output_error``."""
+    injected ``FsReader`` port (#2154 kind-aware WRITE-leg authority)."""
     st = _make_state()
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"

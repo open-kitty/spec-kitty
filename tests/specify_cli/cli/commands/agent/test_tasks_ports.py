@@ -11,16 +11,14 @@ Covers subtasks:
 * **T012** — stratification invariants (C-001 / research D2): READ ≠ WRITE ports;
   ``commit_status`` / ``commit_artifact`` are co-equal methods over disjoint
   seams; the canonicalizer fold is intra-adapter (C-002); exactly four ports.
-* **T013** — FR-010 pre30-guard dir-equivalence proof on the WP01 coord fixture.
+* **T013** — FR-010 read-dir findings on the WP01 coord fixture.
 
 FR-010 FINDING (see ``test_fr010_*`` below): on a coord topology the kind-blind
 ``resolve_feature_dir_for_mission`` and the kind-aware ``resolve_planning_read_dir``
 for a PRIMARY-partition kind resolve DIFFERENT dirs **by construction** — that is
 the split-brain FR-010 closes, so a literal path-equality proof is impossible for
-the pinned primary kinds. The parity that actually holds (and that de-risks the
-WP06/WP08 rewire) is the pre30 **guard-outcome** equivalence: ``check_pre30_layout``
-is byte-identically a no-op on both legs for a modern mission. Both facts are
-pinned below.
+the pinned primary kinds. That fact is pinned below. (The pre-3.0 layout guard
+these sites once fed is removed; the comments below that name it are history.)
 """
 
 from __future__ import annotations
@@ -56,7 +54,6 @@ from specify_cli.missions._read_path_resolver import (
     resolve_planning_read_dir,
 )
 from specify_cli.status.models import TransitionRequest
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 from tests import _click_universe as typer_click
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
@@ -520,8 +517,7 @@ def test_fr010_primary_kinds_resolve_primary_not_the_blind_dir(
     CONSTRUCTION (that is the split-brain being closed).
 
     Consequently a literal ``blind == kind_aware`` path-equality proof is
-    IMPOSSIBLE for the pinned primary kinds; the real parity is the guard-outcome
-    equivalence pinned in ``test_fr010_guard_outcome_is_byte_identical_...``.
+    IMPOSSIBLE for the pinned primary kinds.
     """
     blind = resolve_feature_dir_for_mission(coord_ctx.repo, coord_ctx.slug)
     for kind in _PRIMARY_GUARD_KINDS:
@@ -543,48 +539,6 @@ def test_fr010_only_status_partition_kind_matches_the_blind_dir(
     blind = resolve_feature_dir_for_mission(coord_ctx.repo, coord_ctx.slug)
     status_dir = resolve_planning_read_dir(coord_ctx.repo, coord_ctx.slug, kind=MissionArtifactKind.STATUS_STATE)
     assert status_dir == blind == coord_ctx.coord_feature_dir
-
-
-def _guard_outcome(path: Path) -> str:
-    """Reduce ``check_pre30_layout`` to a comparable outcome token."""
-    try:
-        check_pre30_layout(path)
-        return "no-op"
-    except Pre30LayoutError as exc:  # pragma: no cover - not hit on modern fixture
-        return f"raise:{sorted(exc.detected_dirs)}"
-
-
-def test_fr010_guard_outcome_is_byte_identical_across_legs(
-    coord_ctx: CoordTopologyContext,
-) -> None:
-    """FR-010 (the real NFR-001 parity): ``check_pre30_layout`` produces the
-    IDENTICAL outcome whether fed the current kind-blind coord-husk dir or the
-    pinned PRIMARY-partition dir, on the modern WP01 coord fixture.
-
-    This is the parity that de-risks the WP06/WP08 rewire: the guard is a no-op on
-    a modern mission regardless of leg, so migrating the read from the coord husk
-    to the primary anchor is observationally byte-identical (SC-002 / NFR-001).
-    """
-    blind = resolve_feature_dir_for_mission(coord_ctx.repo, coord_ctx.slug)
-    blind_outcome = _guard_outcome(blind)
-    assert blind_outcome == "no-op"  # sanity: modern fixture, guard does not fire
-
-    for kind in _PRIMARY_GUARD_KINDS:
-        primary_dir = resolve_planning_read_dir(coord_ctx.repo, coord_ctx.slug, kind=kind)
-        assert _guard_outcome(primary_dir) == blind_outcome, kind
-
-
-def test_fr010_guard_does_not_mutate_either_leg(
-    coord_ctx: CoordTopologyContext,
-) -> None:
-    """FR-010: the guard is a pure no-op — it mutates neither the husk nor the
-    primary tree (non-fakeable: snapshot rglob before/after)."""
-    blind = resolve_feature_dir_for_mission(coord_ctx.repo, coord_ctx.slug)
-    primary = resolve_planning_read_dir(coord_ctx.repo, coord_ctx.slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
-    for leg in (blind, primary):
-        before = set(leg.rglob("*"))
-        check_pre30_layout(leg)
-        assert set(leg.rglob("*")) == before, leg
 
 
 def test_fr010_move_task_status_read_must_stay_on_coord_husk(

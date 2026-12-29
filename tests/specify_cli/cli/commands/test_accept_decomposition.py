@@ -37,7 +37,6 @@ from specify_cli.cli.commands import accept as accept_module
 from specify_cli.cli.commands.accept import accept
 from specify_cli.consolidation.baseline import PrMergeEvidenceError
 from specify_cli.task_utils import TaskCliError
-from specify_cli.upgrade.pre30_guard import Pre30LayoutError
 from tests._owned_fixtures import RSnapshotter
 from tests.specify_cli.cli.commands.test_accept_clean_tree import _create_lane_feature
 
@@ -303,7 +302,6 @@ class TestSummaryCollectionErrors:
     @pytest.mark.parametrize(
         "error",
         [
-            Pre30LayoutError(Path("kitty-specs/x"), ["planned"]),
             AcceptanceError("acceptance refused"),
             AcceptanceMatrixParseError(section="negative_invariants", item_index=0, reason="bad item"),
         ],
