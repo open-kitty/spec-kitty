@@ -108,8 +108,13 @@ def test_corrupt_lanes_is_a_named_block(standing: str, tmp_path: Path) -> None:
 
     decision = _unmoved_bridge_call(repo, slug)
 
-    _assert_named_block(decision.to_dict(), slug)
+    assert (decision.kind, decision.next_command) == (DecisionKind.blocked, f"git log --oneline -- kitty-specs/{slug}/lanes.json"), decision.to_dict()
+    assert decision.reason is not None and "is corrupt or malformed" in decision.reason
     assert _run_position(run_dir) == position
+
+    (feature_dir / "lanes.json").unlink()
+    _commit(repo, "the other remedy the reason names")
+    assert _bridge(repo, slug).error_code == "LANES_MANIFEST_MISSING"
 
 
 @pytest.mark.parametrize(

@@ -90,8 +90,7 @@ VALID_RESULT_VALUES: tuple[str, ...] = ("success", "failed", "blocked")
 # The runtime may not import ``specify_cli.analysis_report``; the CLI wraps
 # ``check_analysis_report_current`` in a callable and injects it through
 # ``decide_next`` / ``query_current_state``. The bridge evaluates it only on the
-# ``analyze`` step and in the finalized-board override that would hand out
-# ``implement`` (it never reaches the pure cores module, B5).
+# ``analyze`` step (it never reaches the pure cores module, B5).
 
 #: ``Decision.error_code`` values of a software-dev ``analyze`` step re-issued
 #: because the analysis report is not current.
@@ -457,8 +456,7 @@ def decide_next(
             execute(decision.prompt_file)
 
     ``analysis_currency`` is the injected analysis-report check (WP07, FR-016):
-    the bridge reads it only on the software-dev ``analyze`` step and in the
-    finalized-board override that would hand out ``implement``; ``None`` there
+    the bridge reads it only on the software-dev ``analyze`` step; ``None`` there
     fails closed with ``ANALYSIS_CURRENCY_UNAVAILABLE``.
     """
     from runtime.next.runtime_bridge import decide_next_via_runtime
@@ -779,6 +777,31 @@ def _write_templateless_step_prompt(
         f"When the step is done, advance with:\n\n"
         f"    spec-kitty next --agent {agent} --mission {mission_slug}\n"
     )
+    return _write_step_prompt(action, prompt, config_root)
+
+
+def _write_confirm_step_prompt(
+    step_id: str,
+    mission_slug: str,
+    agent: str,
+    mission_type: str,
+    repo_root: Path,
+    owned: OwnedCheckout | None,
+) -> str:
+    """Write the prompt of a step that moves work packages when every one of them already completes it: confirm it."""
+    prompt = (
+        f"# {mission_type} — {step_id}\n\n"
+        f"The `{step_id}` step has nothing left to do: every work package already stands in a state that completes it, so there is "
+        "none to work on. Do not start or review one.\n\n"
+        f"Confirm the step with:\n\n"
+        f"    spec-kitty next --agent {agent} --mission {mission_slug} --result success\n\n"
+        "If this step can end in more than one way, the JSON answer lists them under `events`; add the one that applies "
+        "with `--event <event>`.\n"
+    )
+    return _write_step_prompt(step_id, prompt, owned.owned_root if owned is not None else repo_root)
+
+
+def _write_step_prompt(action: str, prompt: str, config_root: Path) -> str:
     fd, path = tempfile.mkstemp(prefix=f"spec-kitty-step-{action}-", suffix=".md", dir=prompt_tmp_dir(config_root))
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(prompt)

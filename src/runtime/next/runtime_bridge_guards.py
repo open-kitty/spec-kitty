@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -384,13 +385,26 @@ def _check_bare_prose_requirements_ready(feature_dir: Path) -> list[str]:
     return _cores._evaluate_bare_prose_requirements(facts)
 
 
+def waits_on_reopened_work(work: MissionWork, step_ids: Iterable[str], task_board_dir: Path, board: BoardStatus) -> bool:
+    """Whether a work package was reopened after the run passed the steps that move it.
+
+    True when one of ``step_ids`` moves no work package itself but declares ``completes_when``,
+    and that condition does not hold on ``board``. The advance and the query both decide by it.
+    """
+    if not board.has_log:
+        return False
+    waiting = (step for step in map(work.step, step_ids) if step is not None and not step.moves_work_packages and step.completes_when is not None)
+    return any(not _should_advance_wp_step(step.id, task_board_dir, work=work, board=board) for step in waiting)
+
+
 def _has_raw_dependencies_field(wp_file: Path) -> bool:
     """Check if WP file has an explicit 'dependencies' field in raw frontmatter.
 
-    Reads raw text to avoid auto-injection by read_frontmatter().
+    Reads raw text to avoid auto-injection by read_frontmatter(). Bytes that are not UTF-8
+    do not hide the field; the readers that need the file's text name such a file.
     """
     try:
-        text = wp_file.read_text(encoding="utf-8")
+        text = wp_file.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
     if not text.startswith("---"):

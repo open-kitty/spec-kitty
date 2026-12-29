@@ -47,6 +47,7 @@ from runtime.next.decision import (
     _compute_wp_progress,
     _find_first_wp_by_lane,
     _state_to_action,
+    _write_confirm_step_prompt,
     mission_work_at,
     mission_work_for,
 )
@@ -827,6 +828,42 @@ def _resolve_wp_board_action(
     )
 
 
+def _nothing_left_to_hand_out(
+    step_id: str,
+    mission_slug: str,
+    repo_root: Path,
+    *,
+    owned: OwnedCheckout | None = None,
+    status_read: StatusBoardRead | None = None,
+) -> bool:
+    """Whether every work package is finished and completes ``step_id``: the step is confirmed, not performed."""
+    from runtime.next.runtime_bridge_guards import _should_advance_wp_step  # lazy: it imports this module
+
+    resolved = _resolve_board_work(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
+    if isinstance(resolved, _WpBoardAction) or resolved.board_step is not None or not resolved.board.has_log:
+        return False
+    return _should_advance_wp_step(step_id, resolved.task_board_dir, work=mission_work_at(resolved.task_board_dir), board=resolved.board)
+
+
+def _wp_step_prompt(
+    step_id: str,
+    action: str,
+    wp_id: str | None,
+    *,
+    agent: str,
+    mission_slug: str,
+    mission_type: str,
+    feature_dir: Path,
+    repo_root: Path,
+    owned: OwnedCheckout | None,
+    status_read: StatusBoardRead | None,
+) -> tuple[str | None, str | None, str | None]:
+    """The prompt of a step that moves work packages: the package's own, or the request to confirm a step with none left."""
+    if wp_id is None and _nothing_left_to_hand_out(step_id, mission_slug, repo_root, owned=owned, status_read=status_read):
+        return _write_confirm_step_prompt(step_id, mission_slug, agent, mission_type, repo_root, owned), None, None
+    return _build_prompt_or_error(action, feature_dir, mission_slug, wp_id, agent, repo_root, mission_type, owned=owned)
+
+
 def _wp_iteration_action(
     step_id: str,
     mission_slug: str,
@@ -855,6 +892,8 @@ def _wp_iteration_action(
     if board.action is not None:
         return board.action, board.wp_id, board.workspace_path, None
     action, wp_id, workspace_path = _state_to_action(step_id, mission_slug, feature_dir, repo_root, owned=owned)
+    if action is None and _nothing_left_to_hand_out(step_id, mission_slug, repo_root, owned=owned, status_read=status_read):
+        action = step_id
     return action, wp_id, workspace_path, None
 
 
@@ -921,15 +960,17 @@ def _build_wp_iteration_decision(
             guard_failures or [],
         )
 
-    prompt_file, prompt_error, prompt_error_code = _build_prompt_or_error(
+    prompt_file, prompt_error, prompt_error_code = _wp_step_prompt(
+        step_id,
         action,
-        feature_dir,
-        mission_slug,
         wp_id,
-        agent,
-        repo_root,
-        mission_type,
+        agent=agent,
+        mission_slug=mission_slug,
+        mission_type=mission_type,
+        feature_dir=feature_dir,
+        repo_root=repo_root,
         owned=owned,
+        status_read=status_read,
     )
     # WP06 (FR-006/FR-013) / WP07 (FR-011): step_or_blocked never issues
     # kind=step with an unresolvable prompt_file; see the analogous note in
@@ -1029,15 +1070,17 @@ def _map_wp_step_decision(
                 step_id=step_id,
             )
         )
-    prompt_file, prompt_error, prompt_error_code = _build_prompt_or_error(
+    prompt_file, prompt_error, prompt_error_code = _wp_step_prompt(
+        step_id,
         action,
-        feature_dir,
-        mission_slug,
         wp_id,
-        agent,
-        repo_root,
-        mission_type,
+        agent=agent,
+        mission_slug=mission_slug,
+        mission_type=mission_type,
+        feature_dir=feature_dir,
+        repo_root=repo_root,
         owned=owned,
+        status_read=status_read,
     )
     return _materialize_decision(
         _cores.DecisionEnvelope(
