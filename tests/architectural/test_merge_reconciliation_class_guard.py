@@ -51,9 +51,6 @@ from mission_runtime.artifacts import (
 from specify_cli.cli.commands import init as _init_command
 from specify_cli.lanes.consolidation import _MERGE_DRIVERS
 from specify_cli.upgrade.migrations import (
-    m_3_1_1_event_log_merge_driver as _event_log_migration,
-)
-from specify_cli.upgrade.migrations import (
     auto_discover_migrations as _auto_discover_migrations,
 )
 from specify_cli.upgrade.migrations._merge_driver_seeding import (
@@ -606,15 +603,13 @@ def _migration_seed_attribute_lines() -> set[str]:
     """Every gitattributes ``merge=`` line the upgrade migrations seed.
 
     Discovered, not enumerated: every registered migration deriving from
-    ``MergeDriverSeedingMigration`` contributes its ``drivers``, plus the legacy
-    single-entry event-log migration (``m_3_1_1``, predates the shared base).
-    Their UNION is the upgraded-repo seed surface.
+    ``MergeDriverSeedingMigration`` contributes its ``drivers``. Their UNION is the upgraded-repo seed surface.
 
     Discovery matters here: an enumeration listing specific modules goes stale
     the moment a new driver migration lands, and this guard then passes a driver
     that no migration actually seeds — the exact failure it exists to catch.
     """
-    lines = {_event_log_migration._ATTRIBUTES_ENTRY}
+    lines: set[str] = set()
     _auto_discover_migrations()  # registration fires on import; discovery is lazy
     for migration in _MigrationRegistry.get_all():
         if isinstance(migration, _MergeDriverSeedingMigration):

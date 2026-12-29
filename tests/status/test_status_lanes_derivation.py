@@ -12,7 +12,6 @@ from __future__ import annotations
 import pytest
 
 from specify_cli import status_lanes
-from specify_cli.status.event_log_merge import _FORWARD_RANK
 from specify_cli.status.models import Lane as CliLane
 
 pytestmark = pytest.mark.fast
@@ -50,9 +49,3 @@ def test_genesis_is_the_only_non_authorable_lane() -> None:
 def test_cli_lane_enum_matches_package_plus_read_sentinel() -> None:
     cli_values = {lane.value for lane in CliLane}
     assert cli_values == set(status_lanes.PACKAGE_LANES) | {_READ_SENTINEL}
-
-
-def test_event_log_merge_forward_rank_excludes_genesis_and_keeps_order() -> None:
-    assert "genesis" not in _FORWARD_RANK
-    ordered = sorted(_FORWARD_RANK, key=_FORWARD_RANK.__getitem__)
-    assert ordered == ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "done"]

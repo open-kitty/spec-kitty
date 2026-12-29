@@ -27,16 +27,13 @@ from specify_cli.upgrade.migrations.base import BaseMigration
 from specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees import ExcludeWorktreesMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
-from specify_cli.upgrade.migrations.m_3_1_1_event_log_merge_driver import EventLogMergeDriverMigration
-from specify_cli.upgrade.migrations.m_3_2_6_decisions_event_log_merge_driver import (
-    DecisionsEventLogMergeDriverMigration,
-)
 from specify_cli.upgrade.migrations.m_3_2_6_issue_matrix_driver_repoint import IssueMatrixDriverRepointMigration
 from specify_cli.upgrade.migrations.m_3_2_6_meta_traces_merge_drivers import MetaTracesMergeDriverMigration
 from specify_cli.upgrade.migrations.m_3_2_7_review_cycle_merge_driver import ReviewCycleMergeDriverMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc5_decision_index_merge_driver import DecisionIndexMergeDriverMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc5_install_lane_tip_recorder import InstallLaneTipRecorderMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc7_exclude_spec_kitty import ExcludeSpecKittyMigration
+from specify_cli.upgrade.migrations.m_4_0_0rc10_retire_event_log_merge_driver import RetireEventLogMergeDriverMigration
 
 #: Every migration whose effect lives outside version control (per #6233).
 CLONE_LOCAL_MIGRATIONS: tuple[type[BaseMigration], ...] = (
@@ -44,12 +41,11 @@ CLONE_LOCAL_MIGRATIONS: tuple[type[BaseMigration], ...] = (
     ExcludeWorktreesMigration,
     InstallLaneTipRecorderMigration,
     MergeDriverSeedingMigration,
-    DecisionsEventLogMergeDriverMigration,
     MetaTracesMergeDriverMigration,
     IssueMatrixDriverRepointMigration,
     ReviewCycleMergeDriverMigration,
     DecisionIndexMergeDriverMigration,
-    EventLogMergeDriverMigration,
+    RetireEventLogMergeDriverMigration,
 )
 
 
@@ -113,20 +109,21 @@ def test_exclude_apply_twice_is_idempotent(git_project: Path, migration: BaseMig
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_merge_driver_apply_twice_is_idempotent(git_project: Path) -> None:
-    migration = DecisionsEventLogMergeDriverMigration()
+    migration = ReviewCycleMergeDriverMigration()
+    (driver,) = migration.drivers
     assert migration.apply(git_project, dry_run=False).success is True
     assert migration.apply(git_project, dry_run=False).success is True
 
     attributes = (git_project / ".gitattributes").read_text(encoding="utf-8")
-    assert attributes.count("kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log") == 1
-    driver = subprocess.run(
-        ["git", "config", "--local", "--get-all", "merge.spec-kitty-event-log.driver"],
+    assert attributes.count(driver.attributes_entry) == 1
+    configured = subprocess.run(
+        ["git", "config", "--local", "--get-all", f"merge.{driver.config_key}.driver"],
         cwd=git_project,
         capture_output=True,
         text=True,
         check=True,
     )
-    assert driver.stdout.strip().splitlines() == ["spec-kitty merge-driver-event-log %O %A %B"]
+    assert configured.stdout.strip().splitlines() == [driver.driver_command]
     assert migration.detect(git_project) is False
 
 

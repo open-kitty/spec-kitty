@@ -3,12 +3,9 @@
 Issue #6414 (parent epic #6411). ``spec-kitty-events`` 11.0.0 made
 ``Event.lamport_clock`` optional and turned ``status_event_sort_key`` into a
 4-tuple. Core imports none of that ordering surface: status is served in ledger
-order, and only the merge of an earlier release's committed log orders rows, by
-wall clock. This module pins both claims, so the
+order. This module pins that claim, so the
 audit recorded in ``docs/development/reference/optional-lamport-clock-consumers.md``
 cannot quietly become false.
-
-Each test name appears in that page's consumer table as its proof.
 """
 
 from __future__ import annotations
@@ -16,8 +13,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from specify_cli.status.event_log_merge import merge_event_payloads
 
 pytestmark = pytest.mark.fast
 
@@ -34,17 +29,6 @@ _AUDITED_IDENTIFIERS = (
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _AUDIT_PAGE = _REPO_ROOT / "docs/development/reference/optional-lamport-clock-consumers.md"
-
-
-def test_merge_event_payloads_ignores_clock() -> None:
-    """The event-log merge orders by ``(at, event_id)`` and keeps every row key."""
-    early = {"event_id": "01JAAAA0000000000000000030", "at": "2026-01-01T00:00:00+00:00", "lamport_clock": 9}
-    late = {"event_id": "01JAAAA0000000000000000031", "at": "2026-01-01T00:01:00+00:00", "lamport_clock": 1}
-
-    merged = merge_event_payloads([late], [early])
-
-    assert [row["event_id"] for row in merged] == [early["event_id"], late["event_id"]]
-    assert [row["lamport_clock"] for row in merged] == [9, 1]
 
 
 def test_inventory_lists_every_core_consumer() -> None:

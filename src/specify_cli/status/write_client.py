@@ -214,6 +214,9 @@ def _refusal(problem: _Problem, what: str) -> StatusWriteRefused:
         message = f"{what} was refused with a code this Core does not know: {code!r} (HTTP {problem.status})"
     if problem.detail:
         message = f"{message}: {problem.detail}"
+    if core is CoreWriteCode.PERSISTENCE_FAILED:
+        # The usual cause: an interrupted write left an incomplete last row, which no read reports.
+        message = f"{message} Run `spec-kitty agent status doctor --mission <slug> --fix` to repair an incomplete last row, then try again."
     return StatusWriteRefused(core, message, events_code=code, reason=problem.reason, status=problem.status)
 
 

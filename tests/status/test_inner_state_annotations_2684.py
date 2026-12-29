@@ -2,8 +2,6 @@
 
 * ``emit._infer_subtasks_complete``: an authored ``subtasks:`` roster against the
   event-sourced snapshot, fail-closed when the snapshot is silent;
-* ``store.is_non_lane_event``: an annotation is never skipped;
-* ``store.read_event_stream``: a malformed annotation and an unknown kind fail loud;
 * ``wp_state.annotate``: malformed ``wp_id`` and empty delta are refused;
 * model edges: ``WPInnerStateDelta.to_dict`` replace channel, ``InnerStateChanged.from_dict``
   ULID and kind validation.
@@ -13,7 +11,6 @@ Pure unit tests; no CLI or git surface is exercised.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -25,7 +22,6 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import StoreError, is_non_lane_event, read_event_stream_from_text
 from specify_cli.status.wp_state import annotate
 from tests._support.status_seed import seed_status_event, seed_status_events, start_ledger
 
@@ -127,35 +123,6 @@ def test_infer_subtasks_silent_snapshot_blocks_fail_closed(tmp_path: Path) -> No
     # A resolvable WP with an explicitly empty authored roster has nothing to block.
     _seed_roster(tmp_path, "WP99", [])
     assert _infer_subtasks_complete(tmp_path, "WP99") is True
-
-
-# ---------------------------------------------------------------------------
-# store.is_non_lane_event annotation discriminator (511)
-# ---------------------------------------------------------------------------
-
-
-def test_is_non_lane_event_never_skips_annotation() -> None:
-    """An annotation envelope is surfaced to reduce(), never skip-and-dropped."""
-    assert is_non_lane_event({"kind": "annotation", "event_name": "retrospective.x"}) is False
-
-
-# ---------------------------------------------------------------------------
-# store.read_event_stream_from_text fail-loud paths (581-582, 587)
-# ---------------------------------------------------------------------------
-
-
-def test_a_stored_malformed_annotation_raises() -> None:
-    """A kind==annotation line missing required keys fails loud (never silent)."""
-    stored = json.dumps({"kind": "annotation", "wp_id": "WP01"}) + "\n"
-    with pytest.raises(StoreError, match="Invalid event structure on line 1"):
-        read_event_stream_from_text(Path("mission"), stored)
-
-
-def test_a_stored_row_of_unknown_kind_raises() -> None:
-    """An unknown ``kind`` is never silently skipped."""
-    stored = json.dumps({"kind": "bogus", "wp_id": "WP01"}) + "\n"
-    with pytest.raises(StoreError, match="Unknown event kind 'bogus' on line 1"):
-        read_event_stream_from_text(Path("mission"), stored)
 
 
 # ---------------------------------------------------------------------------
