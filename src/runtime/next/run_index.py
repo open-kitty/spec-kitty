@@ -92,8 +92,8 @@ class RunDirOutsideRepoError(MissionRuntimeError):
         super().__init__(
             f"Run directory token {token!r} resolves to {resolved} which is outside the "
             f"invoking repository {repo_root}. Refusing to follow a nonportable runtime "
-            f"reference; heal a relocated index with `spec-kitty migrate` "
-            f"(or inspect it with `spec-kitty doctor run-index`)."
+            f"reference. A copied or moved project keeps the run index of the folder it came from: "
+            f"`spec-kitty doctor run-index` lists the entries and says how to repair them."
         )
 
     def to_dict(self) -> dict[str, Any]:

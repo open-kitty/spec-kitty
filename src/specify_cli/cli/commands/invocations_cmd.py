@@ -149,7 +149,7 @@ def _warn_legacy(legacy_ids: list[str]) -> None:
     """Emit a single warning for any legacy (pre-v2) records that were skipped."""
     if legacy_ids:
         _console_err.print(
-            f"[yellow]Warning:[/yellow] skipped {len(legacy_ids)} legacy Op record(s) (pre-v2 schema). Run 'spec-kitty upgrade' to migrate kitty-ops records."
+            f"[yellow]Warning:[/yellow] skipped {len(legacy_ids)} legacy Op record(s) (pre-v2 schema). They stay on disk as history; no command converts them."
         )
 
 

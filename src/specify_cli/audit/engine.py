@@ -228,8 +228,8 @@ def _residue_result(candidate: Path) -> MissionAuditResult:
         artifact_path=".",
         detail=(
             "directory holds no tracked spec.md or meta.json and no mission_id; not a Mission. "
-            "To make it a Mission, commit a spec.md or meta.json (in a project outside git, adding one is enough), "
-            "then run `spec-kitty upgrade`; or remove the folder"
+            "To make it a Mission, commit a spec.md or meta.json (in a project outside git, adding one is enough); "
+            "or remove the folder"
         ),
     )
     return MissionAuditResult(mission_slug=candidate.name, mission_dir=candidate, findings=[finding])

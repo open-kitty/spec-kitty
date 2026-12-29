@@ -28,7 +28,12 @@ from ._doctor_shared import console
 
 __all__ = ["register"]
 
-_HEAL_HINT = "spec-kitty migrate  # rewrites absolute run_dir paths to portable tokens"
+#: No command rewrites the index (the release-candidate upgrade step that did is gone), so the
+#: hint is the edit itself. The run store is always ``.kittify/runtime/runs/<run_id>``.
+_HEAL_HINT = (
+    "edit .kittify/runtime/feature-runs.json: replace each absolute run_dir with the portable form "
+    ".kittify/runtime/runs/<run_id>, using that entry's own run_id (no command does this)"
+)
 
 
 def describe_leaks(project_path: Path) -> list[str]:
@@ -43,7 +48,7 @@ def _run_index_audit(repo_root: Path, *, json_output: bool) -> None:
 
     Advisory (matches ``doctor provenance``): exits 1 when an absolute ``run_dir``
     leak is found so CI can gate on it if desired, but never mutates anything —
-    healing is the explicit ``spec-kitty migrate`` step.
+    healing is a hand edit of the index, which the hint describes.
     """
     leaks = describe_leaks(repo_root)
 
@@ -63,7 +68,7 @@ def _run_index_audit(repo_root: Path, *, json_output: bool) -> None:
     console.print(f"\n[bold yellow]Run-index finding(s)[/bold yellow] -- {len(leaks)} absolute run_dir(s)\n")
     for leak in leaks:
         console.print(f"  • [yellow]{leak}[/yellow]")
-    console.print(f"\n  [dim]Heal a relocated run index with:[/dim] {_HEAL_HINT}")
+    console.print(f"\n  [dim]To heal a relocated run index,[/dim] {_HEAL_HINT}", soft_wrap=True)
     console.print()
     raise typer.Exit(1)
 
@@ -82,7 +87,8 @@ def register(app: typer.Typer) -> None:
 
         Scans .kittify/runtime/feature-runs.json for run_dir values stored as
         absolute paths (nonportable — a copied or moved project resolves the
-        original folder's cursor). Read-only; heal with ``spec-kitty migrate``.
+        original folder's cursor). Read-only: it names the entries and the hand
+        edit that repairs them; no command rewrites the index.
 
         Examples:
             spec-kitty doctor run-index

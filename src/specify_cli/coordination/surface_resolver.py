@@ -204,16 +204,18 @@ class CoordinationBranchDeleted(StatusReadPathNotFound):
         landed_at = _target_log_shows_landing(repo_root, primary_candidate)
         if landed_at is not None:
             # A landed Mission whose coordination branch consolidation removed, recorded before
-            # ``merged_at`` existed (#4090): flattening would be the wrong repair, the backfill
-            # migration stamps the landing marker (#7433). The terminal-WP evidence only picks
-            # the remedy text here; the landed verdict stays ``mission_has_landed`` alone.
+            # ``merged_at`` existed (#4090): flattening would be the wrong repair. No command
+            # stamps the landing marker (``spec-kitty upgrade`` no longer runs the backfill),
+            # so the remedy is the edit itself. The terminal-WP evidence only picks the remedy
+            # text here; the landed verdict stays ``mission_has_landed`` alone.
             self.next_step = (
                 f"The coordination branch {coordination_branch!r} declared in "
                 f"meta.json no longer exists, and the status log on the target shows "
                 f"every work package done or canceled (last done {landed_at}) but "
                 f"meta.json has no merged_at: this Mission landed before the landing "
-                f"marker was recorded. Run `spec-kitty upgrade` to stamp merged_at; do "
-                f"not drop the `coordination_branch` key."
+                f"marker was recorded. Record the landing by hand: add "
+                f'`"merged_at": "{landed_at}"` to the Mission\'s meta.json on the target branch '
+                f"and commit it; do not drop the `coordination_branch` key."
             )
         else:
             self.next_step = (

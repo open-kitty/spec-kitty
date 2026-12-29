@@ -55,7 +55,7 @@ _COMMAND_INDENT = "  "
 #: The ``for_review`` refusal for a commit :func:`submission_refusals` finds in no possible window (#8525).
 COMMIT_IN_NO_REVIEW_WINDOW = "COMMIT_IN_NO_REVIEW_WINDOW"
 _TOOL_COMMIT_HINT = (
-    "A commit a tool made on the Mission branch (for example `spec-kitty upgrade` committing agent directories) is content too: recover from it the same way."
+    "A commit a tool made on the Mission branch is content too: recover from it the same way."
 )
 
 

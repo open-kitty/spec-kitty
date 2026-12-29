@@ -21,15 +21,16 @@ class LegacyRecordError(InvocationError):
 
     Raised by ``parse_op_event`` when a line cannot be parsed as a v2
     ``OpStartedEvent`` / ``OpCompletedEvent`` (e.g. a completed event without
-    ``closed_by``). Readers should warn once — pointing at ``spec-kitty
-    upgrade`` — and skip the record; the WP05 migration rewrites these files.
+    ``closed_by``). Readers warn once and skip the record. No command converts
+    such a record: it stays on disk as history.
     """
 
     def __init__(self, invocation_id: str | None, reason: str) -> None:
         self.invocation_id = invocation_id
         self.reason = reason
         super().__init__(
-            f"Legacy Op record{f' {invocation_id}' if invocation_id else ''}: {reason}. Run 'spec-kitty upgrade' to migrate kitty-ops records to the v2 schema."
+            f"Legacy Op record{f' {invocation_id}' if invocation_id else ''}: {reason}. "
+            "Records written before the v2 schema are not converted; this one is skipped and stays on disk."
         )
 
 
@@ -104,5 +105,5 @@ class UndeterminedModeForEvidenceError(InvalidModeForEvidenceError):
             f"Cannot promote evidence on invocation {invocation_id}: the record's "
             f"mode_of_work is {raw_mode!r}, which is not a recognised mode, so the "
             f"invocation's evidence eligibility cannot be determined. Repair the "
-            f"kitty-ops record (or run 'spec-kitty upgrade') and retry.",
+            f"kitty-ops record by hand and retry.",
         )

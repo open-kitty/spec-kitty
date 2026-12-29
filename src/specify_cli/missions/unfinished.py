@@ -18,8 +18,8 @@ fulfilment or delivery (Operator answer, 21 December 2026):
   blocked, or a declared step not completed) or cannot be read; with no run, or a
   completed one, nothing demonstrates unfinished work.
 
-What ``spec-kitty upgrade`` does about them (the stop and its ``--in-flight`` choices)
-is in :mod:`specify_cli.upgrade.in_flight_stop`. This module only reads: the Mission list,
+``spec-kitty upgrade`` and ``spec-kitty init`` name them and change nothing in them
+(:func:`specify_cli.cli.commands.init.converge_existing_project`). This module only reads: the Mission list,
 each Mission's ``meta.json`` landing marker, its status log through the status read door, and whether its recorded-definition
 directory exists. A Mission whose status cannot be read is reported as in flight
 (the safe direction: an unknown state is never read as finished).
