@@ -806,6 +806,7 @@ def _landed_spine(repo_root: Path, presence: _PresenceScope, lane_id: str, branc
     are measured from the lane's own base, or from the Mission base when a lane that landed whole has
     no readable own base. ``None`` when neither can be read: nothing shows which work to look for,
     and the claim refuses (:func:`_unmeasurable_landing_refusal`). A canceled work package's commits are not approved content.
+    A lane that landed only in part and has no readable own base is measured for *ahead* alone.
     """
     bases = [presence.lane_bases.get(lane_id), None if ahead else presence.mission_base]
     for lane_base in bases:

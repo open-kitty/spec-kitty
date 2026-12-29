@@ -114,6 +114,10 @@ def _drive_merge(tmp_path: Path, slug: str, *, refresh_returncode: int = 0):
         # closed. Ref lookups therefore run real git against the test repository (#7897, #7899).
         if "rev-parse" in cmd:
             return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
+        # The claim reads each lane's own commits with this query; an empty answer says the lane
+        # already landed, and the claim then refuses it for want of a recorded start (#8538).
+        if "rev-list" in cmd and "--first-parent" in cmd:
+            return real_git_command(cmd, kwargs.get("cwd") or tmp_path)
         if "update-index" in cmd and "--refresh" in cmd:
             # Allow caller to simulate divergence via non-zero return.
             return (refresh_returncode, "", "stat info differs")

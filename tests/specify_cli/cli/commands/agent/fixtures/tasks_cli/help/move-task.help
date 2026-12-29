@@ -44,7 +44,7 @@ Options
 --as-implementer With --to for_review out of in_review: record this re-submission as the implementer's own act (role implementer), so its --agent identity completes a claim that recorded no profile or model.
 --intended-reviewer <str> Reviewer that should have reviewed this WP before fallback.
 --reviewer-failure-reason <str> Reason the intended reviewer failed.
---done-override-reason <str> Required when --to done and merge ancestry cannot be verified; recorded in history/event reason
+--done-override-reason <str> Required when --to done and merge ancestry cannot be verified; recorded in history/event reason. Not accepted when the Mission's lifecycle declares land on the move: `spec-kitty consolidate` makes it
 --force Force move even with unchecked subtasks (does not bypass planned rollback feedback requirement). Out of in_review or approved it needs --note.
 --tracker-ref <str> External tracker reference (e.g., '#1298' or 'JIRA-123'). Repeatable; appended to the WP frontmatter tracker_refs.
 --skip-review-artifact-check Override a rejected latest review artifact when arbiter-approving; requires --note and records override evidence.
