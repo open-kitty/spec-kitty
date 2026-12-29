@@ -31,7 +31,7 @@ from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.status.emit import emit_status_transition
 from tests._support.events_stub import StubbedEvents
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import record_without_guards
 from tests.cli.commands.test_retrospect import sent_rows
 from tests.terminus.conftest import CoordMission, build_coord_mission
 from tests.terminus.conftest import _git_out as git_out
@@ -52,7 +52,8 @@ def _completed_coord_mission(tmp_path: Path, events: StubbedEvents, *, target_br
     repo = mission.repo
     (repo / ".kittify").mkdir(exist_ok=True)
     (repo / ".kittify" / "config.yaml").write_text("auto_commit: true\n", encoding="utf-8")
-    record_mission_type(mission.feature_dir)
+    # The history below is only read here, so the recorded lifecycle asks for no implementation or review evidence.
+    record_without_guards(mission.feature_dir, ("implementation-ready", "review-independent"))
     git_out(repo, "add", "--", ".kittify", str(mission.feature_dir))
     git_out(repo, "commit", "-q", "-m", "chore: enable auto-commit, record the definition")
 

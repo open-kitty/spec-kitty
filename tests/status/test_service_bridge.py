@@ -32,7 +32,7 @@ from tests._support.events_services import (  # noqa: F401 -- pytest fixture re-
     events_services,
     new_mission_id,
 )
-from tests._support.events_stub import StubbedEvents, stubbed_events  # noqa: F401 -- pytest fixture re-export
+from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import record_mission_type
 
 _ACTOR = {"role": "implementer", "profile": "python-pedro", "tool": "claude", "model": "opus"}
