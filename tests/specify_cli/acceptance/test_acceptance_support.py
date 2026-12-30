@@ -350,7 +350,7 @@ def test_accept_command_reports_approved_wps_without_closing(feature_repo: Path,
     assert [wp.work_package_id for wp in pending.work_packages] == ["WP01", "WP02", "WP03"]
     assert pending.lanes["planned"] == ["WP01", "WP02", "WP03"]
     assert pending.canceled_wps == []
-    assert "Move all work packages to approved or done." in pending.recommended_fix_order
+    assert "Take every work package to a finished state: accepted, or ended with an operator's reason." in pending.recommended_fix_order
 
     _approve_wp(feature_repo, mission_slug, "WP01")
     _approve_wp(feature_repo, mission_slug, "WP02")

@@ -41,6 +41,7 @@ from specify_cli.status.models import (
     StatusEvent,
     WPInnerStateDelta,
 )
+from tests._support.standing import work_package_states
 from tests._support.status_seed import seed_status_events
 from specify_cli.task_utils import LANES
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
@@ -380,23 +381,8 @@ def _acceptance_summary_with_states(
     lanes: dict[str, list[str]],
     provenance: dict[str, bool],
 ) -> AcceptanceSummary:
-    from specify_cli.acceptance.summary_core import WorkPackageState
-
     full_lanes = {lane: list(lanes.get(lane, [])) for lane in LANES}
-    work_packages = [
-        WorkPackageState(
-            work_package_id=wp_id,
-            lane=lane,
-            title=wp_id,
-            path=f"tasks/{wp_id}.md",
-            has_lane_entry=True,
-            latest_lane=lane,
-            metadata={"agent": "test-agent"},
-            has_operator_provenance=provenance.get(wp_id, False),
-        )
-        for lane, wp_ids in full_lanes.items()
-        for wp_id in wp_ids
-    ]
+    work_packages = work_package_states(lanes, operator_reason=[wp_id for wp_id, given in provenance.items() if given])
     return AcceptanceSummary(
         feature=_MISSION_SLUG,
         repo_root=Path("."),

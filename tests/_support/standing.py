@@ -8,7 +8,7 @@ them here, so the standing is the one the production rule gives for that state a
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.status import INCORPORATION_KEY
@@ -17,6 +17,7 @@ from tests._support.mission_definition import pinned_definitions
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
+    from specify_cli.acceptance.summary_core import WorkPackageState
 
 
 @functools.cache
@@ -43,3 +44,24 @@ def served_row(state: str, **fields: Any) -> dict[str, Any]:
 def served_rows(states: Mapping[str, str]) -> dict[str, dict[str, Any]]:
     """The rows of the work packages in *states* (``{wp_id: state}``)."""
     return {wp_id: served_row(state) for wp_id, state in states.items()}
+
+
+def work_package_states(states: Mapping[str, Sequence[str]], *, operator_reason: Collection[str] = ()) -> list[WorkPackageState]:
+    """Acceptance's record of each work package in *states* (``{state: [wp_id]}``); an operator ended the ones in *operator_reason*."""
+    from specify_cli.acceptance.summary_core import WorkPackageState
+
+    return [
+        WorkPackageState(
+            work_package_id=wp_id,
+            lane=state,
+            title=wp_id,
+            path=f"tasks/{wp_id}.md",
+            has_lane_entry=True,
+            latest_lane=state,
+            metadata={"agent": "test-agent"},
+            has_operator_provenance=wp_id in operator_reason,
+            standing=standing_in(state),
+        )
+        for state, wp_ids in states.items()
+        for wp_id in wp_ids
+    ]

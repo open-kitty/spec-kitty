@@ -67,10 +67,13 @@ pytestmark = [pytest.mark.unit]
 # ===========================================================================
 
 
+_FINISH_ALL = "Take every work package to a finished state: accepted, or ended with an operator's reason."
+
+
 def _base_fix_order_kwargs() -> dict[str, Any]:
     """All-clear inputs: nothing should recommend anything."""
     return {
-        "lanes": {"approved": ["WP01"], "done": ["WP02"]},
+        "packages_outstanding": False,
         "metadata_issues": [],
         "activity_issues": [],
         "unchecked_tasks": [],
@@ -90,7 +93,7 @@ class TestBuildRecommendedFixOrder:
         kwargs = _base_fix_order_kwargs()
 
         # Assumption check
-        assert not any(v for k, v in kwargs.items() if k != "lanes")
+        assert not any(v for v in kwargs.values())
 
         # Act
         result = acceptance_module._build_recommended_fix_order(**kwargs)
@@ -130,21 +133,13 @@ class TestBuildRecommendedFixOrder:
 
         assert result == ["Fix work-package metadata issues."]
 
-    def test_non_terminal_lane_recommends_move_to_approved_or_done(self) -> None:
+    def test_outstanding_work_packages_recommend_finishing_them(self) -> None:
         kwargs = _base_fix_order_kwargs()
-        kwargs["lanes"] = {"approved": [], "done": [], "in_review": ["WP01"]}
+        kwargs["packages_outstanding"] = True
 
         result = acceptance_module._build_recommended_fix_order(**kwargs)
 
-        assert result == ["Move all work packages to approved or done."]
-
-    def test_terminal_only_lanes_do_not_recommend_move(self) -> None:
-        kwargs = _base_fix_order_kwargs()
-        kwargs["lanes"] = {"approved": ["WP01"], "done": ["WP02"], "in_review": []}
-
-        result = acceptance_module._build_recommended_fix_order(**kwargs)
-
-        assert result == []
+        assert result == [_FINISH_ALL]
 
     def test_unchecked_tasks_recommends_completion(self) -> None:
         kwargs = _base_fix_order_kwargs()
@@ -215,7 +210,7 @@ class TestBuildRecommendedFixOrder:
         regardless of which dict keys the caller happened to populate first --
         this ordering is itself part of current, pinned behaviour."""
         kwargs: dict[str, Any] = {
-            "lanes": {"approved": [], "done": [], "for_review": ["WP01"]},
+            "packages_outstanding": True,
             "metadata_issues": ["WP01: missing agent"],
             "activity_issues": [
                 "Evidence: WP01 missing artifact_ref",
@@ -241,7 +236,7 @@ class TestBuildRecommendedFixOrder:
             "Switch to the mission branch or configured target branch named in the branch failure.",
             "Restore required mission artifacts before acceptance.",
             "Fix work-package metadata issues.",
-            "Move all work packages to approved or done.",
+            _FINISH_ALL,
             "Complete unchecked items in tasks.md.",
             "Resolve open NEEDS CLARIFICATION markers.",
             "Create or restore kitty-specs/<mission>/acceptance-matrix.json.",
@@ -1173,12 +1168,13 @@ class TestCollectFeatureSummaryWiring:
             return sentinel
 
         monkeypatch.setattr(acceptance_module, "_build_recommended_fix_order", _spy)
+        monkeypatch.setattr(acceptance_module, "_find_unchecked_tasks", lambda _f: ["- [ ] leftover"])
 
         summary = collect_feature_summary(tmp_path, "trio-mission", strict_metadata=False, mutate_matrix=False)
 
         assert summary.recommended_fix_order == sentinel
         assert set(captured.keys()) == {
-            "lanes",
+            "packages_outstanding",
             "metadata_issues",
             "activity_issues",
             "unchecked_tasks",
@@ -1187,10 +1183,10 @@ class TestCollectFeatureSummaryWiring:
             "git_dirty",
             "path_violations",
             "blocked_checks",
-            "all_packages_acceptable",
         }
-        # #7881: the provenance-aware lane decision rides along; with no tracked WP it is False.
-        assert captured["all_packages_acceptable"] is False
+        # A Mission with no tracked work package has none outstanding, and nothing that vouches for its unticked tasks (FR-009).
+        assert captured["packages_outstanding"] is False
+        assert captured["unchecked_tasks"] == ["- [ ] leftover"]
 
     def test_lane_gates_read_from_coord_dir_not_primary(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """T028 / WP04-#2107: the lane-gate check must read from the
@@ -1240,22 +1236,17 @@ class TestCollectFeatureSummaryWiring:
 
 class TestNormalizedUncheckedTasksHelper:
     def test_missing_tasks_file_sentinel_is_dropped(self) -> None:
-        result = acceptance_module._normalized_unchecked_tasks(["tasks.md missing"], {"planned": ["WP01"]})
+        result = acceptance_module._normalized_unchecked_tasks(["tasks.md missing"], all_packages_acceptable=False)
 
         assert result == []
 
     def test_all_terminal_work_packages_drops_unchecked_items(self) -> None:
-        result = acceptance_module._normalized_unchecked_tasks(["- [ ] leftover"], {"approved": ["WP01"], "done": ["WP02"]})
+        result = acceptance_module._normalized_unchecked_tasks(["- [ ] leftover"], all_packages_acceptable=True)
 
         assert result == []
 
     def test_non_terminal_work_package_keeps_unchecked_items(self) -> None:
-        result = acceptance_module._normalized_unchecked_tasks(["- [ ] leftover"], {"approved": [], "in_review": ["WP01"]})
-
-        assert result == ["- [ ] leftover"]
-
-    def test_no_tracked_work_packages_keeps_unchecked_items(self) -> None:
-        result = acceptance_module._normalized_unchecked_tasks(["- [ ] leftover"], {"planned": []})
+        result = acceptance_module._normalized_unchecked_tasks(["- [ ] leftover"], all_packages_acceptable=False)
 
         assert result == ["- [ ] leftover"]
 

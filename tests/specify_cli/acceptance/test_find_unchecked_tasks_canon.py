@@ -134,18 +134,12 @@ class TestNormalizedUncheckedTasksPreserved:
     distinct concern from the checkbox-row parser and must not drift."""
 
     def test_tasks_md_missing_sentinel_is_dropped(self) -> None:
-        assert _normalized_unchecked_tasks(["tasks.md missing"], {"planned": ["WP01"]}) == []
+        assert _normalized_unchecked_tasks(["tasks.md missing"], all_packages_acceptable=False) == []
 
     def test_all_terminal_wps_clears_unchecked_tasks(self) -> None:
         unchecked = ["- [ ] T001 leftover checkbox"]
-        lanes = {"approved": ["WP01"], "done": ["WP02"]}
-        assert _normalized_unchecked_tasks(unchecked, lanes) == []
+        assert _normalized_unchecked_tasks(unchecked, all_packages_acceptable=True) == []
 
     def test_non_terminal_wp_still_reports_unchecked_tasks(self) -> None:
         unchecked = ["- [ ] T001 leftover checkbox"]
-        lanes = {"approved": ["WP01"], "in_review": ["WP02"]}
-        assert _normalized_unchecked_tasks(unchecked, lanes) == unchecked
-
-    def test_no_tracked_wps_returns_unchecked_tasks_unchanged(self) -> None:
-        unchecked = ["- [ ] T001 leftover checkbox"]
-        assert _normalized_unchecked_tasks(unchecked, {"planned": []}) == unchecked
+        assert _normalized_unchecked_tasks(unchecked, all_packages_acceptable=False) == unchecked

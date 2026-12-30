@@ -36,6 +36,7 @@ from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPIn
 from specify_cli.status.store import StoreError
 from specify_cli.status.ledger_services import bound_seams
 from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+from tests._support.standing import work_package_states
 from tests._support.status_seed import seed_status_events, start_ledger
 from specify_cli.task_utils import LANES
 from tests._support.status_seed import seed_status_event
@@ -65,7 +66,7 @@ def _summary_with_lanes(tmp_path: Path, lanes: dict[str, list[str]]) -> Acceptan
         worktree_root=tmp_path,
         primary_repo_root=tmp_path,
         lanes=full_lanes,
-        work_packages=[],
+        work_packages=work_package_states(lanes),
         metadata_issues=[],
         activity_issues=[],
         unchecked_tasks=[],
@@ -82,36 +83,11 @@ def _summary_with_states(
     tmp_path: Path,
     lanes: dict[str, list[str]],
     *,
-    provenance: dict[str, bool] | None = None,
+    provenance: dict[str, bool],
 ) -> AcceptanceSummary:
-    """Like :func:`_summary_with_lanes`, but carries per-WP operator provenance.
-
-    WP06 / T023: the provenance-free ``_summary_with_lanes`` builds no
-    ``work_packages``, so every ``canceled`` WP reads as synthetic. This variant
-    materializes a :class:`WorkPackageState` per WP with the operator-provenance
-    flag, exercising the command-level acceptable-ending decision (FR-001/FR-003)
-    that ``AcceptanceSummary`` makes per-WP.
-    """
-    from specify_cli.acceptance.summary_core import WorkPackageState
-
-    provenance = provenance or {}
-    full_lanes = {lane: list(lanes.get(lane, [])) for lane in LANES}
-    work_packages = [
-        WorkPackageState(
-            work_package_id=wp_id,
-            lane=lane,
-            title=wp_id,
-            path=f"tasks/{wp_id}.md",
-            has_lane_entry=True,
-            latest_lane=lane,
-            metadata={"agent": "test-agent"},
-            has_operator_provenance=provenance.get(wp_id, False),
-        )
-        for lane, wp_ids in full_lanes.items()
-        for wp_id in wp_ids
-    ]
+    """Like :func:`_summary_with_lanes`, with an operator's reason for the work packages *provenance* names ``True``."""
     summary = _summary_with_lanes(tmp_path, lanes)
-    object.__setattr__(summary, "work_packages", work_packages)
+    summary.work_packages = work_package_states(lanes, operator_reason=[wp_id for wp_id, given in provenance.items() if given])
     return summary
 
 
@@ -152,7 +128,7 @@ def test_synthetic_cancellation_stays_a_blocker(tmp_path: Path) -> None:
     assert len(blockers) == 1
     assert "WP02: canonical lane is 'canceled'" in blockers[0]
     assert "operator-authored cancellation provenance required" in blockers[0]
-    assert "approved or done" in blockers[0]
+    assert "reopen it and finish it" in blockers[0]
 
 
 @pytest.mark.parametrize("lane", ["in_review", "blocked", "canceled"])
@@ -168,14 +144,6 @@ def test_acceptance_summary_all_done_rejects_non_accepted_ready_lanes(tmp_path: 
     [
         ("in_review", "complete the review"),
         ("blocked", "resolve the blocker"),
-        # WP06 / T023: evolve the interim assertion to the FINAL FR-003 behavior.
-        # WP02 widened the canceled blocker into a SUPERSET ("operator-authored
-        # cancellation provenance required — reopen or replace it … approved or
-        # done") to keep this suite green while deferring the assertion's
-        # evolution to WP06. The canceled row now pins the FR-003 core — a
-        # synthetic cancellation must name the missing operator provenance, not
-        # merely offer generic "reopen or replace it" guidance (which is still
-        # asserted present, below, so nothing is weakened).
         ("canceled", "operator-authored cancellation provenance required"),
     ],
 )
@@ -190,12 +158,11 @@ def test_acceptance_summary_reports_actionable_lane_blockers(tmp_path: Path, lan
     assert len(outstanding["lane_blockers"]) == 1
     assert f"WP02: canonical lane is '{lane}'" in outstanding["lane_blockers"][0]
     assert expected_action in outstanding["lane_blockers"][0]
-    assert "approved or done" in outstanding["lane_blockers"][0]
     if lane == "canceled":
         # The retained actionable guidance is NOT dropped by the FR-003
         # strengthening above — both the provenance demand and the
         # reopen/replace recovery hint must coexist.
-        assert "reopen or replace it" in outstanding["lane_blockers"][0]
+        assert "reopen it and finish it" in outstanding["lane_blockers"][0]
     assert any(item.check == "lane_blockers" and expected_action in item.detail for item in failed_checks)
     assert any(item["check"] == "lane_blockers" and expected_action in item["detail"] for item in payload["failed_checks"])
 

@@ -30,6 +30,7 @@ import pytest
 
 from specify_cli.acceptance.recorded_conventions import recorded_mission
 from specify_cli.validators.paths import PathValidationResult, validate_mission_paths
+from tests._support.standing import work_package_states
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -208,11 +209,11 @@ def test_only_a_fully_approved_lane_is_offered_as_a_candidate(
     lane_root = _lane_worktree(repo_root, with_dirs=("tests", "docs"))
     _lanes_json(feature_dir, wp_ids=("WP01",))
 
-    approved = _approved_lane_source_roots(repo_root, feature_dir, {"approved": ["WP01"], "done": []})
+    approved = _approved_lane_source_roots(repo_root, feature_dir, work_package_states({"approved": ["WP01"], "done": []}))
     assert approved == (lane_root,)
 
     # The same lane, with its work package still in review, is not offered.
-    in_review = _approved_lane_source_roots(repo_root, feature_dir, {"approved": [], "in_review": ["WP01"]})
+    in_review = _approved_lane_source_roots(repo_root, feature_dir, work_package_states({"approved": [], "in_review": ["WP01"]}))
     assert in_review == ()
 
 
@@ -226,7 +227,7 @@ def test_a_lane_with_an_unapproved_work_package_is_not_offered(
     _lane_worktree(repo_root, with_dirs=("tests", "docs"))
     _lanes_json(feature_dir, wp_ids=("WP01", "WP02"))
 
-    roots = _approved_lane_source_roots(repo_root, feature_dir, {"approved": ["WP01"], "done": []})
+    roots = _approved_lane_source_roots(repo_root, feature_dir, work_package_states({"approved": ["WP01"], "done": []}))
     assert roots == ()
 
 
@@ -245,7 +246,7 @@ def test_an_approved_planning_lane_is_skipped_not_predicted(
     manifest["lanes"].append({"lane_id": "lane-planning", "wp_ids": ["WP02"], "depends_on": []})
     (feature_dir / "lanes.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
-    roots = _approved_lane_source_roots(repo_root, feature_dir, {"approved": ["WP01", "WP02"], "done": []})
+    roots = _approved_lane_source_roots(repo_root, feature_dir, work_package_states({"approved": ["WP01", "WP02"], "done": []}))
     assert roots == (lane_root,)
 
 
@@ -258,7 +259,7 @@ def test_a_missing_lanes_manifest_offers_nothing(
     repo_root, feature_dir = mission_repo
     _lane_worktree(repo_root, with_dirs=("tests", "docs"))
 
-    assert _approved_lane_source_roots(repo_root, feature_dir, {"approved": ["WP01"]}) == ()
+    assert _approved_lane_source_roots(repo_root, feature_dir, work_package_states({"approved": ["WP01"]})) == ()
 
 
 # ---------------------------------------------------------------------------

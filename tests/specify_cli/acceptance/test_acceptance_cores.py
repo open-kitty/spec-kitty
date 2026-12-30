@@ -7,8 +7,7 @@ Direct in->out characterization of the NEW pure helpers extracted from
   computation ``collect_feature_summary``'s loop body used to run inline.
 * ``summary_core.evaluate_path_conventions`` / ``build_warnings`` -- the mission
   path-convention block and the final warnings assembly.
-* ``summary_core._has_blocked_check`` / ``_has_non_terminal_lane`` /
-  ``_has_issue_containing`` -- the predicates ``_build_recommended_fix_order``'s
+* ``summary_core._has_blocked_check`` / ``_has_issue_containing`` -- the predicates ``_build_recommended_fix_order``'s
   data table now delegates to (replacing the CC22 if-chain).
 * ``gates_core._resolve_lanes_manifest_or_stop`` / ``_evaluate_branch_gate`` /
   ``_evaluate_acceptance_matrix`` -- the three guard-clause stages
@@ -45,10 +44,8 @@ from specify_cli.acceptance.matrix import (
     write_acceptance_matrix,
 )
 from specify_cli.acceptance.summary_core import (
-    _build_recommended_fix_order,
     _has_blocked_check,
     _has_issue_containing,
-    _has_non_terminal_lane,
     build_warnings,
     build_work_package_state,
     evaluate_path_conventions,
@@ -59,6 +56,7 @@ from specify_cli.acceptance import (
 )
 from specify_cli.task_utils import WorkPackage
 from tests._support.mission_definition import foundation_lifecycle
+from tests._support.standing import served_row
 
 #: The lifecycle the strict gate's repair moves are named from: the foundation one the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -105,7 +103,7 @@ class TestBuildWorkPackageState:
         state, issues = build_work_package_state(
             wp,
             "WP01",
-            {"lane": "in_progress"},
+            served_row("in_progress"),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
@@ -125,7 +123,7 @@ class TestBuildWorkPackageState:
         assert state.lane == "in_progress"
         assert state.has_lane_entry is True
         assert state.latest_lane == "in_progress"
-        assert state.metadata == {"lane": "in_progress", "agent": None, "assignee": None, "shell_pid": None}
+        assert state.metadata == dict(lane="in_progress", agent=None, assignee=None, shell_pid=None)
 
     def test_terminal_lane_missing_assignee_and_shell_pid_is_exempt(self, tmp_path: Path) -> None:
         """#2369: a done/approved WP has no live shell -- only ``agent`` is
@@ -135,7 +133,7 @@ class TestBuildWorkPackageState:
         _state, issues = build_work_package_state(
             wp,
             "WP01",
-            {"lane": "done", "agent": "claude"},
+            served_row("done", agent="claude"),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer="claude",
@@ -149,7 +147,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent="authored-only")
 
         _state, issues = build_work_package_state(
-            wp, "WP01", {"lane": "approved", "agent": "slot-only"}, wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved", agent="slot-only"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
         )
 
         assert issues == [
@@ -167,7 +165,7 @@ class TestBuildWorkPackageState:
         state, issues = build_work_package_state(
             wp,
             "WP02",
-            {"lane": "canceled", "reason_source": "operator"},
+            served_row("canceled", reason_source="operator"),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
@@ -185,7 +183,7 @@ class TestBuildWorkPackageState:
         _state, issues = build_work_package_state(
             wp,
             "WP02",
-            {"lane": "canceled", "reason_source": "synthetic"},
+            served_row("canceled", reason_source="synthetic"),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
@@ -205,7 +203,7 @@ class TestBuildWorkPackageState:
         state, issues = build_work_package_state(
             wp,
             "WP02",
-            {"lane": "canceled", "cancellation_reason": ""},
+            served_row("canceled", cancellation_reason=""),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
@@ -224,7 +222,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent=None)
 
         state, issues = build_work_package_state(
-            wp, "WP01", {"lane": "approved"}, wp_path_root=tmp_path, strict_metadata=True, implementer="claude::", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude::", lifecycle=LIFECYCLE
         )
 
         assert issues == []
@@ -234,7 +232,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent=None)
 
         _state, issues = build_work_package_state(
-            wp, "WP01", {"lane": "canceled", "reason_source": "operator"}, wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
+            wp, "WP01", served_row("canceled", reason_source="operator"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
         )
 
         assert issues == []
@@ -250,7 +248,7 @@ class TestBuildWorkPackageState:
         state, issues = build_work_package_state(
             wp,
             "WP01",
-            {"lane": "canceled", "reason_source": reason_source},
+            served_row("canceled", reason_source=reason_source),
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer="claude::",
@@ -278,7 +276,7 @@ class TestBuildWorkPackageState:
         _state, issues = build_work_package_state(
             wp,
             "WP01",
-            {"lane": "in_progress"},
+            served_row("in_progress"),
             wp_path_root=tmp_path,
             strict_metadata=False,
             implementer=None,
@@ -332,7 +330,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=wp_path)
 
         state, _issues = build_work_package_state(
-            wp, "WP01", {"lane": "approved"}, wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
         )
 
         assert state.path == str(Path("kitty-specs") / "trio-mission" / "tasks" / "WP01.md")
@@ -341,7 +339,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "WP01.md", title='"Quoted Title"')
 
         state, _issues = build_work_package_state(
-            wp, "WP01", {"lane": "approved"}, wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
         )
 
         assert state.title == "Quoted Title"
@@ -513,54 +511,9 @@ class TestFixOrderPredicates:
         assert _has_blocked_check(checks, "mission_branch") is True
         assert _has_blocked_check(checks, "acceptance_matrix") is False
 
-    def test_has_non_terminal_lane(self) -> None:
-        assert _has_non_terminal_lane({"approved": ["WP01"], "in_review": []}) is False
-        assert _has_non_terminal_lane({"approved": [], "in_review": ["WP01"]}) is True
-
     def test_has_issue_containing(self) -> None:
         assert _has_issue_containing(["Evidence: WP01 missing"], "Evidence:") is True
         assert _has_issue_containing(["unrelated"], "Evidence:") is False
-
-
-_MOVE_ALL = "Move all work packages to approved or done."
-
-
-def _fix_order(lanes: dict[str, list[str]], *, all_packages_acceptable: bool | None) -> list[str]:
-    return _build_recommended_fix_order(
-        lanes=lanes,
-        metadata_issues=[],
-        activity_issues=[],
-        unchecked_tasks=[],
-        needs_clarification=[],
-        missing_artifacts=[],
-        git_dirty=[],
-        path_violations=[],
-        blocked_checks=[],
-        all_packages_acceptable=all_packages_acceptable,
-    )
-
-
-class TestFixOrderMoveAllStep:
-    """#7881: the "move all work packages" step never asks to undo an acceptable operator cancellation."""
-
-    def test_operator_canceled_wp_beside_an_approved_one_needs_no_move(self) -> None:
-        assert _MOVE_ALL not in _fix_order({"approved": ["WP01"], "canceled": ["WP02"]}, all_packages_acceptable=True)
-
-    def test_a_wp_still_in_flight_needs_the_move(self) -> None:
-        assert _MOVE_ALL in _fix_order({"approved": ["WP01"], "in_review": ["WP02"]}, all_packages_acceptable=False)
-
-    def test_a_canceled_wp_without_operator_provenance_needs_the_move(self) -> None:
-        assert _MOVE_ALL in _fix_order({"approved": ["WP01"], "canceled": ["WP02"]}, all_packages_acceptable=False)
-
-    def test_a_mission_that_delivered_nothing_still_gets_the_step(self) -> None:
-        assert _MOVE_ALL in _fix_order({"approved": [], "canceled": ["WP01"]}, all_packages_acceptable=True)
-
-    def test_without_provenance_the_lane_view_is_unchanged(self) -> None:
-        assert _MOVE_ALL in _fix_order({"approved": ["WP01"], "canceled": ["WP02"]}, all_packages_acceptable=None)
-
-    def test_a_mission_with_no_work_packages_has_nothing_to_move(self) -> None:
-        assert _MOVE_ALL not in _fix_order({}, all_packages_acceptable=False)
-        assert _MOVE_ALL not in _fix_order({"approved": [], "planned": []}, all_packages_acceptable=False)
 
 
 # ===========================================================================
