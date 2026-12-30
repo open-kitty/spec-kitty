@@ -1,0 +1,19 @@
+# One place for every external version. Exact versions only (no '+', no 'latest', no ranges).
+# Libraries without a version here take it from the Spring Boot BOM, which both modules import as a platform.
+[versions]
+spring-boot = "4.1.4"
+jgit = "7.8.0.202609011348-r"
+
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
+jackson-databind = { module = "tools.jackson.core:jackson-databind" }
+snakeyaml = { module = "org.yaml:snakeyaml" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj-core = { module = "org.assertj:assertj-core" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
