@@ -44,8 +44,7 @@ from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.for_review_gate import status_only_excluded_prefixes
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.ownership.matching import matches_owned, owned_patterns
-from specify_cli.status import OwnedFilesDeclaration, is_migration_actor
-from specify_cli.status_lanes import REVIEWED_LANES
+from specify_cli.status import OwnedFilesDeclaration, is_accepted, is_migration_actor
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
@@ -66,8 +65,6 @@ NO_IMPLEMENTATION = "no_implementation"
 #: ``policy_metadata[ATTESTATION_KEY]`` value of a lost-window attestation
 #: (``consolidate --attest-lost-window``, ``lost_window_attestation``).
 LOST_WINDOW = "lost_window"
-
-_APPROVED_MEMBERSHIP_LANES: frozenset[str] = REVIEWED_LANES
 
 
 def _bookkeeping_prefixes(mission_slug: str) -> tuple[str, ...]:
@@ -513,10 +510,8 @@ def _is_no_implementation_attestation(event: Any) -> bool:
 
 
 def _approved_wp_ids(work_packages: Mapping[str, Any], excluded_canceled_wp_ids: frozenset[str]) -> list[str]:
-    """Approved (or already-done), non-canceled work package ids of the reduced snapshot, sorted."""
-    return sorted(
-        wp for wp, state in work_packages.items() if wp not in excluded_canceled_wp_ids and str((state or {}).get("lane", "")) in _APPROVED_MEMBERSHIP_LANES
-    )
+    """The accepted (or already landed) work package ids of the served snapshot that are not kept out, sorted."""
+    return sorted(wp for wp, state in work_packages.items() if wp not in excluded_canceled_wp_ids and is_accepted(state))
 
 
 def _wp_task_dir(repo_root: Path, mission_slug: str, feature_dir: Path, *, owned: OwnedCheckout | None = None) -> Path:

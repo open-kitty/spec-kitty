@@ -282,7 +282,6 @@ def _phase_record_done(run: _MergeRunState) -> None:
     try:
         _record_merged_wps_done_for_merge(
             main_repo=run.main_repo,
-            feature_dir=run.feature_dir,
             mission_slug=run.mission_slug,
             lanes_manifest=run.lanes_manifest,
             target_branch=run.lanes_manifest.target_branch,

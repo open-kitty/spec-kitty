@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import shlex
 import zlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -69,7 +69,6 @@ if TYPE_CHECKING:
         ReviewArtifactFinding,
     )
 
-_DONE_LANE = "done"
 
 _PUSH_PREFLIGHT_EXPORTS = {
     "TargetBranchRefreshStatus",
@@ -1196,49 +1195,62 @@ def is_pure_behind_head_lag(
     return not reset_would_obstruct_untracked(repo_root, "HEAD")
 
 
-def _current_lanes_or_empty(main_repo: Path, mission_slug: str) -> dict[str, str]:
-    """``{wp_id: lane}`` reduced from the mission's status surface; ``{}`` when unreadable.
+def _current_rows_or_empty(main_repo: Path, mission_slug: str) -> Mapping[str, Mapping[str, Any]]:
+    """Each work package's status row; ``{}`` when the status is unreadable.
 
-    The same status read door the done bookkeeping and ``acceptably_canceled_wp_ids``
-    read. An unreadable surface proves no WP ``done``, so every WP counts as pending
+    The same status read door the landing bookkeeping and ``acceptably_canceled_wp_ids``
+    read. An unreadable surface proves no WP landed, so every WP counts as pending
     (the preflight then still asks the policy -- fail toward probing, never skip).
     """
     from specify_cli.status import StoreError, materialize_status, resolve_status_read
 
     try:
-        snapshot = materialize_status(resolve_status_read(main_repo, mission_slug))
+        rows: Mapping[str, Mapping[str, Any]] = materialize_status(resolve_status_read(main_repo, mission_slug)).work_packages
     except (FileNotFoundError, StoreError):
         return {}
-    return {wp_id: str(wp.get("lane", "")) for wp_id, wp in snapshot.work_packages.items() if isinstance(wp, dict)}
+    return rows
 
 
-def pending_done_wp_ids(
+def pending_landing_wp_ids(
     main_repo: Path,
     mission_slug: str,
     lanes_manifest: LanesManifest,
     *,
     excluded_canceled_wp_ids: frozenset[str],
 ) -> list[str]:
-    """The lane WPs the done bookkeeping would still write, in manifest order.
+    """The lane WPs the landing bookkeeping would still write, in manifest order.
 
-    Mirrors ``_record_merged_wps_done_for_merge``: canceled-with-provenance WPs are
-    skipped, and a WP whose current lane is already ``done`` writes nothing.
+    Mirrors ``_record_merged_wps_done_for_merge``: a WP whose work ended without landing is
+    skipped, and one the ledger already shows landed writes nothing.
     """
-    lanes = _current_lanes_or_empty(main_repo, mission_slug)
-    return [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id not in excluded_canceled_wp_ids and lanes.get(wp_id) != _DONE_LANE]
+    from specify_cli.status import Standing, recorded_standing
+
+    rows = _current_rows_or_empty(main_repo, mission_slug)
+    return [
+        wp_id
+        for lane in lanes_manifest.lanes
+        for wp_id in lane.wp_ids
+        if wp_id not in excluded_canceled_wp_ids and recorded_standing(rows.get(wp_id)) is not Standing.LANDED
+    ]
+
+
+#: The recorded lifecycle declares no ``executor_action: land``, so nothing says how its work is incorporated.
+LANDING_NOT_DECLARED = "LANDING_NOT_DECLARED"
+#: The lifecycle the Mission recorded cannot be read, so nothing says which of its work may be incorporated.
+RECORDED_LIFECYCLE_UNREADABLE = "RECORDED_LIFECYCLE_UNREADABLE"
 
 
 def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_manifest: LanesManifest) -> Refused | None:
-    """The refusal the done bookkeeping's land-carrying moves would meet, decided before anything moves; else ``None``.
+    """The refusal the landing moves of this consolidation would meet, decided before anything moves; else ``None``.
 
     Consolidation takes, for each pending WP, the one land-carrying edge its recorded
     lifecycle declares from the WP's state (``done_bookkeeping.land_edge_leaving``, the
-    selection the bookkeeping itself makes). Refused here, before the content reaches the
-    target: an approved WP no single such edge leaves, an edge that does not enter
-    ``done`` (the completion checks still read that name), and an edge whose actions the
-    executor would refuse, asked of the executor with the incorporation the run will
-    perform standing in (Operator ruling, 28 Dec 2026: an action is established
-    executable before any runs). Nothing runs.
+    selection the bookkeeping itself makes), into whichever state that edge enters. Refused
+    here, before the content reaches the target: a lifecycle that cannot be read, one that declares
+    no ``land`` at all (Operator ruling, 30 Dec 2026: incorporation needs ``land``), an accepted
+    WP more than one such edge leaves, and an edge whose actions the executor would refuse,
+    asked of the executor with the incorporation the run will perform standing in (Operator
+    ruling, 28 Dec 2026: an action is established executable before any runs). Nothing runs.
     """
     from mission_runtime import MissionArtifactKind, placement_seam
     from specify_cli.coordination.types import Refused as _Refused
@@ -1246,7 +1258,6 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
         TRANSITION_ACTION_NOT_EXECUTABLE,
         ActionContext,
         Incorporation,
-        Lane,
         TransitionActionRefused,
         actions_on,
         check_executable,
@@ -1256,40 +1267,42 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
     from specify_cli.consolidation.done_bookkeeping import land_edge_leaving
 
     feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-    lifecycle = mission_lifecycle(feature_dir)  # None: the move itself refuses an unreadable record by name
-    if lifecycle is None:
-        return None
-    declares_land = bool(lifecycle.land_edges())
 
-    def refused(code: str, why: str) -> Refused:
-        return _Refused(
-            error_code=code,
-            message=f"{why} Consolidation would be refused this move after landing the content, so nothing was consolidated.",
-            destination_ref=lanes_manifest.target_branch,
-            next_step=(
-                "This Mission runs from the definition recorded when it was created, so correcting the supplied definition "
-                "or granting it execution now helps only Missions created afterwards."
-            ),
+    def refused(code: str, why: str, next_step: str) -> Refused:
+        return _Refused(error_code=code, message=f"{why} Nothing was consolidated.", destination_ref=lanes_manifest.target_branch, next_step=next_step)
+
+    lifecycle = mission_lifecycle(feature_dir)
+    if lifecycle is None:
+        return refused(
+            RECORDED_LIFECYCLE_UNREADABLE,
+            f"The work-package lifecycle {mission_slug} recorded when it was created cannot be read, so nothing says which of its work may be incorporated.",
+            f"Restore the recorded definition under kitty-specs/{mission_slug}/mission-type/ from version control, then run this again.",
+        )
+    recorded_at_create = (
+        "This Mission runs from the definition recorded when it was created, so correcting the supplied definition "
+        "or granting it execution now helps only Missions created afterwards."
+    )
+    land_edges = lifecycle.land_edges()
+    if not land_edges:
+        return refused(
+            LANDING_NOT_DECLARED,
+            f"Lifecycle {lifecycle.id!r} declares no executor_action: land on any transition, so it does not say how its work is incorporated.",
+            f"{recorded_at_create} Declare executor_action: land on the transition that lands accepted work.",
         )
 
-    standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch) if declares_land else None
+    standing_in = Incorporation(consolidation_id="preflight", content_revision="preflight", target=lanes_manifest.target_branch)
     definition = mission_definition(feature_dir)
-    lanes = _current_lanes_or_empty(main_repo, mission_slug)
-    by_state = {lanes[wp_id]: wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id in lanes}
+    rows = _current_rows_or_empty(main_repo, mission_slug)
+    by_state = {str(rows[wp_id].get("lane", "")): wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id in rows}
     for state, wp_id in by_state.items():
-        # A lifecycle that declares no ``land`` is taken from approved to done, with whatever other actions that edge carries.
-        edge = land_edge_leaving(lifecycle, state) if declares_land else (state, _DONE_LANE)
-        if edge is None or edge not in lifecycle.edges:
-            if state != Lane.APPROVED.value or not declares_land:
-                continue  # not a state consolidation lands from; the approval checks own it
+        if not any(source == state for source, _target in land_edges):
+            continue  # not a state consolidation lands from; the readiness and exclusion checks own it
+        edge = land_edge_leaving(lifecycle, state)
+        if edge is None:
             return refused(
                 TRANSITION_ACTION_NOT_EXECUTABLE,
-                f"{wp_id} is in {state!r}, and lifecycle {lifecycle.id!r} declares land but not on exactly one edge leaving that state.",
-            )
-        if edge[1] != _DONE_LANE:
-            return refused(
-                TRANSITION_ACTION_NOT_EXECUTABLE,
-                f"{wp_id} would land along {edge[0]} -> {edge[1]}, and this Core completes a consolidation only in {_DONE_LANE!r}.",
+                f"{wp_id} is in {state!r}, and more than one transition of lifecycle {lifecycle.id!r} that leaves that state declares land.",
+                recorded_at_create,
             )
         context = ActionContext(
             wp_id=wp_id,
@@ -1305,7 +1318,7 @@ def refuse_unexecutable_land_actions(main_repo: Path, mission_slug: str, lanes_m
         try:
             check_executable(actions_on(lifecycle, *edge), context)
         except TransitionActionRefused as refusal:
-            return refused(refusal.code, str(refusal))
+            return refused(refusal.code, str(refusal), recorded_at_create)
     return None
 
 
@@ -1343,14 +1356,13 @@ def refuse_protected_status_target(
 
     if excluded_canceled_wp_ids is None:
         excluded_canceled_wp_ids = frozenset(acceptably_canceled_wp_ids(main_repo, mission_slug))
-    pending = pending_done_wp_ids(main_repo, mission_slug, lanes_manifest, excluded_canceled_wp_ids=excluded_canceled_wp_ids)
+    pending = pending_landing_wp_ids(main_repo, mission_slug, lanes_manifest, excluded_canceled_wp_ids=excluded_canceled_wp_ids)
     if not pending:
         return None
     request = TransitionRequest(
         feature_dir=placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK),
         mission_slug=mission_slug,
         wp_id=pending[0],
-        to_lane="done",
         actor=build_system_actor(MERGE_ACTOR),
         repo_root=main_repo,
     )

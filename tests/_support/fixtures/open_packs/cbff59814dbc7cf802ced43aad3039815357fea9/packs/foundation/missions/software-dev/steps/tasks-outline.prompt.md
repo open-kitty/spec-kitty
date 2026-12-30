@@ -170,7 +170,7 @@ work_packages:
 - `id`: Work package identifier (`WP01`, `WP02`, ...)
 - `title`: Short human-readable name
 - `dependencies`: List of WP IDs this WP depends on. `[]` = explicitly no deps (authoritative); if the key is **absent**, `tasks-packages` may fill it based on analysis.
-- `owned_files`: Glob patterns for files this WP touches. WPs that can run in parallel (no dependency path between them) must not share files; WPs linked by a dependency path may, which places them in one execution lane. A `code_change` WP must NOT list any `kitty-specs/` path here (see the staged ownership rule below).
+- `owned_files`: Glob patterns for files this WP touches. WPs that can run in parallel (no dependency path between them) must not share files; WPs linked by a dependency path may, which places them in one execution lane. A `code_change` WP must NOT list any `kitty-specs/` path here (see the staged ownership rule below). A WP that owes no implementation (a decision, coordination or verification WP) has `owned_files: []`; leaving the key out does not say so.
 - `requirement_refs`: Requirement IDs declared in `spec.md` (kinds FR/NFR/C/SC, digits, an optional single lowercase letter suffix) addressed by this WP. Success criteria are tracked, not gating. A `<mission-slug>#<ID>` citation of another mission's ID is kept and reported as `foreign_qualified`, but never counts as this mission's coverage. Items are kept exactly as written.
 - `plan_concern_refs`: Implementation concern IDs from `plan.md` (IC-##) addressed by this WP. Use `cross_cutting: true` instead if the WP is shared infrastructure with no specific concern.
 - `cross_cutting`: Set to `true` for infrastructure WPs that span all concerns and have no specific IC-## ref.

@@ -165,6 +165,19 @@ from .transition_action_executor import (
     mission_definition,
     mission_lifecycle,
 )
+from .standing import (
+    INCORPORATION_KEY,
+    Standing,
+    is_accepted,
+    is_delivered,
+    is_finished,
+    is_kept_out,
+    is_undeclared,
+    recorded_standing,
+    unfinished_wp_ids,
+    unlanded_wp_ids,
+    will_not_land,
+)
 from .resolved_binding import (
     ResolvedBinding,
 )
@@ -584,6 +597,17 @@ __all__ = [
     "actions_on",
     "check_executable",
     "mission_definition",
+    "INCORPORATION_KEY",
+    "Standing",
+    "is_accepted",
+    "is_delivered",
+    "is_finished",
+    "is_kept_out",
+    "is_undeclared",
+    "recorded_standing",
+    "unfinished_wp_ids",
+    "unlanded_wp_ids",
+    "will_not_land",
     "mission_lifecycle",
     # lifecycle-consumption-and-legality-01MAMSVZ WP06 (R1): guard evaluation for step transitions.
     "GuardInputs",

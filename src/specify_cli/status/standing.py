@@ -1,0 +1,179 @@
+"""Where a work package stands towards incorporation, read from its Mission's recorded lifecycle (Charter ADR-0099).
+
+Whether a work package's work may be, was, or must not be incorporated is what the lifecycle's
+author declared, never what a state happens to be called:
+
+* a state an ``executor_action: land`` edge leaves is **accepted**: its work is ready to land;
+* a state such an edge enters is **landed**, when the work package's record shows the landing;
+* a state that declares ``incorporation: excluded`` keeps its work out, whether the work ended
+  there (**excluded**) or only waits there (**on hold**);
+* a terminal state that is none of these has **ended** with its work undeclared, and undeclared
+  is no permission: consolidation refuses a branch that holds such work;
+* in a lifecycle that declares no ``land`` at all, a terminal state that does not exclude has
+  **concluded**: its work is finished, and nothing incorporates it;
+* every other state is **open**.
+
+:func:`standing_of` is pure. The served status records its answer on each work package's row
+under :data:`INCORPORATION_KEY` (``served_status.served_snapshot``), so consolidation, the lane
+checks and acceptance read one answer. A row without the key was served for a Mission whose recorded
+lifecycle could not be read: :func:`recorded_standing` answers ``None``, which no reader may take for any standing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Mapping
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any
+
+from specify_cli.status_lanes import has_operator_provenance
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
+
+__all__ = [
+    "INCORPORATION_KEY",
+    "Standing",
+    "ends_unlanded",
+    "is_accepted",
+    "is_delivered",
+    "is_finished",
+    "is_kept_out",
+    "is_undeclared",
+    "landing_needs_history",
+    "recorded_standing",
+    "standing_of",
+    "unfinished_wp_ids",
+    "unlanded_wp_ids",
+    "will_not_land",
+]
+
+#: The key of a served work-package row that carries its :class:`Standing`.
+INCORPORATION_KEY = "incorporation"
+
+
+class Standing(StrEnum):
+    """Where one work package stands towards incorporation (see the module docstring)."""
+
+    OPEN = "open"
+    ACCEPTED = "accepted"
+    LANDED = "landed"
+    EXCLUDED = "excluded"
+    ON_HOLD = "on_hold"
+    ENDED = "ended"
+    CONCLUDED = "concluded"
+
+
+#: The standings whose work the claim credits: accepted, or already landed.
+_CREDITED = frozenset({Standing.ACCEPTED, Standing.LANDED})
+#: The standings of work an author keeps out.
+_KEPT_OUT = frozenset({Standing.EXCLUDED, Standing.ON_HOLD})
+#: The standings that deliver something to the Mission.
+_DELIVERED = _CREDITED | {Standing.CONCLUDED}
+#: The standings of work that ended without landing: an acceptable end only with an operator's reason.
+_ENDS_UNLANDED = frozenset({Standing.EXCLUDED, Standing.ENDED})
+
+
+def landing_needs_history(lifecycle: RecordedLifecycle, states: Collection[str]) -> bool:
+    """Whether the state alone cannot tell if a work package in one of *states* landed.
+
+    It cannot when a landing's target can also be entered without landing, or when a terminal state
+    can be reached after one. The released lifecycles have neither, so no history is read for them.
+    """
+    lands = set(lifecycle.land_edges())
+    targets = {target for _source, target in lands}
+    if any(target in targets and (source, target) not in lands for source, target in lifecycle.edges if target in states):
+        return True
+    leaves_landed = any(source in targets for source, _target in lifecycle.edges)
+    return leaves_landed and bool(lifecycle.terminal_states.intersection(states) - targets)
+
+
+def _landed_by_record(lifecycle: RecordedLifecycle, moves: Iterable[tuple[str, str]]) -> bool:
+    """Whether *moves* (``(from, to)``, in record order) show a landing that later work did not reopen."""
+    lands = set(lifecycle.land_edges())
+    targets = {target for _source, target in lands}
+    landed = False
+    for move in moves:
+        if move in lands:
+            landed = True
+        elif move[1] not in targets and move[1] not in lifecycle.terminal_states:
+            landed = False
+    return landed
+
+
+def standing_of(lifecycle: RecordedLifecycle, state: str, moves: Iterable[tuple[str, str]] | None = None) -> Standing:
+    """The standing of a work package in *state* of *lifecycle*.
+
+    *moves* are its recorded transitions, given when :func:`landing_needs_history` asked for them;
+    without them the state decides.
+    """
+    lands = lifecycle.land_edges()
+    if any(source == state for source, _target in lands):
+        return Standing.ACCEPTED
+    terminal = state in lifecycle.terminal_states
+    enters = any(target == state for _source, target in lands)
+    if (enters or terminal) and (enters if moves is None else _landed_by_record(lifecycle, moves)):
+        return Standing.LANDED
+    if state in lifecycle.excluded_states:
+        return Standing.EXCLUDED if terminal else Standing.ON_HOLD
+    if terminal:
+        return Standing.ENDED if lands else Standing.CONCLUDED
+    return Standing.OPEN
+
+
+def recorded_standing(row: Mapping[str, Any] | None) -> Standing | None:
+    """The standing a served *row* carries; ``None`` for no row, or one served without a readable lifecycle."""
+    value = (row or {}).get(INCORPORATION_KEY)
+    return Standing(value) if value is not None else None
+
+
+def is_accepted(row: Mapping[str, Any] | None) -> bool:
+    """Whether the work of the work package in *row* is accepted, or landed: the one membership test of the consolidation claim."""
+    return recorded_standing(row) in _CREDITED
+
+
+def is_kept_out(row: Mapping[str, Any] | None) -> bool:
+    """Whether *row*'s state declares ``incorporation: excluded``."""
+    return recorded_standing(row) in _KEPT_OUT
+
+
+def is_undeclared(row: Mapping[str, Any] | None) -> bool:
+    """Whether the work in *row* ended with nothing said about its incorporation, which is no permission to incorporate it."""
+    return recorded_standing(row) is Standing.ENDED
+
+
+def will_not_land(row: Mapping[str, Any] | None) -> bool:
+    """Whether consolidation does not land the work of *row* from the state it is in: kept out, or ended undeclared."""
+    return is_kept_out(row) or is_undeclared(row)
+
+
+def ends_unlanded(standing: Standing) -> bool:
+    """Whether work in *standing* ended without landing, which is an acceptable end only with an operator's reason."""
+    return standing in _ENDS_UNLANDED
+
+
+def is_delivered(row: Mapping[str, Any] | None) -> bool:
+    """Whether the work package in *row* finished with work the Mission delivers."""
+    return recorded_standing(row) in _DELIVERED
+
+
+def is_finished(row: Mapping[str, Any] | None) -> bool:
+    """Whether the work package in *row* reached an acceptable end.
+
+    Accepted, landed and concluded work is finished. Work that ended without landing is finished
+    when an operator gave the reason. Open work, work on hold and a row without a standing are not.
+    """
+    standing = recorded_standing(row)
+    if standing is None:
+        return False
+    return standing in _DELIVERED or (ends_unlanded(standing) and has_operator_provenance(row))
+
+
+def unlanded_wp_ids(work_packages: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:
+    """The work packages whose work consolidation does not land (:func:`will_not_land`), whatever their state is called."""
+    return frozenset(wp_id for wp_id, row in work_packages.items() if will_not_land(row))
+
+
+def unfinished_wp_ids(work_packages: Mapping[str, Mapping[str, Any]], *, expected: Collection[str] = ()) -> list[str]:
+    """The work packages of *work_packages*, and of *expected*, that reached no acceptable end; one with no row is unfinished."""
+    missing = {wp_id for wp_id, row in work_packages.items() if not is_finished(row)}
+    return sorted(missing.union(wp_id for wp_id in expected if wp_id not in work_packages))

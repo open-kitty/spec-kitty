@@ -89,8 +89,7 @@ from specify_cli.consolidation.reconciliation_kernel import (
 )
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-
-_CANCELED_LANE = "canceled"
+from specify_cli.status import will_not_land
 
 
 def _planning_lane_mission_branch_window(repo_root: Path, lanes_manifest: LanesManifest, coord_base_ref: str) -> tuple[str, str] | None:
@@ -173,7 +172,7 @@ def _attested_canceled_wps(
     """
     from specify_cli.consolidation.canceled_attestation import attestation_stamps
 
-    canceled = [wp for wp in wp_ids if str((work_packages.get(wp) or {}).get("lane", "")) == _CANCELED_LANE]
+    canceled = [wp for wp in wp_ids if will_not_land(work_packages.get(wp))]
     if not canceled or events is None:
         return frozenset()
     log = events()

@@ -133,6 +133,8 @@ For each subtask:
 2. Check that tests exist and pass (for code_change subtasks)
 3. Verify any files modified outside `owned_files` are small, justified, and carry a one-line rationale (do not reject a well-justified, rationale-logged crossing)
 
+If the WP's `owned_files` is `[]`, it declares that it owes no implementation, and no guard looks for a change. Confirm that this is true and that its outcome is recorded where its prompt says. Reject it if it changed files beyond its own prompt file, or if work is missing.
+
 ### 3a. Supply-Chain Security Evidence Check (dependency changes)
 
 If the diff adds, upgrades, or removes a dependency (any ecosystem), verify the implementer's evidence trail against `DIRECTIVE_051` and the `supply-chain-install-safety` tactic - this mirrors the `supply-chain-security-review` substep of the `review` step:

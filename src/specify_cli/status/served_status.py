@@ -24,10 +24,13 @@ from specify_cli.mission_metadata import MissionIdentity, resolve_mission_identi
 from specify_cli.status.ledger_services import read_seam
 from specify_cli.status._mission_home import mission_home
 from specify_cli.status.mission_rows import MissionRowRefused
+from specify_cli.status.standing import INCORPORATION_KEY, ends_unlanded, landing_needs_history, standing_of
 from specify_cli.status.reducer import REVIEW_RESULT_EVENT, REVIEW_RESULT_SUPERSEDED
 from specify_cli.status.models import NON_DISPLAY_LANES, EventStream, InnerStateChanged, Lane, StatusEvent, StatusSnapshot, actor_identity_str, decode_actor
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
+
     from openkitty_events_mission_status_client import LastTransition, MissionOverview, WorkPackageHistoryItem, WorkPackageState
 
     from specify_cli.status.read_client import Anomaly
@@ -84,6 +87,7 @@ def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     last = overview.last_transition
     states = {state.wp_id: _work_package(state) for state in overview.work_packages or ()}
     _mark_superseded_verdicts(feature_dir, states)
+    _mark_standings(feature_dir, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
     held = Counter(str(state["lane"]) for state in states.values() if "lane" in state)
     return StatusSnapshot(
         mission_slug=identity.mission_slug,
@@ -136,9 +140,51 @@ def _position(lane: str, last: LastTransition) -> dict[str, Any]:
         "last_event_id": last.event_id,
     }
     if lane == Lane.CANCELED.value:
-        entry["cancellation_reason"] = last.reason
-        entry["reason_source"] = last.reason_source or ("operator" if (last.reason or "").strip() else "synthetic")
+        entry.update(_ending_reason(last))
     return entry
+
+
+def _ending_reason(last: LastTransition) -> dict[str, Any]:
+    """Why work ended without landing, and whether an operator said so."""
+    return {
+        "cancellation_reason": last.reason,
+        "reason_source": last.reason_source or ("operator" if (last.reason or "").strip() else "synthetic"),
+    }
+
+
+def _recorded_lifecycle(feature_dir: Path) -> RecordedLifecycle | None:
+    """The lifecycle the Mission recorded, or ``None`` when its record cannot be read or declares none."""
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError  # noqa: PLC0415
+
+    try:
+        lifecycle: RecordedLifecycle = recorded_work_package_lifecycle(mission_home(feature_dir, FROZEN_DEFINITION_DIRNAME))
+    except (MissionDefinitionError, MissionHasNoWorkPackagesError):
+        return None
+    return lifecycle
+
+
+def _mark_standings(feature_dir: Path, states: Mapping[str, dict[str, Any]], last: Mapping[str, LastTransition | None]) -> None:
+    """Record on each row where its work package stands towards incorporation, by the Mission's recorded lifecycle (ADR-0099).
+
+    A Mission whose recorded lifecycle cannot be read gets no standing; the readers that need one refuse by name.
+    The history is read only where the state cannot tell whether a landing was recorded.
+    """
+    held = {wp_id: str(row["lane"]) for wp_id, row in states.items() if "lane" in row}
+    lifecycle = _recorded_lifecycle(feature_dir) if held else None
+    if lifecycle is None:
+        return
+    moves: dict[str, list[tuple[str, str]]] | None = None
+    if landing_needs_history(lifecycle, frozenset(held.values())):
+        moves = {wp_id: [] for wp_id in held}
+        for event in served_stream(feature_dir).transitions:
+            moves.setdefault(event.wp_id, []).append((str(event.from_lane), str(event.to_lane)))
+    for wp_id, state in held.items():
+        standing = standing_of(lifecycle, state, moves[wp_id] if moves is not None else None)
+        states[wp_id][INCORPORATION_KEY] = standing.value
+        transition = last.get(wp_id)
+        if ends_unlanded(standing) and transition is not None:
+            states[wp_id].update(_ending_reason(transition))
 
 
 def served_stream(feature_dir: Path) -> EventStream:

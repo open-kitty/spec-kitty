@@ -96,7 +96,7 @@ frontmatter.
 - title: `{title}`
 - dependencies: `{dependencies}`
 - owned_files: `{owned_files}`
-- execution_mode: derive from `owned_files` (`planning_artifact` only when every entry is confined to `kitty-specs/`, otherwise `code_change`; see Ownership rules below)
+- execution_mode: derive from `owned_files` (`planning_artifact` only when every entry is confined to `kitty-specs/` or the list is authored as `[]`, otherwise `code_change`; see Ownership rules below)
 - requirement_refs: `{requirement_refs}`
 - subtasks: `{subtasks}`
 
@@ -116,7 +116,7 @@ and do not model the file on an existing mission's WP files (they have drifted).
 In particular:
 - `## Do This First: Load Agent Profile` is the first body section, after the H1 title and before anything else.
 - Fill `{{TIMESTAMP}}` with the current UTC time; leave the Branch Strategy fields (`{{branch_strategy}}`, `{{planning_base_branch}}`, `{{merge_target_branch}}`) for finalization to fill.
-- Fill the frontmatter from the Work Package values above; `authoritative_surface` is the longest common path prefix of `owned_files`; `create_intent` lists the `owned_files` literals this WP creates.
+- Fill the frontmatter from the Work Package values above; `authoritative_surface` is the longest common path prefix of `owned_files`, and `""` when that is `[]`; `create_intent` lists the `owned_files` literals this WP creates.
 - Leave `role`, `agent_profile`, `agent` and `model` empty; Step 4a fills them before finalization.
 - Do NOT add `plan_concern_refs` to the frontmatter: it lives in `wps.yaml` only, and WP frontmatter rejects unknown keys (with Spec Kitty, validation fails).
 - One subtask section per subtask, about 60 lines each, with the template's subtask fields.
@@ -186,8 +186,9 @@ Agents never choose a base branch manually.
 **Ownership rules**:
 - `owned_files`: List of glob patterns for files this WP touches. WPs that can run in parallel (no dependency path between them) must not share files; WPs linked by a dependency path may, which places them in one execution lane. Use `scope: codebase-wide` only for broad overlap with WPs that have no dependency path to this one.
 - `authoritative_surface`: Path prefix that must be a prefix of at least one `owned_files` entry.
-- `execution_mode`: `"code_change"` for source code changes, `"planning_artifact"` only for work confined to planning surfaces.
+- `execution_mode`: `"code_change"` for source code changes, `"planning_artifact"` only for work confined to planning surfaces, or for a WP that owes no implementation.
 - **kitty-specs ownership ban**: a `code_change` WP must NOT list any `kitty-specs/` path in `owned_files` (Spec Kitty's validation rejects it with `INVALID_WP_OWNED_FILES_KITTY_SPECS`). The exemption is a `planning_artifact` WP whose **every** `owned_files` entry is confined to `kitty-specs/` - a planning WP that also owns a `src/`, `tests/`, or any other non-planning path is not exempt and is rejected the same way.
+- **Work packages that owe no implementation** (a decision, coordination or verification WP): declare it with an empty list, `owned_files: []`, together with `execution_mode: "planning_artifact"`, `authoritative_surface: ""` and `create_intent: []`. The WP then goes through review to `done` without a change of its own. Leaving `owned_files` out declares nothing, and an empty list on a `code_change` WP is refused at finalization. In `requirement_refs`, cite the constraint or decision it settles, never an FR that still has to be built. Never use it for a WP that will change files.
 - **Where per-WP design notes go**: design notes, plan-marker edits, and other `kitty-specs/` deliverables belong in their own separate confined `planning_artifact` WP, with every `owned_files` entry under `kitty-specs/`. Split a mixed WP into a planning WP plus a code WP rather than mixing the two ownership kinds.
 - Agents working on a WP should prefer to stay within their `owned_files` list; a small, well-justified out-of-map edit is acceptable when recorded with a one-line rationale (the ownership rule above, no shared files between WPs that can run in parallel, is the real guard against parallel-WP collisions).
 

@@ -232,23 +232,23 @@ def _print_moved_target_next_steps(run: _MergeRunState, target: str, live: str |
 
 
 def _refuse_work_withdrawn_during_the_run(run: _MergeRunState) -> None:
-    """Refuse a landing whose work package was canceled or sent back after the claim was built.
+    """Refuse a landing whose work package was withdrawn after the claim was built.
 
     The claim is read once, before the first mutation, and the gate judges the target against it. A
-    work package withdrawn since then is still approved in that claim. The ``typer.Exit(1)`` lands in
+    work package canceled or sent back since then is still accepted in that claim. The ``typer.Exit(1)`` lands in
     the driver's rollback door, so its content does not stay on the target.
     """
-    from specify_cli.consolidation.done_bookkeeping import current_wp_lanes
-    from specify_cli.status import Lane
+    from specify_cli.consolidation.done_bookkeeping import current_wp_rows
+    from specify_cli.status import is_accepted
 
-    lanes = current_wp_lanes(run.main_repo, run.mission_slug)
-    withdrawn = {wp_id: lanes.get(wp_id, "") for wp_id in run.all_wp_ids if lanes.get(wp_id) not in {Lane.APPROVED.value, Lane.DONE.value}}
+    rows = current_wp_rows(run.main_repo, run.mission_slug)
+    withdrawn = {wp_id: str(rows.get(wp_id, {}).get("lane", "")) for wp_id in run.all_wp_ids if not is_accepted(rows.get(wp_id))}
     if not withdrawn:
         return
     named = ", ".join(f"{wp_id} is {lane or 'not recorded'}" for wp_id, lane in sorted(withdrawn.items()))
     console.print(
         f"\n[red]Error:[/red] Consolidation refused: work was withdrawn while it ran ({escape(named)}). "
-        f"Its content must not land. Once every work package is approved or canceled, run "
+        f"Its content must not land. Once every work package is accepted or deliberately ended, run "
         f"`spec-kitty consolidate --mission {escape(run.mission_slug)}` again.",
         soft_wrap=True,
     )

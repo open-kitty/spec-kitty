@@ -31,6 +31,7 @@ from specify_cli.consolidation.reconciliation_claim_types import PlanningLaneNot
 from specify_cli.consolidation.reconciliation_kernel import _is_approved_wp
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from specify_cli.status import will_not_land
 
 _GLOB_CHARS = frozenset("*?[")
 # A usable owned glob is led by at least this many literal path segments (#7860 review 3).
@@ -122,7 +123,6 @@ _BASE_NOT_ON_TARGET = (
 #: The placeholder the remedy command names when no start commit is known.
 _SCAFFOLD_PARENT = "<scaffold>^"
 _SHORT_SHA = 12
-_CANCELED = "canceled"
 #: N3 (review 6): the rule, and the one attestation that lifts it for a canceled work package (operator ruling 2026-12-28).
 _R1_RULE = (
     "Every work package of the planning lane must be approved or done before its planning work counts "
@@ -138,7 +138,7 @@ _ATTESTED_ACT = (
 def _canceled_remedy(wp: str, slug: str) -> str:
     """The remedy for one canceled work package: its canceled-superseded attestation, run as printed (operator ruling 2026-12-28)."""
     return (
-        f"{wp} (canceled), once you have checked that its content is absent from the Mission branch or superseded by approved work: "
+        f"{wp}, once you have checked that its content is absent from the Mission branch or superseded by approved work: "
         f'`spec-kitty consolidate --mission {slug} --attest-canceled-superseded {wp} --attest-reason "<why>"`. '
         f"Work {wp} still owes belongs in a new work package"
     )
@@ -146,7 +146,7 @@ def _canceled_remedy(wp: str, slug: str) -> str:
 
 def _not_approved_remedy(not_approved: Sequence[str], work_packages: Mapping[str, Mapping[str, object]], slug: str) -> str:
     """The remedy for each work package that is not approved: a canceled one per :func:`_canceled_remedy`, any other one finishes its review."""
-    canceled = [wp for wp in not_approved if _lane_state(wp, work_packages) == _CANCELED]
+    canceled = [wp for wp in not_approved if will_not_land(work_packages.get(wp))]
     in_flight = [wp for wp in not_approved if wp not in canceled]
     steps = [f"{_named(in_flight)}: finish the review and approval"] if in_flight else []
     steps.extend(_canceled_remedy(wp, slug) for wp in canceled)

@@ -19,14 +19,6 @@ from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, WORKTREES_D
 from specify_cli.invocation.op_commit_policy import ROOT_KITTY_OPS_RECORD_RE
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status_lanes import REVIEWED_LANES
-
-
-# Lanes that count as "approved" (an acceptable, merge-ready ending) for claim
-# membership. ``done`` is included so a resume that already baked ``done`` for a
-# WP still recognizes it as claimed (never re-derived here — the strings mirror
-# ``status.models.Lane`` values, the single lane vocabulary).
-_APPROVED_MEMBERSHIP_LANES: frozenset[str] = REVIEWED_LANES
 
 
 # A repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan (#2251) — anchored to the
@@ -353,12 +345,17 @@ def _lane_tip_commits(repo_root: Path, coord_base_ref: str, branch: str) -> list
 
 
 def _is_approved_wp(wp: str, work_packages: Mapping[str, Mapping[str, object]]) -> bool:
-    """True when *wp* is in an approved membership lane (``approved`` / ``done``): the claim's one approval predicate."""
-    return str((work_packages.get(wp) or {}).get("lane", "")) in _APPROVED_MEMBERSHIP_LANES
+    """True when *wp*'s work is accepted, or already landed, by the Mission's recorded lifecycle: the claim's one approval predicate.
+
+    Landed work counts, so a resume that already recorded a work package's landing still claims it.
+    """
+    from specify_cli.status import is_accepted
+
+    return bool(is_accepted(work_packages.get(wp)))
 
 
 def _lane_is_approved(lane: object, work_packages: Mapping[str, Mapping[str, object]]) -> bool:
-    """True when at least one of *lane*'s WPs is in an approved membership lane."""
+    """True when at least one of *lane*'s WPs is accepted (:func:`_is_approved_wp`)."""
     wp_ids = getattr(lane, "wp_ids", ())
     return any(_is_approved_wp(wp, work_packages) for wp in wp_ids)
 
@@ -396,7 +393,6 @@ def is_mission_bookkeeping_path(path: str, mission_slug: str | None, planning_pr
 
 
 __all__ = [
-    "_APPROVED_MEMBERSHIP_LANES",
     "_ClaimEventLog",
     "_KITTY_OPS_ROOT_RECORD",
     "_LaneWalk",

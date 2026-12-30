@@ -120,47 +120,27 @@ def _exit_unexplained_branch_move(
 def _assert_mission_terminal_ready(run: _MergeRunState) -> None:
     """Unconditional merge-ready precondition (T007, FR-001/002/006, #4764).
 
-    Refuses via ``typer.Exit(1)`` BEFORE any mutation when a non-cancelled WP
-    is not yet at an acceptable ending — regardless of ``policy.merge_gates.mode``
-    (never routed through the mode-softened evidence gate; C-003, no new error
-    type). Built on the single shared aggregate
-    :func:`~specify_cli.status_lanes.mission_terminal_acceptability` (FR-009 /
-    C-SHARED-AUTHORITY), imported via the ``specify_cli.status`` facade for the
-    event-log reader (C-002).
+    Refuses via ``typer.Exit(1)`` BEFORE any mutation when a work package this run would land is
+    not accepted, or already landed, by the Mission's recorded lifecycle, regardless of
+    ``policy.merge_gates.mode`` (C-003). ``run.all_wp_ids`` is the Mission's work packages less the
+    ones whose work ended without landing and whose operator said why
+    (:func:`~specify_cli.consolidation.done_bookkeeping.acceptably_canceled_wp_ids`), so one that
+    ended without a reason, waits on hold, or is still open is named here with the state it is in.
 
-    Evaluated over ``run.all_wp_ids`` — the mission's WPs already minus
-    ``run.excluded_canceled_wp_ids`` (WPs resolved ONCE at lock entry via
-    :func:`~specify_cli.consolidation.done_bookkeeping.acceptably_canceled_wp_ids`,
-    i.e. cancellations that already carry operator provenance and are always
-    an acceptable ending) — so this call re-derives no cancellation logic of
-    its own; it only asks the shared aggregate whether every remaining WP has
-    reached ``approved``/``done``. A cancellation WITHOUT provenance stays in
-    ``all_wp_ids`` and is correctly reported missing (US1-6).
-
-    A WP declared in ``run.all_wp_ids`` but ABSENT from the reduced snapshot
-    (no status event on the read surface at all) is treated as NOT ready and
-    folded into ``missing`` — never silently dropped. A gate this is meant to
-    be fail-CLOSED cannot fail-open on a WP the reducer has no record of; a
-    missing snapshot entry is strictly less evidence of readiness than an
-    ``in_progress`` one, so it must refuse, not pass. That absent-WP
-    fail-closed rule is owned by the shared aggregate itself (its
-    ``expected_wp_ids`` keyword) — this call no longer re-derives it locally
-    (dedup fold, #4764).
+    A work package declared in ``run.all_wp_ids`` with no row in the status is NOT ready: a gate
+    meant to be fail-CLOSED cannot pass one the ledger has no record of.
     """
-    from specify_cli.status import materialize_snapshot
-    from specify_cli.status_lanes import mission_terminal_acceptability
+    from specify_cli.status import is_accepted, materialize_snapshot
 
-    snapshot = materialize_snapshot(run.feature_dir)
-    work_packages = snapshot.work_packages if hasattr(snapshot, "work_packages") else {}
-    relevant = {wp_id: work_packages[wp_id] for wp_id in run.all_wp_ids if wp_id in work_packages}
-    ok, missing = mission_terminal_acceptability(relevant, expected_wp_ids=run.all_wp_ids)
-    if ok:
+    rows = materialize_snapshot(run.feature_dir).work_packages
+    unready = [f"{wp_id} ({rows.get(wp_id, {}).get('lane', 'not recorded')})" for wp_id in run.all_wp_ids if not is_accepted(rows.get(wp_id))]
+    if not unready:
         return
-    console.print(f"\n[red]Error:[/red] Mission is not merge-ready — WP(s) missing review approval: {', '.join(missing)}.")
+    console.print(f"\n[red]Error:[/red] Mission is not merge-ready — work package(s) not accepted: {', '.join(unready)}.", soft_wrap=True)
     console.print(
         "  No lane consolidation and no mission_number bake have occurred; "
-        "the mission is unchanged. Move the listed WP(s) through review "
-        "(approved/done), or cancel them with operator provenance, then "
+        "the mission is unchanged. Move the listed work package(s) through review "
+        "until they are accepted, or end them without landing and give the reason, then "
         "re-run the merge."
     )
     # Landing-pass remediation (#4764): the fresh run's own just-created state

@@ -9,7 +9,7 @@ title: "Replace with work package title"
 task_type: "implement"  # implement | review | plan | specify | research - drives the role suggestion
 phase: "Phase N - Replace with phase name"
 execution_mode: "code_change"  # code_change | planning_artifact - code_change WPs may never own kitty-specs/ paths; planning_artifact WPs must confine every owned_files entry to kitty-specs/
-owned_files:  # Repo-root-relative paths/globs this WP owns (e.g. src/..., tests/...) - never host-absolute or worktree-prefixed; a code_change WP must never list a kitty-specs/ path (finalization rejects it); per-WP design notes / kitty-specs deliverables go in a separate planning_artifact WP confined to kitty-specs/
+owned_files:  # Repo-root-relative paths/globs this WP owns (e.g. src/..., tests/...) - never host-absolute or worktree-prefixed; a code_change WP must never list a kitty-specs/ path (finalization rejects it); per-WP design notes / kitty-specs deliverables go in a separate planning_artifact WP confined to kitty-specs/; a WP that owes no implementation writes owned_files: [] with execution_mode planning_artifact, authoritative_surface "" and create_intent []
   - "src/replace/with/owned/surface.py"
   - "tests/replace/with/owned/test_surface.py"
 authoritative_surface: "src/replace/with/primary/surface/"  # Repo-root-relative prefix; must prefix at least one owned_files entry

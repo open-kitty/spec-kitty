@@ -1,6 +1,6 @@
 schema_version: '2.0'
 pack_id: 01M6MF4FV4AMQF4RC8CY6JNESX
-pack_version: 5.5.1
+pack_version: 5.5.2
 name: quality-assurance
 pack_level: org
 pack_drg: drg/fragment.yaml

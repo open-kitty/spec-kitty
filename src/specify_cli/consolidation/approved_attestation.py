@@ -45,7 +45,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.status import Lane, StatusEvent, StoreError, TransitionRequest, materialize_snapshot
+from specify_cli.status import Lane, StatusEvent, StoreError, TransitionRequest, is_accepted, materialize_snapshot
 from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
 
 from .approved_bound import APPROVED_REVIEWED, ATTEST_APPROVED_FLAG, approval_is_attested, approval_stamp, check_lane, move_back_command
@@ -53,7 +53,6 @@ from .commit_to_target_stamps import consolidation_events
 from .canceled_attestation import ATTEST_REASON_FLAG, ATTESTATION_KEY, AttestationError
 from .git_probes import GitProbeError, resolve_commit
 from .reconciliation import (
-    _APPROVED_MEMBERSHIP_LANES,
     _bound_approved_wp_ids,
     _bound_lanes,
     _closed_world_anchors,
@@ -112,15 +111,15 @@ def approved_claim_lanes(
 ) -> dict[str, str]:
     """Work package id -> current lane for every manifest work package in the approved claim.
 
-    Membership is read the way the claim builder reads it: the reduced snapshot's lane is
-    ``approved`` or ``done``, and a work package canceled with provenance is not in it.
+    Membership is read the way the claim builder reads it: its work is
+    accepted, or landed, by the Mission's recorded lifecycle, and one left out of the run is not in it.
     """
     excluded = frozenset(excluded_canceled_wp_ids)
     lanes: dict[str, str] = {}
     for lane in lanes_manifest.lanes:
         for wp_id in lane.wp_ids:
             current = str((work_packages.get(wp_id) or {}).get("lane", ""))
-            if wp_id not in excluded and current in _APPROVED_MEMBERSHIP_LANES:
+            if wp_id not in excluded and is_accepted(work_packages.get(wp_id)):
                 lanes[wp_id] = current
     return lanes
 

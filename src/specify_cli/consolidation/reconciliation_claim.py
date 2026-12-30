@@ -2,8 +2,8 @@
 
 :func:`build_approved_wp_set` is the one function that decides which refusal a claim gets first, so the
 whole refusal order lives here, in one place: external dependency refs, unreadable recorded lane heads,
-unmaterializable status surface, unresolvable approved lane branches, unreadable canceled dependency
-lanes, canceled dependency refusal, mixed-lane refusal, approved-bound refusal, evidence refusal,
+unmaterializable status surface, unreadable recorded lifecycle, unresolvable approved lane branches, unreadable canceled dependency
+lanes, canceled dependency refusal, mixed-lane refusal, undeclared-work refusal, approved-bound refusal, evidence refusal,
 other-Mission change refusal (R-7), unreadable presence range, then the collectors. With it live its compound-refusal helper, the claim-side
 refusal builders and collectors only it calls, and the terminus vocabulary (the NFR-005 entry-point
 allowlist and the FR-012 post-fix marker). Moved verbatim out of ``reconciliation.py``; no verdict changed.
@@ -41,7 +41,7 @@ from specify_cli.consolidation.reconciliation_canceled import (
     _unreadable_canceled_dependency_lanes,
     _unreadable_canceled_dependency_refusal_text,
 )
-from specify_cli.consolidation.reconciliation_claim_types import ApprovedWpCommitSet, UnreviewedMerge
+from specify_cli.consolidation.reconciliation_claim_types import ApprovedWpCommitSet, CanceledDependencyContent, UnreviewedMerge
 from specify_cli.consolidation.reconciliation_closed_world import (
     _REFUSE_DEPENDENCY_PROBE,
     PreMissionHistory,
@@ -51,7 +51,7 @@ from specify_cli.consolidation.reconciliation_closed_world import (
     resolve_external_dependency_refs,
 )
 from specify_cli.consolidation.reconciliation_kernel import (
-    _APPROVED_MEMBERSHIP_LANES,
+    _is_approved_wp,
     _ClaimEventLog,
     _lane_branch_for,
     _lane_is_approved,
@@ -60,10 +60,13 @@ from specify_cli.consolidation.reconciliation_kernel import (
 )
 from specify_cli.consolidation.reconciliation_rendering import _ALSO_HAS, _BOTH_NEEDED
 from specify_cli.consolidation.workspace import post_fix_marker_path
-from specify_cli.consolidation.wp_attribution import GapEntry
+from specify_cli.consolidation.wp_attribution import CanceledPathState, GapEntry
 from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.compute import is_planning_lane, lane_fully_canceled
 from specify_cli.lanes.models import LanesManifest
+
+#: A lane still holds work that ended without landing and whose state does not declare it excluded (Charter ADR-0099).
+INCORPORATION_UNDECLARED = "INCORPORATION_UNDECLARED"
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +262,9 @@ def _build_claim(
         )
 
     work_packages = snapshot.work_packages or {}
+    unjudged = _unreadable_lifecycle_refusal(work_packages, manifest_wp_ids)
+    if unjudged is not None:
+        return refuse(unjudged)
     excluded_ids = frozenset(excluded_canceled_wp_ids)
     unresolvable = _unresolvable_approved_lane_branches(repo_root, lanes_manifest, work_packages, excluded_ids)
     if unresolvable:
@@ -330,6 +336,9 @@ def _build_claim(
         compound = _compound_refusal(mixed.refusal, lane_bound, event_log)
         return refuse(compound)
     canceled_content, attested_wp_ids = mixed.canceled_content, mixed.attested_wp_ids
+    undeclared = _undeclared_content_refusal(work_packages, canceled_content, dependency.content)
+    if undeclared is not None:
+        return refuse(undeclared)
 
     # Approved-bound check (#5668): after the mixed-lane resolution (its refusals keep
     # precedence, and name this check's refusals too, #5720), before the collectors read the live lane tips.
@@ -440,6 +449,54 @@ def _build_claim(
         pre_mission_blobs=pre_mission.blobs,
         pre_mission_deletions=pre_mission.deletions,
         unreviewed_merges=tuple(unreviewed),
+    )
+
+
+def _unreadable_lifecycle_refusal(work_packages: Mapping[str, Any], manifest_wp_ids: frozenset[str]) -> str | None:
+    """The REFUSE for a status served without the Mission's recorded lifecycle, else ``None``.
+
+    Without it no state says whether its work is accepted or kept out, and no state name stands in.
+    """
+    from specify_cli.status import recorded_standing
+
+    unjudged = sorted(wp_id for wp_id in manifest_wp_ids if wp_id in work_packages and recorded_standing(work_packages[wp_id]) is None)
+    if not unjudged:
+        return None
+    return (
+        f"the work-package lifecycle this Mission recorded cannot be read, so nothing says whether the work of {', '.join(unjudged)} may be incorporated. "
+        "Restore the Mission's recorded definition (its mission-type/ directory) from version control, then re-run."
+    )
+
+
+def _undeclared_content_refusal(work_packages: Mapping[str, Any], mixed: Iterable[CanceledPathState], carried: Iterable[CanceledDependencyContent]) -> str | None:
+    """The REFUSE for a branch that still holds work which ended without landing and without a declared exclusion, else ``None``.
+
+    Charter ADR-0099, decision 3: consolidation neither lands such work (its state takes no ``land``
+    edge) nor may read "keep it out" into a state that does not say so. *mixed* and *carried* are what
+    the claim already resolved as still live on a lane it would incorporate: content an accepted work package
+    superseded, and a work package that left none, refuse nothing. Work whose state does declare
+    ``incorporation: excluded`` stays with the content axes, which keep it off the target.
+    """
+    from specify_cli.status import is_undeclared
+
+    held: dict[tuple[str, str], set[str]] = {}
+    for entry in mixed:
+        held.setdefault((entry.wp_id, entry.lane_id), set()).add(entry.path)
+    for item in carried:
+        for wp_id in item.wp_ids:
+            held.setdefault((wp_id, item.carrier_lane_id), set()).add(item.path)
+    refusals = [
+        f"{wp_id} is in state {str(work_packages[wp_id].get('lane', ''))!r}, no landing is recorded for it, and that state does not declare "
+        f"`incorporation: excluded`, yet lane {lane_id} still holds its work ({', '.join(sorted(paths))})"
+        for (wp_id, lane_id), paths in sorted(held.items())
+        if is_undeclared(work_packages.get(wp_id))
+    ]
+    if not refusals:
+        return None
+    return (
+        f"{INCORPORATION_UNDECLARED}: {'; '.join(refusals)}. Nothing says whether that work may be incorporated, so nothing was consolidated. "
+        "Take its content out of the lane through a work package that is still to land: "
+        "send that one back, revert the content, have it accepted again, then re-run."
     )
 
 
@@ -600,11 +657,7 @@ def _collect_approved_shas(
     for lane in lanes_manifest.lanes:
         base, branch = sb_window if sb_window and is_planning_lane(lane) else (coord_base_ref, _lane_branch_for(lanes_manifest, lane.lane_id))
         for wp_id in lane.wp_ids:
-            state = work_packages.get(wp_id)
-            if state is None:
-                continue
-            lane_value = str(state.get("lane", ""))
-            if lane_value in _APPROVED_MEMBERSHIP_LANES:
+            if _is_approved_wp(wp_id, work_packages):
                 approved[wp_id] = tuple(_lane_tip_commits(repo_root, base, branch))
     return approved
 

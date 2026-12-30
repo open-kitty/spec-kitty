@@ -44,9 +44,9 @@ if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
 
 #: The Open Packs release the vendored definitions were copied from.
-OPEN_PACKS_RELEASE = "v0.6.0"
+OPEN_PACKS_RELEASE = "v0.7.0"
 #: The commit :data:`OPEN_PACKS_RELEASE` names.
-OPEN_PACKS_SHA = "5f5e353734e1043a4ea75cfff3c30487c3bb44df"
+OPEN_PACKS_SHA = "cbff59814dbc7cf802ced43aad3039815357fea9"
 #: The vendored packs, one directory per pack, in Open Packs' own layout.
 PINNED_PACKS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "packs"
 #: The pack each pinned Mission Type is taken from, at :data:`OPEN_PACKS_RELEASE`.

@@ -394,6 +394,11 @@ class RecordedLifecycle:
     def terminal_states(self) -> frozenset[str]:
         return frozenset(state.id for state in self.states if state.terminal)
 
+    @property
+    def excluded_states(self) -> frozenset[str]:
+        """The states that declare ``incorporation: excluded`` (Charter ADR-0099)."""
+        return frozenset(state.id for state in self.states if state.excludes_incorporation)
+
     def edges_from(self, state: str) -> tuple[tuple[str, str], ...]:
         """The edges leaving ``state``, in the order they were declared."""
         return tuple(edge for edge in self.edges if edge[0] == state)
@@ -642,7 +647,7 @@ class DefinitionResolver:
 
     def _check_exclusions(self, lifecycle: RecordedLifecycle, at: str) -> None:
         """No ``land`` edge enters or leaves a state that excludes its work: it would say both "incorporate" and "do not" (Charter ADR-0099)."""
-        excluding = {state.id for state in lifecycle.states if state.excludes_incorporation}
+        excluding = lifecycle.excluded_states
         for edge in lifecycle.land_edges():
             for state_id in edge:
                 if state_id in excluding:

@@ -39,9 +39,9 @@ from specify_cli.consolidation.write_branch_bound import (
     render_lane_window_refusals,
 )
 from specify_cli.consolidation.reconciliation_kernel import (
-    _APPROVED_MEMBERSHIP_LANES,
     _ClaimEventLog,
     _closed_world_anchors,
+    _is_approved_wp,
     _is_bookkeeping,
     _lane_branch_for,
     _planning_prefix,
@@ -50,7 +50,7 @@ from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.auto_rebase_record import AutoRebaseRecordError, is_recorded
 from specify_cli.lanes.compute import is_planning_lane, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status import WindowGap, WindowOpen
+from specify_cli.status import WindowGap, WindowOpen, will_not_land
 
 
 @dataclass(frozen=True)
@@ -133,8 +133,8 @@ def _bound_approved_wp_ids(
     work_packages: Mapping[str, Any],
     excluded_canceled_wp_ids: frozenset[str],
 ) -> list[str]:
-    """The work package ids of *lane* whose approval bounds it: approved membership, not canceled-with-provenance."""
-    return [wp for wp in lane.wp_ids if wp not in excluded_canceled_wp_ids and str((work_packages.get(wp) or {}).get("lane", "")) in _APPROVED_MEMBERSHIP_LANES]
+    """The work package ids of *lane* whose acceptance bounds it: accepted or landed, and not kept out."""
+    return [wp for wp in lane.wp_ids if wp not in excluded_canceled_wp_ids and _is_approved_wp(wp, work_packages)]
 
 
 def _bound_lanes(
@@ -344,7 +344,6 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
 
 
 _STAMP_UNKNOWN = frozenset({BoundRefusalCode.APPROVAL_STAMP_MISSING, BoundRefusalCode.APPROVAL_STAMP_NOT_ON_LANE})
-_CANCELED_LANE = "canceled"
 
 
 def _record_reader(repo_root: Path, branch: str) -> Callable[[str], bool]:
@@ -364,9 +363,9 @@ def _canceled_window_merges(scope: _LaneScope, lane: ExecutionLane, merges: Sequ
 
     The rule is :func:`~specify_cli.consolidation.wp_attribution.merges_in_canceled_windows`, the one
     definition ``implement --incorporate`` reads too; this lane only names its canceled work packages
-    (the excluded ones, and those whose lane is ``canceled``).
+    (the excluded ones).
     """
-    canceled = [wp for wp in lane.wp_ids if wp in scope.excluded or str((scope.work_packages.get(wp) or {}).get("lane", "")) == _CANCELED_LANE]
+    canceled = [wp for wp in lane.wp_ids if wp in scope.excluded or will_not_land(scope.work_packages.get(wp))]
     # ``wp_attribution`` is a mypy-skipped module (#7334): the typed local keeps the return honest.
     inside: dict[str, str] = merges_in_canceled_windows(scope.repo_root, scope.events, canceled, merges)
     return inside
@@ -560,7 +559,7 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     its planning lane, or the inputs cannot be read: consolidate keeps the guarantee, so this early
     reading leaves an unreadable event log or a failing git probe to consolidate's own refusal.
     """
-    from specify_cli.status import WINDOW_OPENING_LANES, Lane, materialize_snapshot
+    from specify_cli.status import WINDOW_OPENING_LANES, unlanded_wp_ids, materialize_snapshot
 
     from .write_branch_bound import render_submission_refusals, submission_refusals
 
@@ -573,7 +572,7 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
         return None
     work_packages = materialize_snapshot(feature_dir).work_packages or {}
     opened = {event.wp_id for event in events if _lane_value(event.to_lane) in WINDOW_OPENING_LANES}
-    canceled = {wp for wp, state in work_packages.items() if _lane_value((state or {}).get("lane")) == Lane.CANCELED.value}
+    canceled = unlanded_wp_ids(work_packages)
     claimed = [wp for lane in planning for wp in lane.wp_ids if wp in opened and wp not in canceled]
     planning_prefix = _planning_prefix(repo_root, feature_dir)
     try:

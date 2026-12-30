@@ -87,7 +87,6 @@ from specify_cli.consolidation.reconciliation_claim_types import (
     _GAP_UNCHANGED as _GAP_UNCHANGED,
 )
 from specify_cli.consolidation.reconciliation_kernel import (
-    _APPROVED_MEMBERSHIP_LANES as _APPROVED_MEMBERSHIP_LANES,
     _ClaimEventLog as _ClaimEventLog,
     _KITTY_OPS_ROOT_RECORD as _KITTY_OPS_ROOT_RECORD,
     _LaneWalk as _LaneWalk,

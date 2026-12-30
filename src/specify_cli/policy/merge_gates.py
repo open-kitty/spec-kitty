@@ -142,25 +142,16 @@ def _evaluate_evidence_gate(
 ) -> GateResult:
     """Report (informationally) whether every WP is at an acceptable mission ending.
 
-    FR-009 merge face: routed through the single shared aggregate
-    :func:`~specify_cli.status_lanes.mission_terminal_acceptability` (dedup
-    fold, #4764 — this gate previously re-inlined its own per-WP
-    acceptable-ending loop despite this very docstring already claiming to
-    use "the same shared aggregate"; it now genuinely does). That aggregate
-    itself consults :func:`~specify_cli.status_lanes.is_acceptable_ending`
-    and :func:`~specify_cli.status_lanes.has_operator_provenance` — a
-    ``canceled`` WP carrying operator-authored provenance is an acceptable
-    ending, so a legitimately-canceled WP is not reported as missing
-    approval; a synthetic (non-provenance) cancellation, an active lane, or a
-    WP declared in ``wp_ids`` but absent from the snapshot entirely (the
-    aggregate's ``expected_wp_ids`` fail-closed rule) still fails here.
+    FR-009 merge face: :func:`~specify_cli.status.unfinished_wp_ids` decides from the Mission's
+    recorded lifecycle, so work that ended without landing is an acceptable ending when an operator
+    gave the reason, whatever its state is called. An ending without a reason, open work, or a WP
+    declared in ``wp_ids`` but absent from the snapshot still fails here.
 
     T006 (terminus-safety-invariant, FR-002/FR-003, #4764): this "missing
     approval" finding is NEVER blocking, regardless of ``policy.merge_gates.mode``
     — the terminal-lane invariant this used to gate (softened to a warning under
     ``mode: warn``, the #4764 fail-open) is now enforced UNCONDITIONALLY, before
-    any mutation, by ``merge.executor._assert_mission_terminal_ready`` (built on
-    the same shared aggregate, ``status_lanes.mission_terminal_acceptability``).
+    any mutation, by ``merge.executor._assert_mission_terminal_ready`` .
     This gate stays purely informational so the operator still sees which WPs
     are missing review approval in the printed gate summary; a ``mode: block``
     config no longer needs this gate to enforce the invariant since the
@@ -170,14 +161,13 @@ def _evaluate_evidence_gate(
     of that softenable path.
     """
     try:
-        from specify_cli.status import materialize_snapshot
-        from specify_cli.status_lanes import mission_terminal_acceptability
+        from specify_cli.status import materialize_snapshot, unfinished_wp_ids
 
         snapshot = materialize_snapshot(feature_dir)
         work_packages = snapshot.work_packages if hasattr(snapshot, "work_packages") else {}
         relevant = {wp_id: work_packages[wp_id] for wp_id in wp_ids if wp_id in work_packages}
 
-        _ok, missing = mission_terminal_acceptability(relevant, expected_wp_ids=wp_ids)
+        missing = unfinished_wp_ids(relevant, expected=wp_ids)
         if missing:
             return GateResult(
                 gate_name="evidence",

@@ -26,21 +26,15 @@ from specify_cli.consolidation._constants import logger
 from specify_cli.consolidation.lost_window_attestation import LostWindowAttestation
 from specify_cli.consolidation.state import ConsolidationState, save_state
 from specify_cli.lanes.single_branch_landing import is_single_branch_meta, stored_mission_meta
-from specify_cli.status import MERGE_ACTOR, build_system_actor
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
+from specify_cli.status import MERGE_ACTOR, Standing, build_system_actor, is_finished, recorded_standing, will_not_land
 from mission_runtime import MissionArtifactKind, placement_seam
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
     from runtime.next.lifecycle_definition import RecordedLifecycle
-    from specify_cli.status import DoneEvidence, EventStream, Lane, StatusSnapshot
+    from specify_cli.status import DoneEvidence, EventStream, StatusSnapshot
     from specify_cli.status.read_surface import StatusReadSurface
     from specify_cli.status import Incorporation
-
-# Lanes treated as "pre-approved" for the approved-replay emission.
-_PRE_APPROVED_LANE_VALUES = frozenset({"planned", "claimed", "in_progress", "for_review"})
-
-_CANCELED_LANE_VALUE = "canceled"
 
 
 def _current_status(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> StatusSnapshot:
@@ -50,47 +44,29 @@ def _current_status(repo_root: Path, mission_slug: str, owned: OwnedCheckout | N
     return materialize_status(resolve_status_read(repo_root, mission_slug, owned=owned))
 
 
-def current_wp_lanes(repo_root: Path, mission_slug: str) -> dict[str, str]:
-    """Each work package's state as the ledger holds it now; a status that cannot be read is refused."""
-    snapshot = _current_status(repo_root, mission_slug, None)
-    return {wp_id: str(state.get("lane", "")) for wp_id, state in snapshot.work_packages.items() if isinstance(state, dict)}
+def current_wp_rows(repo_root: Path, mission_slug: str) -> Mapping[str, Mapping[str, Any]]:
+    """Each work package's status row as the ledger holds it now; a status that cannot be read is refused."""
+    rows: Mapping[str, Mapping[str, Any]] = _current_status(repo_root, mission_slug, None).work_packages
+    return rows
 
 
 def acceptably_canceled_wp_ids(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> set[str]:
-    """WP IDs at an acceptable *canceled* ending on the resolved status surface (COORD, or the owned checkout's own surface when *owned* is given).
+    """The work packages this consolidation leaves out: their work ended without landing, and an operator gave the reason.
 
-    The single merge-side authority (FR-004 / FR-009) for excluding canceled WPs
-    from BOTH per-WP done/review derivations — ``executor.py``'s ``all_wp_ids``
-    (feeding the review-artifact consistency gate, the evidence gate, the
-    canonical-history guard, and ``wp_order``) and the independent per-lane loop
-    in :func:`_record_merged_wps_done_for_merge`.
+    The one authority for that exclusion (FR-004 / FR-009): the run's ``all_wp_ids``, the landing
+    bookkeeping and the claim all read it. The Mission's recorded lifecycle decides which states end work
+    without landing it (``status.standing.will_not_land``); no state name does. One that does not say why it
+    ended is not returned, so it still fails the readiness check.
 
-    Reduces the coordination status surface once and returns the WP IDs whose
-    canonical lane is ``canceled`` with operator-authored provenance — an
-    acceptable mission ending per
-    :func:`~specify_cli.status_lanes.is_acceptable_ending` that carries no review
-    artifact and is never ``done``, so it must NOT be driven through the invalid
-    ``canceled -> done`` bookkeeping. A canceled WP WITHOUT operator provenance is
-    deliberately NOT returned: it is not an acceptable ending and must still fail
-    the merge loudly (directive 044 — the predicate is the sole authority; this
-    reader never redefines acceptability). A status that cannot be read is refused, never
-    "nothing is canceled": the canceled work of a mixed lane would then land.
+    Leaving a work package out says nothing about its commits: the claim judges those, and refuses a
+    branch that still holds work whose state does not declare it excluded (Charter ADR-0099, decision 3).
 
-    With ``owned`` (``accept --owned-checkout``) the events are read from the owned checkout's
-    surface (``resolve_status_read(..., owned=owned)``) instead of the repository root, where an
-    owned-only Mission does not exist. ``None`` keeps the coordination-surface route unchanged.
+    A status that cannot be read is refused, never "nothing is left out": the kept-out work of a
+    mixed lane would then land. With *owned* (``accept --owned-checkout``) the status is read from the
+    owned checkout's own surface, because the repository root does not hold an owned-only Mission.
     """
     snapshot = _current_status(repo_root, mission_slug, owned)
-
-    excluded: set[str] = set()
-    for wp_id, wp_snapshot in snapshot.work_packages.items():
-        lane = str(wp_snapshot.get("lane", "")) if isinstance(wp_snapshot, dict) else ""
-        if lane != _CANCELED_LANE_VALUE:
-            continue
-        provenance = has_operator_provenance(wp_snapshot if isinstance(wp_snapshot, dict) else None)
-        if is_acceptable_ending(lane, has_provenance=provenance):
-            excluded.add(wp_id)
-    return excluded
+    return {wp_id for wp_id, row in snapshot.work_packages.items() if will_not_land(row) and is_finished(row)}
 
 
 #: ``MERGE_ACTOR`` (the identity every merge-time bookkeeping write records, #6722) is
@@ -122,45 +98,19 @@ def _resolve_merge_actor(repo_root: Path) -> str:
     return os.environ.get("GIT_AUTHOR_NAME") or os.environ.get("USER") or os.environ.get("USERNAME") or "<unknown>"
 
 
-def _has_transition_to(
-    feature_dir: Path,
-    mission_slug: str,
-    wp_id: str,
-    to_lane: str,
-    repo_root: Path,
-) -> bool:
-    """Check whether the ledger already holds a transition for *wp_id* to *to_lane*.
-
-    This dedup guard prevents duplicate events when ``_mark_wp_merged_done`` is
-    called again on retry/resume.
-    """
-    from specify_cli.coordination.status_transition import has_transition_to_transactional
-
-    return bool(
-        has_transition_to_transactional(
-            feature_dir=feature_dir,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            to_lane=to_lane,
-            repo_root=repo_root,
-        )
-    )
-
-
-def _lane_approved_reviewer(event_stream: EventStream, wp_id: str) -> str:
-    """The reviewer lane-approved done evidence names: the actor of *wp_id*'s latest approval.
+def _accepting_reviewer(event_stream: EventStream, wp_id: str, accepted_state: str) -> str:
+    """The reviewer the landing's evidence names: the actor of *wp_id*'s latest move into *accepted_state*.
 
     Never the snapshot ``agent`` slot: that is the claim holder, i.e. the implementer, and
     every claim path fills it (#5781), so reading it would record a work package's
-    implementer as its own reviewer. ``unknown`` when no approval is on the log, or when the
-    latest one was recorded by a migration (``migration:*``): a migration restamps lanes and
-    never reviews, so it is not named as the reviewer and no earlier approval stands in for it.
+    implementer as its own reviewer. ``unknown`` when no acceptance is on the log, or when the
+    latest one was recorded by a migration (``migration:*``): a migration restamps states and
+    never reviews, so it is not named as the reviewer and no earlier acceptance stands in for it.
     """
-    from specify_cli.status import Lane as _Lane
     from specify_cli.status import actor_identity_str, is_migration_actor
 
     for event in reversed(event_stream.transitions):
-        if event.wp_id == wp_id and _Lane(event.to_lane) == _Lane.APPROVED:
+        if event.wp_id == wp_id and str(event.to_lane) == accepted_state:
             if is_migration_actor(event.actor):
                 return "unknown"
             return actor_identity_str(event.actor) or "unknown"
@@ -212,56 +162,6 @@ def _resolve_wp_path(primary_feature_dir: Path, wp_id: str) -> Path | None:
     return None
 
 
-def _emit_approved_replay_if_needed(
-    *,
-    feature_dir: Path,
-    mission_slug: str,
-    wp_id: str,
-    target_branch: str,
-    repo_root: Path,
-    lane: Lane,
-    evidence: DoneEvidence,
-) -> Lane | None:
-    """Emit the intermediate ``approved`` transition for pre-approved lanes.
-
-    Returns the lane the ``done`` move leaves: ``approved`` when a replay applied or was
-    already recorded, *lane* unchanged otherwise, ``None`` when the emit failed (the caller
-    must abort the done emission).
-    """
-    from specify_cli.status import Lane as _Lane
-    from specify_cli.coordination.status_transition import emit_status_transition_transactional
-    from specify_cli.status import TransitionError, TransitionRequest
-
-    if lane.value not in _PRE_APPROVED_LANE_VALUES:
-        return lane
-
-    if _has_transition_to(feature_dir, mission_slug, wp_id, "approved", repo_root):
-        logger.debug("Dedup: %s already has 'approved' transition, skipping emit", wp_id)
-    else:
-        try:
-            emit_status_transition_transactional(
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug=mission_slug,
-                    wp_id=wp_id,
-                    to_lane="approved",
-                    actor=build_system_actor(MERGE_ACTOR),
-                    reason=f"Recorded prior review approval for merged {wp_id}",
-                    evidence=evidence.to_dict(),
-                    workspace_context=f"merge:{repo_root}",
-                    repo_root=repo_root,
-                    policy_metadata={
-                        "merge_phase": "lane_integrated",
-                        "target_branch": target_branch,
-                    },
-                ),
-            )
-        except TransitionError as exc:
-            console.print(f"[yellow]Warning:[/yellow] Failed to mark {wp_id} approved before done: {exc}")
-            return None
-    return _Lane.APPROVED
-
-
 def land_edge_leaving(lifecycle: RecordedLifecycle, state: str) -> tuple[str, str] | None:
     """The one land-carrying edge of *lifecycle* that leaves *state*; ``None`` when none, or more than one, does.
 
@@ -281,20 +181,19 @@ def _mark_wp_merged_done(
     attestation: LostWindowAttestation = LostWindowAttestation(),
     incorporation: Incorporation | None = None,
 ) -> None:
-    """Record merge-complete state for a merged WP using canonical status events.
+    """Record the landing of a merged WP along the land-carrying edge its recorded lifecycle declares.
 
-    When the Mission's recorded lifecycle declares ``land``, the move is the land-carrying
-    edge that leaves the WP's state, and *incorporation* (this consolidation's) is what
-    executes its ``land`` (``transition_action_executor``). Several WPs landed by one
-    consolidation all name that one incorporation.
+    The move is the one such edge that leaves the WP's state, into whichever state its author
+    named, and *incorporation* (this consolidation's) is what executes its ``land``
+    (``transition_action_executor``). Several WPs landed by one consolidation all name that
+    one incorporation. The preflight refused every state no single such edge leaves
+    (``preflight.refuse_unexecutable_land_actions``), so meeting one here is only warned about:
+    the landing check that follows fails the run.
 
-    *attestation* is the run's ``--attest-lost-window`` request; the ``done`` move of a work package it names carries it.
+    *attestation* is the run's ``--attest-lost-window`` request; the landing move of a work package it names carries it.
 
-    Includes event-log dedup: if the target transition already exists in the ledger
-    the emission is skipped so that retries are idempotent.
+    A WP whose current state is already landed is skipped, so that retries are idempotent.
     """
-    from specify_cli.status import Lane as _Lane
-
     # FR-003 (#2185): the WP markdown lives under ``tasks/`` (WORK_PACKAGE_TASK,
     # PRIMARY-partition) on the PRIMARY checkout post-#2106. Route by kind so the WP
     # file lookup resolves the durable PRIMARY home regardless of topology — the
@@ -329,8 +228,18 @@ def _mark_wp_merged_done(
         ReviewApproval,
         TransitionError,
         TransitionRequest,
+        mission_lifecycle,
         wp_snapshot_state,
     )
+
+    row = wp_snapshot_state(feature_dir, wp_id)
+    # Dedup guard (retry idempotence): the WP's CURRENT state is already landed.
+    # Deliberately not "a landing exists anywhere in its history" (#5046 landing,
+    # FR-011 recovery; Refs #4967 (partial)): a WP whose landing was recorded by a
+    # consolidation whose gate then FAILed, and afterwards reopened for governed
+    # rework, must be recorded landed again once its rework is re-merged.
+    if recorded_standing(row) is Standing.LANDED:
+        return
 
     event_stream = read_event_stream_transactional(
         feature_dir=feature_dir,
@@ -343,61 +252,21 @@ def _mark_wp_merged_done(
         wp_id=wp_id,
         repo_root=repo_root,
     ).lane
-    # Dedup guard (retry idempotence): the WP's CURRENT lane is already ``done``.
-    # Deliberately not "a ``done`` exists anywhere in its history" (#5046 landing,
-    # FR-011 recovery; Refs #4967 (partial)): a WP recorded ``done`` by a
-    # consolidation whose gate then FAILed, and afterwards reopened for governed
-    # rework, must be recorded ``done`` again once its rework is re-merged.
-    if lane == _Lane.DONE:
-        return
-
-    # IC-04 / FR-006 / C-001 / D-05: the snapshot ``review`` slot is the
-    # event-sourced done-evidence source (the frontmatter synthesis is deleted).
-    # A WP with no review slot falls through to the lane-derived fallback below —
-    # which also uses the resolved event-stream agent, never frontmatter.
-    evidence = _resolve_snapshot_done_evidence(wp_snapshot_state(feature_dir, wp_id), wp_id)
-    if evidence is None:
-        if lane == _Lane.APPROVED:
-            evidence = DoneEvidence(
-                review=ReviewApproval(
-                    reviewer=_lane_approved_reviewer(event_stream, wp_id),
-                    verdict=APPROVED,
-                    reference=f"lane-approved:{wp_id}",
-                )
-            )
-        else:
-            console.print(f"[yellow]Warning:[/yellow] {wp_id} has no recorded approval metadata; skipping automatic move to done after merge.")
-            return
-
-    replayed = _emit_approved_replay_if_needed(
-        feature_dir=feature_dir,
-        mission_slug=mission_slug,
-        wp_id=wp_id,
-        target_branch=target_branch,
-        repo_root=repo_root,
-        lane=lane,
-        evidence=evidence,
-    )
-    if replayed is None:
-        return
-    lane = replayed
-
-    from specify_cli.status import mission_lifecycle
-
-    # ``None`` (unreadable) or no ``land``: the move stays ``done``, and the door decides it.
     lifecycle = mission_lifecycle(primary_feature_dir)
-    declares_land = lifecycle is not None and bool(lifecycle.land_edges())
-    if lifecycle is not None and declares_land:
-        edge = land_edge_leaving(lifecycle, lane.value)
-        if edge is None:
-            console.print(f"[yellow]Warning:[/yellow] {wp_id} is in '{lane.value}', and no single land-carrying edge of its lifecycle leaves it; not landed.")
-            return
-        to_state = edge[1]
-    elif lane != _Lane.APPROVED:
-        console.print(f"[yellow]Warning:[/yellow] {wp_id} is in lane '{lane.value}', not approved; skipping automatic move to done after merge.")
+    edge = land_edge_leaving(lifecycle, lane.value) if lifecycle is not None else None
+    if edge is None:
+        console.print(f"[yellow]Warning:[/yellow] {wp_id} is in '{lane.value}', and no single land-carrying edge of its lifecycle leaves it; not landed.")
         return
-    else:
-        to_state = "done"
+
+    # IC-04 / FR-006 / C-001 / D-05: the snapshot ``review`` slot is the event-sourced
+    # evidence source. A WP with no review slot names the actor of its latest acceptance.
+    evidence = _resolve_snapshot_done_evidence(row, wp_id) or DoneEvidence(
+        review=ReviewApproval(
+            reviewer=_accepting_reviewer(event_stream, wp_id, edge[0]),
+            verdict=APPROVED,
+            reference=f"lane-approved:{wp_id}",
+        )
+    )
 
     try:
         # WP07 / FR-008: tag the done transition with merge_phase=lane_integrated
@@ -419,11 +288,11 @@ def _mark_wp_merged_done(
                 feature_dir=feature_dir,
                 mission_slug=mission_slug,
                 wp_id=wp_id,
-                to_lane=to_state,
+                to_lane=edge[1],
                 actor=build_system_actor(MERGE_ACTOR),
                 reason=(f"{wp_id} landed on {target_branch} (single_branch, no lane consolidation)" if direct_repo else f"Merged {wp_id} into {target_branch}")
                 + attestation.reason_suffix(wp_id),
-                incorporation=incorporation if declares_land else None,
+                incorporation=incorporation,
                 evidence=evidence.to_dict(),
                 workspace_context=f"merge:{repo_root}",
                 repo_root=repo_root,
@@ -436,35 +305,34 @@ def _mark_wp_merged_done(
             ),
         )
     except TransitionError as exc:
-        console.print(f"[yellow]Warning:[/yellow] Failed to mark {wp_id} done after merge: {exc}")
+        console.print(f"[yellow]Warning:[/yellow] Failed to record the landing of {wp_id}: {exc}")
         return
     if wp_id in attestation.wp_ids:
         console.print(f"[yellow]⚠️  Operator attestation recorded for the lost work window of {wp_id} by {attestation.actor}:[/yellow] {attestation.reason.strip()}")
 
 
-def _not_done_wps(surface: StatusReadSurface, wp_ids: list[str]) -> list[str]:
-    """``<wp>=<lane>`` for every WP of *wp_ids* not reduced to ``done`` on *surface*.
+def _wps_not_landed(surface: StatusReadSurface, wp_ids: list[str]) -> list[str]:
+    """``<wp>=<state>`` for every WP of *wp_ids* that *surface* does not show landed.
 
-    A WP with no event reads ``uninitialized`` (the unseeded sentinel), never ``done``.
+    A WP with no event reads ``uninitialized`` (the unseeded sentinel), never landed.
     """
-    from specify_cli.status import Lane, materialize_status, resolve_lane_alias
+    from specify_cli.status import Lane, materialize_status
 
     work_packages = materialize_status(surface).work_packages
     incomplete: list[str] = []
     for wp_id in wp_ids:
-        state = work_packages.get(wp_id)
-        lane = Lane(resolve_lane_alias(str(state.get("lane", Lane.GENESIS)))) if state is not None else Lane.UNINITIALIZED
-        if lane != Lane.DONE:
-            incomplete.append(f"{wp_id}={lane.value}")
+        row = work_packages.get(wp_id)
+        if recorded_standing(row) is not Standing.LANDED:
+            incomplete.append(f"{wp_id}={row.get('lane', Lane.GENESIS) if row is not None else Lane.UNINITIALIZED}")
     return incomplete
 
 
-def _assert_merged_wps_reached_done(
+def _assert_merged_wps_landed(
     repo_root: Path,
     mission_slug: str,
     wp_ids: list[str],
 ) -> None:
-    """Fail the merge if merged WPs did not reach ``done`` in the ledger."""
+    """Fail the merge if the ledger does not show every merged WP landed."""
     from specify_cli.status import CoreReadCode, StatusReadRefused, StoreError, resolve_status_read
 
     # Read through the one status read door, so reads are on the same side as
@@ -472,89 +340,60 @@ def _assert_merged_wps_reached_done(
     surface = resolve_status_read(repo_root, mission_slug)
 
     try:
-        incomplete = _not_done_wps(surface, wp_ids)
+        incomplete = _wps_not_landed(surface, wp_ids)
     except StoreError as exc:
         if isinstance(exc, StatusReadRefused) and exc.code is CoreReadCode.LEDGER_NOT_FOUND:
             console.print(
                 "[red]Error:[/red] Post-merge status validation could not run: "
-                f"{mission_slug} has no status ledger. Code was integrated, but WP done-state cannot be confirmed."
+                f"{mission_slug} has no status ledger. Code was integrated, but the landing of its work packages cannot be confirmed."
             )
         else:
             console.print(f"[red]Error:[/red] Post-merge status validation failed: could not read the status of {mission_slug} ({exc})")
         raise typer.Exit(1) from exc
 
     if incomplete:
-        console.print("[red]Error:[/red] Post-merge status validation failed: merged WPs did not reach done in the Mission's ledger.")
+        console.print("[red]Error:[/red] Post-merge status validation failed: the Mission's ledger does not show these merged work packages landed.")
         console.print(f"  Offending WPs: {', '.join(incomplete)}")
         raise typer.Exit(1)
 
 
-def _durable_coordination_lanes(
-    *,
-    repo_root: Path,
-    mission_slug: str,
-    candidate_wps: list[str],
-) -> dict[str, str] | None:
-    """Current lane per WP among *candidate_wps*, as the Mission's ledger holds it.
+def _durably_landed(*, repo_root: Path, mission_slug: str, candidate_wps: list[str]) -> list[str]:
+    """The WPs among *candidate_wps* the Mission's ledger shows landed now; none when the Mission cannot be resolved.
 
-    Returns ``None`` when the Mission cannot be resolved or its ledger holds no event; the caller
-    then falls back to the transactional check. A refused read raises: it is never an empty
-    history (FR-004).
+    A refused read raises: it is never an empty history (FR-004).
     """
-    from specify_cli.coordination.status_service import current_wp_state
     from specify_cli.status import materialize_status, resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug)
-    except Exception:  # noqa: BLE001 — unresolvable Mission: fall back to the transactional check
-        return None
-    snapshot = materialize_status(surface)
-    if not snapshot.event_count:
-        return None
-    return {wp_id: str(current_wp_state(snapshot, wp_id).lane or "") for wp_id in candidate_wps}
+    except Exception:  # noqa: BLE001 — unresolvable Mission: nothing is confirmed, so every landing is recorded again
+        return []
+    rows = materialize_status(surface).work_packages
+    return [wp_id for wp_id in candidate_wps if recorded_standing(rows.get(wp_id)) is Standing.LANDED]
 
 
-def _reconcile_completed_wps_for_resume(
-    *,
-    feature_dir: Path,
-    mission_slug: str,
-    merge_state: ConsolidationState,
-    repo_root: Path,
-) -> set[str]:
-    """Return completed WPs that still carry durable ``done`` evidence.
+def _reconcile_completed_wps_for_resume(*, mission_slug: str, merge_state: ConsolidationState, repo_root: Path) -> set[str]:
+    """Return the completed WPs the Mission's ledger still shows landed.
 
     FR-007: ``ConsolidationState.completed_wps`` is an advisory hint only. The authority
-    for resume progress is the Mission's ledger (:func:`_durable_coordination_lanes`), with the
-    transition check as the fallback ONLY when the Mission cannot be resolved. A completion the
-    ledger does not confirm is dropped, so the retry records the ``done`` instead of skipping the
+    for resume progress is the Mission's ledger (:func:`_durably_landed`). A completion the
+    ledger does not confirm is dropped, so the retry records the landing instead of skipping the
     WP and failing validation.
 
-    The durable check reads the WP's CURRENT lane, never "a ``done`` event exists
-    somewhere in its history" (#5046 landing, FR-011 recovery): a WP recorded
-    ``done`` by a consolidation whose gate then FAILed, and afterwards reopened
-    for governed rework (``done -> in_progress -> ... -> approved``), is no
-    longer done — skipping it would fail post-merge validation forever, so the
-    documented FAIL recovery ("revert through a surviving WP, re-run") could
-    never succeed.
+    The check reads the WP's CURRENT state, never "a landing exists somewhere in its history"
+    (#5046 landing, FR-011 recovery): a WP landed by a consolidation whose gate then FAILed, and
+    afterwards reopened for governed rework, is no longer landed. Skipping it would fail
+    post-merge validation forever, so the documented FAIL recovery ("revert through a
+    surviving WP, re-run") could never succeed.
     """
     if not merge_state.completed_wps:
         return set()
 
-    from specify_cli.status import Lane
-
-    durable_lanes = _durable_coordination_lanes(
-        repo_root=repo_root,
-        mission_slug=mission_slug,
-        candidate_wps=merge_state.completed_wps,
-    )
-    if durable_lanes is not None:
-        confirmed = [wp_id for wp_id in merge_state.completed_wps if durable_lanes.get(wp_id) == Lane.DONE]
-    else:
-        confirmed = [wp_id for wp_id in merge_state.completed_wps if _has_transition_to(feature_dir, mission_slug, wp_id, "done", repo_root)]
+    confirmed = _durably_landed(repo_root=repo_root, mission_slug=mission_slug, candidate_wps=merge_state.completed_wps)
     if len(confirmed) != len(merge_state.completed_wps):
         dropped = sorted(set(merge_state.completed_wps) - set(confirmed))
         logger.info(
-            "Re-emitting done events for WPs whose resume state outlived on-disk evidence: %s",
+            "Recording again the landing of WPs whose resume state outlived the ledger's evidence: %s",
             ", ".join(dropped),
         )
         merge_state.completed_wps = confirmed
@@ -565,7 +404,6 @@ def _reconcile_completed_wps_for_resume(
 def _record_merged_wps_done_for_merge(
     *,
     main_repo: Path,
-    feature_dir: Path,
     mission_slug: str,
     lanes_manifest: object,
     target_branch: str,
@@ -574,33 +412,27 @@ def _record_merged_wps_done_for_merge(
     attestation: LostWindowAttestation = LostWindowAttestation(),
     incorporation: Incorporation | None = None,
 ) -> None:
-    """Record done transitions for merged WPs and validate the canonical surface.
+    """Record the landing of every merged WP and check the ledger shows it.
 
     *incorporation* is this consolidation's: the one landing that executes the ``land``
     action of every WP's land-carrying edge taken here (``_mark_wp_merged_done``).
     """
-    console.print("  [dim]Recording merged work packages as done...[/dim]")
+    console.print("  [dim]Recording the landing of merged work packages...[/dim]")
     completed_set = _reconcile_completed_wps_for_resume(
-        feature_dir=feature_dir,
         mission_slug=mission_slug,
         merge_state=merge_state,
         repo_root=main_repo,
     )
-    # FR-004 / FR-009: a canceled WP with operator provenance is an acceptable
-    # mission ending that carries no review artifact and never reaches ``done`` —
-    # it must NOT be driven through the invalid ``canceled -> done`` transition
-    # here (which would corrupt the honest-ending record this bookkeeping
-    # protects). This is the SECOND independent per-WP derivation the exclusion
-    # must reach (the first is ``executor.py``'s ``all_wp_ids``). The cancellation
-    # audit record is untouched — the WP is simply skipped, not re-transitioned.
+    # FR-004 / FR-009: a WP whose work ended without landing takes no land edge here. Its
+    # record is untouched: the WP is skipped, not moved.
     excluded_canceled = acceptably_canceled_wp_ids(main_repo, mission_slug)
     for lane in lanes_manifest.lanes:  # type: ignore[attr-defined]
         for wp_id in lane.wp_ids:
             if wp_id in excluded_canceled:
-                console.print(f"  [dim]Skipping {wp_id} (canceled with provenance — acceptable ending, excluded from done)[/dim]")
+                console.print(f"  [dim]Skipping {wp_id} (its work ended without landing)[/dim]")
                 continue
             if wp_id in completed_set:
-                console.print(f"  [dim]Skipping {wp_id} (already recorded as done)[/dim]")
+                console.print(f"  [dim]Skipping {wp_id} (already recorded as landed)[/dim]")
                 continue
 
             merge_state.set_current_wp(wp_id)
@@ -612,12 +444,12 @@ def _record_merged_wps_done_for_merge(
             save_state(merge_state, main_repo)
             completed_set.add(wp_id)
 
-    _assert_merged_wps_reached_done(main_repo, mission_slug, all_wp_ids)
+    _assert_merged_wps_landed(main_repo, mission_slug, all_wp_ids)
 
 
 __all__ = [
     "acceptably_canceled_wp_ids",
-    "current_wp_lanes",
+    "current_wp_rows",
     "_resolve_merge_actor",
     "_record_merged_wps_done_for_merge",
 ]

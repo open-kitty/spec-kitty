@@ -40,7 +40,7 @@ from specify_cli.lanes._git import branch_exists, ref_exists
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
-from specify_cli.status import StoreError, materialize_status, resolve_status_read
+from specify_cli.status import StoreError, materialize_status, resolve_status_read, unlanded_wp_ids
 
 __all__ = [
     "ORIGIN_CHECK_CHOICES",
@@ -279,11 +279,8 @@ def check_branches(repo_root: Path, branches: Sequence[str]) -> list[FreshnessVe
     return [found[index] for index in range(len(branches))]
 
 
-_CANCELED_LANE = "canceled"
-
-
-def _canceled_wp_ids(repo_root: Path, mission_slug: str) -> frozenset[str]:
-    """WP ids whose reduced lane is ``canceled``, read only; unreadable status yields none (over-select, never under).
+def _unlanded_wp_ids(repo_root: Path, mission_slug: str) -> frozenset[str]:
+    """WP ids whose work does not land (``status.standing.will_not_land``), read only; unreadable status yields none (over-select, never under).
 
     Reads the one status read door (ADR 2026-11-06-2, #7408): an unmaterialized coordination
     worktree reads the committed coordination branch instead of refusing. A door refusal
@@ -294,7 +291,8 @@ def _canceled_wp_ids(repo_root: Path, mission_slug: str) -> frozenset[str]:
         snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
     except (OSError, StoreError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable):
         return frozenset()
-    return frozenset(wp for wp, state in snapshot.work_packages.items() if isinstance(state, dict) and state.get("lane") == _CANCELED_LANE)
+    unlanded: frozenset[str] = unlanded_wp_ids(snapshot.work_packages)
+    return unlanded
 
 
 def approved_lane_branches(
@@ -312,7 +310,7 @@ def approved_lane_branches(
     not reuse the claim's ``excluded_canceled_wp_ids``, so it may over-select
     (an unreadable status log selects every code lane) and never under-selects.
     """
-    canceled = _canceled_wp_ids(repo_root, mission_slug)
+    canceled = _unlanded_wp_ids(repo_root, mission_slug)
     selected: list[str] = []
     for lane in lanes_manifest.lanes:
         if is_planning_lane(lane) or lane_fully_canceled(lane, canceled):

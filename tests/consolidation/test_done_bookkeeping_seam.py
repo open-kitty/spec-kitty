@@ -535,7 +535,6 @@ def test_record_merged_wps_skips_completed_and_marks_rest(tmp_path: Path) -> Non
     ):
         db._record_merged_wps_done_for_merge(
             main_repo=tmp_path,
-            feature_dir=feature_dir,
             mission_slug="m",
             lanes_manifest=lanes_manifest,
             target_branch="main",

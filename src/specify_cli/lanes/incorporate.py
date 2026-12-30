@@ -48,7 +48,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.compute import is_planning_lane, is_repo_root_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.stale_check import AGENT_PLACEHOLDER
-from specify_cli.status import Lane, StatusEvent
+from specify_cli.status import Lane, StatusEvent, will_not_land
 
 if TYPE_CHECKING:
     from specify_cli.consolidation.wp_attribution import Unattributable
@@ -223,7 +223,7 @@ def _require_stamp_on_branch(repo_root: Path, stamp: str, branch: str, lane_id: 
 
 
 def _canceled_wp_ids(work_packages: Mapping[str, Mapping[str, Any]], wp_ids: Sequence[str]) -> list[str]:
-    return [wp for wp in wp_ids if str((work_packages.get(wp) or {}).get("lane")) == Lane.CANCELED]
+    return [wp for wp in wp_ids if will_not_land(work_packages.get(wp))]
 
 
 def _refusal(lane_id: str, wp_id: str, stamp: str, why: str) -> IncorporateRefused:
