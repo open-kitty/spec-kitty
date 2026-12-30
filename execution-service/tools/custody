@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# custody: start, query and stop the undertaking-custody-api of one repository.
+#
+#   custody start [repo] [--working-drafts]   start it for the repository (default: the one you are in)
+#   custody get <href> [repo]                 GET an API path, e.g. /api/v1 ; prints the body
+#   custody head <href> [repo]                the same, printing the response headers too
+#   custody status [repo]                     whether it runs, and which build
+#   custody stop [repo]                       ask it to stop
+#
+# The jar is $CUSTODY_JAR, else the newest under ~/.local/share/custody-service/.
+# The token is read from the endpoint file for each call and never printed.
+set -euo pipefail
+
+die() { echo "custody: $*" >&2; exit 1; }
+
+jar() {
+  if [ -n "${CUSTODY_JAR:-}" ]; then echo "$CUSTODY_JAR"; return; fi
+  local newest
+  newest=$(ls -t "$HOME"/.local/share/custody-service/*/undertaking-custody-api-*.jar 2>/dev/null | head -1 || true)
+  [ -n "$newest" ] || die "no jar installed; run install-local.sh or set CUSTODY_JAR"
+  echo "$newest"
+}
+
+# The repository's main working tree and its state directory, the same from every checkout.
+locate() {
+  local from=${1:-$PWD} common
+  common=$(git -C "$from" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || die "$from is not in a git repository"
+  ROOT=$(git -C "$from" worktree list --porcelain | sed -n '1s/^worktree //p')
+  STATE="$common/spec-kitty-custody-service"
+}
+
+call() { # <curl args...> <href>
+  [ -f "$STATE/endpoint.json" ] || die "not running for $ROOT (custody start)"
+  python3 -I - "$STATE/endpoint.json" "$@" <<'P'
+import json, subprocess, sys
+e = json.load(open(sys.argv[1]))
+*args, href = sys.argv[2:]
+cfg = 'header = "Authorization: Bearer %s"\n' % e["token"]
+r = subprocess.run(["curl", "-sS", "-K", "-", *args, "http://127.0.0.1:%d%s" % (e["port"], href)], input=cfg.encode())
+sys.exit(r.returncode)
+P
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  start)
+    extra=(); repo=""
+    for a in "$@"; do case "$a" in --working-drafts) extra+=("$a");; *) repo=$a;; esac; done
+    locate "$repo"
+    if [ -f "$STATE/endpoint.json" ] && call -o /dev/null -f /api/v1/health 2>/dev/null; then echo "already running for $ROOT"; exit 0; fi
+    j=$(jar); mkdir -p "$(dirname "$STATE")"
+    nohup java -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" "${extra[@]}" >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
+    for _ in $(seq 1 60); do [ -f "$STATE/endpoint.json" ] && break; sleep 0.25; done
+    [ -f "$STATE/endpoint.json" ] || die "did not start; see ${STATE%/*}/spec-kitty-custody-service.log"
+    echo "running for $ROOT"; call /api/v1/build; echo ;;
+  get)    href=${1:?href}; locate "${2:-}"; call "$href" ;;
+  head)   href=${1:?href}; locate "${2:-}"; call -D - "$href" ;;
+  status) locate "${1:-}"; if [ -f "$STATE/endpoint.json" ]; then call /api/v1; echo; else echo "not running for $ROOT"; fi ;;
+  stop)   locate "${1:-}"; [ -f "$STATE/endpoint.json" ] || { echo "not running for $ROOT"; exit 0; }; call -o /dev/null -X POST /api/v1/shutdown; echo "stopping" ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
