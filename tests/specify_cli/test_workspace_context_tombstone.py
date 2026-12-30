@@ -27,10 +27,7 @@ from unittest.mock import patch
 
 import pytest
 
-from specify_cli.coordination.status_service import (
-    EventLogWriteContract,
-    append_event_stream_log,
-)
+from tests._support.status_seed import seed_status_events
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
 from specify_cli.consolidation import executor as _executor
 from specify_cli.consolidation.state import ConsolidationState
@@ -50,7 +47,7 @@ pytestmark = [pytest.mark.git_repo]
 # ---------------------------------------------------------------------------
 
 MID8 = "01KWCTX1"
-MISSION_ID = f"{MID8}00000000000000000"  # 26-char ULID-shaped id (8 + 18)
+MISSION_ID = f"{MID8}000000000000000000"  # 26-char ULID-shaped id (8 + 18)
 # Mirrors the real create-time convention (verified against this repo's own
 # mission dirs): the human slug already embeds the mid8 suffix, so
 # coord_mission_dir_name()'s idempotency check (mission_slug.endswith("-mid8"))
@@ -124,9 +121,8 @@ def _build_coord_repo(tmp_path: Path, *, lane_wp_ids: list[str], with_lanes_json
 def _seed_planned_on_coord(repo: Path, wp_id: str, event_id: str) -> StatusEvent:
     """Seed *wp_id* out of the non-display 'genesis' state into 'planned'.
 
-    Written directly to the coordination branch via a throwaway worktree (as
-    ``finalize-tasks`` does), so it does not fan out — only the transition
-    under test does.
+    Recorded directly in the Mission's ledger, so it does not fan out — only
+    the transition under test does.
     """
     seed_event = StatusEvent(
         event_id=event_id,
@@ -141,16 +137,7 @@ def _seed_planned_on_coord(repo: Path, wp_id: str, event_id: str) -> StatusEvent
         reason="seed",
         execution_mode="worktree",
     )
-    worktree = repo / ".worktrees" / f"seed-{wp_id.lower()}"
-    _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / MISSION_SLUG
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(coord_feature_dir),
-        [seed_event],
-    )
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", f"seed genesis->planned {wp_id}")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
+    seed_status_events(repo / "kitty-specs" / MISSION_SLUG, [seed_event])
     return seed_event
 
 

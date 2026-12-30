@@ -7,6 +7,7 @@ import shutil
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests.integration.test_explicit_checkout_commands import (
     SLUG,
     checkouts as checkouts,
@@ -15,7 +16,7 @@ from tests.integration.test_explicit_checkout_commands import (
     snapshot,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 PLANNING = f"kitty/mission-{SLUG}"
 
 
@@ -66,16 +67,14 @@ def test_finalize_uses_owned_planning_and_preserves_landing(
     lanes = json.loads((mission / "lanes.json").read_text(encoding="utf-8"))
     assert lanes["mission_branch"] == PLANNING
     assert lanes["target_branch"] == "main"
-    for name in ("lanes.json", "acceptance-matrix.json", "status.events.jsonl"):
+    for name in ("lanes.json", "acceptance-matrix.json"):
         assert git(owned, "ls-files", f"kitty-specs/{SLUG}/{name}")
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert sum(e.get("wp_id") == "WP01" and e.get("to_lane") == "planned" for e in events) == 1
+    assert sum(row.get("wp_id") == "WP01" and row.get("to_lane") == "planned" for row in status_rows(mission)) == 1
     again = invoke("finalize-tasks", owned, *extra, opt_in=explicit)
     assert again.exit_code == 0, again.output
     assert json.loads((mission / "lanes.json").read_text(encoding="utf-8"))["target_branch"] == "main"
     assert (mission / "meta.json").read_bytes() == meta_before
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert sum(e.get("wp_id") == "WP01" and e.get("to_lane") == "planned" for e in events) == 1
+    assert sum(row.get("wp_id") == "WP01" and row.get("to_lane") == "planned" for row in status_rows(mission)) == 1
     assert (snapshot(primary), snapshot(sibling)) == (before[0], before[2])
 
 

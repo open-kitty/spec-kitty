@@ -65,6 +65,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from ulid import ULID
 
 from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
 from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier, VerifyResult, VerifyStatus, build_approved_wp_set
@@ -109,7 +110,7 @@ def _init_repo(tmp_path: Path, *, slug: str, wp_ids: tuple[str, ...]) -> tuple[P
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
 
-    mission_id = ("01RESID" + slug.upper().replace("-", ""))[:26].ljust(26, "0")
+    mission_id = str(ULID())
     feature_dir = repo / "kitty-specs" / slug
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
@@ -188,10 +189,10 @@ def _wp01_approved_again(events: list[dict[str, object]], first_seq: int, *, slu
 
 
 def _write_events(repo: Path, feature_dir: Path, events: list[dict[str, object]]) -> None:
-    events_path = feature_dir / "status.events.jsonl"
-    replace_status_rows(events_path.parent, events)
+    replace_status_rows(feature_dir, events)
     _git(repo, "add", str(feature_dir.relative_to(repo)))
-    _git(repo, "commit", "-qm", "record events")
+    if _git(repo, "status", "--porcelain", "--", str(feature_dir.relative_to(repo))).stdout.strip():
+        _git(repo, "commit", "-qm", "record the Mission directory")
 
 
 def _squash_target(repo: Path, base: str, lane_branch: str) -> str:

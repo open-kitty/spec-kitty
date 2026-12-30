@@ -40,6 +40,8 @@ __all__ = ["EventsServices", "events_services", "new_mission_id", "transition_ba
 _IDLE_TIMEOUT_S = 600
 #: A first start of the native builds (or the JVM) on a cold CI runner.
 _START_TIMEOUT_S = 60.0
+#: Read once: a test may move ``XDG_CACHE_HOME`` while the next pair of services starts in the background.
+_CACHE_ROOT = service_cache_root()
 _DEFINITION = {"lifecycle_id": "software-dev", "definition_ref": "kitty-specs/demo/mission-type/", "revision": "sha256:5b1e2c4a"}
 _ACTOR = {"role": "implementer", "profile": None, "tool": "claude", "model": None}
 
@@ -67,7 +69,7 @@ class EventsServices:
 
 def _resolve(service: str) -> ResolvedBinary:
     """The pinned build from the real service cache (the test HOME is per worker; the cache is not), never downloaded."""
-    return resolve_binary(service, offline=True, cache_root=service_cache_root())
+    return resolve_binary(service, offline=True, cache_root=_CACHE_ROOT)
 
 
 def _require_runnable() -> None:

@@ -2,30 +2,19 @@
 
 Issue #6414 (parent epic #6411). ``spec-kitty-events`` 11.0.0 made
 ``Event.lamport_clock`` optional and turned ``status_event_sort_key`` into a
-4-tuple. Core imports none of that ordering surface, and the readers that *do*
-see status rows fold them by wall clock. This module pins both claims, so the
+4-tuple. Core imports none of that ordering surface: status is served in ledger
+order. This module pins that claim, so the
 audit recorded in ``docs/development/reference/optional-lamport-clock-consumers.md``
 cannot quietly become false.
-
-Each test name appears in that page's consumer table as its proof.
 """
 
 from __future__ import annotations
 
-import json
-from importlib.resources import files
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from specify_cli.status import EVENTS_FILENAME, materialize
-from specify_cli.status.event_log_merge import merge_event_payloads
-
 pytestmark = pytest.mark.fast
-
-_REPLAY_ROOT = files("spec_kitty_events") / "conformance/fixtures/status_diary/replay"
-_FIXTURE = "status_diary_every_lane"
 
 #: Identifiers the audit page must account for. Kept here (not in the page) so the
 #: guard is a test, not a prose promise.
@@ -40,70 +29,6 @@ _AUDITED_IDENTIFIERS = (
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _AUDIT_PAGE = _REPO_ROOT / "docs/development/reference/optional-lamport-clock-consumers.md"
-
-
-def _diary_rows() -> list[dict[str, Any]]:
-    text = (_REPLAY_ROOT / f"{_FIXTURE}.jsonl").read_text(encoding="utf-8")
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-
-def _write_feature_dir(tmp_path: Path, rows: list[dict[str, Any]]) -> Path:
-    golden = json.loads((_REPLAY_ROOT / f"{_FIXTURE}_output.json").read_text(encoding="utf-8"))
-    feature_dir = tmp_path / str(golden["mission_slug"])
-    feature_dir.mkdir(parents=True)
-    (feature_dir / EVENTS_FILENAME).write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
-        encoding="utf-8",
-    )
-    (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_number": int(golden["mission_number"]),
-                "mission_slug": golden["mission_slug"],
-                "mission_type": golden["mission_type"],
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    return feature_dir
-
-
-def test_mixed_stream_materializes_identically(tmp_path: Path) -> None:
-    """A clock on a status row cannot change the CLI's materialized lane state."""
-    rows = _diary_rows()
-
-    plain_dir = _write_feature_dir(tmp_path / "plain", rows)
-    materialize(plain_dir)
-    plain = (plain_dir / "status.json").read_text(encoding="utf-8")
-
-    # Alternating rows: a real clock, an explicit null, absent. All three shapes
-    # must reduce to the same state, because the reader never reads the field.
-    mixed: list[dict[str, Any]] = []
-    for index, row in enumerate(rows):
-        if index % 3 == 0:
-            mixed.append({**row, "lamport_clock": index + 1})
-        elif index % 3 == 1:
-            mixed.append({**row, "lamport_clock": None})
-        else:
-            mixed.append(dict(row))
-
-    mixed_dir = _write_feature_dir(tmp_path / "mixed", mixed)
-    materialize(mixed_dir)
-    with_clock = (mixed_dir / "status.json").read_text(encoding="utf-8")
-
-    assert with_clock == plain
-
-
-def test_merge_event_payloads_ignores_clock() -> None:
-    """The event-log merge orders by ``(at, event_id)`` and keeps every row key."""
-    early = {"event_id": "01JAAAA0000000000000000030", "at": "2026-01-01T00:00:00+00:00", "lamport_clock": 9}
-    late = {"event_id": "01JAAAA0000000000000000031", "at": "2026-01-01T00:01:00+00:00", "lamport_clock": 1}
-
-    merged = merge_event_payloads([late], [early])
-
-    assert [row["event_id"] for row in merged] == [early["event_id"], late["event_id"]]
-    assert [row["lamport_clock"] for row in merged] == [9, 1]
 
 
 def test_inventory_lists_every_core_consumer() -> None:

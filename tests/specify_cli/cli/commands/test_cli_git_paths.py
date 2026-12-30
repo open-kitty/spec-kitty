@@ -14,7 +14,6 @@ import pytest
 import typer
 
 from kernel.git import GitCommandError
-from specify_cli.coordination.planning_commit import PlanningPlacement
 from specify_cli.acceptance import _accept_dirty_gate, _resolve_git_context
 from specify_cli.agent_tasks_ports import RealGitOps
 from specify_cli.cli.commands._coordination_doctor import (
@@ -22,14 +21,15 @@ from specify_cli.cli.commands._coordination_doctor import (
     _coord_worktree_dirty_finding,
 )
 from specify_cli.cli.commands.accept import _commit_residual_acceptance_artifacts, _dirty_paths_with_prefix
-from specify_cli.cli.commands.implement_planning_commit import _ensure_planning_artifacts_committed_git
 from specify_cli.cli.commands.implement_cores import (
     _feature_dir_status_entries,
     detect_structural_planning_changes,
 )
+from specify_cli.cli.commands.implement_planning_commit import _ensure_planning_artifacts_committed_git
 from specify_cli.cli.commands.mission_type import _meta_has_uncommitted_changes
 from specify_cli.cli.commands.review._dead_code import _discover_changed_symbols
 from specify_cli.cli.commands.safe_commit_cmd import _changed_paths_under, _has_candidate_changes
+from specify_cli.coordination.planning_commit import PlanningPlacement
 from specify_cli.task_utils import TaskCliError, git_status_entries
 
 pytestmark = [pytest.mark.git_repo]
@@ -194,11 +194,11 @@ def test_implement_claim_refuses_when_planning_status_unreadable(not_a_repo: Pat
 
 def test_acceptance_dirty_gate_blocks_spaced_source_and_ignores_own_write(repo: Path) -> None:
     _write(repo, "src/my pkg/mod.py")
-    _write(repo, "kitty-specs/m/status.json")
+    _write(repo, "kitty-specs/m/acceptance-matrix.json")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed")
     (repo / "src/my pkg/mod.py").write_text("changed\n", encoding="utf-8")
-    (repo / "kitty-specs/m/status.json").write_text("changed\n", encoding="utf-8")
+    (repo / "kitty-specs/m/acceptance-matrix.json").write_text("changed\n", encoding="utf-8")
 
     dirty = _accept_dirty_gate(git_status_entries(repo), repo_root=repo, feature="m")
 

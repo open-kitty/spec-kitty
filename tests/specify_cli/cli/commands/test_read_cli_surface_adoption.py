@@ -43,8 +43,8 @@ pre-adoption tree that returned the primary dir.
 from __future__ import annotations
 
 import json
-import textwrap
 import subprocess
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -53,6 +53,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from tests._support.status_seed import seed_status_rows
 from tests.mocked_env import setup_mocked_env
 
 pytestmark = [pytest.mark.fast]
@@ -207,10 +208,7 @@ def _build_coord_fresh_mission(repo_root: Path) -> Path:
             "wp_id": _PRIMARY_ONLY_WP,
         },
     ]
-    (coord_mission_dir / "status.events.jsonl").write_text(
-        "\n".join(json.dumps(ev) for ev in coord_events) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(primary_dir, coord_events)
 
     return coord_mission_dir
 

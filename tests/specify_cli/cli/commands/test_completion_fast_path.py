@@ -62,8 +62,9 @@ def _drive(command: object, instruction: str, *, line: str) -> str:
 
 
 def _real_command() -> object:
-    import specify_cli
     from typer.main import get_command
+
+    import specify_cli
 
     return get_command(specify_cli._build_app())
 

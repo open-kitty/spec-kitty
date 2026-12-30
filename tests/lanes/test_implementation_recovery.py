@@ -13,20 +13,21 @@ from pathlib import Path
 import pytest
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status.actor import build_system_actor
-from specify_cli.status.models import TransitionRequest, actor_identity_str
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.lanes.recovery import (
     RECOVERY_ACTOR,
     RecoveryState,
     _list_mission_branches,
-    recover_context,
     reconcile_status,
+    recover_context,
     run_recovery,
     scan_recovery_state,
 )
 from specify_cli.lanes.worktree_allocator import _recover_lane_worktree
+from specify_cli.status.actor import build_system_actor
+from specify_cli.status.models import TransitionRequest, actor_identity_str
 from tests._support.status_seed import seed_status_rows
+from tests.lane_test_utils import derive_mission_id
 
 # Mission WP09: the recovery checkout goes through the one lane-checkout helper,
 # which needs the Mission identity for the status-file exclusion.
@@ -85,7 +86,7 @@ def _make_manifest(mission_slug: str = "010-feat") -> LanesManifest:
     return LanesManifest(
         version=1,
         mission_slug=mission_slug,
-        mission_id=mission_slug,
+        mission_id=derive_mission_id(mission_slug),
         mission_branch=f"kitty/mission-{mission_slug}",
         target_branch="main",
         lanes=[
@@ -120,7 +121,7 @@ def _setup_feature(repo: Path, mission_slug: str = "010-feat") -> Path:
     write_lanes_json(feature_dir, _make_manifest(mission_slug))
 
     # Write meta.json
-    meta = {"mission_id": mission_slug, "mission_slug": mission_slug, "vcs": "git"}
+    meta = {"mission_id": derive_mission_id(mission_slug), "mission_slug": mission_slug, "vcs": "git"}
     (feature_dir / "meta.json").write_text(json.dumps(meta))
 
     # Create tasks directory with WP files
@@ -233,10 +234,10 @@ class TestBranchHasCommitsBeyondSeparator:
             calls.append(list(argv))
             return subprocess.CompletedProcess(args=argv, returncode=0, stdout="", stderr="")
 
-        monkeypatch.setattr(recovery_mod.subprocess, "run", _fake_run)
-
         hostile_branch = "--upload-pack=touch /pwned-marker"
-        recovery_mod._branch_has_commits_beyond(tmp_path, hostile_branch, "main")
+        with monkeypatch.context() as patched:
+            patched.setattr(recovery_mod.subprocess, "run", _fake_run)
+            recovery_mod._branch_has_commits_beyond(tmp_path, hostile_branch, "main")
 
         assert len(calls) == 1
         argv = calls[0]
@@ -557,8 +558,6 @@ class TestWorktreeRecovery:
             calls.append(list(argv))
             return subprocess.CompletedProcess(args=argv, returncode=1, stdout="", stderr="")
 
-        monkeypatch.setattr(recovery_mod.subprocess, "run", _spy_run)
-
         state = RecoveryState(
             wp_id="WP01",
             lane_id="lane-a",
@@ -571,7 +570,9 @@ class TestWorktreeRecovery:
             recovery_action="recreate_context",
         )
 
-        recovery_mod.recover_context(repo, "010-feat", state)
+        with monkeypatch.context() as patched:
+            patched.setattr(recovery_mod.subprocess, "run", _spy_run)
+            recovery_mod.recover_context(repo, "010-feat", state)
 
         rev_parse_calls = [argv for argv in calls if argv[:2] == ["git", "rev-parse"]]
         assert len(rev_parse_calls) == 1

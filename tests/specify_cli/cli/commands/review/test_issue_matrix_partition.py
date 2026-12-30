@@ -32,8 +32,8 @@ from mission_runtime import MissionTopology
 from mission_runtime.issue_matrix_partition import resolve_issue_matrix_partition
 from specify_cli.cli.commands.review import MissionReviewMode, review_mission
 from specify_cli.cli.commands.review import _evaluate_issue_matrix as evaluate_issue_matrix
-from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
 from specify_cli.mission_metadata import load_meta, write_meta
 from tests._support.mission_definition import supply_mission_types
 from tests.policy import test_merge_gates_issue_matrix as merge_gate_fixtures

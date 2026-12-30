@@ -61,7 +61,6 @@ def _write_mission(repo: Path, slug: str, mission_id: str, **extra: object) -> P
     mission_dir = repo / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
     (mission_dir / "spec.md").write_text("# spec\n")
-    (mission_dir / "status.events.jsonl").write_text("")
     meta = {"mission_slug": slug, "mission_id": mission_id, **extra}
     (mission_dir / "meta.json").write_text(json.dumps(meta))
     return mission_dir / "meta.json"
@@ -153,41 +152,6 @@ def test_report_without_fix_needs_no_scope(two_never_created: tuple[Path, Path, 
     assert code == 0
     assert "only applies with --fix" in output
     assert (meta_a.read_bytes(), meta_b.read_bytes()) == before
-
-
-# ---------------------------------------------------------------------------
-# FR-003: --mission scopes the stranded-revert check and its fixer
-# ---------------------------------------------------------------------------
-
-
-def test_mission_scope_drops_another_missions_strand(two_never_created: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    strand_b = cd.DoctorFinding(
-        severity="error",
-        message=f"stranded done for {B_SLUG}",
-        next_step="",
-        error_code=cd._STRANDED_COORD_REVERT_CODE,
-        extra={"mission_id": B_ID, "mission_slug": B_SLUG},
-    )
-    monkeypatch.setattr(cd, "_check_stranded_coord_revert", lambda _root: [strand_b])
-    healed: list[str] = []
-
-    def _record_heal(finding: cd.DoctorFinding, _root: Path) -> tuple[str | None, cd.DoctorFinding | None]:
-        healed.append(str(finding.extra.get("mission_slug")))
-        return None, None
-
-    monkeypatch.setattr(cd, "_heal_one_strand", _record_heal)
-
-    code, output = _invoke("--fix", "--mission", A_SLUG, "--json")
-
-    assert code == 0, output
-    assert B_SLUG not in output
-    assert healed == []
-
-    # Positive control on the same fixture: the unscoped run reports and heals B's strand.
-    code_all, output_all = _invoke("--fix", "--all-missions", "--json")
-    assert B_SLUG in output_all
-    assert healed == [B_SLUG]
-    assert code_all == 1  # the strand finding survives the (recorded no-op) heal
 
 
 # ---------------------------------------------------------------------------

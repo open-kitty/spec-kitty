@@ -28,6 +28,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from ulid import ULID
 
 from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier, VerifyResult, VerifyStatus, build_approved_wp_set
 from specify_cli.lanes.branch_naming import lane_branch_name
@@ -101,7 +102,7 @@ def _build_five_wp_mixed_lane(tmp_path: Path, *, slug: str, wp05_canceled: bool)
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
 
-    mission_id = ("01BENCH" + slug.upper().replace("-", ""))[:26].ljust(26, "0")
+    mission_id = str(ULID())
     feature_dir = repo / "kitty-specs" / slug
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
@@ -133,7 +134,7 @@ def _build_five_wp_mixed_lane(tmp_path: Path, *, slug: str, wp05_canceled: bool)
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "bootstrap")
     coord_base = _rev(repo)
-    # #6715: the lane is cut from the recorded planning commit (committed with the events below).
+    # #6715: the lane is cut from the recorded planning commit.
     manifest.planning_commit_sha = coord_base
     write_lanes_json(feature_dir, manifest)
 
@@ -175,10 +176,9 @@ def _build_five_wp_mixed_lane(tmp_path: Path, *, slug: str, wp05_canceled: bool)
         events.append(_event(seq, wp_id, "in_review", "approved", slug=slug, at=f"2026-01-0{wp_index + 1}T00:04:00+00:00", stamp=lane_tip, actor="reviewer-renata"))
 
     _git(repo, "checkout", "-q", _TARGET)
-    events_path = feature_dir / "status.events.jsonl"
-    seed_status_rows(events_path.parent, events)
-    _git(repo, "add", str(events_path.relative_to(repo)), str((feature_dir / "lanes.json").relative_to(repo)))
-    _git(repo, "commit", "-qm", "record events")
+    seed_status_rows(feature_dir, events)
+    _git(repo, "add", str((feature_dir / "lanes.json").relative_to(repo)))
+    _git(repo, "commit", "-qm", "record the planning commit")
 
     return repo, feature_dir, manifest, coord_base, lane_branch
 

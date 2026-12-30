@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc_iso
-from specify_cli.coordination.status_service import wp_lane_actor_from_events
+from specify_cli.coordination.status_service import current_wp_state
 from specify_cli.status.aggregate import MissionStatus
 from specify_cli.status.emit import TransitionError
 from specify_cli.status.models import (
@@ -31,10 +31,10 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.transitions import validate_transition
-from tests._support.status_seed import seed_status_event
 from tests._support.mission_definition import foundation_lifecycle
+from tests._support.status_seed import seed_status_event, seed_status_events
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -206,7 +206,7 @@ def test_stale_reviewer_role_at_for_review_still_allows(tmp_path: Path) -> None:
             at=now_utc_iso(),
         ),
     )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -281,11 +281,11 @@ def test_same_identity_self_review_claim_is_allowed(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # T007 — #2861 regression: CurrentWpState.role comes from the reduced role slot,
 # never from splitting the compound actor. Exercises the DERIVATION
-# (wp_lane_actor_from_events), not the pure predicate.
+# (current_wp_state), not the pure predicate.
 # ---------------------------------------------------------------------------
 
 
-def test_2861_current_wp_state_role_from_reduced_slot_not_actor_split() -> None:
+def test_2861_current_wp_state_role_from_reduced_slot_not_actor_split(tmp_path: Path) -> None:
     """A compound actor dict must not leak into ``.actor`` or source ``.role``.
 
     ``.actor`` must be the bare ``tool`` ("claude"), never the compound
@@ -299,43 +299,28 @@ def test_2861_current_wp_state_role_from_reduced_slot_not_actor_split() -> None:
         "profile": "reviewer-renata",
         "role": "DECOY-not-the-source",
     }
-    transitions = [
-        _transition(
-            _uid("A5"),
-            from_lane=Lane.FOR_REVIEW,
-            to_lane=Lane.IN_REVIEW,
-            actor=compound_actor,
-            at="2026-08-05T10:00:00+00:00",
-        )
-    ]
-    annotations = [
-        InnerStateChanged(
-            event_id=_uid("A6"),
-            wp_id="WP01",
-            at="2026-08-05T10:00:01+00:00",
-            actor=compound_actor,  # type: ignore[arg-type]
-            delta=WPInnerStateDelta(role="reviewer"),
-        )
-    ]
+    feature_dir = _feature_dir(tmp_path)
+    transition = _transition(_uid("A5"), from_lane=Lane.FOR_REVIEW, to_lane=Lane.IN_REVIEW, actor=compound_actor, at="2026-08-05T10:00:00+00:00")
+    annotation = InnerStateChanged(
+        event_id=_uid("A6"),
+        wp_id="WP01",
+        at="2026-08-05T10:00:01+00:00",
+        actor=compound_actor,  # type: ignore[arg-type]
+        delta=WPInnerStateDelta(role="reviewer"),
+    )
+    seed_status_events(feature_dir, [transition, annotation])
 
-    state = wp_lane_actor_from_events(transitions, "WP01", annotations)
+    state = current_wp_state(materialize_snapshot(feature_dir), "WP01")
 
     assert state.lane == Lane.IN_REVIEW
     assert state.actor == "claude"  # bare tool, never the compound string
     assert state.role == "reviewer"  # from the reduced role slot, not the decoy
 
 
-def test_2861_role_none_when_only_transition_present() -> None:
+def test_2861_role_none_when_only_transition_present(tmp_path: Path) -> None:
     """Without a role annotation, the derivation surfaces role=None (best-effort)."""
-    transitions = [
-        _transition(
-            _uid("A7"),
-            from_lane=Lane.FOR_REVIEW,
-            to_lane=Lane.IN_REVIEW,
-            actor="claude",
-            at="2026-08-05T10:00:00+00:00",
-        )
-    ]
-    state = wp_lane_actor_from_events(transitions, "WP01")
+    feature_dir = _feature_dir(tmp_path)
+    seed_status_event(feature_dir, _transition(_uid("A7"), from_lane=Lane.FOR_REVIEW, to_lane=Lane.IN_REVIEW, actor="claude", at="2026-08-05T10:00:00+00:00"))
+    state = current_wp_state(materialize_snapshot(feature_dir), "WP01")
     assert state.actor == "claude"
     assert state.role is None

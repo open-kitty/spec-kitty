@@ -39,8 +39,6 @@ from __future__ import annotations
 import contextlib
 import json
 import subprocess
-from kernel.clock import now_utc_iso
-from kernel.git import GitPath, StatusEntry
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -54,10 +52,10 @@ import typer
 # and trip a known import-order cycle. Mirroring the production order here keeps
 # this regression test importable under ``PYTHONPATH=src``.
 import specify_cli.status  # noqa: F401  # import-order guard (see comment above)
-
-from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
-from tests.residue_predicate import residue_when
+from kernel.clock import now_utc_iso
+from kernel.git import GitPath, StatusEntry
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
+from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.git.ref_advance import (
     RefAdvanceDirtyWorktreeError,
@@ -65,11 +63,14 @@ from specify_cli.git.ref_advance import (
 )
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.consolidation.config import MergeStrategy
-from tests.consolidation.executor_family import patch_executor_family
-from tests.terminus.conftest import implementer_claim_events, pin_planning_commit
+from specify_cli.status import materialize_snapshot
+from tests._support.status_seed import seed_status_rows
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
+from tests.consolidation.executor_family import patch_executor_family
+from tests.residue_predicate import residue_when
+from tests.terminus.conftest import implementer_claim_events, pin_planning_commit
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -240,15 +241,15 @@ def _bootstrap_coord_mission(repo: Path) -> Path:
 
     # Pre-record per-WP APPROVED events (not done) so the real bookkeeping pass
     # has real done transitions to emit through the coordination worktree.
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(
-            json.dumps(event, sort_keys=True) + "\n"
+    seed_status_rows(
+        feature_dir,
+        [
+            event
             for idx, wp_id in enumerate(_WP_IDS)
             # #6715: an implementer of record distinct from the approving reviewer.
             for approved in [_approved_event(wp_id, str(idx + 1))]
             for event in [*implementer_claim_events(approved, actor="implementer-bot"), approved]
-        ),
-        encoding="utf-8",
+        ],
     )
 
     # A tracked file the dirty-refusal test can modify inside the coord worktree.
@@ -311,7 +312,6 @@ def _merge_external_mocks():
             "specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit",
         ),
         "baseline_assert": patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        "done_on_target": patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         "safe_commit": patch_executor_family("commit_merge_bookkeeping"),
         "refresh_primary": patch_executor_family("_refresh_primary_checkout_after_merge"),
         # Post-merge working-tree invariant fires on test-only files; the merge
@@ -428,18 +428,13 @@ def _assert_failed_run_restored_the_snapshot(repo: Path, feature_dir: Path, pre_
     """#5385 contract after a post-mutation failure: every movable branch is back at its pre-run tip."""
     assert _pre_run_tips(repo) == pre_run, "the single rollback door must restore main and the coordination branch"
 
-    committed_events = _git(repo, "show", f"HEAD:kitty-specs/{MISSION_SLUG}/status.events.jsonl").stdout.encode()
-    assert (feature_dir / "status.events.jsonl").read_bytes() == committed_events
-    # The pre-run snapshot never committed a primary status.json, and none is left behind.
-    assert not _file_on_branch(repo, "HEAD", f"kitty-specs/{MISSION_SLUG}/status.json")
-    assert not (feature_dir / "status.json").exists()
     committed_meta = json.loads(_git(repo, "show", f"HEAD:kitty-specs/{MISSION_SLUG}/meta.json").stdout)
     assert json.loads((feature_dir / "meta.json").read_text(encoding="utf-8")) == committed_meta
     assert "baseline_merge_commit" not in committed_meta
     assert _git(repo, "status", "--porcelain", "--", f"kitty-specs/{MISSION_SLUG}").stdout == ""
 
-    coord_committed = _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl").stdout
-    assert '"to_lane": "done"' not in coord_committed, "no committed coordination done may survive the rollback"
+    lanes = {wp_id: state["lane"] for wp_id, state in materialize_snapshot(feature_dir).work_packages.items()}
+    assert lanes == dict.fromkeys(_WP_IDS, "approved"), "a run that did not land records no done"
     assert _porcelain(_coord_worktree(repo)) == "", "the restored coordination worktree is resynced clean"
 
     from specify_cli.consolidation.state import load_state
@@ -460,11 +455,9 @@ def _assert_rerun_reaches_done(repo: Path) -> None:
         _run_merge(repo)
     for relpath in _LANE_FILES.values():
         assert _file_on_branch(repo, "main", relpath), f"lane code {relpath} did not reach the target branch"
-    coord_committed = _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl").stdout
-    for wp_id in _WP_IDS:
-        assert any(json.loads(line).get("wp_id") == wp_id and json.loads(line).get("to_lane") == "done" for line in coord_committed.splitlines() if line.strip()), (
-            f"{wp_id} must reach done on the coordination branch after the re-run"
-        )
+    snapshot = materialize_snapshot(repo / "kitty-specs" / MISSION_SLUG)
+    lanes = {wp_id: state["lane"] for wp_id, state in snapshot.work_packages.items()}
+    assert lanes == dict.fromkeys(_WP_IDS, "done"), "the re-run must record done"
 
 
 def test_final_bookkeeping_commit_failure_rolls_back_to_the_snapshot_and_resumes(

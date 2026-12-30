@@ -25,7 +25,8 @@ from specify_cli.lanes.recovery import (
     scan_recovery_state,
 )
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = pytest.mark.git_repo
 
@@ -104,7 +105,7 @@ def _make_six_wp_manifest(mission_slug: str) -> LanesManifest:
     return LanesManifest(
         version=1,
         mission_slug=mission_slug,
-        mission_id=mission_slug,
+        mission_id=derive_mission_id(mission_slug),
         mission_branch=f"kitty/mission-{mission_slug}",
         target_branch="main",
         lanes=lanes,
@@ -121,7 +122,7 @@ def _setup_six_wp_feature(repo: Path, mission_slug: str = "syn-six-wp") -> Path:
     manifest = _make_six_wp_manifest(mission_slug)
     write_lanes_json(feature_dir, manifest)
 
-    meta = {"mission_id": mission_slug, "mission_slug": mission_slug, "vcs": "git"}
+    meta = {"mission_id": derive_mission_id(mission_slug), "mission_slug": mission_slug, "vcs": "git"}
     (feature_dir / "meta.json").write_text(json.dumps(meta))
 
     tasks_dir = feature_dir / "tasks"
@@ -231,6 +232,8 @@ class TestScanRecoveryStateMergedDeleted:
 
         mission_slug = "syn-six-wp"
         feature_dir = _setup_six_wp_feature(repo, mission_slug)
+
+        start_ledger(feature_dir)
 
         # Create a mission branch + lane-01 branch with a commit (no worktree).
         mission_branch = f"kitty/mission-{mission_slug}"

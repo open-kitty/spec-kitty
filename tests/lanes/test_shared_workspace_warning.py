@@ -26,8 +26,10 @@ from specify_cli.lanes.checkout_occupancy import (
 )
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane
-from tests.lanes.test_checkout_occupancy import _init_repo, _write_lanes, _write_repo_root_lane, _write_single_branch_meta
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import write_mission_meta
+from tests.lanes.test_checkout_occupancy import _init_repo, _write_lanes, _write_repo_root_lane, _write_single_branch_meta
 from tests.utils import write_wp
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
@@ -39,8 +41,9 @@ OTHER_MISSION = "shared-ws-other"
 def _single_branch_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, MISSION, "01SHAREDWSMISSION000000001")
+    _write_single_branch_meta(repo, MISSION)
     _write_repo_root_lane(repo, MISSION, "WP01", "WP02")
+    start_ledger(repo / "kitty-specs" / MISSION)
     return repo
 
 
@@ -86,7 +89,7 @@ def test_implement_arm_names_a_wp_another_actor_has_in_review(tmp_path: Path) ->
 
 def test_single_branch_scan_crosses_missions(tmp_path: Path) -> None:
     repo = _single_branch_repo(tmp_path)
-    _write_single_branch_meta(repo, OTHER_MISSION, "01SHAREDWSOTHER0000000001")
+    _write_single_branch_meta(repo, OTHER_MISSION)
     _write_repo_root_lane(repo, OTHER_MISSION, "WP01")
     write_wp(repo, OTHER_MISSION, "in_progress", "WP01", agent="carol")
 
@@ -98,7 +101,7 @@ def test_single_branch_scan_crosses_missions(tmp_path: Path) -> None:
 def test_lanes_arm_names_the_other_actor_on_the_same_lane_worktree(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    (repo / "kitty-specs" / "lanes-ws-mission").mkdir(parents=True)
+    write_mission_meta(repo / "kitty-specs" / "lanes-ws-mission")
     _write_lanes(repo, "lanes-ws-mission", {"lane-a": ("WP01", "WP02"), "lane-b": ("WP03",)})
     write_wp(repo, "lanes-ws-mission", "in_progress", "WP01", agent="alice")
     write_wp(repo, "lanes-ws-mission", "planned", "WP02", agent="bob")
@@ -167,14 +170,12 @@ def test_warn_helper_prints_nothing_without_a_concurrent_writer(tmp_path: Path, 
     assert capsys.readouterr().out == ""
 
 
-def test_warn_helper_survives_an_unrelated_mission_with_a_corrupt_log(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """F3: the advisory scan reads other Missions' logs; a malformed one must degrade to no warning, never crash the command."""
+def test_warn_helper_survives_an_unrelated_mission_whose_status_cannot_be_read(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """F3: the advisory scan reads other Missions' status; one the services hold no ledger of degrades to no warning, never a crash."""
     repo = _single_branch_repo(tmp_path)
     write_wp(repo, MISSION, "planned", "WP01", agent="alice")
-    _write_single_branch_meta(repo, OTHER_MISSION, "01SHAREDWSOTHER0000000001")
+    _write_single_branch_meta(repo, OTHER_MISSION)
     _write_repo_root_lane(repo, OTHER_MISSION, "WP01")
-    write_wp(repo, OTHER_MISSION, "in_progress", "WP01", agent="carol")
-    (repo / "kitty-specs" / OTHER_MISSION / "status.events.jsonl").write_text("{not json\n", encoding="utf-8")
 
     assert workflow_executor.warn_shared_workspace_writers(repo, MISSION, "WP01", _repo_root_workspace(), "alice") == []
     assert capsys.readouterr().out == ""

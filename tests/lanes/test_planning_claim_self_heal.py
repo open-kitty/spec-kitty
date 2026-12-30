@@ -23,6 +23,7 @@ from specify_cli.git.commit_helpers import ProtectedBranchCommitError
 from specify_cli.ownership.workspace_strategy import create_planning_workspace
 from specify_cli.status.models import Lane
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.status_seed import start_ledger
 from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
     _MISSION_SLUG,
     _WP_DEP,
@@ -53,9 +54,8 @@ def _planning_repo(tmp_path: Path) -> tuple[Path, str]:
     _git(repo, "commit", "-qm", "planning lane")
     tip = _create_lane_a_branch(repo)
     _git(repo, "checkout", "-qb", "feat/planning")
+    start_ledger(_feature_dir(repo))
     _seed_wp_lane(repo, _WP_DEP, Lane.APPROVED)
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "approved dependency")
     return repo, tip
 
 
@@ -125,8 +125,6 @@ def test_dirty_root_refused_without_losing_work(tmp_path: Path) -> None:
 def test_unapproved_dependency_not_merged_into_root(tmp_path: Path) -> None:
     repo, _tip = _planning_repo(tmp_path)
     _seed_wp_lane(repo, _WP_DEP, Lane.IN_PROGRESS)
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "dependency needs further work")
     head = _git(repo, "rev-parse", "HEAD")
     assert reenter_lane_self_heal(repo, _MISSION_SLUG, _WP_SELF) == repo
     assert _git(repo, "rev-parse", "HEAD") == head

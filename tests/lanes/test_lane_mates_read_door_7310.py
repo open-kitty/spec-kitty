@@ -55,8 +55,6 @@ def _coord_mission_with_mate_in_progress(tmp_path: Path) -> tuple[Path, str]:
     status_dir = placement_seam(repo, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
     seed_wp_lane(status_dir, mission_slug, "WP02", "in_progress")
     coord_root = CoordinationWorkspace.worktree_path(repo, mission_slug, str(result.meta["mid8"]))
-    _git(coord_root, "add", "-A")
-    _git(coord_root, "commit", "-q", "--no-verify", "-m", "status: WP02 in_progress")
     _git(repo, "worktree", "remove", "--force", str(coord_root))
     assert not coord_root.exists()
     return repo, mission_slug

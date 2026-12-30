@@ -18,11 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from kernel.clock import now_utc
-from specify_cli.cli.commands.agent.workflow import _revert_coordination_commit
 from specify_cli.consolidation.config import MergeStrategy
-from specify_cli.coordination.coherence import _revert_recorded_sha
-from specify_cli.coordination.types import CommitReceipt
 from specify_cli.lanes.branch_naming import code_lane_branch_name
 from specify_cli.lanes.consolidation import (
     _complete_merge_after_target_owned_resolution,
@@ -288,83 +284,6 @@ def test_amend_records_only_the_restored_paths(tmp_path: Path) -> None:
     assert _out(wt, "show", f"HEAD:{SPEC_REL}") == "# Spec\n\nrefined on the target"
     assert not _in_tree(wt, "HEAD", "stray.txt")
     assert _staged(wt) == {"stray.txt"}
-
-
-# 5: coherence._revert_recorded_sha ---------------------------------------------
-
-
-def _coord_repo(tmp_path: Path) -> tuple[Path, str]:
-    repo = _init(tmp_path / "coord")
-    _commit(repo, {"status.events.jsonl": "{}\n"}, "base")
-    sha = _commit(repo, {"status.events.jsonl": "{}\n{}\n"}, "status: recorded strand")
-    return repo, sha
-
-
-def test_recorded_strand_commit_is_reverted(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-
-    assert _revert_recorded_sha(repo, sha, make_merge_env()) is None
-
-    assert _subject(repo) == 'Revert "status: recorded strand"'
-    assert _parents(repo) == [sha]
-
-
-def test_recorded_strand_revert_refuses_over_a_stray_staged_file(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-    _write(repo, "stray.txt", "operator work\n")
-
-    diagnostic = _revert_recorded_sha(repo, sha, make_merge_env())
-
-    assert diagnostic
-    assert _out(repo, "rev-parse", "HEAD") == sha
-    assert _staged(repo) == {"stray.txt"}
-
-
-def test_recorded_strand_revert_honours_signing(tmp_path: Path) -> None:
-    """A broken signer is refused before the revert starts: the refusal is the diagnostic, nothing is reverted (#5197)."""
-    repo, sha = _coord_repo(tmp_path)
-    _break_signing(repo)
-    diagnostic = _revert_recorded_sha(repo, sha, make_merge_env())
-    assert diagnostic is not None and "commit.gpgsign" in diagnostic
-    assert _out(repo, "rev-parse", "HEAD") == sha
-
-
-# 6: workflow._revert_coordination_commit ----------------------------------------
-
-
-def _receipt(repo: Path, sha: str) -> CommitReceipt:
-    return CommitReceipt(commit_sha=sha, committed_at=now_utc(), destination_ref=TARGET, worktree_root=repo, event_ids=())
-
-
-def test_lifecycle_rollback_reverts_the_commit(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-
-    _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _subject(repo) == 'Revert "status: recorded strand"'
-    assert _parents(repo) == [sha]
-
-
-def test_lifecycle_rollback_honours_signing(tmp_path: Path) -> None:
-    """#5197: the rollback revert no longer forces signing off; a broken signer refuses it and nothing moves."""
-    repo, sha = _coord_repo(tmp_path)
-    _break_signing(repo)
-
-    with pytest.raises(RuntimeError, match=r"commit\.gpgsign"):
-        _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _out(repo, "rev-parse", "HEAD") == sha
-
-
-def test_lifecycle_rollback_failure_raises_and_keeps_the_index(tmp_path: Path) -> None:
-    repo, sha = _coord_repo(tmp_path)
-    _write(repo, "stray.txt", "operator work\n")
-
-    with pytest.raises(RuntimeError, match="failed to rollback lifecycle coordination commit after lane sync refusal"):
-        _revert_coordination_commit(_receipt(repo, sha))
-
-    assert _out(repo, "rev-parse", "HEAD") == sha
-    assert _staged(repo) == {"stray.txt"}
 
 
 # 7: worktree_allocator._merge_dependency_lane_tips -------------------------------

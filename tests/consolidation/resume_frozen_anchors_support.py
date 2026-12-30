@@ -30,6 +30,7 @@ from typing import Any
 from specify_cli.consolidation.approved_bound import APPROVED_REVIEWED, ATTEST_APPROVED_FLAG
 from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
 from specify_cli.consolidation.state import lane_tip_cas_ok
+from tests._support.status_seed import status_rows
 from tests.consolidation import characterization_support as cs
 from tests.terminus.canceled_dependency_support import ACTOR, build_canceled_dependency_mission
 from tests.terminus.mixed_lane_support import transition
@@ -42,7 +43,7 @@ __all__ = [
     "advance_lane_into_dependency",
     "attest_args",
     "attestation_count",
-    "committed_event_log",
+    "recorded_history",
     "branch_tips",
     "build_attested_bound_lane_with_dependency",
     "build_bound_lane_with_dependency",
@@ -111,15 +112,16 @@ def reflogs(mission: cs.ShapeMission) -> dict[str, list[str]]:
     return out
 
 
-def committed_event_log(mission: cs.ShapeMission) -> str:
-    """The status event log as committed on the Mission (coordination) branch: an unrecorded attestation leaves it byte-identical."""
-    return cs._try_git(mission.repo, "show", f"{mission.mission_branch}:kitty-specs/{mission.slug}/status.events.jsonl") or ""
+def recorded_history(mission: cs.ShapeMission) -> list[dict[str, Any]]:
+    """The Mission's recorded history: an unrecorded attestation leaves it identical."""
+    return status_rows(mission.feature_dir)
 
 
 def attestation_count(mission: cs.ShapeMission, wp_id: str) -> int:
-    """How many ``approved_reviewed`` attestations the committed event log holds for *wp_id*."""
-    events = (json.loads(line) for line in committed_event_log(mission).splitlines() if line.strip())
-    return sum(1 for event in events if event.get("wp_id") == wp_id and (event.get("policy_metadata") or {}).get(ATTESTATION_KEY) == APPROVED_REVIEWED)
+    """How many ``approved_reviewed`` attestations the ledger holds for *wp_id*."""
+    return sum(
+        1 for event in recorded_history(mission) if event.get("wp_id") == wp_id and (event.get("policy_metadata") or {}).get(ATTESTATION_KEY) == APPROVED_REVIEWED
+    )
 
 
 # --------------------------------------------------------------------------- builders (coordination topology: tips are frozen)

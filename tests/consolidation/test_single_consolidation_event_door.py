@@ -8,9 +8,7 @@ A new raw reader fails here until it routes through the door or is allowlisted.
 Both vocabularies are derived from the source tree, not hand-listed (#7667):
 
 * **Raw readers** (the source side) are the public functions of ``status/store.py`` and
-  ``status/read_surface.py`` whose return annotation names ``StatusEvent`` or ``EventStream``,
-  plus the two readers that hand back the log without typing it: ``read_status_text`` (the log
-  text) and ``read_events_raw`` (the log as dicts, ``policy_metadata`` included).
+  ``status/read_surface.py`` whose return annotation names ``StatusEvent`` or ``EventStream``.
 * **Stamp helpers** (the sink side) are the fixpoint, over ``consolidation/`` and
   ``status/wp_window_selector.py``, of the functions that take an ``events`` / ``event`` /
   ``load_events`` parameter and reference a seed (``stamp_of``, ``window_open_of``,
@@ -54,8 +52,6 @@ _READER_MODULES = (_SPECIFY_CLI / "status" / "store.py", _SPECIFY_CLI / "status"
 
 #: Return-type names that mark a status reader.
 _EVENT_TYPES = frozenset({"StatusEvent", "EventStream"})
-#: Readers whose return annotation does not name an event type but which hand back the log.
-_UNTYPED_RAW_READERS = frozenset({"read_status_text", "read_events_raw"})
 #: The parameter names through which a helper receives status events.
 _EVENT_PARAMS = frozenset({"events", "event", "load_events"})
 #: The primitives that read a window stamp off an event.
@@ -67,14 +63,9 @@ _STAMP_KEYS = ("lane_head", "wp_window")
 _RAW_READER_FLOOR = frozenset(
     {
         "read_events",
-        "read_events_lenient",
-        "read_events_from_text",
-        "read_events_raw",
         "read_event_stream",
-        "read_event_stream_from_text",
         "read_status_events",
         "read_status_stream",
-        "read_status_text",
     }
 )
 _STAMP_HELPER_FLOOR = frozenset(
@@ -99,16 +90,14 @@ _STAMP_HELPER_FLOOR = frozenset(
 #: The door, relative to ``consolidation/``.
 _DOOR = "commit_to_target_stamps.py"
 #: Readers of window stamps: each must call the door, never a raw reader.
-_STAMP_READERS = ("reconciliation_kernel.py", "reconciliation_closed_world.py", "approved_attestation.py")
+_STAMP_READERS = ("reconciliation_closed_world.py", "approved_attestation.py")
+#: Reads the history once and serves it twice: through the door's rule, and as recorded for the planning lane's credit window (#7860).
+_SHARED_READ = "reconciliation_kernel.py"
 
 #: path relative to ``consolidation/`` -> why the raw, unfiltered log is the right input.
 #: None of them reads ``lane_head`` / ``wp_window``.
 _RAW_ALLOWLIST: dict[str, str] = {
-    "bookkeeping_projection.py": "projects the log text it is handed onto the coordination branch; bookkeeping needs every event verbatim",
-    "done_bookkeeping.py": "reduces the log text it is about to commit; bookkeeping needs every event verbatim",
-    "entry_preflight.py": "reduces lanes to decide whether a run may start; reads no stamp",
-    "phase_claim.py": "reduces lanes; reads no stamp",
-    "preflight.py": "lenient read of implementer identities for the review preflight; reads no stamp",
+    "preflight.py": "reads implementer identities for the review preflight; reads no stamp",
 }
 
 
@@ -129,14 +118,14 @@ def _annotation_names(node: ast.expr | None) -> set[str]:
 
 
 def derive_raw_readers(sources: Iterable[str]) -> frozenset[str]:
-    """Public top-level functions of the reader *sources* that return status events, plus the untyped readers."""
+    """Public top-level functions of the reader *sources* that return status events."""
     found = {
         node.name
         for source in sources
         for node in ast.parse(source).body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not node.name.startswith("_") and _annotation_names(node.returns) & _EVENT_TYPES
     }
-    return frozenset(found | _UNTYPED_RAW_READERS)
+    return frozenset(found)
 
 
 def _referenced(node: ast.AST) -> set[str]:
@@ -227,7 +216,7 @@ def _files_with_raw_reads(sources: Mapping[str, str]) -> dict[str, list[str]]:
 def test_raw_event_readers_are_the_door_or_allowlisted() -> None:
     found = _files_with_raw_reads(_consolidation_sources())
 
-    assert set(found) - {_DOOR} == set(_RAW_ALLOWLIST), "a raw status reader is neither the door nor allowlisted (or an allowlist entry is stale)"
+    assert set(found) - {_DOOR, _SHARED_READ} == set(_RAW_ALLOWLIST), "a raw status reader is neither the door nor allowlisted (or an allowlist entry is stale)"
     assert _DOOR in found, "the door no longer reads the log"
 
 
@@ -236,6 +225,13 @@ def test_stamp_readers_go_through_the_door() -> None:
         source = (_CONSOLIDATION / name).read_text(encoding="utf-8")
         assert not _raw_calls(source), f"{name} reads the raw log"
         assert "consolidation_events(" in source, f"{name} does not read through consolidation_events"
+
+
+def test_the_shared_read_applies_the_doors_rule_to_the_history_it_read() -> None:
+    source = (_CONSOLIDATION / _SHARED_READ).read_text(encoding="utf-8")
+
+    assert _raw_calls(source) == ["read_events"], "the shared read is one read"
+    assert "self._events = without_shared_branch_stamps(self._recorded, " in source, "the history every other reader gets has the door's rule applied"
 
 
 @pytest.mark.parametrize("rel", sorted(_RAW_ALLOWLIST))
@@ -280,7 +276,7 @@ def test_files_are_keyed_by_relative_path() -> None:
 
 def test_the_scanner_sees_a_raw_call() -> None:
     assert _raw_calls("def f(d):\n    return read_events(d)\n") == ["read_events"]
-    assert _raw_calls("def f(d):\n    return store.read_events_lenient(d)\n") == ["read_events_lenient"]
+    assert _raw_calls("def f(d):\n    return store.read_event_stream(d)\n") == ["read_event_stream"]
     assert _raw_calls("def f(d):\n    return consolidation_events(d)\n") == []
 
 
@@ -294,7 +290,7 @@ def test_the_scanner_sees_a_raw_read_status_events_call() -> None:
 
 def test_the_scanner_sees_an_aliased_import() -> None:
     assert _raw_imports("from specify_cli.status import read_events as load\n") == ["read_events"]
-    assert _raw_imports("from specify_cli.status import read_status_text\n") == ["read_status_text"]
+    assert _raw_imports("from specify_cli.status import read_status_events\n") == ["read_status_events"]
     assert _raw_imports("from specify_cli.status import reduce\n") == []
 
 

@@ -15,12 +15,11 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests._support.status_seed import seed_status_rows
 
 from specify_cli.cli.commands.agent.tasks_materialization import (
-    TASKS_MD_FILENAME,
     TaskIdResolutionFormat,
     TaskIdResolutionOutcome,
-    _collect_status_artifacts,
     _persist_review_artifact_override,
     _persist_review_feedback,
     _resolve_checkbox,
@@ -166,28 +165,6 @@ class TestResolvePipeTable:
 
 
 # ---------------------------------------------------------------------------
-# _collect_status_artifacts
-# ---------------------------------------------------------------------------
-
-
-class TestCollectStatusArtifacts:
-    def test_empty_when_no_artifacts(self, tmp_path: Path) -> None:
-        assert _collect_status_artifacts(tmp_path) == []
-
-    def test_returns_only_existing_artifacts(self, tmp_path: Path) -> None:
-        from specify_cli.status import EVENTS_FILENAME
-
-        (tmp_path / EVENTS_FILENAME).write_text("{}\n", encoding="utf-8")
-        (tmp_path / TASKS_MD_FILENAME).write_text("# tasks\n", encoding="utf-8")
-        collected = _collect_status_artifacts(tmp_path)
-        names = {p.name for p in collected}
-        assert EVENTS_FILENAME in names
-        assert TASKS_MD_FILENAME in names
-        # status.json was never created -> excluded.
-        assert all(p.exists() for p in collected)
-
-
-# ---------------------------------------------------------------------------
 # _persist_review_artifact_override (FR-009 / WP09: event-sourced write half)
 # ---------------------------------------------------------------------------
 
@@ -212,7 +189,7 @@ def _review_feature_dir(root: Path, mission_slug: str = "demo-mission") -> Path:
     feature_dir = root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(
-        _json.dumps({"mission_id": "01KXWN13EVICTION00000000000", "mission_slug": mission_slug}),
+        _json.dumps({"mission_id": "01KXWN13EVJCTJXN0000000000", "mission_slug": mission_slug}),
         encoding="utf-8",
     )
     return feature_dir
@@ -224,9 +201,10 @@ class TestPersistReviewArtifactOverride:
     copy). The artifact file must be left byte-unchanged."""
 
     def test_emits_review_override_without_stamping_frontmatter(self, tmp_path: Path) -> None:
-        from specify_cli.status import materialize
+        from specify_cli.status import materialize_snapshot
 
         feature_dir = _review_feature_dir(tmp_path)
+        seed_status_rows(feature_dir, [{"from_lane": "genesis", "to_lane": "planned", "wp_id": "WP01"}])
         artifact = feature_dir / "tasks" / "WP01-slug" / "review-cycle-1.md"
         _artifact_with_frontmatter(artifact)
         before = artifact.read_bytes()
@@ -244,16 +222,17 @@ class TestPersistReviewArtifactOverride:
         assert "review_artifact_override" not in artifact.read_text(encoding="utf-8")
 
         # The override is event-sourced into the ``review`` snapshot slot.
-        review = materialize(feature_dir).work_packages["WP01"]["review"]
+        review = materialize_snapshot(feature_dir).work_packages["WP01"]["review"]
         assert review["actor"] == "claude"
         assert review["wp_id"] == "WP01"
         assert review["reason"] == "superseded by newer approval"
         assert review["at"]
 
     def test_override_reason_round_trips_through_snapshot(self, tmp_path: Path) -> None:
-        from specify_cli.status import materialize
+        from specify_cli.status import materialize_snapshot
 
         feature_dir = _review_feature_dir(tmp_path, mission_slug="mission-two")
+        seed_status_rows(feature_dir, [{"from_lane": "genesis", "to_lane": "planned", "wp_id": "WP02"}])
         artifact = feature_dir / "tasks" / "WP02-slug" / "review-cycle-1.md"
         _artifact_with_frontmatter(artifact)
 
@@ -265,7 +244,7 @@ class TestPersistReviewArtifactOverride:
             reason="manual override",
         )
 
-        review = materialize(feature_dir).work_packages["WP02"]["review"]
+        review = materialize_snapshot(feature_dir).work_packages["WP02"]["review"]
         assert review == {
             "at": review["at"],
             "actor": "codex",

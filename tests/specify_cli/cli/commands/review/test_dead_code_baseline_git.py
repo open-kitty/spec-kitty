@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands.review._dead_code import _discover_changed_symbols
+from tests._support.status_seed import seed_status_rows
 from tests._support.ansi import strip_ansi
 from tests.specify_cli.cli.commands.review._dead_code_fixtures import scan
 
@@ -283,25 +284,7 @@ def test_real_post_merge_cli_uses_git_as_only_path_executable(tmp_path: Path) ->
         ),
         encoding="utf-8",
     )
-    (mission_dir / "status.events.jsonl").write_text(
-        json.dumps(
-            {
-                "actor": "test-agent",
-                "at": "2026-07-27T12:00:00+00:00",
-                "event_id": "01KTEST0000000000000000001",
-                "execution_mode": "worktree",
-                "force": False,
-                "from_lane": "planned",
-                "mission_id": mission_id,
-                "mission_slug": mission_slug,
-                "to_lane": "done",
-                "wp_id": "WP01",
-            },
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(mission_dir, [{"from_lane": "planned", "to_lane": "done", "wp_id": "WP01", "force": True, "reason": "fixture"}])
     (mission_dir / "issue-matrix.md").write_text(
         "| issue | verdict | evidence_ref |\n|---|---|---|\n| #2987 | fixed | WP02 regression test |\n",
         encoding="utf-8",

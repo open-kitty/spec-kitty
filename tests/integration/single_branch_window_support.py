@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -26,6 +29,7 @@ from specify_cli.cli.commands.agent.status import app as status_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from tests._support.ansi import strip_ansi
 from tests._support.mission_definition import supply_mission_types
+from tests._support.status_seed import replace_status_rows, status_rows
 
 TARGET = "main"
 _CLI = [sys.executable, "-m", "specify_cli"]
@@ -116,6 +120,26 @@ def build_template(base: Path, *, commit_to_target: bool) -> tuple[Path, str]:
     return repo, slug
 
 
+@dataclass(frozen=True)
+class Template:
+    """A built Mission checkout and the history its ledger held; each copy records that history in a new ledger.
+
+    A template outlives the test that built it and that test's services, so the history is read when it is built.
+    """
+
+    repo: Path
+    slug: str
+    history: tuple[dict[str, Any], ...]
+
+    @classmethod
+    def of(cls, repo: Path, slug: str) -> Template:
+        return cls(repo, slug, tuple(status_rows(repo / "kitty-specs" / slug)))
+
+    def copy(self, repo: Path) -> None:
+        shutil.copytree(self.repo, repo, symlinks=True)
+        replace_status_rows(repo / "kitty-specs" / self.slug, self.history)
+
+
 class Mission:
     """One copied Mission checkout: the repository, its slug and the CLI environment."""
 
@@ -131,7 +155,7 @@ class Mission:
 
 
 def settle(repo: Path) -> None:
-    """Commit whatever the CLI left in ``kitty-specs`` (status rows, ticked subtasks): Mission bookkeeping."""
+    """Commit whatever the CLI left in ``kitty-specs`` (ticked subtasks, analysis): Mission bookkeeping."""
     if git(repo, "status", "--porcelain", "--", "kitty-specs"):
         git(repo, "add", "-A", "kitty-specs")
         git(repo, "commit", "-qm", "chore: status bookkeeping")

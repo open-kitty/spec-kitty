@@ -21,9 +21,7 @@ import mission_runtime
 from mission_runtime import MissionTopology, PlanningCheckoutMissing, PlanningWriteRef
 from specify_cli.coordination import planning_commit
 from specify_cli.workspace import context as workspace_context
-from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import supply_mission_types
-from tests._support.served_rows import serve_mission_created_to_cli
 
 _TARGET = "mission/example"
 _SLUG = "example-01ABCDEF"
@@ -135,7 +133,7 @@ _READY = (
 )
 
 
-def _planning_mission(tmp_path: Path, run_cli: RunCli, events: StubbedEvents) -> tuple[Path, str]:
+def _planning_mission(tmp_path: Path, run_cli: RunCli) -> tuple[Path, str]:
     """A finalized explicit lanes_with_coord Mission with one kitty-specs-only planning work package; root on main."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -171,7 +169,6 @@ def _planning_mission(tmp_path: Path, run_cli: RunCli, events: StubbedEvents) ->
     slug = str(json.loads(created.stdout[created.stdout.index("{") :])["mission_slug"])
     assert _git(repo, "branch", "--show-current").strip() == _TARGET
     mission = repo / "kitty-specs" / slug
-    serve_mission_created_to_cli(events.read, json.loads((mission / "meta.json").read_text(encoding="utf-8")))
     (mission / "spec.md").write_text("# Spec\n\n## Functional Requirements\n\n| ID | Requirement |\n|----|-------------|\n| FR-001 | Notes. |\n", encoding="utf-8")
     (mission / "plan.md").write_text("# Plan\n\nWrite notes.\n", encoding="utf-8")
     (mission / "tasks.md").write_text("# Tasks\n\n## WP01: Notes\n\n- [ ] T001 write notes\n\nRequirements: FR-001\nDependencies: none\n", encoding="utf-8")
@@ -194,8 +191,9 @@ def _planning_mission(tmp_path: Path, run_cli: RunCli, events: StubbedEvents) ->
 @pytest.mark.integration
 @pytest.mark.git_repo
 @pytest.mark.timeout(900)
-def test_planning_work_package_is_implemented_in_the_holder(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
-    repo, slug = _planning_mission(tmp_path, run_cli, stubbed_events)
+@pytest.mark.usefixtures("real_events")
+def test_planning_work_package_is_implemented_in_the_holder(tmp_path: Path, run_cli: RunCli) -> None:
+    repo, slug = _planning_mission(tmp_path, run_cli)
     holder = tmp_path / "holder"
     _git(repo, "worktree", "add", "-q", str(holder), _TARGET)
 
@@ -222,8 +220,9 @@ def test_planning_work_package_is_implemented_in_the_holder(tmp_path: Path, run_
 @pytest.mark.integration
 @pytest.mark.git_repo
 @pytest.mark.timeout(900)
-def test_planning_work_package_with_no_holder_refuses(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
-    repo, slug = _planning_mission(tmp_path, run_cli, stubbed_events)
+@pytest.mark.usefixtures("real_events")
+def test_planning_work_package_with_no_holder_refuses(tmp_path: Path, run_cli: RunCli) -> None:
+    repo, slug = _planning_mission(tmp_path, run_cli)
 
     result = run_cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
     out = result.stdout + result.stderr

@@ -38,7 +38,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 @pytest.fixture(autouse=True)
@@ -136,10 +136,7 @@ def test_documentation_owned_mission_commits_gap_analysis_and_generators_in_p(
     assert head_after != head_before, payload
 
     # P must not carry the DIRTY, no-op-wrong-surface residue the defect
-    # left behind (a modified-but-uncommitted meta.json / untracked
-    # gap-analysis.md). Status-lifecycle-event bookkeeping (a SEPARATE,
-    # unowned subsystem) may still leave its own untracked
-    # ``status.events.jsonl`` -- not this WP's concern.
+    # left behind (a modified-but-uncommitted meta.json / untracked gap-analysis.md).
     porcelain = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=owned_checkouts.owned_root,
@@ -147,8 +144,7 @@ def test_documentation_owned_mission_commits_gap_analysis_and_generators_in_p(
         capture_output=True,
         text=True,
     ).stdout
-    dirty_lines = [line for line in porcelain.splitlines() if "status.events.jsonl" not in line]
-    assert not dirty_lines, f"P must be clean (besides status.events.jsonl) after the commit, got:\n{porcelain}"
+    assert not porcelain, f"P must be clean after the commit, got:\n{porcelain}"
 
     touched = _git(owned_checkouts.owned_root, "log", "-1", "--name-only", "--pretty=format:")
     assert "gap-analysis.md" in touched or "meta.json" in touched, touched

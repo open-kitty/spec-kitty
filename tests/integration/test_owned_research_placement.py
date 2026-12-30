@@ -59,7 +59,7 @@ from specify_cli.cli.commands import research as research_mod
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
 _RESEARCH_ASSETS = (
     Path("research.md"),

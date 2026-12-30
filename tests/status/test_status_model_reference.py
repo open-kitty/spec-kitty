@@ -2,7 +2,7 @@
 
 Docs rot silently. These are grep-level pins on the published reference page: if a
 future edit drops the force-insurmountable requirement, the writer table, or the
-append-only position for rows written before the fix, this fails instead of the
+reason it cannot be corrected afterwards, this fails instead of the
 operator learning about it from a dropped sync.
 """
 
@@ -49,8 +49,7 @@ def test_the_page_states_which_each_writer_supplies(page: str) -> None:
         assert writer in page, writer
 
 
-def test_the_page_keeps_the_append_only_recovery_position(page: str) -> None:
-    assert "never rewrites historical event bytes" in page
-    assert "append-only" in page
+def test_the_page_says_a_recorded_rewind_without_a_pointer_was_permanent(page: str) -> None:
+    """Why the requirement cannot be forced past: a ledger is append-only, so the row cannot be corrected."""
+    assert "a ledger is append-only" in page
     assert "#6955" in page
-    assert "`in_review -> in_progress` row written before #7080" in page

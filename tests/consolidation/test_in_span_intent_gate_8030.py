@@ -16,9 +16,7 @@ logs every reported intent. It fails on:
 * an in-span update of a run-movable branch with no matching reported intent;
 * an in-span update of a run-movable branch outside every recorded phase
   (``run_state._records_post_mutation_tips``), so a move in an undecorated step is caught too
-  (squad S2: a phase-exit observer alone would see it only as a taint);
-* any branch update inside the nested recorder ``coord_strand._restore_and_guard_coord_coherence``
-  (research R-3: it restores bytes and moves no ref).
+  (squad S2: a phase-exit observer alone would see it only as a taint).
 
 Research R-1 found no intent-less in-span mover on ``02df9a69``, so the gate is a ratchet with an
 empty allowlist: green on the base. Its non-vacuity (charter Standing Order #5) is the literal
@@ -46,7 +44,7 @@ from typing import Any
 import pytest
 import typer
 
-from specify_cli.consolidation import coord_strand, executor, phase_bookkeeping
+from specify_cli.consolidation import executor, phase_bookkeeping
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.reconciliation import Divergence, MergeOutcomeVerifier, VerifyResult
 from specify_cli.git import commit_helpers, ref_advance
@@ -72,19 +70,17 @@ _FIRST_ATTEMPT = "planted: the first attempt dies after the lane merge"
 # "target" is the target branch; "mission" is the Mission branch of a LANES Mission and the
 # coordination branch of a coordination Mission (a coordination fixture has no separate Mission
 # branch: the coordination branch is the Mission branch, so run_movable_branches holds two).
-# measured on 02df9a69; coordination floors re-measured when the birth cut-over (one coordination commit per run) was retired
+# Re-measured when status moved to the Events services: recording `done` for the two work packages is no longer
+# two commits (on the target of a LANES Mission, on the coordination branch of a coordination Mission).
 _FLOORS: dict[str, dict[str, int]] = {
-    "lanes-squash": {"target": 4, "mission": 3},
-    "lanes-merge": {"target": 4, "mission": 3},
-    "coord-squash": {"target": 2, "mission": 5},
-    "coord-merge": {"target": 2, "mission": 5},
-    "lanes-rerun-after-rollback": {"target": 4, "mission": 3},
-    "lanes-retarget": {"target": 5, "mission": 4},
-    "coord-retarget": {"target": 3, "mission": 6},
+    "lanes-squash": {"target": 2, "mission": 3},
+    "lanes-merge": {"target": 2, "mission": 3},
+    "coord-squash": {"target": 2, "mission": 3},
+    "coord-merge": {"target": 2, "mission": 3},
+    "lanes-rerun-after-rollback": {"target": 2, "mission": 3},
+    "lanes-retarget": {"target": 3, "mission": 4},
+    "coord-retarget": {"target": 3, "mission": 4},
 }
-# Attestation window on a re-run (T011): moves of the status-surface branch per recorded
-# attestation. measured on 02df9a69
-_ATTESTATION_MOVES = {"lanes": 1, "coord": 1}
 
 
 # --------------------------------------------------------------------------- harness
@@ -139,7 +135,7 @@ def _git(repo: Path, *args: str) -> str:
 @pytest.mark.parametrize("strategy", _STRATEGIES, ids=lambda s: s.value)
 @pytest.mark.parametrize("topology", _TOPOLOGIES)
 def test_every_in_span_move_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str, strategy: MergeStrategy) -> None:
-    mission = _build(topology, tmp_path, f"01M8030{topology[0].upper()}")
+    mission = _build(topology, tmp_path, f"01M8030{'AC'[_TOPOLOGIES.index(topology)]}")
     obs = rtl.observe_run(monkeypatch, _hooked(mission, tmp_path))
 
     _consolidate(mission, monkeypatch, strategy=strategy)
@@ -174,7 +170,7 @@ def test_second_attempt_after_a_gate_fail_rollback_reports_every_move(tmp_path: 
 def test_retarget_record_commit_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> None:
     """``--retarget`` commits the new record on the new target as the span's first mutation (#7692)."""
     build: Callable[..., CoordMission] = _lanes if topology == "lanes" else _coord
-    mission = build(tmp_path, f"01M8030{'TU'[_TOPOLOGIES.index(topology)]}")
+    mission = build(tmp_path, f"01M8030{'TV'[_TOPOLOGIES.index(topology)]}")
     _check_out_override(mission)
     log = _hooked(mission, tmp_path)
     obs = rtl.observe_run(monkeypatch, log)
@@ -186,58 +182,6 @@ def test_retarget_record_commit_is_reported(tmp_path: Path, monkeypatch: pytest.
     (record_start, record_end) = obs.phase_windows["_phase_retarget_record"][0]
     assert any(u.branch == "develop" and u.moves for u in rtl.read_log(log)[record_start:record_end]), "precondition: the record commit moved develop"
     _assert_gate_with_floors(obs, mission, f"{topology}-retarget")
-
-
-def test_nested_recorder_moves_no_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """R-3: the porcelain invariant trips on a dirty target checkout and calls the nested recorder, which moves nothing."""
-    mission = _build("lanes", tmp_path, "01M8030N")
-    obs = rtl.observe_run(monkeypatch, _hooked(mission, tmp_path))
-    original = executor._phase_capture_and_baseline
-
-    def dirty_after(run: executor._MergeRunState) -> None:
-        original(run)
-        (mission.repo / "README.md").write_text("operator edit\n", encoding="utf-8")
-
-    monkeypatch.setattr(executor, "_phase_capture_and_baseline", dirty_after)
-
-    with pytest.raises(typer.Exit):
-        _consolidate(mission, monkeypatch)
-
-    assert len(obs.nested_windows) >= 1, "vacuity: the nested recorder must have run"
-    assert obs.span_updates(obs.movable), "vacuity: the span moved a run-movable branch"
-    rtl.assert_gate(obs)
-
-
-def test_gate_detects_a_commit_made_inside_the_nested_recorder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Negative control (WP02 review): a ref move inside the nested recorder's window is named by the gate."""
-    mission = _build("lanes", tmp_path, "01M8030O")
-    planted: list[str] = []
-    nested = coord_strand._restore_and_guard_coord_coherence
-
-    def commit_inside(*args: Any, **kwargs: Any) -> Any:
-        if not planted:
-            _git(mission.repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "planted: move inside the nested recorder")
-            planted.append(_git(mission.repo, "rev-parse", "HEAD"))
-        return nested(*args, **kwargs)
-
-    # Installed BEFORE ``observe_run`` so the observer's nested window wraps the planted commit.
-    monkeypatch.setattr(coord_strand, "_restore_and_guard_coord_coherence", commit_inside)
-    obs = rtl.observe_run(monkeypatch, _hooked(mission, tmp_path))
-    original = executor._phase_capture_and_baseline
-
-    def dirty_after(run: executor._MergeRunState) -> None:
-        original(run)
-        (mission.repo / "README.md").write_text("operator edit\n", encoding="utf-8")
-
-    monkeypatch.setattr(executor, "_phase_capture_and_baseline", dirty_after)
-
-    _run_to_any_end(mission, monkeypatch)
-
-    assert planted and obs.nested_windows, "vacuity: the nested recorder ran and the planted commit was made"
-    nested_moves = rtl.gate_violations(obs).get("nested_recorder_moves", [])
-    assert any(u.branch == mission.target_branch and u.new == planted[0] for u in nested_moves), f"the gate missed the nested move: {nested_moves}"
-    with pytest.raises(AssertionError, match="nested_recorder_moves"):
-        rtl.assert_gate(obs)
 
 
 # --------------------------------------------------------------------------- T010: self-mutation
@@ -402,21 +346,12 @@ def _attestation_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology
 
 
 @pytest.mark.parametrize("topology", _TOPOLOGIES)
-def test_attestation_window_on_a_rerun_moves_the_status_surface_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> None:
-    """Floor only on the base: the attestation step commits once on the status-surface branch (data for WP04)."""
+def test_attestation_window_on_a_rerun_moves_no_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> None:
+    """The attestation is recorded in the Mission's ledger; the step moves no run-movable branch."""
     mission, log, seen, obs = _attestation_rerun(tmp_path, monkeypatch, topology)
 
     moves = rtl.attestation_window_moves(log, seen, [mission.target_branch, mission.coord_branch])
-    assert len(moves) == _ATTESTATION_MOVES[topology], f"attestation-window moves drifted: {moves}"
+    assert moves == [], f"the attestation step moved a branch: {moves}"
     # The resumed attempt's span is held to the in-span rule (the second attempt after an interrupt).
     assert obs.span_updates(obs.movable), "vacuity: the resumed attempt moved a run-movable branch in its span"
     rtl.assert_gate(obs)
-
-
-@pytest.mark.parametrize("topology", _TOPOLOGIES)
-def test_attestation_window_moves_are_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> None:
-    mission, log, seen, _obs = _attestation_rerun(tmp_path, monkeypatch, topology)
-
-    moves = rtl.attestation_window_moves(log, seen, [mission.target_branch, mission.coord_branch])
-    assert moves, "vacuity: the attestation moved the status surface"
-    assert rtl.unreported_moves(moves, seen.reported, seen.reported_marks) == [], f"attestation-window moves with no intent: {moves}"

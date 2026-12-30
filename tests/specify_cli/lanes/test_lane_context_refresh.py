@@ -119,7 +119,7 @@ def test_create_lane_workspace_reuse_advances_current_wp(tmp_path: Path) -> None
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01LANECTX0000000000000000",
+                "mission_id": "01JANECTX00000000000000000",
                 "mission_slug": MISSION_SLUG,
                 "target_branch": "main",
             }
@@ -137,7 +137,7 @@ def test_create_lane_workspace_reuse_advances_current_wp(tmp_path: Path) -> None
         LanesManifest(
             version=1,
             mission_slug=MISSION_SLUG,
-            mission_id="01LANECTX0000000000000000",
+            mission_id="01JANECTX00000000000000000",
             mission_branch=MISSION_BRANCH,
             target_branch="main",
             lanes=[

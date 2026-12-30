@@ -44,7 +44,7 @@ def _idle(paths: Sequence[Path]) -> ProcessProbeResult:
 
 
 @pytest.fixture(scope="module")
-def pushed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Built]:
+def pushed(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Built]:
     """A squash-landed three-lane Mission whose lanes the run kept, with the target pushed to ``origin/main``."""
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)

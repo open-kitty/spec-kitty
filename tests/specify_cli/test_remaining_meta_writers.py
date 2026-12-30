@@ -149,7 +149,7 @@ def _repair_meta_phase(repo: Path, feature_dir: Path) -> object:
     from specify_cli.migration.mission_state import _RepairState, _repair_meta_phase
 
     state = _RepairState(mission_slug=SLUG)
-    return _repair_meta_phase(repo, feature_dir, [], state, generated_ids=None)
+    return _repair_meta_phase(repo, feature_dir, state, generated_ids=None)
 
 
 def _assign_planning_only(repo: Path, feature_dir: Path) -> object:

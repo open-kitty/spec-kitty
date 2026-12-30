@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import typer
+
 from specify_cli.coordination.planning_commit import PlanningPlacement
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -354,8 +355,9 @@ class TestImplementModuleImports:
     """The migrated implement module imports cleanly after WP01/WP06."""
 
     def test_safe_commit_accepts_destination_ref_and_worktree_root(self) -> None:
-        from specify_cli.git import safe_commit
         import inspect
+
+        from specify_cli.git import safe_commit
 
         sig = inspect.signature(safe_commit)
         assert "destination_ref" in sig.parameters

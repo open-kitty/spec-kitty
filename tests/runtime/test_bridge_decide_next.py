@@ -41,6 +41,7 @@ from specify_cli.status import CanonicalStatusNotFoundError
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next import runtime_bridge_decision_log as decision_log
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from runtime.next import runtime_bridge_guards as bridge_guards
 from runtime.next import runtime_bridge_identity as identity_seam
 from tests._support.mission_definition import ensure_recorded_lifecycle
@@ -248,6 +249,7 @@ def test_bootstrap_returns_blocked_decision_when_run_start_fails(tmp_path: Path,
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
     record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
+    start_ledger(feature_dir)  # ... and a ledger
     monkeypatch.setattr(identity_seam, "_resolve_runtime_feature_dir", lambda repo_root, slug: feature_dir)
     monkeypatch.setattr(rb, "get_mission_type", lambda fd: "software-dev")
     wrap_calls: list[str] = []
@@ -357,6 +359,7 @@ def test_bootstrap_builds_full_context_on_happy_path(tmp_path: Path, monkeypatch
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
     record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
+    start_ledger(feature_dir)  # ... and a ledger
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     run_ref = _make_run_ref(run_dir)
@@ -408,6 +411,7 @@ def test_bootstrap_preserves_phase_and_guards_when_optional_seed_unavailable(
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
     record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
+    start_ledger(feature_dir)  # ... and a ledger
     run_ref = _make_run_ref(tmp_path / "run")
 
     class Producer:
@@ -469,6 +473,7 @@ def test_bootstrap_defaults_current_step_id_to_none_when_snapshot_read_fails(tmp
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
     record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
+    start_ledger(feature_dir)  # ... and a ledger
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     run_ref = _make_run_ref(run_dir)

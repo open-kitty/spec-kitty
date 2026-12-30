@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests._support.served_rows import state_mission_ledger
 import typer
 
 from specify_cli.cli.commands import _identity_audit as ia
@@ -287,7 +288,6 @@ def test_print_identity_path_sections_no_residue_no_remedy() -> None:
 
 def test_git_index_unreadable_human_is_one_error_line() -> None:
     from kernel.git import GitCommandError
-
     from specify_cli.cli.commands._doctor_shared import console
 
     exc = GitCommandError(argv=("ls-files",), cwd=Path("/r"), returncode=128, stderr="index file corrupt")
@@ -388,6 +388,7 @@ def test_read_stored_topology_flags_single_branch_with_code_lane(tmp_path: Path)
     (d / "meta.json").write_text(json.dumps({"topology": "single_branch"}), encoding="utf-8")
     _write_lanes(d, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
 
+    state_mission_ledger(d)
     row = ia._read_stored_topology(d)
 
     assert row["finding"] == "SINGLE_BRANCH_CODE_LANES_UNMIGRATED"
@@ -498,6 +499,7 @@ def test_read_stored_topology_live_single_branch_code_lane_still_flags(tmp_path:
     (d / "meta.json").write_text(json.dumps({"topology": "single_branch"}), encoding="utf-8")
     _write_lanes(d, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
 
+    state_mission_ledger(d)
     row = ia._read_stored_topology(d)
 
     assert row["finding"] == "SINGLE_BRANCH_CODE_LANES_UNMIGRATED"
@@ -609,6 +611,7 @@ def _seed_topology_mission(root: Path, slug: str, *, lanes: list[dict[str, objec
         _write_legacy_feature_slug_lanes(d)
     elif lanes is not None:
         _write_lanes(d, lanes)
+    state_mission_ledger(d)
 
 
 _RESTAMP_REMEDY = "spec-kitty migrate backfill-topology --restamp-single-branch"

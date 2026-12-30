@@ -27,7 +27,7 @@ _STALE_LOCK_ADVICE = "remove the lock file manually"
 
 
 def _mission(tmp_path: Path) -> CoordMission:
-    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), mid8="01M8097L")
+    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), mid8="01M8097Z")
     install_kill_hook(mission.repo)
     return mission
 

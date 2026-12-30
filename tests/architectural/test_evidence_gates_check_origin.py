@@ -1,24 +1,23 @@
 """Class gate: every evidence gate checks origin freshness before it trusts local evidence (FR-014, C-004, SC-005).
 
 Mission ``second-clone-origin-reconciliation-01M48V8W``. An *evidence gate* is a
-command that decides on the Mission's status evidence or on lane content
-(``review``, ``accept`` and ``consolidate``).
-A second clone that has not heard from origin gives such a gate stale evidence
+command that decides on lane content (``review`` and ``consolidate``). ``accept``
+reads status only, from the Events services, so it has no branch to check.
+A second clone that has not heard from origin gives such a gate a stale lane
 and the gate passes. The shared cure is :mod:`specify_cli.git.origin_freshness`
-(reached through :func:`specify_cli.git.origin_gate.run_origin_gate` or the
-consolidation wrapper); this gate fails when a registered entry point cannot
+(reached through the consolidation wrapper); this gate fails when a registered entry point cannot
 reach a real **call** to it.
 
 How the set is found (no hand-kept list that can rot):
 
 * **Derived roots.** Every function in ``cli/commands/``
   that (transitively, within its module) calls ``_run_lane_based_consolidation``
-  or ``collect_feature_summary`` and is not itself called
+  and is not itself called
   by another such function: the outermost door a command takes.
 * The ``review`` command (it reconciles its lane; it calls none of the triggers)
   and the executor door ``_run_lane_based_consolidation`` (the one definition the
   triggers name).
-* A **floor** of the three known entry points: the derived set may grow, never
+* A **floor** of the two known entry points: the derived set may grow, never
   shrink below it, so a refactor that hides an entry point cannot silently empty
   the gate.
 
@@ -48,15 +47,13 @@ pytestmark = pytest.mark.architectural
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _SCAN_DIRS = ("specify_cli/cli/commands",)
-_TRIGGERS = frozenset({"_run_lane_based_consolidation", "collect_feature_summary"})
+_TRIGGERS = frozenset({"_run_lane_based_consolidation"})
 # The functions that actually contact origin or apply its verdict. Helpers that only
-# select lanes or read the setting (``approved_lane_branches``, ``resolve_origin_check_mode``,
-# ``verdict_payloads``) are deliberately absent: calling one proves no check ran.
+# select lanes or read the setting (``approved_lane_branches``, ``resolve_origin_check_mode``)
+# are deliberately absent: calling one proves no check ran.
 _CHECK_FUNCTIONS = frozenset(
     {
-        ("specify_cli.git.origin_gate", "run_origin_gate"),
         ("specify_cli.consolidation.origin_gate", "check_origin_before_status_dir"),
-        ("specify_cli.git.origin_freshness", "check_mission_branches"),
         ("specify_cli.git.origin_freshness", "check_branches"),
         ("specify_cli.git.origin_freshness", "enforce_merge_gate"),
         ("specify_cli.git.origin_freshness", "plan_review_lane"),
@@ -70,7 +67,6 @@ _REVIEW_COMMAND = ("specify_cli/cli/commands/agent/workflow.py", "review")
 _KNOWN_FLOOR = frozenset(
     {
         ("specify_cli/consolidation/executor.py", "_run_lane_based_consolidation"),
-        ("specify_cli/cli/commands/accept.py", "accept"),
         ("specify_cli/cli/commands/agent/workflow.py", "review"),
     }
 )
@@ -241,10 +237,10 @@ def entries_missing_the_check(entries: set[Entry]) -> list[Entry]:
 def test_every_evidence_gate_entry_point_calls_the_origin_freshness_check() -> None:
     missing = entries_missing_the_check(derived_entries())
     assert not missing, (
-        "Evidence-gate entry points with no call to specify_cli.git.origin_freshness / git.origin_gate / consolidation.origin_gate "
+        "Evidence-gate entry points with no call to specify_cli.git.origin_freshness / consolidation.origin_gate "
         "(there is no allowlist):\n"
         + "\n".join(f"  {rel}::{name}" for rel, name in missing)
-        + "\nCall run_origin_gate (or check_origin_before_status_dir) before the gate trusts local evidence."
+        + "\nCall check_origin_before_status_dir (or check_branches) before the gate trusts a local lane."
     )
 
 
@@ -271,24 +267,24 @@ def _planted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> list
 
 
 def test_planted_entry_point_that_omits_the_check_is_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    body = "def gate(root, slug):\n    return collect_feature_summary(root, slug)\n"
+    body = "def gate(root, slug):\n    return _run_lane_based_consolidation(root, slug)\n"
     assert _planted(tmp_path, monkeypatch, body) == [("specify_cli/cli/commands/planted.py", "gate")]
 
 
 def test_planted_name_only_reference_is_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    body = "from specify_cli.git.origin_gate import run_origin_gate\n\ndef gate(root, slug):\n    _ = run_origin_gate\n    return slug\n"
+    body = "from specify_cli.git.origin_freshness import check_branches\n\ndef gate(root, slug):\n    _ = check_branches\n    return slug\n"
     assert _planted(tmp_path, monkeypatch, body) == [("specify_cli/cli/commands/planted.py", "gate")]
 
 
 def test_planted_entry_point_that_calls_the_check_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    body = "from specify_cli.git.origin_gate import run_origin_gate\n\ndef gate(root, slug):\n    return run_origin_gate(root, slug)\n"
+    body = "from specify_cli.git.origin_freshness import check_branches\n\ndef gate(root, slug):\n    return check_branches(root, slug)\n"
     assert _planted(tmp_path, monkeypatch, body) == []
 
 
 def test_planted_entry_point_reaching_the_check_through_a_helper_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     body = (
-        "from specify_cli.git.origin_gate import run_origin_gate\n\n"
-        "def _helper(root, slug):\n    return run_origin_gate(root, slug)\n\n"
+        "from specify_cli.git.origin_freshness import check_branches\n\n"
+        "def _helper(root, slug):\n    return check_branches(root, slug)\n\n"
         "def gate(root, slug):\n    return _helper(root, slug)\n"
     )
     assert _planted(tmp_path, monkeypatch, body) == []

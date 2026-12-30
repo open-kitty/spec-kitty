@@ -27,29 +27,30 @@ from pathlib import Path
 import pytest
 
 import specify_cli.status.emit as emit_module
+import specify_cli.status.transition_pipeline as transition_pipeline_module
 from mission_runtime import OwnedCheckout
 from mission_runtime.context import MissionTopology
-import specify_cli.status.transition_pipeline as transition_pipeline_module
 from specify_cli.coordination.status_transition import emit_status_transition_transactional
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from specify_cli.status import materialize_snapshot
 from specify_cli.status.emit import build_claim_policy_metadata, emit_status_transition
 from specify_cli.status.lane_head import LANE_HEAD_KEY, LaneHeadReading, read_lane_head
-from specify_cli.status.wp_window import WP_WINDOW_KEY
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
-from specify_cli.status.store import read_events, read_events_from_text
+from specify_cli.status.store import read_events
+from specify_cli.status.wp_window import WP_WINDOW_KEY
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.integration.coord_topology_fixture import (
     FlatTopologyContext,
     _git,
-    build_flat_topology_mission,
     _make_git_repo,
     _write_lanes_json,
     _write_meta,
+    build_flat_topology_mission,
 )
 from tests.status.conftest import seed_wp_to_planned
-from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -352,8 +353,8 @@ def test_flat_shell_stamps_lane_head_and_preserves_claim_metadata(flat_mission: 
 
 
 _COORD_MISSION_SLUG = "lane-head-coord"
-_COORD_MID8 = "01LHCOORD"
-_COORD_MISSION_ID = "01LHCOORD0000000000000001"
+_COORD_MID8 = "01KHC00R"
+_COORD_MISSION_ID = "01KHC00R000000000000000001"
 _COORD_MISSION_DIRNAME = f"{_COORD_MISSION_SLUG}-{_COORD_MID8}"
 _COORD_BRANCH = f"kitty/mission-{_COORD_MISSION_DIRNAME}"
 
@@ -415,7 +416,7 @@ def coord_repo(tmp_path: Path) -> Path:
 
 
 def _seed_planned_on_coord_repo(repo: Path) -> None:
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+    from tests._support.status_seed import seed_status_events
 
     seed = StatusEvent(
         event_id="01SEEDLANEHEADCOORD00000001",
@@ -430,33 +431,7 @@ def _seed_planned_on_coord_repo(repo: Path) -> None:
         reason="seed",
         execution_mode="worktree",
     )
-    worktree = repo / ".worktrees" / "seed-coord"
-    _git_run(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_MISSION_DIRNAME),
-        [seed],
-    )
-    _git_run(worktree, "add", "-A")
-    _git_run(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _git_run(repo, "worktree", "remove", "-f", str(worktree))
-
-
-def _read_coord_branch_events(repo: Path, mission_dirname: str) -> list[StatusEvent]:
-    """Read the persisted event log back off the coordination branch (T015).
-
-    ``git show`` the JSONL blob straight off ``_COORD_BRANCH`` -- no worktree
-    materialization needed -- and parse it through the canonical store reader
-    so this reads the SAME authoritative log the coord worktree would.
-    """
-    content = subprocess.run(
-        ["git", "show", f"{_COORD_BRANCH}:kitty-specs/{mission_dirname}/status.events.jsonl"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    events: list[StatusEvent] = read_events_from_text(repo / "kitty-specs" / mission_dirname, content)
-    return events
+    seed_status_events(repo / "kitty-specs" / _COORD_MISSION_DIRNAME, [seed])
 
 
 def test_transactional_shell_stamps_lane_head(coord_repo: Path) -> None:
@@ -485,15 +460,13 @@ def test_transactional_shell_stamps_lane_head(coord_repo: Path) -> None:
     assert event.policy_metadata["agent"] == "claude"
     assert event.policy_metadata["shell_pid"] == 9911
 
-    # T015: the *persisted* event, read back off the coordination branch
-    # (not just the returned in-memory value), carries the stamp alongside
-    # the caller-supplied claim keys.
-    persisted = [e for e in _read_coord_branch_events(coord_repo, _COORD_MISSION_DIRNAME) if e.event_id == event.event_id]
+    # T015: read back from the ledger, the event carries the stamp and the claimant is the work package's holder.
+    persisted = [e for e in read_events(coord_repo / "kitty-specs" / _COORD_MISSION_DIRNAME) if e.event_id == event.event_id]
     assert len(persisted) == 1
     assert persisted[0].policy_metadata is not None
     assert persisted[0].policy_metadata[LANE_HEAD_KEY] == sha
-    assert persisted[0].policy_metadata["agent"] == "claude"
-    assert persisted[0].policy_metadata["shell_pid"] == 9911
+    holder = materialize_snapshot(coord_repo / "kitty-specs" / _COORD_MISSION_DIRNAME).work_packages["WP01"]
+    assert (holder["agent"], holder["shell_pid"]) == ("claude", 9911)
 
 
 # ---------------------------------------------------------------------------

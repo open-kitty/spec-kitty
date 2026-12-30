@@ -6,28 +6,27 @@ import io
 import json
 import sys
 from pathlib import Path
-from types import ModuleType
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 import click
 import pytest
-
-from tests.mocked_env import setup_mocked_env
-from tests._support.mission_definition import record_mission_type
 import typer
 from rich.console import Console
 from typer.testing import CliRunner
 
+from runtime.next.runtime_bridge import MissionNotFoundError
 from specify_cli.cli import selector_resolution
-from specify_cli.core.mission_creation import MissionCreationResult
 from specify_cli.cli.commands.agent.mission import app as agent_mission_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.cli.commands.lifecycle import tasks as lifecycle_tasks
 from specify_cli.cli.commands.mission_type import app as mission_app
 from specify_cli.cli.commands.next_cmd import next_step
 from specify_cli.cli.selector_resolution import resolve_selector
-from runtime.next.runtime_bridge import MissionNotFoundError
+from specify_cli.core.mission_creation import MissionCreationResult
+from tests._support.status_seed import seed_status_rows
+from tests._support.mission_definition import record_mission_type
+from tests.mocked_env import setup_mocked_env
 
 pytestmark = [pytest.mark.fast, pytest.mark.non_sandbox]  # non_sandbox: warning assertion fails in sandbox
 runner = CliRunner()
@@ -84,6 +83,7 @@ def _build_task_repo(tmp_path: Path, mission_slug: str = "077-demo-mission") -> 
         "## Activity Log\n",
         encoding="utf-8",
     )
+    seed_status_rows(feature_dir, [{"from_lane": "genesis", "to_lane": "planned", "wp_id": "WP01"}])
     return repo_root
 
 

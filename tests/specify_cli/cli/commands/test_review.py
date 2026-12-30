@@ -441,8 +441,8 @@ def test_uv_tool_remediation_source_install_falls_back_to_uv_sync(
 ) -> None:
     """SOURCE install_method (e.g. dev checkout) falls back to uv sync --extra test."""
     import specify_cli.cli.commands.review as review_mod
-    from specify_cli.compat._detect.runtime import InstalledCliRuntime, PackageSource
     from specify_cli.compat._detect.install_method import InstallMethod
+    from specify_cli.compat._detect.runtime import InstalledCliRuntime, PackageSource
 
     source_runtime = InstalledCliRuntime(
         install_method=InstallMethod.SOURCE,
@@ -509,8 +509,8 @@ def test_uv_tool_remediation_with_no_receipt_falls_back_to_uv_sync(
 ) -> None:
     """When the receipt is absent and install_method is not UV_TOOL, use uv sync."""
     import specify_cli.cli.commands.review as review_mod
-    from specify_cli.compat._detect.runtime import InstalledCliRuntime, PackageSource
     from specify_cli.compat._detect.install_method import InstallMethod
+    from specify_cli.compat._detect.runtime import InstalledCliRuntime, PackageSource
 
     unknown_runtime = InstalledCliRuntime(
         install_method=InstallMethod.UNKNOWN,

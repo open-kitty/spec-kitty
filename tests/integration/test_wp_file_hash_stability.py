@@ -12,7 +12,7 @@ it does NOT claim the full-lifecycle SC-001/SC-005 acceptance. The
 a full-lifecycle acceptance cannot be claimed here; WP10/T038 is the sole
 SC-001/SC-005 acceptance. Three arms live here:
 
-* **hash stability + proof-of-drive** — claim / note / tracker-ref driven through
+* **hash stability + proof-of-drive** — claim / note driven through
   ``move-task`` leave ``tasks/WP01.md`` and ``tasks.md`` byte-stable, and each
   action persists an event.
 * **SC-008 (#2647)** — an off-axis emit driven from a cwd *different* from the
@@ -36,7 +36,7 @@ from typer.testing import CliRunner
 from tests._support.hasher import hash_content
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
-from specify_cli.status import Lane
+from specify_cli.status import Lane, materialize_snapshot
 from specify_cli.status.models import StatusEvent
 from specify_cli.status.store import read_event_stream, read_events
 from tests._support.status_seed import seed_status_event
@@ -138,15 +138,7 @@ def _build_mission(
         encoding="utf-8",
     )
     (tasks_dir / "WP01-core.md").write_text(
-        "---\n"
-        "work_package_id: WP01\n"
-        "title: Core\n"
-        f"agent: {wp_agent}\n"
-        "shell_pid: ''\n"
-        "subtasks: []\n"
-        "tracker_refs: []\n"
-        "dependencies: []\n"
-        "---\n\n# WP01\n\n## Activity Log\n",
+        f"---\nwork_package_id: WP01\ntitle: Core\nagent: {wp_agent}\nshell_pid: ''\nsubtasks: []\ndependencies: []\n---\n\n# WP01\n\n## Activity Log\n",
         encoding="utf-8",
     )
 
@@ -203,7 +195,7 @@ def test_move_task_writer_cut_leaves_wp_file_and_tasks_md_byte_stable(tmp_path: 
     assert _content_hash(wp_file) == wp_hash_0, "claim rewrote tasks/WP01.md bytes"
     assert _content_hash(tasks_md) == tasks_hash_0, "claim rewrote tasks.md bytes"
 
-    # Action B — note + tracker-ref union delta (off-axis InnerStateChanged).
+    # Action B — note (off-axis InnerStateChanged).
     work = _move(
         [
             "WP01",
@@ -215,31 +207,23 @@ def test_move_task_writer_cut_leaves_wp_file_and_tasks_md_byte_stable(tmp_path: 
             "claude",
             "--note",
             "starting the work",
-            "--tracker-ref",
-            "TR-123",
             "--no-auto-commit",
             "--json",
         ]
     )
     assert work.exit_code == 0, work.output
-    assert _content_hash(wp_file) == wp_hash_0, "note/tracker rewrote tasks/WP01.md bytes"
-    assert _content_hash(tasks_md) == tasks_hash_0, "note/tracker rewrote tasks.md bytes"
+    assert _content_hash(wp_file) == wp_hash_0, "note rewrote tasks/WP01.md bytes"
+    assert _content_hash(tasks_md) == tasks_hash_0, "note rewrote tasks.md bytes"
 
     # Proof-of-drive: BOTH transitions fired AND off-axis annotations landed.
     stream = read_event_stream(feature_dir)
     assert len(stream.transitions) == transitions_before + 2, "transitions did not fire"
     assert len(stream.annotations) > annotations_before, "no off-axis annotation persisted"
 
-    # The claim triple rode the transition's policy_metadata (not the WP file).
-    claimed_events = [e for e in stream.transitions if e.to_lane == Lane.CLAIMED and e.policy_metadata]
-    assert claimed_events, "claim triple did not ride the transition policy_metadata"
-    assert claimed_events[-1].policy_metadata.get("shell_pid") == 424242
-    assert claimed_events[-1].policy_metadata.get("agent") == "claude"
-
-    # The tracker-ref union delta was recorded off-axis.
-    tracker_annotations = [a for a in stream.annotations if a.delta.tracker_refs]
-    assert tracker_annotations, "tracker-ref union delta not emitted"
-    assert "TR-123" in tracker_annotations[-1].delta.tracker_refs
+    # The claim's holder is recorded in the ledger (not the WP file).
+    held = materialize_snapshot(feature_dir).work_packages["WP01"]
+    assert held["shell_pid"] == 424242
+    assert held["agent"] == "claude"
 
 
 # ---------------------------------------------------------------------------
@@ -284,19 +268,13 @@ def test_sc008_off_axis_emit_lands_at_stored_topology_from_foreign_cwd(tmp_path:
 # ---------------------------------------------------------------------------
 # Arm 3: SC-007 — the in_review -> * rewind edges.
 #
-# #3307 re-point: `in_review -> planned` is a member of the shared
-# `spec-kitty-events` review-rejection family (`* -> planned`), which the wire
-# contract the SaaS ingestion endpoint enforces declares `force=True`-required
-# regardless of local evidence. FR-015/SC-007 formerly asserted it force-free
-# from the CLI-local FSM; emitting `force=False` produced contract-invalid events
-# hosted sync silently dropped, so the emit path now gates on both validators and
-# persists `force=True` (the structured rewind rationale still travels on the
-# wire). `in_review -> in_progress` is NOT in the mandatory-force family and stays
-# force-free (below).
+# Both edges are review rejections with reviewer feedback: the lifecycle allows them on that evidence, so
+# neither persists ``force`` and both record a pointer to the feedback. (Until status moved to the Events
+# services, ``in_review -> planned`` was promoted to ``force=True`` for the retired hosted sync, #3307.)
 # ---------------------------------------------------------------------------
 
 
-def test_sc007_in_review_to_planned_is_force_promoted_by_wire_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sc007_in_review_to_planned_is_force_free(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, feature_dir = _build_mission(tmp_path, monkeypatch, seed_up_to=Lane.IN_REVIEW, wp_agent="reviewer")
     feedback = repo / "feedback.md"
     feedback.write_text("**Issue**: changes requested.\n", encoding="utf-8")
@@ -321,8 +299,8 @@ def test_sc007_in_review_to_planned_is_force_promoted_by_wire_contract(tmp_path:
     last = read_events(feature_dir)[-1]
     assert last.from_lane == Lane.IN_REVIEW
     assert last.to_lane == Lane.PLANNED
-    # #3307: review-rejection family edge — force=True per the shared wire contract.
-    assert last.force, "in_review -> planned must persist force=True (#3307 wire contract)"
+    assert not last.force, "in_review -> planned persisted force=True (SC-007 violated)"
+    assert last.review_ref, "the rejection edge must record a pointer to the reviewer feedback"
 
 
 def test_sc007_in_review_to_in_progress_is_force_free(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

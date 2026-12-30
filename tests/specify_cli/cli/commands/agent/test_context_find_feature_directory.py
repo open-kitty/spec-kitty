@@ -16,7 +16,8 @@ import pytest
 from typer.testing import CliRunner
 
 from mission_runtime import ActionContextError
-from specify_cli.cli.commands.agent.context import _find_feature_directory, app as context_app
+from specify_cli.cli.commands.agent.context import _find_feature_directory
+from specify_cli.cli.commands.agent.context import app as context_app
 
 pytestmark = [pytest.mark.fast]
 runner = CliRunner()

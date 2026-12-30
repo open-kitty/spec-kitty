@@ -37,13 +37,14 @@ import typer
 
 from kernel.vcs_lock import is_vcs_lock_only_change
 from specify_cli.cli.commands import implement_phases
-from specify_cli.cli.commands.implement_phases import ClaimPreflight, ImplementContext
 from specify_cli.cli.commands.implement_cores import _is_self_write_only_diff, resolve_planning_artifact_staging
+from specify_cli.cli.commands.implement_phases import ClaimPreflight, ImplementContext
 from specify_cli.cli.console import console
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.mission_metadata import set_vcs_lock
 from tests._support.git_cli import git_out
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -150,10 +151,7 @@ def _build_mission_repo(tmp_path: Path) -> Path:
     )
     _write_wp(tasks_dir, "WP01", "src/a/**")
     _write_wp(tasks_dir, "WP02", "src/b/**")
-    (feature_dir / "status.events.jsonl").write_text(
-        json.dumps(_seed_event(_MISSION_SLUG, "WP01", "S01"), sort_keys=True) + "\n" + json.dumps(_seed_event(_MISSION_SLUG, "WP02", "S02"), sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [_seed_event(_MISSION_SLUG, "WP01", "S01"), _seed_event(_MISSION_SLUG, "WP02", "S02")])
 
     git_out(tmp_path, "init", "-b", "main")
     git_out(tmp_path, "config", "user.email", "test@example.com")

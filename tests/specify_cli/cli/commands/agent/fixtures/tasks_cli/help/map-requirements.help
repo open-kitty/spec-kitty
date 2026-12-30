@@ -5,7 +5,6 @@ Options
 --refs <str> Comma-separated requirement refs (e.g., FR-001,FR-002)
 --batch <str> JSON batch mapping (e.g., '{"WP01":["FR-001"],"WP02":["FR-003"]}')
 --replace Replace existing refs instead of merging (default: merge/union)
---tracker-ref <str> External tracker reference (e.g., '#1298' or 'JIRA-123'). Repeatable; requires --wp. Persists to the WP frontmatter as tracker_refs.
 --mission <str> Mission slug
 --json Output JSON format
 --auto-commit --no-auto-commit Automatically commit WP file changes (default: from project config)

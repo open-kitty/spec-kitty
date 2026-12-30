@@ -21,7 +21,6 @@ precondition.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -33,7 +32,7 @@ import pytest
 
 from kernel.git.listing import merge_tree
 from specify_cli.consolidation.approved_bound import approval_stamp, move_back_command
-from specify_cli.lanes.incorporate import SiblingStamp
+from specify_cli.lanes.incorporate import SiblingStamp, _MissionStatus, _read_status
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import read_status_events, resolve_status_read
 from tests.terminus.canceled_dependency_support import ACTOR, LANE_A, LANE_B, _approve, _commit_in
@@ -54,7 +53,6 @@ _SHARED = "src/pkg/shared.py"
 _WP02_OWN = "src/pkg/wp02_rework.py"
 _CLOSURE_PATH = "kitty-ops/lifecycle/01M72B89ABCDEFGHJKMNPQRSTV.json"
 _CLOSURE = '{"metadata": {"closed_by": "doctor_sweep"}, "phase": "abandoned"}\n'
-_STATUS_EVENTS = "status.events.jsonl"
 _ANALYSIS = (
     "---\nschema: analysis-findings/v1\nfindings: []\ncounts: {critical: 0, high: 0, medium: 0, low: 0, info: 0}\n---\n\n"
     "# Specification Analysis Report\n\nNo blocking findings.\n"
@@ -155,16 +153,6 @@ def _implement(mission: CoordMission, *extra: str) -> subprocess.CompletedProces
     return run_terminus(mission, ["agent", "action", "implement", "WP02", "--agent", _IMPLEMENTER, "--mission", mission.slug, *extra])
 
 
-def _status_logs(mission: CoordMission) -> dict[str, bytes]:
-    logs: dict[str, bytes] = {}
-    for directory, subdirectories, files in os.walk(mission.repo):
-        subdirectories[:] = [name for name in subdirectories if name != ".git"]
-        if _STATUS_EVENTS in files:
-            path = Path(directory) / _STATUS_EVENTS
-            logs[str(path.relative_to(mission.repo))] = path.read_bytes()
-    return logs
-
-
 def _checkout_state(checkout: Path) -> tuple[str, str]:
     head = git_rev(checkout, "HEAD")
     status = subprocess.run(["git", "-C", str(checkout), "status", "--porcelain=v1", "--untracked-files=all"], capture_output=True, text=True, check=True).stdout
@@ -204,9 +192,9 @@ def git_rev_message(repo: Path, ref: str) -> str:
 
 
 def _wp_lane(mission: CoordMission, wp_id: str) -> str:
-    from specify_cli.status import reduce
+    from specify_cli.status import materialize_status
 
-    state = reduce(_events(mission)).work_packages.get(wp_id) or {}
+    state = materialize_status(resolve_status_read(mission.repo, mission.slug)).work_packages.get(wp_id) or {}
     return str(state.get("lane"))
 
 
@@ -281,7 +269,7 @@ def test_refusal_has_no_side_effect(tmp_path: Path, code: str) -> None:
     checkout = lane_worktree(mission, LANE_B)
     tip_before = _rev(mission.repo, route.lane_b_branch)
     checkout_before = _checkout_state(checkout)
-    logs_before = _status_logs(mission)
+    moves_before = _events(mission)
 
     result = _implement(mission, "--incorporate", lane)
     flat = collapse(result.stdout + "\n" + result.stderr)
@@ -290,7 +278,7 @@ def test_refusal_has_no_side_effect(tmp_path: Path, code: str) -> None:
     assert f"Error: {code}:" in flat, flat
     assert _rev(mission.repo, route.lane_b_branch) == tip_before, "a refusal leaves lane-b's tip"
     assert _checkout_state(checkout) == checkout_before, "a refusal leaves lane-b's checkout"
-    assert _status_logs(mission) == logs_before, "a refusal writes no status event"
+    assert _events(mission) == moves_before, "a refusal writes no status event"
     if code == "INCORPORATE_WP_NOT_SENT_BACK":
         assert move_back_command("WP02", mission.slug) in flat, flat
 
@@ -312,7 +300,7 @@ def test_planning_lane_is_refused(tmp_path: Path) -> None:
         computed_from="unit",
     )
     with pytest.raises(IncorporateRefused) as caught:
-        _resolve_sibling_stamp(tmp_path, "m-01M7WW0Z", manifest, own_lane_id=LANE_B, sibling_lane_id="lane-planning", events=[], wp_id="WP02")
+        _resolve_sibling_stamp(tmp_path, "m-01M7WW0Z", manifest, own_lane_id=LANE_B, sibling_lane_id="lane-planning", status=_MissionStatus([], {}), wp_id="WP02")
     assert caught.value.code is IncorporateCode.PLANNING_LANE
 
 
@@ -560,7 +548,8 @@ def test_prepare_incorporation_in_process(tmp_path: Path, monkeypatch: pytest.Mo
     manifest = persistence.read_lanes_json(mission.feature_dir)
     assert manifest is not None
     assert "no approved work package" in _refused(
-        lambda: _resolve_sibling_stamp(repo, slug, manifest, own_lane_id=LANE_B, sibling_lane_id=LANE_A, events=[], wp_id="WP02"), IncorporateCode.NO_APPROVAL_STAMP
+        lambda: _resolve_sibling_stamp(repo, slug, manifest, own_lane_id=LANE_B, sibling_lane_id=LANE_A, status=_MissionStatus([], {}), wp_id="WP02"),
+        IncorporateCode.NO_APPROVAL_STAMP,
     )
 
     def _corrupt(_path: Path) -> None:
@@ -587,7 +576,7 @@ def test_prepare_incorporation_in_process(tmp_path: Path, monkeypatch: pytest.Mo
             assert expected in _refused(lambda: prepare_incorporation(repo, slug, "WP02", LANE_A), code)
 
     assert "own lane" in _refused(
-        lambda: _resolve_sibling_stamp(repo, slug, manifest, own_lane_id=LANE_A, sibling_lane_id=LANE_A, events=_events(mission), wp_id="WP02"),
+        lambda: _resolve_sibling_stamp(repo, slug, manifest, own_lane_id=LANE_A, sibling_lane_id=LANE_A, status=_read_status(repo, slug), wp_id="WP02"),
         IncorporateCode.OWN_LANE,
     )
 
@@ -667,7 +656,13 @@ def test_canceled_content_under_the_stamp_is_refused(tmp_path: Path, monkeypatch
 
     message = _refused(
         lambda: _resolve_sibling_stamp(
-            mission.repo, mission.slug, _own_lane_manifest(mission), own_lane_id="lane-own", sibling_lane_id=LANE_A, events=events, wp_id="WP77"
+            mission.repo,
+            mission.slug,
+            _own_lane_manifest(mission),
+            own_lane_id="lane-own",
+            sibling_lane_id=LANE_A,
+            status=_read_status(mission.repo, mission.slug),
+            wp_id="WP77",
         ),
         IncorporateCode.CANCELED_CONTENT_UNDER_STAMP,
     )
@@ -682,7 +677,13 @@ def test_canceled_content_under_the_stamp_is_refused(tmp_path: Path, monkeypatch
     monkeypatch.setattr(git_probes, "is_ancestor_strict", broken)
     failed = _refused(
         lambda: _resolve_sibling_stamp(
-            mission.repo, mission.slug, _own_lane_manifest(mission), own_lane_id="lane-own", sibling_lane_id=LANE_A, events=events, wp_id="WP77"
+            mission.repo,
+            mission.slug,
+            _own_lane_manifest(mission),
+            own_lane_id="lane-own",
+            sibling_lane_id=LANE_A,
+            status=_read_status(mission.repo, mission.slug),
+            wp_id="WP77",
         ),
         IncorporateCode.PROBE_FAILED,
     )
@@ -697,7 +698,13 @@ def test_canceled_wp_without_commits_does_not_refuse(tmp_path: Path) -> None:
     events = _events(mission)
 
     sibling = _resolve_sibling_stamp(
-        mission.repo, mission.slug, _own_lane_manifest(mission), own_lane_id="lane-own", sibling_lane_id=LANE_A, events=events, wp_id="WP77"
+        mission.repo,
+        mission.slug,
+        _own_lane_manifest(mission),
+        own_lane_id="lane-own",
+        sibling_lane_id=LANE_A,
+        status=_read_status(mission.repo, mission.slug),
+        wp_id="WP77",
     )
 
     assert sibling.stamp == approval_stamp(events, "WP01")
@@ -708,6 +715,11 @@ def test_canceled_wp_without_commits_does_not_refuse(tmp_path: Path) -> None:
 _MIXED_SLUG = "m-01M7WW0Z"
 _MIXED_MISSION_BRANCH = "kitty/mission-m-01M7WW0Z"
 _REVIEWER = "independent-reviewer"
+
+
+def _status_of(events: list[Any]) -> _MissionStatus:
+    """The status the read service serves for *events*: each work package stands where its last move put it."""
+    return _MissionStatus(events, {event.wp_id: {"lane": str(event.to_lane)} for event in events})
 
 
 class _MixedLane:
@@ -781,7 +793,9 @@ class _MixedLane:
             computed_at="2026-11-20T00:00:00+00:00",
             computed_from="unit",
         )
-        return _resolve_sibling_stamp(self.repo, _MIXED_SLUG, manifest, own_lane_id="lane-own", sibling_lane_id=LANE_A, events=self.events, wp_id="WP77")
+        return _resolve_sibling_stamp(
+            self.repo, _MIXED_SLUG, manifest, own_lane_id="lane-own", sibling_lane_id=LANE_A, status=_status_of(self.events), wp_id="WP77"
+        )
 
 
 def _review_window_overlap(root: Path) -> tuple[_MixedLane, str]:

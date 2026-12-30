@@ -10,9 +10,7 @@ ruling, mission ``dev-assist-retire-path-hardening-01KXAVR0``, #2565):
    sentinel and drives a relocated ``_mt_*`` phase helper (or ``_do_move_task``
    collaborator construction) THROUGH the moved body, asserting the sentinel is
    hit — proving the lazy ``_tasks.<attr>`` seam bridge preserves patch
-   interception, not merely import resolution. The C-001 divergence wiring
-   (``_skip_target_branch_commit`` pre-gate position + auto-commit gating) is
-   pinned explicitly. This coverage is UNIQUE — no observable-contract test
+   interception, not merely import resolution. This coverage is UNIQUE — no observable-contract test
    (including the Fake-port ``test_move_task_orchestration.py`` projections)
    proves a call-site is still routed through the patchable ``tasks.<attr>``
    seam, since those tests never patch ``tasks.<attr>`` to assert phase-helper
@@ -76,7 +74,7 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
     """A minimal ``_MoveTaskState`` (raw command inputs only) with overrides."""
     kwargs: dict[str, Any] = {
         "task_id": "WP01",
-        "to": "doing",
+        "to": "in_progress",
         "mission": "034-feature",
         "agent": None,
         "assignee": None,
@@ -90,7 +88,6 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
         "reviewer_failure_reason": None,
         "done_override_reason": None,
         "force": False,
-        "tracker_ref": None,
         "skip_review_artifact_check": False,
         "auto_commit": None,
         "json_output": True,
@@ -111,92 +108,10 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
 # ---------------------------------------------------------------------------
 
 
-def test_c001_pre_gate_intercepts_through_tasks_namespace(tmp_path: Path) -> None:
-    """C-001: the ``_skip_target_branch_commit`` pre-gate fires at its original
-    position in ``_mt_resolve_targets`` — after auto-commit/mission/branch
-    resolution, before everything else — and is reached via ``_tasks.<attr>``,
-    so the historical ``tasks``-namespace patches keep intercepting."""
-    st = _make_state()
-    with (
-        patch(f"{_TASKS}.locate_project_root", return_value=tmp_path) as locate_mock,
-        patch(f"{_TASKS}._emit_sparse_session_warning") as sparse_mock,
-        patch(f"{_TASKS}.get_auto_commit_default", return_value=True) as auto_mock,
-        patch(f"{_TASKS}._find_mission_slug", return_value="034-feature") as slug_mock,
-        patch(
-            f"{_TASKS}._ensure_target_branch_checked_out",
-            return_value=(tmp_path, "main"),
-        ) as branch_mock,
-        patch(f"{_TASKS}._skip_target_branch_commit", side_effect=_SentinelHit) as skip_mock,
-        pytest.raises(_SentinelHit),
-    ):
-        tasks_move_task._mt_resolve_targets(st, ports=MagicMock())
-    locate_mock.assert_called_once()
-    sparse_mock.assert_called_once()
-    auto_mock.assert_called_once_with(tmp_path)
-    slug_mock.assert_called_once()
-    branch_mock.assert_called_once_with(tmp_path, "034-feature", True)
-    skip_mock.assert_called_once_with(tmp_path, "034-feature", "main")
-
-
-def test_c001_pre_gate_not_consulted_when_auto_commit_resolves_false(
-    tmp_path: Path,
-) -> None:
-    """C-001 wiring: with an explicit ``--no-auto-commit`` the pre-gate is NOT
-    consulted (``skip_target_branch_commit`` stays False by the original
-    ternary), and the flow proceeds to the ports read.
-
-    #3933: only the explicit flag keeps the status record local; the config
-    default ``auto_commit: false`` alone no longer does (pinned below)."""
-    st = _make_state(auto_commit=False)
-    ports = MagicMock()
-    ports.coord.feature_write_dir.side_effect = _StopFlow
-    with (
-        patch(f"{_TASKS}.locate_project_root", return_value=tmp_path),
-        patch(f"{_TASKS}._emit_sparse_session_warning"),
-        patch(f"{_TASKS}.get_auto_commit_default", return_value=False),
-        patch(f"{_TASKS}._find_mission_slug", return_value="034-feature"),
-        patch(
-            f"{_TASKS}._ensure_target_branch_checked_out",
-            return_value=(tmp_path, "main"),
-        ),
-        patch(f"{_TASKS}._skip_target_branch_commit") as skip_mock,
-        pytest.raises(_StopFlow),
-    ):
-        tasks_move_task._mt_resolve_targets(st, ports=ports)
-    skip_mock.assert_not_called()
-    assert st.skip_target_branch_commit is False
-
-
-def test_c001_pre_gate_consulted_when_only_the_config_says_auto_commit_false(
-    tmp_path: Path,
-) -> None:
-    """#3933: with ``auto_commit: false`` from config and no flag the status
-    record still commits, so the pre-gate is consulted for it."""
-    st = _make_state()
-    ports = MagicMock()
-    ports.coord.feature_write_dir.side_effect = _StopFlow
-    with (
-        patch(f"{_TASKS}.locate_project_root", return_value=tmp_path),
-        patch(f"{_TASKS}._emit_sparse_session_warning"),
-        patch(f"{_TASKS}.get_auto_commit_default", return_value=False),
-        patch(f"{_TASKS}._find_mission_slug", return_value="034-feature"),
-        patch(
-            f"{_TASKS}._ensure_target_branch_checked_out",
-            return_value=(tmp_path, "main"),
-        ),
-        patch(f"{_TASKS}._skip_target_branch_commit", return_value=False) as skip_mock,
-        pytest.raises(_StopFlow),
-    ):
-        tasks_move_task._mt_resolve_targets(st, ports=ports)
-    skip_mock.assert_called_once_with(tmp_path, "034-feature", "main")
-    assert st.resolved_auto_commit is False
-    assert st.status_commit is True
-
-
 @pytest.mark.parametrize(
     ("to", "expected_action"),
     [
-        ("doing", "implement"),
+        ("in_progress", "implement"),
         ("for_review", "implement"),
         ("in_review", "review"),
         ("approved", "review"),
@@ -355,41 +270,28 @@ def test_patched_feature_status_lock_intercepts_execute(tmp_path: Path) -> None:
     lock_mock.assert_called_once_with(tmp_path, "034-feature-01ABCDEF")
 
 
-# (WP10 closeout) ``test_patched_console_intercepts_tracker_ref_warning`` removed:
-# it drove ``_mt_persist_tracker_refs``, the frontmatter tracker-refs writer the
-# god-write cut (WP06, FR-006) DELETED — tracker refs are now an off-axis
-# ``InnerStateChanged`` union delta, so there is no longer a WP-file write leg to
-# warn about. The remaining seam bindings above still pin the compat surface.
-
-
 def test_patched_output_helpers_intercept_mt_output(tmp_path: Path) -> None:
-    """``tasks._status_event_result_fields`` / ``_coord_status_events_path`` /
-    ``_output_result`` / ``_check_dependent_warnings`` all bite through
-    ``_mt_output`` (the coord skip arm drives the polymorphic envelope)."""
+    """``tasks._status_event_result_fields`` / ``_output_result`` / ``_check_dependent_warnings`` all bite through
+    ``_mt_output``."""
     st = _make_state()
     st.wp = cast(Any, SimpleNamespace(path=tmp_path / "WP01-x.md"))
-    st.decision = cast(Any, SimpleNamespace(skip_primary=True))
+    st.decision = cast(Any, SimpleNamespace())
     st.feature_dir = tmp_path
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.canonical_lane = "in_progress"
-    coord_events = tmp_path / "coord" / "status.events.jsonl"
     with (
         patch(
             f"{_TASKS}._status_event_result_fields",
             return_value={"event_id": "01H", "to_lane": "in_progress"},
         ) as fields_mock,
-        patch(f"{_TASKS}._coord_status_events_path", return_value=coord_events) as coord_mock,
         patch(f"{_TASKS}._output_result") as output_mock,
         patch(f"{_TASKS}._check_dependent_warnings") as warn_mock,
     ):
         tasks_move_task._mt_output(st)
     fields_mock.assert_called_once_with(st.event)
-    coord_mock.assert_called_once_with(tmp_path, "034-feature")
     warn_mock.assert_called_once()
-    result = output_mock.call_args.args[1]
-    assert result["wp_file_update"] == "skipped"
-    assert result["status_events_path"] == str(coord_events)
+    assert output_mock.call_args.args[1]["event_id"] == "01H"
 
 
 def test_default_ports_constructs_through_tasks_bindings() -> None:
@@ -773,7 +675,7 @@ def test_mt_persist_rejection_cycle_threads_reviewer_identity_and_restores_agent
     restores the caller-declared ``--agent`` immediately after -- and stores
     the persist's return value onto ``st.pending_verdict_write`` -- exactly
     as the former inline block in ``_mt_finalize_plan`` did."""
-    st = _make_state(to="doing", agent="declared-agent")
+    st = _make_state(to="in_progress", agent="declared-agent")
     st.reviewer = "reviewer-rita"
     st.old_lane = Lane.IN_REVIEW
     st.target_lane = Lane.IN_PROGRESS
@@ -797,7 +699,7 @@ def test_mt_persist_rejection_cycle_threads_reviewer_identity_and_restores_agent
 
 def test_mt_persist_rejection_cycle_restores_agent_even_on_failure() -> None:
     """The ``finally`` restore must fire even when the persist call raises."""
-    st = _make_state(to="doing", agent="declared-agent")
+    st = _make_state(to="in_progress", agent="declared-agent")
     st.reviewer = None
     ports = MagicMock()
     with (
@@ -951,7 +853,7 @@ class TestVerdictHopRecordsNoBinding:
     def test_verdict_with_a_dispatch_flag_records_it(self, flag: dict[str, str]) -> None:
         assert _mt_hop_records_binding(_make_state(**flag), Lane.APPROVED) is True
 
-    @pytest.mark.parametrize("lane", [Lane.CLAIMED, Lane.IN_REVIEW, Lane.IN_PROGRESS, Lane.PLANNED, "doing"])
+    @pytest.mark.parametrize("lane", [Lane.CLAIMED, Lane.IN_REVIEW, Lane.IN_PROGRESS, Lane.PLANNED])
     def test_pick_up_and_other_hops_still_record(self, lane: Lane | str) -> None:
         assert _mt_hop_records_binding(_make_state(), lane) is True
 
@@ -1016,7 +918,7 @@ class TestApprovalPolicyMetadata:
             assert metadata["tool"] == "claude"
 
     def test_mt_hop_policy_metadata_none_for_untouched_lanes(self) -> None:
-        st = _make_state(to="doing")
+        st = _make_state(to="in_progress")
         assert _mt_hop_policy_metadata(st, Lane.IN_REVIEW) is None
         assert _mt_hop_policy_metadata(st, Lane.PLANNED) is None
 

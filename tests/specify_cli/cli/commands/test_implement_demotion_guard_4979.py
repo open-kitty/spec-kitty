@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 import typer
+
 from specify_cli.coordination.planning_commit import PlanningPlacement
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]

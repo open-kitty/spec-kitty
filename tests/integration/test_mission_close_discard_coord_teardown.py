@@ -33,6 +33,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands import mission_type
 from specify_cli.coordination import CoordinationWorkspace
 from specify_cli.lanes.branch_naming import code_lane_branch_name
+from tests._support.status_seed import start_ledger
 from tests._support.eacces import deny_path_method
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -118,8 +119,7 @@ def coord_mission(tmp_path: Path) -> Path:
         ),
         encoding="utf-8",
     )
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
+    start_ledger(fdir)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
 

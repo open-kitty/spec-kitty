@@ -38,7 +38,7 @@ from tests.integration.test_explicit_checkout_commands import SLUG, invoke
 from tests.integration.test_explicit_checkout_commands import checkouts as checkouts  # noqa: F401 -- pytest fixture
 from tests.integration.test_owned_pr_bound_finalization import pr_bound_checkouts as pr_bound_checkouts  # noqa: F401 -- pytest fixture
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _json(result) -> dict:

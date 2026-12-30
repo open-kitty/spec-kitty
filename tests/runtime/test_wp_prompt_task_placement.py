@@ -65,7 +65,8 @@ def _scaffold_lanes_with_coord_mission(
     assert mission_meta["topology"] == MissionTopology.LANES_WITH_COORD.value
     assert task_file.is_file()
     assert not (coordination_dir / "tasks").exists()
-    assert (coordination_dir / "status.events.jsonl").is_file()
+    assert not (primary_dir / "status.events.jsonl").exists()
+    assert not (coordination_dir / "status.events.jsonl").exists()
 
     return repo_root, mission_slug, primary_dir, coordination_dir
 

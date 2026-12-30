@@ -34,7 +34,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     run_finalize,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("module_real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _SRC = str(Path(__file__).resolve().parents[2] / "src")
 _TARGET = "work"
@@ -69,7 +69,7 @@ def _tracked_dirt(checkout: Path) -> str:
 
 
 @pytest.fixture(scope="module")
-def settled(tmp_path_factory: pytest.TempPathFactory) -> Iterator[DefaultMission]:
+def settled(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[DefaultMission]:
     """A default Mission settled to ``lanes_with_coord``, with its plan and analysis recorded."""
     from unittest.mock import patch
 

@@ -39,11 +39,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kernel.clock import UTC, datetime, timedelta
-from tests.integration.coord_topology_fixture import (  # noqa: F401
+from tests.integration.coord_topology_fixture import (
+    # noqa: F401
     CoordTopologyContext,
     FlatTopologyContext,
     coord_topology_mission,
     flat_topology_mission,
+    record_fixture_status,
 )
 
 if TYPE_CHECKING:
@@ -81,7 +83,6 @@ def _seed_terminal_wp01(
     from specify_cli.status.models import Lane, StatusEvent
     from tests._support.status_seed import seed_status_event
 
-    ctx.status_events_path.write_text("", encoding="utf-8")
     seed_status_event(
         ctx.coord_feature_dir,
         StatusEvent(
@@ -330,10 +331,8 @@ def test_preview_and_consolidation_agree_on_rejected_review_case(
 
     **WP05 repoint (verdict-seam-write-unification-01KZ9Q35, T028/FR-013):**
     the gate is now pure-event, so the "verdict" leg of both preview and
-    consolidation resolves the SAME event-sourced ``review_result`` off the
-    coord husk's status log regardless of which directory the caller hands
-    in (:func:`~specify_cli.post_merge.review_artifact_consistency.
-    _resolve_lane_state_read_dir` always re-resolves ``STATUS_STATE``). The
+    consolidation reads the same served ``review_result`` whichever directory
+    the caller hands in. The
     on-disk artifact write below is now inert clutter, kept only to prove it
     is never opened by either leg.
     """
@@ -561,7 +560,6 @@ def test_c001_merge_gate_agrees_with_real_writer_under_coord_topology(
     from specify_cli.status.models import Lane
 
     ctx = coord_topology_mission
-    ctx.status_events_path.write_text("", encoding="utf-8")
     wp_slug = _resolve_wp_slug(ctx.repo, ctx.slug, "WP01")
     created = create_rejected_review_cycle(
         main_repo_root=ctx.repo,
@@ -618,6 +616,7 @@ def test_c001_merge_gate_reports_no_verdict_for_wp_with_no_artifact(
     )
 
     ctx = flat_topology_mission
+    record_fixture_status(ctx)
     findings = find_rejected_review_artifact_conflicts(ctx.primary_feature_dir, ["WP01"])
 
     assert findings == []
@@ -733,7 +732,6 @@ def test_revert_committed_verdict_write_targets_coord_ref_under_coord_topology(
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,

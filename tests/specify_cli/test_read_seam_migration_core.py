@@ -45,12 +45,12 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import start_ledger
 from tests.integration.coord_topology_fixture import (
     FlatTopologyContext,
     _git,
     build_flat_topology_mission,
     _make_git_repo,
-    _status_event_line,
     _write_lanes_json,
     _write_meta,
     _write_wp_task,
@@ -71,7 +71,7 @@ pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 # proven-correct ``_build_coord_deleted_mission`` shape.
 # ---------------------------------------------------------------------------
 
-_DELETED_COORD_MISSION_ID = "01KW7SEAMDELETEDCOORD0WP07"[:26]
+_DELETED_COORD_MISSION_ID = "01KW7SEAMDE1ETEDC00RD0WP07"
 _DELETED_COORD_MID8 = _DELETED_COORD_MISSION_ID[:8]
 _DELETED_COORD_HUMAN_SLUG = "seam-deleted-coord-wp07"
 _DELETED_COORD_SLUG = f"{_DELETED_COORD_HUMAN_SLUG}-{_DELETED_COORD_MID8}"
@@ -101,10 +101,6 @@ def _build_deleted_coord_mission(tmp_path: Path) -> Path:
     tasks_dir.mkdir()
     _write_wp_task(tasks_dir, "WP01")
     _write_lanes_json(feature_dir, slug=_DELETED_COORD_SLUG, mission_id=_DELETED_COORD_MISSION_ID)
-    (feature_dir / "status.events.jsonl").write_text(
-        _status_event_line(_DELETED_COORD_SLUG, "WP01", marker="PRIMARY_DECOY") + "\n",
-        encoding="utf-8",
-    )
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "feat: mission with deleted coord branch")
     return repo
@@ -132,6 +128,7 @@ def test_lane_state_reads_unaffected_by_deleted_coord(tmp_path: Path) -> None:
     from specify_cli.core.worktree_topology import materialize_worktree_topology
 
     repo = _build_deleted_coord_mission(tmp_path)
+    start_ledger(repo / "kitty-specs" / _DELETED_COORD_SLUG)
 
     topology = materialize_worktree_topology(repo, _DELETED_COORD_SLUG)
 
@@ -162,6 +159,7 @@ def test_seam_parity_worktree_topology_materialize_resolves_primary(
     from specify_cli.core.worktree_topology import materialize_worktree_topology
 
     ctx = flat_topology_mission
+    start_ledger(ctx.primary_feature_dir)
     topology = materialize_worktree_topology(ctx.repo, ctx.slug)
 
     assert topology.target_branch == "main"
@@ -205,6 +203,7 @@ def test_seam_parity_task_utils_locate_work_package_resolves_primary(
     from specify_cli.task_utils.support import locate_work_package
 
     ctx = flat_topology_mission
+    start_ledger(ctx.primary_feature_dir)
     wp = locate_work_package(ctx.repo, ctx.slug, "WP01")
 
     assert wp.feature == ctx.slug

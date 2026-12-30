@@ -22,19 +22,16 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import app as agent_app
 from specify_cli.decisions import store as _store
 from specify_cli.decisions.models import DecisionErrorCode
 from specify_cli.decisions.service import DecisionError
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-import pytest
-
 from tests._support.events_stub import StubbedEvents
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]

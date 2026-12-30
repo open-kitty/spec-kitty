@@ -9,24 +9,18 @@ coordination guard.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 import pytest
 
 from mission_runtime import OwnedCheckout
 from mission_runtime.context import MissionTopology
 from specify_cli.coordination import status_service, surface_resolver
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    EventLogWriteContract,
-    StatusContractError,
-    append_event_stream_log,
-    read_event_log,
-    read_event_stream_log,
-)
+from specify_cli.coordination.status_service import EventLogReadContract, StatusContractError, read_event_log, read_event_stream_log
 from specify_cli.core.owned_mission import resolve_owned_mission
 from specify_cli.status.models import Lane, StatusEvent
 
@@ -37,6 +31,7 @@ from specify_cli.status.models import Lane, StatusEvent
 # a conftest, so the explicit import is the sanctioned route -- same pattern
 # the carried commit 4ff6ff0c0 used for ``checkouts``).
 from tests.integration.conftest import make_owned_checkouts  # noqa: F401
+from tests._support.status_seed import seed_status_events
 
 __all__ = ["make_owned_checkouts"]
 
@@ -75,13 +70,13 @@ def _forbid_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(surface_resolver.subprocess, "run", _boom)
 
 
-def _status_event(event_id: str, *, to_lane: str = "claimed") -> StatusEvent:
+def _planned_event() -> StatusEvent:
     return StatusEvent(
-        event_id=event_id,
+        event_id="01M2D900000000000000000001",
         mission_slug=_MISSION_SLUG,
         wp_id="WP01",
-        from_lane=Lane.PLANNED,
-        to_lane=Lane(to_lane),
+        from_lane=Lane.GENESIS,
+        to_lane=Lane.PLANNED,
         at="2026-09-28T00:00:00+00:00",
         actor="wp06-test",
         force=False,
@@ -189,13 +184,9 @@ def test_owned_fact_accepts_read_and_append(make_owned_checkouts: Callable[..., 
     stream = read_event_stream_log(EventLogReadContract.primary_checkout(checkouts.mission_dir, owned=fact))
     assert stream.transitions == []
 
-    event = _status_event("wp06-t029-append")
-    append_event_stream_log(
-        EventLogWriteContract.primary_checkout_append(checkouts.mission_dir, owned=fact),
-        [event],
-    )
+    seed_status_events(checkouts.mission_dir, [_planned_event()])
     events_after = read_event_log(EventLogReadContract.primary_checkout(checkouts.mission_dir, owned=fact))
-    assert [written.event_id for written in events_after] == ["wp06-t029-append"]
+    assert [(written.wp_id, written.to_lane) for written in events_after] == [("WP01", Lane.PLANNED)]
 
 
 @pytest.mark.integration
@@ -207,11 +198,6 @@ def test_same_calls_without_owned_fact_still_refused(make_owned_checkouts: Calla
         read_event_log(EventLogReadContract.primary_checkout(checkouts.mission_dir))
     with pytest.raises(StatusContractError, match="primary_checkout reads must not target coordination worktree paths"):
         read_event_stream_log(EventLogReadContract.primary_checkout(checkouts.mission_dir))
-    with pytest.raises(StatusContractError, match="primary_checkout_append must not target coordination worktree paths"):
-        append_event_stream_log(
-            EventLogWriteContract.primary_checkout_append(checkouts.mission_dir),
-            [_status_event("wp06-t029-refused")],
-        )
 
 
 @pytest.mark.integration
@@ -248,7 +234,7 @@ def _register_coordination_worktree(checkouts: OwnedCheckouts) -> Path:
     )
     coord_mission_dir = coord_root / "kitty-specs" / checkouts.mission_slug
     coord_mission_dir.mkdir(parents=True)
-    (coord_mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    shutil.copyfile(checkouts.mission_dir / "meta.json", coord_mission_dir / "meta.json")
     return coord_mission_dir
 
 
@@ -266,11 +252,6 @@ def test_owned_fact_never_exempts_a_different_registered_coord_worktree(
         read_event_log(EventLogReadContract.primary_checkout(coord_mission_dir))
     with pytest.raises(StatusContractError, match="primary_checkout reads must not target coordination worktree paths"):
         read_event_stream_log(EventLogReadContract.primary_checkout(coord_mission_dir))
-    with pytest.raises(StatusContractError, match="primary_checkout_append must not target coordination worktree paths"):
-        append_event_stream_log(
-            EventLogWriteContract.primary_checkout_append(coord_mission_dir),
-            [_status_event("wp06-t029-coord-refused")],
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -278,37 +259,18 @@ def test_owned_fact_never_exempts_a_different_registered_coord_worktree(
 # ---------------------------------------------------------------------------
 
 _OWNED_READ_REFUSED_MESSAGE = "primary_checkout reads must not target coordination worktree paths"
-_OWNED_APPEND_REFUSED_MESSAGE = "primary_checkout_append must not target coordination worktree paths"
-
-EventLogContract: TypeAlias = EventLogReadContract | EventLogWriteContract
 
 
-def _message_for(op: str) -> str:
-    return _OWNED_APPEND_REFUSED_MESSAGE if op == "append" else _OWNED_READ_REFUSED_MESSAGE
-
-
-def _run(op: str, contract: EventLogContract) -> None:
-    # N2 (review cycle 1): union type + isinstance narrowing, no suppressions.
-    # _contract_for below is the only producer and always returns the shape
-    # matching ``op``, so each assert is a real invariant, not a workaround.
+def _run(op: str, contract: EventLogReadContract) -> None:
     if op == "read":
-        assert isinstance(contract, EventLogReadContract)
         read_event_log(contract)
-    elif op == "stream":
-        assert isinstance(contract, EventLogReadContract)
-        read_event_stream_log(contract)
     else:
-        assert isinstance(contract, EventLogWriteContract)
-        append_event_stream_log(contract, [_status_event(f"wp06-t031-append-{op}")])
+        read_event_stream_log(contract)
 
 
-def _contract_for(op: str, *, feature_dir: Path, owned: OwnedCheckout | None, label: str = "primary") -> EventLogContract:
+def _contract_for(*, feature_dir: Path, owned: OwnedCheckout | None, label: str) -> EventLogReadContract:
     if label == "coordination":
-        if op == "append":
-            return EventLogWriteContract.coordination_transaction_append(feature_dir)
         return EventLogReadContract.coordination_worktree(feature_dir)
-    if op == "append":
-        return EventLogWriteContract.primary_checkout_append(feature_dir, owned=owned)
     return EventLogReadContract.primary_checkout(feature_dir, owned=owned)
 
 
@@ -374,7 +336,7 @@ def _wrap_subprocess_counters(monkeypatch: pytest.MonkeyPatch, *modules: ModuleT
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.parametrize("op", ["read", "stream", "append"])
+@pytest.mark.parametrize("op", ["read", "stream"])
 @pytest.mark.parametrize("row_id", _MATRIX_ROW_IDS)
 def test_same_path_matrix(
     row_id: str,
@@ -394,16 +356,18 @@ def test_same_path_matrix(
 
     subprocess_calls = _wrap_subprocess_counters(monkeypatch, surface_resolver, status_service)
 
-    contract = _contract_for(op, feature_dir=feature_dir, owned=owned, label=label)
+    contract = _contract_for(feature_dir=feature_dir, owned=owned, label=label)
     if expected_ok:
         _run(op, contract)
     else:
-        with pytest.raises(StatusContractError, match=_message_for(op)):
+        with pytest.raises(StatusContractError, match=_OWNED_READ_REFUSED_MESSAGE):
             _run(op, contract)
 
     # NFR-002: the owned-accepted rows make 0 git calls; the shape-guard-only
-    # refused rows make 0 as well.
-    assert subprocess_calls == []
+    # refused rows make 0 as well. A coordination-labelled read is outside it:
+    # it finds the Mission's primary planning directory for the identity.
+    if label != "coordination":
+        assert subprocess_calls == []
 
 
 @pytest.mark.integration
@@ -432,7 +396,7 @@ def test_hunk_c_skips_owned_shortcut_for_a_coordination_routing_topology(
     topology routes through coordination (``LANES_WITH_COORD`` / ``COORD``)
     must NOT take the unconditional owned ``primary_checkout`` shortcut in
     ``_read_contract_from_transaction_target`` -- P's own local partition
-    never carries the coordination log for such a mission. An owned identity
+    never carries the coordination records for such a mission. An owned identity
     is single_branch by construction today (``LIFECYCLE_OWNED_TOPOLOGIES``),
     so this is tested by constructing the fact and ``_TransactionIdentity``
     directly (the transition pipeline itself refuses a non-single_branch

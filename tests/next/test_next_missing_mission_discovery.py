@@ -28,6 +28,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from tests._factories import provision_test_charter
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -83,7 +84,9 @@ def _add_mission(
         meta["friendly_name"] = friendly_name
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     record_mission_type(feature_dir, mission_type)
-    if mission_id is None:
+    if mission_id is not None:
+        start_ledger(feature_dir)
+    else:
         # Canonical #5875 selection counts identity-less legacy markers only
         # when tracked; untracked id-less files intentionally remain residue.
         subprocess.run(["git", "add", "--", str(feature_dir / "meta.json")], cwd=repo_root, check=True, capture_output=True)
@@ -219,7 +222,7 @@ def test_zero_missions_nudge_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 
 # ---------------------------------------------------------------------------
-# (d) sole LEGACY mission (no mission_id) -> auto-selected + backfill nudge
+# (d) sole LEGACY mission (no mission_id) -> auto-selected, refused for want of a ledger + backfill nudge
 # ---------------------------------------------------------------------------
 
 
@@ -231,8 +234,11 @@ def test_sole_legacy_mission_auto_selected_with_backfill_nudge(tmp_path: Path, m
 
     result = runner.invoke(cli_app, ["next"])
 
-    # Still auto-selected (proceeds to query mode), NOT a "no missions" nudge.
-    assert result.exit_code == 0, result.output
+    # Still auto-selected, NOT a "no missions" nudge: the refusal is about this Mission, which has no
+    # identity and so no ledger to answer from. The nudge names the remedy.
+    assert result.exit_code == 1, result.output
+    assert getattr(result.exception, "error_code", None) == "MISSION_ROW_NO_MISSION_ID"
+    assert "042-legacy-only" in str(result.exception)
     assert "No missions" not in result.output
     assert "backfill-identity" in result.output
 

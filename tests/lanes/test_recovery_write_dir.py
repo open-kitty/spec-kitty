@@ -4,7 +4,7 @@ write-location accessor (coord-artifact-single-home-01M3V4BE, WP07, T041).
 ``reconcile_status`` used to resolve its write location via
 ``resolve_feature_dir_for_mission`` -- kind-blind, substituting the
 repository root checkout on an EMPTY/UNMATERIALIZED coordination surface
-instead of materializing/seeding it. It now resolves through
+instead of materializing it. It now resolves through
 ``placement_seam(...).write_dir(STATUS_STATE)``.
 """
 
@@ -20,12 +20,10 @@ from kernel.clock import now_utc_iso
 from mission_runtime import MissionTopology
 from specify_cli.lanes.recovery import RecoveryState, reconcile_status
 from specify_cli.status.models import Lane, StatusEvent
-from tests._factories.coord_mission import event_ids, make_prefix_coord_mission
-from tests._support.status_seed import seed_status_event
+from tests._factories.coord_mission import make_prefix_coord_mission
+from tests._support.status_seed import seed_status_event, status_rows
 
 pytestmark = [pytest.mark.fast]
-
-_STATUS_LOG = "status.events.jsonl"
 
 
 def _seed_planned(feature_dir: Path, mission_slug: str, wp_id: str = "WP01") -> None:
@@ -63,53 +61,33 @@ def _recovery_state(wp_id: str = "WP01") -> RecoveryState:
     )
 
 
-def test_reconcile_status_on_prefix_empty_mission_seeds_then_writes_coord(tmp_path: Path) -> None:
-    """A pre-fix EMPTY mission with a WP branch that has commits: ``reconcile_
-    status`` returns the emitted count, and the catch-up transitions land on
-    the coordination log -- the root copy is restored, with exactly one seed
-    commit on the coordination branch."""
+def _moves(feature_dir: Path, wp_id: str = "WP01") -> list[str]:
+    return [row["to_lane"] for row in status_rows(feature_dir) if row.get("wp_id") == wp_id]
+
+
+def _git_out(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
+
+
+def test_reconcile_status_on_a_coord_mission_records_the_moves_and_commits_nothing(tmp_path: Path) -> None:
+    """A coordination Mission with a WP branch that has commits: ``reconcile_status`` returns the
+    emitted count, the catch-up moves follow the recorded ``planned``, and no branch gets a commit."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
     _seed_planned(coord.root_mission_dir, coord.mission_dir_name)
-    subprocess.run(["git", "-C", str(coord.repo_root), "add", "kitty-specs"], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(coord.repo_root), "commit", "-q", "-m", "seed WP01 planned"], check=True, capture_output=True)
-    root_ids_before = event_ids(coord.root_mission_dir / _STATUS_LOG)
-    assert root_ids_before
+    heads_before = _git_out(coord.repo_root, "for-each-ref", "refs/heads")
+    recorded_before = _moves(coord.root_mission_dir)
+    assert recorded_before[-1] == "planned"
 
     emitted = reconcile_status(coord.repo_root, coord.mission_dir_name, _recovery_state())
 
     assert emitted > 0
-    coord_ids_after = event_ids(coord.coord_mission_dir / _STATUS_LOG)
-    assert set(root_ids_before) <= set(coord_ids_after)
-    assert len(coord_ids_after) == len(set(coord_ids_after))
-
-    trailer = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(coord.repo_root),
-            "log",
-            "--format=%(trailers:key=Spec-Kitty-Coordination-Seed,valueonly)",
-            coord.coordination_branch,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    seed_lines = [line for line in trailer.splitlines() if line.strip()]
-    assert len(seed_lines) == 1, trailer
-
-    root_status = subprocess.run(
-        ["git", "-C", str(coord.repo_root), "status", "--porcelain", "--", f"kitty-specs/{coord.mission_dir_name}"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert root_status == ""
+    assert _moves(coord.root_mission_dir) == [*recorded_before, "claimed", "in_progress"][: len(recorded_before) + emitted]
+    assert _git_out(coord.repo_root, "for-each-ref", "refs/heads") == heads_before
+    assert _git_out(coord.repo_root, "status", "--porcelain", "--", f"kitty-specs/{coord.mission_dir_name}") == ""
 
 
-def test_reconcile_status_on_lanes_topology_targets_the_same_root(tmp_path: Path) -> None:
-    """``lanes`` (coord-less) topology: ``reconcile_status`` writes to the
-    SAME primary dir as before the accessor migration (C-008 control)."""
+def test_reconcile_status_on_lanes_topology_records_the_moves(tmp_path: Path) -> None:
+    """``lanes`` (coord-less) topology: the catch-up moves reach the Mission's ledger."""
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True)
@@ -124,7 +102,7 @@ def test_reconcile_status_on_lanes_topology_targets_the_same_root(tmp_path: Path
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01FLATDEMO0000000000000000",
+                "mission_id": "01F1ATDEM00000000000000000",
                 "mission_slug": "flat-demo",
                 "mission_type": "software-dev",
                 "target_branch": "main",
@@ -141,7 +119,7 @@ def test_reconcile_status_on_lanes_topology_targets_the_same_root(tmp_path: Path
     emitted = reconcile_status(repo, "flat-demo", _recovery_state())
 
     assert emitted > 0
-    assert (feature_dir / _STATUS_LOG).exists()
+    assert len(_moves(feature_dir)) == 1 + emitted
 
 
 def test_reconcile_status_logs_a_warning_and_stops_on_an_unexpected_emit_failure(
@@ -170,7 +148,7 @@ def test_reconcile_status_logs_a_warning_and_stops_on_an_unexpected_emit_failure
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01FLATDEMO0000000000000000",
+                "mission_id": "01F1ATDEM00000000000000000",
                 "mission_slug": "flat-demo",
                 "mission_type": "software-dev",
                 "target_branch": "main",

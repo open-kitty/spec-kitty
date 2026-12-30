@@ -31,7 +31,7 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.cli.commands.agent.workflow import app as action_app
 from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _worktree_and_branch_lists(repo_root: Path) -> tuple[str, str]:
@@ -98,7 +98,7 @@ def test_owned_action_refuses_before_side_effects(
     command: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """US6: the refusal fires before ``_reset_workflow_receipts`` / the sparse-checkout preflight."""
+    """US6: the refusal fires before the target branch is checked out and before the sparse-checkout preflight."""
     from specify_cli.cli.commands.agent import workflow as workflow_module
 
     monkeypatch.chdir(owned_checkouts.repository_root)
@@ -106,7 +106,7 @@ def test_owned_action_refuses_before_side_effects(
     def _boom(*args: object, **kwargs: object) -> None:
         raise AssertionError(f"{command} must not run this before the owned refusal")
 
-    monkeypatch.setattr(workflow_module, "_reset_workflow_receipts", _boom)
+    monkeypatch.setattr(workflow_module, "_ensure_target_branch_checked_out", _boom)
     if command == "implement":
         monkeypatch.setattr(
             workflow_module._executor,

@@ -2,15 +2,16 @@
 
 Before a default Mission (``topology_source: default``) lands, its planning lane writes to its
 Mission branch (the coordination branch). The planning-lane credit rule reads each planning work
-package on ``<commit introducing its window-opening status event>..<Mission branch>``
+package from where its recorded work window opens to the Mission branch
 (:func:`~specify_cli.consolidation.wp_evidence.planning_evidence_window`, operator ruling
 2026-11-25): Mission content authored before the claim never counts (FR-010), the window ends at
 the Mission branch (FR-003/FR-004), an unprovable start refuses (NFR-002), and every other shape
 has no planning window (FR-006). The ``implementation-ready`` guard reads the recorded work
 window instead (FR-024, Operator ruling 28 Dec 2026).
 
-Real git throughout: the Mission is built by hand on its Mission branch, every status event is
-committed in its own commit, exactly as the coordination branch carries them.
+Real git throughout: the Mission is built by hand on its Mission branch. Each status event is recorded
+in the Mission's ledger with the head of that branch at the move (``lane_head``, and ``wp_window`` on
+the opening moves), as Core stamps it.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status import read_events
 from tests._support.git_cli import git_out
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -132,25 +133,31 @@ def _event(fx: _Fixture, wp_id: str, from_lane: str, to_lane: str, actor: str) -
     }
 
 
-def _append_events(fx: _Fixture, events: Iterable[dict[str, Any]], *, commit: str | None) -> None:
-    seed_status_rows(fx.feature_dir, events)
-    if commit is not None:
-        _git(fx.repo, "add", "--", str((fx.feature_dir / "status.events.jsonl").relative_to(fx.repo)))
-        _git(fx.repo, "commit", "-qm", commit)
+def _record(fx: _Fixture, events: Iterable[dict[str, Any]], *, stamped: bool = True) -> None:
+    """Record *events*, each with the Mission branch head of the moment unless *stamped* is ``False``."""
+    head = _git(fx.repo, "rev-parse", "HEAD")
+    for event in events:
+        stamps: dict[str, Any] = {"lane_head": head}
+        if event["to_lane"] in ("claimed", "in_progress"):
+            stamps["wp_window"] = {"schema_version": 1, "open_sha": head}
+        if stamped:
+            event["policy_metadata"] = {**(event.get("policy_metadata") or {}), **stamps}
+        seed_status_rows(fx.feature_dir, [event])
 
 
-def _claim(fx: _Fixture, wp_id: str, *, commit: bool = True) -> None:
-    events = [_event(fx, wp_id, "planned", "claimed", _IMPLEMENTER), _event(fx, wp_id, "claimed", "in_progress", _IMPLEMENTER)]
-    _append_events(fx, events, commit=f"chore: claim {wp_id}" if commit else None)
+def _claim(fx: _Fixture, wp_id: str, *, stamped: bool = True) -> None:
+    _record(fx, [_event(fx, wp_id, "planned", "claimed", _IMPLEMENTER), _event(fx, wp_id, "claimed", "in_progress", _IMPLEMENTER)], stamped=stamped)
 
 
 def _approve(fx: _Fixture, wp_id: str) -> None:
-    events = [
-        _event(fx, wp_id, "in_progress", "for_review", _IMPLEMENTER),
-        _event(fx, wp_id, "for_review", "in_review", _REVIEWER),
-        _event(fx, wp_id, "in_review", "approved", _REVIEWER),
-    ]
-    _append_events(fx, events, commit=f"chore: approve {wp_id}")
+    _record(
+        fx,
+        [
+            _event(fx, wp_id, "in_progress", "for_review", _IMPLEMENTER),
+            _event(fx, wp_id, "for_review", "in_review", _REVIEWER),
+            _event(fx, wp_id, "in_review", "approved", _REVIEWER),
+        ],
+    )
 
 
 def _build(
@@ -187,6 +194,7 @@ def _build(
         (repo / relpath).write_text("planning-time draft\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "planning")
+    start_ledger(fx.feature_dir)
     return fx
 
 
@@ -242,13 +250,13 @@ def test_owned_work_committed_on_the_mission_branch_after_the_claim_counts(tmp_p
 def test_a_hollow_planning_work_package_is_refused_with_a_window_ending_at_the_mission_branch(tmp_path: Path) -> None:
     fx = _build(tmp_path)
     _claim(fx, "WP02")
-    claim_commit = _git(fx.repo, "rev-parse", "HEAD")
+    claim_head = _git(fx.repo, "rev-parse", "HEAD")
     _approve(fx, "WP02")
 
     verdict = _verdict(fx, "WP02")
 
     assert verdict.code == wp_evidence.IMPLEMENTATION_MISSING
-    assert verdict.window == (claim_commit, _MISSION_BRANCH)
+    assert verdict.window == (claim_head, _MISSION_BRANCH)
 
 
 def test_an_owned_file_authored_before_the_claim_is_not_evidence(tmp_path: Path) -> None:
@@ -274,15 +282,45 @@ def test_each_planning_work_package_is_judged_on_its_own_window(tmp_path: Path) 
 # ---------------------------------------------------------------- NFR-002
 
 
-def test_a_claim_event_not_committed_on_the_mission_branch_refuses(tmp_path: Path) -> None:
+def test_a_claim_that_recorded_no_window_refuses(tmp_path: Path) -> None:
     fx = _build(tmp_path)
-    _claim(fx, "WP02", commit=False)
+    _claim(fx, "WP02", stamped=False)
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
 
     verdict = _verdict(fx, "WP02")
 
     assert verdict.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE
-    assert "no_commit" in verdict.detail
+    assert _MISSION_BRANCH in verdict.detail
+
+
+def test_a_window_opened_off_the_mission_branch_refuses(tmp_path: Path) -> None:
+    """The recorded open commit is not on the Mission branch and no commit there carries its change."""
+    fx = _build(tmp_path)
+    _git(fx.repo, "switch", "-qc", "elsewhere")
+    _commit_file(fx.repo, "docs/elsewhere.md", "x\n", "docs: on another branch")
+    _claim(fx, "WP02")
+    _git(fx.repo, "switch", "-q", _MISSION_BRANCH)
+    _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
+
+    assert _verdict(fx, "WP02").code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE
+
+
+def test_a_rebased_mission_branch_keeps_its_window_and_approval_end(tmp_path: Path) -> None:
+    """A rebase rewrites the recorded heads: both ends follow the commit that carries the same change."""
+    fx = _build(tmp_path)
+    _claim(fx, "WP02")
+    _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
+    _approve(fx, "WP02")
+    recorded = _git(fx.repo, "rev-parse", "HEAD")
+    _on_target(fx, "docs/moved.md", "moved\n", "docs: the target moved")
+    _git(fx.repo, "rebase", "-q", _TARGET)
+    rebased = _git(fx.repo, "rev-parse", "HEAD")
+    assert rebased != recorded, "fixture: the rebase must rewrite the branch"
+
+    verdict = _verdict(fx, "WP02")
+
+    assert verdict == _Verdict(None, (_git(fx.repo, "rev-parse", "HEAD^"), _MISSION_BRANCH))
+    assert wp_evidence.planning_approval_end(fx.repo, fx.manifest(), "WP02", read_events(fx.feature_dir)) == rebased
 
 
 def test_a_planning_work_package_with_no_opener_refuses(tmp_path: Path) -> None:
@@ -305,11 +343,11 @@ def test_the_unresolved_window_says_whether_an_opener_is_recorded(tmp_path: Path
     """Review 7 item 4: no opener needs one reopen; an opener that cannot be proven needs two."""
     fx = _build(tmp_path)
     assert _unresolved(fx, "WP02").opener_recorded is False
-    _claim(fx, "WP02", commit=False)
+    _claim(fx, "WP02", stamped=False)
     assert _unresolved(fx, "WP02").opener_recorded is True
 
 
-def test_an_unreadable_event_log_refuses(tmp_path: Path) -> None:
+def test_an_unreadable_history_refuses(tmp_path: Path) -> None:
     fx = _build(tmp_path)
     _claim(fx, "WP02")
     _commit_file(fx.repo, _OWNED["WP02"], "# notes\n", "feat(WP02): research notes")
@@ -367,25 +405,23 @@ def test_a_code_lane_beside_the_planning_lane_has_no_planning_window(tmp_path: P
     assert _verdicts(fx, ["WP02"]) == {}
 
 
-# ---------------------------------------------------------------- FR-007
-
-
 # ---------------------------------------------------------------- planning_approval_end (#7860 review M1)
 
 
 def _force_approve(fx: _Fixture, wp_id: str, *, attestation: bool = False) -> str:
-    """Commit a forced move into ``approved`` (no review), or a no-implementation attestation of it; returns its commit."""
-    event = _event(fx, wp_id, "in_progress", "approved", "operator")
+    """Record a forced move into ``approved`` (no review), or a no-implementation attestation of it; returns the branch head."""
+    event = _event(fx, wp_id, "approved" if attestation else "in_progress", "approved", "operator")
     event["force"] = True
     if attestation:
         event["policy_metadata"] = {"attestation": wp_evidence.NO_IMPLEMENTATION}
-    _append_events(fx, [event], commit=f"chore: forced approval of {wp_id}")
+    event["reason"] = "operator decision"
+    _record(fx, [event])
     return _git(fx.repo, "rev-parse", "HEAD")
 
 
 @pytest.mark.parametrize("case", ["review_approval", "forced_move_skips_attestation", "no_approval", "not_on_mission_branch"])
-def test_planning_approval_end_is_the_commit_that_introduced_the_approval(tmp_path: Path, case: str) -> None:
-    """The window end is the commit introducing the newest approval; with no review approval, the newest forced move (never an attestation)."""
+def test_planning_approval_end_is_the_head_the_approval_recorded(tmp_path: Path, case: str) -> None:
+    """The window end is the Mission branch head the newest approval recorded; with no review approval, the newest forced move (never an attestation)."""
     # ``not_on_mission_branch``: an explicit Mission's planning lane never writes to a Mission branch. Since
     # ADR 2026-11-06-3 Amendment 2026-12-03 an explicit ``lanes_with_coord`` Mission whose planning branch
     # (its target) no checkout holds refuses PLANNING_CHECKOUT_MISSING before this window is read, so the
@@ -399,8 +435,10 @@ def test_planning_approval_end_is_the_commit_that_introduced_the_approval(tmp_pa
         expected = _git(fx.repo, "rev-parse", "HEAD")
     elif case == "forced_move_skips_attestation":
         expected = _force_approve(fx, "WP02")
+        _commit_file(fx.repo, _OWNED["WP02"], "# later\n", "feat(WP02): after the approval")
         _force_approve(fx, "WP02", attestation=True)
 
+    _commit_file(fx.repo, _OWNED["WP02"], "# later still\n", "feat(WP02): later")
     events = read_events(fx.feature_dir)
     if expected is not None:
         assert wp_evidence.planning_approval_end(fx.repo, fx.manifest(), "WP02", events) == expected

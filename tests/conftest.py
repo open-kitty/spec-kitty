@@ -1367,6 +1367,13 @@ def feature_repo(temp_repo: Path) -> Path:
     (feature_dir / "quickstart.md").write_text("Quickstart", encoding="utf-8")
     (feature_dir / "data-model.md").write_text("Data model", encoding="utf-8")
     (feature_dir / "research.md").write_text("Research", encoding="utf-8")
+    # The Mission's identity names the ledger its status is recorded in.
+    from tests.lane_test_utils import derive_mission_id
+
+    (feature_dir / "meta.json").write_text(
+        json.dumps({"mission_id": derive_mission_id(mission_slug), "mission_slug": mission_slug, "mission_type": "software-dev", "target_branch": "main"}),
+        encoding="utf-8",
+    )
     write_wp(temp_repo, mission_slug, "planned", "WP01")
     # ``write_wp`` seeds both the planned transition and canonical runtime
     # metadata; do not overwrite that event stream with a frontmatter-era stub.

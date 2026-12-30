@@ -142,10 +142,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
-    )
     return repo_root
 
 
@@ -307,8 +303,7 @@ class TestActorIdentityMatrixLive:
         """US1-AC5 / C-006: after the real CLI claim completes, the
         transition-derived ``actor`` slot and the runtime ``agent`` slot
         resolve to the SAME canonical tool-scoped identity."""
-        from specify_cli.status import reduce as wf_reduce
-        from specify_cli.status.store import read_events as wf_read_events
+        from specify_cli.status import materialize_snapshot
         from specify_cli.status.work_package_lifecycle import _actor_key
 
         feature_dir, _wp_path = _seed_mission(workflow_repo)
@@ -320,7 +315,7 @@ class TestActorIdentityMatrixLive:
         )
         assert result.exit_code == 0, result.stdout
 
-        snapshot = wf_reduce(wf_read_events(feature_dir))
+        snapshot = materialize_snapshot(feature_dir)
         wp_state = snapshot.work_packages["WP01"]
         assert _actor_key(wp_state["actor"]) == "codex"
         assert _actor_key(wp_state["agent"]) == "codex"

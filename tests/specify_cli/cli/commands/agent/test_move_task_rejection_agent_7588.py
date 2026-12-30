@@ -22,12 +22,12 @@ import pytest
 
 from specify_cli.status import wp_snapshot_state
 from specify_cli.status.resolved_binding import RESOLVED_PROFILE_ABSENT
+from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 from tests.specify_cli.cli.commands.agent.test_tasks_cli_contract_coord import (
     _build_coord_protected_tree,
     _invoke,
 )
-from tests.mocked_env import setup_mocked_env
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -108,9 +108,7 @@ def test_coord_skip_arm_rejection_leaves_the_owner_untouched(tmp_path: Path) -> 
     Since #7861 (operator ruling DM-01M89KDT5DZQ4DX6ZFX54HY3J3) the hand-back's
     review-cycle verdict is committed to the coordination branch (its
     COORD-partition home), so the rejection succeeds; the reviewer's ``--agent``
-    still never takes the ownership slot. The envelope's
-    ``frontmatter_fields_skipped`` keys off the same ``_mt_agent_binds_owner``
-    predicate the emit uses (pinned by the predicate tests below).
+    still never takes the ownership slot.
     """
     ctx = _build_coord_protected_tree(tmp_path / "coord")
     owner_before = (wp_snapshot_state(ctx.coord_feature_dir, "WP01") or {}).get("agent")
@@ -137,17 +135,6 @@ def test_coord_skip_arm_rejection_leaves_the_owner_untouched(tmp_path: Path) -> 
     assert code == 0, text
     assert (wp_snapshot_state(ctx.coord_feature_dir, "WP01") or {}).get("lane") == "planned"
     assert (wp_snapshot_state(ctx.coord_feature_dir, "WP01") or {}).get("agent") == owner_before
-
-
-def test_coord_skip_arm_still_reports_the_agent_on_a_binding_move(tmp_path: Path) -> None:
-    """Positive control for the envelope: a non-planned move still lists ``agent``."""
-    ctx = _build_coord_protected_tree(tmp_path / "coord")
-    with setup_mocked_env(ctx.repo, mission_slug=ctx.slug, workspace_resolution=None, auto_commit_default=True):
-        code, text, payload = _invoke(["move-task", "WP01", "--to", "for_review", "--mission", ctx.slug, "--agent", "implementer-ivan", "--force", "--json"])
-
-    assert code == 0, text
-    assert payload is not None
-    assert payload.get("frontmatter_fields_skipped") == ["agent"], payload
 
 
 def test_assignee_on_the_re_implement_edge_reassigns_explicitly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

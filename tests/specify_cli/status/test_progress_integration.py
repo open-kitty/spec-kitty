@@ -78,7 +78,7 @@ def _setup_feature_with_events(
     mission_slug: str,
     wp_transitions: list[tuple[str, str, str]],
 ) -> Path:
-    """Create a feature directory with event log and WP task files.
+    """Create a feature directory with recorded status and WP task files.
 
     Args:
         tmp_path: Pytest tmp_path fixture.
@@ -228,9 +228,9 @@ class TestAllSurfacesAgree:
         # Since WP05 has a planned->planned transition it stays in planned
         # But let's just test compute_weighted_progress directly with the same
         # snapshot the scanner would produce
-        from specify_cli.status.reducer import materialize
+        from specify_cli.status.reducer import materialize_snapshot
 
-        snapshot = materialize(feature_dir)
+        snapshot = materialize_snapshot(feature_dir)
         result = compute_weighted_progress(snapshot)
 
         # WP01=in_progress(0.3), WP02=for_review(0.6), WP03=for_review(0.6),
@@ -263,7 +263,7 @@ class TestAllSurfacesAgree:
         assert progress["total_wps"] == 2
 
     def test_consistency_across_all_callsites(self, tmp_path):
-        """All callsites give the same percentage for the same event log."""
+        """All callsites give the same percentage for the same history."""
         feature_dir = _setup_feature_with_events(
             tmp_path,
             "099-test-feature",
@@ -274,9 +274,9 @@ class TestAllSurfacesAgree:
             ],
         )
 
-        from specify_cli.status.reducer import materialize
+        from specify_cli.status.reducer import materialize_snapshot
 
-        snapshot = materialize(feature_dir)
+        snapshot = materialize_snapshot(feature_dir)
 
         # 1. Direct compute_weighted_progress
         direct_result = compute_weighted_progress(snapshot)
@@ -305,7 +305,7 @@ class TestBackwardCompatWithoutWeighted:
 
     def test_missing_weighted_percentage_returns_none(self):
         """When weighted_percentage is not in data, JS fallback would use done/total."""
-        # This test verifies the Python side: _compute_wp_progress with no event log
+        # This test verifies the Python side: _compute_wp_progress with no history
         # Empty directory -- no tasks
         import tempfile
 

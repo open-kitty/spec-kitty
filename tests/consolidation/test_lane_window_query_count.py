@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests._support.default_ledger import use_empty_services
 
 from specify_cli.consolidation import git_probes, reconciliation_claim
 from specify_cli.consolidation.reconciliation import build_approved_wp_set
@@ -59,11 +60,6 @@ def one_lane_mission(tmp_path: Path, *, wps: int, commits_per_wp: int) -> cs.Sha
     return cs._from_coord(mission, "coord", subject_wp=wp_ids[-1], window_wps=wp_ids)
 
 
-def _status_dir(mission: cs.ShapeMission) -> Path:
-    logs = [log for log in cs._event_logs(mission.repo) if log.parent != mission.feature_dir]
-    return logs[0].parent if logs else mission.feature_dir
-
-
 def _claim_refusal(mission: cs.ShapeMission) -> str | None:
     """The claim ``consolidate`` builds, with the target's tip as claim base and window base; its refusal text."""
     manifest = read_lanes_json(mission.feature_dir)
@@ -71,7 +67,7 @@ def _claim_refusal(mission: cs.ShapeMission) -> str | None:
         raise RuntimeError("the mission must have a lanes manifest")
     base = cs._git(mission.repo, "rev-parse", mission.target_branch)
     with cs.mission_environment(mission):
-        claim = build_approved_wp_set(mission.repo, _status_dir(mission), manifest, coord_base_ref=base, excluded_window_base=base)
+        claim = build_approved_wp_set(mission.repo, mission.feature_dir, manifest, coord_base_ref=base, excluded_window_base=base)
     refusal: str | None = claim.refusal
     return refusal
 
@@ -120,10 +116,11 @@ def _built(tmp_path: Path, *, wps: int, commits_per_wp: int) -> cs.ShapeMission:
 
 @pytest.mark.parametrize("wps", [3, 6])
 def test_window_check_cost_is_independent_of_commit_count(tmp_path: Path, counter: list[str], wps: int) -> None:
-    few = _built(tmp_path, wps=wps, commits_per_wp=2)
-    many = _built(tmp_path, wps=wps, commits_per_wp=20)
+    few = _cost(_built(tmp_path, wps=wps, commits_per_wp=2), counter)
+    use_empty_services()  # the longer Mission is the same one built again
+    many = _cost(_built(tmp_path, wps=wps, commits_per_wp=20), counter)
 
-    assert _cost(few, counter) == _cost(many, counter)
+    assert few == many
 
 
 def test_window_check_cost_grows_linearly_with_wps(tmp_path: Path, counter: list[str]) -> None:

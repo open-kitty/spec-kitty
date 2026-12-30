@@ -24,8 +24,8 @@ kind=LANE_STATE)`` routes lanes.json reads to the primary checkout. The STATUS l
 
 Fixture layout (from ``coord_topology_mission``):
 
-* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, DECOY events
-* ``coord_feature_dir/``        — status.events.jsonl ONLY (coord marker)
+* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, a stored status log
+* ``coord_feature_dir/``        — a stored status log only
 * No tasks/ or lanes.json in coord_feature_dir
 
 See ``tests/integration/coord_topology_fixture.py`` for fixture details.
@@ -42,6 +42,7 @@ import pytest
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     coord_topology_mission,
+    record_fixture_status,
 )
 
 # Re-export fixture so pytest discovers it in this module.
@@ -49,63 +50,10 @@ __all__ = ["coord_topology_mission"]
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-# ---------------------------------------------------------------------------
-# Real ULID event IDs — Crockford base32, 26 chars (testing-principles styleguide)
-# ---------------------------------------------------------------------------
-
-_COORD_EVENT_WP01_PLANNED_CLAIMED = "01KW2E7AFC0000000000000011"
-_COORD_EVENT_WP01_CLAIMED_INPROG = "01KW2E7AFC0000000000000012"
-
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _write_parseable_in_progress_events(ctx: CoordTopologyContext) -> None:
-    """Replace coord husk events with valid, parseable events for WP01 at in_progress.
-
-    After this call:
-    - Coord husk: WP01 at ``in_progress`` (planned→claimed + claimed→in_progress).
-    - Primary DECOY: original fixture content (marker string evidence — causes
-      StatusEvent.from_dict TypeError → reducer fallback ``planned``).
-
-    A wrong-leg STATUS read produces lane=``planned``; the correct coord read
-    produces lane=``in_progress`` — a clear per-leg signal.
-    """
-    events = [
-        {
-            "actor": "wp05-test",
-            "at": "2026-06-26T00:00:00+00:00",
-            "event_id": _COORD_EVENT_WP01_PLANNED_CLAIMED,
-            "evidence": None,
-            "execution_mode": "code_change",
-            "feature_slug": ctx.slug,
-            "force": False,
-            "from_lane": "planned",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "claimed",
-            "wp_id": "WP01",
-        },
-        {
-            "actor": "wp05-test",
-            "at": "2026-06-26T01:00:00+00:00",
-            "event_id": _COORD_EVENT_WP01_CLAIMED_INPROG,
-            "evidence": None,
-            "execution_mode": "code_change",
-            "feature_slug": ctx.slug,
-            "force": False,
-            "from_lane": "claimed",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "in_progress",
-            "wp_id": "WP01",
-        },
-    ]
-    with ctx.status_events_path.open("w", encoding="utf-8") as fh:
-        for event in events:
-            fh.write(json.dumps(event) + "\n")
 
 
 def _write_explicit_code_change_wp(feature_dir: Path, wp_id: str = "WP01") -> None:
@@ -156,32 +104,6 @@ def _write_complete_lanes_json(feature_dir: Path, *, slug: str, mission_id: str)
         "planning_artifact_wps": [],
     }
     (feature_dir / "lanes.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-
-
-def _write_parseable_status_events(feature_dir: Path, slug: str) -> None:
-    """Write parseable (evidence=None) status events to feature_dir/status.events.jsonl.
-
-    The fixture writes string evidence values which cause StoreError when parsed
-    by the status reducer. This helper replaces them with null evidence so tests
-    that need the events to be parseable (e.g. locate_work_package → get_wp_lane)
-    can proceed.
-    """
-    events_path = feature_dir / "status.events.jsonl"
-    event = {
-        "actor": "wp05-test",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": "01KW2E7AFC0000000000000021",
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": slug,
-        "force": False,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "claimed",
-        "wp_id": "WP01",
-    }
-    events_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
 
 
 def _make_workspace_context_json(
@@ -364,7 +286,7 @@ class TestResolveActiveWpForBranchMixedSplit:
         # Write WP01.md with explicit code_change to primary (not coord husk).
         _write_explicit_code_change_wp(ctx.primary_feature_dir)
         # Put WP01 at in_progress on the coord husk (authoritative STATUS leg).
-        _write_parseable_in_progress_events(ctx)
+        record_fixture_status(ctx, "claimed", "in_progress")
         # Create a workspace context with a lane branch the resolver can find.
         lane_branch = f"kitty/mission-{ctx.slug}-lane-a"
         _save_workspace_context(ctx.repo, ctx.slug, lane_branch)
@@ -403,7 +325,7 @@ class TestResolveActiveWpForBranchMixedSplit:
 
         ctx = coord_topology_mission
         _write_explicit_code_change_wp(ctx.primary_feature_dir)
-        _write_parseable_in_progress_events(ctx)
+        record_fixture_status(ctx, "claimed", "in_progress")
         lane_branch = f"kitty/mission-{ctx.slug}-lane-a"
         _save_workspace_context(ctx.repo, ctx.slug, lane_branch)
         clear_workspace_resolution_caches()
@@ -677,7 +599,7 @@ class TestLocateWorkPackageReadsFromPrimary:
         ctx = coord_topology_mission
         _write_explicit_code_change_wp(ctx.primary_feature_dir)
         # Mutable status belongs to the coordination partition.
-        _write_parseable_status_events(ctx.coord_feature_dir, ctx.slug)
+        record_fixture_status(ctx)
 
         try:
             wp = locate_work_package(ctx.repo, ctx.slug, "WP01")

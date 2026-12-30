@@ -83,11 +83,10 @@ def _record_verdict(coord: CoordMission, monkeypatch: pytest.MonkeyPatch) -> int
     return 0
 
 
-def test_prefix_empty_seeds_then_writes_in_place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pre-fix EMPTY coordination surface: the matrix must first exist
-    somewhere readable (seeded from root content via ``write_dir``'s own
-    materialize/seed contract) before the verdict write lands in place on
-    the coordination Mission dir."""
+def test_a_matrix_only_in_the_root_checkout_is_refused_with_nothing_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The coordination branch carries no matrix: the command names the remedy and writes to neither checkout."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
     _seed_matrix(coord.root_mission_dir, coord.mission_dir_name)
     _git(coord.repo_root, "add", "-A")
@@ -95,10 +94,10 @@ def test_prefix_empty_seeds_then_writes_in_place(tmp_path: Path, monkeypatch: py
 
     exit_code = _record_verdict(coord, monkeypatch)
 
-    assert exit_code == 0
-    coord_file = coord.coord_mission_dir / "acceptance-matrix.json"
-    assert coord_file.exists()
-    assert '"pass_fail": "pass"' in coord_file.read_text(encoding="utf-8")
+    assert exit_code == 1
+    assert "finalize-tasks" in capsys.readouterr().out
+    assert not (coord.coord_mission_dir / "acceptance-matrix.json").exists()
+    assert _root_porcelain(coord) == ""
 
 
 def test_remote_only_refuses_before_any_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,9 +188,10 @@ def test_post_fix_unmaterialized_local_head_materializes_and_preserves_prior_ver
     record FR-002 -- both land on the coordination branch, and the first
     verdict is never lost."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
-    _seed_matrix_two_pending_criteria(coord.root_mission_dir, coord.mission_dir_name)
-    _git(coord.repo_root, "add", "-A")
-    _git(coord.repo_root, "commit", "-q", "-m", "seed acceptance-matrix on root")
+    coord.coord_mission_dir.mkdir(parents=True)
+    _seed_matrix_two_pending_criteria(coord.coord_mission_dir, coord.mission_dir_name)
+    _git(coord.coord_worktree_path, "add", "-A", "--sparse")
+    _git(coord.coord_worktree_path, "commit", "-q", "-m", "acceptance matrix on the coordination branch")
 
     exit_code_1 = _record(coord, "FR-001", monkeypatch)
     assert exit_code_1 == 0, f"acceptance_verdict(FR-001) failed: exit {exit_code_1}"

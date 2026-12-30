@@ -38,7 +38,7 @@ from specify_cli.invocation.lifecycle import (
 # ---------------------------------------------------------------------------
 
 
-pytestmark = [pytest.mark.integration]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration]
 
 
 @dataclass

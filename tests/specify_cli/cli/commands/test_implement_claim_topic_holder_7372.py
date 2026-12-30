@@ -103,17 +103,6 @@ def _claim(repo: Path, feature_dir: Path, *, auto_commit: bool) -> None:
     )
 
 
-@pytest.fixture()
-def coord_topology_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Coordination topology: the claim's status pair is the emitter's, only ``meta.json`` is claim-written."""
-    import specify_cli.cli.commands.agent.tasks as tasks_module
-
-    monkeypatch.setattr(tasks_module, "_collect_status_artifacts", lambda _dir: [])
-    monkeypatch.setattr(implement_claim, "resolve_topology", lambda *_a, **_k: object())
-    monkeypatch.setattr(implement_claim, "routes_through_coordination", lambda _t: True)
-
-
-@pytest.mark.usefixtures("coord_topology_status")
 def test_no_auto_commit_claim_stages_meta_in_the_topic_holder(located_holder: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     """Driven through ``_commit_wp_claim_status``: the holder's index gets ``meta.json``, the root's index nothing."""
     repo, holder = located_holder
@@ -125,7 +114,6 @@ def test_no_auto_commit_claim_stages_meta_in_the_topic_holder(located_holder: tu
     assert git_out(repo, "diff", "--cached", "--name-only").strip() == ""
 
 
-@pytest.mark.usefixtures("coord_topology_status")
 def test_no_auto_commit_claim_survives_an_unresolvable_checkout(
     repo_with_topic_holder: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -145,7 +133,6 @@ def test_no_auto_commit_claim_survives_an_unresolvable_checkout(
     assert "Could not stage the claim's changes" in out and "meta.json unreadable" in out
 
 
-@pytest.mark.usefixtures("coord_topology_status")
 def test_no_auto_commit_claim_never_stages_a_worktrees_path_in_the_root(
     repo_with_topic_holder: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

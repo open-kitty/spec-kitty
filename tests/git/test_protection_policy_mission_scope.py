@@ -168,16 +168,7 @@ def _tasks_shared_refuses(repo: Path, slug: str, branch: str) -> bool:
     return _protected_branch_status_commit_error(branch, repo, "mark-status", slug) is not None
 
 
-def _tasks_shared_skips(repo: Path, slug: str, branch: str) -> bool:
-    from unittest.mock import patch
-
-    from specify_cli.cli.commands.agent.tasks_shared import _skip_target_branch_commit
-
-    with patch("specify_cli.cli.commands.agent.tasks._coord_topology_active", return_value=True):
-        return _skip_target_branch_commit(repo, slug or "", branch)
-
-
-@pytest.mark.parametrize("decide", [_implement_refuses, _tasks_shared_refuses, _tasks_shared_skips])
+@pytest.mark.parametrize("decide", [_implement_refuses, _tasks_shared_refuses])
 @pytest.mark.parametrize(
     ("slug", "branch", "expected_protected"),
     [

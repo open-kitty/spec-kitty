@@ -42,7 +42,6 @@ not a documented exception.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -63,115 +62,6 @@ def _invoke(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, json_mode: bool
     with pytest.raises(SystemExit) as exc_info:
         _run_app_with_error_hook(app, json_mode=json_mode)
     return int(exc_info.value.code or 0)
-
-
-# ---------------------------------------------------------------------------
-# 2. status/validate.py::validate_materialization_drift — via `agent status validate`
-# ---------------------------------------------------------------------------
-
-
-_STATUS_MISSION_SLUG = "042-status-reader-test"
-
-
-def _seed_status_feature(tmp_path: Path) -> Path:
-    (tmp_path / ".kittify").mkdir()
-    feature_dir = tmp_path / "kitty-specs" / _STATUS_MISSION_SLUG
-    feature_dir.mkdir(parents=True)
-    event = {
-        "event_id": "01HXYZ0123456789ABCDEFGHJK",
-        "mission_slug": _STATUS_MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": "planned",
-        "to_lane": "claimed",
-        "at": "2026-02-08T12:00:00Z",
-        "actor": "claude",
-        "force": False,
-        "execution_mode": "worktree",
-    }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event, sort_keys=True) + "\n", encoding="utf-8")
-    from specify_cli.status.reducer import materialize as do_materialize
-
-    do_materialize(feature_dir)
-    return feature_dir
-
-
-@pytest.mark.regression
-@pytest.mark.integration
-def test_status_validate_corrupt_snapshot_presents_typed_error_not_traceback(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """WP07/#4746: ``status/validate.py``'s ``status_path.read_text()`` +
-    ``json.loads()`` pair was fully unguarded — non-UTF-8 bytes in
-    ``status.json`` (with a valid, non-empty ``status.events.jsonl``
-    alongside it, so ``_validate_materialization_files`` lets both through)
-    must present a clean, typed error via ``agent status validate``, not a
-    raw ``UnicodeDecodeError`` traceback."""
-    monkeypatch.chdir(tmp_path)
-    feature_dir = _seed_status_feature(tmp_path)
-    (feature_dir / "status.json").write_bytes(b"\xff\xfe\x00corrupt")
-
-    with (
-        patch(
-            "specify_cli.cli.commands.agent.status.locate_project_root",
-            return_value=tmp_path,
-        ),
-        patch(
-            "specify_cli.cli.commands.agent.status.get_main_repo_root",
-            return_value=tmp_path,
-        ),
-    ):
-        exit_code = _invoke(monkeypatch, ["agent", "status", "validate", "--mission", _STATUS_MISSION_SLUG])
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert "Traceback" not in captured.err
-    assert "Traceback" not in captured.out
-
-
-@pytest.mark.regression
-@pytest.mark.integration
-def test_status_validate_corrupt_snapshot_json_envelope_names_the_typed_kind(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    feature_dir = _seed_status_feature(tmp_path)
-    (feature_dir / "status.json").write_text("not valid json{{{", encoding="utf-8")
-
-    with (
-        patch(
-            "specify_cli.cli.commands.agent.status.locate_project_root",
-            return_value=tmp_path,
-        ),
-        patch(
-            "specify_cli.cli.commands.agent.status.get_main_repo_root",
-            return_value=tmp_path,
-        ),
-    ):
-        exit_code = _invoke(
-            monkeypatch,
-            ["agent", "status", "validate", "--mission", _STATUS_MISSION_SLUG, "--json"],
-            json_mode=True,
-        )
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    lines = [line for line in captured.out.splitlines() if line.strip()]
-    assert len(lines) == 1
-    payload = json.loads(lines[0])
-    assert payload["kind"] == "StatusValidationReadError"
-
-
-@pytest.mark.unit
-def test_validate_materialization_drift_absent_files_returns_findings_not_error() -> None:
-    """D5: absent status.json/status.events.jsonl stay outside the guard —
-    ``_validate_materialization_files`` handles them with plain findings,
-    never routed through ``read_guarded`` (reader-level: the direct,
-    unambiguous way to pin this contract)."""
-    from specify_cli.status.validate import validate_materialization_drift
-
-    findings = validate_materialization_drift(Path("/nonexistent-feature-dir-for-absent-check"))
-    assert findings == []
 
 
 # ---------------------------------------------------------------------------
@@ -386,36 +276,6 @@ def test_load_state_scan_all_skips_a_corrupt_mission_and_still_finds_the_valid_o
     result = load_state(tmp_path)
     assert result is not None
     assert result.mission_id == "valid-mission"
-
-
-@pytest.mark.unit
-def test_iter_pending_coord_reconcile_markers_skips_a_corrupt_state_file(
-    tmp_path: Path,
-) -> None:
-    """Same resilience contract as the scan-all test above, for the
-    coordination doctor's enumeration seam (its own docstring already
-    promised "unparseable state files are skipped")."""
-    from specify_cli.consolidation.state import (
-        ConsolidationState,
-        iter_pending_coord_reconcile_markers,
-        save_state,
-    )
-
-    corrupt_dir = tmp_path / ".kittify" / "runtime" / "merge" / "corrupt-mission"
-    corrupt_dir.mkdir(parents=True)
-    (corrupt_dir / "state.json").write_bytes(b"\xff\xfe\x00not utf-8")
-
-    marked_state = ConsolidationState(
-        mission_id="marked-mission",
-        mission_slug="marked-mission",
-        target_branch="main",
-        wp_order=["WP01"],
-        pending_coord_reconcile={"coord_ref": "coord"},
-    )
-    save_state(marked_state, tmp_path)
-
-    results = list(iter_pending_coord_reconcile_markers(tmp_path))
-    assert [s.mission_id for s in results] == ["marked-mission"]
 
 
 # ---------------------------------------------------------------------------

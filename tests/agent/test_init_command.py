@@ -179,7 +179,7 @@ def test_init_non_interactive_env_var(cli_app, monkeypatch: pytest.MonkeyPatch, 
     assert result.exit_code == 0, result.output
 
 
-def test_init_writes_event_log_merge_attributes(
+def test_init_writes_the_merge_attributes_and_none_for_a_status_log(
     cli_app,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -212,7 +212,8 @@ def test_init_writes_event_log_merge_attributes(
 
     assert result.exit_code == 0, result.output
     attributes = (tmp_path / "event-log-project" / ".gitattributes").read_text(encoding="utf-8")
-    assert "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log" in attributes
+    assert "kitty-specs/**/meta.json merge=spec-kitty-meta" in attributes
+    assert "spec-kitty-event-log" not in attributes
     assert "kitty-specs/**/status.json linguist-generated=true" in attributes
     assert "kitty-specs/**/tasks/** linguist-generated=true" in attributes
     assert "kitty-specs/**/research/evidence-log.csv linguist-generated=true" in attributes
@@ -338,7 +339,7 @@ def test_init_gitattributes_merge_driver_keys_have_git_config_registrations(
     )
 
 
-def test_ensure_event_log_merge_attributes_preserves_existing_file(tmp_path: Path) -> None:
+def test_the_merge_attributes_keep_a_team_line_and_drop_the_retired_event_log_line(tmp_path: Path) -> None:
     attributes_path = tmp_path / ".gitattributes"
     original_line = "*.png binary"
     attributes_path.write_text(
@@ -352,24 +353,24 @@ def test_ensure_event_log_merge_attributes_preserves_existing_file(tmp_path: Pat
         encoding="utf-8",
     )
 
-    changed = init_module._ensure_event_log_merge_attributes(tmp_path)
+    changed = init_module._ensure_merge_attributes(tmp_path)
 
     lines = attributes_path.read_text(encoding="utf-8").splitlines()
     assert changed is True
     assert lines[0] == original_line
-    assert lines.count("kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log") == 1
+    assert not any("spec-kitty-event-log" in line for line in lines)
     assert "kitty-specs/**/status.json linguist-generated=true" in lines
     assert ".kittify/migrations/** -diff" in lines
 
 
-def test_ensure_event_log_merge_attributes_is_idempotent(tmp_path: Path) -> None:
-    init_module._ensure_event_log_merge_attributes(tmp_path)
+def test_writing_the_merge_attributes_twice_changes_nothing(tmp_path: Path) -> None:
+    init_module._ensure_merge_attributes(tmp_path)
 
-    changed = init_module._ensure_event_log_merge_attributes(tmp_path)
+    changed = init_module._ensure_merge_attributes(tmp_path)
 
     lines = (tmp_path / ".gitattributes").read_text(encoding="utf-8").splitlines()
     assert changed is False
-    assert lines.count("kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log") == 1
+    assert not any("spec-kitty-event-log" in line for line in lines)
     assert lines.count(".kittify/workspaces/** -diff") == 1
 
 

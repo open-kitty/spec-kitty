@@ -9,6 +9,7 @@ import pytest
 
 from mission_runtime.context import MissionTopology
 from mission_runtime.resolution import resolve_topology
+from tests._support.status_seed import status_rows
 from tests.terminus.conftest import git_rev, run_terminus
 from tests.terminus.lanes_fixture import build_lanes_mission
 
@@ -37,6 +38,5 @@ def test_planning_lane_variant_leaves_planning_wp_claimable(tmp_path: Path) -> N
     mission = build_lanes_mission(tmp_path, with_planning_lane_wp=True, planning_depends_on_code=False, approve_planning_wp=False)
     manifest = json.loads((mission.feature_dir / "lanes.json").read_text())
     assert [lane["lane_id"] for lane in manifest["lanes"]] == ["lane-a", "lane-planning"]
-    events = (mission.feature_dir / "status.events.jsonl").read_text()
-    assert '"wp_id": "WP02"' not in events and '"wp_id": "WP01"' in events
+    assert {row["wp_id"] for row in status_rows(mission.feature_dir)} == {"WP01"}
     assert resolve_topology(mission.repo, mission.slug) is MissionTopology.LANES

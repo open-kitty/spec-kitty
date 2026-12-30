@@ -1,16 +1,9 @@
-"""#3933 F-39/F-73: with ``auto_commit: false`` a transition's record is still committed whole.
+"""#3933 F-39/F-73: with ``auto_commit: false`` a transition leaves no part of its record uncommitted.
 
-``move-task`` always commits its lane transition (the status door commits it,
-whatever ``auto_commit`` says). With the project default ``auto_commit: false``
-it then left the rest of that same record uncommitted: the ``--note``
-annotation, the refreshed ``status.json`` and, on an approval or rejection, the
-review-cycle verdict. ``mark-status`` left its subtask annotation uncommitted
-too. Every work package of Mission ``cli-owns-its-commits-01M75NTA`` needed a
-hand commit for it.
-
-The rule now: the status record a command writes is committed unless the
-operator passes ``--no-auto-commit`` explicitly. ``auto_commit`` keeps governing
-the operator's own work (lane deliverables are never committed for them).
+The lane move, its ``--note`` and a ``mark-status`` go to the Mission's ledger; the one
+file a verdict writes, its review-cycle artifact, is committed whatever ``auto_commit``
+says. ``auto_commit`` keeps governing the operator's own work (lane deliverables are never
+committed for them).
 """
 
 from __future__ import annotations
@@ -21,7 +14,7 @@ import pytest
 
 from tests.integration.cli_mission_fixture_7545 import create_mission, dirty, flat, git, init_repo, run_sk
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200), pytest.mark.usefixtures("real_events")]
 
 
 @pytest.fixture()
@@ -62,14 +55,6 @@ def test_a_transition_record_is_committed_whole_with_auto_commit_off(mission) ->
     assert "NOT committed" not in flat(proc)
 
 
-def test_explicit_no_auto_commit_keeps_the_annotation_local(mission) -> None:
-    """Control: the operator's explicit opt-out keeps its meaning."""
-    proc = mission.run("agent", "tasks", "mark-status", "T001", "--status", "done", "--no-auto-commit", "--mission", mission.slug)
-
-    assert proc.returncode == 0, flat(proc)[-2000:]
-    assert any(path.endswith("status.events.jsonl") for path in _status_dirt(mission))
-
-
 def test_operator_code_is_never_committed_by_a_status_move(mission) -> None:
     """Control (#5905): the status record commits, the operator's uncommitted code does not."""
     mission.run("agent", "tasks", "mark-status", "T001", "--status", "done", "--mission", mission.slug, check=True)
@@ -79,30 +64,3 @@ def test_operator_code_is_never_committed_by_a_status_move(mission) -> None:
 
     assert "src/eta/scratch.py" in dirty(mission.repo)
     assert _status_dirt(mission) == []
-
-
-def test_protected_write_target_with_config_auto_commit_off_refuses_without_a_half_record(mission) -> None:
-    """Control (#3933): config ``auto_commit: false`` plus a protected write branch records nothing at all.
-
-    The move reaches the status door as a commit, and the door refuses it on the
-    protected branch: the transition, its note and the snapshot all stay out, so
-    the tree is clean and no event is appended -- never a transition recorded
-    without its note and snapshot.
-    """
-    mission.run("agent", "tasks", "mark-status", "T001", "--status", "done", "--mission", mission.slug, check=True)
-    config = mission.repo / ".kittify" / "config.yaml"
-    protected = f"[dev, {git(mission.repo, 'branch', '--show-current')}]"
-    config.write_text(config.read_text(encoding="utf-8") + f"\nprotection:\n  protected_branches: {protected}\n", encoding="utf-8")
-    git(mission.repo, "add", "-A")
-    git(mission.repo, "commit", "-qm", "protect the write branch")
-    head = git(mission.repo, "rev-parse", "HEAD")
-    events = mission.feature_dir / "status.events.jsonl"
-    before = events.read_text(encoding="utf-8")
-
-    proc = mission.run("agent", "tasks", "move-task", "WP01", "--to", "for_review", "--agent", "claude", "--note", "ready", "--mission", mission.slug)
-
-    assert proc.returncode != 0
-    assert "PROTECTED_BRANCH_REFUSED" in flat(proc)
-    assert git(mission.repo, "rev-parse", "HEAD") == head
-    assert _status_dirt(mission) == []
-    assert events.read_text(encoding="utf-8") == before

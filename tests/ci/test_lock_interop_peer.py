@@ -2,7 +2,7 @@
 
 The cross-language scenarios run in ``LockInteropSpikeTest`` (spec-kitty-events ``service/event-log``) on the ``lock-interop`` job of
 spec-kitty-events' ``service.yml``. These tests pin the peer's own contract, Python against Python: the rows it writes are today's status
-row shape and pass the status reader, its lock commands exclude a second holder of the same lock, and an append refusal is reported
+row shape, its lock commands exclude a second holder of the same lock, and an append refusal is reported
 rather than raised. The module is loaded by file path (``scripts/ci`` is not an importable package).
 """
 
@@ -20,6 +20,7 @@ import pytest
 
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import machine_file_lock
+from specify_cli.status.models import StatusEvent
 
 pytestmark = pytest.mark.fast
 
@@ -114,12 +115,12 @@ def test_a_present_sentinel_is_an_overlap(peer: ModuleType, tmp_path: Path) -> N
     assert peer.enter_critical_section(sentinel) is False
 
 
-def test_appended_rows_pass_the_status_reader(peer: ModuleType, log: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_appended_rows_are_whole_lines_of_status_rows(peer: ModuleType, log: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert peer.main(["append", str(log), "--writer", "3", "--count", "4"]) == 0
     assert _out(capsys) == {"appended": 4, "codes": [], "refused": [], "writer": 3}
     assert log.read_bytes() == b"".join(f"{peer.render_row(3, index)}\n".encode() for index in range(4))
-    assert peer.main(["read", str(log)]) == 0
-    assert _out(capsys)["events"] == 4
+    events = [StatusEvent.from_dict(json.loads(line)) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [(event.wp_id, str(event.to_lane)) for event in events] == [("WP03", "claimed")] * 4
 
 
 def test_a_refused_append_is_reported_not_raised(peer: ModuleType, log: Path, capsys: pytest.CaptureFixture[str]) -> None:

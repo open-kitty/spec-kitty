@@ -55,6 +55,7 @@ from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
     CoordinationWorktreeUnmaterialized,
 )
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.architectural, pytest.mark.git_repo]
 
@@ -406,6 +407,7 @@ def test_retrospective_generator_reads_traces_from_materialized_coord_surface(
         encoding="utf-8",
     )
     assert not (feature_dir / "traces").exists()
+    start_ledger(feature_dir)
 
     record = generate_retrospective(_MISSION_SLUG, default_policy(), repo)
 

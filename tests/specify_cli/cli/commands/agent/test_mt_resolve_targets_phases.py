@@ -29,8 +29,6 @@ from tests._support.mission_definition import record_mission_type
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _SLUG = "probe-mission-01KZZZZZ"
-_PROTECTED = "protected branch: refusing the status commit"
-_SELF_REVIEW = "--self-review-fallback needs --intended-reviewer"
 
 
 @dataclass
@@ -43,9 +41,6 @@ class Harness:
     errors: list[str] = field(default_factory=list)
     project_root: Path | None = None
     auto_commit_default: bool = True
-    skip_commit: bool = False
-    protected_error: str | None = None
-    self_review_error: str | None = None
     old_lane: Lane = Lane.PLANNED
 
     @property
@@ -87,13 +82,10 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
     monkeypatch.setattr(tasks, "get_auto_commit_default", fake("get_auto_commit_default", lambda: h.auto_commit_default))
     monkeypatch.setattr(tasks, "_find_mission_slug", fake("_find_mission_slug", _SLUG))
     monkeypatch.setattr(tasks, "_ensure_target_branch_checked_out", fake("_ensure_target_branch_checked_out", lambda: (h.main_root, "main")))
-    monkeypatch.setattr(tasks, "_skip_target_branch_commit", fake("_skip_target_branch_commit", lambda: h.skip_commit))
-    monkeypatch.setattr(tasks, "_protected_branch_status_commit_error", fake("_protected_branch_status_commit_error", lambda: h.protected_error))
     monkeypatch.setattr(tasks, "locate_work_package", fake("locate_work_package", "wp-object"))
     monkeypatch.setattr(workflow, "_resolve_dispatch_binding", fake("_resolve_dispatch_binding", "binding"))
     monkeypatch.setattr(tasks_move_task, "placement_seam", placement)
     monkeypatch.setattr(tasks_move_task, "resolve_mission_identity", fake("resolve_mission_identity", SimpleNamespace(mission_id="01KZZZZZMISSIONID000000000")))
-    monkeypatch.setattr(tasks_move_task, "_self_review_fallback_option_error", fake("_self_review_fallback_option_error", lambda: h.self_review_error))
     monkeypatch.setattr(tasks_move_task, "_mt_warn_worktree_kitty_specs", fake("_mt_warn_worktree_kitty_specs"))
     monkeypatch.setattr(tasks_move_task, "_read_transactional_wp_lane", fake("_read_transactional_wp_lane", lambda: h.old_lane))
     monkeypatch.setattr(tasks_move_task, "_mt_guard_planned_boundary_lanes", fake("_mt_guard_planned_boundary_lanes"))
@@ -121,7 +113,7 @@ def harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Harness:
 def _state(**overrides: Any) -> _MoveTaskState:
     kwargs: dict[str, Any] = {
         "task_id": "WP01",
-        "to": "doing",
+        "to": "in_progress",
         "mission": _SLUG,
         "agent": "claude",
         "assignee": None,
@@ -135,7 +127,6 @@ def _state(**overrides: Any) -> _MoveTaskState:
         "reviewer_failure_reason": None,
         "done_override_reason": None,
         "force": False,
-        "tracker_ref": None,
         "skip_review_artifact_check": False,
         "auto_commit": None,
         "json_output": True,
@@ -157,8 +148,6 @@ def _resolved_fields(st: _MoveTaskState) -> dict[str, Any]:
         "main_repo_root": st.main_repo_root,
         "target_branch": st.target_branch,
         "resolved_binding": st.resolved_binding,
-        "skip_target_branch_commit": st.skip_target_branch_commit,
-        "tracker_ref_values": st.tracker_ref_values,
         "mt_feature_dir": st.mt_feature_dir,
         "feature_dir": st.feature_dir,
         "wp": st.wp,
@@ -174,7 +163,7 @@ def _resolved_fields(st: _MoveTaskState) -> dict[str, Any]:
 
 
 def test_plain_resolution_fields(harness: Harness) -> None:
-    st = _state(tracker_ref=[" ISSUE-1 ", "", "  ", "ISSUE-2"])
+    st = _state()
     _resolve(harness, st)
 
     assert harness.errors == []
@@ -186,8 +175,6 @@ def test_plain_resolution_fields(harness: Harness) -> None:
         "main_repo_root": harness.main_root,
         "target_branch": "main",
         "resolved_binding": "binding",
-        "skip_target_branch_commit": False,
-        "tracker_ref_values": ("ISSUE-1", "ISSUE-2"),
         "mt_feature_dir": harness.coord_dir,
         "feature_dir": harness.coord_dir,
         "wp": "wp-object",
@@ -207,7 +194,6 @@ def test_explicit_auto_commit_skips_the_project_default(harness: Harness) -> Non
     _resolve(harness, st)
 
     assert "get_auto_commit_default" not in harness.calls
-    assert "_skip_target_branch_commit" not in harness.calls
     assert st.resolved_auto_commit is False
 
 
@@ -237,40 +223,6 @@ def test_missing_project_root_refuses(harness: Harness) -> None:
     assert harness.errors == ["Could not locate project root"]
 
 
-def test_protected_branch_refuses_before_the_event_log_read(harness: Harness) -> None:
-    harness.protected_error = _PROTECTED
-    st = _state()
-
-    with pytest.raises(typer.Exit) as exit_info:
-        _resolve(harness, st)
-
-    assert exit_info.value.exit_code == 1
-    assert harness.errors == [_PROTECTED]
-    assert "_read_transactional_wp_lane" not in harness.calls
-    assert "feature_write_dir" not in harness.calls
-
-
-def test_protected_branch_reports_a_self_review_option_error_instead(harness: Harness) -> None:
-    harness.protected_error = _PROTECTED
-    harness.self_review_error = _SELF_REVIEW
-    st = _state(self_review_fallback=True, to="approved", force=True)
-
-    with pytest.raises(typer.Exit) as exit_info:
-        _resolve(harness, st)
-
-    assert exit_info.value.exit_code == 1
-    assert harness.errors == [_SELF_REVIEW]
-    option_check = harness.kwargs["_self_review_fallback_option_error"]
-    assert option_check == {
-        "args": (),
-        "enabled": True,
-        "target_lane": "approved",
-        "force": True,
-        "intended_reviewer": None,
-        "failure_reason": None,
-    }
-
-
 # ---------------------------------------------------------------------------
 # Owned checkout arm
 # ---------------------------------------------------------------------------
@@ -289,7 +241,6 @@ def test_owned_resolution_uses_the_validated_checkout(harness: Harness) -> None:
     assert st.repo_root == harness.tmp / "owned"
     assert st.main_repo_root == harness.tmp / "repo"
     assert st.target_branch == "kitty/mission-probe"
-    assert st.skip_target_branch_commit is False
     assert st.review_base_ref == "base-sha"
     assert harness.kwargs["_resolve_dispatch_binding"]["repo_root"] == harness.tmp / "owned"
     assert harness.kwargs["locate_work_package"]["owned"] is owned
@@ -333,18 +284,6 @@ def test_resolve_binding_picks_the_role_by_target(harness: Harness, to: str, act
     assert tasks_move_task._mt_resolve_binding(st) == "binding"
     assert harness.kwargs["_resolve_dispatch_binding"]["action"] == action
     assert "placement_seam" not in harness.calls
-
-
-@pytest.mark.parametrize(("auto_commit", "skip"), [(False, False), (True, True)])
-def test_protected_refusal_is_not_consulted_without_a_target_branch_commit(harness: Harness, auto_commit: bool, skip: bool) -> None:
-    harness.protected_error = _PROTECTED
-    st = _state()
-    st.resolved_auto_commit = auto_commit
-    st.skip_target_branch_commit = skip
-
-    tasks_move_task._mt_refuse_protected_status_commit(st)
-
-    assert harness.calls == []
 
 
 @pytest.mark.parametrize("lane", [Lane.DONE, Lane.CANCELED, Lane.BLOCKED])

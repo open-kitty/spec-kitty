@@ -25,7 +25,6 @@ ADR: ``docs/adr/3.x/2026-06-19-1-coord-empty-surface-fallback.md``.
 from __future__ import annotations
 
 import json
-import logging
 import subprocess
 from pathlib import Path
 
@@ -98,44 +97,23 @@ def _materialise_coord_empty(repo_root: Path, slug: str) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# WP04 — coord-empty Option B loud primary fallback (handle-invariant)
+# WP04 — an empty coordination worktree is an ordinary state (handle-invariant).
+# Which surface it names: test_surface_resolver_coord_empty_warning.py.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("slug", [BARE_SLUG, SLUG_WITH_MID8], ids=["bare", "slug-mid8"])
-def test_coord_empty_resolves_primary_with_warning_for_both_handle_forms(tmp_path: Path, slug: str, caplog: pytest.LogCaptureFixture) -> None:
-    """A materialized-but-empty coord worktree → PRIMARY surface + loud warning.
-
-    Mutation-killing: a regression that re-raised the old
-    ``CoordinationWorktreeEmpty`` hard-fail (instead of falling back to primary),
-    OR that fell back SILENTLY (no WARNING), is caught here for BOTH handle forms.
-    """
-    primary_dir = _materialise_coord_empty(tmp_path, slug)
-
-    with caplog.at_level(logging.WARNING, logger=_LOGGER_NAME):
-        resolved = resolve_status_surface_with_anchor(tmp_path, slug)
-
-    # Option B: PRIMARY dir, never a raise, never the coord dir.
-    assert resolved.read_dir.resolve() == primary_dir.resolve()
-    assert resolved.primary_anchor.resolve() == primary_dir.resolve()
-
-    # ADR 2026-11-06-2 (WP05): the loud warning is gone; the branch holds no log, so this
-    # is the read door's declared pre-seed fallback (``fallback_reason`` on the surface).
-    assert not any(r.name == _LOGGER_NAME and r.levelno == logging.WARNING for r in caplog.records)
 
 
 def test_coord_empty_no_longer_raises_status_read_path_not_found(
     tmp_path: Path,
 ) -> None:
-    """Option B replaces the #1716 hard-fail — coord-empty does NOT raise.
+    """#1716's hard-fail stays gone: coord-empty does NOT raise.
 
     The old contract raised ``CoordinationWorktreeEmpty`` (a
-    ``StatusReadPathNotFound`` subclass). Under Option B the surface returns a
-    value; this guards against a regression that re-introduced the raise.
+    ``StatusReadPathNotFound`` subclass). This guards against a regression that
+    re-introduced the raise.
     """
     _materialise_coord_empty(tmp_path, SLUG_WITH_MID8)
 
-    # Must NOT raise — returns the primary surface.
+    # Must NOT raise.
     resolved = resolve_status_surface_with_anchor(tmp_path, SLUG_WITH_MID8)
     assert resolved.read_dir.name == SLUG_WITH_MID8
 

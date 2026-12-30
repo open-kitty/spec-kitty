@@ -136,7 +136,6 @@ def _build_state(repo: Path) -> _MoveTaskState:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
@@ -144,7 +143,6 @@ def _build_state(repo: Path) -> _MoveTaskState:
     state.main_repo_root = repo
     state.mission_slug = _MISSION
     state.resolved_auto_commit = True
-    state.skip_target_branch_commit = False
     return state
 
 

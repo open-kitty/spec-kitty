@@ -76,6 +76,7 @@ def test_consolidate_refuses_before_it_writes(tmp_path: Path, code: str) -> None
         assert code in output and output.count(f"{code}:") == 1, (name, output)
 
 
+@pytest.mark.usefixtures("real_events")
 def test_consolidate_asks_again_once_it_restores_the_coordination_worktree(tmp_path: Path) -> None:
     """A Mission whose files live only on its coordination branch has no record to read until its worktree is back."""
     built = build_default_mission(tmp_path)

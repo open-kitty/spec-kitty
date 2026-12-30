@@ -23,7 +23,7 @@ from specify_cli.consolidation.commit_to_target_stamps import (
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, Lane, StatusEvent
-from specify_cli.status.store import append_events_atomic
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [pytest.mark.fast]
 
@@ -51,7 +51,7 @@ def _event(event_id: str, to_lane: Lane, from_lane: Lane, metadata: dict[str, An
 
 
 _STAMPED_OPEN = _event("01KZ0000000000000000000001", Lane.CLAIMED, Lane.PLANNED, {LANE_HEAD_KEY: _SHA, WP_WINDOW_KEY: {"schema_version": 1, "open_sha": _SHA}})
-_STAMPED_APPROVAL = _event("01KZ0000000000000000000002", Lane.APPROVED, Lane.IN_REVIEW, {LANE_HEAD_KEY: _SHA, "agent": "bob"})
+_STAMPED_APPROVAL = _event("01KZ0000000000000000000002", Lane.APPROVED, Lane.CLAIMED, {LANE_HEAD_KEY: _SHA, "agent": "bob"})
 
 
 def _mission_dir(tmp_path: Path, meta: dict[str, Any] | None, events: list[StatusEvent]) -> Path:
@@ -59,7 +59,7 @@ def _mission_dir(tmp_path: Path, meta: dict[str, Any] | None, events: list[Statu
     feature_dir.mkdir(parents=True)
     if meta is not None:
         (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": _SLUG, **meta}), encoding="utf-8")
-    append_events_atomic(feature_dir, events)
+    seed_status_events(feature_dir, events)
     return feature_dir
 
 
@@ -101,7 +101,7 @@ def test_without_window_stamps_returns_unstamped_events_as_is() -> None:
 def test_consolidation_events_reads_no_stamp_of_a_commit_to_target_mission(tmp_path: Path, meta: dict[str, Any], stamped: bool) -> None:
     events = consolidation_events(_mission_dir(tmp_path, meta, [_STAMPED_OPEN, _STAMPED_APPROVAL]), None)
 
-    assert len(events) == 2
+    assert [str(event.from_lane) for event in events if str(event.from_lane) != "genesis"] == [str(_STAMPED_OPEN.from_lane), str(_STAMPED_APPROVAL.from_lane)]
     assert any(LANE_HEAD_KEY in (event.policy_metadata or {}) for event in events) is stamped
     assert any(WP_WINDOW_KEY in (event.policy_metadata or {}) for event in events) is stamped
 

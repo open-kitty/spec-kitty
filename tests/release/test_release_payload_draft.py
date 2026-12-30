@@ -15,6 +15,8 @@ from textwrap import dedent
 import pytest
 
 from specify_cli.release.payload import ReleasePrepPayload, build_release_prep_payload
+from tests._support.status_seed import seed_status_rows
+from tests.lane_test_utils import derive_mission_id
 
 
 pytestmark = [pytest.mark.integration]
@@ -52,6 +54,7 @@ def _write_mission(
 
     meta = {
         "friendly_name": friendly_name,
+        "mission_id": derive_mission_id(mission_slug),
         "mission_number": mission_slug.split("-")[0],
         "created_at": "2026-01-01T00:00:00+00:00",
     }
@@ -80,7 +83,7 @@ def _write_mission_with_event_log(
     """Create a synthetic 3.x mission whose WP status is in the event log (FR-605).
 
     The WP markdown file does NOT have a ``status`` frontmatter field —
-    status lives exclusively in ``status.events.jsonl``.
+    status lives exclusively in the Mission's ledger.
     """
     import json as _json
 
@@ -90,6 +93,7 @@ def _write_mission_with_event_log(
 
     meta = {
         "friendly_name": friendly_name,
+        "mission_id": derive_mission_id(mission_slug),
         "mission_number": mission_slug.split("-")[0],
         "created_at": "2026-01-01T00:00:00+00:00",
     }
@@ -109,11 +113,11 @@ def _write_mission_with_event_log(
     )
     (tasks_dir / "WP01-test.md").write_text(wp_content, encoding="utf-8")
 
-    # Bootstrap event log with a transition to the requested lane
+    # Record a transition to the requested lane
     event = {
         "actor": "finalize-tasks",
         "at": "2026-01-01T00:00:00+00:00",
-        "event_id": "01TESTBOOTSTRAP0000000000A",
+        "event_id": "01HTEST0000000000000000000",
         "evidence": None,
         "execution_mode": "worktree",
         "force": True,
@@ -125,7 +129,7 @@ def _write_mission_with_event_log(
         "to_lane": wp_lane,
         "wp_id": "WP01",
     }
-    (mission_dir / "status.events.jsonl").write_text(_json.dumps(event) + "\n", encoding="utf-8")
+    seed_status_rows(mission_dir, [event])
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +198,7 @@ def test_proposed_changelog_block_in_json_serialization(tmp_path: Path) -> None:
 
 
 def test_changelog_block_includes_event_log_approved_wp(tmp_path: Path) -> None:
-    """WP with lane=approved in status.events.jsonl must appear in changelog (FR-605)."""
+    """WP with lane=approved in the ledger must appear in changelog (FR-605)."""
     _write_pyproject(tmp_path)
     _write_mission_with_event_log(tmp_path, wp_lane="approved")
 
@@ -205,7 +209,7 @@ def test_changelog_block_includes_event_log_approved_wp(tmp_path: Path) -> None:
 
 
 def test_changelog_block_includes_event_log_done_wp(tmp_path: Path) -> None:
-    """WP with lane=done in status.events.jsonl must appear in changelog (FR-605)."""
+    """WP with lane=done in the ledger must appear in changelog (FR-605)."""
     _write_pyproject(tmp_path)
     _write_mission_with_event_log(tmp_path, wp_lane="done")
 
@@ -216,7 +220,7 @@ def test_changelog_block_includes_event_log_done_wp(tmp_path: Path) -> None:
 
 
 def test_changelog_block_excludes_event_log_planned_wp(tmp_path: Path) -> None:
-    """WP with lane=planned in status.events.jsonl must NOT appear in changelog (FR-605)."""
+    """WP with lane=planned in the ledger must NOT appear in changelog (FR-605)."""
     _write_pyproject(tmp_path)
     _write_mission_with_event_log(tmp_path, wp_lane="planned")
 
@@ -228,8 +232,8 @@ def test_changelog_block_excludes_event_log_planned_wp(tmp_path: Path) -> None:
 def test_changelog_block_event_log_takes_precedence_over_frontmatter(
     tmp_path: Path,
 ) -> None:
-    """Event log must take precedence: WP with status:done in frontmatter but
-    lane=planned in event log must be excluded from changelog (FR-605).
+    """The ledger must take precedence: WP with status:done in frontmatter but
+    lane=planned in the ledger must be excluded from changelog (FR-605).
     """
     import json as _json
 
@@ -237,7 +241,7 @@ def test_changelog_block_event_log_takes_precedence_over_frontmatter(
     mission_dir = tmp_path / "kitty-specs" / "081-precedence-test"
     tasks_dir = mission_dir / "tasks"
     tasks_dir.mkdir(parents=True)
-    meta = {"friendly_name": "Precedence Test", "created_at": "2026-01-01T00:00:00+00:00"}
+    meta = {"friendly_name": "Precedence Test", "mission_id": derive_mission_id("081-precedence-test"), "created_at": "2026-01-01T00:00:00+00:00"}
     (mission_dir / "meta.json").write_text(_json.dumps(meta), encoding="utf-8")
     (mission_dir / "spec.md").write_text("# Precedence Test\n", encoding="utf-8")
     wp_content = dedent(
@@ -251,11 +255,11 @@ def test_changelog_block_event_log_takes_precedence_over_frontmatter(
         """
     )
     (tasks_dir / "WP01-test.md").write_text(wp_content, encoding="utf-8")
-    # ...but the event log says planned (event log is authoritative in 3.x)
+    # ...but the ledger says planned (the ledger is authoritative)
     event = {
         "actor": "finalize-tasks",
         "at": "2026-01-01T00:00:00+00:00",
-        "event_id": "01TESTPRECEDENCE000000000A",
+        "event_id": "01HTEST0000000000000000000",
         "evidence": None,
         "execution_mode": "worktree",
         "force": True,
@@ -267,10 +271,10 @@ def test_changelog_block_event_log_takes_precedence_over_frontmatter(
         "to_lane": "planned",
         "wp_id": "WP01",
     }
-    (mission_dir / "status.events.jsonl").write_text(_json.dumps(event) + "\n", encoding="utf-8")
+    seed_status_rows(mission_dir, [event])
     _write_pyproject(tmp_path)
 
     payload = build_release_prep_payload("stable", tmp_path)
 
-    # Event log says planned → must be excluded despite frontmatter saying done
+    # The ledger says planned → must be excluded despite frontmatter saying done
     assert "081-precedence-test" not in payload.proposed_changelog_block

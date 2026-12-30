@@ -15,8 +15,8 @@ mission's planning commits exist (that is why
 ``.gitattributes`` mapping landed with the planning commits — or was never
 committed (initialized before the mapping existed) — therefore checks out a
 lane base with no mapping, and the add/add divergence this merge is EXPECTED
-to produce on the append-only ``status.events.jsonl`` (a lone finalize-tasks
-bootstrap event on the lane side against the full specify/plan history on the
+to produce on the ``traces/notes.md`` (a lone finalize-tasks
+bootstrap note on the lane side against the full specify/plan trace on the
 planning side, both added after a merge-base that predates the file) falls
 back to a plain 3-way merge and conflicts, surfacing a raw git conflict the
 operator must splice by hand (#4120's bug 1).
@@ -29,12 +29,11 @@ NO committed ``.gitattributes`` (asserted as an explicit precondition), drives
 the real production entry points, and additionally pins the #2709/#2711
 invariant: the seeded ``info/attributes`` activation must NOT outlive the
 merge (a persistent seeding would pre-empt a later ``auto_rebase``'s in-process
-``R-STATUS-EVENTS-JSONL-UNION`` classifier).
+classifier).
 """
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -58,8 +57,8 @@ MISSION_SLUG = "issue-4120-stale-lane-base"
 MISSION_ID = "01KYHQ9FTN3W7C5J4K2M6R8QDS"
 WP_ID = "WP01"
 
-_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-event-log %O %A %B"
-_DRIVER_ATTRIBUTE_LINE = "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log"
+_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-traces %O %A %B"
+_DRIVER_ATTRIBUTE_LINE = "kitty-specs/**/traces/*.md merge=spec-kitty-traces"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -111,7 +110,7 @@ def _assert_no_persistent_attribute_activation(repo: Path) -> None:
     ``$GIT_COMMON_DIR/info/attributes`` before the merge and must remove
     exactly its own lines afterwards. A persistent seeding would pre-activate
     the git driver for a later ``auto_rebase`` in the same repo and silently
-    pre-empt its in-process union classifier.
+    pre-empt its in-process classifier.
     """
     common_dir_raw = _git(repo, "rev-parse", "--git-common-dir")
     common_dir = Path(common_dir_raw)
@@ -126,14 +125,13 @@ def _assert_no_persistent_attribute_activation(repo: Path) -> None:
     )
 
 
-def _write_status_event(feature_dir: Path, *, event_id: str, at: str) -> None:
-    """Append one event line to the feature dir's event log (append, not
-    overwrite — the planning side accumulates a multi-event history)."""
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"event_id": event_id, "at": at, "kind": "wp_status_transition"}
-    with events_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(payload) + "\n")
+def _write_trace_entry(feature_dir: Path, *, entry: str, at: str) -> None:
+    """Append one entry to the trace (append, not
+    overwrite — the planning side accumulates a longer trace)."""
+    trace_path = feature_dir / "traces" / "notes.md"
+    trace_path.parent.mkdir(parents=True, exist_ok=True)
+    with trace_path.open("a", encoding="utf-8") as handle:
+        handle.write(f"- {at} {entry}\n")
 
 
 def _use_this_venvs_spec_kitty_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,9 +180,9 @@ class TestPlanningCommitMergeWithoutCommittedAttributes:
 
         The lane branch is cut from a base that predates the mission's
         planning commits, both sides independently ADD
-        ``status.events.jsonl`` after that merge-base (the lone
-        finalize-tasks bootstrap event on the lane side, the full
-        specify/plan event history on the planning side), and no
+        ``traces/notes.md`` after that merge-base (the lone
+        finalize-tasks bootstrap note on the lane side, the full
+        specify/plan trace on the planning side), and no
         ``.gitattributes`` mapping exists anywhere. Pre-fix this raises
         ``PlanningCommitMergeConflictError``; post-fix the ephemeral driver
         activation makes the union driver reconcile both sides.
@@ -199,23 +197,23 @@ class TestPlanningCommitMergeWithoutCommittedAttributes:
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
 
         # Coordination branch (the lane's parent) independently ADDS the lone
-        # finalize-tasks bootstrap event — the exact lane-side content #4120
+        # finalize-tasks bootstrap note — the exact lane-side content #4120
         # observed in the wild.
         _git(repo, "checkout", "-q", coord_branch)
-        _write_status_event(feature_dir, event_id="evt-finalize-bootstrap", at="2026-09-09T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-finalize-bootstrap", at="2026-09-09T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: finalize-tasks bootstrap")
+        _git(repo, "commit", "-q", "-m", "trace: finalize-tasks bootstrap")
 
         # Target/primary branch independently ADDS the SAME path with the
-        # full specify/plan event history -- the add/add divergence.
+        # full specify/plan trace -- the add/add divergence.
         _git(repo, "checkout", "-q", "main")
         feature_dir.mkdir(parents=True, exist_ok=True)
         (feature_dir / "spec.md").write_text("# Issue 4120\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("## WP01\n- [ ] T001\n", encoding="utf-8")
-        _write_status_event(feature_dir, event_id="evt-specify", at="2026-09-09T08:00:00Z")
-        _write_status_event(feature_dir, event_id="evt-plan", at="2026-09-09T08:30:00Z")
+        _write_trace_entry(feature_dir, entry="trace-specify", at="2026-09-09T08:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-plan", at="2026-09-09T08:30:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+planning event history")
+        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+planning trace")
         planning_commit_sha = _git(repo, "rev-parse", "HEAD")
 
         manifest = _make_manifest(coord_branch, planning_commit_sha=planning_commit_sha)
@@ -231,17 +229,17 @@ class TestPlanningCommitMergeWithoutCommittedAttributes:
         )
 
         # The union driver actually FIRED (not just "no exception"): both
-        # sides' events survive in the merged lane branch. Read via git
+        # sides' entries survive in the merged lane branch. Read via git
         # plumbing, not the worktree filesystem, mirroring the selfheal
         # module's read discipline.
-        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/status.events.jsonl")
-        assert "evt-finalize-bootstrap" in merged_text, f"lane-side bootstrap event lost from the merged log: {merged_text!r}"
-        assert "evt-specify" in merged_text, f"planning-side event lost from the merged log: {merged_text!r}"
-        assert "evt-plan" in merged_text, f"planning-side event lost from the merged log: {merged_text!r}"
+        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/traces/notes.md")
+        assert "trace-finalize-bootstrap" in merged_text, f"lane-side bootstrap entry lost from the merged trace: {merged_text!r}"
+        assert "trace-specify" in merged_text, f"planning-side entry lost from the merged trace: {merged_text!r}"
+        assert "trace-plan" in merged_text, f"planning-side entry lost from the merged trace: {merged_text!r}"
 
         # The driver git-config definitions persist (intended, inert without
         # a mapping) -- same post-condition as the selfheal module.
-        assert _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver") == _EXPECTED_DRIVER_COMMAND
+        assert _git(repo, "config", "--get", "merge.spec-kitty-traces.driver") == _EXPECTED_DRIVER_COMMAND
         # ... but the info/attributes activation does NOT (#2709/#2711).
         _assert_no_persistent_attribute_activation(repo)
 
@@ -261,12 +259,12 @@ class TestDependencyLaneTipsMergeWithoutCommittedAttributes:
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
         dep_branch = code_lane_branch_name(MISSION_SLUG, "lane-dep")
 
-        # Dependency lane independently ADDS status.events.jsonl.
+        # Dependency lane independently ADDS traces/notes.md.
         _git(repo, "branch", dep_branch)
         _git(repo, "checkout", "-q", dep_branch)
-        _write_status_event(feature_dir, event_id="evt-dep-lane", at="2026-09-09T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-dep-lane", at="2026-09-09T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: dep lane event")
+        _git(repo, "commit", "-q", "-m", "trace: dep lane event")
         _git(repo, "checkout", "-q", "main")
 
         # The dependent lane's own worktree independently ADDS the SAME path
@@ -275,13 +273,13 @@ class TestDependencyLaneTipsMergeWithoutCommittedAttributes:
         dependent_wt = repo / ".worktrees" / f"{MISSION_SLUG}-lane-c"
         dependent_wt.parent.mkdir(parents=True, exist_ok=True)
         _git(repo, "worktree", "add", "-b", dependent_branch, str(dependent_wt), "main")
-        _write_status_event(
+        _write_trace_entry(
             dependent_wt / "kitty-specs" / MISSION_SLUG,
-            event_id="evt-dependent-lane",
+            entry="trace-dependent-lane",
             at="2026-09-09T08:00:00Z",
         )
         _git(dependent_wt, "add", "kitty-specs")
-        _git(dependent_wt, "commit", "-q", "-m", "status: dependent lane event")
+        _git(dependent_wt, "commit", "-q", "-m", "trace: dependent lane event")
 
         dep_lane = ExecutionLane(
             lane_id="lane-dep",
@@ -315,9 +313,9 @@ class TestDependencyLaneTipsMergeWithoutCommittedAttributes:
         # DependencyLaneMergeConflictError on the add/add divergence.
         _merge_dependency_lane_tips(repo, dependent_wt, MISSION_SLUG, dependent_lane, manifest)
 
-        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "status.events.jsonl").read_text(encoding="utf-8")
-        assert "evt-dep-lane" in merged_text, f"dep-lane event lost: {merged_text!r}"
-        assert "evt-dependent-lane" in merged_text, f"dependent-lane event lost: {merged_text!r}"
+        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "traces" / "notes.md").read_text(encoding="utf-8")
+        assert "trace-dep-lane" in merged_text, f"dep-lane entry lost: {merged_text!r}"
+        assert "trace-dependent-lane" in merged_text, f"dependent-lane entry lost: {merged_text!r}"
 
-        assert _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver") == _EXPECTED_DRIVER_COMMAND
+        assert _git(repo, "config", "--get", "merge.spec-kitty-traces.driver") == _EXPECTED_DRIVER_COMMAND
         _assert_no_persistent_attribute_activation(repo)

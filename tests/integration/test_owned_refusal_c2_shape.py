@@ -41,6 +41,7 @@ from typer.testing import CliRunner
 
 from mission_runtime import OwnedRefusalCode
 from specify_cli import app as cli_app
+from tests._support.status_seed import start_ledger
 from tests.integration.conftest import OwnedCheckouts, _init_repo, _write_mission, _write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -49,7 +50,7 @@ _CODE = OwnedRefusalCode.OWNED_CHECKOUT_IS_REPOSITORY_ROOT.value
 _SLUG = "owned-c2-01M5ZC20"
 _MISSION_ID = "01M5ZC20000000000000000001"
 _TARGET = "codex/owned"
-_MARK_STATUS_CONTEXT_KEYS = frozenset({"state_applied", "event_ids", "applied_wps", "destination_ref", "status_events_path", "status_snapshot_path", "dirty"})
+_MARK_STATUS_CONTEXT_KEYS = frozenset({"state_applied", "event_ids", "applied_wps", "destination_ref", "dirty"})
 
 
 def _git(root: Path, *args: str) -> str:
@@ -140,7 +141,7 @@ _CASES: dict[str, RefusalCase] = {
         ("agent", "mission", "create", "--mission-type", "software-dev", "c2-probe", "--owned-checkout", "{R}", "--json"), stamps_version=True
     ),
     "agent tasks status": RefusalCase(("agent", "tasks", "status", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
-    "agent tasks move-task": RefusalCase(("agent", "tasks", "move-task", "WP01", "--to", "doing", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
+    "agent tasks move-task": RefusalCase(("agent", "tasks", "move-task", "WP01", "--to", "in_progress", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
     "agent tasks mark-status": RefusalCase(
         ("agent", "tasks", "mark-status", "T001", "--status", "done", "--wp", "WP01", "--mission", "{M}", "--owned-checkout", "{R}", "--json"),
         context_keys=_MARK_STATUS_CONTEXT_KEYS,
@@ -217,10 +218,12 @@ _SUCCESS_CONTROLS: dict[str, tuple[tuple[str, ...], str]] = {
 
 
 @pytest.mark.parametrize("command", sorted(_SUCCESS_CONTROLS))
+@pytest.mark.usefixtures("real_events")
 def test_valid_owned_checkout_on_the_same_fixture_succeeds(c2_checkouts: OwnedCheckouts, command: str) -> None:
     """SC-004 / FR-011: the probe sees real output; a valid claim prints no owned refusal."""
     argv, success_key = _SUCCESS_CONTROLS[command]
     c = c2_checkouts
+    start_ledger(c.mission_dir)
     with _in(c.owned_root):
         result = CliRunner().invoke(cli_app, _argv(RefusalCase(argv), c, c.owned_root))
 

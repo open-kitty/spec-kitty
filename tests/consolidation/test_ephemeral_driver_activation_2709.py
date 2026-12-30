@@ -5,8 +5,7 @@ The squash mission->target integration seeds the custom drivers into
 down afterwards (so a later ``auto_rebase`` in the same repo does not find the
 git driver pre-activated — the #2709/#2711 regression). The end-to-end merge
 tests exercise the happy path; this module pins the fast NON-git / absent-file
-no-op branches those integration tests never reach, plus the empty-input guard of
-the ``bookkeeping_projection`` event-log union helper.
+no-op branches those integration tests never reach.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ from specify_cli.lanes.consolidation import (
     _git_common_dir,
     _remove_info_attributes,
 )
-from specify_cli.consolidation.bookkeeping_projection import _union_event_logs
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -67,27 +65,3 @@ def test_ephemeral_activation_noop_outside_repo(tmp_path: Path) -> None:
     with _ephemeral_merge_driver_activation(tmp_path):
         pass
     assert not (tmp_path / ".gitattributes").exists()
-
-
-# ---------------------------------------------------------------------------
-# bookkeeping_projection._union_event_logs empty-input guard
-# ---------------------------------------------------------------------------
-
-
-def test_union_event_logs_returns_none_when_both_empty() -> None:
-    """Both sides absent -> the union is ``None`` (no log to write)."""
-    assert _union_event_logs(None, None) is None
-
-
-def test_union_event_logs_unions_present_sides() -> None:
-    """A present source and a present original union through the canonical reducer."""
-    line = (
-        '{"actor":"claude","at":"2026-02-08T12:00:00+00:00",'
-        '"event_id":"01HXYZ00000000000000000001","evidence":null,'
-        '"execution_mode":"worktree","feature_slug":"m-01ab","force":false,'
-        '"from_lane":"in_review","reason":null,"review_ref":null,'
-        '"to_lane":"approved","wp_id":"WP01"}\n'
-    )
-    merged = _union_event_logs(line.encode("utf-8"), b"")
-    assert merged is not None
-    assert b"01HXYZ00000000000000000001" in merged

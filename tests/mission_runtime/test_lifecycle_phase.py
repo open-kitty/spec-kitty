@@ -33,7 +33,7 @@ from mission_runtime.lifecycle_phase import (
 )
 from specify_cli.mission_metadata import load_meta, write_meta
 from specify_cli.consolidation.baseline import record_baseline_merge_commit
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -110,7 +110,7 @@ def _build_mission(repo: Path, *, mid8: str, slug_base: str) -> tuple[str, Path,
 
     Returns ``(mission_slug, feature_dir, target_branch)``.
     """
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug = f"{slug_base}-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
 
@@ -187,7 +187,7 @@ def test_consolidated_when_baseline_present_and_target_ref_exists(repo: Path) ->
     """``baseline_merge_commit`` present AND the Target Ref still exists -> E1."""
     init_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
     mid8 = "01KYS1BB"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug, feature_dir, _target = _build_mission(repo, mid8=mid8, slug_base="widget-catalog")
     _consolidate_e1(
         repo,
@@ -209,7 +209,7 @@ def test_published_when_target_ref_deleted_and_mission_number_assigned(
     """E2: baseline present, Target Ref gone, ``mission_number`` assigned."""
     init_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
     mid8 = "01KYS1CC"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug, feature_dir, target_branch = _build_mission(repo, mid8=mid8, slug_base="widget-catalog")
     _consolidate_e1(
         repo,
@@ -228,10 +228,10 @@ def test_published_when_target_ref_deleted_and_mission_number_assigned(
 
 def test_published_when_target_ref_deleted_and_all_wps_done(repo: Path) -> None:
     """E2 via the OTHER terminal-completion signal: no ``mission_number``, but
-    every WP in the status event log is ``done`` (D2's second disjunct)."""
+    every work package's status is ``done`` (D2's second disjunct)."""
     init_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
     mid8 = "01KYS1DD"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug, feature_dir, target_branch = _build_mission(repo, mid8=mid8, slug_base="widget-catalog")
     seed_status_rows(feature_dir, [_done_event(mission_slug, "WP01")])
     _git(repo, "add", ".")
@@ -265,7 +265,7 @@ def test_c003_target_ref_absent_without_terminal_completion_is_pre_consolidation
     terminal-completion evidence exists. Must NOT be misread as E2 — the
     safe default is PRE_CONSOLIDATION (data-model.md "Invariants")."""
     mid8 = "01KYS1EE"
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug = f"widget-catalog-{mid8}"
     # Deliberately a Target Ref name that was NEVER created as a branch —
     # the never-created leg of the C-003 ambiguity (contrast with the E2
@@ -279,8 +279,9 @@ def test_c003_target_ref_absent_without_terminal_completion_is_pre_consolidation
         mid8=mid8,
         target_branch=never_created_target,
     )
-    # A synthetic baseline_merge_commit with NO mission_number and NO status
-    # event log at all — no terminal-completion evidence of any kind.
+    start_ledger(feature_dir)
+    # A synthetic baseline_merge_commit with NO mission_number and no work
+    # package recorded — no terminal-completion evidence of any kind.
     meta = load_meta(feature_dir, on_malformed="raise") or {}
     meta["baseline_merge_commit"] = _git(repo, "rev-parse", "HEAD").stdout.strip()
     write_meta(feature_dir, meta, validate=False)

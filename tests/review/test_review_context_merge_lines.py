@@ -108,7 +108,7 @@ def test_no_merges_renders_unchanged() -> None:
         REQS,
         "  (none cited)",
     ]
-    for variant in (_range(remerge_available=False), _range(status=RangeStatus.DERIVED, base_source=RangeSource.CLAIM_BASE_REF)):
+    for variant in (_range(remerge_available=False), _range(status=RangeStatus.DERIVED, base_source=RangeSource.OPENER_LANE_HEAD)):
         assert not any("RESOLUTION MERGE" in line for line in render_review_context(variant, ()))
 
 

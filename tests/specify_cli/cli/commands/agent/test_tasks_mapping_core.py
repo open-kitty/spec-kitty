@@ -5,8 +5,7 @@ RED-first artifact (charter C-011): these tests import
 the lane base — so the whole module fails to collect (red) until :func:`plan_mapping`
 is implemented (T019). Once green, every named branch of the ``MappingPlan``
 decision entity (``data-model.md`` §MappingPlan) is exercised with ``--cov-branch``:
-the offender buckets (malformed / unknown_spec_id), each mode (wp_refs / batch /
-tracker_only), the replace-vs-union merge fork, the tasks.md union fallback, and
+the offender buckets (malformed / unknown_spec_id), the replace-vs-union merge fork, the tasks.md union fallback, and
 the ``unmapped_gated`` coverage projection over untouched WPs.
 
 ``plan_mapping`` is PURE (INV-4): every input here is an in-memory fact — no
@@ -40,7 +39,6 @@ pytestmark = pytest.mark.fast
 def _req(
     *,
     new_mappings: dict[str, list[str]],
-    mode: str,
     replace: bool = False,
     spec_all_ids: frozenset[str] = frozenset({"FR-001", "FR-002", "NFR-001", "C-001"}),
     spec_gated_ids: frozenset[str] = frozenset({"FR-001", "FR-002"}),
@@ -54,7 +52,6 @@ def _req(
         new_mappings=new_mappings,
         existing_all_refs=existing_all_refs or {},
         tasks_md_refs=tasks_md_refs or {},
-        mode=mode,
         replace=replace,
         kinds=SOFTWARE_DEV_KINDS,
         bare_prose_requirement_ids=bare_prose_requirement_ids,
@@ -70,7 +67,6 @@ def test_individual_union_merges_existing_and_new() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-001"]},
         )
@@ -83,7 +79,6 @@ def test_individual_replace_overwrites_existing() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=True,
             existing_all_refs={"WP01": ["FR-001"]},
         )
@@ -96,7 +91,6 @@ def test_union_falls_back_to_tasks_md_when_frontmatter_empty() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": []},
             tasks_md_refs={"WP01": ["FR-001"]},
@@ -109,7 +103,6 @@ def test_union_ignores_tasks_md_when_frontmatter_present() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-001"]},
             tasks_md_refs={"WP01": ["NFR-001"]},
@@ -123,7 +116,6 @@ def test_to_write_values_sorted_and_deduped() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002", "FR-001", "FR-002"]},
-            mode="wp_refs",
             replace=True,
         )
     )
@@ -142,7 +134,6 @@ def test_append_only_union_preserves_existing_order_not_sorted() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-001"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-002"]},
         )
@@ -156,7 +147,6 @@ def test_append_only_dedups_new_ref_by_canonical_form_keeps_stored_spelling() ->
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-006a"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-006A"]},
         )
@@ -171,7 +161,6 @@ def test_append_only_never_collapses_pre_existing_duplicates() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-001", "FR-001"]},
         )
@@ -185,7 +174,6 @@ def test_replace_preserves_stored_spelling_over_new_retyped_case() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-006a"]},
-            mode="wp_refs",
             replace=True,
             existing_all_refs={"WP01": ["FR-006A"]},
         )
@@ -200,7 +188,6 @@ def test_replaced_refs_removed_lists_dropped_items_only_on_replace() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-001"]},
-            mode="wp_refs",
             replace=True,
             existing_all_refs={"WP01": ["FR-009", "FR-001", "NFR-001"]},
         )
@@ -215,7 +202,6 @@ def test_replaced_refs_removed_empty_on_default_union_mode() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-002"]},
-            mode="wp_refs",
             replace=False,
             existing_all_refs={"WP01": ["FR-001"]},
         )
@@ -224,7 +210,7 @@ def test_replaced_refs_removed_empty_on_default_union_mode() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Modes: batch + tracker_only
+# Batch
 # ---------------------------------------------------------------------------
 
 
@@ -232,23 +218,10 @@ def test_batch_mode_maps_multiple_wps() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-001"], "WP02": ["FR-002"]},
-            mode="batch",
             replace=True,
         )
     )
     assert plan.to_write == {"WP01": ["FR-001"], "WP02": ["FR-002"]}
-
-
-def test_tracker_only_mode_yields_empty_to_write() -> None:
-    plan = plan_mapping(
-        _req(
-            new_mappings={"WP01": []},
-            mode="tracker_only",
-        )
-    )
-    # tracker-only touches tracker_refs (shell concern), never requirement_refs.
-    assert plan.to_write == {}
-    assert plan.offenders == MappingOffenders(malformed=(), unknown_spec_id=())
 
 
 # ---------------------------------------------------------------------------
@@ -260,21 +233,21 @@ def test_malformed_offender_detected() -> None:
     # requirement-id-grammar-01M3NRCA WP03: FR-1A now parses (a letter suffix
     # is well-formed grammar), so it is no longer a malformed-offender fixture.
     # FR_1 (underscore) genuinely fails to parse.
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR_1"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR_1"]}, replace=True))
     assert plan.offenders.malformed == ("FR_1",)
     # One reason per ref (FR-010): a malformed ref is never ALSO unknown.
     assert plan.offenders.unknown_spec_id == ()
 
 
 def test_unknown_spec_id_offender_detected() -> None:
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-999"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-999"]}, replace=True))
     # Well-formed but not declared in spec.md → unknown_spec_id (not malformed).
     assert plan.offenders.malformed == ()
     assert plan.offenders.unknown_spec_id == ("FR-999",)
 
 
 def test_both_offender_buckets_populated() -> None:
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR_1", "FR-999"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR_1", "FR-999"]}, replace=True))
     # requirement-id-grammar-01M3NRCA WP03 / FR-010: each ref carries exactly
     # one reason now -- FR_1 is malformed (raw), FR-999 is unknown_spec_id.
     assert plan.offenders.malformed == ("FR_1",)
@@ -284,7 +257,7 @@ def test_both_offender_buckets_populated() -> None:
 def test_offenders_preserve_input_order() -> None:
     # requirement-id-grammar-01M3NRCA WP03: malformed refs are reported AS
     # TYPED, never uppercased (FR-010) -- "bogus" stays "bogus".
-    plan = plan_mapping(_req(new_mappings={"WP01": ["fr-002", "bogus", "fr-001"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["fr-002", "bogus", "fr-001"]}, replace=True))
     assert plan.offenders.malformed == ("bogus",)
 
 
@@ -294,7 +267,7 @@ def test_offenders_preserve_input_order() -> None:
 
 
 def test_unmapped_fr_lists_uncovered_functional_ids() -> None:
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, replace=True))
     # FR-002 is functional but unmapped after the write.
     assert plan.unmapped_gated == ["FR-002"]
 
@@ -303,7 +276,6 @@ def test_unmapped_fr_empty_when_all_functional_mapped() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-001", "FR-002"]},
-            mode="batch",
             replace=True,
         )
     )
@@ -316,7 +288,6 @@ def test_unmapped_fr_counts_untouched_wps() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["FR-001"]},
-            mode="wp_refs",
             replace=True,
             existing_all_refs={"WP02": ["FR-002"]},
         )
@@ -326,12 +297,12 @@ def test_unmapped_fr_counts_untouched_wps() -> None:
 
 def test_nonfunctional_refs_do_not_affect_unmapped_fr() -> None:
     # Mapping only NFR-001 / C-001 leaves both functional FRs unmapped.
-    plan = plan_mapping(_req(new_mappings={"WP01": ["NFR-001", "C-001"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["NFR-001", "C-001"]}, replace=True))
     assert plan.unmapped_gated == ["FR-001", "FR-002"]
 
 
 def test_returns_mapping_plan_instance() -> None:
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, replace=True))
     assert isinstance(plan, MappingPlan)
     assert isinstance(plan.offenders, MappingOffenders)
 
@@ -482,7 +453,6 @@ def test_plan_mapping_surfaces_bare_prose_requirement_ids() -> None:
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["NFR-001"]},
-            mode="wp_refs",
             replace=True,
             bare_prose_requirement_ids=frozenset({"FR-002", "FR-001"}),
         )
@@ -494,7 +464,7 @@ def test_plan_mapping_bare_prose_requirement_ids_empty_by_default() -> None:
     """The default ``MappingRequest.bare_prose_requirement_ids`` (empty
     frozenset) round-trips to an empty ``MappingPlan`` list -- pre-existing
     callers that never populate it are unaffected."""
-    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, mode="wp_refs", replace=True))
+    plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, replace=True))
     assert plan.bare_prose_requirement_ids == []
 
 

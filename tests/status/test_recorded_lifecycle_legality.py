@@ -27,7 +27,6 @@ A Mission recorded without a lifecycle makes no move at all: ``tests/next/test_a
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -37,7 +36,6 @@ from typing import Any, cast
 
 import pytest
 import yaml
-
 from typer.testing import CliRunner
 
 from runtime.next.lifecycle_definition import RecordedLifecycle
@@ -49,8 +47,8 @@ from specify_cli.review.pre_review_gate import GateOutcome, GateVerdict, ScopeRe
 from specify_cli.status import GuardContext, Lane, StatusEvent, validate_transition
 from specify_cli.status.models import ReviewResult
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_event
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import seed_status_event
 from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import (
     _FEEDBACK_BODY,
     _PARITY_MISSION_SLUG,
@@ -175,33 +173,17 @@ def test_a_move_whose_edge_the_record_removed_is_refused_by_name_and_writes_noth
     assert read_events(feature_dir)[-1].to_lane == Lane.IN_PROGRESS
 
 
-def test_an_edge_events_12_cannot_record_is_refused_at_the_move_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_declared_edge_the_shipped_lifecycle_lacks_is_admitted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, feature_dir, _sub = _in_review_mission(tmp_path, _with_blocked_to_planned, in_progress=True)
     monkeypatch.chdir(repo)
     blocked = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="blocked", feedback_file=None)
     assert blocked.exit_code == 0, blocked.stdout
-    events_before = read_events(feature_dir)
 
-    refused = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="planned", feedback_file=repo / "feedback.md")
+    released = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="planned", feedback_file=repo / "feedback.md")
 
-    assert refused.exit_code != 0
-    assert "LIFECYCLE_NOT_RECORDABLE" in refused.stdout
-    assert "blocked -> planned" in refused.stdout
-    args = [
-        "move-task",
-        "WP01",
-        "--to",
-        "planned",
-        "--mission",
-        _PARITY_MISSION_SLUG,
-        "--no-auto-commit",
-        "--review-feedback-file",
-        str(repo / "feedback.md"),
-        "--json",
-    ]
-    payload = json.loads(CliRunner().invoke(tasks.app, args).stdout)
-    assert (payload["code"], payload["codes"]) == ("invalid_transition", ["LIFECYCLE_NOT_RECORDABLE"])
-    assert read_events(feature_dir) == events_before
+    assert released.exit_code == 0, released.stdout
+    last = read_events(feature_dir)[-1]
+    assert (last.from_lane, last.to_lane) == (Lane.BLOCKED, Lane.PLANNED)
 
 
 @pytest.mark.parametrize("added_guard", [False, True], ids=["unguarded", "guarded"])

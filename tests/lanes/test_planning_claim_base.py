@@ -43,6 +43,7 @@ from specify_cli.workspace.context import (
     resolve_workspace_for_wp,
 )
 from tests._support.git_cli import git_out
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -343,6 +344,7 @@ def test_a_default_single_branch_missions_waiver_is_unchanged(tmp_path: Path) ->
     _init(repo)
     git_out(repo, "checkout", "-q", "-b", MISSION_BRANCH)
     commit_mission(repo, meta(topology="single_branch", coordination_branch=None))
+    start_ledger(repo / "kitty-specs" / SLUG)
     workspace = resolve_workspace_for_wp(repo, SLUG, PLANNING_WP)
     assert workspace.resolution_kind == "repo_root"
 
@@ -388,6 +390,7 @@ def test_the_gate_fails_closed_when_the_mission_branch_checkout_has_no_branch(tm
 
 
 @pytest.mark.timeout(900)
+@pytest.mark.usefixtures("real_events")
 def test_agent_action_implement_records_the_claim_base_and_the_gate_passes_owned_work(tmp_path: Path) -> None:
     """``agent action implement`` on a settled default Mission's planning WP records the base from the coordination worktree.
 

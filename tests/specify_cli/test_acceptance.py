@@ -137,10 +137,6 @@ def _create_mission(
         (tasks_dir / f"{wp_id}-test.md").write_text(_wp_frontmatter(wp_id, lane.value))
         _emit_wp(feature_dir, wp_id, lane)
 
-    from specify_cli.status.reducer import materialize
-
-    materialize(feature_dir)
-
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-m", "init")
 

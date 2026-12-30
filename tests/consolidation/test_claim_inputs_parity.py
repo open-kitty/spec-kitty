@@ -7,7 +7,7 @@ build the claim through ONE adapter, :func:`~specify_cli.consolidation.claim_inp
 The integration tests observe the :class:`ClaimInputs` each real ``consolidate`` run hands to
 ``build_claim`` (the call site's binding is replaced by a spy that records the value and stops the
 run before anything moves). Equality follows FR-013: refs compare by resolved SHA, ``status_dir`` by
-resolved path and event-log digest. WP17 aligned the forecast's excluded canceled set and coordination
+resolved path and the digest of the served history. WP17 aligned the forecast's excluded canceled set and coordination
 base with the fresh run's (FR-013); each was a strict ``xfail`` here until its fix commit.
 
 A fixture that cannot reach the claim raises :class:`FixtureNotReached` (a ``RuntimeError``), so a
@@ -16,6 +16,7 @@ broken fixture ERRORS a strict ``xfail(raises=AssertionError)`` test instead of 
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from dataclasses import replace
@@ -27,6 +28,7 @@ from typing import Any, cast
 import pytest
 
 from tests._support.hasher import hash_content
+from tests._support.status_seed import status_rows
 from specify_cli.consolidation import claim_inputs as ci
 from specify_cli.consolidation import forecast, phase_claim, phase_gate, status_surface
 from specify_cli.consolidation.claim_inputs import ClaimInputContext, ClaimInputs, ClaimInputSource, claim_inputs
@@ -40,7 +42,6 @@ from tests.consolidation.characterization_support import DEP_BRANCH, ShapeMissio
 from tests.terminus.canceled_dependency_support import _commit_in
 
 _FULL_SHA = re.compile(r"[0-9a-f]{40}")
-_STATUS_EVENTS = "status.events.jsonl"
 
 
 class FixtureNotReached(RuntimeError):
@@ -64,8 +65,8 @@ def _ref_sha(repo: Path, ref: str) -> str:
 
 
 def _status_dir_identity(path: Path) -> tuple[Path, str]:
-    """``(resolved path, sha256 of the event log)``: the FR-013 identity of a status directory."""
-    return path.resolve(), hash_content((path / _STATUS_EVENTS).read_text(encoding="utf-8"))
+    """``(resolved path, sha256 of the history served for it)``: the FR-013 identity of a status directory."""
+    return path.resolve(), hash_content(json.dumps(status_rows(path), sort_keys=True))
 
 
 def _captured_inputs(mission: ShapeMission, mode: str, consumer: ModuleType, *extra: str) -> ClaimInputs:
@@ -101,8 +102,8 @@ def _approved(tmp: Path, shape: str) -> ShapeMission:
 
 
 @pytest.fixture(scope="module")
-def templates(tmp_path_factory: pytest.TempPathFactory) -> dict[str, ShapeMission]:
-    return {shape: _approved(tmp_path_factory.mktemp(shape), shape) for shape in ("dependency_chain", "single_lane", "mixed_lane_canceled_wp")}
+def templates(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> dict[str, ShapeMission]:
+    return {shape: cs.as_template(_approved(tmp_path_factory.mktemp(shape), shape)) for shape in ("dependency_chain", "single_lane", "mixed_lane_canceled_wp")}
 
 
 @pytest.fixture
@@ -200,19 +201,7 @@ def test_forecast_coord_base_resolves_to_fresh_run_sha(chain: ShapeMission) -> N
 
 
 def test_forecast_status_dir_equals_fresh_run(chain: ShapeMission) -> None:
-    """Not a divergence on a Mission whose coordination worktree holds its log (WP09 finding; planned as a strict ``xfail``, it passed).
-
-    The forecast reads through the status read door (``_forecast_claim_status_dir``), the fresh run
-    through the write accessor (``entry_preflight._resolve_run_status_dir``). They can resolve different
-    directories only when the coordination worktree is empty or unmaterialized:
-
-    * the coordination branch already carries the log (post-fix): the door is ref-sourced, so the
-      forecast refuses with ``CLAIM_REFUSED_FORECAST`` before it builds any claim;
-    * the branch holds no log yet (pre-fix): the door takes its declared pre-seed fallback, so the
-      forecast builds its claim from the write checkout while the fresh run seeds and reads the
-      coordination worktree. Same log bytes, another directory: a named legacy residual pinned in
-      ``test_forecast_fresh_run_parity.py``.
-    """
+    """The forecast's read door (``_forecast_claim_status_dir``) and the fresh run's write accessor name one directory."""
     live, fresh = _forecast_and_fresh(chain)
 
     assert _status_dir_identity(live.status_dir) == _status_dir_identity(fresh.status_dir)

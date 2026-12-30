@@ -3,14 +3,12 @@
 After settlement the coordination branch IS the Mission topic branch, so ``use_coord`` is
 False for every kind (decision ``01M78GRZDX410TZ1V8H1ZVC1EM`` keeps that ref-inequality rule).
 These tests pin, in-process, what the router does then: it commits in the checkout the
-placement seam names, takes the #5353 status lock when it commits the coordination status
-log, and the ``safe_commit`` HEAD-mismatch remedy names the checkout that holds the ref.
+placement seam names, and the ``safe_commit`` HEAD-mismatch remedy names the checkout that holds the ref.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,69 +30,48 @@ def _quiet_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(emit_module, "_status_fan_out", lambda *a, **k: None)
 
 
-def _spy_status_lock(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
-    taken: list[Path] = []
-    real = commit_router._hold_coord_status_dir
-
-    def spy(stack: ExitStack, repo_root: Path, coord_feature_dir: Path) -> None:
-        taken.append(coord_feature_dir)
-        real(stack, repo_root, coord_feature_dir)
-
-    monkeypatch.setattr(commit_router, "_hold_coord_status_dir", spy)
-    return taken
-
-
-def _touch_status(mission_dir: Path) -> Path:
-    status = mission_dir / "status.json"
-    status.write_text(status.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    return status
-
-
 # ---------------------------------------------------------------------------
-# T008 / #7607: the status lock is taken on the holder checkout
+# T008: a coordination record is committed in the checkout that holds the topic branch
 # ---------------------------------------------------------------------------
 
 
-def test_settled_coordination_status_commit_takes_status_lock(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settle_default_mission: Callable[..., DefaultMission]
-) -> None:
+def _write_trace(mission_dir: Path) -> Path:
+    return _make(mission_dir / "traces" / "tooling-friction.md")
+
+
+def test_settled_coordination_record_is_committed_in_the_holder(tmp_path: Path, settle_default_mission: Callable[..., DefaultMission]) -> None:
     mission = settle_default_mission(tmp_path)
-    taken = _spy_status_lock(monkeypatch)
-    status = _touch_status(mission.coord_mission_dir)
+    holder = mission.coord_mission_dir.parents[1]
 
     result = commit_router.commit_for_mission(
         mission.root,
         mission.slug,
-        (status,),
-        "status: settled",
+        (_write_trace(mission.coord_mission_dir),),
+        "trace: settled",
         ProtectionPolicy.resolve(mission.root),
-        kind=MissionArtifactKind.STATUS_STATE,
+        kind=MissionArtifactKind.TRACER_FILE,
     )
 
     assert result.status == "committed", result
-    assert git(mission.root, "log", "-1", "--format=%s", mission.topic) == "status: settled"
-    assert [path.resolve() for path in taken] == [mission.coord_mission_dir.resolve()]
+    assert git(mission.root, "log", "-1", "--format=%s", mission.topic) == "trace: settled"
+    assert git(holder, "status", "--porcelain") == ""
 
 
-def test_single_branch_status_commit_at_root_takes_no_status_lock(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settle_default_mission: Callable[..., DefaultMission]
-) -> None:
+def test_single_branch_coordination_record_is_committed_at_root(tmp_path: Path, settle_default_mission: Callable[..., DefaultMission]) -> None:
     mission = settle_default_mission(tmp_path, ("src/one.py", "src/two.py"))
     assert git(mission.root, "branch", "--show-current") == mission.topic
-    taken = _spy_status_lock(monkeypatch)
-    status = _touch_status(mission.root_mission_dir)
 
     result = commit_router.commit_for_mission(
         mission.root,
         mission.slug,
-        (status,),
-        "status: single branch",
+        (_write_trace(mission.root_mission_dir),),
+        "trace: single branch",
         ProtectionPolicy.resolve(mission.root),
-        kind=MissionArtifactKind.STATUS_STATE,
+        kind=MissionArtifactKind.TRACER_FILE,
     )
 
     assert result.status == "committed", result
-    assert taken == []
+    assert git(mission.root, "log", "-1", "--format=%s", mission.topic) == "trace: single branch"
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +235,7 @@ def test_primary_commit_root_returns_holder_away_from_main_root(tmp_path: Path, 
 
 
 def test_primary_commit_paths_without_files_stays_at_root(tmp_path: Path) -> None:
-    assert commit_router._primary_commit_paths(tmp_path, "m", (), kind=MissionArtifactKind.SPEC) == (tmp_path, (), False)
+    assert commit_router._primary_commit_paths(tmp_path, "m", (), kind=MissionArtifactKind.SPEC) == (tmp_path, ())
 
 
 @pytest.mark.parametrize(("reason", "status"), [("WRONG_SURFACE", "no_op_wrong_surface"), ("PATH_UNROUTABLE", "error")])
@@ -293,7 +270,7 @@ def test_head_mismatch_holder_never_names_the_commit_worktree(tmp_path: Path, mo
 
 
 def test_coord_kind_on_primary_arm_never_asks_write_dir_for_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A COORD kind on the PRIMARY arm never asks ``write_dir`` for itself; this guards seed re-entry recursion."""
+    """A COORD kind on the PRIMARY arm never asks ``write_dir`` for itself."""
     _identity_main_root(monkeypatch)
     asked: list[MissionArtifactKind] = []
 
@@ -306,7 +283,7 @@ def test_coord_kind_on_primary_arm_never_asks_write_dir_for_itself(tmp_path: Pat
 
     result = commit_router._primary_commit_paths(tmp_path, "m", (status,), kind=MissionArtifactKind.STATUS_STATE)
 
-    assert result == (tmp_path, (status,), False)
+    assert result == (tmp_path, (status,))
     assert asked == [MissionArtifactKind.SPEC]
 
 

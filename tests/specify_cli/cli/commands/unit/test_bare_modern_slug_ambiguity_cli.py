@@ -75,8 +75,8 @@ def _seed_one_mission(tmp_path: Path, *, slug: str, mid8: str) -> Path:
 
 class TestResearchBareSlugAmbiguity:
     def test_ambiguous_bare_slug_exits_cleanly_not_traceback(self, tmp_path: Path) -> None:
-        from specify_cli.cli.commands.research import _read_mission_dir_or_exit
         from mission_runtime import MissionArtifactKind
+        from specify_cli.cli.commands.research import _read_mission_dir_or_exit
 
         _seed_two_colliding_missions(tmp_path)
 

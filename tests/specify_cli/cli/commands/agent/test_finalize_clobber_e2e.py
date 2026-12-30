@@ -1,22 +1,8 @@
-"""E2E regression tests for finalize-tasks coord event-log clobber fix (#1589).
+"""E2E regression tests for finalize-tasks and the status it finds recorded (#1589).
 
-Two clobber sites were fixed:
-  1. ``_stage_finalize_artifacts_in_coord_worktree`` in mission.py now excludes
-     ``_COORD_OWNED_STATUS_FILES`` when copying primary-checkout artifacts into
-     the coord worktree before the safe_commit.
-  2. ``_ensure_planning_artifacts_committed_git`` in implement.py similarly
-     excludes ``_coord_owned_status`` from the pre-claim auto-commit.
-
-This module adds the end-to-end regression net (T024–T026):
-
-  T024 — Coord finalize: bootstrap lane events survive a real finalize-tasks run.
-  T025 — Non-coord finalize: status.events.jsonl IS committed on the normal path.
-  T026 — Coord re-finalize: redundant run where only status files changed does
-          not fail with an empty-changeset commit error.
-
-To confirm non-vacuity the T024 test MUST FAIL when the clobber fix is reverted
-(i.e. when the ``if src.name in _COORD_OWNED_STATUS_FILES: continue`` guard is
-removed from ``_stage_finalize_artifacts_in_coord_worktree``).
+T024 — Coord finalize: the seeded lane rows survive a real finalize-tasks run.
+T025 — The coordination staging helper passes every planning artifact through.
+T026 — Coord re-finalize: a run with nothing new to commit succeeds.
 """
 
 from __future__ import annotations
@@ -33,10 +19,10 @@ from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.status_transition import read_events_transactional
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.status.bootstrap import bootstrap_canonical_state
-from specify_cli.status.store import EVENTS_FILENAME
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 runner = CliRunner()
 
@@ -134,8 +120,8 @@ def _build_coord_topology(
     # passed to --mission. It matches the post-083 naming convention:
     # <human-slug>-<mid8>
     mission_slug = "099-clobber-test"
-    mid8 = "01CLOBBR"
-    mission_id = "01CLOBBR000000000000000000"  # 26-char ULID (mid8 + 18 zeros)
+    mid8 = "01C10BBR"
+    mission_id = "01C10BBR000000000000000000"  # 26-char ULID (mid8 + 18 zeros)
     mission_dirname = f"{mission_slug}-{mid8}"
     coord_branch = f"kitty/mission-{mission_dirname}"
     # write-surface-coherence (FR-002 / FR-008): planning artifacts (TASKS_INDEX)
@@ -163,6 +149,7 @@ def _build_coord_topology(
         encoding="utf-8",
     )
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
 
     _write_wp_file(tasks_dir, "WP01")
     _write_wp_file(tasks_dir, "WP02")
@@ -201,12 +188,8 @@ def _disable_status_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestT024CoordFinalizePreservesBootstrapEvents:
-    """FR-006 / FR-019 / #1589 regression: the bootstrap lane events seeded into
-    the coordination worktree MUST survive a real finalize-tasks run.
-
-    Non-vacuity guarantee: this test FAILS when the
-    ``if src.name in _COORD_OWNED_STATUS_FILES: continue`` guard is removed
-    from ``_stage_finalize_artifacts_in_coord_worktree``.
+    """FR-006 / FR-019 / #1589 regression: the lane rows seeded into the Mission's
+    ledger are unchanged by a real finalize-tasks run.
     """
 
     def test_coord_event_log_survives_finalize(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -255,81 +238,18 @@ class TestT024CoordFinalizePreservesBootstrapEvents:
         events_after = read_events_transactional(feature_dir=feature_dir, mission_slug=mission_slug)
         seeded_after = {e.wp_id: str(e.to_lane) for e in events_after if e.wp_id}
         assert seeded_after == {"WP01": "planned", "WP02": "planned"}, (
-            f"finalize-tasks clobbered the coord event log! Expected planned events for WP01+WP02 but got: {seeded_after}"
+            f"finalize-tasks changed the recorded lanes! Expected planned events for WP01+WP02 but got: {seeded_after}"
         )
 
 
 # ---------------------------------------------------------------------------
-# T025 — Negative: non-coord mission still commits status.events.jsonl
+# T025 — the coordination staging helper drops no planning artifact
 # ---------------------------------------------------------------------------
 
 
-class TestT025NonCoordMissionCommitsStatusFiles:
-    """FR-006: the clobber fix only applies to coordination-topology missions.
-
-    A non-coordination mission's finalize-tasks MUST still commit its
-    status.events.jsonl / status.json — the skip must not regress the
-    normal (non-coord) path.
-    """
-
-    def test_non_coord_finalize_includes_status_files_in_commit(self, tmp_path: Path) -> None:
-        """On a non-coord mission the status files appear in files_to_commit."""
-        from specify_cli.cli.commands.agent.mission import _collect_finalize_artifacts
-
-        # Build a minimal non-coord feature dir (no coordination_branch in meta).
-        feature_dir = tmp_path / "kitty-specs" / "098-non-coord"
-        tasks_dir = feature_dir / "tasks"
-        tasks_dir.mkdir(parents=True)
-
-        (feature_dir / "meta.json").write_text(
-            json.dumps({"target_branch": "main"}) + "\n",
-            encoding="utf-8",
-        )
-        record_mission_type(feature_dir, "software-dev")
-        _write_wp_file(tasks_dir, "WP01")
-        _write_minimal_spec(feature_dir)
-        _write_tasks_md(feature_dir, ["WP01"])
-
-        # Seed the status files (bootstrap normally creates them).
-        events_path = feature_dir / EVENTS_FILENAME
-        events_path.write_text(
-            json.dumps(
-                {
-                    "event_id": "01TEST00000000000000000000",
-                    "mission_slug": "098-non-coord",
-                    "wp_id": "WP01",
-                    "from_lane": "planned",
-                    "to_lane": "planned",
-                    "at": "2026-01-01T00:00:00+00:00",
-                    "actor": "test",
-                    "force": True,
-                    "execution_mode": "worktree",
-                    "reason": None,
-                    "review_ref": None,
-                    "evidence": None,
-                    "policy_metadata": None,
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        (feature_dir / "status.json").write_text("{}\n", encoding="utf-8")
-
-        # Collect the finalize artifacts: on a non-coord mission the status
-        # files must be included (they will be committed to the planning branch).
-        artifacts = _collect_finalize_artifacts(feature_dir, tasks_dir)
-        artifact_names = {p.name for p in artifacts}
-
-        assert "status.events.jsonl" in artifact_names, f"status.events.jsonl must be collected for non-coord missions (got: {artifact_names})"
-        assert "status.json" in artifact_names, f"status.json must be collected for non-coord missions (got: {artifact_names})"
-
-    def test_stage_helper_passes_status_files_when_not_coord_owned(self, tmp_path: Path) -> None:
-        """_stage_finalize_artifacts_in_coord_worktree skips status files from src.
-
-        The skip operates on src.name membership in _COORD_OWNED_STATUS_FILES.
-        Calling it with non-status files must pass them all through untouched.
-        This verifies the fix boundary doesn't eat normal artifacts.
-        """
+class TestT025StagingHelperKeepsPlanningArtifacts:
+    def test_stage_helper_passes_planning_artifacts(self, tmp_path: Path) -> None:
+        """Every planning artifact handed to the helper is staged."""
         from specify_cli.cli.commands.agent.mission import (
             _stage_finalize_artifacts_in_coord_worktree,
         )
@@ -357,25 +277,10 @@ class TestT025NonCoordMissionCommitsStatusFiles:
 
 
 class TestT026CoordReFinalizeEmptyChangeset:
-    """Debbie Attack 3b: if only status files changed on a coord re-finalize,
-    the remaining non-status artifact list may be empty or already-committed,
-    meaning there is nothing to commit after the status-file skip.
+    """A re-finalize with nothing new to commit exits 0, never with an empty-changeset ``git commit`` failure."""
 
-    The scenario:
-      1. Run finalize-tasks once — all non-status artifacts land on coord branch.
-      2. Manually dirty ONLY the primary-checkout status files (simulating a new
-         bootstrap cycle that appended an event) WITHOUT changing any other artifact.
-      3. Re-run finalize-tasks on the coord path.
-
-    Expected: ``has_relevant_changes=True`` (status files are dirty) triggers the
-    coord commit path, ``_stage_finalize_artifacts_in_coord_worktree`` skips the
-    status files, leaving NO non-status changes to stage.  ``git status --porcelain``
-    on only the non-status staged files returns empty → ``commit_created=False``,
-    NOT an Exit(1) ``git commit`` failure.
-    """
-
-    def test_coord_refinalize_with_only_status_changes_is_noop(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Re-finalize where only status files changed exits 0 with commit_created=False."""
+    def test_coord_refinalize_with_nothing_to_commit_is_noop(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Two runs in a row: the second finds every artifact committed and succeeds."""
         repo, mission_slug, mid8, coord_branch, feature_dir = _build_coord_topology(tmp_path)
 
         # Bootstrap the coord events first.
@@ -406,46 +311,6 @@ class TestT026CoordReFinalizeEmptyChangeset:
             )
         assert first_result.exit_code == 0, f"First finalize-tasks failed (exit {first_result.exit_code}):\n{first_result.output}"
 
-        # Now simulate Attack 3b: manually write a new event to the primary-checkout
-        # status.events.jsonl (dirtying it) WITHOUT touching any other artifact.
-        # This represents a situation where ONLY status files changed since the last
-        # finalize run (e.g. a lifecycle event was emitted in the primary checkout).
-        primary_events = feature_dir / EVENTS_FILENAME
-        original_events = primary_events.read_text(encoding="utf-8") if primary_events.exists() else ""
-        primary_events.write_text(
-            original_events
-            + json.dumps(
-                {
-                    "event_id": "01TESTATTACK3B000000000000",
-                    "mission_slug": mission_slug,
-                    "wp_id": "WP01",
-                    "from_lane": "planned",
-                    "to_lane": "planned",
-                    "at": "2026-01-02T00:00:00+00:00",
-                    "actor": "test-attack-3b",
-                    "force": True,
-                    "execution_mode": "worktree",
-                    "reason": "Attack 3b simulation",
-                    "review_ref": None,
-                    "evidence": None,
-                    "policy_metadata": None,
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        # Confirm that git sees the primary status file as dirty.
-        _git_out = subprocess.run(
-            ["git", "status", "--porcelain", "--", str(primary_events.relative_to(repo))],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-        )
-        assert _git_out.stdout.strip(), "status.events.jsonl should be dirty for Attack 3b simulation"
-
-        # Re-run finalize-tasks.  The coord staging helper skips the dirty status
-        # file; the remaining non-status artifacts are already committed → no new
-        # commit should be needed.
         with _finalize_patches[0], _finalize_patches[1]:
             second_result = runner.invoke(
                 app,
@@ -454,7 +319,7 @@ class TestT026CoordReFinalizeEmptyChangeset:
             )
 
         assert second_result.exit_code == 0, (
-            f"Second (re-)finalize-tasks should succeed even when only status files changed, but got exit {second_result.exit_code}:\n{second_result.output}"
+            f"Second (re-)finalize-tasks should succeed with nothing to commit, but got exit {second_result.exit_code}:\n{second_result.output}"
         )
 
 

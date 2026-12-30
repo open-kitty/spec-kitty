@@ -35,6 +35,8 @@ absence of tracers.
 
 from __future__ import annotations
 
+from tests._support.status_seed import start_ledger
+
 import json
 import logging
 import subprocess
@@ -49,7 +51,7 @@ pytestmark = pytest.mark.git_repo
 
 # Production-shaped identity: a real 26-char ULID, mid8 = first 8 chars
 # (Mission Identity Model 083+), matching the on-disk composed dir name.
-_MISSION_ID = "01KW7TRACEDELETEDCOORD0WP06"[:26]
+_MISSION_ID = "01KW7TRACEDE1ETEDC00RD0WP0"
 _MID8 = _MISSION_ID[:8]
 _MISSION_SLUG = "trace-deleted-coord-mission"
 _SLUG_WITH_MID8 = f"{_MISSION_SLUG}-{_MID8}"
@@ -57,7 +59,7 @@ _COORD_BRANCH = f"kitty/mission-{_SLUG_WITH_MID8}"
 
 # Second fixture identity: a healthy SINGLE_BRANCH mission with genuinely zero
 # tracer files (no coordination_branch declared at all).
-_HEALTHY_MISSION_ID = "01KW7TRACEHEALTHYNOCOORD0"[:26]
+_HEALTHY_MISSION_ID = "01KW7TRACEHEA1THYN0C00RD00"
 _HEALTHY_MID8 = _HEALTHY_MISSION_ID[:8]
 _HEALTHY_MISSION_SLUG = "trace-healthy-no-coord-mission"
 _HEALTHY_SLUG_WITH_MID8 = f"{_HEALTHY_MISSION_SLUG}-{_HEALTHY_MID8}"
@@ -121,7 +123,7 @@ def _build_coord_deleted_mission(repo_root: Path) -> Path:
     )
     (feature_dir / "spec.md").write_text(_SPEC_TEXT, encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n\nImplementation plan.\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    start_ledger(feature_dir)
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init mission with deleted coord branch")
@@ -159,7 +161,7 @@ def _build_healthy_no_traces_mission(repo_root: Path) -> Path:
     )
     (feature_dir / "spec.md").write_text(_SPEC_TEXT, encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n\nImplementation plan.\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    start_ledger(feature_dir)
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init healthy mission with zero tracers")

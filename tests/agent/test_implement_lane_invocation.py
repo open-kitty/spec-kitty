@@ -29,6 +29,7 @@ from specify_cli.review.lane_test_invocation import LANE_TEST_INVOCATION_HEADER
 from specify_cli.task_utils import WorkPackage
 from specify_cli.workspace.context import ResolvedWorkspace
 from tests.agent.test_workflow_review_lane_gate import _prompt_path_from_output, _setup_implement_fixture, _setup_review_fixture
+from tests._support.served_rows import state_mission_ledger
 from tests.lane_test_utils import lane_worktree_path
 from tests.specify_cli.cli.commands.test_implement_characterization import (
     ARGS,
@@ -264,6 +265,7 @@ def _review_prompt(repo: Path, workspace: ResolvedWorkspace, monkeypatch: pytest
     monkeypatch.setattr(workflow_executor, "resolve_review_completion_reviewer", lambda **_k: "reviewer")
     monkeypatch.setattr(workflow_executor, "shared_artifact_guidance", lambda *_a, **_k: [])
     wp = _review_wp(repo)
+    state_mission_ledger(repo / "kitty-specs" / _REVIEW_SLUG)
     lines = workflow_executor.build_review_prompt_lines(
         normalized_wp_id="WP01",
         wp=wp,
@@ -324,7 +326,6 @@ def action_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out", lambda repo_root, mission_slug: (repo_root, "main"))
-    monkeypatch.setattr("specify_cli.cli.commands.agent.workflow.safe_commit", lambda **kwargs: True)
     return tmp_path
 
 

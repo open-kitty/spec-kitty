@@ -84,6 +84,7 @@ def assert_json_result(result: Result, *, adopted: bool, exit_code: int) -> Any:
     return payload
 
 
+@pytest.mark.usefixtures("real_events")
 def test_real_zero_wp_status(graph: typer_click.Command, outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     subprocess.run(["git", "init", "-q", "-b", "main", str(outside)], check=True)
     (outside / ".kittify").mkdir()
@@ -91,9 +92,12 @@ def test_real_zero_wp_status(graph: typer_click.Command, outside: Path, monkeypa
     slug = "empty-contract-01M2NQCB"
     mission = outside / "kitty-specs" / slug
     (mission / "tasks").mkdir(parents=True)
-    (mission / "meta.json").write_text(json.dumps({"mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}), encoding="utf-8")
+    meta = {"mission_id": "01M2NQCB000000000000000000", "mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}
+    (mission / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    from tests._support.status_seed import start_ledger
     from tests.architectural.test_cli_placeholder_output import isolate_global_io
 
+    start_ledger(mission)
     isolate_global_io(monkeypatch)
     monkeypatch.setattr(sys, "argv", ["spec-kitty", "agent", "tasks", "status", "--json"])
     result = CliRunner().invoke(graph, ["agent", "tasks", "status", "--mission", slug, "--json"])
@@ -131,7 +135,6 @@ ADOPTED: dict[str, tuple[tuple[str, ...], int, str]] = {
     "doctor tool-surfaces": ((), 2, "outside"),
     "doctor topology": ((), 1, "outside"),
     "doctor workspaces": ((), 1, "outside"),
-    "materialize": ((), 1, "outside"),
     "mission close": ((), 1, "outside"),
     "mission follow-up": (("missing", "--pr", "1"), 1, "outside"),
     "mission add": (("missing",), 1, "outside"),
@@ -168,7 +171,6 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "agent mission record-analysis": ((), 1, "outside"),
     "agent mission setup-plan": ((), 1, "outside"),
     "agent status emit": (("missing", "--to", "missing", "--actor", "missing"), 1, "outside"),
-    "agent status materialize": ((), 1, "outside"),
     "agent status reconcile": ((), 1, "outside"),
     "agent status validate": ((), 1, "outside"),
     "agent tasks add-history": (("missing", "--note", "missing"), 1, "outside"),

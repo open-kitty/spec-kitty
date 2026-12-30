@@ -37,6 +37,7 @@ Seam checklist (per-symbol evidence):
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -50,6 +51,8 @@ from specify_cli.cli.commands.agent import tasks, tasks_status_cmd
 from specify_cli.cli.commands.agent.tasks_status_cmd import _StatusState
 from specify_cli.cli.commands.agent.tasks_status_view import StatusView
 from specify_cli.status import NON_DISPLAY_LANES, Lane
+from tests._support.default_ledger import use_empty_services
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -249,25 +252,24 @@ def test_st_status_surface_door_refusal_fails_closed(tmp_path: Path) -> None:
     assert "meta.json not found" in str(emit.call_args)
 
 
-def test_st_reduce_surface_unreadable_ref_fails_closed_with_the_mission_named(tmp_path: Path) -> None:
-    """An unreadable coordination ref is the door's typed refusal: exit 1 naming the Mission, never an empty board."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
+def test_st_reduce_surface_without_a_ledger_fails_closed_with_the_mission_named(tmp_path: Path) -> None:
+    """A Mission with no ledger is the read's typed refusal: exit 1 naming the Mission, never an empty board."""
+    mission_dir = tmp_path / "kitty-specs" / "034-feature"
+    mission_dir.mkdir(parents=True)
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01KABCDEFGHJKMNPQRSTVWXYZ0"}), encoding="utf-8")
+    use_empty_services()
 
     st = _make_state()
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     with (
-        patch(
-            "specify_cli.status.read_status_stream",
-            side_effect=StatusSurfaceRefUnreadable(repo_root=tmp_path, ref="refs/heads/coord", path="status.events.jsonl", detail="tip commit cannot be read"),
-        ),
         patch.object(tasks.console, "emit_json") as emit,
         pytest.raises(typer.Exit) as exit_info,
     ):
-        tasks_status_cmd._st_reduce_surface(st, MagicMock())
+        tasks_status_cmd._st_reduce_surface(st, tasks_status_cmd._st_status_surface(st))
     assert exit_info.value.exit_code == 1
-    assert "Cannot resolve the status source for 034-feature: Cannot read status.events.jsonl from ref" in str(emit.call_args)
-    assert "STATUS_SURFACE_REF_UNREADABLE" in str(emit.call_args)
+    assert "The status of 034-feature cannot be read" in str(emit.call_args)
+    assert "MISSION_LEDGER_NOT_FOUND" in str(emit.call_args)
 
 
 def test_st_resolve_dirs_owned_arm_never_calls_non_owned_resolution_seams(tmp_path: Path) -> None:
@@ -327,6 +329,7 @@ def test_patched_console_intercepts_load_work_packages_empty_leg(
     mission_dir = tmp_path / "kitty-specs" / "034-feature"
     (mission_dir / "tasks").mkdir(parents=True)
     (mission_dir / "meta.json").write_text('{"mission_slug": "034-feature"}', encoding="utf-8")
+    start_ledger(mission_dir)
     st = _make_state()
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"

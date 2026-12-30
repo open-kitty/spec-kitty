@@ -38,6 +38,8 @@ from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import WP_WINDOW_KEY
 from tests._meta_write_support import record_fixture_acceptance
+from tests._support.default_ledger import use_real_services
+from tests._support.status_seed import edit_status_rows, replace_status_rows, start_ledger, status_rows
 from tests.integration import single_branch_window_support as sb
 from tests.terminus.canceled_dependency_support import (
     ACTOR,
@@ -49,7 +51,6 @@ from tests.terminus.canceled_dependency_support import (
     build_canceled_dependency_mission,
 )
 from tests.terminus.conftest import (
-    _STATUS_EVENTS_FILENAME,
     CoordMission,
     PlantedChange,
     _bootstrapped_home_template,
@@ -141,7 +142,8 @@ class ShapeMission:
     ``"single_branch"``. ``subject_wp`` is the work package the approval-stamp axis acts on;
     ``window_wps`` are the approved code-lane work packages the window-state axis acts on.
     ``env`` holds extra CLI environment the builder's own harness sets (the ``single_branch``
-    builder's XDG/origin-check isolation).
+    builder's XDG/origin-check isolation). ``history`` holds the rows of a template built in an
+    earlier test (:func:`as_template`): each test has its own ledger, so a copy records them again.
     """
 
     root: Path
@@ -158,6 +160,7 @@ class ShapeMission:
     subject_wp: str = "WP01"
     window_wps: tuple[str, ...] = ()
     env: Mapping[str, str] = field(default_factory=dict)
+    history: tuple[Mapping[str, Any], ...] | None = None
 
     @property
     def feature_dir(self) -> Path:
@@ -220,12 +223,29 @@ def _repair_worktree_links(repo: Path, old_root: Path, new_root: Path) -> None:
             new_dotgit.write_text(f"gitdir: {admin}\n", encoding="utf-8")
 
 
+def as_template(mission: ShapeMission) -> ShapeMission:
+    """*mission* with its recorded history, so a later test, whose ledger is another one, can copy it."""
+    return replace(mission, history=tuple(status_rows(mission.feature_dir)))
+
+
+def record_history(mission: ShapeMission) -> None:
+    """Give the test a new ledger that holds exactly *mission*'s template history (:func:`as_template`).
+
+    Two copies of one template share the Mission's id, so a test that runs both records the history
+    again before the second run.
+    """
+    assert mission.history is not None, "only a copy of a template carries its history"
+    replace_status_rows(mission.feature_dir, mission.history)
+
+
 def copy_mission(mission: ShapeMission, dest_root: Path) -> ShapeMission:
-    """Copy *mission*'s whole root to *dest_root* and return the mission rebased onto the copy.
+    """Copy *mission*'s whole root to *dest_root*, give the test a new ledger with its history, and return the copy.
 
     Linked worktrees are re-pointed at the copy, so a run on the copy can never touch the
     original (the original stays a read-only template shared across cells).
     """
+    if mission.history is None:
+        mission = as_template(mission)
     shutil.copytree(mission.root, dest_root, symlinks=True)
     copied = replace(
         mission,
@@ -235,6 +255,7 @@ def copy_mission(mission: ShapeMission, dest_root: Path) -> ShapeMission:
         env={key: value.replace(str(mission.root), str(dest_root)) for key, value in mission.env.items()},
     )
     _repair_worktree_links(copied.repo, mission.root, dest_root)
+    record_history(copied)
     return copied
 
 
@@ -428,25 +449,9 @@ def _interrupted_child_report(mission: ShapeMission, extra: Sequence[str]) -> di
 # --------------------------------------------------------------------------- the event-log axes
 
 
-def _event_logs(repo: Path) -> list[Path]:
-    logs: list[Path] = []
-    for directory, subdirectories, files in os.walk(repo):
-        subdirectories[:] = sorted(name for name in subdirectories if name != ".git")
-        if _STATUS_EVENTS_FILENAME in files:
-            logs.append(Path(directory) / _STATUS_EVENTS_FILENAME)
-    return logs
-
-
-def rewrite_events(mission: ShapeMission, edit: Callable[[dict[str, Any]], dict[str, Any] | None], message: str) -> None:
-    """Rewrite every copy of the mission's event log with *edit* and commit each copy where it lives.
-
-    *edit* returns the replacement event or ``None`` to keep it unchanged (its bytes are kept). A
-    copy whose bytes do not change is not committed. Modelled on
-    ``canceled_dependency_support.strip_lane_head_stamps``.
-    """
-    with deterministic_commit_dates(mission.repo):
-        for log in _event_logs(mission.repo):
-            _rewrite_one(log, edit, message)
+def rewrite_events(mission: ShapeMission, edit: Callable[[dict[str, Any]], dict[str, Any] | None]) -> None:
+    """Record the Mission's history again with *edit* applied to each row (``None`` keeps the row)."""
+    edit_status_rows(mission.feature_dir, edit)
 
 
 def _is_opening(event: Mapping[str, Any], wp_id: str) -> bool:
@@ -521,34 +526,7 @@ def set_window_state(mission: ShapeMission, wp_id: str, state: str, *, openers: 
             metadata[WP_WINDOW_KEY] = value
         return {**event, "policy_metadata": metadata or None}
 
-    # The counter restarts per log copy: every copy holds the same history. Pinned dates: two
-    # copies on one parent must stay one commit (see deterministic_commit_dates).
-    with deterministic_commit_dates(mission.repo):
-        for log in _event_logs(mission.repo):
-            counter["n"] = 0
-            _rewrite_one(log, _edit, f"test: wp_window={state} for {wp_id}")
-
-
-def _rewrite_one(log: Path, edit: Callable[[dict[str, Any]], dict[str, Any] | None], message: str) -> None:
-    lines: list[str] = []
-    changed = False
-    for line in log.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        event = json.loads(line)
-        edited = edit(event)
-        # An edit that restates the event is no change: since WP07 the status writer records
-        # the very ``wp_window`` a ``recorded`` state asks for, so there is nothing to commit.
-        if edited is None or edited == event:
-            lines.append(line)
-            continue
-        changed = True
-        lines.append(json.dumps(edited, sort_keys=True))
-    if not changed:
-        return
-    log.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
-    _git(log.parent, "add", str(log))
-    _git(log.parent, "commit", "-qm", message)
+    rewrite_events(mission, _edit)
 
 
 def set_window_states(mission: ShapeMission, window: str) -> None:
@@ -590,9 +568,7 @@ def apply_stamp(mission: ShapeMission, stamp: str) -> None:
     if stamp == "present":
         return
     if stamp == "missing":
-        # strip_approval_stamps commits each event-log copy where it lives: pin the dates.
-        with deterministic_commit_dates(mission.repo):
-            strip_approval_stamps(mission.coord_mission(), mission.subject_wp)
+        strip_approval_stamps(mission.coord_mission(), mission.subject_wp)
         return
     if stamp == "rewritten":
         if mission.topology == "single_branch":
@@ -626,7 +602,7 @@ def _bootstrap_one_lane_coord(tmp_path: Path, *, mid8: str, wps: tuple[str, ...]
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in wps:
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp, dependencies=()), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap one-lane mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)
@@ -794,6 +770,7 @@ def _single_branch_env(base: Path) -> dict[str, str]:
 
 def build_single_branch_base(tmp_path: Path) -> ShapeMission:
     """The promoted S8 ``single_branch`` builder (real CLI, protected ``main``, minted Mission branch), nothing approved yet."""
+    use_real_services()
     tmp_path.mkdir(parents=True, exist_ok=True)
     repo, slug = sb.build_template(tmp_path, commit_to_target=False)
     meta = json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8"))
@@ -938,10 +915,7 @@ DEP_BRANCH = "dep-branch"
 
 
 def _events(mission: ShapeMission) -> list[dict[str, Any]]:
-    log = mission.feature_dir / _STATUS_EVENTS_FILENAME
-    coord_logs = [p for p in _event_logs(mission.repo) if p != log]
-    source = coord_logs[0] if coord_logs else log
-    return [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return status_rows(mission.feature_dir)
 
 
 def stop_inherited_tracing() -> None:

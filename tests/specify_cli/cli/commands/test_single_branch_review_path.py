@@ -26,7 +26,7 @@ from tests.utils import _seed_canonical_wp_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_MISSION_ID = "01REVIEWPATHMISSION0000001"
+_MISSION_ID = "01REVJEWPATHMJSSJXN0000001"
 
 
 def _git(repo: Path, *args: str) -> str:

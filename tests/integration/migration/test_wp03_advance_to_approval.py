@@ -15,9 +15,9 @@ This module closes that gap.
 In the now-fixed codebase, ``finalize-tasks`` itself writes ``lanes.json``
 for owned WPs (WP01 of this same mission), so the #4758 wedge can no longer
 be produced through the documented command sequence -- it is reproduced
-directly at the canonical event-log layer instead, exactly mirroring
-``test_mission_state_lanes_rebuild.py``'s ``_seed_wedged_events``: the event
-log is advanced past ``planned`` while ``lanes.json`` stays absent, modeling
+directly in the Mission's ledger instead, exactly mirroring
+``test_mission_state_lanes_rebuild.py``'s ``_seed_wedged_events``: the
+ledger is advanced past ``planned`` while ``lanes.json`` stays absent, modeling
 the historical bug/interruption move-task itself could never produce through
 its own guarded path.
 """
@@ -37,6 +37,8 @@ from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.migration.mission_state import LANES_REBUILT_ACTION, repair_repo
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.emit import emit_status_transition
+from specify_cli.status import materialize_snapshot
+from tests._support.status_seed import start_ledger, status_rows
 from tests.lane_test_utils import commit_lane_implementation, create_lane_branch
 from tests._support.mission_definition import record_mission_type
 
@@ -72,7 +74,7 @@ def _disable_move_task_sync_side_effects(monkeypatch: pytest.MonkeyPatch) -> Non
 def _build_wedged_repo(tmp_path: Path) -> tuple[Path, Path]:
     """A real, committed git repo carrying the #4758 wedge.
 
-    WP01's canonical event log is past ``planned`` (``claimed``) while
+    WP01's recorded lane is past ``planned`` (``claimed``) while
     ``lanes.json`` is absent from disk -- the exact shape
     ``specify_cli.lanes.persistence.is_execution_wedged`` detects and this
     WP's ``doctor mission-state --fix`` repairs.
@@ -122,6 +124,7 @@ def _build_wedged_repo(tmp_path: Path) -> tuple[Path, Path]:
     # bypassing move-task, which would itself refuse without lanes.json (the
     # wedge is, by definition, a state move-task cannot produce through its
     # own guarded path; it models an earlier bug/interruption).
+    start_ledger(feature_dir)
     bootstrap_canonical_state(feature_dir, _MISSION_SLUG, repo_root=repo)
     emit_status_transition(
         feature_dir,
@@ -132,16 +135,8 @@ def _build_wedged_repo(tmp_path: Path) -> tuple[Path, Path]:
         actor=compose_status_actor(role="implementer", tool=_AGENT, binding=None),
         mission_slug=_MISSION_SLUG,
         repo_root=repo,
-        fan_out=False,
     )
     assert read_lanes_json(feature_dir) is None, "fixture precondition: wedge has no lanes.json"
-
-    # Commit the wedge state (mirrors finalize-tasks committing canonical
-    # status on the historical, buggy tree): repair_repo's git-safe guard
-    # refuses a dirty mission dir, and a real committed wedge is what the
-    # documented recovery path actually repairs in production.
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "seed #4758 wedge: WP01 claimed, no lanes.json")
 
     return repo, feature_dir
 
@@ -182,23 +177,21 @@ def test_repaired_wedge_advances_to_approval_on_default_lane_cli(tmp_path: Path,
     # The wedged claim was made with no lanes.json, so it recorded no work window, and
     # ``implementation-ready`` reads only a recorded one. Follow the route its refusal names:
     # reset to planned from in_progress, claim again, implement, then drive the rest to approval.
-    _move("doing")
+    _move("in_progress")
     reason = tmp_path / "claim-again.md"
     reason.write_text("**Issue**: the wedged claim recorded no work window.\n", encoding="utf-8")
     _move("planned", "--review-feedback-file", str(reason))
     _move("claimed")
-    _move("doing")
+    _move("in_progress")
     commit_lane_implementation(repo, feature_dir, lane_id=lanes.lanes[0].lane_id, path="src/wp01/mod.py")
     _move("for_review")
     _move("in_review", "--reviewer", "reviewer", agent=_REVIEWER)
     _move("approved", "--reviewer", "reviewer", "--approval-ref", "local-review", agent=_REVIEWER)
 
-    events = [json.loads(line) for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    transitions = [row["to_lane"] for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
+    transitions = [row["to_lane"] for row in status_rows(feature_dir) if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert transitions == ["planned", "claimed", "in_progress", "planned", "claimed", "in_progress", "for_review", "in_review", "approved"]
 
-    final_state = json.loads((feature_dir / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
-    assert final_state["lane"] == "approved"
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == "approved"
 
 
 # ---------------------------------------------------------------------------

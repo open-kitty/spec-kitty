@@ -1,6 +1,6 @@
 """#6400 (FR-008 / FR-009): mark-status, add-history and action notes write the structured actor.
 
-Every annotation these commands append to ``status.events.jsonl`` carries the 4-key
+Every annotation these commands record carries the 4-key
 structured actor ``{tool, role, profile, model}`` (the ``spec_kitty_events`` 11 diary
 shape; spec C-006 defers ``profile_source``), never a bare string:
 
@@ -33,11 +33,11 @@ from specify_cli.cli.commands.agent import workflow
 from specify_cli.frontmatter import write_frontmatter
 from specify_cli.review.lock import ReviewLock
 from specify_cli.status import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission,
-    _unprotect_main,
     _init_git_repo,
+    _unprotect_main,
     _write_wp_and_lanes,
 )
 from tests.lane_test_utils import lane_worktree_path, write_single_lane_manifest
@@ -55,10 +55,7 @@ def _actor(tool: str | None, role: str, *, profile: str = "unknown", model: str 
 
 
 def _raw_events(feature_dir: Path) -> list[dict[str, Any]]:
-    path = feature_dir / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return status_rows(feature_dir)
 
 
 def _annotations(feature_dir: Path) -> list[dict[str, Any]]:
@@ -71,7 +68,7 @@ def _annotations(feature_dir: Path) -> list[dict[str, Any]]:
 
 
 @pytest.fixture()
-def lanes_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str, Path]:
+def lanes_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_events: object) -> tuple[Path, str, Path]:
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_git_repo(repo)
@@ -243,8 +240,6 @@ def claim_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr("specify_cli.cli.commands.agent.workflow.safe_commit", lambda **kwargs: True)
-    monkeypatch.setattr(workflow, "_commit_workflow_change", lambda **kwargs: None)
     return repo_root
 
 
@@ -303,9 +298,10 @@ def _assert_structured(events: list[dict[str, Any]], expected: dict[str, str | N
 @pytest.mark.parametrize("resume_args", [("--agent", "claude"), ()], ids=["with-agent", "bare"])
 def test_implement_resume_refresh_carries_the_implementer_actor(claim_repo: Path, resume_args: tuple[str, ...]) -> None:
     feature_dir = _seed_claim_mission(claim_repo, Lane.PLANNED)
+    seeded = len(_raw_events(feature_dir))
     first = _invoke("implement", "--agent", "claude")
     assert first.exit_code == 0, first.stdout
-    _assert_structured(_raw_events(feature_dir)[1:], _actor("claude", "implementer"))
+    _assert_structured(_raw_events(feature_dir)[seeded:], _actor("claude", "implementer"))
     before = len(_raw_events(feature_dir))
 
     second = _invoke("implement", *resume_args)
@@ -318,9 +314,10 @@ def test_implement_resume_refresh_carries_the_implementer_actor(claim_repo: Path
 
 def test_review_claim_and_reclaim_carry_the_reviewer_actor(claim_repo: Path) -> None:
     feature_dir = _seed_claim_mission(claim_repo, Lane.FOR_REVIEW)
+    seeded = len(_raw_events(feature_dir))
     first = _invoke("review", "--agent", "claude-reviewer")
     assert first.exit_code == 0, first.stdout
-    _assert_structured(_raw_events(feature_dir)[1:], _actor("claude-reviewer", "reviewer"))
+    _assert_structured(_raw_events(feature_dir)[seeded:], _actor("claude-reviewer", "reviewer"))
     before = len(_raw_events(feature_dir))
     # The first review session ends; the re-claim is a fresh session on the same lane.
     ReviewLock.release(lane_worktree_path(claim_repo, _CLAIM_SLUG))

@@ -37,10 +37,10 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from specify_cli.cli.commands.implement_cores import _is_runtime_frontmatter_only_wp_diff, _is_self_write_only_diff, resolve_planning_artifact_staging
-from specify_cli.frontmatter import WP_RUNTIME_FIELDS
 from specify_cli.cli.commands import implement_phases
+from specify_cli.cli.commands.implement_cores import _is_runtime_frontmatter_only_wp_diff, _is_self_write_only_diff, resolve_planning_artifact_staging
 from specify_cli.cli.commands.implement_phases import AllocationResult
+from specify_cli.frontmatter import WP_RUNTIME_FIELDS
 from specify_cli.lanes.implement_support import LaneWorkspaceResult
 from specify_cli.status.reducer import wp_snapshot_state
 from tests._support.git_cli import git_out

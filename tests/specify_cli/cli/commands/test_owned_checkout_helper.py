@@ -59,13 +59,13 @@ import pytest
 import typer
 
 from mission_runtime import ActionContextError, OwnedRefusalCode
-from tests._owned_fixtures import mint_test_fact
 from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
 from specify_cli.core.owned_mission import (
-    MISSION_CONTEXT_UNRESOLVED,
     LIFECYCLE_OWNED_TOPOLOGIES,
     MISSION_CONTEXT_CONFLICT,
+    MISSION_CONTEXT_UNRESOLVED,
 )
+from tests._owned_fixtures import mint_test_fact
 
 # Re-exported (T039 step 1) so this file's real-git cases use the ONE
 # canonical R/P/S fixture set instead of a hand-rolled equivalent.
@@ -155,7 +155,6 @@ class TestContextHelpers:
 
     def test_render_context_human_prints_expected_lines(self, capsys: pytest.CaptureFixture[str]) -> None:
         from mission_runtime import MissionExecutionContext
-
         from specify_cli.cli.commands.agent.context import _render_context_human
 
         context = MissionExecutionContext(

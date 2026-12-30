@@ -30,10 +30,10 @@ from specify_cli.status import Lane
 from specify_cli.status.actor import compose_status_actor, role_for_hop
 from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.usefixtures("real_events")]
 
 _MISSION_SLUG = "001-verdict-attribution"
 _CLAIMED_REVIEWER = "claude-reviewer"
@@ -95,6 +95,7 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mission_slug
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["status_phase"] = "1"
     meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     (feature_dir / "tasks.md").write_text("# Tasks\n\n## WP01 - Core\n\n(no subtasks)\n", encoding="utf-8")
     (tasks_dir / "WP01-core.md").write_text(
         "---\nwork_package_id: WP01\ntitle: Core\nagent: reviewer\nsubtasks: []\ntracker_refs: []\ndependencies: []\n"
@@ -303,7 +304,6 @@ def test_resolver_fills_identity_directly(tmp_path: Path, monkeypatch: pytest.Mo
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=False,

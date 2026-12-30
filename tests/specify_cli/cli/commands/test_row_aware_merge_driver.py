@@ -72,7 +72,6 @@ def _read_json(path: Path) -> dict[str, Any]:
 @pytest.mark.parametrize(
     "driver_command",
     [
-        "merge-driver-event-log",
         "merge-driver-meta",
         "merge-driver-traces",
         "merge-driver-acceptance-matrix",
@@ -80,7 +79,7 @@ def _read_json(path: Path) -> dict[str, Any]:
     ],
 )
 def test_merge_driver_refuses_relative_traversal_escape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, driver_command: str) -> None:
-    """#2970: a ``../`` traversal argument is refused before any I/O (all 5 drivers)."""
+    """#2970: a ``../`` traversal argument is refused before any I/O (all four drivers)."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "O").write_text("", encoding="utf-8")
     (tmp_path / "A").write_text("SENTINEL-UNTOUCHED", encoding="utf-8")
@@ -100,7 +99,6 @@ def test_merge_driver_refuses_relative_traversal_escape(tmp_path: Path, monkeypa
 @pytest.mark.parametrize(
     "driver_command",
     [
-        "merge-driver-event-log",
         "merge-driver-meta",
         "merge-driver-traces",
         "merge-driver-acceptance-matrix",
@@ -109,7 +107,7 @@ def test_merge_driver_refuses_relative_traversal_escape(tmp_path: Path, monkeypa
 )
 def test_merge_driver_refuses_absolute_path_escape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, driver_command: str) -> None:
     """#2970: an absolute-path argument (e.g. ``/etc/...``-shaped) outside the
-    working directory is refused before any read/write (all 5 drivers)."""
+    working directory is refused before any read/write (all four drivers)."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "O").write_text("", encoding="utf-8")
     (tmp_path / "A").write_text("SENTINEL-UNTOUCHED", encoding="utf-8")
@@ -562,9 +560,7 @@ def test_merge_driver_acceptance_matrix_writes_result_to_ours(tmp_path: Path) ->
 # pair and a target-lineage/lane pair diverge from -- and drives the actual
 # registered driver FUNCTION (in-process; the underlying reconciliation logic
 # is identical whether invoked via the CLI subprocess or in-process -- the
-# subprocess boundary is exercised separately by the real ``git merge``
-# integration coverage in ``tests/consolidation/test_event_log_merge_driver_
-# integration.py`` and the #2804 regression). No dependency on WP01: %O is
+# subprocess boundary is exercised separately by the #2804 regression). No dependency on WP01: %O is
 # drawn from the matrix's own git lineage, never a lane base SHA.
 
 

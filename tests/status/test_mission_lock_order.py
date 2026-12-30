@@ -1,8 +1,8 @@
 """Every per-Mission lock caller takes the canonical key (mission-writer-followups WP13, plan A1, A4, A6, A7).
 
 The fixture is a legacy bare-directory coordination Mission: a primary directory ``060-test`` whose
-``meta.json`` records a coordination branch and mid8 ``01COORD0``, beside the coordination directory
-``060-test-01COORD0``. ``BookkeepingTransaction`` and the core doors lock ``060-test-01COORD0``; a caller
+``meta.json`` records a coordination branch and mid8 ``01C00RD0``, beside the coordination directory
+``060-test-01C00RD0``. ``BookkeepingTransaction`` and the core doors lock ``060-test-01C00RD0``; a caller
 that keys on ``feature_dir.name`` locks ``060-test`` and can invert lock order against them.
 """
 
@@ -15,8 +15,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any
 
 import pytest
 
@@ -28,14 +27,10 @@ from specify_cli.missions._read_path_resolver import mission_write_lock_dir
 from specify_cli.status import FeatureStatusLockTimeoutError, mission_lock_key
 from specify_cli.status.locking import feature_status_lock_path
 from specify_cli.status.mission_write import mission_write_lock
-
-if TYPE_CHECKING:
-    from specify_cli.coordination.coord_seed import _SeedRequest
-
-pytestmark = [pytest.mark.unit]
+from tests._support.served_rows import state_mission_ledger
 
 SLUG = "060-test"
-MID8 = "01COORD0"
+MID8 = "01C00RD0"
 COORD_NAME = f"{SLUG}-{MID8}"
 WAIT_SECONDS = 1.0
 TIMEOUT_SECONDS = 0.5
@@ -99,7 +94,8 @@ def _drive_emit_inner_state(repo: Path, primary: Path, coord: Path, _mp: pytest.
     from specify_cli.status.emit import emit_inner_state_changed
     from specify_cli.status.wp_state import WPInnerStateDelta
 
-    emit_inner_state_changed(primary, "WP01", WPInnerStateDelta(shell_pid="1"), actor="t", mission_slug=SLUG, repo_root=repo)
+    state_mission_ledger(primary)
+    emit_inner_state_changed(primary, "WP01", WPInnerStateDelta(shell_pid=1), actor="t", mission_slug=SLUG, repo_root=repo)
 
 
 @contextmanager
@@ -133,19 +129,10 @@ def _drive_review_start(repo: Path, primary: Path, coord: Path, mp: pytest.Monke
         start_review_status(feature_dir=primary, mission_slug=SLUG, wp_id="WP01", actor="t", workspace_context="w", execution_mode="worktree", repo_root=repo)
 
 
-def _drive_coord_seed(repo: Path, primary: Path, coord: Path, mp: pytest.MonkeyPatch) -> None:
-    import specify_cli.coordination.coord_seed as module
-
-    mp.setattr(module, "_seed_coord_surface_locked", lambda *_a, **_k: None)
-    request = SimpleNamespace(owned=None, repo_root=repo, mission_dir_name=COORD_NAME, root_mission_dir=primary, mission_slug=SLUG)
-    module._seed_coord_surface(cast("_SeedRequest", request))
-
-
 _DRIVERS: dict[str, Driver] = {
     "emit_inner_state_changed": _drive_emit_inner_state,
     "start_implementation_status": _drive_lifecycle_start,
     "start_review_status": _drive_review_start,
-    "coord seed": _drive_coord_seed,
 }
 
 
@@ -335,26 +322,6 @@ def test_lifecycle_path_and_implement_claim_path_do_not_deadlock(mission: Missio
 # ---------------------------------------------------------------------------
 # Handoffs from the WP01 review
 # ---------------------------------------------------------------------------
-
-
-def test_a_coord_seed_hold_is_registered_for_held_key_reuse(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A nested ``mission_lock_key`` inside the seed's hold keeps the held key when the Mission's meta changes (A4)."""
-    import specify_cli.coordination.coord_seed as module
-
-    repo, primary, _coord = mission
-    meta_path = primary / "meta.json"
-    seen: list[str] = []
-
-    def _locked(_request: object) -> None:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta.pop("coordination_branch")
-        meta_path.write_text(json.dumps(meta), encoding="utf-8")
-        seen.append(mission_lock_key(primary, repo_root=repo))
-
-    monkeypatch.setattr(module, "_seed_coord_surface_locked", _locked)
-    request = SimpleNamespace(owned=None, repo_root=repo, mission_dir_name=COORD_NAME, root_mission_dir=primary, mission_slug=SLUG)
-    module._seed_coord_surface(cast("_SeedRequest", request))
-    assert seen == [COORD_NAME]
 
 
 def test_an_owned_checkout_transaction_hold_is_found_from_the_main_repo_root(mission: Mission, tmp_path: Path) -> None:

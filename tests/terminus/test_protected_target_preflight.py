@@ -3,7 +3,7 @@
 A LANES mission (no coordination branch) whose recorded target is the protected
 ``main`` records its ``done`` bookkeeping on ``main``. The workflow mutation policy
 refuses that write (``PROTECTED_BRANCH_REFUSED``), but pre-fix it only did so from
-``_phase_record_done_and_project``: AFTER the squash had advanced ``main``. The
+the bookkeeping phase: AFTER the squash had advanced ``main``. The
 rollback door now restores that crash; this contract is stronger -- the
 refusal happens BEFORE any branch moves and before a merge record is written
 with the policy's own code, message and remedy.
@@ -127,7 +127,7 @@ def test_target_override_cannot_launder_the_recorded_protected_target(tmp_path: 
 
 
 def test_control_unprotected_target_consolidates(tmp_path: Path) -> None:
-    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="develop", mid8="01M5385U")
+    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="develop", mid8="01M5385Y")
 
     result = _consolidate(mission)
 
@@ -175,8 +175,6 @@ def test_control_all_done_mission_is_not_refused(tmp_path: Path) -> None:
     """An all-done run writes no ``done`` bookkeeping, so there is nothing for the policy to refuse."""
     mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="main", mid8="01M5385A")
     seed_status_rows(mission.feature_dir, [_event(mission, wp, "approved", "done") for wp in ("WP01", "WP02")])
-    git(mission.repo, "add", str(mission.feature_dir / "status.events.jsonl"))
-    git(mission.repo, "commit", "-qm", "chore: record WP01/WP02 done")
 
     result = _consolidate(mission)
 
@@ -256,13 +254,14 @@ def test_control_single_branch_commit_to_target_is_not_refused(tmp_path: Path) -
 def test_resume_after_a_crash_points_at_abort_instead_of_claiming_nothing_moved(tmp_path: Path) -> None:
     """A ``--resume`` refused up front must not claim no branch moved: an earlier attempt did.
 
-    Crash residue (advanced ``main`` + mission branch + a resumable record) comes
-    from the hard-killed real run of ``test_abort_restores_snapshot``; the ``--resume``
-    itself is the unpatched real CLI, so the up-front preflight refuses it.
+    Crash residue (advanced target + mission branch + a resumable record) comes from the
+    hard-killed real run of ``test_abort_restores_snapshot``; the target is protected only after
+    that run, and the ``--resume`` itself is the unpatched real CLI, so the up-front preflight refuses it.
     """
     from tests.terminus.test_abort_restores_snapshot import _crashed_lanes_run
 
     mission, _before = _crashed_lanes_run(tmp_path, "01M5385R")
+    _commit_protection_config(mission, "protection:\n  protected_branches:\n    - develop\n")
     crashed = ref_shas(mission)
 
     result = _consolidate(mission, "--resume")
@@ -328,7 +327,7 @@ def _assert_override_refused_before_any_mutation(
 @pytest.mark.regression
 def test_target_override_onto_protected_main_is_refused_before_any_mutation(tmp_path: Path) -> None:
     """#6464: ``consolidate --target main`` on a Mission recorded for ``develop`` never commits to ``main``."""
-    mission = _build_override_fixture(tmp_path, "01M6464O")
+    mission = _build_override_fixture(tmp_path, "01M6464Z")
     main_before = git(mission.repo, "rev-parse", _OVERRIDE_TARGET).stdout.strip()
     before, reflogs_before = ref_shas(mission), _reflogs(mission)
 

@@ -40,8 +40,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 runner = CliRunner()
 
 MISSION_SLUG = "gate-parity"
-MID8 = "01KGATE00"
-MISSION_ID = "01KGATE00000000000000000000"
+MID8 = "01KGATE0"
+MISSION_ID = "01KGATE0000000000000000000"
 MISSION_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 COORD_BRANCH = f"kitty/mission-{MISSION_DIRNAME}"
 
@@ -83,13 +83,10 @@ def _manifest() -> LanesManifest:
 
 
 def _seed_planned_on_coord(repo: Path) -> None:
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
     seed = StatusEvent(
-        event_id="01SEEDGENESIS0000000000001",
+        event_id="01SEEDGENES1S0000000000001",
         mission_slug=MISSION_SLUG,
         mission_id=MISSION_ID,
         wp_id="WP01",
@@ -103,12 +100,7 @@ def _seed_planned_on_coord(repo: Path) -> None:
     )
     worktree = repo / ".worktrees" / "seed-coord"
     _git(repo, "worktree", "add", "-q", str(worktree), COORD_BRANCH)
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / MISSION_DIRNAME),
-        [seed],
-    )
-    _git(worktree, "add", "-A")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
+    seed_status_events(worktree / "kitty-specs" / MISSION_DIRNAME, [seed])
     _git(repo, "worktree", "remove", "-f", str(worktree))
 
 
@@ -303,7 +295,9 @@ def test_move_task_parity_checkout_absent(tmp_path: Path) -> None:
     _remove_checkout(repo, lane_worktree)
     assert _move_task_verdict(repo) == (True, [])
 
-    # No commit beyond base and no checkout: the same shared verdict refuses.
+
+def test_move_task_refuses_with_no_commit_and_no_checkout(tmp_path: Path) -> None:
+    """No commit beyond base and no checkout: the same shared verdict refuses."""
     other = _build_mission(tmp_path / "r2")
     other_worktree = _start_implementation(other)
     _remove_checkout(other, other_worktree)

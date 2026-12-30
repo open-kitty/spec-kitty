@@ -27,9 +27,7 @@ from specify_cli.upgrade.ledger import MigrationLedger, build_record
 from specify_cli.core.project_metadata import ProjectMetadata
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
 from specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees import ExcludeWorktreesMigration
-from specify_cli.upgrade.migrations.m_3_2_6_decisions_event_log_merge_driver import (
-    DecisionsEventLogMergeDriverMigration,
-)
+from specify_cli.upgrade.migrations.m_3_2_7_review_cycle_merge_driver import ReviewCycleMergeDriverMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
 
@@ -37,8 +35,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 #: A current version well above every sub-current migration's target.
 _CURRENT = "4.0.0rc7"
-_DECISIONS_ATTR = "kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log"
-_DECISIONS_DRIVER = "spec-kitty merge-driver-event-log %O %A %B"
+(_DRIVER,) = ReviewCycleMergeDriverMigration.drivers
 
 
 @pytest.fixture
@@ -109,18 +106,18 @@ def test_exclude_worktrees_subcurrent_selected_and_lands(only_registry: type[Mig
 
 
 def test_merge_driver_subcurrent_selected_and_lands(only_registry: type[MigrationRegistry], git_project: Path) -> None:
-    only_registry.register(DecisionsEventLogMergeDriverMigration)
+    only_registry.register(ReviewCycleMergeDriverMigration)
     # Pulled clone carries the tracked .gitattributes half but not the clone-local git config.
-    (git_project / ".gitattributes").write_text(f"{_DECISIONS_ATTR}\n", encoding="utf-8")
+    (git_project / ".gitattributes").write_text(f"{_DRIVER.attributes_entry}\n", encoding="utf-8")
     _pulled_clone_metadata(git_project)
-    assert _local_config(git_project, "merge.spec-kitty-event-log.driver") is None
+    assert _local_config(git_project, f"merge.{_DRIVER.config_key}.driver") is None
 
-    assert _registered_ids(DecisionsEventLogMergeDriverMigration, git_project) == [DecisionsEventLogMergeDriverMigration.migration_id]
+    assert _registered_ids(ReviewCycleMergeDriverMigration, git_project) == [ReviewCycleMergeDriverMigration.migration_id]
 
     result = MigrationRunner(git_project).upgrade(_CURRENT, include_worktrees=False)
     assert result.success, result.errors
-    assert DecisionsEventLogMergeDriverMigration.migration_id in result.migrations_applied
-    assert _local_config(git_project, "merge.spec-kitty-event-log.driver") == _DECISIONS_DRIVER
+    assert ReviewCycleMergeDriverMigration.migration_id in result.migrations_applied
+    assert _local_config(git_project, f"merge.{_DRIVER.config_key}.driver") == _DRIVER.command
 
 
 # --------------------------------------------------------------------------------------

@@ -21,24 +21,20 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-
-from tests._support.ledger_harness import PredeterminedLedger
-from tests._support.served_rows import serve_mission_created
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
-from specify_cli.core.mission_creation import MissionCreationResult
-
 from specify_cli.cli.commands.agent.mission import app as mission_app
-from specify_cli.core.mission_creation import create_mission_core
+from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
 from specify_cli.core.paths import MissionMetaReadError
 from specify_cli.missions._create import (
     CoordinationBranchDiverged,
     coordination_branch_name,
     ensure_coordination_branch,
 )
+from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
-
+from tests._support.served_rows import serve_mission_created
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -1020,6 +1016,9 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topo
     fixing the hook yields exactly one Mission); ``single_branch`` keeps its
     resumable scaffold (probe ``found``). Neither is ever ``MISSION_RESUME_MALFORMED``."""
     _init_repo(tmp_path)
+    if topology == "coord":
+        # Protected ``main`` skips the scaffold commit, so no hook would run: create on an unprotected target.
+        _git(tmp_path, "checkout", "-q", "-b", "develop")
     _install_aborting_pre_commit_hook(tmp_path)
     slug = "hook-abort"
 

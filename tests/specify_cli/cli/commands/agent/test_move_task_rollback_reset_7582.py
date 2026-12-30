@@ -3,9 +3,9 @@
 Mission ``next-lifecycle-integrity-01M77BWP`` (WP04, FR-011..FR-015, SC-004).
 Operator ruling 2026-11-12: a recorded reset with narrowing.
 
-* FR-011 — every ``move-task --to planned`` records the reset on the PLANNED
-  transition event as ``policy_metadata.rollback_reset`` (scope, reset ids,
-  previously completed ids, reason), merged beside ``lane_head`` / ``wp_window``.
+* FR-011 -- every ``move-task --to planned`` reports the reset (scope, reason) and records
+  each subtask's new state; the PLANNED row carries only its ``lane_head`` stamp, because no
+  decision read the former ``policy_metadata.rollback_reset`` copy back from history.
 * FR-012 — ``--reset-subtasks T002[,T003]`` resets only the named ids.
 * FR-013 — a narrowing is refused before any write when an id is not on the
   roster, an id is ``skipped``, no ``--note``/``--reason`` is given, or the
@@ -27,8 +27,8 @@ from __future__ import annotations
 
 import json
 import subprocess
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -43,7 +43,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status import Lane, StatusEvent, WPInnerStateDelta, emit_inner_state_changed, wp_snapshot_state
 from specify_cli.status.models import SubtaskStatus, SubtaskValue
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger, status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -51,7 +51,6 @@ _SLUG = "001-reset-mission"
 _WP_SLUG = "WP01-test-task"
 _ROSTER = ("T001", "T002")
 _FEEDBACK_BODY = "## Reviewer feedback\n\nT002 regressed: the parser drops trailing commas.\n"
-_EVENTS_FILE = "status.events.jsonl"
 
 
 # --------------------------------------------------------------------------- #
@@ -187,6 +186,7 @@ def _build_repo(
         ),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     write_lanes_json(feature_dir, _manifest())
     (feature_dir / "tasks.md").write_text("## WP01 Test\n\n- [x] T001 First\n- [x] T002 Second\n", encoding="utf-8")
     _write_wp(tasks_dir / f"{_WP_SLUG}.md")
@@ -246,12 +246,12 @@ def _subtask_lanes(feature_dir: Path) -> dict[str, str]:
     return {str(tid): str(value) for tid, value in (state.get("subtasks") or {}).items()}
 
 
-def _write_surface(repo: Path, feature_dir: Path, sub_artifact_dir: Path) -> tuple[str, bytes, tuple[str, ...], str]:
-    """HEAD, the event log bytes, the review-cycle files and the git status (the refusal's no-write witness)."""
+def _write_surface(repo: Path, feature_dir: Path, sub_artifact_dir: Path) -> tuple[str, list[dict[str, Any]], tuple[str, ...], str]:
+    """HEAD, the recorded rows, the review-cycle files and the git status (the refusal's no-write witness)."""
     cycles = tuple(sorted(p.name for p in sub_artifact_dir.glob("review-cycle-*.md"))) if sub_artifact_dir.exists() else ()
     return (
         _git(repo, "rev-parse", "HEAD"),
-        (feature_dir / _EVENTS_FILE).read_bytes(),
+        status_rows(feature_dir),
         cycles,
         _git(repo, "status", "--porcelain", "--untracked-files=all"),
     )
@@ -288,11 +288,11 @@ def _assert_refused_before_any_write(
 
 
 # --------------------------------------------------------------------------- #
-# FR-011 / FR-014 — the full reset is recorded on the PLANNED transition
+# FR-011 / FR-014 — the full reset is recorded and reported
 # --------------------------------------------------------------------------- #
 
 
-def test_full_rejection_records_full_reset_beside_lane_head(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_full_rejection_records_full_reset_and_the_stamped_move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, feature_dir, _sub = _build_repo(tmp_path)
     monkeypatch.chdir(repo)
 
@@ -303,13 +303,6 @@ def test_full_rejection_records_full_reset_beside_lane_head(tmp_path: Path, monk
     event = _planned_event(feature_dir)
     metadata = event.policy_metadata or {}
     assert event.review_ref is not None and event.review_ref.startswith("review-cycle://")
-    assert metadata.get("rollback_reset") == {
-        "scope": "full",
-        "reset": ["T001", "T002"],
-        "previously_completed": ["T001", "T002"],
-        "reason": f"rollback to planned: in_review -> planned ({event.review_ref})",
-    }
-    # Positive control: the record merges with the pipeline's stamp, never replaces it.
     assert metadata.get("lane_head"), f"lane_head was lost from the PLANNED event: {metadata}"
     assert "full reset: rollback to planned: in_review -> planned" in _flat(result.output)
 
@@ -327,14 +320,7 @@ def test_narrowed_rejection_resets_only_named_ids(tmp_path: Path, monkeypatch: p
 
     assert result.exit_code == 0, result.output
     assert _subtask_lanes(feature_dir) == {"T001": "done", "T002": "planned"}
-    metadata = _planned_event(feature_dir).policy_metadata or {}
-    assert metadata.get("rollback_reset") == {
-        "scope": "narrowed",
-        "reset": ["T002"],
-        "previously_completed": ["T002"],
-        "reason": "T002 regressed",
-    }
-    assert metadata.get("lane_head")
+    assert (_planned_event(feature_dir).policy_metadata or {}).get("lane_head")
     assert "↺ Reset 1 of 2 subtask(s) to planned (narrowed: T002 regressed)" in _flat(result.output)
 
 
@@ -431,8 +417,8 @@ def test_for_review_gate_blocks_on_narrowed_reset_subtask(tmp_path: Path, monkey
 # --------------------------------------------------------------------------- #
 
 
-def test_last_of_note_and_reason_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, feature_dir, _sub = _build_repo(tmp_path)
+def test_last_of_note_and_reason_is_the_reset_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, _feature_dir, _sub = _build_repo(tmp_path)
     monkeypatch.chdir(repo)
 
     result = _move_task_cli(
@@ -441,8 +427,7 @@ def test_last_of_note_and_reason_is_recorded(tmp_path: Path, monkeypatch: pytest
     )
 
     assert result.exit_code == 0, result.output
-    record = (_planned_event(feature_dir).policy_metadata or {}).get("rollback_reset") or {}
-    assert record.get("reason") == "b"
+    assert "(narrowed: b)" in _flat(result.output)
 
 
 def test_reopen_from_approved_records_full_reset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -457,12 +442,7 @@ def test_reopen_from_approved_records_full_reset(tmp_path: Path, monkeypatch: py
     assert result.exit_code == 0, result.output
     assert _subtask_lanes(feature_dir) == {"T001": "planned", "T002": "planned"}
     event = _planned_event(feature_dir)
-    assert (event.policy_metadata or {}).get("rollback_reset") == {
-        "scope": "full",
-        "reset": ["T001", "T002"],
-        "previously_completed": ["T001", "T002"],
-        "reason": "reopen: regression found",
-    }
+    assert "full reset: reopen: regression found" in _flat(result.output)
     assert (event.policy_metadata or {}).get("lane_head")
 
 
@@ -491,7 +471,4 @@ def test_skipped_subtask_is_never_in_a_full_reset(tmp_path: Path, monkeypatch: p
 
     assert result.exit_code == 0, result.output
     assert _subtask_lanes(feature_dir) == {"T001": "planned", "T002": "skipped"}
-    record = (_planned_event(feature_dir).policy_metadata or {}).get("rollback_reset") or {}
-    assert record.get("scope") == "full"
-    assert record.get("reset") == ["T001"]
-    assert record.get("previously_completed") == ["T001"]
+    assert "Reset 1 subtask(s) to planned (full reset" in _flat(result.output)

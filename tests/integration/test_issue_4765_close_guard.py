@@ -33,6 +33,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._support.status_seed import seed_status_rows
+from specify_cli.status.mission_rows import MissionRowType, mission_history
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands import mission_type
@@ -87,24 +89,8 @@ def _write_meta(
 
 
 def _write_wp_event(fdir: Path, *, to_lane: str, from_lane: str, reason: str | None = None) -> None:
-    """Append one realistic status-lane transition event for WP01."""
-    event = {
-        "actor": "claude",
-        "at": "2026-09-20T09:00:00+00:00",
-        "event_id": f"01J6XW9K0000000000WP{to_lane[:4].upper()}",
-        "evidence": None,
-        "execution_mode": "worktree",
-        "feature_slug": SLUG,
-        "force": False,
-        "from_lane": from_lane,
-        "reason": reason,
-        "review_ref": None,
-        "to_lane": to_lane,
-        "wp_id": "WP01",
-    }
-    events_path = fdir / "status.events.jsonl"
-    existing = events_path.read_text(encoding="utf-8") if events_path.exists() else ""
-    events_path.write_text(existing + json.dumps(event) + "\n", encoding="utf-8")
+    """Record one realistic status-lane transition of WP01."""
+    seed_status_rows(fdir, [{"from_lane": from_lane, "to_lane": to_lane, "wp_id": "WP01", "actor": "claude", "reason": reason, "force": True}])
 
 
 @pytest.fixture
@@ -119,9 +105,7 @@ def coord_mission_unmerged(tmp_path: Path) -> Path:
     fdir = repo / "kitty-specs" / SLUG
     fdir.mkdir(parents=True)
     _write_meta(fdir, merged_at=None)
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
     _write_wp_event(fdir, from_lane="claimed", to_lane="in_progress")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
 
@@ -151,10 +135,8 @@ def test_close_without_discard_refuses_unmerged_in_flight_mission(coord_mission_
 
     assert result.exit_code != 0, f"an unmerged mission must refuse `mission close` without --discard (today it fabricates completion); output: {result.output!r}"
     assert not retro_path.exists(), f"a refused close must write NO retrospective.yaml (FR-005); found one at {retro_path}"
-    events_text = (fdir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert "RetrospectiveCaptured" not in events_text, (
-        f"a refused close must emit NO RetrospectiveCaptured/completion event (FR-005); status.events.jsonl: {events_text!r}"
-    )
+    captured = mission_history(repo, MISSION_ID, [MissionRowType.RETROSPECTIVE_CAPTURED]).rows
+    assert not captured, "a refused close must emit NO RetrospectiveCaptured/completion event (FR-005)"
     assert CoordinationWorkspace.is_present(repo, SLUG, MID8), f"a refused close must leave the coordination worktree intact (output: {result.output!r})"
     head_after = _git(repo, "rev-parse", "main").stdout.strip()
     assert head_after == head_before, "a refused close must commit nothing to main"
@@ -171,10 +153,8 @@ def test_close_without_discard_refuses_all_cancelled_unmerged_boundary(tmp_path:
     fdir = repo / "kitty-specs" / SLUG
     fdir.mkdir(parents=True)
     _write_meta(fdir, merged_at=None)
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
     _write_wp_event(fdir, from_lane="claimed", to_lane="in_progress")
     _write_wp_event(fdir, from_lane="in_progress", to_lane="canceled", reason="superseded by architecture")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
 
@@ -201,9 +181,7 @@ def coord_mission_merged(tmp_path: Path) -> Path:
     fdir = repo / "kitty-specs" / SLUG
     fdir.mkdir(parents=True)
     _write_meta(fdir, merged_at="2026-09-20T08:00:00+00:00")
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
     _write_wp_event(fdir, from_lane="in_progress", to_lane="approved")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
 
@@ -243,9 +221,7 @@ def coord_mission_orphaned(tmp_path: Path) -> Path:
     fdir = repo / "kitty-specs" / SLUG
     fdir.mkdir(parents=True)
     _write_meta(fdir, merged_at="2026-09-20T08:00:00+00:00")
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
     _write_wp_event(fdir, from_lane="in_progress", to_lane="approved")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
     # NOTE: no coordination branch is ever created, no worktree materialised.

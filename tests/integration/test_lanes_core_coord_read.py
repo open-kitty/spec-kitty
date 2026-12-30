@@ -48,9 +48,10 @@ import pytest
 
 from specify_cli.lanes.branch_naming import code_lane_branch_name
 from tests.integration.coord_topology_fixture import (
+    CoordTopologyContext,
     SENTINEL_HUSK_MISSION_ID,
     SENTINEL_HUSK_MISSION_TYPE,
-    CoordTopologyContext,
+    record_fixture_status,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -72,35 +73,6 @@ class _StopProbe(BaseException):
 
 def _git(repo: Any, *args: str) -> None:
     subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, text=True)
-
-
-def _seed_reducible_husk_event(ctx: CoordTopologyContext) -> None:
-    """Overwrite the husk event log with a production-shaped (reducible) event.
-
-    The shared fixture stuffs a plain-string marker into ``evidence`` (a wrong-leg
-    probe), which the real status reducer rejects. ``show_kanban_status`` reads the
-    STATUS event log off the coord husk (the C-001 KEEP leg), so it needs a
-    reducible log to render a board. We seed a realistic ``claimed`` event for WP01
-    on the husk — this exercises the STATUS leg legitimately while leaving the
-    PRIMARY tasks/identity routing under test untouched.
-    """
-    import json as _json
-
-    event = {
-        "actor": "claude",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": "01KW2E7AFC00000000000CLAIM",
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": ctx.slug,
-        "force": False,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "claimed",
-        "wp_id": "WP01",
-    }
-    (ctx.coord_feature_dir / "status.events.jsonl").write_text(_json.dumps(event) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -193,6 +165,7 @@ def test_scan_recovery_state_reads_primary_lane_membership(
     from specify_cli.lanes.recovery import scan_recovery_state
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     lane_branch = code_lane_branch_name(ctx.slug, "lane-a")
     _git(ctx.repo, "branch", lane_branch, "main")
 
@@ -280,6 +253,7 @@ def test_materialize_worktree_topology_reads_primary(
     from specify_cli.core.worktree_topology import materialize_worktree_topology
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     topo = materialize_worktree_topology(ctx.repo, ctx.slug)
 
     assert {entry.wp_id for entry in topo.entries} == {"WP01"}, (
@@ -294,7 +268,7 @@ def test_materialize_worktree_topology_reads_primary(
 
 
 def test_show_kanban_status_tasks_leg_reads_primary(
-    coord_topology_mission_sentinel_meta: CoordTopologyContext,
+    coord_topology_mission: CoordTopologyContext,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The #2187 ``tasks/`` glob reads PRIMARY → the board lists WP01 (non-empty).
@@ -306,8 +280,8 @@ def test_show_kanban_status_tasks_leg_reads_primary(
     """
     from specify_cli.agent_utils.status import show_kanban_status
 
-    ctx = coord_topology_mission_sentinel_meta
-    _seed_reducible_husk_event(ctx)
+    ctx = coord_topology_mission
+    record_fixture_status(ctx)
     monkeypatch.chdir(ctx.repo)
 
     result = show_kanban_status(ctx.slug)
@@ -331,7 +305,7 @@ def test_show_kanban_status_identity_leg_reads_primary(
     from specify_cli.agent_utils.status import show_kanban_status
 
     ctx = coord_topology_mission_sentinel_meta
-    _seed_reducible_husk_event(ctx)
+    record_fixture_status(ctx)
     monkeypatch.chdir(ctx.repo)
 
     result = show_kanban_status(ctx.slug)

@@ -6,7 +6,7 @@ declares ``contracts/`` only as a non-blocking evidence output and no
 ``path_conventions.deliverables``, so the fixture records the pinned definition with that one
 deliverable declared and drives the real ``accept`` command. The paired control adds the
 deliverable and nothing else. Both fixtures have other, unrelated failed checks (no work
-packages, no event log), so the test reads the path-convention check itself.
+packages), so the test reads the path-convention check itself.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app as root_app
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -60,6 +61,7 @@ def _repo(tmp_path: Path, *, with_deliverable: bool) -> Path:
         (feature_dir / "contracts" / "api.yaml").write_text("openapi: 3.0.0\n")
     definition = pinned_with_outputs(tmp_path / "definition", "software-dev", (), deliverables="contracts/")
     record_mission_type(feature_dir, source=definition)
+    start_ledger(feature_dir)
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root

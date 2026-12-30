@@ -32,9 +32,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests.integration.test_6715_consolidate_lane_evidence import _Mission, _commit_owned, _commit_specs, _sk, lanes_of, setup_mission
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 
 def _out(proc: subprocess.CompletedProcess[str]) -> str:
@@ -46,11 +47,7 @@ def _move(mission: _Mission, wp: str, to: str, *extra: str) -> subprocess.Comple
 
 
 def _claim_events(mission: _Mission, wp: str) -> list[dict[str, object]]:
-    # The status surface is the repository root checkout (lanes) or the coordination worktree
-    # (coord); lane checkouts carry no status files.
-    (log,) = (path for path in mission.repo.rglob(f"kitty-specs/{mission.slug}/status.events.jsonl") if path.is_file())
-    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [event for event in events if event.get("wp_id") == wp and event.get("to_lane") in {"claimed", "in_progress"} and "kind" not in event]
+    return [row for row in status_rows(mission.feature_dir) if row.get("wp_id") == wp and row.get("to_lane") in {"claimed", "in_progress"}]
 
 
 def _implement_as_python_pedro(mission: _Mission) -> None:

@@ -63,8 +63,7 @@ def _missing_agent_issues(issues: list[str]) -> list[str]:
 def _drive_rejection_cycle(ctx: FlatTopologyContext) -> None:
     """Claim -> for_review -> reject -> re-review -> approve, no --agent on the return legs.
 
-    The fixture's own seed event is discarded first so this function owns the
-    WP's entire lifecycle from ``planned``.
+    This function owns the WP's entire lifecycle from ``planned``.
     """
     _reset_to_planned(ctx)
     feature_dir = ctx.primary_feature_dir
@@ -73,31 +72,10 @@ def _drive_rejection_cycle(ctx: FlatTopologyContext) -> None:
 
 
 def _reset_to_planned(ctx: FlatTopologyContext) -> None:
-    """Discard the fixture's seed and start WP01's history at ``genesis -> planned``.
+    """Start WP01's recorded history at ``planned``, never claimed (a claim is an implementing claim, ``status.review_roles``)."""
+    from tests.integration.coord_topology_fixture import record_fixture_status
 
-    The fixture seeds a single ``planned -> claimed`` event with an unrelated
-    marker; a claim is an implementing claim (``status.review_roles``), so a test
-    that needs a never-claimed WP, or owns the whole lifecycle, starts afresh here.
-    """
-    import json
-
-    slug = ctx.slug
-    seed = {
-        "event_id": "01M04SEEDPLANNEDGENESIS001",
-        "mission_slug": slug,
-        "wp_id": _WP_ID,
-        "from_lane": "genesis",
-        "to_lane": "planned",
-        "at": "2026-09-20T00:00:00+00:00",
-        "actor": "seed",
-        "force": True,
-        "execution_mode": "worktree",
-        "evidence": None,
-        "reason": "seed",
-        "review_ref": None,
-        "feature_slug": slug,
-    }
-    ctx.status_events_path.write_text(json.dumps(seed) + "\n", encoding="utf-8")
+    record_fixture_status(ctx, "planned")
 
 
 #: The structured actors a real writer records: ``review-independent`` reads the role and the tool.

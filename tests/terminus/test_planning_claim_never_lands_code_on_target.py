@@ -69,10 +69,9 @@ def _claim(m: CoordMission) -> tuple[int, str]:
     return result.returncode, result.stdout + result.stderr
 
 
-def _assert_only_status_bookkeeping_landed(m: CoordMission, since: str) -> None:
-    landed = set(git_out(m.repo, "diff", "--name-only", f"{since}..{m.target_branch}").split())
-    allowed = {f"kitty-specs/{m.slug}/status.events.jsonl", f"kitty-specs/{m.slug}/status.json"}
-    assert landed <= allowed, f"claim landed non-bookkeeping paths on the target: {sorted(landed - allowed)}"
+def _assert_nothing_landed(m: CoordMission, since: str) -> None:
+    landed = git_out(m.repo, "diff", "--name-only", f"{since}..{m.target_branch}").split()
+    assert not landed, f"claim landed paths on the target: {landed}"
     merges = git_out(m.repo, "rev-list", "--merges", f"{since}..{m.target_branch}").split()
     assert not merges, f"claim created merge commit(s) on the target: {merges}"
 
@@ -90,9 +89,8 @@ def test_planning_claim_does_not_merge_code_lanes_onto_target(tmp_path: Path) ->
     rc, out = _claim(m)
 
     assert rc == 0, out
-    # The claim's own status-transition bookkeeping legitimately lands on the target (status events
-    # only); what must NEVER land is code -- no merge of lane-a, no non-bookkeeping path.
-    _assert_only_status_bookkeeping_landed(m, target_before)
+    # The claim is a ledger row: no file lands, and above all no code (no merge of lane-a).
+    _assert_nothing_landed(m, target_before)
     assert _CODE_FILE not in _root_files(m), "lane-a code merged into the repository root checkout"
     assert not (m.repo / _CODE_FILE).exists()
     assert _NOTICE in out, out
@@ -106,8 +104,6 @@ def test_planning_claim_does_not_merge_code_lanes_onto_target(tmp_path: Path) ->
         m.feature_dir,
         [_event(m, _PLANNING_WP, frm, to) for frm, to in (("in_progress", "for_review"), ("for_review", "in_review"), ("in_review", "approved"))],
     )
-    git(m.repo, "add", "kitty-specs")
-    git(m.repo, "commit", "-qm", "chore: approve planning WP")
 
     result = run_terminus(m, ["consolidate", "--mission", m.slug, "--yes"])
 

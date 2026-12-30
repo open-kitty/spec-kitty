@@ -64,6 +64,7 @@ runner = CliRunner()
 
 MISSION_SLUG = "001-events-tail-fixture"
 MISSION_ID = "01EVENTSTAILFIXTURE0000000"
+_DECISIONS = "decisions.events.jsonl"
 
 # Mirrors test_docs_query_cli.py's exact mounting pattern -- a standalone
 # single-command Typer app is collapsed by CliRunner unless mounted under a
@@ -73,8 +74,9 @@ _root_app = typer.Typer()
 _root_app.add_typer(events_cli.app, name="events")
 
 
-def _invoke(*args: str) -> Result:
-    return runner.invoke(_root_app, ["events", *args])
+def _invoke(*args: str, log: str = "mission") -> Result:
+    """``events tail`` over a log file: byte offsets, resume and truncation belong to the file kinds, not to ``status``."""
+    return runner.invoke(_root_app, ["events", *args, "--log", log])
 
 
 @pytest.fixture(autouse=True)
@@ -96,9 +98,9 @@ def _resolved(feature_dir: Path) -> ResolvedMission:
     )
 
 
-def _write_events(feature_dir: Path, events: list[dict[str, object]]) -> Path:
+def _write_events(feature_dir: Path, events: list[dict[str, object]], name: str = "mission-events.jsonl") -> Path:
     feature_dir.mkdir(parents=True, exist_ok=True)
-    log_path = feature_dir / "status.events.jsonl"
+    log_path = feature_dir / name
     with log_path.open("w", encoding="utf-8") as fh:
         for event in events:
             fh.write(json.dumps(event) + "\n")
@@ -109,7 +111,7 @@ def test_events_tail_once_emits_all_pre_existing_events_in_order(tmp_path: Path)
     """T021 (ATDD, red-first): User Story 1 AC1.
 
     Drives `spec-kitty events tail --mission <slug> --json --once` against a
-    pre-populated `status.events.jsonl` (N=3 events) and asserts: exit code 0,
+    pre-populated log (N=3 events) and asserts: exit code 0,
     exactly N lines on stdout, each a `json.loads`-able dict, and the events
     appear in file order.
 
@@ -475,7 +477,7 @@ def test_events_tail_leaves_mission_tree_byte_identical_on_every_code_path(tmp_p
     (feature_dir / "status.json").write_text('{"work_packages": {}}\n', encoding="utf-8")
     resolved = _resolved(feature_dir)
     before = _snapshot_tree(tmp_path)
-    assert f"kitty-specs/{MISSION_SLUG}/status.events.jsonl" in before
+    assert f"kitty-specs/{MISSION_SLUG}/mission-events.jsonl" in before
 
     def _run_and_assert_untouched(label: str, *args: str, resolution: dict[str, Any]) -> Result:
         with patch.object(events_cli, "resolve_mission_handle", **resolution):
@@ -537,15 +539,15 @@ def test_log_comes_from_the_resolved_status_surface(tmp_path: Path) -> None:
     """#5466: the tailed log is the one on the resolved status surface (the
     coordination worktree's on a coord Mission), not ``resolved.feature_dir``'s."""
     primary_dir = tmp_path / "primary" / MISSION_SLUG
-    _write_events(primary_dir, [{"event_id": "primary-only"}])
+    _write_events(primary_dir, [{"event_id": "primary-only"}], _DECISIONS)
     coord_dir = tmp_path / "coord" / MISSION_SLUG
-    _write_events(coord_dir, [{"event_id": "coord-1"}, {"event_id": "coord-2"}])
+    _write_events(coord_dir, [{"event_id": "coord-1"}, {"event_id": "coord-2"}], _DECISIONS)
 
     with (
         patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(primary_dir)),
         patch.object(events_cli, "resolve_status_read", return_value=SimpleNamespace(path=coord_dir, ref=None)) as resolver,
     ):
-        result = _invoke("tail", "--mission", MISSION_SLUG, "--json", "--once")
+        result = _invoke("tail", "--mission", MISSION_SLUG, "--json", "--once", log="decisions")
 
     assert result.exit_code == 0, result.output
     assert [json.loads(line)["event_id"] for line in result.stdout.splitlines() if line.strip()] == ["coord-1", "coord-2"]
@@ -557,22 +559,21 @@ def test_a_ref_sourced_status_surface_is_refused_never_tailed_as_empty(tmp_path:
     from specify_cli.status.read_surface import StatusReadSource
 
     primary_dir = tmp_path / "primary" / MISSION_SLUG
-    _write_events(primary_dir, [{"event_id": "stale-root-copy"}])
+    _write_events(primary_dir, [{"event_id": "stale-root-copy"}], _DECISIONS)
     ref = "refs/heads/kitty/mission-x"
 
     with (
         patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(primary_dir)),
         patch.object(events_cli, "resolve_status_read", return_value=SimpleNamespace(path=None, ref=ref, source=StatusReadSource.COORD_BRANCH_REF)),
     ):
-        result = _invoke("tail", "--mission", MISSION_SLUG, "--once")
+        result = _invoke("tail", "--mission", MISSION_SLUG, "--once", log="decisions")
 
     assert result.exit_code == 1
     assert result.stdout == ""
     payload = json.loads(result.stderr)
     assert payload["error"] == "status_surface_on_ref"
     assert ref in payload["detail"]
-    # The remedy gives the Mission a checkout (agent status materialize refuses a ref source too).
-    assert f"spec-kitty materialize --mission {MISSION_SLUG}" in payload["detail"]
+    assert f"spec-kitty doctor coordination --mission {MISSION_SLUG} --fix" in payload["detail"]
 
 
 def _surface_failures(tmp_path: Path) -> list[Exception]:
@@ -596,14 +597,14 @@ def _surface_failures(tmp_path: Path) -> list[Exception]:
 def test_unresolvable_status_surface_is_refused_on_stderr(tmp_path: Path, failure_index: int) -> None:
     """A surface that cannot be resolved is reported, never papered over with the root checkout's copy."""
     feature_dir = tmp_path / MISSION_SLUG
-    _write_events(feature_dir, [{"event_id": "primary-husk"}])
+    _write_events(feature_dir, [{"event_id": "primary-husk"}], _DECISIONS)
     failure = _surface_failures(tmp_path)[failure_index]
 
     with (
         patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(feature_dir)),
         patch.object(events_cli, "resolve_status_read", side_effect=failure),
     ):
-        result = _invoke("tail", "--mission", MISSION_SLUG, "--once")
+        result = _invoke("tail", "--mission", MISSION_SLUG, "--once", log="decisions")
 
     assert result.exit_code == 1
     assert result.stdout == ""

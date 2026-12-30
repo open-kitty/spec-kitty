@@ -57,7 +57,6 @@ _DRIVER = "_run_lane_based_consolidation_locked"
 _GATE_PHASE = "_phase_reconcile_before_teardown"
 _WRAPPER_HELPER = "_report_rollback"
 _ABORT_HELPER = "_abort_restore_or_keep_record"
-_HEAL = "_heal_pending_coord_reconcile"
 _LANE_MERGE = "consolidate_lane_into_mission"
 _LANE_MERGE_HOME = "specify_cli/lanes/consolidation.py"
 # #5668: the modules that merge a lane into the mission branch, each preceded by its own approval bound check.
@@ -70,13 +69,13 @@ _SPAN_PHASES: frozenset[str] = frozenset(
         # so it sits inside the door like every other phase; the floor rises by one on purpose.
         "_phase_retarget_record",
         "_phase_merge_lanes",
-        "_phase_baseline_and_surface",
-        "_phase_bake_and_pre_target_done",
+        "_phase_target_baseline",
+        "_phase_bake_mission_number",
         "_capture_pre_target_gate_artifacts",
         "_phase_mission_to_target",
         "_switch_write_checkout_after_single_branch_landing",
         "_phase_capture_and_baseline",
-        "_phase_record_done_and_project",
+        "_phase_project_bookkeeping",
         "_phase_porcelain_invariant",
         "_phase_commit_and_assert",
         _GATE_PHASE,
@@ -316,27 +315,11 @@ def test_executor_builds_no_revert_argv() -> None:
     for module in _EXECUTOR_FAMILY:
         source = (_SRC_ROOT / module).read_text(encoding="utf-8")
         assert scan_revert_argvs(source, module) == [], f"a per-phase git revert is back in {module}; roll back through the door"
-    coherence = "specify_cli/coordination/coherence.py"
-    assert scan_revert_argvs((_SRC_ROOT / coherence).read_text(encoding="utf-8"), coherence), (
-        "non-vacuity: the scanner must see repair_coord_strand's own revert argv"
-    )
 
 
 def test_no_retired_rollback_helper_survives_in_src() -> None:
     hits = {module: names for module, src in _all_src_files() if (names := scan_retired_names(src))}
     assert not hits, f"retired #5385 rollback helper(s) still defined or referenced: {hits}"
-
-
-def scan_heal_calls(files: list[tuple[str, str]]) -> tuple[list[_Call], list[_Call]]:
-    """Every ``_heal_pending_coord_reconcile`` call in *files*, and the strays outside the driver."""
-    calls = [call for module, src in files for call, _node in _calls_named(src, module, _HEAL)]
-    return calls, [c for c in calls if c != _Call(_EXECUTOR, _DRIVER)]
-
-
-def test_resume_heal_is_called_only_from_the_driver() -> None:
-    calls, stray = scan_heal_calls(_all_src_files())
-    assert calls, f"non-vacuity: the driver's resume-start {_HEAL} call must be found"
-    assert not stray, f"{_HEAL} (a forward git revert) called outside the driver's resume-start site: {stray}"
 
 
 # ---------------------------------------------------------------- self-mutation
@@ -415,16 +398,6 @@ def test_scanner_flags_a_retired_helper() -> None:
     assert scan_retired_names("def _reset_coord_to_checkpoint(run):\n    pass\n") == {"_reset_coord_to_checkpoint"}
     assert scan_retired_names("def f(run):\n    return run.pre_bake_target_baseline_sha\n") == {"pre_bake_target_baseline_sha"}
     assert scan_retired_names("def f(run):\n    _revert_coord_done_commit(run)\n") == {"_revert_coord_done_commit"}
-
-
-def test_scanner_flags_a_heal_inside_a_restore_primitive() -> None:
-    in_driver = f"def {_DRIVER}(run):\n    {_HEAL}(run)\n"
-    in_primitive = f"def _restore_and_guard_coord_coherence(run, snaps):\n    {_HEAL}(run)\n"
-    assert scan_heal_calls([(_EXECUTOR, in_driver)]) == ([_Call(_EXECUTOR, _DRIVER)], [])
-    calls, stray = scan_heal_calls([(_EXECUTOR, in_driver), (_EXECUTOR, in_primitive)])
-    assert stray == [_Call(_EXECUTOR, "_restore_and_guard_coord_coherence")] and len(calls) == 2
-    elsewhere = f"def {_DRIVER}(run):\n    {_HEAL}(run)\n"
-    assert scan_heal_calls([("specify_cli/other.py", elsewhere)])[1] == [_Call("specify_cli/other.py", _DRIVER)]
 
 
 def test_scanner_flags_a_stray_authority_caller() -> None:

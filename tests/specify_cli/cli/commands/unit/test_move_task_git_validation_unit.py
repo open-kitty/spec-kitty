@@ -170,7 +170,7 @@ Test content here.
 
 
 def _record_independent_review(repo_root: Path) -> None:
-    """Take WP01 from ``in_progress`` to ``approved`` the way a real Mission records it, then commit.
+    """Take WP01 from ``in_progress`` to ``approved`` the way a real Mission records it.
 
     ``done`` is reached only from ``approved`` (Open Packs v0.6.0), and the approving edges'
     ``review-independent`` guard reads the recorded roles: the implementer submits, another tool
@@ -201,8 +201,6 @@ def _record_independent_review(repo_root: Path) -> None:
                 review_result=ReviewResult(**review) if to == Lane.APPROVED else None,
             ),
         )
-    subprocess.run(["git", "add", "kitty-specs"], cwd=repo_root, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "Record the review of WP01"], cwd=repo_root, check=True, capture_output=True)
 
 
 class TestMoveTaskGitValidation:
@@ -347,51 +345,9 @@ class TestMoveTaskGitValidation:
         assert output["event_id"]
         assert output["work_package_id"] == "WP01"
         assert output["to_lane"] == "for_review"
-        assert output["status_events_path"] == str(repo_root / "kitty-specs" / "017-test-feature" / "status.events.jsonl")
 
         events = read_events(repo_root / "kitty-specs" / "017-test-feature")
         assert any(event.wp_id == "WP01" and event.to_lane == Lane.FOR_REVIEW for event in events)
-
-    @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
-    @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
-    def test_move_to_for_review_fails_when_event_readback_is_blocked(
-        self,
-        mock_slug: Mock,
-        mock_root: Mock,
-        git_repo_with_worktree: tuple[Path, Path],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """move-task must fail non-zero if the expected event is not readable."""
-        repo_root, _worktree = git_repo_with_worktree
-        mock_root.return_value = repo_root
-        mock_slug.return_value = "017-test-feature"
-
-        import specify_cli.status.store as status_store
-
-        monkeypatch.setattr(
-            status_store,
-            "_append_serialized_atomic",
-            lambda _feature_dir, _payloads: None,
-        )
-
-        result = runner.invoke(app, ["move-task", "WP01", "--to", "for_review", "--json"])
-
-        assert result.exit_code == 1
-        first_line = result.stdout.strip().split("\n")[0]
-        output = json.loads(first_line)
-        assert output["diagnostic_code"] == "STATUS_EVENT_PERSISTENCE_VERIFICATION_FAILED"
-        assert output["violated_invariant"] == "STA-002"
-        assert output["remediation"]
-        assert output["mission_slug"] == "017-test-feature"
-        assert output["work_package_id"] == "WP01"
-        assert output["wp_id"] == "WP01"
-        assert output["to_lane"] == "for_review"
-        assert output["status_events_path"] == str(repo_root / "kitty-specs" / "017-test-feature" / "status.events.jsonl")
-        assert "persistence verification failed" in output["error"]
-        assert "mission_slug=017-test-feature" in output["error"]
-        assert "wp_id=WP01" in output["error"]
-        assert "target_lane=" in output["error"]
-        assert "status.events.jsonl" in output["error"]
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
@@ -615,10 +571,8 @@ class TestMoveTaskGitValidation:
         assert "Move WP01 to for_review" not in wp_head_msg
         assert "Add implementation" in wp_head_msg
 
-        main_events = read_events(repo_root / "kitty-specs" / "017-test-feature")
-        worktree_events = read_events(worktree / "kitty-specs" / "017-test-feature")
-        assert any(event.wp_id == "WP01" and event.to_lane == Lane.FOR_REVIEW for event in main_events)
-        assert not any(event.wp_id == "WP01" and event.to_lane == Lane.FOR_REVIEW for event in worktree_events)
+        events = read_events(repo_root / "kitty-specs" / "017-test-feature")
+        assert any(event.wp_id == "WP01" and event.to_lane == Lane.FOR_REVIEW for event in events)
 
 
 class TestMoveTaskCommitsLaneDeliverables:

@@ -7,8 +7,8 @@ transition on that failure created an unrecoverable state (``blocked -> planned`
 is illegal), so ``implement`` must instead leave the WP ``planned`` and surface
 the exception's actionable ``next_step``.
 
-These tests pin observable STATE (the reduced lane and the real
-``status.events.jsonl``), not message substrings alone, so a cosmetic message
+These tests pin observable STATE (the served lane and the
+Mission's recorded rows), not message substrings alone, so a cosmetic message
 edit cannot fake them (NFR-001). They run the real command against a real git
 repository (the characterization fixture). The dependency-lane conflict is a
 real allocator failure; the two planning-pin failures need a pinned planning
@@ -19,7 +19,6 @@ allowed to use (implement-degod FR-011).
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -49,7 +48,7 @@ from tests.specify_cli.cli.commands._implement_fixtures import (
 )
 from tests.utils import _seed_canonical_wp_state
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 MISSION_BRANCH = f"kitty/mission-{SLUG}"
 DEP_LANE_BRANCH = f"kitty/mission-{SLUG}-lane-a"
@@ -62,10 +61,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _read_events(mission: Mission) -> list[dict[str, Any]]:
-    if not mission.events_path.exists():
-        return []
-    lines = mission.events_path.read_text(encoding="utf-8").splitlines()
-    return [event for event in map(json.loads, filter(str.strip, lines)) if "kind" not in event]
+    return [row for row in mission.rows() if "to_lane" in row]
 
 
 def _is_tester(event: dict[str, Any]) -> bool:
@@ -105,7 +101,7 @@ def _dependency_conflict_mission(repo: Path) -> Mission:
 
 
 def _assert_left_planned_with_next_step(mission: Mission, output: str, wp_id: str, next_step: str, events_before: int) -> None:
-    # Observable STATE 1: the reduced lane is still ``planned`` — recoverable.
+    # Observable STATE 1: the served lane is still ``planned`` — recoverable.
     reduced = wp_snapshot_state(mission.feature_dir, wp_id)
     assert reduced is not None
     assert reduced["lane"] == "planned"
@@ -115,7 +111,7 @@ def _assert_left_planned_with_next_step(mission: Mission, output: str, wp_id: st
     events = _read_events(mission)
     assert all(e["to_lane"] != "blocked" for e in events)
     assert [e for e in events if e["wp_id"] == wp_id and _is_tester(e)] == []
-    assert len(mission.events_path.read_text(encoding="utf-8").splitlines()) == events_before
+    assert mission.event_count() == events_before
 
     # Observable STATE 3: the actionable next_step is surfaced verbatim, through the
     # PROMINENT ``Next step:`` affordance — not merely incidentally present because the

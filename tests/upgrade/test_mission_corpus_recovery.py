@@ -18,8 +18,6 @@ from typing import Any
 
 import pytest
 
-from specify_cli.audit.classifiers.status_json import _is_terminal_snapshot
-from specify_cli.status import materialize_snapshot, materialize_to_json
 
 from tests.architectural import test_archive_root_byte_identical as gate
 from tests.architectural.test_upgrade_recovery_preservation import (
@@ -176,17 +174,11 @@ def test_original_full_corpus_residue_then_recovered_and_landed_corpus_passes(
     expected = {
         "R2-T1-local-legacy-removal": "RESIDUE_DIRECTORY",
         "reject-cyclic-lane-graphs-01M0QCK4": "RESIDUE_DIRECTORY",
-        # Completed missions: frozen status.json drift is the non-blocking
-        # SNAPSHOT_DRIFT_TERMINAL/WARNING code (corpus-tolerance fix).
-        "doctrine-drg-silent-drop-boundary-01M0PE7E": "SNAPSHOT_DRIFT_TERMINAL",
-        "symbolkey-source-module-01M0B0SF": "SNAPSHOT_DRIFT_TERMINAL",
     }
     for mission in original["missions"]:
         name = mission["mission_slug"]
         if name in expected:
-            assert expected[name] in {finding["code"] for finding in mission["findings"]}
-        if name in {"R2-T1-local-legacy-removal", "reject-cyclic-lane-graphs-01M0QCK4"}:
-            assert {f["code"] for f in mission["findings"]} == {"RESIDUE_DIRECTORY"}
+            assert {finding["code"] for finding in mission["findings"]} == {expected[name]}
     assert set(expected) <= {m["mission_slug"] for m in original["missions"]}
     assert inventory(repo) == original_inventory
     recover(repo)
@@ -222,22 +214,8 @@ def test_original_full_corpus_residue_then_recovered_and_landed_corpus_passes(
         if path.endswith("meta.json"):
             target.unlink()
         else:
-            mission_dir = target.parent
-            terminal = _is_terminal_snapshot(materialize_to_json(materialize_snapshot(mission_dir)))
-            if terminal:
-                # A completed (all-WPs-done) mission's snapshot drift is no
-                # longer a hard blocker after the corpus-tolerance
-                # fix (SNAPSHOT_DRIFT_TERMINAL/WARNING) -- writing back the
-                # old drifted status.json would no longer reintroduce a
-                # blocker here, defeating this loop's anti-hollowing proof.
-                # Corrupt the JSON outright instead: CORRUPT_JSON is a hard
-                # blocker regardless of mission terminality, so the
-                # scan-reaches-this-file / re-detects-a-defect proof still
-                # holds for terminal missions too.
-                target.write_bytes(b"{ not valid json")
-            else:
-                source = gate.SOURCE if path == gate.SNAPSHOTS[2] else gate.ORIGINAL
-                target.write_bytes(git(REPO_ROOT, "show", f"{source}:{path}"))
+            # A stored snapshot is an archive nobody compares, so only one that cannot be read blocks.
+            target.write_bytes(b"{ not valid json")
         bad_result, bad = audit(repo, recovered_membership)
         with pytest.raises(AssertionError, match="full corpus blockers remain"):
             assert_zero(bad_result, bad)
@@ -363,7 +341,7 @@ def test_physical_omission_cannot_redefine_pinned_corpus(tmp_path: Path) -> None
     assert disk_corpus_membership(repo) == members
 
 
-def test_repeat_real_restore_move_and_public_replay_has_no_churn(
+def test_repeat_real_restore_and_move_has_no_churn(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -373,27 +351,6 @@ def test_repeat_real_restore_move_and_public_replay_has_no_churn(
     before = inventory(repo)
     recover(repo)
     assert inventory(repo) == before
-    for path in gate.SNAPSHOTS:
-        directory = Path(path).parent
-        frozen = (repo / path).read_bytes()
-        reducer_output = materialize_to_json(materialize_snapshot(repo / directory)).encode("utf-8")
-        result, _ = cli(repo, "agent", "status", "materialize", "--mission", directory.name, "--json")
-        assert result.returncode == 0, result.stderr
-        if reducer_output == frozen:
-            assert inventory(repo) == before
-            continue
-        # ADR 2026-10-11-1: a reducer generation may re-point a terminal
-        # transition id, so the public command legitimately rewrites such a
-        # snapshot to the current reducer bytes. It must preserve the OUTCOME,
-        # and everything else must still be untouched; the frozen bytes are
-        # then restored for the byte-pinned gate below (#6058).
-        assert (repo / path).read_bytes() == reducer_output
-        gate._assert_replay_preserves_outcome(path, directory.as_posix(), reducer_output, frozen)
-        (repo / path).write_bytes(frozen)
-        after = inventory(repo)
-        assert {k: v for k, v in after.items() if k != path} == {k: v for k, v in before.items() if k != path}
-        assert after[path][2] == before[path][2]
-        before[path] = after[path]
     run_gate(repo, monkeypatch)
     # A same-byte rewrite is visible to this independent mtime oracle.
     target = repo / gate.SNAPSHOTS[0]
@@ -444,17 +401,7 @@ def test_real_upgrade_yes_leaves_a_damaged_corpus_untouched(tmp_path: Path) -> N
     directory = gate.SNAPSHOTS[0].rsplit("/", 1)[0]
     export_tree(repo, gate.ORIGINAL, directory)
     snapshot_path = repo / gate.SNAPSHOTS[0]
-    mission_dir = snapshot_path.parent
-    if _is_terminal_snapshot(materialize_to_json(materialize_snapshot(mission_dir))):
-        # This mission is completed (every WP reaches "done" in the event
-        # log), so its historical snapshot drift alone is no longer a hard
-        # blocker after the corpus-tolerance fix
-        # (SNAPSHOT_DRIFT_TERMINAL is WARNING, not ERROR) -- the damaged
-        # corpus would no longer reach the gate this test proves. Corrupt
-        # the JSON outright instead: CORRUPT_JSON is a hard blocker
-        # regardless of mission terminality, so this test still exercises a
-        # real damaged-corpus gate.
-        snapshot_path.write_bytes(b"{ not valid json")
+    snapshot_path.write_bytes(b"{ not valid json")
     git(repo, "add", "-f", ".")
     git(repo, "commit", "-m", "Real damaged historical corpus")
     before = inventory(repo)

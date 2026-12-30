@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -35,6 +34,7 @@ from tests._meta_write_support import record_fixture_acceptance
 from tests.integration.single_branch_window_support import (
     TARGET,
     Mission,
+    Template,
     approve,
     build_and_approve,
     build_template,
@@ -49,7 +49,7 @@ from tests.integration.single_branch_window_support import (
     tip,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _MOVED = "LANE_MOVED_AFTER_APPROVAL"
 _MISSING = "APPROVAL_STAMP_MISSING"
@@ -96,27 +96,26 @@ main()
 
 
 @pytest.fixture(scope="module")
-def minted_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
+def minted_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Template:
     repo, slug = build_template(tmp_path_factory.mktemp("minted"), commit_to_target=False)
     meta = json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8"))
     assert meta.get("mission_branch") not in (None, TARGET), "fixture: create must mint a Mission branch on protected main"
-    return repo, slug
+    return Template.of(repo, slug)
 
 
-def checkout(template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
-    source, slug = template
+def checkout(template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
     repo = tmp_path / "repo"
-    shutil.copytree(source, repo, symlinks=True)
+    template.copy(repo)
     monkeypatch.chdir(repo)
     for key, value in cli_env(tmp_path).items():
         if key.startswith(("HOME", "XDG_", "SPEC_KITTY_")):
             monkeypatch.setenv(key, value)
     monkeypatch.delenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", raising=False)
-    return Mission(repo, slug, tmp_path)
+    return Mission(repo, template.slug, tmp_path)
 
 
 @pytest.fixture
-def mission(minted_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
+def mission(minted_template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
     return checkout(minted_template, tmp_path, monkeypatch)
 
 
@@ -328,12 +327,12 @@ def test_target_merge_into_mission_branch_never_refuses(mission: Mission) -> Non
 
 
 @pytest.fixture(scope="module")
-def commit_to_target_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
-    return build_template(tmp_path_factory.mktemp("ctt"), commit_to_target=True)
+def commit_to_target_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Template:
+    return Template.of(*build_template(tmp_path_factory.mktemp("ctt"), commit_to_target=True))
 
 
 @pytest.mark.xfail(strict=True, reason="FR-078 residual: commit-to-target single_branch is unbounded")
-def test_commit_to_target_unbounded_residual(commit_to_target_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_commit_to_target_unbounded_residual(commit_to_target_template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The same late commit as scenario 1 on a commit-to-target Mission is NOT refused: the residual stays visible."""
     m = checkout(commit_to_target_template, tmp_path, monkeypatch)
     build_and_approve(m, "WP01")

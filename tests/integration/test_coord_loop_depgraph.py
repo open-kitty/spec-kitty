@@ -34,6 +34,7 @@ from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     FlatTopologyContext,
     coord_topology_mission,
+    record_fixture_status,
     flat_topology_mission,
 )
 
@@ -122,6 +123,7 @@ class TestCheckDependentWarningsRoutesToPrimary:
         )
 
         ctx = coord_topology_mission
+        record_fixture_status(ctx, "planned")
 
         # Add WP02 with dependency on WP01 to PRIMARY tasks/.
         tasks_dir = ctx.primary_feature_dir / "tasks"

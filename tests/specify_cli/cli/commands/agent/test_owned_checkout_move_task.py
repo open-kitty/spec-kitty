@@ -15,6 +15,9 @@ from mission_runtime import ActionContextError
 from specify_cli.cli.commands.agent import tasks_move_task as move_task_module
 from specify_cli.cli.commands.agent import tasks_move_task_gates
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from specify_cli.status import materialize_snapshot
+from specify_cli.workspace.context import clear_workspace_resolution_caches
+from tests._support.status_seed import status_rows
 from tests.integration.test_explicit_checkout_commands import (
     SLUG,
     TARGET,
@@ -24,7 +27,6 @@ from tests.integration.test_explicit_checkout_commands import (
     snapshot,
 )
 from tests.status.test_transition_request_owned import claim_counter
-from specify_cli.workspace.context import clear_workspace_resolution_caches
 
 __all__ = ["checkouts", "claim_counter"]
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -92,7 +94,7 @@ def finalized_checkouts(checkouts: tuple[Path, Path, Path]) -> tuple[Path, Path,
     result = invoke("finalize-tasks", owned)
     assert result.exit_code == 0, result.output
     mission = owned / "kitty-specs" / SLUG
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     assert [row["to_lane"] for row in events if row.get("wp_id") == "WP01"] == ["planned"]
     assert git(owned, "branch", "--show-current") == TARGET
     assert git(owned, "status", "--porcelain") == ""
@@ -118,7 +120,7 @@ def test_flagless_move_task_preserves_primary_lookup(finalized_checkouts, monkey
     before = tuple(snapshot(root) for root in finalized_checkouts)
     result = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP01", "--to", "doing", "--agent", "codex", "--mission", SLUG, "--json"],
+        ["move-task", "WP01", "--to", "in_progress", "--agent", "codex", "--mission", SLUG, "--json"],
     )
     assert result.exit_code == 1, result.output
     payload = json.loads(result.output)
@@ -134,11 +136,11 @@ def test_flagless_move_task_from_inside_owned_checkout_adopts_with_one_validatio
     claim_counter.clear()
     result = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP01", "--to", "doing", "--agent", "codex", "--mission", SLUG, "--json"],
+        ["move-task", "WP01", "--to", "in_progress", "--agent", "codex", "--mission", SLUG, "--json"],
     )
     assert result.exit_code == 0, result.output
     assert len(claim_counter) == 1, claim_counter
-    events = [json.loads(line) for line in (owned / "kitty-specs" / SLUG / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(owned / "kitty-specs" / SLUG)
     assert [row["to_lane"] for row in events if row.get("wp_id") == "WP01" and "to_lane" in row][-1] == "in_progress"
 
 
@@ -150,12 +152,6 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
         for other in (primary, sibling):
             mission = other / "kitty-specs" / SLUG
             shutil.copytree(owned / "kitty-specs" / SLUG, mission)
-            events_path = mission / "status.events.jsonl"
-            events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
-            for event in events:
-                if event.get("wp_id") == "WP01" and "to_lane" in event:
-                    event["wp_id"] = "WP99"
-            events_path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             # A same-slug SHADOW work package on the non-selected partition. It
             # must be a READABLE WP file (valid frontmatter, no dependencies), not
             # a malformed stub: the in-lock dependency gate resolves WP readiness
@@ -181,7 +177,7 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--mission",
@@ -192,8 +188,6 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
             "owned note",
             "--assignee",
             "worker",
-            "--tracker-ref",
-            "test-123",
             "--json",
         ],
     )
@@ -204,26 +198,22 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
     assert Path(payload["path"]) == owned / "kitty-specs" / SLUG / "tasks/WP01-test.md"
-    assert Path(payload["status_events_path"]) == owned / "kitty-specs" / SLUG / "status.events.jsonl"
     mission = owned / "kitty-specs" / SLUG
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert transitions[-1]["to_lane"] == "in_progress"
     assert transitions[-1]["actor"] == {"tool": "codex", "role": "implementer", "profile": "unknown", "model": None}
     assert git(owned, "branch", "--show-current") == TARGET
-    assert git(owned, "rev-parse", "HEAD") != before[1][0]
     assert git(owned, "status", "--porcelain") == ""
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["agent"] == "codex"
     assert state["assignee"] == "worker"
-    assert state["tracker_refs"] == ["test-123"]
-    committed = git(owned, "show", f"HEAD:kitty-specs/{SLUG}/status.events.jsonl")
-    assert json.loads(committed.splitlines()[-1])["delta"]["note"] == "owned note"
+    assert [row["delta"]["note"] for row in events if (row.get("delta") or {}).get("note")] == ["owned note"]
 
 
 def test_owned_move_task_completes_without_a_sync_refusal(finalized_checkouts, monkeypatch):
     """#3980: the ``OWNED_SYNC_UNSUPPORTED`` refusal is gone, so an owned
-    ``move-task --to doing`` completes."""
+    ``move-task --to in_progress`` completes."""
     primary, owned, sibling = finalized_checkouts
     monkeypatch.chdir(owned)
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(owned))
@@ -235,7 +225,7 @@ def test_owned_move_task_completes_without_a_sync_refusal(finalized_checkouts, m
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--mission",
@@ -249,7 +239,7 @@ def test_owned_move_task_completes_without_a_sync_refusal(finalized_checkouts, m
     assert result.exit_code == 0, result.output
     assert (snapshot(primary), snapshot(sibling)) == (before[0], before[2])
     mission = owned / "kitty-specs" / SLUG
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert transitions[-1]["to_lane"] == "in_progress"
 
@@ -290,7 +280,7 @@ _EDGE_REFUSAL_CASES = frozenset({"nested", "foreign", "missing_mission", "protec
 def test_owned_preflight_refuses_before_effects(checkouts, tmp_path, monkeypatch, case, code):
     primary, owned, sibling = checkouts
     checkout = owned
-    target = "doing"
+    target = "in_progress"
     extra = []
     if case == "nested":
         checkout = owned / "kitty-specs"
@@ -339,7 +329,7 @@ def test_context_error_envelope_is_opt_in(checkouts, monkeypatch, explicit):
         raise ActionContextError("TEST_CONTEXT", "context refused")
 
     monkeypatch.setattr(tasks_move_task, "_mt_resolve_targets", fail_context)
-    args = ["move-task", "WP01", "--to", "doing", "--json"]
+    args = ["move-task", "WP01", "--to", "in_progress", "--json"]
     if explicit:
         # WP16: ownership is validated at the Typer edge before the command body
         # runs, so an explicit opt-in must name its mission (the body is what the
@@ -365,7 +355,7 @@ def test_claim_start_with_pid_and_repeated_start_refused(finalized_checkouts):
     mission = owned / "kitty-specs" / SLUG
     for target, expected_lane, assignee in [
         ("claimed", "claimed", "first"),
-        ("doing", "in_progress", "second"),
+        ("in_progress", "in_progress", "second"),
     ]:
         result = CliRunner().invoke(
             tasks_app,
@@ -388,7 +378,7 @@ def test_claim_start_with_pid_and_repeated_start_refused(finalized_checkouts):
             ],
         )
         assert result.exit_code == 0, result.output
-        state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+        state = materialize_snapshot(mission).work_packages["WP01"]
         assert state["lane"] == expected_lane
         assert state["assignee"] == assignee
         assert state["agent"] == "codex"
@@ -402,7 +392,7 @@ def test_claim_start_with_pid_and_repeated_start_refused(finalized_checkouts):
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--assignee",
@@ -431,7 +421,7 @@ def test_move_task_enters_review_against_selected_checkout_planning_commit(final
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--mission",
@@ -478,7 +468,7 @@ def test_move_task_enters_review_against_selected_checkout_planning_commit(final
     payload = json.loads(result.output)
     assert payload["new_lane"] == "for_review"
     assert Path(payload["path"]) == mission / "tasks/WP01-test.md"
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "for_review"
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == other_before
@@ -493,7 +483,7 @@ def test_owned_review_auto_commits_selected_checkout_deliverables(finalized_chec
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--mission",
@@ -572,7 +562,7 @@ def test_owned_review_refuses_status_only_commits_unless_none_are_owed(finalized
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "implementer",
             "--mission",
@@ -612,7 +602,7 @@ def test_owned_review_refuses_status_only_commits_unless_none_are_owed(finalized
     assert "guard 'implementation-ready' fail: IMPLEMENTATION_MISSING: no change to WP01's owned_files" in refusal["error"], refusal
     assert git(owned, "rev-parse", "HEAD") == before_review
     mission = owned / "kitty-specs" / SLUG
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "in_progress"
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == other_before
@@ -627,7 +617,7 @@ def test_owned_review_refuses_auto_commit_outside_owned_files(finalized_checkout
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "implementer",
             "--mission",
@@ -678,7 +668,7 @@ def test_owned_review_refuses_a_rename_from_outside_owned_files(finalized_checko
     other_before = snapshot(primary), snapshot(sibling)
     started = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP01", "--to", "doing", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
+        ["move-task", "WP01", "--to", "in_progress", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
     )
     assert started.exit_code == 0, started.output
     git(owned, "rm", "-q", "app.py")
@@ -712,7 +702,7 @@ def test_owned_review_refuses_invalid_planning_commit_before_effects(finalized_c
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--mission",
@@ -762,7 +752,7 @@ def _advance_owned_work_to_review(owned: Path) -> Path:
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "implementer",
             "--mission",
@@ -848,10 +838,10 @@ def test_owned_review_and_approval_write_only_selected_checkout(finalized_checko
     cycle = mission / "tasks" / "WP01-test" / "review-cycle-1.md"
     assert cycle.is_file()
     assert "reviewer_agent: reviewer" in cycle.read_text(encoding="utf-8")
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
+    events = status_rows(mission)
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert [row["to_lane"] for row in transitions] == ["planned", "claimed", "in_progress", "for_review", "in_review", "approved"]
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "approved"
     # #6715 ruling A: the review claim asserts --agent reviewer, so the runtime slot holds the reviewer.
     assert state["agent"] == "reviewer"
@@ -911,7 +901,7 @@ def test_owned_approval_emit_failure_compensates_selected_verdict(finalized_chec
     cycle_rel = f"kitty-specs/{SLUG}/tasks/WP01-test/review-cycle-1.md"
     assert not (owned / cycle_rel).exists()
     assert cycle_rel not in git(owned, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "in_review"
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == other_before
@@ -987,7 +977,7 @@ def test_owned_failed_compensation_reports_durable_selected_verdict(finalized_ch
     assert cycle_rel in git(owned, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
     assert payload["evidence_ref"] == cycle_rel
     assert payload["destination_ref"] == TARGET
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "in_review"
     # #6715 ruling A: the review claim asserts --agent reviewer, so the runtime slot holds the reviewer.
     assert state["agent"] == "reviewer"
@@ -1045,7 +1035,7 @@ def test_owned_rejection_writes_review_and_releases_runtime_claim(finalized_chec
     cycle = mission / "tasks" / "WP01-test" / "review-cycle-1.md"
     assert cycle.is_file()
     assert "reviewer_agent: reviewer" in cycle.read_text(encoding="utf-8")
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "planned"
     assert state.get("agent") is None
     assert git(owned, "status", "--porcelain") == ""
@@ -1069,7 +1059,7 @@ def test_annotation_failure_does_not_report_success(finalized_checkouts, monkeyp
             "move-task",
             "WP01",
             "--to",
-            "doing",
+            "in_progress",
             "--agent",
             "codex",
             "--note",
@@ -1088,10 +1078,8 @@ def test_annotation_failure_does_not_report_success(finalized_checkouts, monkeyp
     assert payload["transition_applied"] is True
     assert payload["verdict_durably_persisted"] is False
     mission = owned / "kitty-specs" / SLUG
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
-    assert state["lane"] == "in_progress"
-    committed = git(owned, "show", f"HEAD:kitty-specs/{SLUG}/status.events.jsonl")
-    assert not any(json.loads(line).get("delta", {}).get("note") == "not saved" for line in committed.splitlines())
+    assert materialize_snapshot(mission).work_packages["WP01"]["lane"] == "in_progress"
+    assert not any((row.get("delta") or {}).get("note") == "not saved" for row in status_rows(mission))
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == before
 
@@ -1155,7 +1143,7 @@ def test_owned_rejection_annotation_failure_retains_durable_evidence(finalized_c
     cycle_rel = f"kitty-specs/{SLUG}/tasks/WP01-test/review-cycle-1.md"
     assert (owned / cycle_rel).is_file()
     assert cycle_rel in git(owned, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))["work_packages"]["WP01"]
+    state = materialize_snapshot(mission).work_packages["WP01"]
     assert state["lane"] == "planned"
     assert state["review_result"]["reference"].endswith("review-cycle-1.md")
     assert git(owned, "status", "--porcelain") == ""
@@ -1219,7 +1207,7 @@ def test_move_task_for_review_validates_ownership_exactly_once(finalized_checkou
     _primary, owned, _sibling = finalized_checkouts
     started = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP01", "--to", "doing", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
+        ["move-task", "WP01", "--to", "in_progress", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
     )
     assert started.exit_code == 0, started.output
     (owned / "app.py").write_text("VALUE = 4\n", encoding="utf-8")
@@ -1233,7 +1221,7 @@ def test_move_task_for_review_validates_ownership_exactly_once(finalized_checkou
 def test_move_task_refusal_still_validates_exactly_once(checkouts, claim_counter):
     _primary, owned, _sibling = checkouts
 
-    result = _counted_move_task(claim_counter, "--to", "doing", "--owned-checkout", str(owned / "kitty-specs"))
+    result = _counted_move_task(claim_counter, "--to", "in_progress", "--owned-checkout", str(owned / "kitty-specs"))
 
     assert result.exit_code == 1, result.output
     assert json.loads(result.output)["error"]["code"] == "OWNERSHIP_NESTED"
@@ -1262,7 +1250,7 @@ def test_owned_move_task_threads_the_fact_and_never_consults_get_main_repo_root(
     _primary, owned, _sibling = finalized_checkouts
     started = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP01", "--to", "doing", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
+        ["move-task", "WP01", "--to", "in_progress", "--agent", "implementer", "--mission", SLUG, "--owned-checkout", str(owned), "--json"],
     )
     assert started.exit_code == 0, started.output
     (owned / "app.py").write_text("VALUE = 4\n", encoding="utf-8")

@@ -22,6 +22,8 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.review.artifacts import AffectedFile, ReviewCycleArtifact
 from specify_cli.status.models import Lane, StatusEvent
+from itertools import pairwise
+from ulid import ULID
 from tests._support.status_seed import seed_status_event
 
 # ---------------------------------------------------------------------------
@@ -70,6 +72,12 @@ def _make_event(
         execution_mode="worktree",
         review_ref=review_ref,
     )
+
+
+def _walk(feature_dir: Path, *lanes: Lane) -> None:
+    """Record the plain moves of WP01 through *lanes* (the first is the lane it is in)."""
+    for held, lane in pairwise(lanes):
+        seed_status_event(feature_dir, _make_event(event_id=str(ULID()), from_lane=held, to_lane=lane))
 
 
 def _make_artifact(
@@ -198,6 +206,7 @@ class TestHasPriorRejection:
                 review_ref="review-cycle://066-test-mission/WP01-some-title/review-cycle-1.md",
             ),
         )
+        _walk(feature_dir, Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW)
         # Then: approval (for_review -> approved)
         seed_status_event(
             feature_dir,
@@ -272,6 +281,7 @@ class TestHasPriorRejection:
                 review_ref="review-cycle://066-test-mission/WP01-some-title/review-cycle-1.md",
             ),
         )
+        _walk(feature_dir, Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS)
         # Second rejection (latest)
         seed_status_event(
             feature_dir,
@@ -587,7 +597,7 @@ class TestImplementReviewFeedbackHandoff:
         _repo, feature_dir = workflow_cli_repo
         review_cycle_ref = "review-cycle://001-test-feature/WP01-test-task/review-cycle-9.md"
 
-        seed_status_event(feature_dir, _make_event(event_id="01BBB000000000000000000001"))
+        _walk(feature_dir, Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS)
         seed_status_event(
             feature_dir,
             _make_event(

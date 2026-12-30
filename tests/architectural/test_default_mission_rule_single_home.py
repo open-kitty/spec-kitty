@@ -3,9 +3,7 @@
 An AST scan of ``src/``: only ``mission_runtime/resolution.py`` calls ``default_mission_primary_ref``,
 and no function outside it compares ``topology_source`` with ``"default"`` while reading a landing
 signal (re-deriving the rule instead of reading the one predicate,
-``mission_runtime.default_mission_rule_applies``). One priced exception:
-``specify_cli/review/wp_range.py`` reads ``default_mission_primary_ref`` directly (C-001, operator
-ruling: fold it onto the shared reader after #5604 lands; exit: #5604).
+``mission_runtime.default_mission_rule_applies``).
 """
 
 from __future__ import annotations
@@ -19,8 +17,6 @@ pytestmark = [pytest.mark.architectural]
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _AUTHORITY = Path("mission_runtime/resolution.py")
-#: The one priced exception (Standing Order #5): the review range keeps its own read until #5604 lands.
-_REVIEW_RANGE_EXCEPTION = Path("specify_cli/review/wp_range.py")
 #: Calls that decide a write branch on their own. The pure predicate ``default_mission_rule_applies``
 #: is the one rule itself, so reading it (the topic-holder locator does) is reuse, not a copy.
 _RULE_FUNCTIONS = frozenset({"default_mission_primary_ref"})
@@ -83,12 +79,10 @@ def _scan_src() -> dict[Path, list[str]]:
 
 
 def test_the_default_mission_rule_has_one_home() -> None:
-    """Only ``mission_runtime/resolution.py`` decides the rule; the review range is the one priced exception (#5604)."""
+    """Only ``mission_runtime/resolution.py`` decides the rule."""
     found = _scan_src()
 
-    assert set(found) <= {_REVIEW_RANGE_EXCEPTION}, f"a second copy of the default-Mission write-branch rule: {found}"
-    assert _REVIEW_RANGE_EXCEPTION in found, "the review-range exception is gone: drop it from this test (its exit, #5604, has landed)"
-    assert all("default_mission_primary_ref" in hit for hit in found[_REVIEW_RANGE_EXCEPTION]), found[_REVIEW_RANGE_EXCEPTION]
+    assert not found, f"a second copy of the default-Mission write-branch rule: {found}"
 
 
 @pytest.mark.parametrize(

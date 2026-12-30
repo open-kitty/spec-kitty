@@ -40,9 +40,9 @@ from typer.testing import CliRunner
 
 from specify_cli.lanes.lane_tip import read_tip
 from specify_cli.policy.lane_tip_recorder import install_lane_tip_recorder
-
-from tests._support.wp_ownership import work_package_owning
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.wp_ownership import work_package_owning
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -146,7 +146,6 @@ def test_for_review_auto_commit_records_tip_despite_foreign_hook(tmp_path: Path,
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=True,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
@@ -240,7 +239,7 @@ def _write_code_lane_meta_and_lanes(repo: Path, mission_slug: str) -> None:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": mission_slug,
+                "mission_id": derive_mission_id(mission_slug),
                 "mission_slug": mission_slug,
                 "mid8": mission_slug[:8].lower(),
                 "mission_type": "software-dev",
@@ -256,7 +255,7 @@ def _write_code_lane_meta_and_lanes(repo: Path, mission_slug: str) -> None:
     lanes_payload = {
         "version": 1,
         "mission_slug": mission_slug,
-        "mission_id": mission_slug,
+        "mission_id": derive_mission_id(mission_slug),
         "mission_branch": f"kitty/mission-{mission_slug}",
         "target_branch": "main",
         "lanes": [
@@ -434,8 +433,8 @@ def _seed_for_review_ready_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 
     Returns ``(repo_root, mission_dirname, branch_name, head_sha)``.
     """
-    from tests.lanes.test_issue_4889_destroyed_lane_guard import _ids
     from tests.lanes.test_destroyed_lane_guard_lanes_topology import _build_lanes_mission
+    from tests.lanes.test_issue_4889_destroyed_lane_guard import _ids
     from tests.lanes.test_lane_allocation_integrity_e2e import _commit_real_work, _run_cli_implement, _wp_context
     from tests.utils import _seed_canonical_wp_state
 
@@ -481,8 +480,8 @@ def _seed_for_review_ready_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 
 def test_status_emit_for_review_records_tip_despite_foreign_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     """M7: ``agent status emit ... --to for_review`` records the lane tip."""
-    from specify_cli.cli.commands.agent.status import app as status_app
     import specify_cli.status.emit as status_emit
+    from specify_cli.cli.commands.agent.status import app as status_app
 
     monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)  # noqa: ARG005
 
@@ -533,15 +532,17 @@ def _no_lane_tip_refs_exist(repo: Path) -> bool:
 def test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """M9 item 1a: ``agent status emit --to for_review`` on a planning_artifact
     WP (repo-root lane) succeeds, lands the event, and creates no tip ref."""
+    import specify_cli.status.emit as status_emit
+    from specify_cli.cli.commands.agent.status import app as status_app
+    from specify_cli.status.reducer import materialize_snapshot
+    from tests._support.status_seed import start_ledger
     from tests.lanes.test_claim_base import _planning_lane_legacy_repo
     from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import _MISSION_SLUG, _WP_SELF
-    from specify_cli.cli.commands.agent.status import app as status_app
-    from specify_cli.status.reducer import materialize
-    import specify_cli.status.emit as status_emit
 
     monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)  # noqa: ARG005
 
     repo = _planning_lane_legacy_repo(tmp_path)
+    start_ledger(repo / "kitty-specs" / _MISSION_SLUG)
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
     monkeypatch.chdir(repo)
 
@@ -551,6 +552,6 @@ def test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref(monkeypat
         assert result.exit_code == 0, result.output
 
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
-    snapshot = materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     assert str(snapshot.work_packages[_WP_SELF]["lane"]) == "for_review"
     assert _no_lane_tip_refs_exist(repo)

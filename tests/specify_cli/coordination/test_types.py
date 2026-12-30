@@ -17,14 +17,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc
-from specify_cli.coordination.types import (
-    Allowed,
-    CommitReceipt,
-    GitChangeSet,
-    PendingEventHandle,
-    PolicyVerdict,
-    Refused,
-)
+from specify_cli.coordination.types import Allowed, CommitReceipt, GitChangeSet, PolicyVerdict, Refused
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -92,13 +85,6 @@ def test_allowed_and_refused_discriminate_via_isinstance() -> None:
     assert not isinstance(a, Refused)
     assert isinstance(r, Refused)
     assert not isinstance(r, Allowed)
-
-
-def test_pending_event_handle_is_frozen() -> None:
-    handle = PendingEventHandle(event_id="01HXYZ")
-    assert handle.event_id == "01HXYZ"
-    with pytest.raises(FrozenInstanceError):
-        handle.event_id = "other"  # type: ignore[misc]
 
 
 def test_commit_receipt_carries_contract_fields() -> None:

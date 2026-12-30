@@ -24,6 +24,8 @@ from specify_cli.review.arbiter import (
 )
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import write_mission_meta
 
 pytestmark = pytest.mark.fast
 
@@ -95,6 +97,8 @@ def test_is_arbiter_override_returns_false_when_no_events(tmp_path: Path) -> Non
     """No events for WP → cannot be a rejection override."""
     feature_dir = tmp_path / "kitty-specs" / "080-test"
     feature_dir.mkdir(parents=True)
+    write_mission_meta(feature_dir)
+    start_ledger(feature_dir)
 
     result = _is_arbiter_override(feature_dir, "WP01", "planned", "approved", force=True)
 

@@ -24,7 +24,6 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -37,8 +36,9 @@ from specify_cli.lanes.frozen_membership import remedy_for
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import emit_status_transition
+from tests._support.default_ledger import use_real_services
+from tests._support.status_seed import status_rows
 from tests.integration.refinalize_frozen_lanes_support import (
-    EVENTS,
     WP_FILES,
     FinalizeResult,
     Mission,
@@ -57,7 +57,7 @@ from tests.integration.refinalize_frozen_lanes_support import (
     write_wp,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _FROZEN = "LANE_MEMBERSHIP_FROZEN"
 
@@ -125,12 +125,6 @@ def _remove_wp02(mission: Mission) -> dict[Path, bytes]:
     return saved
 
 
-def _events(mission: Mission) -> Iterator[dict[str, Any]]:
-    for line in (mission.feature_dir / EVENTS).read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            yield json.loads(line)
-
-
 # ---------------------------------------------------------------------------
 # US2: refusals
 # ---------------------------------------------------------------------------
@@ -180,35 +174,13 @@ def test_started_wp_changing_kind_refuses(tmp_path: Path, monkeypatch: pytest.Mo
     assert conflict["recorded_lanes"] == ["lane-b"]
 
 
-def _seed_started_then_append(mission: Mission, line: str) -> None:
-    start_wp(mission, "WP02", commit_work=False, in_progress=False)
-    with (mission.feature_dir / EVENTS).open("a", encoding="utf-8") as log:
-        log.write(line)
-    commit_amendment(mission)
-
-
-def test_malformed_status_log_refuses_before_any_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """US2 AS5, fail-closed half: a corrupt line refuses with nothing written.
-
-    The planning-side WP read (``read_wp_frontmatter`` resolves runtime fields
-    from the same log) already fails closed on a corrupt line, ahead of the
-    preflight, with its existing store error. That text is kept unchanged
-    (C-003); the preflight's own ``status_unreadable`` refusal is pinned below.
-    """
-    mission = setup_mission(tmp_path, monkeypatch)
-    _seed_started_then_append(mission, "{corrupt\n")
-
-    result = _refuse(mission, monkeypatch, frozen=False)
-
-    assert "Invalid JSON on line" in str(result.payload.get("error")), result.payload
-
-
 def test_unreadable_status_log_refuses_status_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """US2 AS5: when the preflight cannot read the status history it refuses ``status_unreadable``."""
     from specify_cli.status import StoreError
 
     mission = setup_mission(tmp_path, monkeypatch)
-    _seed_started_then_append(mission, "")
+    start_wp(mission, "WP02", commit_work=False, in_progress=False)
+    commit_amendment(mission)
 
     def _unreadable(_read_dir: Path) -> list[object]:
         raise StoreError("Invalid event structure on line 3: simulated")
@@ -223,12 +195,9 @@ def test_unreadable_status_log_refuses_status_unreadable(tmp_path: Path, monkeyp
     assert "spec-kitty agent status validate --mission" in conflict["remedy"]
 
 
-def test_absent_status_log_proceeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Positive control for AS5: no log (and no lane allocated, so no tip) means nothing started."""
+def test_nothing_started_proceeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Positive control for AS5: no work package left its first state (and no lane is allocated, so no tip)."""
     mission = setup_mission(tmp_path, monkeypatch)
-    for name in (EVENTS, "status.json"):
-        (mission.feature_dir / name).unlink(missing_ok=True)
-    commit_amendment(mission)
 
     result = finalize(mission.slug)
 
@@ -316,7 +285,7 @@ def test_wp_rejected_back_to_planned_keeps_its_lane(tmp_path: Path, monkeypatch:
     mission = setup_mission(tmp_path, monkeypatch)
     start_wp(mission, "WP02", commit_work=True, in_progress=True)
     emit_status_transition(mission.feature_dir, mission.slug, "WP02", "planned", "test", reason="rejected back to planning")
-    assert [e.get("to_lane") for e in _events(mission) if e.get("wp_id") == "WP02"][-1] == "planned"
+    assert [e.get("to_lane") for e in status_rows(mission.feature_dir) if e.get("wp_id") == "WP02"][-1] == "planned"
     amend_overlap(mission, joiner="WP01", owner="WP02")
     commit_amendment(mission)
 
@@ -334,7 +303,7 @@ def test_lane_work_tip_alone_freezes_the_lane(tmp_path: Path, monkeypatch: pytes
     _worktree, branch = allocate_lane_worktree(mission.repo, mission.slug, "WP02", mission.manifest)
     tips = git(mission.repo, "for-each-ref", "--format=%(refname)", "refs/spec-kitty/lane-tip/").splitlines()
     assert f"refs/spec-kitty/lane-tip/{branch}" in tips, tips
-    assert not [e for e in _events(mission) if e.get("wp_id") == "WP02" and e.get("to_lane") not in (None, "planned")]
+    assert not [e for e in status_rows(mission.feature_dir) if e.get("wp_id") == "WP02" and e.get("to_lane") not in (None, "planned")]
     amend_overlap(mission, joiner="WP01", owner="WP02")
     commit_amendment(mission)
 
@@ -522,6 +491,7 @@ def _set_up_coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, st
     from mission_runtime import MissionTopology
     from tests._factories.coord_mission import make_coord_mission
 
+    use_real_services()
     created = make_coord_mission(tmp_path, MissionTopology.LANES_WITH_COORD, via="cli_topology", slug="coordfrozen")
     repo = created.repo_root
     (repo / ".git" / "info" / "exclude").write_text(".worktrees/\n.kittify/derived/\n.kittify/workspaces/\n*.lock\n.kittify/runtime/\n", encoding="utf-8")
@@ -562,13 +532,10 @@ def _set_up_coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, st
         (lane_b / "src" / "b.py").write_text("b = 42\n", encoding="utf-8")
         git(lane_b, "add", "src/b.py")
         commit(lane_b, "WP02 work")
-    coord_log = git(repo, "show", f"{created.coordination_branch}:{rel}/{EVENTS}")
-    started_on_branch = any(
-        json.loads(line).get("wp_id") == "WP02" and json.loads(line).get("to_lane") == "in_progress" for line in coord_log.splitlines() if line.strip()
-    )
-    assert started_on_branch is start_wp02, coord_log
+    started = any(row.get("wp_id") == "WP02" and row.get("to_lane") == "in_progress" for row in status_rows(feature_dir))
+    assert started is start_wp02
     # Tips are per clone and cleared once a lane's WPs finish: without them the
-    # status history on the coordination branch is the only started evidence.
+    # recorded status history is the only started evidence.
     for ref in git(repo, "for-each-ref", "--format=%(refname)", "refs/spec-kitty/lane-tip/").splitlines():
         git(repo, "update-ref", "-d", ref)
     monkeypatch.chdir(repo)
@@ -637,8 +604,8 @@ def test_unmaterialized_coordination_worktree_with_nothing_started_succeeds(tmp_
 
 
 @_SLOW_COORDINATION
-def test_remote_only_coordination_branch_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The coordination branch lives only on a remote: the committed log cannot be read, so refuse with the fetch remedy."""
+def test_a_coordination_branch_that_lives_only_on_a_remote_keeps_the_started_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What started is read from the ledger, so a missing local coordination branch does not hide it."""
     coord = _set_up_coord_mission(tmp_path, monkeypatch)
     repo = coord.mission.repo
     # The coordination-mission factory already points ``origin`` at a bare remote.
@@ -647,19 +614,12 @@ def test_remote_only_coordination_branch_refuses(tmp_path: Path, monkeypatch: py
     git(repo, "branch", "-D", coord.coordination_branch)
     _amend_coord_overlap(coord)
 
-    result = _refuse(coord.mission, monkeypatch)
+    result = finalize(coord.mission.slug)
 
-    assert result.payload.get("reason") == "status_unreadable", result.payload
-    remedy = _conflict(result, "status_unreadable")["remedy"]
-    assert remedy.startswith("Materialize the coordination worktree"), remedy
-    # #5287: `git push` already left refs/remotes/origin/<b>, so the canonical remedy
-    # skips the fetch and creates the local branch from the remote-tracking ref.
-    assert f"branch {coord.coordination_branch} refs/remotes/origin/{coord.coordination_branch}" in remedy, remedy
-    assert "has not fetched" not in remedy, remedy
-    assert not coord.coord_worktree.exists(), "the refusal must not materialize the coordination worktree"
+    assert result.exit_code == 0, result.output
     after = read_lanes_json(coord.mission.feature_dir)
     assert after is not None
-    assert lane_topology(after) == [("lane-a", ("WP01",)), ("lane-b", ("WP02",))]
+    assert lane_topology(after) == [("lane-b", ("WP02", "WP01"))], lane_topology(after)
 
 
 @_SLOW_COORDINATION

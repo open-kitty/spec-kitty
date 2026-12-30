@@ -46,6 +46,8 @@ from specify_cli.coordination.planning_commit import (
 )
 from specify_cli.lanes.persistence import MissingLanesError
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
+from tests._support.status_seed import start_ledger
+from tests._support.default_ledger import use_empty_services, use_real_services
 from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -227,6 +229,7 @@ def build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setenv("COLUMNS", "240")
     monkeypatch.delenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", raising=False)
+    use_real_services()
     yield lambda shape: build_mission(tmp_path / shape, shape, monkeypatch)
 
 
@@ -267,12 +270,8 @@ def empty_coord_worktrees(built: Built) -> None:
         shutil.rmtree(worktree / "kitty-specs" / built.slug)
 
 
-def project_status_and_mark_merged(built: Built) -> None:
-    """Consolidation: the status log is projected onto the primary checkout and the merge recorded."""
-    coord_events = built.coord_worktrees()[0] / "kitty-specs" / built.slug / "status.events.jsonl"
-    (built.feature_dir / "status.events.jsonl").write_text(coord_events.read_text(encoding="utf-8"), encoding="utf-8")
-    git(built.repo, "add", "-A")
-    git(built.repo, "commit", "-qm", "state: project status to primary (consolidation)")
+def mark_merged(built: Built) -> None:
+    """Consolidation: the merge is recorded on the primary checkout (the status stays in the ledger)."""
     built.set_meta(baseline_merge_commit=git(built.repo, "rev-parse", "HEAD"), merged_at=MERGED_AT)
 
 
@@ -605,7 +604,7 @@ def test_declared_coordination_branch_inconsistent_with_worktree_is_refused_at_v
 
 def test_consolidated_mission_with_kept_coordination_branch(build: Callable[[str], Built]) -> None:
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     make_dirty(built)
 
     outcome = run_implement(built)
@@ -618,7 +617,7 @@ def test_reopening_a_consolidated_mission_lets_implement_claim_again(build: Call
     from specify_cli.cli.commands.mission_type import app as mission_app
 
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     make_dirty(built)
     assert run_implement(built).exit_code == 1
 
@@ -650,7 +649,7 @@ def test_published_mission_is_refused_on_the_protected_primary_branch(build: Cal
 
 def test_merged_mission_with_torn_down_coordination_branch_rerun_clean(build: Callable[[str], Built]) -> None:
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     delete_coordination_branch(built)
 
     outcome = run_implement(built)
@@ -661,7 +660,7 @@ def test_merged_mission_with_torn_down_coordination_branch_rerun_clean(build: Ca
 def test_merged_mission_with_torn_down_coordination_branch_rerun_dirty(build: Callable[[str], Built]) -> None:
     """Refused before the PRIMARY group commits (it used to commit, then hit ``CoordinationBranchDeleted``)."""
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     delete_coordination_branch(built)
     make_dirty(built)
 
@@ -718,29 +717,24 @@ def test_empty_coordination_worktree_claims_from_the_committed_branch(build: Cal
 
     outcome = run_implement(built)
 
-    # The write side restores the emptied Mission dir from the branch tip and carries the
-    # untracked trace in its "seed coordination surface" commit (not a planning commit), so
-    # only the PRIMARY ``spec.md`` planning commit is counted and the tree ends clean.
+    # The untracked trace goes to the coordination branch as a planning commit, the PRIMARY
+    # ``spec.md`` to the target; the untracked copy stays in the root checkout.
     assert_outcome(
         outcome,
         exit_code=0,
-        commits=(commit("topic", SPEC),),
-        status=(),
+        commits=(commit(COORD, TRACE), commit("topic", SPEC)),
+        status=(UNTRACKED_TRACES,),
         present=(COORD_SUCCESS,),
         absent=(NOT_FINALIZED,),
     )
     assert git(built.repo, "show", f"{built.coordination_branch}:kitty-specs/{built.slug}/{TRACE}")
 
 
-def test_unfinalized_coordination_branch_is_refused_as_not_finalized(build: Callable[[str], Built]) -> None:
-    """The real "not finalized" condition still refuses: the committed coordination log holds no
-    seed for WP01. With the worktree absent the claim reads that branch, so the refusal is the
-    branch's own verdict, not an artefact of a missing checkout.
-    """
+def test_a_ledger_without_the_finalize_seed_is_refused_as_not_finalized(build: Callable[[str], Built]) -> None:
+    """The real "not finalized" condition still refuses: the Mission's ledger holds no seed for WP01."""
     built = build("coord")
-    coord_worktree = built.coord_worktrees()[0]
-    (coord_worktree / "kitty-specs" / built.slug / "status.events.jsonl").write_text("", encoding="utf-8")
-    git(coord_worktree, "commit", "-qam", "state: coordination log without the finalize seed")
+    use_empty_services()
+    start_ledger(built.feature_dir)
     remove_coord_worktrees(built)
     make_dirty(built)
 
@@ -792,7 +786,7 @@ DELETED_PLAN = " D kitty-specs/<slug>/plan.md"
 def _merged_torn_down_with_duplicate_wp(build: Callable[[str], Built]) -> Built:
     """A merged coord mission whose coordination branch was torn down, plus a duplicate WP prompt."""
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     delete_coordination_branch(built)
     duplicate_wp_prompt(built)
     return built
@@ -946,7 +940,7 @@ def test_unresolved_placement_has_no_coordination_filter_when_none_is_declared(b
 def test_unresolved_placement_keeps_a_torn_down_declared_branch_unprobed(build: Callable[[str], Built]) -> None:
     """R-1b (B2**): no existence probe -- a torn-down declared branch is returned as declared, never raised."""
     built = build("coord")
-    project_status_and_mark_merged(built)
+    mark_merged(built)
     declared = built.coordination_branch
     delete_coordination_branch(built)
     duplicate_wp_prompt(built)

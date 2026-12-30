@@ -13,8 +13,8 @@ from specify_cli.status import Lane
 # The tests and helpers shared with this suite's always-on lift live once, in
 # ``tests/architectural/_lifted_cli_terminal_control_sanitization.py`` (#5015); importing a test is what makes pytest collect it here.
 from tests.architectural._lifted_cli_terminal_control_sanitization import (
-    SAFE_TEXT,
     HOSTILE_TEXT,
+    SAFE_TEXT,
     _console,
 )
 from tests.architectural._lifted_cli_terminal_control_sanitization import (

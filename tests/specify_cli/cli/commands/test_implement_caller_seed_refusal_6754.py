@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.status.models import MIGRATION_ACTOR_PREFIX, SEED_SHAPED_IDENTITY_REFUSAL
+from tests._support.status_seed import status_rows
 from tests.specify_cli.cli.commands._implement_fixtures import (
     MISSION_ID,
     SLUG,
@@ -37,14 +38,14 @@ def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_implement_refuses_a_caller_supplied_seed_before_any_allocation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root, _feature_dir = _repo(tmp_path, monkeypatch)
-    events_before = sorted(path.read_bytes() for path in root.rglob("status.events.jsonl") if path.is_file())
+    root, feature_dir = _repo(tmp_path, monkeypatch)
+    rows_before = status_rows(feature_dir)
 
     result = implement_cli("WP01", "--mission", SLUG, "--actor", "migration:backfill")
 
     assert result.exit_code == 1, result.output
     assert _REFUSAL in result.output
-    assert sorted(path.read_bytes() for path in root.rglob("status.events.jsonl") if path.is_file()) == events_before
+    assert status_rows(feature_dir) == rows_before
     assert not (root / ".worktrees").exists(), "a refused implement must not allocate a lane worktree"
 
 

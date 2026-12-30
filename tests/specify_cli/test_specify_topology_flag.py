@@ -434,13 +434,13 @@ def _finalize_single_branch_lanes(repo: Path, feature_dir: Path, meta: dict[str,
 
 
 def _claimed_wps(feature_dir: Path) -> dict[str, str]:
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_events
+    from specify_cli.status.reducer import materialize_snapshot
 
-    snapshot = reduce(read_events(feature_dir))
+    snapshot = materialize_snapshot(feature_dir)
     return {wp: str(state["lane"]) for wp, state in snapshot.work_packages.items()}
 
 
+@pytest.mark.usefixtures("real_events")
 def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T009 (FR-005): a create-time ``single_branch`` mission completes the
     implement + merge loop and the four observable facts hold.
@@ -498,13 +498,10 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
     implement("WP01", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
     assert _read_meta(feature_dir).get("vcs") == "git", "the real claim path must have written the vcs-lock self-write to meta.json"
     # Park WP01: a single_branch mission has ONE shared write checkout that
-    # serves one in_progress WP at a time (WriteCheckoutOccupiedError). The
-    # direct ``emit_status_transition`` library call below does not commit (the
-    # real claim commits its own status batch), so commit the park's
-    # status.events.jsonl/status.json here, by pathspec: a bare ``git commit``
-    # would also sweep in the meta.json the first claim staged. The sole
-    # residue facing the second claim is then the first claim's staged
-    # vcs-lock meta.json self-write.
+    # serves one in_progress WP at a time (WriteCheckoutOccupiedError). The move
+    # is recorded in the Mission's ledger and leaves the checkout alone, so the
+    # sole residue facing the second claim is the first claim's staged vcs-lock
+    # meta.json self-write.
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import TransitionRequest
 
@@ -518,9 +515,6 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
             reason="park WP01: shared write checkout serves one WP at a time",
         )
     )
-    status_rels = [(feature_dir / n).relative_to(repo).as_posix() for n in ("status.events.jsonl", "status.json")]
-    _git(repo, "add", *status_rels)
-    _git(repo, "commit", "-m", f"chore({slug}): commit WP01 claim + park status", "--", *status_rels)
     # ``.kittify/derived/`` is the untracked derived-cache dir, not planning state.
     dirty_paths = sorted(
         line[3:] for line in _git(repo, "status", "--porcelain").stdout.splitlines() if line.strip() and not line[3:].startswith(".kittify/derived")
@@ -564,8 +558,6 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
     emit_status_transition(TransitionRequest(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane="in_progress", actor=_SEED_IMPLEMENTER))
     for wp_id in ("WP01", "WP02"):
         _review_and_approve(feature_dir, slug, wp_id)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", f"chore({slug}): WPs approved")
     record_fixture_acceptance(repo, slug)  # #8241: consolidate refuses an unaccepted Mission
 
     _run_lane_based_consolidation(
@@ -599,6 +591,7 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
     _no_coord_branch(feature_dir, "after merge")
 
 
+@pytest.mark.usefixtures("real_events")
 def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Negative twin (#5100): the OLD hand-written shape -- a single_branch
     mission whose ``lanes.json`` carries code lanes -- is refused by the real

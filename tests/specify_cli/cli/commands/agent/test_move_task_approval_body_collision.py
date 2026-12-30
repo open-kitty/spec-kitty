@@ -32,6 +32,7 @@ from pathlib import Path
 
 import pytest
 import typer
+from ulid import ULID
 
 from mission_runtime import MissionArtifactKind
 from specify_cli.agent_tasks_ports import (
@@ -46,7 +47,7 @@ from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.status import TransitionRequest
+from specify_cli.status import TransitionRequest, has_event_log, read_events
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
@@ -112,15 +113,21 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path,
     return feature_dir, wp_file
 
 
+def _recorded_lane(feature_dir: Path, wp_id: str) -> Lane:
+    """The lane the ledger holds for the work package (``planned`` before its first row)."""
+    recorded = [event for event in read_events(feature_dir) if event.wp_id == wp_id] if has_event_log(feature_dir) else []
+    return Lane(recorded[-1].to_lane) if recorded else Lane.PLANNED
+
+
 def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str) -> None:
     """Seed a WP event so the canonical event log reports *to_lane* as current."""
     seed_status_event(
         feature_dir,
         StatusEvent(
-            event_id=f"test-{wp_id}-{to_lane}-{len(list(feature_dir.glob('status.events*')))}",
+            event_id=f"test-{wp_id}-{to_lane}-{ULID()}",
             mission_slug=feature_dir.name,
             wp_id=wp_id,
-            from_lane=Lane.PLANNED,
+            from_lane=_recorded_lane(feature_dir, wp_id),
             to_lane=Lane(to_lane),
             at="2026-01-01T00:00:00+00:00",
             actor="test",
@@ -152,7 +159,7 @@ def _seed_rejection_result_event(feature_dir: Path, wp_id: str) -> None:
     seed_status_event(
         feature_dir,
         StatusEvent(
-            event_id=f"test-{wp_id}-rejected-{len(list(feature_dir.glob('status.events*')))}",
+            event_id=f"test-{wp_id}-rejected-{ULID()}",
             mission_slug=feature_dir.name,
             wp_id=wp_id,
             from_lane=Lane.IN_REVIEW,
@@ -288,7 +295,6 @@ def _run_move(
                 reviewer_failure_reason=None,
                 done_override_reason=done_override_reason,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=True,
                 json_output=True,

@@ -28,7 +28,7 @@ from specify_cli.status.models import StatusEvent
 from tests._factories import provision_test_charter
 from tests._owned_fixtures import mint_test_fact
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.lane_test_utils import write_mission_meta
 
 pytestmark = [pytest.mark.git_repo]
@@ -36,7 +36,7 @@ _MISSION = "pre-review-identity"
 _EDGE = "in_progress->for_review"
 
 
-def _mission(root: Path, *, coord: bool, mission_type: str = "software-dev") -> tuple[Path, Path]:
+def _mission(root: Path, *, coord: bool, mission_type: str = "software-dev", mission_id: str | None = None) -> tuple[Path, Path]:
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "-b", "topic"], cwd=root, check=True)
     subprocess.run(
@@ -49,6 +49,8 @@ def _mission(root: Path, *, coord: bool, mission_type: str = "software-dev") -> 
     meta_path = write_mission_meta(primary, mission_type=mission_type)
     meta = json.loads(meta_path.read_text())
     meta.update(topology="coord" if coord else "single_branch", target_branch="topic")
+    if mission_id is not None:  # a second tree is a second Mission with its own ledger
+        meta["mission_id"] = mission_id
     status = primary
     if coord:
         meta["coordination_branch"] = "kitty/mission-pre-review-identity"
@@ -61,7 +63,7 @@ def _mission(root: Path, *, coord: bool, mission_type: str = "software-dev") -> 
         status.mkdir(parents=True)
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     seed_status_event(
-        status,
+        primary,
         StatusEvent(
             event_id="test-WP01-in-progress",
             mission_slug=_MISSION,
@@ -96,7 +98,6 @@ def _state(root: Path, status: Path) -> _MoveTaskState:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=False,
         json_output=True,
@@ -115,7 +116,7 @@ def test_identity_selects_actual_active_gate_without_moving_status(tmp_path: Pat
     root = tmp_path / "repo"
     primary, status = _mission(root, coord=coord)
     st = _state(root, status)
-    before = (status / "status.events.jsonl").read_bytes()
+    before = status_rows(primary)
     assert not hasattr(st, "mission_type")
     assert placement_seam(root, _MISSION).read_dir(MissionArtifactKind.PRIMARY_METADATA) == primary
     assert placement_seam(root, _MISSION).read_dir(MissionArtifactKind.STATUS_STATE) == status
@@ -128,7 +129,7 @@ def test_identity_selects_actual_active_gate_without_moving_status(tmp_path: Pat
     assert result == expected, result.reason
     assert [binding.handler for binding in result.active] == ["spec-kitty-pre-review"]
     assert st.feature_dir == st.mt_feature_dir == status
-    assert (status / "status.events.jsonl").read_bytes() == before
+    assert status_rows(primary) == before
     assert (status / "meta.json").exists() is (not coord)
 
 
@@ -193,18 +194,20 @@ def test_owned_identity_stays_on_selected_root(tmp_path: Path, owned_state: str)
     root = tmp_path / "primary"
     _mission(root, coord=False, mission_type="research")
     owned_root = tmp_path / "owned"
-    primary, status = _mission(owned_root, coord=False)
+    primary, status = _mission(owned_root, coord=False, mission_id="01KABCDEFGHJKMNPQRSTVWXYZ0")
     st = _state(root, status)
     st.owned = mint_test_fact(repository_root=root, owned_root=owned_root, mission_dir=primary, mission_slug=_MISSION, write_branch="topic")
+    before = status_rows(primary)
+    recorded_meta = (primary / "meta.json").read_bytes()
     if owned_state == "missing":
         (primary / "meta.json").unlink()
     elif owned_state == "corrupt":
         (primary / "meta.json").write_text("{broken", encoding="utf-8")
-    before = (status / "status.events.jsonl").read_bytes()
 
     result = _mt_resolve_active_gate_bindings(st)
     # The owned checkout's recorded definition (code-producing) decides, never the ambient root's (research).
     assert result == resolve_gate_bindings_for_transition(primary, _EDGE), result.reason
     assert result.coverage is GateCoverage.ACTIVE, result.reason
     assert st.feature_dir == st.mt_feature_dir == status
-    assert (status / "status.events.jsonl").read_bytes() == before
+    (primary / "meta.json").write_bytes(recorded_meta)  # a Mission's rows are addressed by the id its metadata names
+    assert status_rows(primary) == before

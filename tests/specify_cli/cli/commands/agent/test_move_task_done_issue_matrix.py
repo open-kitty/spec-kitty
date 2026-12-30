@@ -59,7 +59,6 @@ def _facts(monkeypatch: pytest.MonkeyPatch, feature_dir: Path, target_lane: Lane
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,

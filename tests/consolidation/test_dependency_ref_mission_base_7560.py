@@ -266,10 +266,6 @@ def build_fork_mission_with_upstream_merge(tmp_path: Path, *, mid8: str) -> tupl
     _git(repo, "worktree", "remove", wt.as_posix())
     upstream_tip = _git(repo, "rev-parse", UPSTREAM)
     _merge_into_lane(fork.mission, tmp_path, UPSTREAM, "WP02")
-    # The restamp rewrote the approval events in place (same event ids) on the coordination
-    # branch; the fork target's copy of the Mission directory must carry the same log, or the
-    # real run's landing stops at the status merge driver ("Conflicting payloads"), not at #7560.
-    _copy_mission_dir_to_target(fork.mission, "refresh the planning artifacts on the fork target")
     _require(not _is_ancestor(repo, fork.pin, fork.mission.target_branch), "the target must lack PIN")
     return fork, upstream_tip
 

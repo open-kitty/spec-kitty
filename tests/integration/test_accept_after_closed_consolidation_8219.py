@@ -15,10 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests.integration.test_6715_consolidate_lane_evidence import _BANNER, _commit_specs, _git, _sk, drive
 from tests.integration.test_accept_consolidate_canceled_lane_7881 import _setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 _CODE = "CONSOLIDATION_ALREADY_CLOSED"
 
@@ -33,10 +34,9 @@ def test_accept_after_a_real_consolidate_refuses_on_every_route_and_writes_nothi
     assert consolidated.returncode == 0 and _BANNER in consolidated.stdout + consolidated.stderr, (consolidated.stdout + consolidated.stderr)[-3000:]
     _commit_specs(mission.repo)
 
-    events = mission.feature_dir / "status.events.jsonl"
     meta = mission.feature_dir / "meta.json"
     for route in (("--mode", "auto"), ("--mode", "local"), ("--mode", "pr")):
-        before = (_git(mission.repo, "rev-parse", "HEAD"), _git(mission.repo, "status", "--porcelain"), events.read_bytes(), meta.read_bytes())
+        before = (_git(mission.repo, "rev-parse", "HEAD"), _git(mission.repo, "status", "--porcelain"), status_rows(mission.feature_dir), meta.read_bytes())
 
         accepted = _sk(mission, "accept", "--mission", mission.slug, "--lenient", "--json", *route)
 
@@ -44,5 +44,5 @@ def test_accept_after_a_real_consolidate_refuses_on_every_route_and_writes_nothi
         payload = json.loads(accepted.stdout)
         assert payload["error_code"] == _CODE, (route, payload)
         assert "before `spec-kitty consolidate`" in payload["error"], (route, payload)
-        after = (_git(mission.repo, "rev-parse", "HEAD"), _git(mission.repo, "status", "--porcelain"), events.read_bytes(), meta.read_bytes())
+        after = (_git(mission.repo, "rev-parse", "HEAD"), _git(mission.repo, "status", "--porcelain"), status_rows(mission.feature_dir), meta.read_bytes())
         assert after == before, f"accept wrote something on route {route}"

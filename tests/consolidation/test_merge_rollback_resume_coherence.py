@@ -45,7 +45,6 @@ import json
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -56,18 +55,14 @@ from kernel.clock import now_utc_iso
 import specify_cli.status  # noqa: F401  # import-order guard
 
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    read_event_log,
-    wp_lane_actor_from_events,
-)
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import MissingLanesError, write_lanes_json
 from tests.consolidation.approval_stamps import with_lane_head
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from specify_cli.consolidation.config import MergeStrategy
-from specify_cli.status import Lane, StatusEvent
+from specify_cli.status import Lane
+from tests.consolidation.served_lanes import moves_into, wp_lane
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.status_seed import seed_status_rows
@@ -104,7 +99,7 @@ def _branch_tip(repo: Path, branch: str) -> str:
 # T009/T010 (FOLD 3): direct-on-target refuse via --skip-lanes, non-vacuous
 # ---------------------------------------------------------------------------
 
-DOT_MISSION_SLUG = "terminus-dot-4764-01M2DOT7"
+DOT_MISSION_SLUG = "terminus-dot-4764-01M2DAT7"
 DOT_WP_ID = "WP01"
 
 
@@ -113,7 +108,7 @@ def _dot_write_meta(feature_dir: Path) -> None:
     implemented directly on the target branch, no lane branch, no lanes.json."""
     meta = {
         "mission_slug": DOT_MISSION_SLUG,
-        "mission_id": "01M2DOT7000000000000004764",
+        "mission_id": "01M2DAT7000000000000004764",
         "mission_number": None,
         "mission_type": "software-dev",
         **ACCEPTED_META_FIELDS,
@@ -414,29 +409,14 @@ def _rb_external_mocks(*, include_bake_mock: bool = True) -> Iterator[dict[str, 
         yield mocks
 
 
-def _rb_committed_coord_events(repo: Path, feature_dir: Path) -> list[StatusEvent]:
-    return cast(
-        "list[StatusEvent]",
-        read_event_log(
-            EventLogReadContract.coordination_branch_ref(
-                repo_root=repo,
-                destination_ref=RB_COORD_BRANCH,
-                feature_dir=feature_dir,
-                parser_feature_dir=feature_dir,
-            )
-        ),
-    )
-
-
 def test_post_consolidation_failure_resets_coord_ref_and_stays_resume_coherent(
     tmp_path: Path,
 ) -> None:
     """T008 (FR-007/008, US3-1): force a failure right after lane consolidation
-    + the pre-target ``done`` write (``integrate_mission_into_target`` — the
-    mission→target step) on a merge-ready coord-topology mission. The
-    coordination ref must reset to its pre-mutation checkpoint (consolidation
-    + the done write undone), the WP must remain reviewable (its committed
-    lane is back to ``approved``, not stranded at ``done``), and a subsequent
+    (``integrate_mission_into_target``, the mission→target step) on a merge-ready coord-topology mission. The
+    coordination ref must reset to its pre-mutation checkpoint
+    (consolidation undone), the WP must remain reviewable (still ``approved``,
+    no ``done`` recorded), and a subsequent
     ``--resume`` must read a coherent state (no split-brain)."""
     repo = tmp_path / "repo"
     _init_git_repo(repo)
@@ -461,11 +441,7 @@ def test_post_consolidation_failure_resets_coord_ref_and_stays_resume_coherent(
             assume_yes=True,
         )
 
-    # -- coherence: the committed coordination ref reads back a WP state that
-    #    matches the (rolled-back) working tree — never a stranded ``done`` --
-    events = _rb_committed_coord_events(repo, feature_dir)
-    wp_state = wp_lane_actor_from_events(events, RB_WP_ID)
-    assert wp_state.lane in (Lane.APPROVED,), f"the committed coordination reduction must not strand 'done' after rollback — got lane={wp_state.lane!r}"
+    assert wp_lane(feature_dir, RB_WP_ID) == Lane.APPROVED, "a rolled-back run must leave no 'done' behind"
 
     # -- resume: a second attempt (now merge-ready and un-obstructed) must
     #    complete cleanly, reading a coherent pre-mutation state, not raise on
@@ -480,14 +456,13 @@ def test_post_consolidation_failure_resets_coord_ref_and_stays_resume_coherent(
             strategy=MergeStrategy.SQUASH,
             assume_yes=True,
         )
-    resumed_events = _rb_committed_coord_events(repo, feature_dir)
-    resumed_state = wp_lane_actor_from_events(resumed_events, RB_WP_ID)
-    assert resumed_state.lane == Lane.DONE, "resume must complete the merge cleanly"
+    assert wp_lane(feature_dir, RB_WP_ID) == Lane.DONE, "resume must complete the merge cleanly"
+    assert len(moves_into(feature_dir, RB_WP_ID, Lane.DONE)) == 1, "the failed attempt and its resume record one landing once"
 
 
 # ---------------------------------------------------------------------------
 # Pre-PR adversarial-squad FINDING 1 (HIGH) — a REAL primary-tree bake commit
-# defeats the T008 pre-target rollback baseline guard
+# must be rolled back with the rest of the run
 # ---------------------------------------------------------------------------
 #
 # T008 above proves rollback coherence when the bake writes to the MISSION
@@ -500,16 +475,14 @@ def test_post_consolidation_failure_resets_coord_ref_and_stays_resume_coherent(
 # fall through to ``_bake_mission_number_on_primary_tree`` — which commits
 # directly on ``main_repo``'s own checkout (``main``, the target branch; the
 # main repo's checkout never leaves it during a merge). Pre-fix, that commit
-# silently advances ``main`` past ``run.target_baseline_sha`` (captured
-# BEFORE the bake), so ``_target_branch_still_at_baseline`` sees `main` has
-# "moved" and the ENTIRE ``_restore_pre_target_if_at_baseline`` rollback
-# block is skipped: no coord ``done`` revert, no mission_number un-bake, an
+# silently advanced ``main`` past ``run.target_baseline_sha`` (captured
+# BEFORE the bake) and the rollback was skipped: no mission_number un-bake, an
 # orphaned ``chore(...): assign mission_number=N (primary tree)`` commit
 # stranded on ``main`` for a mission that never merged — the #4764/#4474
 # split-brain this mission exists to close (US3-1, SC-003).
 
 F1_MID8 = "01M2F1CK"
-F1_MISSION_ID = "01M2F1CK00000000000004764"
+F1_MISSION_ID = "01M2F1CK000000000000004764"
 F1_MISSION_SLUG = f"merge-primarybake-f1-{F1_MID8}"
 F1_COORD_BRANCH = f"kitty/mission-{F1_MISSION_SLUG}"
 F1_WP_ID = "WP01"
@@ -631,38 +604,10 @@ def _f1_bootstrap_primary_tree_bake_mission(repo: Path) -> Path:
     lane_tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
     _git(repo, "checkout", "main")
 
-    # The coordination branch is lifecycle-only: status.events.jsonl lives
-    # there, committed AFTER the primary-tree commit above so the coord
-    # branch's tree never carries meta.json/lanes.json/tasks.
-    _git(repo, "checkout", F1_COORD_BRANCH)
-    coord_feature_dir = repo / "kitty-specs" / F1_MISSION_SLUG
-    coord_feature_dir.mkdir(parents=True, exist_ok=True)
-    (coord_feature_dir / "status.events.jsonl").write_text(
-        "".join(
-            json.dumps(event, sort_keys=True) + "\n" for event in [*implementer_claim_events(_f1_approved_event()), with_lane_head(_f1_approved_event(), lane_tip)]
-        ),
-        encoding="utf-8",
-    )
-    _git(repo, "add", str(coord_feature_dir / "status.events.jsonl"))
-    _git(repo, "commit", "-m", f"chore({F1_MISSION_SLUG}): coord status events")
-    _git(repo, "checkout", "main")
+    seed_status_rows(feature_dir, [*implementer_claim_events(_f1_approved_event()), with_lane_head(_f1_approved_event(), lane_tip)])
 
     CoordinationWorkspace.resolve(repo, F1_MISSION_SLUG, F1_MID8)
     return feature_dir
-
-
-def _f1_committed_coord_events(repo: Path, feature_dir: Path) -> list[StatusEvent]:
-    return cast(
-        "list[StatusEvent]",
-        read_event_log(
-            EventLogReadContract.coordination_branch_ref(
-                repo_root=repo,
-                destination_ref=F1_COORD_BRANCH,
-                feature_dir=feature_dir,
-                parser_feature_dir=feature_dir,
-            )
-        ),
-    )
 
 
 def test_post_bake_failure_on_real_primary_tree_bake_resets_target_and_stays_resume_coherent(
@@ -671,10 +616,9 @@ def test_post_bake_failure_on_real_primary_tree_bake_resets_target_and_stays_res
     """FOLD-F1 (HIGH, C-ROLLBACK/US3-1): a REAL primary-tree mission_number
     bake (meta.json absent on the mission-branch tree, present only on the
     primary checkout) commits directly onto ``main``. Forcing a
-    mission→target failure AFTER that bake must not defeat
-    ``_restore_pre_target_if_at_baseline``'s baseline guard — the rollback
-    must undo consolidation, the coordination ``done`` write, AND the orphan
-    bake commit together, and a subsequent ``--resume`` must read a coherent
+    mission→target failure AFTER that bake must not defeat the
+    rollback — it must undo consolidation AND the orphan bake commit together,
+    with no ``done`` recorded, and a subsequent ``--resume`` must read a coherent
     state."""
     repo = tmp_path / "repo"
     _init_git_repo(repo)
@@ -699,10 +643,8 @@ def test_post_bake_failure_on_real_primary_tree_bake_resets_target_and_stays_res
             assume_yes=True,
         )
 
-    # (a) the coord WP must not be stranded at 'done' -- rolled back to 'approved'.
-    events = _f1_committed_coord_events(repo, feature_dir)
-    wp_state = wp_lane_actor_from_events(events, F1_WP_ID)
-    assert wp_state.lane in (Lane.APPROVED,), f"the committed coordination reduction must not strand 'done' after rollback -- got lane={wp_state.lane!r}"
+    # (a) ``done`` is recorded only after the gate passed, so the WP is still 'approved'.
+    assert wp_lane(feature_dir, F1_WP_ID) == Lane.APPROVED, "a rolled-back run must leave no 'done' behind"
 
     # (b)/(c) primary meta.json must show NO mission_number for the un-merged
     #     mission -- the orphan bake commit's effect must be undone, not just
@@ -725,9 +667,7 @@ def test_post_bake_failure_on_real_primary_tree_bake_resets_target_and_stays_res
             strategy=MergeStrategy.SQUASH,
             assume_yes=True,
         )
-    resumed_events = _f1_committed_coord_events(repo, feature_dir)
-    resumed_state = wp_lane_actor_from_events(resumed_events, F1_WP_ID)
-    assert resumed_state.lane == Lane.DONE, "resume must complete the merge cleanly"
+    assert wp_lane(feature_dir, F1_WP_ID) == Lane.DONE, "resume must complete the merge cleanly"
     resumed_meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     assert resumed_meta.get("mission_number") == 1, "the resumed merge must (re-)bake mission_number exactly once"
     assert _branch_tip(repo, "main") != pre_merge_main_tip, "the resume must genuinely advance main past the ORIGINAL pre-merge baseline"

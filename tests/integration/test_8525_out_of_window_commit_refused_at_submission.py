@@ -18,6 +18,7 @@ import pytest
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from tests.integration.single_branch_window_support import (
     Mission,
+    Template,
     _invoke,
     _sk,
     approve,
@@ -31,18 +32,18 @@ from tests.integration.single_branch_window_support import (
 )
 from tests.integration.test_single_branch_approval_windows import checkout
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _CODE = "COMMIT_IN_NO_REVIEW_WINDOW"
 
 
 @pytest.fixture(scope="module")
-def template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
-    return build_template(tmp_path_factory.mktemp("minted"), commit_to_target=False)
+def template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Template:
+    return Template.of(*build_template(tmp_path_factory.mktemp("minted"), commit_to_target=False))
 
 
 @pytest.fixture
-def mission(template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
+def mission(template: Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
     return checkout(template, tmp_path, monkeypatch)
 
 

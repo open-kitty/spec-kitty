@@ -17,7 +17,6 @@ import specify_cli.cli.commands.agent.tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import (
     _behind_commits_touch_only_planning_artifacts,
     _check_unchecked_subtasks,
-    _collect_status_artifacts,
     _detect_reviewer_name,
     _issue_matrix_approval_blocker,
     _is_pipe_table_task_row,
@@ -182,39 +181,6 @@ def test_issue_matrix_approval_blocker_fails_closed_on_evaluation_error(
     assert blocker is not None
     assert "could not be evaluated" in blocker
     assert "parser unavailable" in blocker
-
-
-# ---------------------------------------------------------------------------
-# _collect_status_artifacts
-# ---------------------------------------------------------------------------
-
-
-def test_collect_status_artifacts_empty(tmp_path: Path) -> None:
-    """Returns empty list when none of the status files exist."""
-    result = _collect_status_artifacts(tmp_path)
-    assert result == []
-
-
-def test_collect_status_artifacts_partial(tmp_path: Path) -> None:
-    """Returns only files that actually exist."""
-    (tmp_path / "status.events.jsonl").write_text("", encoding="utf-8")
-    (tmp_path / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
-
-    result = _collect_status_artifacts(tmp_path)
-    names = {p.name for p in result}
-    assert "status.events.jsonl" in names
-    assert "tasks.md" in names
-    assert "status.json" not in names
-
-
-def test_collect_status_artifacts_all_present(tmp_path: Path) -> None:
-    """Returns all three files when they all exist."""
-    (tmp_path / "status.events.jsonl").write_text("", encoding="utf-8")
-    (tmp_path / "status.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
-
-    result = _collect_status_artifacts(tmp_path)
-    assert len(result) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -394,11 +360,11 @@ def _write_wp_frontmatter(feature_dir: Path, wp_id: str, roster: list[str]) -> N
 
 
 def _seed_subtask_snapshot(feature_dir: Path, wp_id: str, subtasks: dict[str, object]) -> None:
-    """Record subtask completion in the event log — the guard's sole authority."""
+    """Record subtask completion in the ledger — the guard's sole authority."""
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

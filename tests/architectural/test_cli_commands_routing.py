@@ -61,7 +61,7 @@ _INVENTORY: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("cli_cmd_next", "src/specify_cli/cli/commands/next_cmd.py", frozenset({"next"})),
     ("cli_cmd_mission_type", "src/specify_cli/cli/commands/mission_type.py", frozenset({"missions", "core_misc", "unit"})),
     ("cli_cmd_merge_driver", "src/specify_cli/cli/commands/merge_driver.py", frozenset({"consolidation"})),
-    ("cli_cmd_status", "src/specify_cli/cli/commands/materialize.py", frozenset({"status", "core_misc"})),
+    ("cli_cmd_status", "src/specify_cli/cli/commands/_decisions_doctor.py", frozenset({"status", "core_misc"})),
     ("cli_cmd_plugin", "src/specify_cli/cli/commands/plugin.py", frozenset({"core_misc"})),
     # #6590: `spec-kitty service` delegates into specify_cli.services, whose tests run in core_misc.
     ("cli_cmd_service", "src/specify_cli/cli/commands/service.py", frozenset({"core_misc"})),

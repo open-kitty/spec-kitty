@@ -12,7 +12,7 @@ The gate scans ``src/`` (AST only) for the legacy ways of finding a status *sour
 * ``read_event_log`` / ``read_event_stream_log`` (the transaction read contract);
 * ``resolve_surface_dir_or_typed_error`` (the Path-typed delegator);
 * any ``STATUS_STATE`` read off the placement seam: ``seam.read_dir(STATUS_STATE)``,
-  ``resolve_partition_read_dir(..., STATUS_STATE)``, ``resolve_artifact_surface(..., STATUS_STATE)``
+  ``resolve_artifact_surface(..., STATUS_STATE)``
   and ``ctx.artifact(STATUS_STATE)`` unless only its ``write_dir`` / ``commit_target`` is used.
 
 Every hit must be in :data:`LEGACY_READ_ALLOWLIST`. The allowlist is **transient, priced debt**
@@ -59,7 +59,7 @@ _LEGACY_FINDERS = frozenset(
 )
 
 #: Seam forms that are a status read only when they name ``STATUS_STATE``.
-_STATUS_STATE_READ_FORMS = frozenset({"read_dir", "resolve_partition_read_dir", "resolve_artifact_surface", "artifact"})
+_STATUS_STATE_READ_FORMS = frozenset({"read_dir", "resolve_artifact_surface", "artifact"})
 
 #: Attributes of ``ctx.artifact(STATUS_STATE)`` that are the write seam, not a read.
 _WRITE_ATTRS = frozenset({"write_dir", "commit_target"})
@@ -189,8 +189,6 @@ _DELEGATOR = "legacy Path projection shared by mission_runtime callers; deleted 
 _WRITE_SIDE = "write-side transaction reads its own target (writer cut-over #6195/#6608 owns it)"
 _PIN = "finalize planning pin reads the status dir as a Path (#5702 decides its fail-open polarity first)"
 _WRITES_THROUGH_READ = "writes the review override through a read_dir(STATUS_STATE) path (census hazard); must move to the write seam, not the door"
-_PARTITION = "handed-dir partition authority (#5180) consumed as a Path by verdict/feedback readers"
-_HANDED_REF = "consolidation strand authority reads the committed coordination ref the rollback handed it (no re-resolution drift)"
 _IDENTITY = "identity check compares the owned Mission dir with the STATUS_STATE dir; not a log read"
 _FAIL_LOUD = "lane-destroyed guard depends on the seam raising for an unmaterialized coordination worktree (#4889)"
 _AGGREGATE = "MissionStatus keeps a Path read dir for its create-window gate (#3462)"
@@ -201,25 +199,19 @@ LEGACY_READ_ALLOWLIST: dict[str, str] = {
     "src/mission_runtime/resolution.py::_resolve_status_surface_dir::resolve_status_surface": _SEAM_ARM,
     "src/specify_cli/acceptance/__init__.py::_status_read_feature_dir::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/agent_utils/status.py::build_kanban_status::read_dir(STATUS_STATE)": _PATH_CONSUMER,
-    "src/specify_cli/cli/commands/agent/mission_finalize_lanes.py::_missing_status_surface_cause::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/cli/commands/agent/mission_finalize_planning_pin.py::_resolve_status_read_dir::read_dir(STATUS_STATE)": _PIN,
     "src/specify_cli/cli/commands/agent/mission_finalize_planning_pin.py::_resolve_status_read_dir::resolve_status_surface_with_anchor": _PIN,
     "src/specify_cli/cli/commands/agent/tasks.py::list_tasks::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/cli/commands/agent/tasks.py::validate_workflow::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/cli/commands/agent/tasks_dependency_graph.py::_check_dependent_warnings::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/cli/commands/agent/tasks_materialization.py::_persist_review_artifact_override::read_dir(STATUS_STATE)": _WRITES_THROUGH_READ,
-    "src/specify_cli/cli/commands/agent/tasks_verdict_persistence.py::_resolve_verdict_read_feature_dir::resolve_partition_read_dir(STATUS_STATE)": _PARTITION,
-    "src/specify_cli/cli/commands/agent/workflow_cores.py::_resolve_status_state_read_dir::resolve_partition_read_dir(STATUS_STATE)": _PARTITION,
-    "src/specify_cli/coordination/coherence.py::coord_incoherent_done_wps::read_event_log": _HANDED_REF,
     "src/specify_cli/coordination/status_transition.py::_canonical_primary_feature_dir::resolve_status_surface_with_anchor": _WRITE_SIDE,
     "src/specify_cli/coordination/status_transition.py::_read_event_stream_from_transaction_target::read_event_stream_log": _WRITE_SIDE,
     "src/specify_cli/coordination/status_transition.py::_read_events_from_transaction_target::read_event_log": _WRITE_SIDE,
-    "src/specify_cli/coordination/status_transition.py::read_current_wp_state_transactional::read_event_stream_log": _WRITE_SIDE,
     "src/specify_cli/coordination/surface_resolver.py::resolve_status_surface::resolve_status_surface_with_anchor": _DELEGATOR,
     "src/specify_cli/lanes/implement_support.py::reenter_lane_self_heal::read_dir(STATUS_STATE)": _PATH_CONSUMER,
     "src/specify_cli/lanes/worktree_allocator.py::_canonical_wp_lane_value::read_dir(STATUS_STATE)": _FAIL_LOUD,
     "src/specify_cli/missions/_read_path_resolver.py::resolve_surface_dir_or_typed_error::resolve_status_surface": _DELEGATOR,
-    "src/specify_cli/post_merge/review_artifact_consistency.py::_resolve_lane_state_read_dir::resolve_partition_read_dir(STATUS_STATE)": _PARTITION,
     "src/specify_cli/release/changelog.py::_resolve_status_read_dir::read_dir(STATUS_STATE)": _DOCTOR,
     "src/specify_cli/status/aggregate.py::MissionStatus._resolve_read_dir::resolve_surface_dir_or_typed_error": _AGGREGATE,
     "src/specify_cli/task_utils/support.py::locate_work_package::read_dir(STATUS_STATE)": _WORKPACKAGE,
@@ -240,9 +232,6 @@ DOOR_ONLY_MODULES: frozenset[str] = frozenset(
         # reader but still makes path-typed reads, so it is not door-only yet.)
         "src/specify_cli/git/origin_freshness.py",
         "src/specify_cli/lanes/claim_base.py",
-        # #7433: the merged_at backfill and its terminal-WP evidence read the door only.
-        "src/specify_cli/migration/backfill_merged_at.py",
-        "src/specify_cli/status/landing_evidence.py",
         # #7578 (IC-03): the review range reads the door only.
         "src/specify_cli/review/wp_range.py",
     }
@@ -295,7 +284,6 @@ _PLANTED = {
     "read_event_stream_log": "def f(c):\n    return status_service.read_event_stream_log(c)\n",
     "resolve_surface_dir_or_typed_error": "def f(r, m):\n    return resolve_surface_dir_or_typed_error(r, m)\n",
     "read_dir(STATUS_STATE)": "def f(r, m):\n    return placement_seam(r, m).read_dir(MissionArtifactKind.STATUS_STATE)\n",
-    "resolve_partition_read_dir(STATUS_STATE)": "def f(d):\n    return resolve_partition_read_dir(d, MissionArtifactKind.STATUS_STATE)\n",
     "resolve_artifact_surface(STATUS_STATE)": "def f(r, m):\n    return resolve_artifact_surface(r, m, kind=K.STATUS_STATE).path\n",
     "artifact(STATUS_STATE)": "def f(ctx):\n    return ctx.artifact(MissionArtifactKind.STATUS_STATE).read_dir\n",
 }

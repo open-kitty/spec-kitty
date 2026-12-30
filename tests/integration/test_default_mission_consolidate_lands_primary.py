@@ -48,7 +48,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
 )
 from tests._support.mission_definition import record_mission_type
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _SRC = str(Path(__file__).resolve().parents[2] / "src")
 _TARGET = "work"
@@ -237,7 +237,7 @@ def _commit_window_a(built: Built) -> None:
 
 
 @pytest.fixture(scope="module")
-def window_a_run(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
+def window_a_run(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build(tmp_path_factory.mktemp("window-a"))
@@ -246,7 +246,7 @@ def window_a_run(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Bui
 
 
 @pytest.fixture(scope="module")
-def window_b_run(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
+def window_b_run(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build(tmp_path_factory.mktemp("window-b"))

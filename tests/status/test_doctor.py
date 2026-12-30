@@ -4,30 +4,31 @@ from __future__ import annotations
 
 import json
 import sys
-from types import SimpleNamespace
-from kernel.clock import now_utc, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
+from kernel.clock import now_utc, timedelta
+from specify_cli.status import doctor
 from specify_cli.status.doctor import (
     Category,
     DoctorResult,
     Finding,
     Severity,
-    check_drift,
     check_issue_matrix,
     check_orphan_workspaces,
-    check_wp_file_reconciliation,
     check_reviewer_self_approval,
     check_sparse_checkout,
     check_stale_claims,
+    check_wp_file_reconciliation,
     run_doctor,
 )
+from specify_cli.status.read_client import Anomaly, CoreReadCode, StatusReadRefused
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -40,10 +41,7 @@ def _create_events_file(
     *,
     create_prompts: bool = True,
 ) -> None:
-    """Create a minimal status.events.jsonl matching the given WP states.
-
-    Prevents doctor from flagging 'status.json exists but events file missing'.
-    """
+    """Record the given work-package states in the Mission's ledger."""
     seed_status_rows(
         feature_dir,
         [
@@ -138,9 +136,9 @@ class TestDoctorResult:
             findings=[
                 Finding(
                     severity=Severity.ERROR,
-                    category=Category.MATERIALIZATION_DRIFT,
+                    category=Category.EVENT_LOG_ERROR,
                     wp_id=None,
-                    message="drift",
+                    message="unreadable",
                     recommended_action="fix",
                 ),
             ],
@@ -161,9 +159,9 @@ class TestDoctorResult:
                 ),
                 Finding(
                     severity=Severity.ERROR,
-                    category=Category.MATERIALIZATION_DRIFT,
+                    category=Category.EVENT_LOG_ERROR,
                     wp_id=None,
-                    message="drift",
+                    message="unreadable",
                     recommended_action="fix",
                 ),
             ],
@@ -202,8 +200,6 @@ class TestDoctorResult:
         assert len(stale) == 2
         orphan = result.findings_by_category(Category.ORPHAN_WORKSPACE)
         assert len(orphan) == 1
-        drift = result.findings_by_category(Category.MATERIALIZATION_DRIFT)
-        assert len(drift) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -219,10 +215,20 @@ class TestEnums:
     def test_category_values(self):
         assert Category.STALE_CLAIM == "stale_claim"
         assert Category.ORPHAN_WORKSPACE == "orphan_workspace"
-        assert Category.MATERIALIZATION_DRIFT == "materialization_drift"
         assert Category.DERIVED_VIEW_DRIFT == "derived_view_drift"
         assert Category.REVIEW_INDEPENDENCE == "review_independence"
         assert Category.ISSUE_MATRIX == "issue_matrix"
+
+
+def test_a_row_the_read_service_leaves_out_is_named(tmp_path: Path) -> None:
+    left_out = Anomaly(
+        name="STATUS_LOG_DISCONTINUOUS", reason="discontinuous", event_id="01KSCNQ28W0000000000000042", wp_id="WP01", state_held="planned", path=None, value=None
+    )
+    with patch.object(doctor, "served_anomalies", return_value=(left_out,)):
+        (finding,) = doctor.check_history_anomalies(tmp_path)
+
+    assert (finding.severity, finding.category, finding.wp_id) == (Severity.WARNING, Category.HISTORY_ANOMALY, "WP01")
+    assert left_out.name in finding.message and left_out.event_id in finding.message and "'planned'" in finding.message
 
 
 def test_check_reviewer_self_approval_reports_independence_risk(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
@@ -250,16 +256,16 @@ def test_check_reviewer_self_approval_reports_independence_risk(tmp_path: Path, 
     assert "self-review fallback" in findings[0].message
 
 
-def test_check_reviewer_self_approval_reports_a_missing_ledger(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
-    """With no ledger the check cannot tell, so it says that instead of finding nothing."""
+def test_check_reviewer_self_approval_refuses_a_missing_ledger(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """No ledger is not "no self-approval"."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX", "mission_slug": "034-test"}), encoding="utf-8")
 
-    (finding,) = check_reviewer_self_approval(feature_dir, tmp_path)
+    with pytest.raises(StatusReadRefused) as refused:
+        check_reviewer_self_approval(feature_dir, tmp_path)
 
-    assert (finding.severity, finding.category, finding.wp_id) == (Severity.WARNING, Category.REVIEW_INDEPENDENCE, None)
-    assert "cannot be determined" in finding.message
+    assert refused.value.code is CoreReadCode.LEDGER_NOT_FOUND
 
 
 def test_check_issue_matrix_reports_missing_and_unknown(tmp_path: Path) -> None:
@@ -666,30 +672,6 @@ class TestCheckOrphanWorkspaces:
 
 
 # ---------------------------------------------------------------------------
-# check_drift tests
-# ---------------------------------------------------------------------------
-
-
-class TestCheckDrift:
-    """Tests for drift detection delegation."""
-
-    def test_no_validation_engine_returns_empty(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-        """When validation engine is not available -> empty findings, no crash."""
-        # The default state is that specify_cli.status.validate doesn't exist.
-        # We patch the import to raise ImportError.  A None sys.modules entry forces
-        # ImportError on import; single-key setitem keeps teardown eviction-free (#89/#99).
-        monkeypatch.setitem(sys.modules, "specify_cli.status.validate", None)
-        findings = check_drift(tmp_path)
-        assert findings == []
-
-    def test_import_error_graceful(self, tmp_path: Path):
-        """ImportError during validation import -> empty findings."""
-        # This is the natural case - WP11 not merged yet
-        findings = check_drift(tmp_path)
-        assert findings == []
-
-
-# ---------------------------------------------------------------------------
 # check_sparse_checkout tests
 # ---------------------------------------------------------------------------
 
@@ -778,9 +760,10 @@ class TestRunDoctor:
             )
 
     def test_clean_feature_healthy(self, tmp_path: Path):
-        """Feature with no events and no status.json -> healthy (nothing to check)."""
+        """A Mission whose ledger holds no work packages is healthy."""
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
 
         result = run_doctor(
             feature_dir=feature_dir,
@@ -796,24 +779,6 @@ class TestRunDoctor:
         feature_dir.mkdir(parents=True)
 
         recent = (now_utc() - timedelta(hours=1)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": recent,
-            "event_count": 2,
-            "last_event_id": "01ABC",
-            "work_packages": {
-                "WP01": {
-                    "lane": "in_progress",
-                    "actor": "agent",
-                    "last_transition_at": recent,
-                    "last_event_id": "01ABC",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"in_progress": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
-        # Doctor checks for events file existence alongside status.json
         events = [
             {
                 "event_id": "01AAA",
@@ -848,30 +813,12 @@ class TestRunDoctor:
         )
         assert result.is_healthy is True
 
-    def test_stale_claim_detected_via_status_json(self, tmp_path: Path):
-        """Stale claimed WP detected via status.json."""
+    def test_stale_claim_detected(self, tmp_path: Path):
+        """A work package claimed long ago is reported."""
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
 
         old = (now_utc() - timedelta(days=10)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": old,
-            "event_count": 1,
-            "last_event_id": "01ABC",
-            "work_packages": {
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": old,
-                    "last_event_id": "01ABC",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"claimed": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
-        # Create events file so doctor doesn't flag missing events
         events = [
             {
                 "event_id": "01ABC",
@@ -899,7 +846,7 @@ class TestRunDoctor:
         assert len(result.findings) == 1
         assert result.findings[0].category == Category.STALE_CLAIM
 
-    def test_orphan_detected_via_status_json(self, tmp_path: Path):
+    def test_orphan_detected(self, tmp_path: Path):
         """Orphan worktree detected when all WPs are terminal."""
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
@@ -908,23 +855,6 @@ class TestRunDoctor:
         worktrees_dir.mkdir()
         (worktrees_dir / "034-test-lane-a").mkdir()
 
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": "2026-01-01T00:00:00Z",
-            "event_count": 1,
-            "last_event_id": "01ABC",
-            "work_packages": {
-                "WP01": {
-                    "lane": "done",
-                    "actor": "reviewer",
-                    "last_transition_at": "2026-01-01T00:00:00Z",
-                    "last_event_id": "01ABC",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"done": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "done"}, "2026-01-01T00:00:00Z")
 
         result = run_doctor(
@@ -945,30 +875,6 @@ class TestRunDoctor:
         (worktrees_dir / "034-other-lane-a").mkdir()
 
         old = (now_utc() - timedelta(days=10)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": old,
-            "event_count": 2,
-            "last_event_id": "01ABC",
-            "work_packages": {
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": old,
-                    "last_event_id": "01ABC",
-                    "force_count": 0,
-                },
-                "WP02": {
-                    "lane": "in_progress",
-                    "actor": "agent2",
-                    "last_transition_at": old,
-                    "last_event_id": "01DEF",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"claimed": 1, "in_progress": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "claimed", "WP02": "in_progress"}, old)
 
         result = run_doctor(
@@ -983,22 +889,8 @@ class TestRunDoctor:
         stale_findings = [f for f in result.findings if f.category == Category.STALE_CLAIM]
         assert len(stale_findings) == 2
 
-    def test_corrupted_status_json_returns_healthy(self, tmp_path: Path):
-        """Corrupted status.json with no event log -> healthy (nothing to check)."""
-        feature_dir = tmp_path / "kitty-specs" / "034-test"
-        feature_dir.mkdir(parents=True)
-        (feature_dir / "status.json").write_text("not valid json", encoding="utf-8")
-
-        result = run_doctor(
-            feature_dir=feature_dir,
-            mission_slug="034-test",
-            repo_root=tmp_path,
-        )
-        # snapshot is None because JSON is corrupt and no events exist
-        assert result.is_healthy is True
-
-    def test_snapshot_from_events_when_no_status_json(self, tmp_path: Path):
-        """When status.json missing but events exist, snapshot is built from events."""
+    def test_stale_claim_without_a_prompt_file(self, tmp_path: Path):
+        """A stale claim is reported also when the work package has no prompt file."""
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
 
@@ -1033,7 +925,6 @@ def test_doctor_reports_event_wp_without_prompt_even_when_snapshot_is_stale(tmp_
     (feature_dir / "tasks").mkdir(parents=True)
     _create_events_file(feature_dir, {"WP08": "planned", "WP09": "done"}, "2026-01-01T00:00:00Z", create_prompts=False)
     _create_wp_prompt(feature_dir, "WP02")
-    (feature_dir / "status.json").write_text(json.dumps({"work_packages": {}}), encoding="utf-8")
 
     result = run_doctor(feature_dir, "034-test", tmp_path)
 
@@ -1092,23 +983,6 @@ class TestDoctorCLI:
         feature_dir.mkdir(parents=True)
 
         recent = (now_utc() - timedelta(hours=1)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": recent,
-            "event_count": 1,
-            "last_event_id": "01EVTWP01",
-            "work_packages": {
-                "WP01": {
-                    "lane": "in_progress",
-                    "actor": "agent",
-                    "last_transition_at": recent,
-                    "last_event_id": "01EVTWP01",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"in_progress": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "in_progress"}, recent)
 
         with (
@@ -1138,6 +1012,7 @@ class TestDoctorCLI:
 
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
 
         with (
             patch(
@@ -1166,6 +1041,7 @@ class TestDoctorCLI:
         (tmp_path / ".kittify" / "AGENTS.md").write_text("from a pre-R4 init", encoding="utf-8")
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
 
         with patch(
             "specify_cli.cli.commands.agent.status._status_dir_for_command",
@@ -1190,23 +1066,6 @@ class TestDoctorCLI:
         feature_dir.mkdir(parents=True)
 
         old = (now_utc() - timedelta(days=10)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": old,
-            "event_count": 1,
-            "last_event_id": "01EVTWP01",
-            "work_packages": {
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": old,
-                    "last_event_id": "01EVTWP01",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"claimed": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "claimed"}, old)
 
         with (
@@ -1232,23 +1091,6 @@ class TestDoctorCLI:
         feature_dir.mkdir(parents=True)
 
         old = (now_utc() - timedelta(days=10)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": old,
-            "event_count": 1,
-            "last_event_id": "01EVTWP01",
-            "work_packages": {
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": old,
-                    "last_event_id": "01EVTWP01",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"claimed": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "claimed"}, old)
 
         with (
@@ -1330,23 +1172,6 @@ class TestDoctorCLI:
 
         # 2 days ago - below default 7-day threshold but above custom 1-day
         two_days_ago = (now_utc() - timedelta(days=2)).isoformat()
-        status_data = {
-            "mission_slug": "034-test",
-            "materialized_at": two_days_ago,
-            "event_count": 1,
-            "last_event_id": "01EVTWP01",
-            "work_packages": {
-                "WP01": {
-                    "lane": "claimed",
-                    "actor": "agent",
-                    "last_transition_at": two_days_ago,
-                    "last_event_id": "01EVTWP01",
-                    "force_count": 0,
-                },
-            },
-            "summary": {"claimed": 1},
-        }
-        (feature_dir / "status.json").write_text(json.dumps(status_data), encoding="utf-8")
         _create_events_file(feature_dir, {"WP01": "claimed"}, two_days_ago)
 
         # Default threshold: healthy
@@ -1371,3 +1196,40 @@ class TestDoctorCLI:
                 ["doctor", "--json", "--stale-claimed-days", "1"],
             )
         assert result_custom.exit_code == 1
+
+
+def _mission_whose_ledger_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    mission_dir = tmp_path / "kitty-specs" / "034-test"
+    (mission_dir / "tasks").mkdir(parents=True)
+    _create_wp_prompt(mission_dir, "WP01")
+
+    def refuse(_feature_dir: Path) -> None:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    monkeypatch.setattr("specify_cli.status.doctor.materialize_snapshot", refuse)
+    return mission_dir
+
+
+def test_a_refused_status_read_is_one_error_and_leaves_the_independent_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The history-dependent checks say nothing rather than reading a refusal as an empty history (#5924)."""
+    mission_dir = _mission_whose_ledger_cannot_be_read(tmp_path, monkeypatch)
+    (mission_dir / "spec.md").write_text("Fixes #5924.\n", encoding="utf-8")
+    (mission_dir / "plan.md").write_text("---\nagent: first\nagent: second\n---\n", encoding="utf-8")
+
+    result = run_doctor(mission_dir, "034-test", tmp_path)
+
+    assert [f.category for f in result.findings] == [Category.EVENT_LOG_ERROR, Category.ISSUE_MATRIX, Category.DUPLICATE_FRONTMATTER_KEY]
+    assert "STATUS_LEDGER_UNREADABLE" in result.findings[0].message
+    assert result.has_errors
+
+
+def test_an_error_outside_the_status_read_is_not_reported_as_one(tmp_path: Path) -> None:
+    mission_dir = tmp_path / "kitty-specs" / "034-test"
+    mission_dir.mkdir(parents=True)
+    _create_events_file(mission_dir, {"WP01": "claimed"}, now_utc().isoformat())
+
+    with (
+        patch("specify_cli.status.doctor.check_orphan_workspaces", side_effect=PermissionError(13, "worktree scan denied")),
+        pytest.raises(PermissionError, match="worktree scan denied"),
+    ):
+        run_doctor(mission_dir, "034-test", tmp_path)

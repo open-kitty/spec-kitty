@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.default_ledger import use_empty_services, use_real_services
 from tests._support.hasher import hash_content
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, build_approved_wp_set
 from specify_cli.lanes.branch_naming import lane_branch_name
@@ -685,6 +686,8 @@ _GOLDEN: dict[str, dict[str, str]] = {
 def test_existing_claim_fields_are_byte_identical(tmp_path: Path, shape: str) -> None:
     builds = []
     for run in ("first", "second"):
+        use_real_services()
+        use_empty_services()  # both builds record the same Mission from its first move
         mission = _BUILDERS[shape](tmp_path / run)
         builds.append(_field_digests(_claim(mission), mission.repo))
     assert builds[0] == builds[1], "fixture is not deterministic: two builds of one shape disagree"

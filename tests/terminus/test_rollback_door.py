@@ -6,7 +6,7 @@ rollback authority. Any other exit between the first mutation
 or on nothing, so the target (and the mission branch) stayed advanced past the
 pre-run snapshot. The literal #5385 shape: a LANES mission targeting protected
 ``main`` squashes onto ``main``, then ``BookkeepingPolicyRefused`` escapes
-``_phase_record_done_and_project`` as a raw traceback with ``main`` advanced.
+the bookkeeping phase as a raw traceback with ``main`` advanced.
 
 Contract (``kitty-specs/single-rollback-authority-01M3RCP4/contracts/rollback-door.md``):
 a non-zero ``typer.Exit``, any other exception, or an interrupt raised anywhere
@@ -50,10 +50,10 @@ _REPORT_HEADER = "Rollback to the pre-consolidation snapshot"
 
 _PHASES = (
     "_phase_merge_lanes",
-    "_phase_bake_and_pre_target_done",
+    "_phase_bake_mission_number",
     "_phase_mission_to_target",
     "_phase_capture_and_baseline",
-    "_phase_record_done_and_project",
+    "_phase_project_bookkeeping",
     "_phase_porcelain_invariant",
     "_phase_commit_and_assert",
 )
@@ -188,7 +188,7 @@ def test_record_is_rebaselined_after_a_full_rollback_and_a_rerun_succeeds(
     mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="develop", mid8="01M5385S")
     before = ref_shas(mission)
     with monkeypatch.context() as patch:
-        _inject_after(patch, "_phase_record_done_and_project", _planted)
+        _inject_after(patch, "_phase_project_bookkeeping", _planted)
         with pytest.raises(RuntimeError, match="planted"):
             _consolidate(mission, patch)
     capsys.readouterr()
@@ -260,7 +260,7 @@ def test_gate_fail_without_a_foreign_commit_fully_restores_through_the_door(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], topology: str
 ) -> None:
     """US1 AS3 positive control: no foreign commit, a gate FAIL, a full restore and a clean root checkout."""
-    mission = _build(topology, tmp_path, f"01M5666{topology[0].upper()}")
+    mission = _build(topology, tmp_path, f"01M5666{topology[0].upper().replace('L', 'Z')}")
     before = ref_shas(mission)
     target_reflog = len(reflog_shas(mission, mission.target_branch))
     _force_gate_fail(monkeypatch)

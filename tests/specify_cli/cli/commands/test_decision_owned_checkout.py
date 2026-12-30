@@ -10,7 +10,9 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import app as agent_app
 from tests._support.events_stub import StubbedEvents
-from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts, owned_checkouts as _owned_checkouts, stale_root_copy as _stale_root_copy  # noqa: F401
+from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts  # noqa: F401
+from tests.integration.conftest import owned_checkouts as _owned_checkouts
+from tests.integration.conftest import stale_root_copy as _stale_root_copy
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 owned_checkouts = _owned_checkouts
@@ -30,7 +32,8 @@ def events(stubbed_events: StubbedEvents, monkeypatch: pytest.MonkeyPatch, reque
 
 
 def _row_keys(events: StubbedEvents) -> set[str]:
-    return {w.headers["Idempotency-Key"] for w in events.write.writes("mission-rows")}
+    """The keys of the decision writes (the fixture's own create also wrote a Mission row)."""
+    return {key for w in events.write.writes("mission-rows") if ":DecisionPoint" in (key := w.headers["Idempotency-Key"])}
 
 
 def invoke(checkouts: OwnedCheckouts, verb: str, *args: str, explicit: bool = True, handle: str | None = None):

@@ -10,8 +10,7 @@ and drives a relocated ``_mr_*`` phase helper (or
 asserting the sentinel is hit — proving the lazy ``_tasks.<attr>`` seam
 bridge preserves patch interception, not merely import resolution. The
 C-001 divergence wiring (REFUSE-exit-1 through
-``_protected_branch_status_commit_error`` with NO
-``_skip_target_branch_commit`` pre-gate) is pinned explicitly.
+``_protected_branch_status_commit_error``) is pinned explicitly.
 
 The identity re-export battery
 (``test_tasks_binding_is_tasks_map_requirements_object``) and its exact-set
@@ -56,7 +55,6 @@ def _make_state(**overrides: Any) -> _MapReqState:
         "refs": "FR-001",
         "batch": None,
         "replace": False,
-        "tracker_ref": None,
         "mission": "034-feature",
         "json_output": True,
         "auto_commit": None,
@@ -80,9 +78,7 @@ def _make_state(**overrides: Any) -> _MapReqState:
 def test_c001_refuse_arm_intercepts_through_tasks_namespace(tmp_path: Path) -> None:
     """C-001 REFUSE arm: with auto-commit resolved on, ``_mr_resolve_context``
     resolves the placement, consults ``_protected_branch_status_commit_error``
-    via ``_tasks.<attr>`` and refuses exit-1 — and the ``move_task``-only
-    ``_skip_target_branch_commit`` skip pre-gate is NEVER consulted (the
-    divergence the coord-harness refuse-arm case T005 pins end-to-end)."""
+    via ``_tasks.<attr>`` and refuses exit-1 (the coord-harness refuse-arm case T005 pins it end-to-end)."""
     st = _make_state(auto_commit=True)
     with (
         patch(f"{_TASKS}.locate_project_root", return_value=tmp_path) as locate_mock,
@@ -100,7 +96,6 @@ def test_c001_refuse_arm_intercepts_through_tasks_namespace(tmp_path: Path) -> N
             f"{_TASKS}._protected_branch_status_commit_error",
             return_value="protected: refuse",
         ) as protected_mock,
-        patch(f"{_TASKS}._skip_target_branch_commit") as skip_mock,
         patch(f"{_TASKS}._output_error") as error_mock,
         pytest.raises(typer.Exit) as exc_info,
     ):
@@ -112,7 +107,6 @@ def test_c001_refuse_arm_intercepts_through_tasks_namespace(tmp_path: Path) -> N
     branch_mock.assert_called_once_with(tmp_path, "034-feature", True)
     placement_mock.assert_called_once()
     protected_mock.assert_called_once_with("main", tmp_path, "spec-kitty agent tasks map-requirements", "034-feature")
-    skip_mock.assert_not_called()
     error_mock.assert_called_once_with(True, "protected: refuse")
 
 
@@ -232,7 +226,6 @@ def test_patched_plan_mapping_intercepts_mr_plan(tmp_path: Path) -> None:
     ):
         tasks_map_requirements._mr_plan(st)
     request = plan_mock.call_args.args[0]
-    assert request.mode == "wp_refs"
     assert request.new_mappings == {"WP01": ["FR-001"]}
 
 
@@ -346,7 +339,6 @@ def test_patched_output_error_intercepts_do_map_requirements_exception_arm() -> 
             refs="FR-001",
             batch=None,
             replace=False,
-            tracker_ref=None,
             mission="034-feature",
             json_output=True,
             auto_commit=None,

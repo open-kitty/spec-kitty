@@ -19,7 +19,6 @@ from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     _is_backward_transition,
     _lane_targets_for_emit,
     _read_transactional_wp_lane,
-    _wp_lane_from_status_events,
     compute_expected_wp_ids,
     compute_wp_frontmatter_updates,
     detect_dependency_conflicts,
@@ -27,6 +26,7 @@ from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     validate_wp_coverage,
 )
 from specify_cli.status import Lane, WPMetadata
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -47,6 +47,7 @@ def _write_wp(tasks_dir: Path, wp_id: str, *, deps: list[str] | None = None) -> 
 def tasks_dir(tmp_path: Path) -> Path:
     d = tmp_path / "tasks"
     d.mkdir()
+    start_ledger(tmp_path)
     return d
 
 
@@ -241,73 +242,30 @@ class TestLaneHelpers:
         targets = _lane_targets_for_emit(Lane.FOR_REVIEW, Lane.APPROVED)
         assert targets == [Lane.IN_REVIEW, Lane.APPROVED]
 
-    def test_lane_targets_alias_resolution(self) -> None:
-        # "doing" aliases to in_progress at the input boundary.
-        targets = _lane_targets_for_emit("doing", Lane.FOR_REVIEW)
-        assert targets == [Lane.FOR_REVIEW]
-
     def test_lane_targets_non_forward_returns_target_only(self) -> None:
         assert _lane_targets_for_emit(Lane.APPROVED, Lane.IN_PROGRESS) == [Lane.IN_PROGRESS]
 
-    def test_wp_lane_from_empty_events_is_genesis(self) -> None:
-        assert _wp_lane_from_status_events([], "WP01") == Lane.GENESIS
-
-    def test_wp_lane_unknown_wp_is_genesis(self) -> None:
-        # Build a real event for one WP, then query a different (missing) one.
+    def test_read_transactional_wp_lane_is_the_recorded_lane(self, tmp_path: Path) -> None:
+        """The ledger's lane for a work package it holds; ``genesis`` for one it does not."""
         from specify_cli.status import StatusEvent
 
-        event = StatusEvent(
-            event_id="evt-WP01",
-            mission_slug="m",
-            wp_id="WP01",
-            from_lane=Lane.GENESIS,
-            to_lane=Lane.CLAIMED,
-            at="2026-01-01T00:00:00+00:00",
-            actor="t",
-            force=False,
-            execution_mode="worktree",
-        )
-        assert _wp_lane_from_status_events([event], "WP99") == Lane.GENESIS
-
-    def test_wp_lane_reflects_latest_event(self) -> None:
-        from specify_cli.status import StatusEvent
-
-        event = StatusEvent(
-            event_id="evt-WP01-claimed",
-            mission_slug="m",
-            wp_id="WP01",
-            from_lane=Lane.GENESIS,
-            to_lane=Lane.CLAIMED,
-            at="2026-01-01T00:00:00+00:00",
-            actor="t",
-            force=False,
-            execution_mode="worktree",
-        )
-        assert _wp_lane_from_status_events([event], "WP01") == Lane.CLAIMED
-
-    def test_read_transactional_wp_lane_delegates_to_events(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from specify_cli.status import StatusEvent
-
-        event = StatusEvent(
-            event_id="evt-WP01-fr",
-            mission_slug="m",
-            wp_id="WP01",
-            from_lane=Lane.IN_PROGRESS,
-            to_lane=Lane.FOR_REVIEW,
-            at="2026-01-01T00:00:00+00:00",
-            actor="t",
-            force=False,
-            execution_mode="worktree",
+        feature_dir = tmp_path / "kitty-specs" / "m"
+        feature_dir.mkdir(parents=True)
+        seed_status_event(
+            feature_dir,
+            StatusEvent(
+                event_id="evt-WP01-fr",
+                mission_slug="m",
+                wp_id="WP01",
+                from_lane=Lane.IN_PROGRESS,
+                to_lane=Lane.FOR_REVIEW,
+                at="2026-01-01T00:00:00+00:00",
+                actor="t",
+                force=False,
+                execution_mode="worktree",
+            ),
         )
 
-        def _fake_read(**_kwargs: object) -> list[StatusEvent]:
-            return [event]
+        lanes = {wp_id: _read_transactional_wp_lane(feature_dir=feature_dir, mission_slug="m", wp_id=wp_id, repo_root=tmp_path) for wp_id in ("WP01", "WP99")}
 
-        monkeypatch.setattr(tfv, "read_events_transactional", _fake_read)
-        lane = _read_transactional_wp_lane(
-            feature_dir=tmp_path,
-            mission_slug="m",
-            wp_id="WP01",
-            repo_root=tmp_path,
-        )
-        assert lane == Lane.FOR_REVIEW
+        assert lanes == {"WP01": Lane.FOR_REVIEW, "WP99": Lane.GENESIS}

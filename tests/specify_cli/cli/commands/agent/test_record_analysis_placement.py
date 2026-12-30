@@ -68,7 +68,6 @@ class TestRequireRecordAnalysisPlacementFailClosed:
 class TestResolverContractUnchanged:
     def test_resolver_still_returns_none_on_resolution_failure(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         import mission_runtime
-
         from specify_cli.cli.commands.agent import mission_record_analysis as seam
 
         def _boom(*_a: object, **_k: object) -> object:

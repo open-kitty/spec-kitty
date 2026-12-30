@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.default_ledger import use_empty_services
 
 from specify_cli.consolidation.reconciliation import _ALSO_HAS, _BOTH_NEEDED
 from tests.consolidation import characterization_support as cs
@@ -138,7 +139,7 @@ SNAPSHOTS: dict[str, str] = {
             (
                 "canceled WP01 (lane lane-a) is carried by approved lane(s) lane-b but cannot be attributed — WP01 in lane-a entered "
                 "implementation but its lifecycle events carry no commit attribution (missions created before this change, or a "
-                "transition made outside the governed workflow). This attribution evidence cannot appear later (the event log is "
+                "transition made outside the governed workflow). This attribution evidence cannot appear later (the ledger is "
                 "append-only), so re-running alone cannot clear it. Recovery: verify by hand that WP01's canceled content is absent "
                 "or superseded on the lane, then re-run spec-kitty consolidate with --attest-canceled-superseded WP01 --attest-reason "
                 '"<what you checked>".'
@@ -319,6 +320,7 @@ def test_an_earlier_refusal_hides_a_later_window_row(witness: WindowWitness, tmp
     assert witness.later_marker in control, f"the later condition must refuse on its own, or the witness is vacuous:\n{control}"
     assert witness.earlier_marker not in control, control
 
+    use_empty_services()  # the witness is the same Mission built again
     text = witness.build(tmp_path / "witness", earlier=True, later=True)
     assert witness.earlier_marker in text, text
     assert witness.later_marker not in text, f"the earlier refusal must hide the later one:\n{text}"

@@ -51,6 +51,7 @@ from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
+from tests._support.status_seed import start_ledger
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import record_mission_type
 
@@ -143,7 +144,7 @@ def _write_wp_file(feature_dir: Path) -> None:
 
 
 def _bootstrap_coord_mission_absent_snapshot(repo: Path) -> Path:
-    """WP01 is declared in lanes.json/tasks, but ``status.events.jsonl`` carries
+    """WP01 is declared in lanes.json/tasks, but the Mission's ledger holds
     NO event for it at all — the reduced snapshot has no entry for WP01
     whatsoever (distinct from an ``in_progress``/unreviewed entry, #4764's
     shape, which IS present in the snapshot)."""
@@ -152,8 +153,8 @@ def _bootstrap_coord_mission_absent_snapshot(repo: Path) -> Path:
     _write_meta(feature_dir)
     _write_manifest(feature_dir)
     _write_wp_file(feature_dir)
-    # Genuinely empty event log — no status event for WP01 (or any WP) exists.
-    (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    # Genuinely empty ledger: no status event for WP01 (or any WP) exists.
+    start_ledger(feature_dir)
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({MISSION_SLUG}): bootstrap absent-snapshot mission")

@@ -20,6 +20,7 @@ asserts a lane branch as a fixture literal.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 _TARGET_BRANCH = "main"
 _CLAIM_LANES: tuple[str, ...] = ("claimed", "in_progress")
@@ -203,6 +205,11 @@ def _write_meta(feature_dir: Path, *, slug: str, mission_id: str, mission_branch
     )
 
 
+def _has_ledger(mission_id: str) -> bool:
+    """Whether the Events services can hold *mission_id*'s ledger: only a ULID names one, so an invalid identity has no status."""
+    return re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", mission_id) is not None
+
+
 def _build_shape(
     tmp_path: Path,
     *,
@@ -229,6 +236,9 @@ def _build_shape(
     repo = _init_repo(tmp_path)
     feature_dir = repo / "kitty-specs" / slug
     _write_meta(feature_dir, slug=slug, mission_id=mission_id, mission_branch=mission_branch)
+    recorded = _has_ledger(mission_id)
+    if recorded:
+        start_ledger(feature_dir)
 
     lane_ids = ["lane-a"]
     if with_canceled_lane:
@@ -283,17 +293,19 @@ def _build_shape(
             # an approval with nothing committed is what the evidence axis refuses.
             lanes[lane_id] = (repo, _TARGET_BRANCH)
             planning_rel = f"src/{wp_id.lower()}.py"
-            _seed_wp_claimed(feature_dir, slug, wp_id)
+            if recorded:
+                _seed_wp_claimed(feature_dir, slug, wp_id)
             (repo / "src").mkdir(parents=True, exist_ok=True)
             (repo / planning_rel).write_text(f"# {wp_id} planning artifact\n", encoding="utf-8")
             _git(repo, "add", planning_rel)
             _git(repo, "commit", "-qm", f"docs({wp_id}): planning artifact")
-            _seed_wp_reviewed_to_approved(feature_dir, slug, wp_id)
+            if recorded:
+                _seed_wp_reviewed_to_approved(feature_dir, slug, wp_id)
             continue
 
         worktree_path, branch = allocate_lane_worktree(repo, slug, wp_id, manifest)
         approved = not (with_canceled_lane and lane_id == "lane-b" and canceled_lane_status == "canceled")
-        if approved:
+        if approved and recorded:
             # The claim precedes the work (ADR 2026-11-08-2): its window opens at the lane's cut.
             _seed_wp_claimed(feature_dir, slug, wp_id)
         owned_rel = f"src/{wp_id.lower()}.py"
@@ -303,6 +315,8 @@ def _build_shape(
         _git(worktree_path, "commit", "-qm", f"feat({wp_id}): implement")
         lanes[lane_id] = (worktree_path, branch)
 
+        if not recorded:
+            continue
         if approved:
             _seed_wp_reviewed_to_approved(feature_dir, slug, wp_id)
         else:
@@ -415,9 +429,14 @@ def shape_invalid_identity_short(
 
 DivergentShapeBuilder = Callable[..., DivergentMission]
 
+#: The shapes whose identity names a ledger, so their work packages have a status.
 DIVERGENT_SHAPE_BUILDERS: dict[str, DivergentShapeBuilder] = {
     "backfilled_legacy": shape_backfilled_legacy,
     "mismatched_mid8": shape_mismatched_mid8,
+}
+
+#: The shapes with an invalid identity: their lanes are named and allocated alike, and no ledger holds their status.
+INVALID_IDENTITY_SHAPE_BUILDERS: dict[str, DivergentShapeBuilder] = {
     "invalid_identity_long": shape_invalid_identity_long,
     "invalid_identity_short": shape_invalid_identity_short,
 }

@@ -63,7 +63,6 @@ def test_supported_log_kinds_is_the_closed_kind_set() -> None:
 @pytest.mark.parametrize(
     ("kind", "expected"),
     [
-        ("status", Path("surface") / "status.events.jsonl"),
         ("decisions", Path("surface") / "decisions.events.jsonl"),
         ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
@@ -77,11 +76,11 @@ def test_resolve_log_path_per_kind(tmp_path: Path, kind: str, expected: Path) ->
     assert resolve_log_path(tmp_path, resolved, kind, surface_dir) == tmp_path / expected
 
 
-def test_resolve_log_path_status_uses_surface_dir_not_feature_dir(tmp_path: Path) -> None:
-    """#5466: status/decisions live on the RESOLVED surface, not feature_dir."""
+def test_resolve_log_path_decisions_uses_surface_dir_not_feature_dir(tmp_path: Path) -> None:
+    """#5466: the decision log lives on the RESOLVED surface, not feature_dir."""
     resolved = _resolved(tmp_path)
     surface_dir = tmp_path / "coord-worktree" / "kitty-specs" / MISSION_SLUG
-    assert resolve_log_path(tmp_path, resolved, "status", surface_dir) == surface_dir / "status.events.jsonl"
+    assert resolve_log_path(tmp_path, resolved, "decisions", surface_dir) == surface_dir / "decisions.events.jsonl"
 
 
 @pytest.mark.parametrize(
@@ -93,16 +92,21 @@ def test_resolve_log_path_status_uses_surface_dir_not_feature_dir(tmp_path: Path
     ],
 )
 def test_project_scoped_kinds_do_not_require_a_surface(tmp_path: Path, kind: str, expected: Path) -> None:
-    """Lazy surface resolution: only status/decisions consume ``surface_dir``."""
+    """Lazy surface resolution: only decisions consumes ``surface_dir``."""
     resolved = _resolved(tmp_path)
     assert resolve_log_path(tmp_path, resolved, kind, None) == tmp_path / expected
 
 
 def test_resolve_log_path_coord_kinds_require_surface(tmp_path: Path) -> None:
-    """status/decisions without a resolved surface fail loudly (programming error)."""
+    """decisions without a resolved surface fails loudly (programming error)."""
     resolved = _resolved(tmp_path)
     with pytest.raises(ValueError, match="status surface"):
-        resolve_log_path(tmp_path, resolved, "status", None)
+        resolve_log_path(tmp_path, resolved, "decisions", None)
+
+
+def test_the_status_kind_has_no_file(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="has no file"):
+        resolve_log_path(tmp_path, _resolved(tmp_path), "status", tmp_path)
 
 
 def test_resolve_log_path_unknown_kind_raises(tmp_path: Path) -> None:

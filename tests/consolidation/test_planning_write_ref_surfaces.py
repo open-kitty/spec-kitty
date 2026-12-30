@@ -78,11 +78,11 @@ def _manifest(pin: str) -> LanesManifest:
     )
 
 
-def _claim_event() -> dict[str, Any]:
+def _claim_event(open_sha: str) -> dict[str, Any]:
     return {
         "actor": "claude:sonnet:implementer",
         "at": "2026-11-26T00:00:01+00:00",
-        "event_id": "01M8CCCC00000000000000000001",
+        "event_id": "01M8CCCC000000000000000001",
         "evidence": None,
         "execution_mode": "direct_repo",
         "mission_slug": _SLUG,
@@ -92,6 +92,7 @@ def _claim_event() -> dict[str, Any]:
         "review_ref": None,
         "to_lane": "claimed",
         "wp_id": _WP,
+        "policy_metadata": {"lane_head": open_sha, "wp_window": {"schema_version": 1, "open_sha": open_sha}},
     }
 
 
@@ -99,8 +100,8 @@ def _explicit_mission(tmp_path: Path) -> tuple[Path, Path]:
     """An explicit-topology Mission on ``main`` in the repository root checkout, plus a sentinel worktree.
 
     The true planning write branch is ``main`` (repository root checkout). The sentinel worktree
-    holds ``sentinel/planning-write-ref``, cut from the Mission, with WP01's claim event committed
-    there (so a window starting on it is provable).
+    holds ``sentinel/planning-write-ref``, cut from the Mission; WP01's claim is
+    recorded with a work window that opens where the two branches share history.
     """
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -135,9 +136,8 @@ def _explicit_mission(tmp_path: Path) -> tuple[Path, Path]:
     _git(repo, "commit", "-qm", "mission")
     sentinel = repo / ".worktrees" / "sentinel"
     _git(repo, "worktree", "add", "-q", "-b", _SENTINEL, str(sentinel))
-    seed_status_rows(sentinel / "kitty-specs" / _SLUG, [_claim_event()])
-    _git(sentinel, "add", "-A")
-    _git(sentinel, "commit", "-qm", "chore: claim WP01 on the sentinel branch")
+    seed_status_rows(sentinel / "kitty-specs" / _SLUG, [_claim_event(_git(sentinel, "rev-parse", "HEAD"))])
+    _git(sentinel, "commit", "-q", "--allow-empty", "-m", "work on the sentinel branch")
     return repo, sentinel
 
 
@@ -158,7 +158,6 @@ def _state(repo: Path) -> move_task_module._MoveTaskState:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,

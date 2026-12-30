@@ -5,7 +5,7 @@ routed site in ``workflow.py`` and the backward-compatible signature split in
 ``discovery.py``:
 
 - **PRIMARY leg**: ``tasks/`` and ``lanes.json`` are read from the PRIMARY checkout.
-- **STATUS leg**: event-log reads stay on the coord husk (C-001 per-leg split).
+- **STATUS leg**: a work package's status is read from the Mission's Events ledger.
 - **C-008**: review-cycle sub-artifacts (``baseline-tests.json``, sub_artifact_dir)
   stay on the coord-aware resolver.
 - **Flat neutrality**: ``selection_reason`` is unchanged on a flat topology.
@@ -24,14 +24,10 @@ resolver (C-001 mixed-read discipline).
 
 Fixture layout (from ``coord_topology_mission``):
 
-* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, DECOY events
-* ``coord_feature_dir/``        — status.events.jsonl ONLY (coord marker)
-* ``status_events_path``        — coord husk authoritative events file
-* ``decoy_events_path``         — primary DECOY events file (distinct content)
+* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, a stored status log
+* ``coord_feature_dir/``        — a stored status log only
 
-The fixture coord events file initially has unparseable events (string evidence).
-Tests that need parseable events write valid JSONL to ``ctx.status_events_path``
-before invoking the subject under test.
+Tests that need a status record it in the Mission's ledger with ``record_fixture_status``.
 
 See ``tests/integration/coord_topology_fixture.py`` for fixture details.
 """
@@ -51,6 +47,7 @@ from tests.integration.coord_topology_fixture import (
     assert_reads_primary,
     coord_topology_mission,
     flat_topology_mission,
+    record_fixture_status,
 )
 
 if TYPE_CHECKING:
@@ -60,80 +57,6 @@ if TYPE_CHECKING:
 __all__ = ["coord_topology_mission", "flat_topology_mission"]
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
-
-# ---------------------------------------------------------------------------
-# ULID event IDs — real Crockford base32 format (26 chars, per styleguide)
-# ---------------------------------------------------------------------------
-
-_COORD_EVENT_ID_PLANNED = "01KW2E7AFC0000000000000010"  # planned (initial seed)
-_COORD_EVENT_ID_FOR_REVIEW = "01KW2E7AFC0000000000000020"  # for_review (T017 test)
-
-
-# ---------------------------------------------------------------------------
-# Helpers — seed parseable events on coord husk
-# ---------------------------------------------------------------------------
-
-
-def _write_coord_planned_event(ctx: CoordTopologyContext) -> None:
-    """Replace coord husk events with a valid parseable ``planned`` seed.
-
-    After this call:
-    - Coord husk: WP01 ``planned`` (bootstrap / genesis→planned).
-    - Primary DECOY: retains unparseable events (string evidence).
-
-    A wrong-leg STATUS read (from PRIMARY) parses the fixture decoy event with
-    string evidence — ``_load_wp_lanes`` silently returns ``{}`` (the BLE001
-    except), so ``wp_lanes.get("WP01", Lane.GENESIS) == Lane.GENESIS`` →
-    ``selection_reason = "not_finalized"``.  Correct coord read returns
-    ``{WP01: planned}`` → WP01 is claimable → ``wp_id = "WP01"``.
-
-    This makes the per-leg distinction observable in the ``_preview_claimable_wp``
-    result without additional mocking.
-    """
-    event = {
-        "actor": "coord-fixture-wp04",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": _COORD_EVENT_ID_PLANNED,
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": ctx.slug,
-        "force": True,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "planned",
-        "wp_id": "WP01",
-    }
-    ctx.status_events_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
-
-
-def _write_coord_for_review_event(ctx: CoordTopologyContext) -> None:
-    """Replace coord husk events with a valid parseable ``for_review`` transition.
-
-    After this call:
-    - Coord husk: WP01 at ``for_review`` (planned→for_review).
-    - Primary DECOY: retains unparseable events.
-
-    A wrong-leg STATUS read returns empty lanes (``_fr_lanes = {}``); the
-    function defaults ``lane = Lane.PLANNED`` (not ``for_review``), so no WP is
-    returned.  Correct coord read returns WP01 at ``for_review`` → returned.
-    """
-    event = {
-        "actor": "coord-fixture-wp04",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": _COORD_EVENT_ID_FOR_REVIEW,
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": ctx.slug,
-        "force": False,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "for_review",
-        "wp_id": "WP01",
-    }
-    ctx.status_events_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
-
 
 # ---------------------------------------------------------------------------
 # T016 — _preview_claimable_wp_for_mission routes tasks/ to PRIMARY
@@ -150,8 +73,7 @@ class TestPreviewClaimableWpForMissionRoutesToPrimary:
     ``(coord_husk / "tasks").is_dir()`` → False → the function returned ``None``.
 
     After WP04, ``resolve_planning_read_dir(kind=WORK_PACKAGE_TASK)`` routes to
-    PRIMARY, where ``tasks/WP01.md`` exists.  The STATUS leg uses the coord-aware
-    resolver so events come from the coord husk, not the primary decoy.
+    PRIMARY, where ``tasks/WP01.md`` exists.  The status comes from the Mission's ledger.
     """
 
     def test_primary_tasks_and_coord_status_both_legs(
@@ -164,11 +86,6 @@ class TestPreviewClaimableWpForMissionRoutesToPrimary:
         husk → ``(coord_husk / "tasks").is_dir()`` → False → returns None.
         After WP04: returns a ClaimablePreview with ``wp_id="WP01"``.
 
-        Dual-leg distinction:
-        - If STATUS leg reads PRIMARY (wrong): decoy events are unparseable →
-          ``_load_wp_lanes`` returns ``{}`` → ``Lane.GENESIS`` →
-          ``selection_reason = "not_finalized"`` (not ``wp_id="WP01"``).
-        - Correct coord read: WP01 at ``planned`` → claimable.
         """
         from specify_cli.cli.commands.agent.workflow import _preview_claimable_wp_for_mission
         from specify_cli.missions._read_path_resolver import resolve_feature_dir_for_mission
@@ -182,10 +99,7 @@ class TestPreviewClaimableWpForMissionRoutesToPrimary:
         # Pre-WP04 behaviour: function returned None — husk has no tasks/.
         # After WP04: tasks/ found on primary → result is a ClaimablePreview.
 
-        # Seed valid parseable planned event on coord so the claimability check
-        # can distinguish PRIMARY (decoy/unparseable → not_finalized) from COORD
-        # (planned → wp_id="WP01").
-        _write_coord_planned_event(ctx)
+        record_fixture_status(ctx, "planned")
 
         # POST-FIX: call through the PRE-EXISTING entry point.
         result = _preview_claimable_wp_for_mission(ctx.repo, ctx.slug)
@@ -196,9 +110,7 @@ class TestPreviewClaimableWpForMissionRoutesToPrimary:
             "with tasks/ on primary. Pre-fix returned None because the coord husk "
             "has no tasks/ dir."
         )
-        # COORD leg: WP01 is planned on coord → claimable (selection_reason=None).
-        # If reading from PRIMARY instead: decoy events are unparseable → GENESIS
-        # → selection_reason="not_finalized" (not wp_id="WP01").
+        # STATUS leg: WP01 is planned in the ledger → claimable (selection_reason=None).
         assert result.wp_id == "WP01", (
             f"STATUS leg must resolve to COORD (WP01 is planned on coord husk).\n"
             f"  Expected wp_id : 'WP01'\n"
@@ -221,6 +133,7 @@ class TestPreviewClaimableWpForMissionRoutesToPrimary:
         from specify_cli.cli.commands.agent.workflow import _preview_claimable_wp_for_mission
 
         ctx = flat_topology_mission
+        record_fixture_status(ctx)
 
         result = _preview_claimable_wp_for_mission(ctx.repo, ctx.slug)
 
@@ -259,11 +172,6 @@ class TestFindFirstForReviewWpRoutesToPrimary:
         RED anchor (pre-WP04): ``resolve_feature_dir_for_mission`` → coord husk →
         ``tasks_dir.exists()`` → False → returned None.
 
-        Dual-leg distinction:
-        - If STATUS reads PRIMARY (wrong): decoy events unparseable → ``_fr_lanes={}``
-          → ``_fr_lanes.get("WP01", Lane.PLANNED) == Lane.PLANNED`` → not
-          ``Lane.FOR_REVIEW`` → function returns None.
-        - Correct coord read: WP01 at for_review → returns "WP01".
         """
         from specify_cli.cli.commands.agent.workflow import _find_first_for_review_wp
         from specify_cli.missions._read_path_resolver import resolve_feature_dir_for_mission
@@ -276,7 +184,7 @@ class TestFindFirstForReviewWpRoutesToPrimary:
         assert not (pre_fix_dir / "tasks").is_dir(), "tasks/ must be absent from coord husk (proves test was RED pre-WP04)"
 
         # Seed valid for_review event on coord husk.
-        _write_coord_for_review_event(ctx)
+        record_fixture_status(ctx, "for_review")
 
         # POST-FIX: call through the PRE-EXISTING entry point.
         result = _find_first_for_review_wp(ctx.repo, ctx.slug)
@@ -305,6 +213,7 @@ class TestFindFirstForReviewWpRoutesToPrimary:
         from specify_cli.cli.commands.agent.workflow import _find_first_for_review_wp
 
         ctx = flat_topology_mission
+        record_fixture_status(ctx)
 
         result = _find_first_for_review_wp(ctx.repo, ctx.slug)
 
@@ -479,6 +388,7 @@ class TestReviewCommandRoutesGraphToPrimary:
         from mission_runtime import MissionArtifactKind
 
         ctx = coord_topology_mission
+        record_fixture_status(ctx, "planned")
 
         # --- RED anchor: pre-fix reads from coord husk ---
         pre_fix_dir = resolve_feature_dir_for_mission(ctx.repo, ctx.slug)
@@ -590,7 +500,7 @@ class TestDiscoveryBackwardCompatibleSplit:
         # Seed valid planned event on coord so claimability is deterministic.
         # After this call, coord husk has a parseable planned event for WP01.
         # Primary decoy still has unparseable (string evidence) events.
-        _write_coord_planned_event(ctx)
+        record_fixture_status(ctx, "planned")
 
         result = preview_claimable_wp(
             ctx.primary_feature_dir,
@@ -609,10 +519,4 @@ class TestDiscoveryBackwardCompatibleSplit:
             f"  Got wp_id={result.wp_id!r}, selection_reason={result.selection_reason!r}\n"
             "If not 'WP01': the STATUS leg read from primary decoy (unparseable "
             "→ GENESIS → not_finalized) instead of coord husk (planned → claimable)."
-        )
-
-        # Verify coord husk file path contains the event we seeded.
-        coord_content = ctx.status_events_path.read_text(encoding="utf-8")
-        assert _COORD_EVENT_ID_PLANNED in coord_content, (
-            f"Coord husk events file must contain the planned event we seeded.\n  status_events_path: {ctx.status_events_path}\n  Content: {coord_content[:200]}"
         )

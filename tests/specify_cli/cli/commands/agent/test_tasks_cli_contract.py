@@ -140,7 +140,6 @@ CONTRACT_FLAGS: dict[str, tuple[str, ...]] = {
         "--refs",
         "--batch",
         "--replace",
-        "--tracker-ref",
         "--mission",
         "--json",
         "--auto-commit",

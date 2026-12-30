@@ -17,6 +17,7 @@ from specify_cli.post_merge.review_artifact_consistency import (
 )
 from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
+from tests._support.status_seed import start_ledger
 from tests._support.status_seed import seed_status_event
 from tests.reliability.fixtures import (
     WorkPackageSpec,
@@ -148,21 +149,17 @@ def test_find_conflicts_does_not_materialize_status_json(
     )
 
 
-def test_find_conflicts_does_not_orphan_snapshot_when_event_log_absent(
+def test_a_mission_without_recorded_work_packages_has_no_conflicts_and_gains_no_status_file(
     tmp_path: Path,
 ) -> None:
-    """#2934: an absent event log must remain absent without an orphan snapshot."""
+    """#2934: the readiness check reads the recorded status and leaves no snapshot file behind."""
     mission = create_mission_fixture(tmp_path)
     write_work_package(mission, WorkPackageSpec(lane="planned"))
+    start_ledger(mission.mission_dir)
 
+    assert find_rejected_review_artifact_conflicts(mission.mission_dir) == []
     assert not mission.status_events_path.exists()
     assert not mission.status_snapshot_path.exists()
-
-    findings = find_rejected_review_artifact_conflicts(mission.mission_dir)
-
-    assert findings == []
-    assert not mission.status_events_path.exists()
-    assert not mission.status_snapshot_path.exists(), "an absent event log must not gain an orphan status.json during readiness checks"
 
 
 def test_latest_rejected_review_artifact_conflicts_with_done_wp(

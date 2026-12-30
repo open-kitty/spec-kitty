@@ -8,16 +8,16 @@ Since #6722 that event carries ``{"tool": "finalize-tasks", "role": "system",
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from specify_cli.status import materialize_snapshot
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_rows
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -47,6 +47,7 @@ def test_bootstrap_seed_keeps_its_lane_payload_and_identity(tmp_path: Path) -> N
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
 
     bootstrap_canonical_state(feature_dir, "060-test-feature")
@@ -66,11 +67,12 @@ def test_bootstrap_seed_snapshot_actor_slot_reads_the_tool(tmp_path: Path) -> No
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
 
     bootstrap_canonical_state(feature_dir, "060-test-feature")
 
-    snapshot = json.loads((feature_dir / "status.json").read_text(encoding="utf-8"))
+    snapshot = materialize_snapshot(feature_dir).to_dict()
     assert snapshot["work_packages"]["WP01"]["actor"] == "finalize-tasks"
     assert snapshot["summary"]["planned"] == 1
 
@@ -81,6 +83,7 @@ def test_a_preexisting_string_seed_row_is_untouched(tmp_path: Path) -> None:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     _write_wp_file(tasks_dir, "WP01")
     legacy = {
         "event_id": "01LEGACYSEED00000000000001",

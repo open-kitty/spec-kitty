@@ -45,14 +45,13 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from kernel.clock import now_utc_iso
-
 import specify_cli.status  # noqa: F401  # import-order guard
-
+from kernel.clock import now_utc_iso
 from specify_cli.cli.commands.consolidate import consolidate as merge
-from tests.consolidation.executor_family import patch_executor_family
+from tests._support.status_seed import seed_status_rows
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests.consolidation.executor_family import patch_executor_family
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -190,12 +189,12 @@ def _bootstrap_direct_on_target_mission(
         events.append(_event(mission_slug, WP_ID, "01HXYZSK750000000000000002", from_lane="in_progress", to_lane="for_review", actor="implementer-bot"))
         events.append(_event(mission_slug, WP_ID, "01HXYZSK750000000000000003", from_lane="for_review", to_lane="in_review", actor="reviewer-renata"))
         events.append(_event(mission_slug, WP_ID, "01HXYZSK750000000000000004", from_lane="in_review", to_lane="approved", actor="reviewer-renata"))
-    (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n", encoding="utf-8")
     code_path = repo / "src" / code_filename
     code_path.parent.mkdir(parents=True, exist_ok=True)
     code_path.write_text(f"def {code_path.stem}() -> int:\n    return 2745\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"feat({mission_slug}): {WP_ID} committed directly on target")
+    seed_status_rows(feature_dir, events)
     return feature_dir
 
 
@@ -343,7 +342,7 @@ def test_skip_lanes_completion_rolls_back_on_post_mutation_failure(tmp_path: Pat
     _bootstrap_direct_on_target_mission(repo, rollback_slug, merge_ready=True, code_filename="direct_on_target_rollback.py")
     pre_run_tip = _branch_tip(repo, TARGET_BRANCH)
 
-    with patch_executor_family("_project_status_bookkeeping_to_target", side_effect=RuntimeError("injected post-mutation failure (WP05 rollback regression)")):
+    with patch_executor_family("_restore_regressed_gate_artifacts", side_effect=RuntimeError("injected post-mutation failure (WP05 rollback regression)")):
         failing_result = _invoke_merge(repo, ["--mission", rollback_slug, "--skip-lanes", "--yes"], monkeypatch)
 
     assert failing_result.exit_code != 0, failing_result.output
@@ -386,7 +385,7 @@ def test_resume_without_reflagging_skip_lanes_auto_honors_persisted_choice(tmp_p
     _bootstrap_direct_on_target_mission(repo, resume_slug, merge_ready=True, code_filename="direct_on_target_resume.py")
     pre_run_tip = _branch_tip(repo, TARGET_BRANCH)
 
-    with patch_executor_family("_project_status_bookkeeping_to_target", side_effect=RuntimeError("injected post-mutation failure (FOLD-F2 resume regression)")):
+    with patch_executor_family("_restore_regressed_gate_artifacts", side_effect=RuntimeError("injected post-mutation failure (FOLD-F2 resume regression)")):
         failing_result = _invoke_merge(repo, ["--mission", resume_slug, "--skip-lanes", "--yes"], monkeypatch)
     assert failing_result.exit_code != 0, failing_result.output
     assert _branch_tip(repo, TARGET_BRANCH) == pre_run_tip

@@ -32,8 +32,7 @@ from mission_runtime import (
 from specify_cli.coordination.coherence import is_coord_residue_churn
 from specify_cli.lanes.auto_rebase import (
     _is_coordination_owned_artifact,
-    _is_status_events_path,
-    _is_status_json_path,
+    _is_stored_status_path,
 )
 
 pytestmark = [pytest.mark.unit]
@@ -142,15 +141,10 @@ class TestGuard1PollutionCheck:
 
 
 class TestGuard2AutoRebaseMembership:
-    def test_status_events_path_predicate(self) -> None:
-        assert _is_status_events_path(_rel("status.events.jsonl")) is True
-        assert _is_status_events_path(_rel("status.json")) is False
-        assert _is_status_events_path(_rel("spec.md")) is False
-
-    def test_status_json_path_predicate(self) -> None:
-        assert _is_status_json_path(_rel("status.json")) is True
-        assert _is_status_json_path(_rel("status.events.jsonl")) is False
-        assert _is_status_json_path(_rel("spec.md")) is False
+    def test_stored_status_path_predicate(self) -> None:
+        assert _is_stored_status_path(_rel("status.events.jsonl")) is True
+        assert _is_stored_status_path(_rel("status.json")) is True
+        assert _is_stored_status_path(_rel("spec.md")) is False
 
     @pytest.mark.parametrize(
         "basename",

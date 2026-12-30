@@ -1,21 +1,16 @@
 """Writer serialization pins (fsm-write-path-integrity WP01, US1 / SC-001 / SC-008).
 
-``BookkeepingTransaction._rollback`` restores ``status.events.jsonl`` by
-truncating to the byte offset captured at the transaction's first append
-(``transaction.py``, ``fh.truncate(self._pre_emit_size)``). Any writer that
-appends WITHOUT holding the mission status lock can land inside that window and
-is silently truncated away with the rolled-back event, so every writer family of
-the local log is pinned to write only while it holds its Mission lock.
+A move is decided from the state the writer read under the Mission status lock, so every writer family of
+work-package status is pinned to record only while it holds that lock.
 
 (The retrospective lifecycle appender, the original reproduction vehicle for the
-race, left the local log: its rows are Events ledger rows, authored-states WP15.)
+race, records its own Mission rows, authored-states WP15.)
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
-import os
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -24,12 +19,12 @@ from typing import Any
 
 import pytest
 
-
 # Part 2 -- SC-008 lock-held assertions, one per writer family (see below).
-import specify_cli.status.store as status_store
+from runtime.next.event_bridge import WorkPackageTransition
 from specify_cli.coordination.transaction import (
     BookkeepingTransaction,
 )
+from specify_cli.events.service_bridge import ServiceEventBridge
 from specify_cli.status import (
     TransitionRequest,
     WPInnerStateDelta,
@@ -39,6 +34,7 @@ from specify_cli.status import (
 from specify_cli.status.emit import build_status_event, emit_status_transition_batch
 from specify_cli.status.locking import _get_thread_locks
 from specify_cli.status.models import StatusEvent
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -87,6 +83,7 @@ def repo(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    ensure_recorded_lifecycle(feature_dir)
     _git(r, "add", "kitty-specs")
     _git(r, "commit", "-q", "-m", "seed mission")
     _git(r, "branch", COORD_BRANCH)
@@ -127,12 +124,8 @@ def _acquire(repo: Path) -> Any:
 # WP15: they go to the Events services). Family (9), the legacy whole-log rebuild
 # (``migration/rebuild_state.py``), was retired with its module.
 #
-# Every store write funnels through ``store.append_raw_rows_atomic`` ->
-# ``_fsync_directory(path.parent)``; the recorder snapshots this thread's held
-# locks at that moment and requires ``<feature_dir.name>.status.lock`` among
-# them. A whole-log rewrite is not a store append: its durable step would be ``os.replace(tmp, <feature_dir>/status.events.jsonl)``, so the recorder
-# also snapshots every ``os.replace`` whose destination is the event log.
-# Families 1-3 were already locked: those cases are pins.
+# Every write goes through the write-service client; the recorder snapshots this thread's held
+# locks at that moment and requires ``<feature_dir.name>.status.lock`` among them.
 
 
 _SEEDING = threading.local()
@@ -151,28 +144,21 @@ def _unrecorded() -> Iterator[None]:
 class _HeldLocksAtWrite:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.snapshots: list[tuple[Path, set[str]]] = []
-        original = status_store._fsync_directory
-        original_replace = os.replace
+        original = ServiceEventBridge.record_work_package_transition
 
-        def _record(directory: Path) -> None:
+        def _record(bridge: ServiceEventBridge, transition: WorkPackageTransition) -> Any:
             if not getattr(_SEEDING, "active", False):
-                self.snapshots.append((directory, set(_get_thread_locks())))
-            original(directory)
+                self.snapshots.append((transition.write_location, set(_get_thread_locks())))
+            return original(bridge, transition)
 
-        def _record_replace(src: Any, dst: Any, *args: Any, **kwargs: Any) -> None:
-            if Path(dst).name == status_store.EVENTS_FILENAME and not getattr(_SEEDING, "active", False):
-                self.snapshots.append((Path(dst).parent, set(_get_thread_locks())))
-            original_replace(src, dst, *args, **kwargs)
-
-        monkeypatch.setattr(status_store, "_fsync_directory", _record)
-        monkeypatch.setattr(os, "replace", _record_replace)
+        monkeypatch.setattr(ServiceEventBridge, "record_work_package_transition", _record)
 
     def assert_locked_for(self, feature_dir: Path) -> None:
         writes = [held for directory, held in self.snapshots if directory == feature_dir]
-        assert writes, f"no store write observed for {feature_dir}"
+        assert writes, f"no status write observed for {feature_dir}"
         expected_name = f"{feature_dir.name}.status.lock"
         for held in writes:
-            assert any(Path(lock).name == expected_name for lock in held), f"store wrote {feature_dir} without holding {expected_name}; held={sorted(held)}"
+            assert any(Path(lock).name == expected_name for lock in held), f"{feature_dir} was written without holding {expected_name}; held={sorted(held)}"
 
 
 def _git_sandbox(tmp_path: Path) -> Path:
@@ -205,12 +191,6 @@ def _family_1_inner_state(tmp_path: Path) -> Path:
     emit_inner_state_changed(fd, "WP01", WPInnerStateDelta(shell_pid=4242), actor="pin", mission_slug=fd.name)
     return fd
 
-    return fd
-
-    return fd
-
-    return fd
-
 
 @pytest.mark.parametrize(
     "family",
@@ -233,6 +213,7 @@ def test_family_3_transaction_writes_only_while_holding_its_mission_lock(
     repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    seed_wp_to_planned(repo / "kitty-specs" / FEATURE_DIRNAME, "WP01", slug=MISSION_SLUG)
     recorder = _HeldLocksAtWrite(monkeypatch)
     with _acquire(repo) as txn:
         txn.append_event(_make_event("WP01"))
@@ -254,5 +235,5 @@ def test_recorder_rejects_a_family_that_only_seeds(tmp_path: Path, monkeypatch: 
     """Planted negative: a no-op family (fixture seed only) must not pass vacuously."""
     recorder = _HeldLocksAtWrite(monkeypatch)
     fd = _flat_mission(tmp_path)
-    with pytest.raises(AssertionError, match="no store write observed"):
+    with pytest.raises(AssertionError, match="no status write observed"):
         recorder.assert_locked_for(fd)

@@ -62,7 +62,7 @@ def test_a_retired_surface_is_found(line: str, surface_id: str) -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "Run `spec-kitty merge-driver-event-log` in the hook.",
+        "Run `spec-kitty merge-driver-meta` in the hook.",
         "Run `spec-kitty charter sync` after editing the charter.",
         "Run `spec-kitty agent config sync`.",
         "Offering content lives in `src/charter/offering/doctrine-kinds.md`.",

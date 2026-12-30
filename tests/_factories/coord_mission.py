@@ -1,62 +1,28 @@
-"""Shared coordination-routed Mission fixture harness (WP02, FR-016 / C-005).
+"""Shared coordination-routed Mission fixtures (FR-016 / C-005).
 
-Every red-first reproduction in Mission ``coord-artifact-single-home-01M3V4BE``
-builds its preconditions from this module instead of hand-rolling git/coord
-fixtures per test file. Each builder constructs its documented shape through
-the **production create path** (``create_mission_core`` / the
-``spec-kitty agent mission create`` CLI) or, where the production path no
-longer produces a pre-fix shape (or where the write path under test would
-otherwise decide the fixture's own shape), by explicit low-level appends into
-chosen paths -- each self-checked against the production probe or the
-documented invariant before returning (fail loud, never silently).
-
-This WP ships no reproduction: it is the harness only, and its own tests
-(``tests/coordination/test_coord_mission_factory.py``) are green at the
-current base.
+Each builder makes its documented shape through the **production create path**
+(``create_mission_core`` / ``spec-kitty agent mission create``) or, where that path does not
+produce the shape, by explicit git steps, and checks the shape with the production probe before
+returning (fail loud, never silently). Work-package status is in none of these shapes: it lives in
+the Mission's ledger (seed it with ``tests._support.status_seed``).
 
 Public API
 ----------
-- :func:`make_coord_mission` -- production create path, both coordination
-  topologies, three ``via`` variants (``core`` / ``cli_topology`` /
-  ``cli_pr_bound``), optional ``materialized=True`` for a deterministic
-  MATERIALIZED coordination surface. ``topology`` is always explicit: a create
-  without ``--topology`` is a provisional ``single_branch`` with no coordination
-  branch (S7 #7282, ADR 2026-11-06-3), so it never yields a coord Mission.
-- :func:`make_prefix_coord_mission` -- the **pre-fix shape**: a committed
-  root-checkout status log, a coordination branch cut *without* the Mission
-  dir, and an absent/empty coordination worktree. Built EXPLICITLY (never by
-  trusting create's current placement): after create returns, the result is
-  rewritten into the pre-fix shape, so the builder keeps working once WP06
-  makes create seed the coordination branch and stop writing the root log.
-- :func:`make_fork_fixture` -- the four NFR-002 fork shapes shared by WP03,
-  WP17 and WP21, with a per-stream selector (``status_log`` /
-  ``decision_log`` / ``both``) for shapes (a)/(b)/(c).
-- Pure git-plumbing probes: :func:`event_ids`, :func:`lamports`,
-  :func:`commits_touching`, :func:`coord_tree_has`, :func:`index_entry_ids`.
+- :func:`make_coord_mission` -- production create path, both coordination topologies, three ``via``
+  variants (``core`` / ``cli_topology`` / ``cli_pr_bound``), optional ``materialized=True`` for a
+  MATERIALIZED coordination surface. ``topology`` is always explicit: a create without
+  ``--topology`` is a provisional ``single_branch`` with no coordination branch (S7 #7282, ADR
+  2026-11-06-3), so it never yields a coordination Mission.
+- :func:`make_prefix_coord_mission` -- a coordination branch that carries **no Mission directory**
+  (no coordination artifact was committed yet), with an absent or empty coordination worktree, or
+  with the branch deleted or on a remote only.
+- :func:`make_fork_fixture` -- decision records of an earlier release on the coordination branch.
+- Pure git-plumbing probes: :func:`event_ids`, :func:`lamports`, :func:`commits_touching`,
+  :func:`coord_tree_has`, :func:`index_entry_ids`.
 
-How later WPs use this (research red-first list)
--------------------------------------------------
-- R1/R1b/R6/R20 (WP06) -- :func:`make_prefix_coord_mission`.
-- R2 (WP05) -- :func:`make_coord_mission`.
-- R3/R14/R15/R16 (WP17) -- :func:`make_fork_fixture` (shapes b/c/d).
-- R4 (WP09) -- :func:`make_prefix_coord_mission` + :func:`commits_touching`.
-- R22/R23/R24 (WP18) -- :func:`make_coord_mission` / :func:`event_ids`.
-
-Caller contract: every builder clones a **fresh** git repo under the
-``tmp_path`` it is given (via ``tests._support.git_template.clone_template``).
-Two builder calls must never share the same ``tmp_path`` -- pass distinct
-subdirectories (``tmp_path / "a"``, ``tmp_path / "b"``) when a single test
-needs more than one Mission.
-
-Downstream notes (no action needed in WP02, recorded for later WPs):
-    - ``make_fork_fixture(..., "fresh_clone")``'s ``ForkFixture.repo_root`` /
-      ``coord_worktree_path`` point at the **base** repo, not the clone.
-      Consumers must read ``.clone_root``.
-    - Fork fixture (d) (``ledger_only_on_coordination``) carries no companion
-      ``DecisionPointOpened`` row in the coordination status log. A pre-fix
-      ``open_decision`` call would also have written one; WP17's
-      union-orphan rule may classify the ledger-only decision as orphaned.
-      Left for WP17 to decide whether (d) needs that companion row.
+Caller contract: every builder clones a **fresh** git repo under the ``tmp_path`` it is given (via
+``tests._support.git_template.clone_template``). Two builder calls must never share the same
+``tmp_path`` -- pass distinct subdirectories when a single test needs more than one Mission.
 """
 
 from __future__ import annotations
@@ -70,9 +36,6 @@ from typing import Literal
 from unittest.mock import patch
 
 import ulid as _ulid_mod
-from spec_kitty_events.decision_moment import OriginFlow as _EventOriginFlow
-from spec_kitty_events.decision_moment import OriginSurface
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED, DecisionPointOpenedInterviewPayload
 from spec_kitty_events.mission_next import (
     DECISION_INPUT_REQUESTED,
     DecisionInputRequestedPayload,
@@ -89,13 +52,10 @@ from specify_cli.core.mission_creation import create_mission_core
 from specify_cli.decisions import store as decision_store
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
-from specify_cli.status.lifecycle_events import MISSION_CREATED, SPECIFY_STARTED
-from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.store import append_raw_rows_atomic
+from tests._support.stored_rows import store_rows
 from tests._factories import provision_test_charter
 from tests._support.git_template import clone_template
 from tests._support.served_rows import state_created_ledger
-from tests._support.status_seed import seed_status_event
 
 # Explicitly re-annotated: ``specify_cli.*`` is configured ``follow_imports =
 # "skip"`` for narrow-file mypy --strict runs (pyproject.toml), which collapses
@@ -126,25 +86,11 @@ COORD_TOPOLOGIES: tuple[MissionTopology, ...] = (
 
 _TOPIC_BRANCH = "topic"
 _PRIMARY_BRANCH = "main"
-#: Nit (S1192): the two event-log filenames recur across construction, commit
-#: and probe call sites -- hoisted once rather than restated as literals.
-_STATUS_LOG_FILENAME = "status.events.jsonl"
 _DECISION_LOG_FILENAME = "decisions.events.jsonl"
-_DECISION_MISSION_TYPE = "software-dev"
 _PrefixWorktree = Literal["absent", "empty"]
-_ForkShape = Literal[
-    "root_uncommitted_coord_untracked",
-    "both_committed",
-    "fresh_clone",
-    "ledger_only_on_coordination",
-]
-#: Which event log a fork fixture diverges in (H2 binding correction: "Fork
-#: fixtures (a) and (b) must say which stream diverges; provide per-stream
-#: variants, because WP03's prefix rule runs per stream").
-_ForkStream = Literal["status_log", "decision_log", "both"]
+_ForkShape = Literal["both_committed", "ledger_only_on_coordination"]
 #: A probe source is either a file on disk, or ``(repo, ref, relpath)`` read
-#: via ``git show`` (used for refs that have no checked-out worktree, e.g. a
-#: ``fresh_clone`` fork fixture).
+#: via ``git show`` (for refs that have no checked-out worktree).
 ProbeSource = Path | tuple[Path, str, str]
 
 
@@ -180,16 +126,10 @@ class CoordMission:
 
 @dataclass(frozen=True)
 class ForkFixture(CoordMission):
-    """A :class:`CoordMission` plus the NFR-002 fork-detection evidence.
-
-    For ``shape="fresh_clone"``, ``repo_root`` / ``coord_worktree_path`` still
-    point at the BASE repo the clone was made from -- read the clone via
-    ``clone_root`` instead.
-    """
+    """A :class:`CoordMission` plus the decision ids each surface carries."""
 
     decision_ids_root: tuple[str, ...] = ()
     decision_ids_coord: tuple[str, ...] = ()
-    clone_root: Path | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -417,26 +357,13 @@ def _make_coord_mission_via_cli_pr_bound(tmp_path: Path, topology: MissionTopolo
 
 
 def _materialize_coord_surface(coord: CoordMission) -> CoordMission:
-    """Force a real, production-probe-verified MATERIALIZED coordination surface.
+    """Open the Mission directory in a real coordination worktree, and check the production probe reads MATERIALIZED.
 
-    Uses an actual ``git worktree add`` (never a bare ``mkdir``, which the
-    production probe would still read as EMPTY -- see R-M4 / "Shape caveat
-    round 5, X2" in the WP). The seeded commit carries no
-    ``Spec-Kitty-Coordination-Seed`` trailer: this is a **pre-fix-shaped**
-    MATERIALIZED surface, not a post-fix seed (WP03 owns that trailer).
+    An actual ``git worktree add``, never a bare ``mkdir`` of the worktree path. The directory is empty until the
+    Mission's first coordination artifact is written, so there is nothing to commit.
     """
-    worktree_path: Path = CoordinationWorkspace.resolve(coord.repo_root, coord.mission_dir_name, coord.mid8)
-    coord_dir = coord.coord_mission_dir
-    if not coord_dir.exists():
-        coord_dir.mkdir(parents=True, exist_ok=True)
-        root_events = coord.root_mission_dir / _STATUS_LOG_FILENAME
-        coord_events = coord_dir / _STATUS_LOG_FILENAME
-        coord_events.write_text(
-            root_events.read_text(encoding="utf-8") if root_events.exists() else "",
-            encoding="utf-8",
-        )
-        _git(worktree_path, "add", _KITTY_SPECS_DIR)
-        _git(worktree_path, "commit", "-m", f"chore({coord.mission_dir_name}): fixture seed")
+    CoordinationWorkspace.resolve(coord.repo_root, coord.mission_dir_name, coord.mid8)
+    coord.coord_mission_dir.mkdir(parents=True, exist_ok=True)
 
     state = probe_coord_state(
         coord.repo_root,
@@ -477,16 +404,10 @@ def make_coord_mission(
     protected (``protection.protected_branches``) -- the SAME meaning for
     every ``via`` (M2), for WP06's US1.4 test.
 
-    ``materialized=True`` additionally forces a real, production-probe-
-    verified MATERIALIZED coordination surface (see
-    :func:`_materialize_coord_surface` for the pre-fix-shape caveat).
-
-    The returned shape otherwise carries only shape-agnostic invariants: it
-    does NOT assume whether the coordination worktree is materialized by
-    ``create`` itself, because that changes once WP06 lands. Tests that need
-    a specific coordination topology state should assert it explicitly via
-    :func:`~specify_cli.missions._read_path_resolver.probe_coord_state`, or
-    use :func:`make_prefix_coord_mission` for the explicit pre-fix shape.
+    ``materialized=True`` also opens the Mission directory in the coordination worktree. Without it the
+    coordination state is whatever create leaves: a test that needs a specific one asserts it with
+    :func:`~specify_cli.missions._read_path_resolver.probe_coord_state`, or uses
+    :func:`make_prefix_coord_mission`.
     """
     if via == "core":
         coord = _make_coord_mission_via_core(tmp_path, topology, slug=slug, protected_primary=protected_primary)
@@ -502,7 +423,7 @@ def make_coord_mission(
 
 
 # ---------------------------------------------------------------------------
-# T009 -- pre-fix shape builder (H1: built explicitly, independent of create)
+# A coordination branch without the Mission directory
 # ---------------------------------------------------------------------------
 
 
@@ -518,122 +439,12 @@ def _read_mission_id(coord: CoordMission) -> str:
     return mission_id
 
 
-def _read_coordination_log_blob(coord: CoordMission) -> str | None:
-    """Read ``status.events.jsonl`` from the coordination branch tree, or ``None`` if absent."""
-    relpath = f"{_mission_dir_relpath(coord)}/{_STATUS_LOG_FILENAME}"
-    result = subprocess.run(
-        ["git", "-C", str(coord.repo_root), "show", f"{coord.coordination_branch}:{relpath}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.stdout if result.returncode == 0 else None
-
-
-def _ensure_root_log_committed(coord: CoordMission) -> None:
-    """Ensure the root checkout carries the creation events, committed on the target branch.
-
-    Independent of where create actually put them (H1): if the root checkout
-    already has them (today's base), this only commits them when they are
-    not yet committed. If create instead seeded the coordination branch and
-    skipped the root log (WP06's future shape), the content is carried over
-    from the coordination copy.
-    """
-    root_log = coord.root_mission_dir / _STATUS_LOG_FILENAME
-    already_committed = coord_tree_has(coord.repo_root, coord.target_branch, f"{_mission_dir_relpath(coord)}/{_STATUS_LOG_FILENAME}")
-    if root_log.exists() and event_ids(root_log):
-        if not already_committed:
-            _commit_root_events(coord, f"chore({coord.mission_dir_name}): fixture root log")
-        return
-
-    content = _read_coordination_log_blob(coord)
-    if not content or not content.strip():
-        # Creation rows now go to the Events services (WP15), so create leaves no row in
-        # either log. A pre-fix Mission is one an earlier release made, which wrote them here.
-        content = _legacy_creation_rows(coord)
-    root_log.parent.mkdir(parents=True, exist_ok=True)
-    root_log.write_text(content, encoding="utf-8")
-    _commit_root_events(coord, f"chore({coord.mission_dir_name}): fixture root log (carried from coordination)")
-
-
-def _legacy_creation_rows(coord: CoordMission) -> str:
-    """``MissionCreated`` and ``SpecifyStarted`` as releases before Events 13 wrote them to the status log."""
-    mission_id = _read_mission_id(coord)
-    at = now_utc_iso()
-    rows = [
-        (MISSION_CREATED, {"mission_slug": coord.mission_dir_name, "mission_type": "software-dev", "target_branch": coord.target_branch, "wp_count": 0}),
-        (SPECIFY_STARTED, {"mission_slug": coord.mission_dir_name, "actor": "spec-kitty mission create", "at": at}),
-    ]
-    lines = [
-        json.dumps(
-            {
-                "event_id": str(_ulid_mod.ULID()),
-                "event_type": event_type,
-                "aggregate_id": mission_id,
-                "aggregate_type": "Mission",
-                "schema_version": "5.0.0",
-                "timestamp": at,
-                "payload": payload,
-                "project_uuid": None,
-                "project_slug": None,
-            },
-            sort_keys=True,
-        )
-        for event_type, payload in rows
-    ]
-    return "".join(line + "\n" for line in lines)
-
-
-def _reset_coordination_branch_to_precreate(coord: CoordMission) -> None:
-    """Tear down any coordination worktree and reset the branch to the pre-create tip.
-
-    No-op when the coordination branch already excludes the Mission dir
-    (today's base, where create already cuts the branch before the scaffold
-    commit).
-    """
-    if not coord_tree_has(coord.repo_root, coord.coordination_branch, _mission_dir_relpath(coord)):
-        return
+def _take_mission_off_coordination(coord: CoordMission) -> None:
+    """Remove the coordination worktree and put the coordination branch back where create cut it."""
     if coord.coord_worktree_path.exists():
         _git(coord.repo_root, "worktree", "remove", "--force", str(coord.coord_worktree_path))
     _git(coord.repo_root, "worktree", "prune")
-    _git(
-        coord.repo_root,
-        "update-ref",
-        f"refs/heads/{coord.coordination_branch}",
-        coord.creation_base_sha,
-    )
-
-
-def _rewrite_into_prefix_shape(coord: CoordMission) -> None:
-    """Transform *coord* (whatever create produced) into the explicit pre-fix shape.
-
-    H1 (blocking): built explicitly rather than trusted from create's current
-    placement, so this keeps producing the documented shape whether create
-    already cuts the coordination branch before the scaffold commit (today),
-    or seeds the coordination branch with the Mission dir and skips the root
-    log entirely (WP06's future shape) -- see
-    ``test_rewrite_into_prefix_shape_is_independent_of_create_placement`` for
-    the proof against a simulated post-fix create output.
-    """
-    _ensure_root_log_committed(coord)
-    _reset_coordination_branch_to_precreate(coord)
-
-
-def _append_extra_root_events(coord: CoordMission, count: int) -> None:
-    """Append *count* uncommitted lane-transition events to the root checkout's log."""
-    for _ in range(count):
-        event = StatusEvent(
-            event_id=str(_ulid_mod.ULID()),
-            mission_slug=coord.mission_dir_name,
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at=now_utc_iso(),
-            actor="fixture",
-            force=False,
-            execution_mode="direct_repo",
-        )
-        seed_status_event(coord.root_mission_dir, event)
+    _git(coord.repo_root, "update-ref", f"refs/heads/{coord.coordination_branch}", coord.creation_base_sha)
 
 
 def _convert_branch_to_remote_only(coord: CoordMission) -> None:
@@ -693,29 +504,19 @@ def make_prefix_coord_mission(
     worktree: _PrefixWorktree = "empty",
     remote_only: bool = False,
     branch_deleted: bool = False,
-    extra_events: int = 0,
 ) -> CoordMission:
-    """Build the **pre-fix shape**: Mission created before this fix.
+    """Build a Mission whose coordination branch carries no Mission directory, checked with the production probe.
 
-    The root checkout's ``status.events.jsonl`` (``MissionCreated`` +
-    ``SpecifyStarted``) is committed on the target branch; the coordination
-    branch is cut at the commit BEFORE that scaffold commit, so it never
-    contains the Mission dir. This shape is built EXPLICITLY via
-    :func:`_rewrite_into_prefix_shape` (H1) -- never merely asserted from
-    whatever ``create_mission_core`` happened to produce -- so it keeps
-    working after WP06 changes create's placement, then validated against
-    the production probe (NFR-002 "fail loud").
+    The planning artifacts are committed on the target branch, so a checkout of that branch carries the Mission.
 
-    ``worktree="empty"`` (default) materializes the coordination worktree
-    (its Mission dir stays absent -> ``EMPTY``). ``worktree="absent"`` never
-    touches the worktree (-> ``UNMATERIALIZED``). ``remote_only=True`` and
-    ``branch_deleted=True`` override the worktree variant (a deleted/
-    remote-only branch cannot have a materialized worktree).
+    ``worktree="empty"`` (default) materializes the coordination worktree (its Mission dir stays absent ->
+    ``EMPTY``). ``worktree="absent"`` leaves no worktree (-> ``UNMATERIALIZED``). ``remote_only=True`` and
+    ``branch_deleted=True`` override the worktree variant (a deleted/remote-only branch cannot have a
+    materialized worktree).
     """
     coord = _make_coord_mission_via_core(tmp_path, topology, slug="prefix", protected_primary=False)
-    _rewrite_into_prefix_shape(coord)
-    if extra_events:
-        _append_extra_root_events(coord, extra_events)
+    _take_mission_off_coordination(coord)
+    _commit_root_mission_dir(coord, f"chore({coord.mission_dir_name}): fixture planning artifacts")
     if remote_only:
         _convert_branch_to_remote_only(coord)
     elif branch_deleted:
@@ -727,7 +528,7 @@ def make_prefix_coord_mission(
 
 
 # ---------------------------------------------------------------------------
-# T010 -- NFR-002 fork fixtures
+# Decision records of an earlier release
 # ---------------------------------------------------------------------------
 
 
@@ -736,7 +537,6 @@ def _to_fork_fixture(
     *,
     decision_ids_root: tuple[str, ...] = (),
     decision_ids_coord: tuple[str, ...] = (),
-    clone_root: Path | None = None,
 ) -> ForkFixture:
     return ForkFixture(
         repo_root=coord.repo_root,
@@ -750,54 +550,7 @@ def _to_fork_fixture(
         creation_base_sha=coord.creation_base_sha,
         decision_ids_root=decision_ids_root,
         decision_ids_coord=decision_ids_coord,
-        clone_root=clone_root,
     )
-
-
-def _append_row(path: Path, row: dict[str, object]) -> None:
-    """Append one production-shaped event dict directly to an explicit *path*.
-
-    H3: the fixture, not the live surface resolver, decides where each row
-    lands. Uses the public, envelope-agnostic, atomic-write primitive
-    (``append_raw_rows_atomic``) -- the same durability mechanism production
-    code uses for both ``status.events.jsonl`` and sibling logs.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    append_raw_rows_atomic(path, [row])
-
-
-def _decision_point_opened_row(*, decision_id: str, mission_id: str, mission_slug: str, input_key: str, question: str, actor: str) -> dict[str, object]:
-    """Build a production-shaped ``DecisionPointOpened`` row (the ``status.events.jsonl`` stream).
-
-    Mirrors ``specify_cli.decisions.emit.emit_decision_opened``'s wire shape
-    exactly (same payload model, same envelope keys), but never calls it --
-    H3 requires the fixture to choose placement, not the live write path.
-    """
-    now = now_utc()
-    payload = DecisionPointOpenedInterviewPayload(
-        origin_surface=OriginSurface.PLANNING_INTERVIEW,
-        decision_point_id=decision_id,
-        mission_id=mission_id,
-        run_id=decision_id,
-        mission_slug=mission_slug,
-        mission_type=_DECISION_MISSION_TYPE,
-        phase=OriginFlow.SPECIFY.value.upper(),
-        origin_flow=_EventOriginFlow(OriginFlow.SPECIFY.value),
-        question=question,
-        options=(),
-        input_key=input_key,
-        step_id=input_key,
-        actor_id=actor,
-        actor_type="human",
-        state_entered_at=now,
-        recorded_at=now,
-    )
-    return {
-        "event_id": str(_ulid_mod.ULID()),
-        "at": now.isoformat(),
-        "event_type": DECISION_POINT_OPENED,
-        "payload": json.loads(payload.model_dump_json()),
-    }
 
 
 def _decision_input_requested_row(*, decision_id: str, mission_id: str, mission_slug: str, input_key: str, question: str, actor: str) -> dict[str, object]:
@@ -805,7 +558,7 @@ def _decision_input_requested_row(*, decision_id: str, mission_id: str, mission_
 
     Mirrors ``specify_cli.events.decision_log.DecisionGitLog``'s wire shape
     (same payload model, same envelope keys), written directly to an explicit
-    path instead of through that class's commit-triggering machinery (H3).
+    path instead of through that class's commit-triggering machinery.
     """
     actor_identity = RuntimeActorIdentity(
         actor_id=actor,
@@ -835,74 +588,12 @@ def _decision_input_requested_row(*, decision_id: str, mission_id: str, mission_
     }
 
 
-def _stream_filename(stream: Literal["status_log", "decision_log"]) -> str:
-    return _STATUS_LOG_FILENAME if stream == "status_log" else _DECISION_LOG_FILENAME
-
-
-def _append_diverging_rows_for_stream(coord: CoordMission, stream: Literal["status_log", "decision_log"], *, mission_id: str) -> tuple[str, str]:
-    """Append one row to the root Mission dir and a different row to the coordination
-    Mission dir, for the named *stream*. Returns ``(root_decision_id, coord_decision_id)``.
-    """
-    root_id = str(_ulid_mod.ULID())
-    coord_id = str(_ulid_mod.ULID())
-    filename = _stream_filename(stream)
-    root_row: dict[str, object]
-    coord_row: dict[str, object]
-    if stream == "status_log":
-        root_row = _decision_point_opened_row(
-            decision_id=root_id,
-            mission_id=mission_id,
-            mission_slug=coord.mission_dir_name,
-            input_key="root-slot",
-            question="Root decision?",
-            actor="fixture-root",
-        )
-        coord_row = _decision_point_opened_row(
-            decision_id=coord_id,
-            mission_id=mission_id,
-            mission_slug=coord.mission_dir_name,
-            input_key="coord-slot",
-            question="Coord decision?",
-            actor="fixture-coord",
-        )
-    else:
-        root_row = _decision_input_requested_row(
-            decision_id=root_id,
-            mission_id=mission_id,
-            mission_slug=coord.mission_dir_name,
-            input_key="root-slot",
-            question="Root decision?",
-            actor="fixture-root",
-        )
-        coord_row = _decision_input_requested_row(
-            decision_id=coord_id,
-            mission_id=mission_id,
-            mission_slug=coord.mission_dir_name,
-            input_key="coord-slot",
-            question="Coord decision?",
-            actor="fixture-coord",
-        )
-    _append_row(coord.root_mission_dir / filename, root_row)
-    _append_row(coord.coord_mission_dir / filename, coord_row)
-    return root_id, coord_id
-
-
-def _assert_fork_pair_diverges(coord: CoordMission, streams: tuple[Literal["status_log", "decision_log"], ...]) -> None:
-    """H3: the builder self-checks its own fork shape rather than trusting the self-tests."""
-    for stream in streams:
-        filename = _stream_filename(stream)
-        root_ids = event_ids(coord.root_mission_dir / filename)
-        coord_ids = event_ids(coord.coord_mission_dir / filename)
-        if not root_ids or not coord_ids:
-            raise AssertionError(f"fork fixture stream {stream!r} did not diverge: root={root_ids!r} coord={coord_ids!r}")
-        root_set, coord_set = set(root_ids), set(coord_ids)
-        if root_set <= coord_set or coord_set <= root_set:
-            raise AssertionError(f"fork fixture stream {stream!r} is not a true fork: root={root_ids!r} coord={coord_ids!r}")
-
-
-def _commit_root_events(coord: CoordMission, message: str) -> None:
-    rel = coord.root_mission_dir.relative_to(coord.repo_root)
-    _git(coord.repo_root, "add", "-A", str(rel))
+def _commit_root_mission_dir(coord: CoordMission, message: str) -> None:
+    """Commit the root checkout's Mission directory on the branch it has checked out, when anything in it changed."""
+    rel = str(coord.root_mission_dir.relative_to(coord.repo_root))
+    if not _git(coord.repo_root, "status", "--porcelain", "--", rel).stdout.strip():
+        return
+    _git(coord.repo_root, "add", "-A", rel)
     _git(coord.repo_root, "commit", "-m", message)
 
 
@@ -912,71 +603,13 @@ def _commit_coord_events(coord: CoordMission, message: str) -> None:
     _git(coord.coord_worktree_path, "commit", "-m", message)
 
 
-def _fork_streams(stream: _ForkStream) -> tuple[Literal["status_log", "decision_log"], ...]:
-    return ("status_log", "decision_log") if stream == "both" else (stream,)
-
-
-def _build_diverging_decision_pair(
-    tmp_path: Path, topology: MissionTopology, *, commit: bool, stream: _ForkStream
-) -> tuple[CoordMission, tuple[str, ...], tuple[str, ...]]:
-    """Build the (a)/(b) fork shapes for the chosen *stream* (H2/H3 binding correction).
-
-    Appends production-shaped rows via low-level primitives directly into
-    explicitly chosen paths -- the root Mission dir and the coordination
-    Mission dir -- rather than through ``open_decision``/the live surface
-    resolver (H3), so the fixture's shape never depends on how later WPs
-    (seed-on-write, fork refusal, ``write_dir``) change that routing. The
-    builder asserts its own fork shape before returning (H3).
-    """
-    coord = make_prefix_coord_mission(tmp_path, topology, worktree="absent")
-    mission_id = _read_mission_id(coord)
-    CoordinationWorkspace.resolve(coord.repo_root, coord.mission_dir_name, coord.mid8)
-    coord.coord_mission_dir.mkdir(parents=True, exist_ok=True)
-
-    streams = _fork_streams(stream)
-    root_ids: list[str] = []
-    coord_ids: list[str] = []
-    for one_stream in streams:
-        root_id, coord_id = _append_diverging_rows_for_stream(coord, one_stream, mission_id=mission_id)
-        root_ids.append(root_id)
-        coord_ids.append(coord_id)
-
-    _assert_fork_pair_diverges(coord, streams)
-
-    if commit:
-        _commit_root_events(coord, f"chore({coord.mission_dir_name}): fixture root decision ({stream})")
-        _commit_coord_events(coord, f"chore({coord.mission_dir_name}): fixture coord decision ({stream})")
-    return coord, tuple(root_ids), tuple(coord_ids)
-
-
-def _clone_repo_with_branches(repo: Path, clone_root: Path, branches: tuple[str, ...]) -> None:
-    """Clone *repo* and ensure each of *branches* exists locally, tracking ``origin/<branch>``.
-
-    ``git clone`` already materializes a local branch for the source repo's
-    checked-out HEAD branch (tracking its ``origin/<branch>``); only the
-    remaining branches need an explicit local head created from their
-    fetched remote-tracking ref.
-    """
-    subprocess.run(
-        ["git", "clone", str(repo), str(clone_root)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    existing = {line.strip().lstrip("* ") for line in _git(clone_root, "branch", "--format=%(refname:short)").stdout.splitlines() if line.strip()}
-    for branch in branches:
-        if branch not in existing:
-            _git(clone_root, "branch", branch, f"origin/{branch}")
-
-
 def _seed_ledger_only_fixture(coord: CoordMission) -> str:
     """Write the decision ledger directly onto the coordination branch (pre-fix #3928).
 
     Uses the production ``decisions.store`` read/write primitives, pointed
     explicitly at the coordination worktree's Mission dir -- never through
     ``placement_seam``, which (post #4966 AC-D2) routes the ledger to the
-    PRIMARY partition. Built with git plumbing because the current
-    production routing cannot reproduce this placement any more.
+    PRIMARY partition and cannot produce this placement any more.
     """
     CoordinationWorkspace.resolve(coord.repo_root, coord.mission_dir_name, coord.mid8)
     coord_dir = coord.coord_mission_dir
@@ -1001,26 +634,25 @@ def _seed_ledger_only_fixture(coord: CoordMission) -> str:
     return decision_id
 
 
-def _fork_fixture_root_uncommitted(tmp_path: Path, topology: MissionTopology, *, stream: _ForkStream) -> ForkFixture:
-    coord, root_ids, coord_ids = _build_diverging_decision_pair(tmp_path, topology, commit=False, stream=stream)
-    return _to_fork_fixture(coord, decision_ids_root=root_ids, decision_ids_coord=coord_ids)
-
-
-def _fork_fixture_both_committed(tmp_path: Path, topology: MissionTopology, *, stream: _ForkStream) -> ForkFixture:
-    coord, root_ids, coord_ids = _build_diverging_decision_pair(tmp_path, topology, commit=True, stream=stream)
-    return _to_fork_fixture(coord, decision_ids_root=root_ids, decision_ids_coord=coord_ids)
-
-
-def _fork_fixture_fresh_clone(tmp_path: Path, topology: MissionTopology, *, stream: _ForkStream) -> ForkFixture:
-    base = _fork_fixture_both_committed(tmp_path / "base", topology, stream=stream)
-    clone_root = tmp_path / "clone"
-    _clone_repo_with_branches(base.repo_root, clone_root, (base.target_branch, base.coordination_branch))
-    return _to_fork_fixture(
-        base,
-        decision_ids_root=base.decision_ids_root,
-        decision_ids_coord=base.decision_ids_coord,
-        clone_root=clone_root,
-    )
+def _fork_fixture_both_committed(tmp_path: Path, topology: MissionTopology) -> ForkFixture:
+    coord = make_prefix_coord_mission(tmp_path, topology, worktree="absent")
+    mission_id = _read_mission_id(coord)
+    CoordinationWorkspace.resolve(coord.repo_root, coord.mission_dir_name, coord.mid8)
+    ids: dict[str, str] = {}
+    for side, mission_dir in (("root", coord.root_mission_dir), ("coord", coord.coord_mission_dir)):
+        ids[side] = str(_ulid_mod.ULID())
+        row = _decision_input_requested_row(
+            decision_id=ids[side],
+            mission_id=mission_id,
+            mission_slug=coord.mission_dir_name,
+            input_key=f"{side}-slot",
+            question=f"{side} decision?",
+            actor=f"fixture-{side}",
+        )
+        store_rows(mission_dir / _DECISION_LOG_FILENAME, [row])
+    _commit_root_mission_dir(coord, f"chore({coord.mission_dir_name}): fixture root decision")
+    _commit_coord_events(coord, f"chore({coord.mission_dir_name}): fixture coord decision")
+    return _to_fork_fixture(coord, decision_ids_root=(ids["root"],), decision_ids_coord=(ids["coord"],))
 
 
 def _fork_fixture_ledger_only(tmp_path: Path, topology: MissionTopology) -> ForkFixture:
@@ -1033,36 +665,16 @@ def make_fork_fixture(
     tmp_path: Path,
     shape: _ForkShape,
     topology: MissionTopology = MissionTopology.COORD,
-    *,
-    stream: _ForkStream = "status_log",
 ) -> ForkFixture:
-    """Build one of the four NFR-002 fork shapes (SC-004: 0 entries/events lost, no id twice).
+    """Build a Mission whose coordination branch carries decision records an earlier release put there.
 
-    - ``"root_uncommitted_coord_untracked"`` (the #5519 shape): a decision
-      row appended to the root checkout (uncommitted), then a second,
-      diverging row appended once the coordination Mission dir exists
-      (untracked in the coordination worktree).
-    - ``"both_committed"``: like (a), but both copies are committed on their
-      respective branches.
-    - ``"fresh_clone"``: a ``git clone`` of (b), with both branches fetched
-      as local branches and no coordination worktree.
-    - ``"ledger_only_on_coordination"``: ``decisions/index.json`` +
-      ``decisions/DM-<id>.md`` committed only on the coordination branch
-      (the pre-fix #3928 placement), absent from the root checkout.
-
-    ``stream`` (H2 binding correction; shapes (a)/(b)/(c) only -- ignored for
-    (d), whose divergence is about the ledger, not an event stream):
-      - ``"status_log"`` (default): the divergence is in ``status.events.jsonl``.
-      - ``"decision_log"``: the divergence is in ``decisions.events.jsonl``
-        (the ``DecisionGitLog`` stream).
-      - ``"both"``: both streams diverge independently.
+    - ``"both_committed"``: ``decisions.events.jsonl`` holds one row on the target branch and a
+      different one on the coordination branch, each committed.
+    - ``"ledger_only_on_coordination"``: ``decisions/index.json`` + ``decisions/DM-<id>.md`` committed
+      only on the coordination branch (the #3928 placement), absent from the root checkout.
     """
-    if shape == "root_uncommitted_coord_untracked":
-        return _fork_fixture_root_uncommitted(tmp_path, topology, stream=stream)
     if shape == "both_committed":
-        return _fork_fixture_both_committed(tmp_path, topology, stream=stream)
-    if shape == "fresh_clone":
-        return _fork_fixture_fresh_clone(tmp_path, topology, stream=stream)
+        return _fork_fixture_both_committed(tmp_path, topology)
     if shape == "ledger_only_on_coordination":
         return _fork_fixture_ledger_only(tmp_path, topology)
     raise ValueError(f"Unknown fork fixture shape: {shape!r}")

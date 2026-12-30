@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from typer.testing import CliRunner
-from ulid import ULID
 
 from runtime.next.decision import Decision, DecisionKind
 from specify_cli import app as cli_app
@@ -81,7 +80,7 @@ def _board(
     accepted_at: str | None = None,
     extra: Iterable[tuple[str, Lane, Lane, str] | tuple[str, Lane, Lane, str, str]] = (),
 ) -> tuple[Path, str, Path]:
-    """A finalized software-dev board with a minted ULID ``mission_id`` (the lifecycle key).
+    """A finalized software-dev board with its ledger under the scaffold's ``mission_id``.
 
     ``accepted_at`` is written the way ``record_acceptance`` writes it; ``extra`` appends
     ``(wp_id, from, to, at[, actor])`` transitions after the ``_SEED_AT`` seed.
@@ -92,7 +91,6 @@ def _board(
     record_mission_type(feature_dir)
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["mission_id"] = str(ULID())
     if accepted_at is not None:
         meta.update({"accepted_at": accepted_at, "accepted_by": "operator", "acceptance_mode": "local"})
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")

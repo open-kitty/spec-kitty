@@ -20,16 +20,17 @@ from types import SimpleNamespace
 import pytest
 
 from specify_cli.cli.commands.agent.tasks_move_task import (
-    _RollbackResetSummary,
     _build_claim_review_override,
     _mt_apply_rollback_signal,
     _mt_build_rollback_summary,
     _mt_rollback_signal_lines,
     _mt_rollback_subtasks_reset,
+    _RollbackResetSummary,
 )
 from specify_cli.cli.commands.agent.tasks_move_task_executor import _mt_prepare_rollback_reset, _mt_rollback_reason
 from specify_cli.status import emit_inner_state_changed
 from specify_cli.status.models import Lane, SubtaskStatus, WPInnerStateDelta
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -40,6 +41,7 @@ def _seed_feature(tmp_path: Path, roster: list[str]) -> Path:
     feature_dir = tmp_path / "kitty-specs" / _SLUG
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(f'{{"mission_slug":"{_SLUG}","topology":"single_branch"}}\n', encoding="utf-8")
+    start_ledger(feature_dir)
     (feature_dir / "tasks.md").write_text("# Tasks\n\nNo checkbox rows.\n", encoding="utf-8")
     lines = ["---", "work_package_id: WP01", "dependencies: []"]
     if roster:

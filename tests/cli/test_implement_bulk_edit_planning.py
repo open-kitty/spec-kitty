@@ -17,6 +17,7 @@ import typer
 from specify_cli.cli.commands import implement_phases
 from specify_cli.cli.commands.implement_phases import ImplementContext
 from specify_cli.cli.console import console
+from tests._support.served_rows import state_mission_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -32,6 +33,7 @@ def _write_meta(feature_dir: Path) -> None:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
+                "mission_id": "01KNXQSBGG0000000000000004",
                 "mission_slug": feature_dir.name,
                 "slug": feature_dir.name,
                 "friendly_name": feature_dir.name,
@@ -51,6 +53,7 @@ def _build_feature(tmp_path: Path, *, owned_file: str) -> Path:
     tasks_dir.mkdir(parents=True)
     # Only what ``run_bulk_edit_gate`` reads: meta.json, spec.md and the WP's owned files.
     _write_meta(feature_dir)
+    state_mission_ledger(feature_dir)
     (feature_dir / "spec.md").write_text(
         "# Spec\n\nThis mission will bulk edit rename across the codebase and replace everywhere.\n",
         encoding="utf-8",

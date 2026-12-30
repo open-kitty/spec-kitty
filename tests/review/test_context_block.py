@@ -88,8 +88,7 @@ def test_recorded_range_golden() -> None:
 
 def test_derived_range_with_a_gap_note_golden() -> None:
     derived = _range(
-        base_source=RangeSource.CLAIM_BASE_REF,
-        tip_source=RangeSource.EVENT_COMMIT,
+        base_source=RangeSource.OPENER_LANE_HEAD,
         gap="not_recorded",
         status=RangeStatus.DERIVED,
     )
@@ -98,21 +97,17 @@ def test_derived_range_with_a_gap_note_golden() -> None:
 
     assert lines[:4] == [
         "REVIEW RANGE (WP02): aaaaaaaaaaaa..bbbbbbbbbbbb  [derived]",
-        "  base: aaaaaaaaaaaa (claim base ref)",
+        "  base: aaaaaaaaaaaa (opener lane_head stamp)",
         "  note: recorded window not used: no window or submission stamp was recorded (not_recorded)",
-        "  tip:  bbbbbbbbbbbb (for_review event commit)",
+        "  tip:  bbbbbbbbbbbb (for_review submission)",
     ]
     assert lines[-2:] == [REQS, "  (none cited)"]
 
 
-@pytest.mark.parametrize(
-    ("source", "label"),
-    [(RangeSource.OPENER_LANE_HEAD, "opener lane_head stamp"), (RangeSource.EVENT_COMMIT, "claim event commit")],
-)
-def test_every_base_source_has_its_own_label(source: RangeSource, label: str) -> None:
-    lines = render_review_context(_range(base_source=source, status=RangeStatus.DERIVED, gap="not_on_lane"), ())
+def test_a_recorded_commit_off_the_branch_is_named() -> None:
+    lines = render_review_context(_range(base_source=RangeSource.OPENER_LANE_HEAD, status=RangeStatus.DERIVED, gap="not_on_lane"), ())
 
-    assert lines[1] == f"  base: aaaaaaaaaaaa ({label})"
+    assert lines[1] == "  base: aaaaaaaaaaaa (opener lane_head stamp)"
     assert lines[2] == "  note: recorded window not used: the recorded commit is not on the branch (not_on_lane)"
 
 

@@ -16,7 +16,7 @@ import pytest
 
 from tests.integration.cli_mission_fixture_7545 import ANALYSIS_BODY, create_mission, dirty, flat, init_repo, json_of
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900), pytest.mark.usefixtures("real_events")]
 
 
 def _record(mission, tmp_path: Path, *extra: str):

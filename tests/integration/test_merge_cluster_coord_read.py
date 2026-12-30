@@ -406,10 +406,7 @@ def test_executor_baseline_identity_reads_primary_mission_id(
     # CONSTRUCTED by production ``_run_lane_based_consolidation_locked`` (so target_feature_dir
     # is the real primary anchor); only the gate/merge work is skipped.
     monkeypatch.setattr(executor, "require_no_sparse_checkout", lambda **kwargs: None)
-    # The review-artifact preflight (run BEFORE the phases) materializes the coord
-    # husk STATUS log, which the shared fixture seeds as a deliberately non-reducible
-    # wrong-leg probe — not under test here. Neutralise it so the flow reaches the
-    # baseline phase; the STATUS partition is exercised by the NFR-001 tests.
+    # The review-artifact preflight reads the Mission's status, which is not under test here.
     monkeypatch.setattr(executor, "_enforce_review_artifact_consistency", lambda **kwargs: None)
     monkeypatch.setattr(executor, "_phase_gates_and_state", lambda run: None)
     # #5417: the pre-mutation reconciliation claim is also a phase this probe
@@ -424,7 +421,7 @@ def test_executor_baseline_identity_reads_primary_mission_id(
         captured["baseline_mission_id"] = run.baseline_mission_id
         raise _StopProbe
 
-    monkeypatch.setattr(executor, "_phase_bake_and_pre_target_done", _capture_after_baseline)
+    monkeypatch.setattr(executor, "_phase_bake_mission_number", _capture_after_baseline)
 
     with pytest.raises(_StopProbe):
         executor._run_lane_based_consolidation(

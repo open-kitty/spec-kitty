@@ -24,6 +24,7 @@ from specify_cli.status.models import GuardContext
 from specify_cli.status.transitions import validate_transition
 from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
 from tests._support.mission_definition import foundation_lifecycle
+from tests._support.status_seed import status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -98,7 +99,7 @@ def _forced_rewind(repo: Path, *extra: str):
 
 
 def _rows(feature_dir: Path) -> list[dict]:
-    return [json.loads(line) for line in feature_dir.joinpath("status.events.jsonl").read_text().splitlines() if line.strip()]
+    return status_rows(feature_dir)
 
 
 def _lane_rows(rows: list[dict]) -> list[dict]:
@@ -255,32 +256,6 @@ def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str
     assert error is not None and "review_ref" in error
 
 
-def test_validator_reads_the_same_requirement() -> None:
-    """The auditor's finding appears exactly when the writer's rule refuses."""
-    from specify_cli.status.validate import validate_event_schema
-
-    base = {
-        "event_id": "01M68J63NCYKK6X90EG8HYNE6K",
-        "mission_slug": _MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": "for_review",
-        "to_lane": "in_progress",
-        "at": "2026-10-31T08:00:00+00:00",
-        "actor": "codex",
-        "force": True,
-        "reason": "source boundary changed",
-        "execution_mode": "worktree",
-    }
-
-    blank = validate_event_schema(dict(base, review_ref=None))
-    spaced = validate_event_schema(dict(base, review_ref="   "))
-    cited = validate_event_schema(dict(base, review_ref="review-cycle://WP01/1"))
-
-    assert blank == ["Event 01M68J63NCYKK6X90EG8HYNE6K: for_review->in_progress without review_ref"]
-    assert spaced == blank, "a whitespace-only pointer must not satisfy the auditor either"
-    assert cited == []
-
-
 def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> None:
     """#6514: the backward move is promoted to a forced rewind, so it must cite one.
 
@@ -306,30 +281,12 @@ def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> N
 
 @pytest.mark.parametrize("review_ref", [0, 5, ["ref"], {"ref": 1}, 3.5])
 def test_a_non_string_pointer_is_not_a_pointer(review_ref: object) -> None:
-    """A corrupt log must produce a finding, never a crash, in both authorities."""
-    from specify_cli.status.validate import validate_event_schema
+    """A malformed pointer is refused, never a crash."""
     from specify_cli.status.wp_state import has_review_ref
 
     assert has_review_ref(review_ref) is False
     ok, _ = _decide("for_review", "in_progress", GuardContext(actor="codex", review_ref=review_ref))  # type: ignore[arg-type]
     assert ok is False
-
-    findings = validate_event_schema(
-        {
-            "event_id": "01M68J63NCYKK6X90EG8HYNE6K",
-            "mission_slug": _MISSION_SLUG,
-            "wp_id": "WP01",
-            "from_lane": "for_review",
-            "to_lane": "in_progress",
-            "at": "2026-10-31T08:00:00+00:00",
-            "actor": "codex",
-            "force": True,
-            "reason": "source boundary changed",
-            "execution_mode": "worktree",
-            "review_ref": review_ref,
-        }
-    )
-    assert findings == ["Event 01M68J63NCYKK6X90EG8HYNE6K: for_review->in_progress without review_ref"]
 
 
 @pytest.mark.parametrize(
@@ -462,6 +419,7 @@ def test_local_edge_set_equals_the_contract_members_it_claims() -> None:
     member is here: the deferral flipped deliberately, in the pin that guarded it.
     """
     from spec_kitty_events.status import validate_transition
+
     from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
 
     expected = {
@@ -539,30 +497,6 @@ def test_force_bridges_the_authored_review_ref_guard_on_the_added_edges(from_lan
     assert _decide(from_lane, "in_progress", _ctx()) == (True, None)
     # ... while the unforced, pointerless twin is refused.
     assert _decide(from_lane, "in_progress", GuardContext(actor="codex", reason="why"))[0] is False
-
-
-@pytest.mark.parametrize("from_lane", ["in_review", "approved"])
-def test_auditor_reports_a_pointerless_family_row(from_lane: str) -> None:
-    """`FR-002`: the auditor reads the same set, so the stored row is reported."""
-    from specify_cli.status.validate import validate_event_schema
-
-    event = {
-        "event_id": "01M68J63NCYKK6X90EG8HYNE6K",
-        "mission_slug": _MISSION_SLUG,
-        "wp_id": "WP01",
-        "from_lane": from_lane,
-        "to_lane": "in_progress",
-        "at": "2026-10-31T08:00:00+00:00",
-        "actor": "codex",
-        "force": True,
-        "reason": "operator rewind",
-        "execution_mode": "worktree",
-        "review_ref": None,
-    }
-
-    assert validate_event_schema(event) == [f"Event 01M68J63NCYKK6X90EG8HYNE6K: {from_lane}->in_progress without review_ref"]
-    # Positive control on the same row: the sentinel-carrying twin is clean.
-    assert validate_event_schema({**event, "review_ref": "force-override"}) == []
 
 
 # ---------------------------------------------------------------------------

@@ -11,9 +11,8 @@ from pytest import MonkeyPatch
 
 pytestmark = [pytest.mark.integration]
 
-from typer.testing import CliRunner
-
 import typer
+from typer.testing import CliRunner
 
 from specify_cli.cli.commands import register_commands
 

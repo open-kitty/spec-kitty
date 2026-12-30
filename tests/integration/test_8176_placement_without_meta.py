@@ -222,12 +222,13 @@ def test_setup_plan_refuses_before_it_writes(tmp_path: Path, run_cli: RunCli) ->
     assert sorted(path.name for path in mission_dir.iterdir()) == before
 
 
-def test_accept_renders_the_refusal(tmp_path: Path, run_cli: RunCli) -> None:
-    """The origin gate asks the seam first; the refusal must reach the operator as text, not a traceback."""
+@pytest.mark.parametrize("command", ["accept", "consolidate"])
+def test_the_closing_commands_render_the_refusal(tmp_path: Path, run_cli: RunCli, command: str) -> None:
+    """The refusal must reach the operator as text that names the missing checkout, not as a traceback."""
     mission = _create(tmp_path, run_cli, target="develop")
     _git(mission.repo, "switch", "-q", mission.target)
 
-    result = run_cli(mission.repo, "accept", "--mission", mission.slug)
+    result = run_cli(mission.repo, command, "--mission", mission.slug)
 
     out = " ".join((result.stdout + result.stderr).split())
     assert result.returncode != 0, out

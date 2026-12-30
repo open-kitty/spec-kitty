@@ -28,6 +28,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_mark_status import _MarkStatusState, _ms_emit_subtask_state
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger, status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -42,7 +43,8 @@ def _write_mission(
     """Write a mission dir; ``rosters[wp] is None`` authors no ``subtasks:`` key (legacy)."""
     mission_dir = repo / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTMISSION", "status_phase": "1"}), encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTM1SS10N0000000000000", "status_phase": "1"}), encoding="utf-8")
+    start_ledger(mission_dir)
     ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text(tasks_content, encoding="utf-8")
     for wp_id, roster in rosters.items():
@@ -81,10 +83,7 @@ def _invoke(
 
 
 def _events(mission_dir: Path) -> list[dict[str, Any]]:
-    path = mission_dir / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return status_rows(mission_dir)
 
 
 # ---------------------------------------------------------------------------

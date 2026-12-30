@@ -372,10 +372,10 @@ class TestSeamAPartitionGuard:
     def test_primary_kind_reaching_coord_raises(self) -> None:
         """NEGATIVE (PRIMARY->coord): a PRIMARY ``lanes.json`` on a coord
         destination is the #3371 mis-route -- fail loud."""
-        from specify_cli.coordination.planning_commit import guard_planning_commit_partition
         from specify_cli.coordination.commit_router import (
             PrimaryKindReachedCoordStagingError,
         )
+        from specify_cli.coordination.planning_commit import guard_planning_commit_partition
 
         with pytest.raises(PrimaryKindReachedCoordStagingError):
             guard_planning_commit_partition([self._p("lanes.json")], destination_is_coord=True)
@@ -383,10 +383,10 @@ class TestSeamAPartitionGuard:
     def test_coord_kind_reaching_primary_or_lane_raises(self) -> None:
         """NEGATIVE (COORD->primary/lane): a coord-residue status file on a
         PRIMARY/lane destination is the #2549 mis-route -- fail loud."""
-        from specify_cli.coordination.planning_commit import guard_planning_commit_partition
         from specify_cli.coordination.commit_router import (
             PrimaryKindReachedCoordStagingError,
         )
+        from specify_cli.coordination.planning_commit import guard_planning_commit_partition
 
         with pytest.raises(PrimaryKindReachedCoordStagingError):
             guard_planning_commit_partition([self._p("status.events.jsonl")], destination_is_coord=False)

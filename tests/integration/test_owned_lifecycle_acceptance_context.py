@@ -62,7 +62,7 @@ from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailabl
 from specify_cli.core.owned_mission import MISSION_CONTEXT_UNRESOLVED, MISSION_CONTEXT_CONFLICT
 from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 # NFR-004: the full data-model.md Error code registry ``context resolve`` may
 # surface for an owned run, sourced from the one canonical enum plus the

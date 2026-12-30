@@ -29,12 +29,12 @@ from specify_cli.agent_tasks_ports import (
     MissionHandle,
     TasksPorts,
 )
-from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.coordination.commit_outcome import (
     COORD_RECORD_IN_ROOT_CHECKOUT,
     PathFate,
     SurfaceOutcome,
 )
+from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.review.cycle import _commit_review_cycle_artifact, _first_refused_surface_reason
 from specify_cli.status import TransitionRequest
@@ -322,7 +322,6 @@ def test_map_requirements_auto_commit_renders_a_warning_when_a_surface_is_refuse
         refs=None,
         batch=None,
         replace=False,
-        tracker_ref=None,
         mission="demo",
         json_output=False,
         auto_commit=True,
@@ -407,7 +406,6 @@ def test_map_requirements_renders_a_warning_on_an_actionable_skip_with_exit_code
         refs=None,
         batch=None,
         replace=False,
-        tracker_ref=None,
         mission="demo",
         json_output=False,
         auto_commit=True,
@@ -451,7 +449,6 @@ def test_map_requirements_warning_prefix_is_styled_without_parsing_the_line_as_m
         refs=None,
         batch=None,
         replace=False,
-        tracker_ref=None,
         mission="demo",
         json_output=False,
         auto_commit=True,

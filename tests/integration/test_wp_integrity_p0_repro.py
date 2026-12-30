@@ -297,7 +297,7 @@ def _write_ancestry_meta_and_lanes(repo: Path) -> None:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01KZZE00ANCESTRYBACKUP0000",
+                "mission_id": "01KZZE00ANCESTRYBACKVP0000",
                 "mission_slug": _ANCESTRY_MISSION_SLUG,
                 "mid8": "01kzze00",
                 "mission_type": "software-dev",
@@ -314,7 +314,7 @@ def _write_ancestry_meta_and_lanes(repo: Path) -> None:
             {
                 "version": 1,
                 "mission_slug": _ANCESTRY_MISSION_SLUG,
-                "mission_id": "01KZZE00ANCESTRYBACKUP0000",
+                "mission_id": "01KZZE00ANCESTRYBACKVP0000",
                 "mission_branch": f"kitty/mission-{_ANCESTRY_MISSION_SLUG}",
                 "target_branch": "main",
                 "lanes": [
@@ -352,7 +352,7 @@ def _ancestry_manifest(repo: Path) -> LanesManifest:
     return LanesManifest(
         version=1,
         mission_slug=_ANCESTRY_MISSION_SLUG,
-        mission_id="01KZZE00ANCESTRYBACKUP0000",
+        mission_id="01KZZE00ANCESTRYBACKVP0000",
         mission_branch=f"kitty/mission-{_ANCESTRY_MISSION_SLUG}",
         target_branch="main",
         lanes=[
@@ -433,7 +433,7 @@ def test_3281_retry_reenters_self_heal_to_establish_post_materialize_ancestry(
             actor="test",
             force=False,
             execution_mode="worktree",
-            mission_id="01KZZE00ANCESTRYBACKUP0000",
+            mission_id="01KZZE00ANCESTRYBACKVP0000",
         ),
     )
 

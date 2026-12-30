@@ -12,8 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from typer.testing import Result
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from specify_cli.cli.commands.mission_type import app as mission_app
 from specify_cli.cli.commands.mission_type import app as mission_type_app

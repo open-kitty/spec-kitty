@@ -39,6 +39,7 @@ import typer
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.state import ConsolidationState, save_state
+from tests._support.status_seed import seed_status_rows
 from tests._perf_helpers import assert_timing_budget
 from specify_cli.lanes.compute import lane_created_branch
 from tests.lane_test_utils import commit_branch_implementation, create_lane_branches, write_mission_meta
@@ -116,17 +117,16 @@ def _write_done_events(feature_dir: Path, manifest: MagicMock, wp_ids: list[str]
 
 
 def _write_status_events(feature_dir: Path, manifest: MagicMock, wp_to_lane: dict[str, str]) -> None:
-    """Seed each ``wp_id`` at ``to_lane`` on the real event log (#4764/T007).
+    """Record each ``wp_id`` at ``to_lane`` in the Mission's ledger (#4764/T007).
 
-    ``_assert_mission_terminal_ready`` reads ``status.events.jsonl`` directly
-    and refuses the merge before any mutation when a WP is not at
+    ``_assert_mission_terminal_ready`` refuses the merge before any mutation when a WP is not at
     ``approved``/``done`` (or absent from the log entirely). These tests
     exercise the resume/idempotence bookkeeping, not readiness, so every WP
     the fixture references must be seeded acceptable.
     """
     repo = feature_dir.parents[1]
     lane_of = {lane.wp_ids[0]: lane.lane_id for lane in manifest.lanes}
-    events: list[str] = []
+    rows: list[dict[str, object]] = []
     for index, (wp_id, to_lane) in enumerate(wp_to_lane.items()):
         # #6715/#5668: an implementer's claim and an independent approval stamped at the lane tip.
         # The stamp keeps the seeded log realistic only: this mocked run never reaches the approval bound.
@@ -158,8 +158,8 @@ def _write_status_events(feature_dir: Path, manifest: MagicMock, wp_to_lane: dic
                     "execution_mode": "worktree",
                 }
             )
-        events.extend(json.dumps(event, sort_keys=True) for event in history)
-    (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
+        rows.extend(history)
+    seed_status_rows(feature_dir, rows)
 
 
 def _patches(
@@ -257,7 +257,6 @@ def _patches(
         patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
         # WP10 (#2057): target-history asserts moved to the done_bookkeeping /
         # baseline seams; the executor binds them — patch there.
-        patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
         patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
     ]

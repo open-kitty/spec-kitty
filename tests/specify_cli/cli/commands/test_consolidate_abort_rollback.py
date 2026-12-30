@@ -17,7 +17,6 @@ import pytest
 import typer
 
 from specify_cli.cli.commands import consolidate
-from tests.consolidation.merge_lock_support import held_by_another_process
 from specify_cli.consolidation.rollback import begin_attempt, record_post_mutation_tips
 from specify_cli.consolidation.state import (
     ConsolidationState,
@@ -26,6 +25,7 @@ from specify_cli.consolidation.state import (
     read_merge_lock_owner,
     save_state,
 )
+from tests.consolidation.merge_lock_support import held_by_another_process
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.fast]
 

@@ -22,7 +22,9 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.doctor import app
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.migration.mission_state import LANES_REBUILT_ACTION, LANES_REBUILT_PIN_UNSET_ACTION, LANES_REBUILT_WITH_TARGET_TIP_ACTION
-from tests.unit.migration.test_mission_state_lanes_rebuild import _seed_wedged_events, _write_meta, _write_owned_wp_files
+from specify_cli.status import Lane, StatusEvent
+from tests._support.status_seed import seed_status_events
+from tests.unit.migration.test_mission_state_lanes_rebuild import _write_meta, _write_owned_wp_files
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -47,6 +49,28 @@ def _init_repo(root: Path) -> str:
     return _git(root, "rev-parse", "HEAD")
 
 
+def _record_begun_execution(feature_dir: Path) -> None:
+    """The ledger of the #4758 wedge: both work packages planned, WP01 claimed."""
+    moves = [("WP01", Lane.GENESIS, Lane.PLANNED), ("WP02", Lane.GENESIS, Lane.PLANNED), ("WP01", Lane.PLANNED, Lane.CLAIMED)]
+    seed_status_events(
+        feature_dir,
+        [
+            StatusEvent(
+                event_id=f"wedge-{index}",
+                mission_slug=_SLUG,
+                wp_id=wp_id,
+                from_lane=from_lane,
+                to_lane=to_lane,
+                at="2026-01-01T00:00:00+00:00",
+                actor="test-wedge-seed",
+                force=False,
+                execution_mode="worktree",
+            )
+            for index, (wp_id, from_lane, to_lane) in enumerate(moves)
+        ],
+    )
+
+
 def _wedged_mission(root: Path, *, commit_tasks: bool) -> tuple[Path, str]:
     """A wedged ``lanes`` Mission; returns its directory and the commit before its WP task files."""
     base = _init_repo(root)
@@ -59,7 +83,7 @@ def _wedged_mission(root: Path, *, commit_tasks: bool) -> tuple[Path, str]:
         (root / "src" / "wp01" / "mod.py").write_text("x = 2\n", encoding="utf-8")
         _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "WP01 implementation on the target")
-    _seed_wedged_events(feature_dir, _SLUG)
+    _record_begun_execution(feature_dir)
     assert read_lanes_json(feature_dir) is None, "fixture precondition: no lanes.json before repair"
     return feature_dir, base
 

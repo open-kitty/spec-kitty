@@ -116,7 +116,7 @@ def _assert_refused_before_any_mutation(
 @pytest.mark.parametrize("build", [_lanes, _coord], ids=["lanes", "coord"])
 def test_retarget_with_unwritable_recorded_target_is_refused_before_any_mutation(tmp_path: Path, build) -> None:  # type: ignore[no-untyped-def]
     """#5783: the override arm refuses with the named code; nothing moves, no merge record, exit 1."""
-    mission = build(tmp_path, "01M5783O")
+    mission = build(tmp_path, "01M5783Z")
     _check_out_override(mission)
     before, reflogs_before = _branches(mission), _reflogs(mission)
 

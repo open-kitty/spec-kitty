@@ -29,7 +29,6 @@ evidence).
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -41,10 +40,11 @@ from typer.testing import CliRunner
 from mission_runtime import MissionTopology
 from specify_cli import app as root_app
 from specify_cli.lanes.claim_base import read_claim_base
+from tests._support.status_seed import status_rows
 from tests._factories import make_mission
 from tests.runtime._next_mission_scaffold import advance_to_step
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 
@@ -155,10 +155,7 @@ def _move_to_for_review(wp_id: str, mission_slug: str, *extra: str) -> Result:
 
 
 def _read_events(feature_dir: Path) -> list[dict[str, Any]]:
-    path = feature_dir / "status.events.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return status_rows(feature_dir)
 
 
 def _lane_worktrees(repo: Path, mission_slug: str) -> list[Path]:

@@ -44,7 +44,7 @@ from specify_cli.status import GuardContext, Lane, StatusEvent, validate_transit
 from specify_cli.status.models import ReviewResult
 from specify_cli.status.store import read_events
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import advance_to_step, analysis_is_current, direct_on_main_meta, scaffold_coord_software_dev
 
@@ -447,6 +447,7 @@ def test_a_mission_with_no_work_packages_runs_its_steps_with_no_board(tmp_path: 
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("literary")), encoding="utf-8")
     record_mission_type(feature_dir, "literary", source=_literary_definition(tmp_path))
+    start_ledger(feature_dir)
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "seed a literary mission")
 

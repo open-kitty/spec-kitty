@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.default_ledger import use_empty_services, use_real_services
 from specify_cli.consolidation.git_probes import _lane_already_integrated
 from specify_cli.consolidation.reconciliation import (
     APPROVED_CONTENT_MISSING,
@@ -570,7 +571,9 @@ def test_claim_records_each_lanes_tip_own_base_and_dependency_fork(tmp_path: Pat
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_claim_leaves_a_canceled_or_unapproved_lane_out_of_the_content(tmp_path: Path) -> None:
+    use_real_services()
     for final in ("canceled", "in_progress"):
+        use_empty_services()  # both builds record the same Mission from its first move
         built = build_dependent_edit_mission(tmp_path / final, edit="delete", wp02_final=final)
         assert [c.lane_id for c in _claim_for(built).approved_lane_content] == ["lane-a"], final
 

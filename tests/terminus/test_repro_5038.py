@@ -14,8 +14,7 @@ T009 built the DESCRIBED "clean single-approved-lane" shape (a bare
 ``build_coord_mission`` squash, and separately a lane-authored coord-partition
 tracer file added post-checkpoint) through the REAL CLI. Neither reproduces a
 REFUSE: ``_post_checkpoint_mission_paths`` is empty for a bare clean merge (the
-only coord-side post-checkpoint changes are ``status.events.jsonl`` /
-``status.json`` / ``meta.json``, all excluded by basename), and a lane-authored
+only coord-side post-checkpoint change is ``meta.json``, excluded by basename), and a lane-authored
 tracer file lands on the target via the ordinary full-tree squash (which runs
 BEFORE the projection proof) with byte-identical content, so the proof PASSes.
 

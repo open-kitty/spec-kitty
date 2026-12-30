@@ -5,8 +5,8 @@
    "findings": [
     {
      "artifact_path": "status.json",
-     "code": "SNAPSHOT_DRIFT",
-     "detail": "reducer output does not match persisted status.json",
+     "code": "CORRUPT_JSON",
+     "detail": "invalid JSON at line 1",
      "severity": "error"
     }
    ],
@@ -20,8 +20,8 @@
    "findings": [
     {
      "artifact_path": "status.json",
-     "code": "SNAPSHOT_DRIFT",
-     "detail": "reducer output does not match persisted status.json",
+     "code": "CORRUPT_JSON",
+     "detail": "invalid JSON at line 1",
      "severity": "error"
     }
    ],

@@ -31,7 +31,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
-
+from tests._support.served_rows import state_mission_ledger
 from tests._support.mission_definition import record_mission_type
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
@@ -43,7 +43,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 runner = CliRunner()
 
 # A 26-char mission id; mid8 is its first 8 chars (mirrors the SC6 harness).
-_MISSION_ID = "01T005VALIDATEONLY00000001"
+_MISSION_ID = "01T005VA00000000000000001A"
 _MID8 = _MISSION_ID[:8]
 
 # The branch the operator is parked on when running finalize. write-surface-
@@ -143,6 +143,7 @@ def _scaffold_coord_mission_on_divergent_branch(repo: Path, target_branch: str) 
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed mission")
+    state_mission_ledger(feature_dir)
     _git(repo, "branch", f"kitty/mission-{mission_slug}-{_MID8}")
 
     # HEAD moves to an unrelated planning branch, away from the recorded

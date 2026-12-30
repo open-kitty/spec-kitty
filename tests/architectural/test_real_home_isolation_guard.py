@@ -30,8 +30,7 @@ worker's real home under ``-n auto --dist loadfile``. ``test_detection_transport
 pins this transport so a regression back to stdout-only is caught.
 
 Mirrors the WP-gated-skip convention in
-``tests/architectural/test_docs_cli_reference_parity.py`` and the subprocess
-ratchet idiom in ``tests/architectural/test_no_op_stable_writes.py``.
+``tests/architectural/test_docs_cli_reference_parity.py``.
 """
 
 from __future__ import annotations

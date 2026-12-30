@@ -3,9 +3,9 @@
 ``agent action review --profile reviewer-renata`` records the review claim's
 resolved binding. The reviewer's own verdict (``move-task --to approved`` with no
 ``--profile``/``--model``/``--invocation-id``) used to resolve an all-``None``
-binding and stamp it as explicit-absence sentinels, which the latest-wins fold
+binding and stamp it as explicit-absence sentinels, which the latest-wins rule
 then applied over the claim's profile. These tests drive the real ``move-task``
-CLI on a seeded review claim and read the reduced snapshot and the event log.
+CLI on a seeded review claim and read the served status and history.
 
 The explicit-absence semantics for a real pick-up stay pinned in
 ``test_resolved_binding_reducer.py`` and ``test_resolved_binding_linkage.py``.
@@ -18,7 +18,7 @@ from pathlib import Path
 from typer.testing import CliRunner, Result
 
 from specify_cli.status.models import WPInnerStateDelta
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.resolved_binding import RESOLVED_PROFILE_ABSENT, ResolvedBinding
 from specify_cli.status.store import read_event_stream
 from tests._support.mission_definition import record_without_land
@@ -36,11 +36,11 @@ _CLAIM_BINDING_EVENT_ID = "01H66300000000000000000001"
 def _seed_review_claim(repo: Path, mission_slug: str, feature_dir: Path) -> None:
     """Seed WP01 in ``in_review`` plus the review claim's resolved-binding annotation."""
     from specify_cli.status.models import InnerStateChanged
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     _seed_canonical_wp_state(repo, mission_slug, "WP01", "in_review", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-10-23T03:16:36Z")
     delta: WPInnerStateDelta = ResolvedBinding(agent_profile=_REVIEWER_PROFILE, agent_profile_version="1.0").to_delta(role="reviewer")
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -62,19 +62,15 @@ def _move_task(mission_slug: str, to: str, *extra: str) -> Result:
 
 
 def _wp_snapshot(feature_dir: Path) -> dict[str, object]:
-    wp: dict[str, object] = materialize(feature_dir).work_packages["WP01"]
+    wp: dict[str, object] = materialize_snapshot(feature_dir).work_packages["WP01"]
     return wp
 
 
 def _binding_annotations_after_seed(feature_dir: Path) -> list[dict[str, object]]:
-    deltas: list[dict[str, object]] = []
-    for annotation in read_event_stream(feature_dir).annotations:
-        if annotation.event_id == _CLAIM_BINDING_EVENT_ID:
-            continue
-        fields = annotation.delta.to_dict()
-        if "agent_profile" in fields:
-            deltas.append(fields)
-    return deltas
+    deltas = [annotation.delta.to_dict() for annotation in read_event_stream(feature_dir).annotations]
+    seeded, *later = [fields for fields in deltas if "agent_profile" in fields]
+    assert seeded["agent_profile"] == _REVIEWER_PROFILE
+    return later
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 """AC-5 / SC-001 / SC-005 — the SOLE full-lifecycle stable-hash acceptance.
 
 Proves NFR-001 by construction: across a full **driven** WP lifecycle
-(claim -> mark-subtask-done -> note -> tracker-ref -> review-reject ->
+(claim -> mark-subtask-done -> note -> review-reject ->
 review-approve -> history), the raw-byte content hash of ``tasks/WP##.md`` and
 the WP's ``tasks.md`` section changes **0 times** — AND a persisted event exists
 for each driven action (proof-of-drive: a green test with no events is a fail).
@@ -95,15 +95,7 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
     # subsequent ``mark-status T001 done`` would be a correct no-op
     # (already-satisfied) and the proof-of-drive step would have no basis (#6243).
     (tasks_dir / "WP01-core.md").write_text(
-        "---\n"
-        "work_package_id: WP01\n"
-        "title: Core\n"
-        "agent: claude\n"
-        "subtasks: [T001]\n"
-        "owned_files: [src/**]\n"
-        "tracker_refs: []\n"
-        "dependencies: []\n"
-        "---\n\n# WP01\n\n## Activity Log\n",
+        "---\nwork_package_id: WP01\ntitle: Core\nagent: claude\nsubtasks: [T001]\nowned_files: [src/**]\ndependencies: []\n---\n\n# WP01\n\n## Activity Log\n",
         encoding="utf-8",
     )
 
@@ -191,8 +183,8 @@ def test_ac5_hash_stable_across_driven_lifecycle_with_proof_of_drive(tmp_path: P
     drive("mark-subtask-done", ["mark-status", "T001", "--status", "done", *m])
     # 3. add note (claimed -> in_progress): the note is an off-axis annotation.
     drive("note", ["move-task", "WP01", "--to", "in_progress", "--note", "starting work", *m])
-    # 4. tracker-ref append (in_progress -> for_review): FR-006 union delta.
-    drive("tracker-ref", ["move-task", "WP01", "--to", "for_review", "--tracker-ref", "TR-1", *m])
+    # 4. submit for review (in_progress -> for_review).
+    drive("for_review", ["move-task", "WP01", "--to", "for_review", *m])
     # 5. reviewer picks it up (for_review -> in_review). No --agent: that field is
     #    the claim OWNER (implementer); a reviewer move must not re-stamp it.
     drive("in_review", ["move-task", "WP01", "--to", "in_review", *m])

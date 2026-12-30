@@ -133,7 +133,6 @@ def _board(states: dict[str, dict[str, Any]]) -> BoardStatus:
     return BoardStatus(
         lanes=MappingProxyType({}),
         wp_states=MappingProxyType({wp: MappingProxyType(state) for wp, state in states.items()}),
-        has_log=True,
         weighted_percentage=None,
         source="path",
     )
@@ -151,8 +150,7 @@ def test_newest_transition_wins_on_a_reduced_board(tmp_path: Path) -> None:
     assert board_latest_transition_at(board) == "2026-11-12T08:20:00+00:00"
 
 
-def test_empty_board_returns_none(tmp_path: Path) -> None:
-    assert board_latest_transition_at(board_status_from_dir(tmp_path)) is None
+def test_empty_board_returns_none() -> None:
     assert board_latest_transition_at(_board({})) is None
 
 

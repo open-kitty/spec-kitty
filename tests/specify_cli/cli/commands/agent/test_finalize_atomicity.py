@@ -39,6 +39,7 @@ from specify_cli.cli.commands.agent import finalize_status_surface
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -97,13 +98,14 @@ def repo(tmp_path: Path) -> Path:
                 "mission_type": "software-dev",
                 "target_branch": WORK_BRANCH,
                 "created_at": "2026-09-01T00:00:00+00:00",
-                "mission_id": "01FINALIZEATOMICITY000001",
-                "mid8": "01FINALI",
+                "mission_id": "01F1NA1ZEAT0M1C1TY00000001",
+                "mid8": "01F1NA1Z",
             }
         )
         + "\n",
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n## Functional Requirements\n"
@@ -211,6 +213,7 @@ def _write_overlap_mission_real_repo(root: Path, *, target_branch: str, spec_suf
         json.dumps({"mission_slug": MISSION_SLUG, "target_branch": target_branch}),
         encoding="utf-8",
     )
+    start_ledger(mission_dir)
     record_mission_type(mission_dir, "software-dev")
     owned_files = {"WP01": "src/a.py", "WP02": "src/b.py", "WP03": "src/b.py", "WP04": "src/a.py"}
     for index, (wp_id, deps) in enumerate(dependencies.items(), start=1):
@@ -318,6 +321,7 @@ def _add_foreign_vcs_field(repo: Path) -> None:
     meta["vcs"] = "git"
     meta["vcs_locked_at"] = "2026-09-01T00:00:00+00:00"
     meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(repo / "kitty-specs" / MISSION_SLUG)
 
 
 def test_post_commit_failure_with_foreign_meta_field_keeps_the_landed_finalize_commit(repo: Path) -> None:
@@ -651,24 +655,23 @@ def _status_writer_would_wait(root: Path, mission_slug: str) -> bool:
         ("LANES", "after_status_writes", True),
         ("LANES", "during_status_writes", True),
         ("COORD", "during_status_writes", True),
-        ("LANES", "after_status_writes", False),
+        ("LANES", "during_status_writes", False),
     ],
 )
-def test_final_commit_failure_never_rewrites_a_foreign_commit_and_names_the_seeds_it_left(
+def test_final_commit_failure_never_rewrites_a_foreign_commit_and_names_what_it_left(
     tmp_path: Path, topology_name: str, foreign_commit_lands: str, kept_files_listable: bool
 ) -> None:
     """A status-surface branch that gained a commit this run did not make is never forced back (#5641, FR-002/FR-003).
 
     A foreign commit lands on the status surface's branch -- the current branch
     of a ``lanes`` Mission, the coordination branch of a ``coord`` one -- either
-    after the per-WP seed commits (the branch moved after the run's last status
-    write) or between them and the failing final commit (inside the status-write
-    window, where the run's own commits and the foreign one share the range the
-    restore would rewrite). The restore must leave the branch where it is,
+    after the run's status-write window or inside it, where the restore would
+    rewrite the range that holds it. The restore must leave the branch where it is,
     keep the foreign commit and its file (here inside the Mission directory, which
     the byte restore otherwise rewrites), leave every checkout's tracked files
-    consistent with their own HEAD, and report every commit it could not undo as
-    a ``status_commits_not_undone`` warning.
+    consistent with their own HEAD, and name a commit that landed inside the window in a
+    ``status_commits_not_undone`` warning. Work-package status is not a commit any more
+    (it is in the ledger), so the run leaves no commit of its own.
     """
     root, mission_slug = _two_wp_mission(tmp_path, topology_name)
     surface = _status_surface_checkout(root)
@@ -709,13 +712,14 @@ def test_final_commit_failure_never_rewrites_a_foreign_commit_and_names_the_seed
     assert not dirty, f"a checkout was left modified against its own HEAD: {dirty}"
     assert foreign_file.read_text(encoding="utf-8") == "someone else's work\n", "the foreign commit's file was removed from disk"
     warnings = [json.loads(line) for line in output.splitlines() if line.startswith("{") and '"warning"' in line]
-    leftover = next(w for w in warnings if w["warning"] == "status_commits_not_undone")
-    undone_range = f"{seeded_from}..HEAD~1" if foreign_commit_lands == "after_status_writes" else f"{seeded_from}..HEAD"
-    named = _git(surface, "rev-list", undone_range).stdout.split()
+    leftovers = [w for w in warnings if w["warning"] == "status_commits_not_undone"]
+    if foreign_commit_lands == "after_status_writes":
+        assert leftovers == [], "the run made no commit, so it has none to name"
+        return
+    [leftover] = leftovers
+    named = _git(surface, "rev-list", f"{seeded_from}..HEAD").stdout.split()
     assert [entry.split()[0] for entry in leftover["commits"]] == [_git(surface, "rev-parse", "--short", sha).stdout.strip() for sha in named]
-    assert len(named) >= 2, "fixture: expected at least one seed commit per WP"
-    if foreign_commit_lands == "during_status_writes":
-        assert _git(surface, "rev-parse", "--short", foreign_sha[0]).stdout.strip() in [entry.split()[0] for entry in leftover["commits"]]
-        assert "did not make" in leftover["detail"]
+    assert _git(surface, "rev-parse", "--short", foreign_sha[0]).stdout.strip() in [entry.split()[0] for entry in leftover["commits"]]
+    assert "did not make" in leftover["detail"]
     if not kept_files_listable:
         assert "left as they are" in leftover["detail"]

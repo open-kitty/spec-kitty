@@ -2,18 +2,14 @@
 
 These tests verify the contract that closes #1348:
 
-1. ``status.events.jsonl`` is byte-identical pre/post a forced commit
-   failure (SC-05, NFR-001) -- the surgical-truncate rollback in
-   :class:`specify_cli.coordination.transaction.BookkeepingTransaction`
-   (and the legacy-fallback truncate in
-   ``_commit_workflow_change``) must preserve the SHA-256 digest of
-   the event log byte-for-byte.
+1. A forced commit failure restores the transaction's artifacts byte for
+   byte (SC-05, NFR-001) and advances no branch.
 
 2. The bookkeeping commit lands on the **coordination branch**, never
    on ``main``, even when the operator is on ``main`` at the time of
    invocation (FR-005, SC-08).
 
-3. Two lanes running in parallel produce events serialised by the
+3. Two lanes running in parallel both keep their move, serialised by the
    feature-status lock (SC-02, SC-12).
 
 The tests intentionally avoid spawning the ``spec-kitty`` binary in a
@@ -25,7 +21,6 @@ git level so the failure is **real**, not mocked.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import threading
@@ -33,6 +28,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests._support.status_seed import seed_status_events, status_rows
+from specify_cli.status import Lane, StatusEvent
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -111,13 +108,6 @@ def _make_mission(
     return feature_dir, mission_slug, mission_id, mid8
 
 
-def _sha256(path: Path) -> str | None:
-    """Return the SHA-256 of *path*, or None if the file does not exist."""
-    if not path.exists():
-        return None
-    return hashlib.sha256(path.read_bytes()).hexdigest()  # noqa: TID251 — file-integrity checksum of read_bytes(), not charter freshness hashing
-
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -148,419 +138,128 @@ def mission(repo_root: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-class TestImplementWPHappyPath:
-    """`test_implement_wp_happy_path` (SC-08 + SC-12): the implement flow
+def _planned(mission: dict[str, Any], *wp_ids: str) -> None:
+    """Record each work package's first move in the Mission's ledger."""
+    seed_status_events(
+        mission["feature_dir"],
+        [
+            StatusEvent(
+                event_id=f"seed-{wp_id}",
+                mission_slug=mission["mission_slug"],
+                wp_id=wp_id,
+                from_lane=Lane.GENESIS,
+                to_lane=Lane.PLANNED,
+                at="2026-05-28T00:00:00+00:00",
+                actor="fixture",
+                force=False,
+                execution_mode="worktree",
+            )
+            for wp_id in wp_ids
+        ],
+    )
 
-    routes status writes through BookkeepingTransaction and lands the
-    commit on the coordination branch, NOT on main.
+
+def _acquire(repo_root: Path, mission: dict[str, Any], operation: str) -> BookkeepingTransaction:
+    return BookkeepingTransaction.acquire(
+        repo_root=repo_root,
+        mission_id=mission["mission_id"],
+        mission_slug=mission["mission_slug"],
+        mid8=mission["mid8"],
+        destination_ref=mission["coord_branch"],
+        operation=operation,
+        timeout=20.0,
+    )
+
+
+def _claimed(mission: dict[str, Any], wp_id: str) -> StatusEvent:
+    return build_status_event(
+        mission_slug=mission["mission_slug"],
+        mission_id=mission["mission_id"],
+        wp_id=wp_id,
+        from_lane="planned",
+        to_lane="claimed",
+        actor="claude",
+    )
+
+
+def _claimed_wps(mission: dict[str, Any]) -> list[str]:
+    return [str(row["wp_id"]) for row in status_rows(mission["feature_dir"]) if row.get("to_lane") == "claimed"]
+
+
+def _head(repo_root: Path, ref: str) -> str:
+    return _run(repo_root, "git", "rev-parse", ref).stdout.strip()
+
+
+def test_bookkeeping_commit_lands_on_the_coordination_branch(repo_root: Path, mission: dict[str, Any]) -> None:
+    """SC-08: with the operator on ``main``, the claim is recorded and its artifact lands on the coordination branch."""
+    _planned(mission, "WP01")
+    assert _run(repo_root, "git", "branch", "--show-current").stdout.strip() == "main"
+    main_before = _head(repo_root, "main")
+
+    with _acquire(repo_root, mission, "planned -> claimed for WP01") as txn:
+        txn.append_event(_claimed(mission, "WP01"))
+        txn.write_artifact(txn.feature_dir / "notes.md", b"claimed\n")
+        receipt = txn.commit("chore: WP01 claimed for implementation [claude]")
+
+    assert _claimed_wps(mission) == ["WP01"]
+    assert receipt.commit_sha == _head(repo_root, mission["coord_branch"]) != main_before
+    assert _head(repo_root, "main") == main_before
+
+
+def test_a_rejected_commit_restores_the_artifact_and_keeps_the_recorded_move(repo_root: Path, mission: dict[str, Any]) -> None:
+    """SC-05 / NFR-001: a real pre-commit hook rejects the commit.
+
+    The artifact is byte-identical to its state before the transaction and no branch advances;
+    the move the write service already recorded stays recorded.
     """
+    _planned(mission, "WP01")
+    with _acquire(repo_root, mission, "seed the coordination worktree") as txn:
+        artifact = txn.feature_dir / "notes.md"
+        txn.write_artifact(artifact, b"before\n")
+    heads_before = _head(repo_root, mission["coord_branch"]), _head(repo_root, "main")
 
-    def test_event_written_and_commit_lands_on_coord_branch(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-    ) -> None:
-        coord_branch = mission["coord_branch"]
-        # The event log lives inside the coord worktree, NOT the
-        # planning feature_dir on main. This is the FR-024 contract:
-        # the coordination branch is the canonical writer.
-        coord_worktree = repo_root / ".worktrees" / f"{mission['mission_slug']}-{mission['mid8']}-coord"
-        events_path = coord_worktree / "kitty-specs" / f"{mission['mission_slug']}-{mission['mid8']}" / "status.events.jsonl"
+    hook = repo_root / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'WP06 forced rejection' >&2\nexit 1\n")
+    hook.chmod(0o755)
 
-        # Capture main HEAD before the transaction so we can prove the
-        # bookkeeping commit did NOT land on main.
-        main_head_before = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
+    def _commit_rejected_transaction() -> None:
+        with _acquire(repo_root, mission, "planned -> claimed for WP01") as txn:
+            txn.append_event(_claimed(mission, "WP01"))
+            txn.write_artifact(artifact, b"after\n")
+            txn.commit("status: WP01 claimed for implementation")
 
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=coord_branch,
-            operation="planned -> claimed for WP01",
-        ) as txn:
-            event = build_status_event(
-                mission_slug=mission["mission_slug"],
-                mission_id=mission["mission_id"],
-                wp_id="WP01",
-                from_lane="planned",
-                to_lane="claimed",
-                actor="claude",
-            )
-            txn.append_event(event)
-            receipt = txn.commit("chore: WP01 claimed for implementation [claude]")
+    with pytest.raises(BookkeepingCommitFailed, match=r"safe_commit (recovery )?failed on"):
+        _commit_rejected_transaction()
 
-        # 1. The event landed in the on-disk JSONL log in the coord worktree.
-        assert events_path.exists(), f"events file missing at {events_path}"
-        recorded = [json.loads(line) for line in events_path.read_text().splitlines()]
-        assert recorded[-1]["wp_id"] == "WP01"
-        assert recorded[-1]["to_lane"] == "claimed"
-
-        # 2. The commit landed on the coord branch.
-        coord_head = _run(repo_root, "git", "rev-parse", coord_branch).stdout.strip()
-        assert receipt.commit_sha == coord_head
-
-        # 3. main was untouched.
-        main_head_after = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
-        assert main_head_after == main_head_before
+    assert artifact.read_bytes() == b"before\n"
+    assert (_head(repo_root, mission["coord_branch"]), _head(repo_root, "main")) == heads_before
+    assert _claimed_wps(mission) == ["WP01"]
 
 
-class TestImplementFromMainCheckout:
-    """`test_implement_from_main_checkout` (SC-08): even when the operator
+def test_two_concurrent_transactions_serialise(repo_root: Path, mission: dict[str, Any]) -> None:
+    """SC-02 / SC-12: two lanes that claim at the same time both keep their move and their artifact."""
+    _planned(mission, "WP01", "WP02")
+    with _acquire(repo_root, mission, "seed the coordination worktree") as txn:
+        txn.write_artifact(txn.feature_dir / "notes.md", b"seed\n")
+    errors: list[BaseException] = []
 
-    is on ``main``, the bookkeeping commit lands on the coord branch.
-    """
+    def _emit(wp_id: str) -> None:
+        try:
+            with _acquire(repo_root, mission, f"planned -> claimed for {wp_id}") as txn:
+                txn.append_event(_claimed(mission, wp_id))
+                txn.write_artifact(txn.feature_dir / f"{wp_id}.md", wp_id.encode())
+        except BaseException as exc:  # noqa: BLE001 — surface in main thread
+            errors.append(exc)
 
-    def test_commit_does_not_land_on_main(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-    ) -> None:
-        # Operator is on main.
-        _run(repo_root, "git", "checkout", "main")
-        main_head_before = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
+    threads = [threading.Thread(target=_emit, args=(wp_id,)) for wp_id in ("WP01", "WP02")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
 
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=mission["coord_branch"],
-            operation="status: WP01 claimed",
-        ) as txn:
-            event = build_status_event(
-                mission_slug=mission["mission_slug"],
-                wp_id="WP01",
-                from_lane="planned",
-                to_lane="claimed",
-                actor="claude",
-                mission_id=mission["mission_id"],
-            )
-            txn.append_event(event)
-
-        # The commit lands on the coord branch, NOT main.
-        main_head_after = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
-        coord_head_after = _run(repo_root, "git", "rev-parse", mission["coord_branch"]).stdout.strip()
-
-        assert main_head_after == main_head_before, "main must not advance"
-        assert coord_head_after != main_head_before, "coord branch must advance"
-
-
-class TestForcedPreCommitHookFailure:
-    """`test_forced_pre_commit_hook_failure` (SC-05, SC-06, NFR-001):
-
-    when a real pre-commit hook rejects the commit, the event log is
-    rolled back **byte-identically** -- SHA-256 pre/post must match.
-    No commits land on any branch.
-    """
-
-    def test_sha256_byte_equality_after_forced_failure(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-    ) -> None:
-        coord_branch = mission["coord_branch"]
-        coord_worktree = repo_root / ".worktrees" / f"{mission['mission_slug']}-{mission['mid8']}-coord"
-        events_path = coord_worktree / "kitty-specs" / f"{mission['mission_slug']}-{mission['mid8']}" / "status.events.jsonl"
-
-        # First, run a successful transaction so the event log has
-        # non-trivial pre-emit state to roll back to. The first
-        # transaction also creates the coord worktree on disk so the
-        # events_path is real.
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=coord_branch,
-            operation="planned -> claimed for WP00",
-        ) as txn:
-            txn.append_event(
-                build_status_event(
-                    mission_slug=mission["mission_slug"],
-                    wp_id="WP00",
-                    from_lane="planned",
-                    to_lane="claimed",
-                    actor="claude",
-                    mission_id=mission["mission_id"],
-                )
-            )
-
-        assert events_path.exists()
-        pre_sha = _sha256(events_path)
-        coord_head_before = _run(repo_root, "git", "rev-parse", coord_branch).stdout.strip()
-        main_head_before = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
-
-        # Install a real pre-commit hook in the COORD worktree that
-        # rejects every commit. The worktree shares the same .git dir
-        # via gitlinks, but git --hooks runs from the worktree's
-        # core.hooksPath which defaults to the main .git/hooks.
-        hooks_dir = repo_root / ".git" / "hooks"
-        hooks_dir.mkdir(exist_ok=True)
-        hook = hooks_dir / "pre-commit"
-        hook.write_text("#!/bin/sh\necho 'WP06 forced rejection' >&2\nexit 1\n")
-        hook.chmod(0o755)
-
-        # Second transaction: append + commit. The pre-commit hook
-        # rejects the commit; rollback truncates the event log.
-        event = build_status_event(
-            mission_slug=mission["mission_slug"],
-            wp_id="WP01",
-            from_lane="planned",
-            to_lane="claimed",
-            actor="claude",
-            mission_id=mission["mission_id"],
-        )
-
-        def _commit_rejected_transaction() -> None:
-            with BookkeepingTransaction.acquire(
-                repo_root=repo_root,
-                mission_id=mission["mission_id"],
-                mission_slug=mission["mission_slug"],
-                mid8=mission["mid8"],
-                destination_ref=coord_branch,
-                operation="planned -> claimed for WP01",
-            ) as txn:
-                txn.append_event(event)
-                txn.commit("status: WP01 claimed for implementation")
-
-        with pytest.raises(BookkeepingCommitFailed, match=r"safe_commit (recovery )?failed on"):
-            _commit_rejected_transaction()
-
-        # 1. The event log is byte-identical to the pre-emit state.
-        post_sha = _sha256(events_path)
-        assert post_sha == pre_sha, f"event log SHA-256 changed: {pre_sha} -> {post_sha}"
-
-        # 2. No commits landed on the coord branch.
-        coord_head_after = _run(repo_root, "git", "rev-parse", coord_branch).stdout.strip()
-        assert coord_head_after == coord_head_before, "coord branch must not advance"
-
-        # 3. No commits landed on main.
-        main_head_after = _run(repo_root, "git", "rev-parse", "main").stdout.strip()
-        assert main_head_after == main_head_before, "main must not advance"
-
-    def test_real_workflow_helper_restores_canonical_status_after_forced_failure(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-    ) -> None:
-        """The real workflow helper must roll back the canonical status files."""
-        import typer
-
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-        from specify_cli.cli.commands.agent.workflow import _commit_workflow_change
-        from specify_cli.status import RollbackPoint
-
-        # WP07 re-pin (coord-artifact-single-home-01M3V4BE): the coordination
-        # arm now resolves through the single write-location accessor, which
-        # carries any root-checkout content onto the coordination branch the
-        # FIRST time a coord-routed mission is written to (contracts/seed.md).
-        # Pre-seeding the coordination surface here (an empty, already-
-        # committed Mission dir with the seed trailer) means this mission is
-        # no longer "first write ever" by the time the forced-failure call
-        # below runs, so that one-time seed commit -- itself subject to the
-        # SAME pre-commit hook this test installs -- never interleaves with
-        # the rollback this test actually exercises.
-        coord_worktree = CoordinationWorkspace.resolve(repo_root, mission["mission_slug"], mission["mid8"])
-        coord_mission_dir = coord_worktree / "kitty-specs" / f"{mission['mission_slug']}-{mission['mid8']}"
-        coord_mission_dir.mkdir(parents=True, exist_ok=True)
-        (coord_mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
-        _run(coord_worktree, "git", "add", "kitty-specs")
-        _run(
-            coord_worktree,
-            "git",
-            "commit",
-            "-m",
-            f"chore({mission['mission_slug']}): seed coordination surface\n\nSpec-Kitty-Coordination-Seed: {mission['mission_id']}",
-        )
-
-        feature_dir = mission["feature_dir"]
-        events_path = feature_dir / "status.events.jsonl"
-        status_path = feature_dir / "status.json"
-        events_path.write_text('{"event_id":"before"}\n', encoding="utf-8")
-        status_path.write_text('{"before": true}\n', encoding="utf-8")
-        pre_size = events_path.stat().st_size
-        pre_events_sha = _sha256(events_path)
-        pre_status_bytes = status_path.read_bytes()
-
-        events_path.write_text(
-            events_path.read_text(encoding="utf-8") + '{"event_id":"after"}\n',
-            encoding="utf-8",
-        )
-        status_path.write_text('{"after": true}\n', encoding="utf-8")
-
-        hooks_dir = repo_root / ".git" / "hooks"
-        hooks_dir.mkdir(exist_ok=True)
-        hook = hooks_dir / "pre-commit"
-        hook.write_text("#!/bin/sh\necho 'workflow forced rejection' >&2\nexit 1\n")
-        hook.chmod(0o755)
-
-        with pytest.raises(typer.Exit):
-            _commit_workflow_change(
-                repo_root=repo_root,
-                mission_slug=mission["mission_slug"],
-                target_branch="main",
-                paths=[events_path, status_path],
-                message="chore: Start WP01 implementation [claude]",
-                operation="planned -> claimed for WP01",
-                wp_id="WP01",
-                rollback_point=RollbackPoint(
-                    events_path=events_path, status_path=status_path, pre_event_size=pre_size, pre_status_bytes=pre_status_bytes, events_existed=True
-                ),
-            )
-
-        assert _sha256(events_path) == pre_events_sha
-        assert status_path.read_bytes() == pre_status_bytes
-
-    @pytest.mark.parametrize("iteration", list(range(10)))  # 10 of the SC-05 100
-    def test_sha256_byte_equality_parametric(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-        iteration: int,
-    ) -> None:
-        """Parametric reduction of SC-05 (full 100 forced failures).
-
-        The full 100-iteration SC-05 is enforced by the unit suite in
-        ``tests/specify_cli/coordination/test_transaction.py``; this
-        sample covers the end-to-end git layer.
-        """
-        coord_branch = mission["coord_branch"]
-        coord_worktree = repo_root / ".worktrees" / f"{mission['mission_slug']}-{mission['mid8']}-coord"
-        events_path = coord_worktree / "kitty-specs" / f"{mission['mission_slug']}-{mission['mid8']}" / "status.events.jsonl"
-
-        # Seed with one successful transaction first to materialise the
-        # coord worktree + non-trivial pre-emit state.
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=coord_branch,
-            operation=f"seed iter {iteration}",
-        ) as seed_txn:
-            seed_txn.append_event(
-                build_status_event(
-                    mission_slug=mission["mission_slug"],
-                    wp_id="WP00",
-                    from_lane="planned",
-                    to_lane="claimed",
-                    actor="claude",
-                    mission_id=mission["mission_id"],
-                )
-            )
-
-        pre_sha = _sha256(events_path)
-
-        hooks_dir = repo_root / ".git" / "hooks"
-        hooks_dir.mkdir(exist_ok=True)
-        hook = hooks_dir / "pre-commit"
-        hook.write_text("#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
-
-        event = build_status_event(
-            mission_slug=mission["mission_slug"],
-            wp_id="WP01",
-            from_lane="planned",
-            to_lane="claimed",
-            actor="claude",
-            mission_id=mission["mission_id"],
-        )
-
-        def _commit_rejected_transaction() -> None:
-            with BookkeepingTransaction.acquire(
-                repo_root=repo_root,
-                mission_id=mission["mission_id"],
-                mission_slug=mission["mission_slug"],
-                mid8=mission["mid8"],
-                destination_ref=coord_branch,
-                operation=f"iter {iteration}",
-            ) as txn:
-                txn.append_event(event)
-                txn.commit(f"iter {iteration}")
-
-        with pytest.raises(BookkeepingCommitFailed, match=r"safe_commit (recovery )?failed on"):
-            _commit_rejected_transaction()
-
-        assert _sha256(events_path) == pre_sha
-
-
-class TestTwoLanesSerialised:
-    """`test_two_lanes_parallel` (SC-02, SC-12): the feature-status lock
-
-    serialises concurrent emit attempts so events are ordered.
-    """
-
-    def test_two_concurrent_transactions_serialise(
-        self,
-        repo_root: Path,
-        mission: dict[str, Any],
-    ) -> None:
-        coord_branch = mission["coord_branch"]
-        coord_worktree = repo_root / ".worktrees" / f"{mission['mission_slug']}-{mission['mid8']}-coord"
-        events_path = coord_worktree / "kitty-specs" / f"{mission['mission_slug']}-{mission['mid8']}" / "status.events.jsonl"
-
-        # Seed the coord worktree by running one transaction first so
-        # both concurrent threads see a pre-existing worktree (no race
-        # on ``git worktree add``).
-        with BookkeepingTransaction.acquire(
-            repo_root=repo_root,
-            mission_id=mission["mission_id"],
-            mission_slug=mission["mission_slug"],
-            mid8=mission["mid8"],
-            destination_ref=coord_branch,
-            operation="seed coord worktree",
-        ) as seed_txn:
-            seed_txn.append_event(
-                build_status_event(
-                    mission_slug=mission["mission_slug"],
-                    wp_id="WP00",
-                    from_lane="planned",
-                    to_lane="claimed",
-                    actor="claude",
-                    mission_id=mission["mission_id"],
-                )
-            )
-
-        results: list[str] = []
-        errors: list[BaseException] = []
-
-        def _emit(wp_id: str) -> None:
-            try:
-                with BookkeepingTransaction.acquire(
-                    repo_root=repo_root,
-                    mission_id=mission["mission_id"],
-                    mission_slug=mission["mission_slug"],
-                    mid8=mission["mid8"],
-                    destination_ref=coord_branch,
-                    operation=f"planned -> claimed for {wp_id}",
-                    timeout=20.0,
-                ) as txn:
-                    event = build_status_event(
-                        mission_slug=mission["mission_slug"],
-                        wp_id=wp_id,
-                        from_lane="planned",
-                        to_lane="claimed",
-                        actor="claude",
-                        mission_id=mission["mission_id"],
-                    )
-                    txn.append_event(event)
-                results.append(wp_id)
-            except BaseException as exc:  # noqa: BLE001 — surface in main thread
-                errors.append(exc)
-
-        t1 = threading.Thread(target=_emit, args=("WP01",))
-        t2 = threading.Thread(target=_emit, args=("WP02",))
-        t1.start()
-        t2.start()
-        t1.join(timeout=30)
-        t2.join(timeout=30)
-
-        assert not errors, f"parallel transactions raised: {errors}"
-        assert sorted(results) == ["WP01", "WP02"]
-
-        # Both events should be present in the event log, ordered.
-        lines = events_path.read_text().splitlines()
-        wp_ids_recorded = [json.loads(line)["wp_id"] for line in lines]
-        assert "WP01" in wp_ids_recorded
-        assert "WP02" in wp_ids_recorded
+    assert not errors, f"parallel transactions raised: {errors}"
+    assert sorted(_claimed_wps(mission)) == ["WP01", "WP02"]
+    committed = _run(repo_root, "git", "ls-tree", "-r", "--name-only", mission["coord_branch"]).stdout
+    assert "/WP01.md" in committed
+    assert "/WP02.md" in committed

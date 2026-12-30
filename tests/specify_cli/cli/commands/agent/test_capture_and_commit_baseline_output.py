@@ -97,7 +97,7 @@ def test_commit_refusal_reason_is_shown_verbatim_not_parsed_as_markup(tmp_path: 
     def _refuse(**kwargs: object) -> None:
         raise RuntimeError("! [rejected] main -> main (protected) [/]")
 
-    monkeypatch.setattr("specify_cli.cli.commands.agent.workflow.safe_commit", _refuse)
+    monkeypatch.setattr(workflow_executor, "safe_commit", _refuse)
 
     workflow_executor.capture_and_commit_baseline(
         workspace_path=tmp_path,

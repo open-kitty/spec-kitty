@@ -27,7 +27,7 @@ from specify_cli.agent_tasks_ports import (
 from specify_cli.coordination.commit_outcome import SurfaceOutcome
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.git.protection_policy import ProtectionPolicy
-from tests._factories.coord_mission import event_ids, make_prefix_coord_mission
+from tests._factories.coord_mission import make_prefix_coord_mission
 
 pytestmark = [pytest.mark.fast]
 
@@ -50,7 +50,7 @@ def _build_flat_mission(tmp_path: Path) -> tuple[Path, str]:
     feature_dir = repo / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
     meta = {
-        "mission_id": "01FLATDEMO0000000000000000",
+        "mission_id": "01F1ATDEM00000000000000000",
         "mission_slug": slug,
         "mission_type": "software-dev",
         "target_branch": "main",
@@ -63,21 +63,15 @@ def _build_flat_mission(tmp_path: Path) -> tuple[Path, str]:
     return repo, slug
 
 
-def test_feature_write_dir_on_prefix_empty_mission_seeds_and_returns_coord_dir(tmp_path: Path) -> None:
-    """A pre-fix EMPTY coordination mission: ``feature_write_dir`` seeds the
-    coordination surface (carrying the root checkout's records over) and
+def test_feature_write_dir_on_prefix_empty_mission_returns_coord_dir(tmp_path: Path) -> None:
+    """A pre-fix EMPTY coordination mission: ``feature_write_dir``
     returns the coordination Mission dir -- never the repository root
     checkout (the #5519-adjacent EMPTY-blind defect this WP fixes)."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
-    root_ids_before = event_ids(coord.root_mission_dir / "status.events.jsonl")
-    assert root_ids_before
-
     handle = MissionHandle(repo_root=coord.repo_root, mission_slug=coord.mission_dir_name)
     resolved = RealCoordCommitRouter().feature_write_dir(handle)
 
     assert resolved == coord.coord_mission_dir
-    coord_ids_after = event_ids(resolved / "status.events.jsonl")
-    assert set(root_ids_before) <= set(coord_ids_after)
 
 
 def test_feature_write_dir_on_lanes_topology_is_byte_identical_to_primary(tmp_path: Path) -> None:

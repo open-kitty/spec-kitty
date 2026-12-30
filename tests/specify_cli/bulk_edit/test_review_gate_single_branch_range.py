@@ -23,7 +23,6 @@ The end-to-end ``agent action review`` red-first test lives in
 from __future__ import annotations
 
 import json
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -36,9 +35,10 @@ from specify_cli.bulk_edit.gate import (
 )
 from specify_cli.cli.commands.agent import workflow_executor
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from specify_cli.status.store import read_events
 from tests.integration import single_branch_window_support as sb
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE", "SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS")
 
@@ -119,9 +119,9 @@ class _Templates:
 
     def __init__(self, root: Path) -> None:
         self._root = root
-        self._built: dict[str, tuple[Path, str]] = {}
+        self._built: dict[str, sb.Template] = {}
 
-    def get(self, flavour: str) -> tuple[Path, str]:
+    def get(self, flavour: str) -> sb.Template:
         if flavour not in self._built:
             base = self._root / flavour
             with pytest.MonkeyPatch.context() as patch:
@@ -129,7 +129,7 @@ class _Templates:
                     patch.delenv(key, raising=False)
                 repo, slug = sb.build_template(base, commit_to_target=flavour == "ctt")
                 _make_bulk_edit(repo, slug, _DOCS_PROTECTED_MAP if flavour == "docs" else _OCCURRENCE_MAP)
-            self._built[flavour] = (repo, slug)
+            self._built[flavour] = sb.Template.of(repo, slug)
         return self._built[flavour]
 
 
@@ -139,16 +139,16 @@ def templates(tmp_path_factory: pytest.TempPathFactory) -> _Templates:
 
 
 def _checkout(templates: _Templates, flavour: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sb.Mission:
-    source, slug = templates.get(flavour)
+    template = templates.get(flavour)
     repo = tmp_path / "repo"
-    shutil.copytree(source, repo, symlinks=True)
+    template.copy(repo)
     monkeypatch.chdir(repo)
     for key, value in sb.cli_env(tmp_path).items():
         if key.startswith(("HOME", "XDG_", "SPEC_KITTY_")):
             monkeypatch.setenv(key, value)
     for key in _HARNESS_VARIABLES:
         monkeypatch.delenv(key, raising=False)
-    return sb.Mission(repo, slug, tmp_path)
+    return sb.Mission(repo, template.slug, tmp_path)
 
 
 def _submit(m: sb.Mission, *, forbidden_edit: bool, forbidden_path: str = "config.yaml") -> None:
@@ -397,63 +397,29 @@ def _merge_foreign_forbidden_edit(repo: Path, branch: str) -> None:
     sb.git(repo, "merge", "-q", "--no-ff", "--no-edit", "foreign")
 
 
-#: scenario -> what the gate does (``None`` passes, else the text the refusal holds).
-_PLANNING_SCENARIOS = {
-    "compliant": None,
-    "own_forbidden_edit": "config.yaml",
-    "foreign_merge": None,
-    "no_claim_base": "no claim base is recorded",
-    "empty": "BULK_EDIT_REVIEW_RANGE_EMPTY",
-}
-
-
-@pytest.mark.parametrize("scenario", sorted(_PLANNING_SCENARIOS))
-def test_coord_planning_lane_wp_is_judged_from_its_claim_base(review_templates: object, tmp_path: Path, capsys: pytest.CaptureFixture[str], scenario: str) -> None:
-    """Ruling Q10's case: no range is recorded (events on the coordination branch, moved before #8630 stamped planning lanes).
-
-    Before the fold the gate always refused. The planning-lane window runs from the claim base to
-    the planning branch named in ``meta.json`` (never the reviewer's checkout), judging only the
-    non-merge first-parent commits (ruling B): a foreign edit merged in is not judged, the work
-    package's own edit is. A missing claim base refuses rather than widening to the Mission.
-    """
-    from specify_cli.lanes.claim_base import record_claim_base
+def test_a_coord_planning_lane_wp_without_a_recorded_window_is_refused(review_templates: object, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Moves recorded before #8630 carry no window for a planning lane: the gate refuses rather than widening to the Mission."""
     from tests.integration.review.review_range_fixtures import ReviewTemplates, submitted_coord_planning_lane_wp
 
     assert isinstance(review_templates, ReviewTemplates)
     fx = review_templates.checkout("lanes_with_coord", tmp_path)
     with fx.environment():
         _make_bulk_edit(fx.repo, fx.mission_slug)
-        if scenario not in {"no_claim_base", "empty"}:
-            record_claim_base(fx.repo, fx.repo, fx.mission_slug, "WP03")
         submitted = submitted_coord_planning_lane_wp(fx, stamped=False)
-        branch = sb.git(fx.repo, "rev-parse", "--abbrev-ref", "HEAD")
-        if scenario == "empty":
-            record_claim_base(fx.repo, fx.repo, fx.mission_slug, "WP03")  # at the tip: nothing after it
-        elif scenario == "own_forbidden_edit":
-            (fx.repo / "config.yaml").write_text("oldName: false\n", encoding="utf-8")
-            sb.git(fx.repo, "commit", "-qam", "docs(WP03): touch a do_not_change key")
-        elif scenario == "foreign_merge":
-            _merge_foreign_forbidden_edit(fx.repo, branch)
-        sb.git(fx.repo, "checkout", "-q", "--detach")  # the gate reads the planning branch by name, not HEAD
+        with pytest.raises(typer.Exit):
+            _bound_gate(fx.feature_dir, fx.repo, fx.mission_slug, submitted.wp_id)()
 
-        expected = _PLANNING_SCENARIOS[scenario]
-        gate = _bound_gate(fx.feature_dir, fx.repo, fx.mission_slug, submitted.wp_id)
-        if expected is None:
-            gate()
-        else:
-            with pytest.raises(typer.Exit):
-                gate()
-            output = " ".join(capsys.readouterr().out.split())
-            assert expected in output, output
+    assert BULK_EDIT_REVIEW_RANGE_UNAVAILABLE in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("edit", ["none", "before_submission", "after_submission"])
+@pytest.mark.parametrize("edit", ["none", "before_submission", "after_submission", "foreign_merge"])
 def test_a_stamped_coord_planning_lane_wp_is_judged_on_its_recorded_range(
     review_templates: object, tmp_path: Path, capsys: pytest.CaptureFixture[str], edit: str
 ) -> None:
     """#8630: a planning lane's moves record its window, so no claim base is needed.
 
     The branch is shared, so the range ends at the submission: a later commit is not judged, and the gate says so.
+    A foreign edit that reached the branch through a merge is not judged either (ruling B).
     """
     from tests.integration.review.review_range_fixtures import ReviewTemplates, submitted_coord_planning_lane_wp
 
@@ -461,11 +427,15 @@ def test_a_stamped_coord_planning_lane_wp_is_judged_on_its_recorded_range(
         (repo / "config.yaml").write_text("oldName: false\n", encoding="utf-8")
         sb.git(repo, "commit", "-qam", "docs(WP03): touch a do_not_change key")
 
+    def _foreign_merge(repo: Path) -> None:
+        _merge_foreign_forbidden_edit(repo, sb.git(repo, "rev-parse", "--abbrev-ref", "HEAD"))
+
     assert isinstance(review_templates, ReviewTemplates)
     fx = review_templates.checkout("lanes_with_coord", tmp_path)
     with fx.environment():
         _make_bulk_edit(fx.repo, fx.mission_slug)
-        submitted = submitted_coord_planning_lane_wp(fx, before_submission=_forbidden if edit == "before_submission" else None)
+        before = {"before_submission": _forbidden, "foreign_merge": _foreign_merge}.get(edit)
+        submitted = submitted_coord_planning_lane_wp(fx, before_submission=before)
         if edit == "after_submission":
             _forbidden(fx.repo)
         gate = _bound_gate(fx.feature_dir, fx.repo, fx.mission_slug, submitted.wp_id)
@@ -527,11 +497,9 @@ def test_ctt_foreign_commit_rebased_onto_the_target_is_still_judged(
 
 @pytest.mark.parametrize("force", [False, True])
 def test_an_absent_mission_branch_names_the_command_that_restores_it(templates: _Templates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
-    """Operator ruling A (#7726): the local Mission branch stays a precondition for a minted Mission's status moves.
+    """Operator ruling A (#7726): without the local Mission branch the evidence gate refuses and prints how to restore it.
 
-    Both refusals an operator meets without it print the one command that restores it: the
-    implementation-evidence gate (unforced) and the status write itself (``--force`` skips the
-    evidence gate, so the move reaches ``DESTINATION_REF_NOT_FOUND``).
+    ``--force`` skips the evidence gate. The move itself is a ledger record and needs no branch, so it is recorded.
     """
     m = _checkout(templates, "minted", tmp_path, monkeypatch)
     sb.claim(m, "WP01")
@@ -545,8 +513,13 @@ def test_an_absent_mission_branch_names_the_command_that_restores_it(templates: 
         ["move-task", "WP01", "--to", "for_review", "--agent", "alice", "--note", "x", "--mission", m.slug, *extra],
     )
     flat = " ".join(out.split())
+    lane = str(read_events(m.repo / "kitty-specs" / m.slug)[-1].to_lane)
+    if force:
+        assert (code, lane) == (0, "for_review"), flat
+        return
     assert code != 0, flat
-    assert ("DESTINATION_REF_NOT_FOUND" if force else "no implementation commit since claim") in flat, flat
+    assert lane == "in_progress"
+    assert "no implementation commit since claim" in flat, flat
     assert f"git branch {branch} <commit holding the work>" in flat, flat
 
 

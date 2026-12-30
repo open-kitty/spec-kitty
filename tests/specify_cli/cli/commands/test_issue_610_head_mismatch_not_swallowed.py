@@ -76,11 +76,6 @@ def _init_flat_repo(repo: Path, *, checked_out_branch: str) -> Path:
     )
     wp_file = feature_dir / "tasks" / "WP01-demo.md"
     wp_file.write_text("---\nwork_package_id: WP01\n---\nbody\n", encoding="utf-8")
-    # The status write itself -- landed on disk BEFORE any commit attempt,
-    # matching the issue's "the status-file write itself still lands on
-    # disk" observation.
-    (feature_dir / "status.events.jsonl").write_text('{"event":"claimed"}\n', encoding="utf-8")
-    (feature_dir / "status.json").write_text('{"WP01":"claimed"}\n', encoding="utf-8")
     return wp_file
 
 
@@ -103,18 +98,19 @@ def test_head_mismatch_propagates_instead_of_being_swallowed(tmp_path: Path) -> 
             wp_file=wp_file,
             auto_commit=True,
             status_result=MagicMock(status_changed=True),
+            meta_written=True,
         )
 
     # Never swallowed into a commit either: safe_commit's HEAD assertion
     # runs before any staging, so the working tree still carries the
-    # already-written (uncommitted) status/lane files -- the exact dirty
+    # already-written (uncommitted) claim files -- the exact dirty
     # state the issue names, now surfaced via a raised exception instead of
     # a silent warning. The whole ``kitty-specs/`` tree is untracked (never
     # staged, let alone committed), so ``git status --porcelain`` reports it
     # as one untracked directory rather than per-file entries.
     porcelain = _git(repo, "status", "--porcelain").stdout
     assert "kitty-specs/" in porcelain
-    assert (feature_dir / "status.events.jsonl").read_text(encoding="utf-8") != ""
+    assert (feature_dir / "meta.json").exists()
     assert (feature_dir / "tasks" / "WP01-demo.md").exists()
 
 
@@ -148,6 +144,7 @@ def test_no_swallowed_warning_printed_on_head_mismatch(tmp_path: Path, capsys: p
             wp_file=wp_file,
             auto_commit=True,
             status_result=MagicMock(status_changed=True),
+            meta_written=True,
         )
 
     assert not any("Could not auto-commit lane change" in line for line in printed)

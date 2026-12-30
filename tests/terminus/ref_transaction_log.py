@@ -37,7 +37,7 @@ from typing import Any
 
 import pytest
 
-from specify_cli.consolidation import coord_strand, executor, phase_advance, phase_bookkeeping, rollback
+from specify_cli.consolidation import executor, phase_bookkeeping, rollback
 from specify_cli.git import bookkeeping_commit
 from specify_cli.git import ref_advance
 
@@ -48,9 +48,9 @@ _HEADS = "refs/heads/"
 RECORDED_PHASES: tuple[str, ...] = (
     "_phase_retarget_record",
     "_phase_merge_lanes",
-    "_phase_bake_and_pre_target_done",
+    "_phase_bake_mission_number",
     "_phase_mission_to_target",
-    "_phase_record_done_and_project",
+    "_phase_project_bookkeeping",
     "_phase_commit_and_assert",
 )
 
@@ -138,7 +138,6 @@ class SpanObservation:
     reported_marks: list[int] = field(default_factory=list)
     span: Window | None = None
     phase_windows: dict[str, list[Window]] = field(default_factory=dict)
-    nested_windows: list[Window] = field(default_factory=list)
     bookkeeping_commits: list[tuple[str, str, Window]] = field(default_factory=list)
     movable: list[str] = field(default_factory=list)
 
@@ -232,7 +231,7 @@ def _observe_span(monkeypatch: pytest.MonkeyPatch, obs: SpanObservation) -> None
 
 
 def observe_run(monkeypatch: pytest.MonkeyPatch, log: Path) -> SpanObservation:
-    """Wrap the span's sink, span edges, recorded phases, nested recorder and bookkeeping commits.
+    """Wrap the span's sink, span edges, recorded phases and bookkeeping commits.
 
     Call before the consolidation runs; read the returned observation after it.
     """
@@ -250,10 +249,6 @@ def observe_run(monkeypatch: pytest.MonkeyPatch, log: Path) -> SpanObservation:
         # A window is a recorder's window only when the phase really is a decorated recorded phase.
         assert hasattr(getattr(executor, phase), "__wrapped__"), f"{phase} is no longer wrapped by run_state._records_post_mutation_tips"
         monkeypatch.setattr(executor, phase, _windowed(log, obs.phase_windows.setdefault(phase, []), getattr(executor, phase)))
-    nested = _windowed(log, obs.nested_windows, coord_strand._restore_and_guard_coord_coherence)
-    # The phase modules bind the nested recorder by name at import, so each binding is wrapped.
-    for module in (coord_strand, phase_advance, phase_bookkeeping):
-        monkeypatch.setattr(module, "_restore_and_guard_coord_coherence", nested)
     _observe_bookkeeping_commits(monkeypatch, obs)
     return obs
 
@@ -283,14 +278,11 @@ def gate_violations(obs: SpanObservation) -> dict[str, list[RefUpdate]]:
 
     * ``unreported``: a committed update in the span with no matching intent reported BEFORE it;
     * ``outside_recorded_phase``: an in-span update of a run-movable branch outside every recorded phase;
-    * ``nested_recorder_moves``: any committed branch update inside the nested recorder's window.
     """
     moves = obs.span_updates(obs.movable)
-    nested = in_windows([u for u in obs.updates() if u.moves], obs.nested_windows)
     verdict = {
         "unreported": unreported_moves(moves, obs.reported, obs.reported_marks),
         "outside_recorded_phase": outside_windows(moves, recorded_windows(obs)),
-        "nested_recorder_moves": nested,
     }
     return {key: value for key, value in verdict.items() if value}
 

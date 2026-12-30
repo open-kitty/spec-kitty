@@ -33,6 +33,7 @@ from specify_cli.post_merge.review_artifact_consistency import (
 )
 from specify_cli.status.models import Lane, ReviewResult
 from tests import _click_universe as typer_click
+from tests._support.mission_definition import record_mission_type
 from tests.reliability.fixtures import (
     WorkPackageSpec,
     append_status_event,
@@ -40,7 +41,6 @@ from tests.reliability.fixtures import (
     write_work_package,
 )
 from tests.reliability.fixtures.mission import MissionFixture
-from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -569,6 +569,7 @@ def test_retention_reads_the_c_row_whatever_the_mission_type_declares(tmp_path: 
     if recorded == "in-flight-software-dev":
         record_mission_type(mission.mission_dir, "software-dev", source=_in_flight_software_dev(tmp_path / "definition" / "software-dev"))
     elif recorded == "research":
+        shutil.rmtree(mission.mission_dir / "mission-type", ignore_errors=True)
         record_mission_type(mission.mission_dir, "research")
     _write_retention_spec(mission)
     write_work_package(mission, WorkPackageSpec(lane="approved"))

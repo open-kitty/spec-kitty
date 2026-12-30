@@ -27,7 +27,6 @@ from specify_cli.cli.commands._test_env_check import (
     format_env_skew_message,
 )
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.integration]
 
 

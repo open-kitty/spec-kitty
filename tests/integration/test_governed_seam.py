@@ -36,9 +36,10 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
+from tests._support.status_seed import status_rows
 from tests.core.provider_double import ProviderDouble, answers, establish, refuses, unavailable
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 _SENTINEL = "SENTINEL_LOCAL_PROFILE_5f3a"
@@ -203,7 +204,6 @@ def _move_to_for_review(repo: Path, slug: str) -> None:
     current = str(materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("lane", "planned"))
     for lane in onward[onward.index(current) + 1 :]:
         emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane=lane, actor="fixture", force=True, reason="fixture")
-    _commit(repo, "WP01 ready for review")
 
 
 @pytest.mark.parametrize(
@@ -358,7 +358,7 @@ def _open_correlated_op(repo: Path, slug: str, *, profile: str) -> str:
 
 
 def _claim_events(repo: Path, slug: str) -> str:
-    return "\n".join(path.read_text(encoding="utf-8") for path in (repo / "kitty-specs" / slug).rglob("status.events.jsonl"))
+    return "\n".join(json.dumps(row, sort_keys=True) for row in status_rows(repo / "kitty-specs" / slug))
 
 
 def test_a_claim_linking_an_op_records_its_profile_and_leaves_the_op_unverified(ready: tuple[Path, str]) -> None:

@@ -29,7 +29,7 @@ import pytest
 
 from kernel.git import GitCommandError
 from specify_cli.lanes import lane_tip
-from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, is_absorbed_but_for_mission_bookkeeping
+from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, is_absorbed_but_for_mission_bookkeeping, is_landed_through_mission_branch
 from tests.lanes.landed_mission_support import (
     _COORD,
     _LANE,
@@ -309,3 +309,42 @@ def test_a_status_log_the_lane_only_synced_is_set_aside_when_the_landing_rewrote
     """B for the log: a copy the lane never wrote holds no lane event, even when the landing's log no longer has its lines."""
     _commit(landed.root, "the landing's log is rewritten", {_LOG: _log("x1"), _SNAPSHOT: '{"v": "x"}\n'})
     assert landed.proof()
+
+
+# --- a lane that never merged the coordination branch again ----------------------------------
+
+
+def _landed_without_a_sync(tmp_path: Path, lane_files: dict[str, str | None]) -> tuple[Path, str]:
+    """A lane forked from the coordination branch, consolidated into it and squash-landed.
+
+    A status move commits nothing, so the coordination branch need not advance and the lane never
+    merges it again: its first-parent chain walks the coordination commits it forked from.
+    """
+    root = tmp_path / "repo"
+    _init(root)
+    _git(root, "checkout", "-q", "-b", _COORD)
+    _commit(root, "tasks", {_SPEC: "# spec\n", _META: '{"v": 1}\n', _WP01: _wp("WP01", "Do the work.")})
+    _git(root, "checkout", "-q", "-b", _LANE)
+    tip = _commit(root, "feat(WP01)", {_PRODUCT: "x = 1\n", **lane_files})
+    _git(root, "checkout", "-q", _COORD)
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", _LANE)
+    _commit(root, "revise the spec", {_SPEC: "# spec, revised\n"})
+    _git(root, "checkout", "-q", "main")
+    _git(root, "merge", "-q", "--squash", _COORD)
+    _git(root, "commit", "-q", "-m", "squash merge of mission")
+    return root, tip
+
+
+def _landed_through_mission_branch(root: Path, tip: str) -> bool:
+    landed: bool = is_landed_through_mission_branch(root, tip, f"refs/heads/{_COORD}", _TARGET, _SLUG, approved_tips=[tip])
+    return landed
+
+
+def test_a_lane_that_never_synced_again_is_landed_through_the_mission_branch(tmp_path: Path) -> None:
+    root, tip = _landed_without_a_sync(tmp_path, {})
+    assert _landed_through_mission_branch(root, tip)
+
+
+def test_a_mission_file_edit_of_a_lane_that_never_synced_again_keeps_it(tmp_path: Path) -> None:
+    root, tip = _landed_without_a_sync(tmp_path, {_SPEC: "# spec, lane edit\n"})
+    assert not _landed_through_mission_branch(root, tip)

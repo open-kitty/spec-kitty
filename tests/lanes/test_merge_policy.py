@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+
 import pytest
 
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from tests.lane_test_utils import write_single_lane_manifest
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id, write_single_lane_manifest
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
 pytestmark = pytest.mark.git_repo
@@ -24,7 +26,10 @@ def test_merge_dry_run_loads_lane_manifest(monkeypatch, tmp_path) -> None:
     feature_dir = repo_root / "kitty-specs" / "010-feat"
     feature_dir.mkdir(parents=True)
     write_single_lane_manifest(feature_dir, wp_ids=("WP01", "WP02"), target_branch="main")
-    (feature_dir / "meta.json").write_text(json.dumps(ACCEPTED_META_FIELDS), encoding="utf-8")  # #8241: an accepted Mission
+    (feature_dir / "meta.json").write_text(
+        json.dumps({**ACCEPTED_META_FIELDS, "mission_id": derive_mission_id("010-feat")}), encoding="utf-8"
+    )  # #8241: an accepted Mission
+    start_ledger(feature_dir)
 
     def fake_run_command(cmd, capture=False, **_kwargs):
         if cmd[:4] == ["git", "rev-parse", "--verify", "refs/heads/main"]:

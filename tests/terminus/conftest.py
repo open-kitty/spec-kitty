@@ -4,8 +4,8 @@ Every helper here builds a REAL on-disk git coordination mission and drives the
 REAL ``spec-kitty`` CLI through ``subprocess`` -- ``_run_git`` / ``subprocess``
 is NEVER mocked, so each repro exercises ``git/ref_advance.py``'s real
 ``update-ref`` argv (contract §"Property test"). Approved commit SHAs are ALWAYS
-read from lane-branch git tips, never from ``status.events.jsonl`` rows (RN-Q3 /
-contract Preconditions -- forbids the vacuous ``_assert_merged_wps_done_on_target``
+read from lane-branch git tips, never from status rows (RN-Q3 / contract
+Preconditions -- forbids the vacuous ``_assert_merged_wps_done_on_target``
 pattern).
 
 The harness is intentionally O(#WPs), not O(repo history) (NFR-003): reachability
@@ -31,7 +31,7 @@ import pytest
 
 from kernel.clock import now_utc_iso
 from tests._meta_write_support import ACCEPTED_META_FIELDS
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import edit_status_rows, seed_status_rows, start_ledger
 from tests._support.git_cli import git_out
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_with_edges
 
@@ -59,7 +59,6 @@ _SRC = _WORKTREE_ROOT / "src"
 # which lists this ``src`` first (``tests/_support/checkout_pythonpath.py``);
 # ``_SRC`` stays for the modules that import it.
 _MISSION_TYPE = "software-dev"
-_STATUS_EVENTS_FILENAME = "status.events.jsonl"
 
 # The canonical 9-lane happy path a WP walks to become merge-ready.
 _APPROVE_CHAIN: tuple[tuple[str, str], ...] = (
@@ -361,7 +360,7 @@ class CoordMission:
     def approved_shas_from_lane_tips(self, wp_ids: Iterable[str]) -> dict[str, list[str]]:
         """Approved commit SHAs, read from lane-branch git tips ONLY (RN-Q3).
 
-        Never consults ``status.events.jsonl``; the claim the property/repro
+        Never consults the recorded status; the claim the property/repro
         assertions compare against is the set of commits a lane tip carries
         beyond the coordination base. This reads the lane TIPS: it equals the
         approved content only because the product refuses a lane that moved
@@ -488,7 +487,7 @@ def _stamped_approve_events(mission: CoordMission, wp_id: str, *, claim_head: st
 
 
 def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, object]], message: str) -> None:
-    """Write the status log, commit it on the target branch, and fast-forward the coordination branch to it.
+    """Record the status history, make a commit on the target branch, and fast-forward the coordination branch to it.
 
     Runs AFTER every lane commit exists (so each ``lane_head`` stamp names a real
     tip) and BEFORE the coordination worktree is materialized. Lane branches keep
@@ -497,9 +496,9 @@ def _commit_status_events(mission: CoordMission, events: Sequence[dict[str, obje
     """
     _git(mission.repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    if events:
-        _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
-    _git(mission.repo, "commit", "-qm", message, *(() if events else ("--allow-empty",)))
+    if not events:
+        start_ledger(mission.feature_dir)
+    _git(mission.repo, "commit", "-qm", message, "--allow-empty")
     _git(mission.repo, "branch", "-f", mission.coord_branch, mission.target_branch)
 
 
@@ -994,8 +993,7 @@ def _plant_lane_sync_merge(mission: CoordMission, lane_branch: str) -> None:
     (``lane_sync_merge_in_canceled_session``).
 
     The side commit touches a harmless path under the mission's OWN planning
-    dir (``kitty-specs/<slug>/notes/``) -- never ``status.events.jsonl``
-    itself, whose exact content other assertions depend on. A planning-dir
+    dir (``kitty-specs/<slug>/notes/``). A planning-dir
     path is mission bookkeeping, which the squash content-attribution axis
     (``consolidation/reconciliation.py::_unattributable_content_squash``)
     already excludes, so this merge can never trip the very check the T003
@@ -1101,21 +1099,9 @@ def build_coord_mission_mixed_lane_canceled(
     appended — planting order is always event → commits → event, matching how
     the real workflow would observe the lane tip.
 
-    **Event surface (FR-008 / T003)**: this builder writes ONE
-    ``status.events.jsonl`` — into *mission*'s PRIMARY feature dir
-    (``mission.repo / "kitty-specs" / mission.slug``), committed on
-    ``target_branch`` as its own commit AFTER the coordination branch is cut
-    and the lane's commits/events are known (so ``policy_metadata.lane_head``
-    can name a real SHA), then ``coord_branch`` is fast-forwarded to that same
-    commit before :func:`_finish_coord_mission` materializes the coordination
-    worktree — so the coordination worktree's COPY carries byte-identical
-    content. ``spec-kitty consolidate``'s reconciliation claim
-    (``build_approved_wp_set(..., feature_dir=run.feature_dir, ...)``) reads
-    whichever of the two the resolved status surface names (coord branch for
-    coord topologies); WP06, which appends further events after this builder
-    returns through the production shells, should therefore write to BOTH
-    copies (or resolve the same coordination surface this builder used) to
-    keep them in sync.
+    **Events (FR-008 / T003)**: the rows are recorded in the Mission's ledger
+    once the lane's commits are known, so ``policy_metadata.lane_head`` can
+    name a real SHA.
 
     **No post-build mutation (SC-005)**: every commit, merge, and event is
     planted BEFORE :func:`_finish_coord_mission` resolves the coordination
@@ -1157,8 +1143,7 @@ def build_coord_mission_mixed_lane_canceled(
     pin_planning_commit(mission.repo, mission.feature_dir)
     _write_wp_file(mission, survivor_wp)
     _write_wp_file(mission, canceled_wp)
-    # No status.events.jsonl yet -- the lane doesn't exist, so no lane_head
-    # SHA can be known. Committed separately below once the lane is built.
+    # No status rows yet -- the lane doesn't exist, so no lane_head SHA can be known.
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap mixed-lane-canceled coord mission")
 
     _cut_coord_branch(mission)
@@ -1293,8 +1278,7 @@ def build_coord_mission_mixed_lane_canceled(
 
     _git(mission.repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    _git(mission.repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(mission.repo)))
-    _git(mission.repo, "commit", "-qm", f"chore({slug}): mixed-lane-canceled events")
+    _git(mission.repo, "commit", "-qm", f"chore({slug}): mixed-lane-canceled events", "--allow-empty")
     # Fast-forward coord_branch to include the events commit; this does NOT
     # change lane_branch's own base (still the earlier bootstrap-artifacts
     # commit), so `commits_between(coord_branch, lane_branch)` still names
@@ -1345,33 +1329,22 @@ def fold_lanes_into_mission_branch(mission: CoordMission, wp_ids: Sequence[str])
 
 
 def restamp_approvals_at_lane_tips(mission: CoordMission) -> None:
-    """Record that review approved every lane branch's CURRENT tip (#5668), in every copy of the log.
+    """Record that review approved every lane branch's CURRENT tip (#5668).
 
     The truthful stamp for a test that moves a lane AFTER its builder approved it, when the
     test's subject is the content axes that run after the approved-bound check (a canceled
     commit riding a carrier lane, a removed deletion): the planted lane state is then "what
     review approved". A test whose subject IS "content arrived after approval" does not call
-    this. Rewrites each ``approved`` event of a work package that has a lane branch and
-    commits the log where it lives: the coordination worktree on a coordination mission (the
-    target branch does not move), the root checkout otherwise.
+    this.
     """
     tips = {wp_id: git_rev(mission.repo, branch) for wp_id, branch in mission.lane_branches.items()}
-    logs = [log for log in mission.repo.rglob(_STATUS_EVENTS_FILENAME) if ".git" not in log.parts]
-    # A coordination mission reads its status from the coordination worktree: stamp that copy
-    # and leave the root checkout's (and so the target branch) untouched.
-    coord_logs = [log for log in logs if ".worktrees" in log.relative_to(mission.repo).parts]
-    for log in coord_logs or logs:
-        original = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        rewritten: list[dict[str, object]] = []
-        for event in original:
-            if event.get("to_lane") == "approved" and event.get("wp_id") in tips:
-                event = {**event, "policy_metadata": {**(event.get("policy_metadata") or {}), "lane_head": tips[str(event["wp_id"])]}}
-            rewritten.append(event)
-        if rewritten == original:
-            continue
-        log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in rewritten), encoding="utf-8")
-        _git(log.parent, "add", str(log))
-        _git(log.parent, "commit", "-qm", "test: record that review approved the lane tips")
+
+    def _at_tip(event: dict[str, object]) -> dict[str, object] | None:
+        if event.get("to_lane") != "approved" or event.get("wp_id") not in tips:
+            return None
+        return {**event, "policy_metadata": {**(event.get("policy_metadata") or {}), "lane_head": tips[str(event["wp_id"])]}}  # type: ignore[dict-item]
+
+    edit_status_rows(mission.feature_dir, _at_tip)
 
 
 def plant_canceled_commit(
@@ -1659,7 +1632,6 @@ def build_coord_mission_mixed_lane_with_dependency(
     mission.canceled_wps.add("WP02")
     _git(repo, "checkout", "-q", mission.target_branch)
     seed_status_rows(mission.feature_dir, events)
-    _git(repo, "add", str((mission.feature_dir / _STATUS_EVENTS_FILENAME).relative_to(repo)))
-    _git(repo, "commit", "-qm", f"chore({slug}): dependency-lane events")
+    _git(repo, "commit", "-qm", f"chore({slug}): dependency-lane events", "--allow-empty")
     _git(repo, "branch", "-f", mission.coord_branch, mission.target_branch)
     return _finish_coord_mission(mission)

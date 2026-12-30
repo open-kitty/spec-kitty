@@ -1,12 +1,12 @@
 """``consolidate --abort`` of Mission A keeps Mission B's uncommitted edits (#5966).
 
-Two Missions share one repository. Mission A (``lanes`` topology, protected ``main``) is
+Two Missions share one repository. Mission A (``lanes`` topology, target ``develop``) is
 hard-killed after its squash landed on the target, leaving a persisted pre-mutation snapshot
 (the ``tests/terminus/test_abort_restores_snapshot.py`` crash shape, through the real CLI).
 Mission B has uncommitted work in the repository root checkout: a reviewer's addition to a
 tracked ``review-cycle-1.md`` and an operator's addition to a tracked ``traces/notes.md``.
 
-``consolidate --abort`` restores ``main`` through ``rollback.py::_restore_one``, which passes the
+``consolidate --abort`` restores ``develop`` through ``rollback.py::_restore_one``, which passes the
 bare ``is_toolchain_generated_churn`` (no Mission, no checkout role) as the residue predicate.
 That treats Mission B's files as coordination residue, so the resync's dirty check lets
 ``git reset --hard`` run and the uncommitted edits are gone, with exit 0.
@@ -39,6 +39,7 @@ _TRACE_NOTES = f"{_OTHER_MISSION}/traces/notes.md"
 _REVIEW_COMMITTED = "# Review cycle 1\nverdict: rejected\n"
 _REVIEW_EDITED = _REVIEW_COMMITTED + "feedback: the retry path swallows the timeout.\n"
 _NOTES_COMMITTED = "# notes\n"
+_ARCHIVED_STATUS = "status.json"
 _NOTES_EDITED = _NOTES_COMMITTED + "hand-written operator trace, not yet committed.\n"
 
 
@@ -46,19 +47,24 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
 
 
+def _dirty(mission: CoordMission) -> set[str]:
+    return set(_git(mission.repo, "status", "--porcelain", "--", "kitty-specs").splitlines())
+
+
 def _abort(mission: CoordMission) -> subprocess.CompletedProcess[str]:
     return run_terminus(mission, ["consolidate", "--abort", "--mission", mission.slug])
 
 
 def _crashed_mission_a_next_to_mission_b(tmp_path: Path) -> CoordMission:
-    """Mission A hard-killed after its squash landed, with Mission B's files committed on ``main`` beforehand."""
-    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="main", mid8="01M5966A")
+    """Mission A hard-killed after its squash landed, with Mission B's files committed on the target beforehand."""
+    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="develop", mid8="01M5966A")
     for relative, content in ((_REVIEW_CYCLE, _REVIEW_COMMITTED), (_TRACE_NOTES, _NOTES_COMMITTED)):
         path = mission.repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    (mission.feature_dir / _ARCHIVED_STATUS).write_text("{}\n", encoding="utf-8")
     _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "chore(fixture): Mission B review cycle and traces")
+    _git(mission.repo, "commit", "-qm", "chore(fixture): Mission B review cycle and traces, and Mission A's status copy of an earlier release")
 
     crashed = run_hard_killed(mission, ["consolidate", "--mission", mission.slug, "--yes"])
     assert crashed.returncode != 0, f"fixture invalid: the run must crash after the squash. output={flat(crashed)}"
@@ -88,18 +94,17 @@ def test_5966_abort_of_mission_a_keeps_mission_b_uncommitted_files(tmp_path: Pat
 
 
 def test_5966_control_mission_a_stale_status_copy_alone_is_cleaned_by_abort(tmp_path: Path) -> None:
-    """The resync still cleans Mission A's own regenerated status copy, so the fix must not turn residue into a blocker."""
+    """The resync still cleans Mission A's own status copy of an earlier release, so the fix must not turn residue into a blocker."""
     mission = _crashed_mission_a_next_to_mission_b(tmp_path)
-    events = mission.feature_dir / "status.events.jsonl"
-    committed = events.read_text(encoding="utf-8")
-    events.write_text(committed + "\n", encoding="utf-8")
-    assert _git(mission.repo, "status", "--porcelain", "--", "kitty-specs").split() == ["M", str(events.relative_to(mission.repo))], (
-        "fixture invalid: only Mission A's status log may be dirty"
-    )
+    archived = mission.feature_dir / _ARCHIVED_STATUS
+    committed = archived.read_text(encoding="utf-8")
+    crashed_dirt = _dirty(mission)
+    archived.write_text(committed + "\n", encoding="utf-8")
+    assert _dirty(mission) - crashed_dirt == {f" M {archived.relative_to(mission.repo)}"}, "fixture invalid: only Mission A's status copy may be edited"
 
     result = _abort(mission)
 
     output = flat(result)
     assert result.returncode == 0, output
-    assert _git(mission.repo, "status", "--porcelain", "--", "kitty-specs") == "", f"the stale status copy must be cleaned. output={output}"
-    assert events.read_text(encoding="utf-8") == committed
+    assert _dirty(mission) == set(), f"the stale status copy must be cleaned. output={output}"
+    assert archived.read_text(encoding="utf-8") == committed

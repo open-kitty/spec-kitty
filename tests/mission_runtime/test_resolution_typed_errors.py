@@ -27,7 +27,6 @@ Green-state (post-fix):
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -252,9 +251,8 @@ def test_primary_kind_on_unmaterialized_coord_mission_does_not_raise(
 
 
 def test_empty_and_none_coord_states_still_resolve_primary(tmp_path: Path) -> None:
-    """Regression pin: ``EMPTY`` (coord root materialized, mission dir absent)
-    and ``NONE`` (no coord topology) are OUT of this mission's scope and keep
-    resolving the PRIMARY surface, never raising."""
+    """``EMPTY`` (coordination worktree root present, Mission directory absent) and ``NONE`` (no
+    coordination topology) are ordinary states: the placement seam names the PRIMARY directory and never raises."""
     from mission_runtime import placement_seam
     from specify_cli.coordination.workspace import CoordinationWorkspace
 
@@ -283,11 +281,9 @@ def test_empty_and_none_coord_states_still_resolve_primary(tmp_path: Path) -> No
     # into it — the EMPTY state (distinct from UNMATERIALIZED, where the root
     # itself does not exist yet).
     coord_root = CoordinationWorkspace.resolve(repo_empty, result_empty.mission_slug, mid8)
-    # #5440: the coordination branch now carries the create-seeded mission dir
-    # (status log), so drop it from the worktree to re-establish EMPTY.
-    shutil.rmtree(coord_root / "kitty-specs" / result_empty.mission_slug)
+    coord_mission_dir = coord_root / "kitty-specs" / result_empty.mission_slug
+    assert not coord_mission_dir.exists(), "create opens the coordination worktree without a Mission directory in it"
 
     seam_empty = placement_seam(repo_empty, result_empty.mission_slug)
     resolved_empty = seam_empty.read_dir(MissionArtifactKind.STATUS_STATE)
-    assert resolved_empty.exists()
-    assert resolved_empty.name == result_empty.mission_slug
+    assert resolved_empty.resolve() == result_empty.feature_dir.resolve()

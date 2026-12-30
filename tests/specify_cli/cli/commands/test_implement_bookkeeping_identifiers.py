@@ -213,7 +213,11 @@ def test_consumer_contract_five_tuple_positions_match_fixture(tmp_path: Path) ->
     it still unpacks all five for identity. The arity stays (C-006)."""
     from specify_cli.coordination.planning_commit import (
         feature_dir_file_paths as consumer_feature_dir_file_paths,
+    )
+    from specify_cli.coordination.planning_commit import (
         planning_artifact_source_dir as consumer_planning_artifact_source_dir,
+    )
+    from specify_cli.coordination.planning_commit import (
         resolve_bookkeeping_transaction_identifiers as consumer_resolve_ids,
     )
 

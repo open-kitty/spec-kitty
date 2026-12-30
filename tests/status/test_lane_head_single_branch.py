@@ -34,6 +34,7 @@ from specify_cli.lanes.single_branch_landing import (
 )
 from specify_cli.status.lane_head import LANE_HEAD_KEY, read_lane_head
 from tests._support.mission_definition import supply_mission_types
+from tests._support.status_seed import status_rows
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -342,11 +343,11 @@ def _minted_single_branch_mission(tmp_path: Path) -> tuple[Path, dict[str, str],
 
 
 def _lifecycle_events(repo: Path, slug: str) -> list[dict[str, object]]:
-    lines = (repo / "kitty-specs" / slug / "status.events.jsonl").read_text(encoding="utf-8").splitlines()
-    return [event for event in (json.loads(line) for line in lines if line.strip()) if "to_lane" in event]
+    return [event for event in status_rows(repo / "kitty-specs" / slug) if "to_lane" in event]
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("real_events")
 def test_move_task_approved_records_lane_head_single_branch(tmp_path: Path) -> None:
     """FR-070 end to end: the ``approved`` event ``move-task`` persists carries the Mission branch head as ``lane_head``."""
     repo, env, slug, mission_branch = _minted_single_branch_mission(tmp_path)

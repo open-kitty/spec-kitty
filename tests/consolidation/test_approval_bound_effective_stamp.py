@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import start_ledger
+from tests._support.default_ledger import use_empty_services, use_real_services
 from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, StampDetail, StampVerdict, check_lane, effective_stamp, render_refusals
 from specify_cli.consolidation.write_branch_bound import ApprovalWindow, check_lane_windows
 from specify_cli.lanes.auto_rebase import attempt_auto_rebase
@@ -148,8 +150,9 @@ def _review_sync(ctx: FlatTopologyContext, branch: str, worktree: Path) -> str:
 def _build_scenario(tmp_path: Path, *, syncs: int = 1, implementer_commit_between: bool = False) -> _Scenario:
     ctx = build_flat_topology_mission(tmp_path, topology="lanes")
     repo = ctx.repo
-    _git(repo, "rm", "-q", "--", str(ctx.status_events_path.relative_to(repo)))
-    _git(repo, "commit", "-qm", "test: start WP01 with no status log")
+    use_real_services()
+    use_empty_services()  # WP01 starts with no history
+    start_ledger(ctx.primary_feature_dir)
     record_evidence_prerequisites(repo, ctx.primary_feature_dir, globs=(f"{_OWNED_DIR}/**",))
     claim_base = _git(repo, "rev-parse", "main")
 

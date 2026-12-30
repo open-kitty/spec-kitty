@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from tests._support.default_ledger import use_empty_services
 
 from specify_cli.consolidation.approved_bound import BoundRefusalCode
 from specify_cli.consolidation.reconciliation import (
@@ -177,9 +178,9 @@ def _empty_lane(mission: CoordMission, lane_id: str) -> None:
     git(mission.repo, "update-ref", f"refs/heads/{branch}", git_rev(mission.repo, mission.coord_branch))
 
 
-def _corrupt_status_log(mission: CoordMission) -> None:
-    log = _status_dir(mission) / "status.events.jsonl"
-    log.write_text(log.read_text(encoding="utf-8") + "not json{\n", encoding="utf-8")
+def _lose_the_ledger() -> None:
+    """The services hold no ledger of the Mission, so its status cannot be read."""
+    use_empty_services()
 
 
 # --------------------------------------------------------------------------- #
@@ -270,10 +271,10 @@ def _canceled_dependency_mission(tmp_path: Path, mid8: str) -> CoordMission:
 
 
 def _w_dependency_refs__surface(tmp_path: Path, *, earlier: bool, later: bool) -> str:
-    """A declared ref over an unreadable status log (earlier) is the whole text; without the ref the log is a surface refusal (later)."""
+    """A declared ref over a status that cannot be read (earlier) is the whole text; without the ref it is a surface refusal (later)."""
     mission = _canceled_dependency_mission(tmp_path, "01M6Y8W1")
     if later:
-        _corrupt_status_log(mission)
+        _lose_the_ledger()
     return _refusal(_claim(mission, canceled="WP01", base=mission.target_branch, refs=(_NO_SUCH_REF,) if earlier else ()))
 
 
@@ -449,7 +450,7 @@ SNAPSHOTS: dict[tuple[str, str], str] = {
         (
             "canceled WP01 (lane lane-a) is carried by approved lane(s) lane-b but cannot be attributed — WP01 in lane-a entered implementation "
             "but its lifecycle events carry no commit attribution (missions created before this change, or a transition made outside the "
-            "governed workflow). This attribution evidence cannot appear later (the event log is append-only), so re-running alone cannot "
+            "governed workflow). This attribution evidence cannot appear later (the ledger is append-only), so re-running alone cannot "
             "clear it. Recovery: verify by hand that WP01's canceled content is absent or superseded on the lane, then re-run "
             'spec-kitty consolidate with --attest-canceled-superseded WP01 --attest-reason "<what you checked>".',
             "",
@@ -560,6 +561,7 @@ def test_an_earlier_refusal_hides_a_later_one_whose_condition_holds(witness: Wit
     assert later.marker in control, f"the later condition ({later.id}) must refuse on its own, or the witness is vacuous:\n{control}"
     assert earlier.marker not in control
 
+    use_empty_services()  # the witness is the same Mission built again
     text = witness.build(tmp_path / "witness", earlier=True, later=True)
     assert earlier.marker in text, f"{earlier.id} must be named:\n{text}"
     assert later.marker not in text, f"{earlier.id} must short-circuit {later.id}:\n{text}"

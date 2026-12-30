@@ -16,10 +16,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from click.testing import Result
-
 import pytest
 import typer
+from click.testing import Result
 from typer.testing import CliRunner
 
 from specify_cli.decisions.lock import decisions_lock
@@ -36,6 +35,8 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.review.lock import LOCK_DIR, LOCK_FILE
 from specify_cli.status.store import read_events
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.status_seed import start_ledger
+from tests._support.default_ledger import use_empty_services
 from tests.utils import _seed_canonical_wp_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -253,7 +254,7 @@ def test_fresh_claim_succeeds_with_no_worktree_and_direct_repo_stamp(repo: Path)
     the other, discriminating refusal tests in this file are refusals
     AGAINST."""
     mission_slug = "impl-fresh"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLFRESH00000000000001")
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKFRESH000000000000010")
 
     result = _run_implement(repo, mission_slug)
 
@@ -280,7 +281,7 @@ def test_wrong_branch_refuses(repo: Path) -> None:
     envelope.
     """
     mission_slug = "impl-wrong-branch"
-    _build_mission(repo, mission_slug, "01IMPLWRONGBRANCH00000001")
+    _build_mission(repo, mission_slug, "01JMPKWRXNGBRANCH000000010")
     _git(repo, "checkout", "-q", "-b", "not-trunk")
 
     result = _run_implement(repo, mission_slug)
@@ -302,7 +303,7 @@ def test_wrong_branch_refusal_is_isolated_and_carries_error_code_and_remedy(repo
     exception raised); restoring it makes this test pass again.
     """
     mission_slug = "impl-wrong-branch-iso"
-    _build_mission(repo, mission_slug, "01IMPLWRONGBRANCHISO001")
+    _build_mission(repo, mission_slug, "01JMPKWRXNGBRANCHJSX001000")
     _git(repo, "checkout", "-q", "-b", "not-trunk-iso")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
@@ -323,7 +324,7 @@ def test_planning_wp_of_single_branch_mission_refuses_wrong_branch(repo: Path) -
     from specify_cli.workspace.context import resolve_workspace_for_wp
 
     mission_slug = "impl-plan-wrong-branch"
-    _build_mission(repo, mission_slug, "01IMPLPLANWRONGBRANCH001", wp_kind="planning_artifact")
+    _build_mission(repo, mission_slug, "01JMPKPKANWRXNGBRANCH00100", wp_kind="planning_artifact")
     _git(repo, "checkout", "-q", "-b", "not-trunk-plan")
 
     ws = resolve_workspace_for_wp(repo, mission_slug, "WP01")
@@ -342,8 +343,8 @@ def test_planning_wp_of_protected_single_branch_mission_expects_mission_branch(r
     from specify_cli.workspace.context import resolve_workspace_for_wp
 
     mission_slug = "impl-plan-protected"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLPLANPROTECTED0001", wp_kind="planning_artifact")
-    minted = "kitty/mission-impl-plan-protected-01IMPLPL"
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKPKANPRXTECTED0001000", wp_kind="planning_artifact")
+    minted = "kitty/mission-impl-plan-protected-01JMPKPK"
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["mission_branch"] = minted
@@ -362,7 +363,7 @@ def test_planning_wp_of_lanes_mission_keeps_no_branch_expectation(repo: Path) ->
     from specify_cli.workspace.context import resolve_workspace_for_wp
 
     mission_slug = "impl-plan-lanes-control"
-    _build_mission(repo, mission_slug, "01IMPLPLANLANESCTRL0001", topology="lanes", wp_kind="planning_artifact")
+    _build_mission(repo, mission_slug, "01JMPKPKANKANESCTRK0001000", topology="lanes", wp_kind="planning_artifact")
 
     assert resolve_workspace_for_wp(repo, mission_slug, "WP01").branch_name is None
 
@@ -374,10 +375,10 @@ def test_planning_wp_of_lanes_mission_keeps_no_branch_expectation(repo: Path) ->
 
 def test_another_mission_in_progress_refuses(repo: Path) -> None:
     other_slug = "impl-occupant"
-    _build_mission(repo, other_slug, "01IMPLOCCUPANT0000000001")
+    _build_mission(repo, other_slug, "01JMPKXCCVPANT000000000100")
     _seed_canonical_wp_state(repo, other_slug, "WP01", "in_progress", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:45:00Z")
     mission_slug = "impl-claimant"
-    _build_mission(repo, mission_slug, "01IMPLCLAIMANT000000001")
+    _build_mission(repo, mission_slug, "01JMPKCKAJMANT000000001000")
 
     result = _run_implement(repo, mission_slug)
 
@@ -396,10 +397,10 @@ def test_occupied_refusal_is_isolated_and_carries_error_code_and_remedy(repo: Pa
     fail; restoring it makes it pass again.
     """
     other_slug = "impl-occupant-iso"
-    _build_mission(repo, other_slug, "01IMPLOCCUPANTISO000001")
+    _build_mission(repo, other_slug, "01JMPKXCCVPANTJSX000001000")
     _seed_canonical_wp_state(repo, other_slug, "WP01", "in_progress", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:45:00Z")
     mission_slug = "impl-claimant-iso"
-    _build_mission(repo, mission_slug, "01IMPLCLAIMANTISO00001")
+    _build_mission(repo, mission_slug, "01JMPKCKAJMANTJSX000010000")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
     with pytest.raises(WriteCheckoutOccupiedError) as excinfo:
@@ -429,7 +430,7 @@ def test_occupancy_scan_runs_once_per_implement_call(repo: Path, monkeypatch: py
 
     monkeypatch.setattr(checkout_occupancy, "in_progress_wps_in_write_checkout", _counting_scan)
     mission_slug = "impl-scan-once"
-    _build_mission(repo, mission_slug, "01IMPLSCANONCE0000000001")
+    _build_mission(repo, mission_slug, "01JMPKSCANXNCE000000000100")
 
     result = _run_implement(repo, mission_slug)
 
@@ -443,10 +444,10 @@ def test_create_lane_workspace_repeats_occupancy_scan_unless_verified(repo: Path
     (an occupant that appeared in the meantime is NOT re-detected, but the
     cheap wrong-branch / dirty checks still run)."""
     other_slug = "impl-occupant-verified"
-    _build_mission(repo, other_slug, "01IMPLOCCUPVERIFIED00001")
+    _build_mission(repo, other_slug, "01JMPKXCCVPVERJFJED0000100")
     _seed_canonical_wp_state(repo, other_slug, "WP01", "in_progress", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:45:00Z")
     mission_slug = "impl-claimant-verified"
-    _build_mission(repo, mission_slug, "01IMPLCLAIMVERIFIED0001")
+    _build_mission(repo, mission_slug, "01JMPKCKAJMVERJFJED0001000")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
     with pytest.raises(WriteCheckoutOccupiedError):
@@ -461,7 +462,7 @@ def test_create_lane_workspace_repeats_occupancy_scan_unless_verified(repo: Path
 
 def test_dirty_checkout_refuses(repo: Path) -> None:
     mission_slug = "impl-dirty"
-    _build_mission(repo, mission_slug, "01IMPLDIRTY000000000001")
+    _build_mission(repo, mission_slug, "01JMPKDJRTY000000000001000")
     (repo / "uncommitted.py").write_text("X = 1\n", encoding="utf-8")
 
     result = _run_implement(repo, mission_slug)
@@ -480,7 +481,7 @@ def test_other_mission_residue_does_not_refuse_the_claim(repo: Path) -> None:
     same-fixture control is :func:`test_operator_code_edit_beside_other_mission_residue_still_refuses`.
     """
     mission_slug = "impl-other-residue"
-    _build_mission(repo, mission_slug, "01IMPLOTHERRES00000001")
+    _build_mission(repo, mission_slug, "01JMPKXTHERRES000000010000")
     other = repo / "kitty-specs" / "other-01ABCDEF"
     other.mkdir(parents=True)
     (other / "notes.md").write_text("another Mission's residue\n", encoding="utf-8")
@@ -494,7 +495,7 @@ def test_other_mission_residue_does_not_refuse_the_claim(repo: Path) -> None:
 def test_other_mission_residue_is_named_in_a_warning(repo: Path, caplog: pytest.LogCaptureFixture) -> None:
     """#7556: the dropped path is reported, never silently ignored."""
     mission_slug = "impl-other-residue-warn"
-    _build_mission(repo, mission_slug, "01IMPLOTHERRESWARN0001")
+    _build_mission(repo, mission_slug, "01JMPKXTHERRESWARN00010000")
     other = repo / "kitty-specs" / "other-01ABCDEF"
     other.mkdir(parents=True)
     (other / "notes.md").write_text("another Mission's residue\n", encoding="utf-8")
@@ -509,7 +510,7 @@ def test_other_mission_residue_is_named_in_a_warning(repo: Path, caplog: pytest.
 def test_operator_code_edit_beside_other_mission_residue_still_refuses(repo: Path) -> None:
     """#7556 control: a code edit still refuses, naming only the code edit."""
     mission_slug = "impl-other-residue-ctl"
-    _build_mission(repo, mission_slug, "01IMPLOTHERRESCTL00001")
+    _build_mission(repo, mission_slug, "01JMPKXTHERRESCTK000010000")
     other = repo / "kitty-specs" / "other-01ABCDEF"
     other.mkdir(parents=True)
     (other / "notes.md").write_text("another Mission's residue\n", encoding="utf-8")
@@ -536,7 +537,7 @@ def test_refused_implement_leaves_no_tracked_changes_and_no_vcs_lock(repo: Path)
     WOULD write the lock if it ran before the dirty-checkout refusal.
     """
     mission_slug = "impl-dirty-a3"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLDIRTYA3000000001")
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKDJRTYA30000000010000")
     assert "vcs" not in json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     (repo / "uncommitted-a3.py").write_text("X = 1\n", encoding="utf-8")
 
@@ -556,7 +557,7 @@ def test_dirty_refusal_is_isolated_and_carries_error_code_and_remedy(repo: Path)
     fail; restoring it makes it pass again.
     """
     mission_slug = "impl-dirty-iso"
-    _build_mission(repo, mission_slug, "01IMPLDIRTYISO00000001")
+    _build_mission(repo, mission_slug, "01JMPKDJRTYJSX000000010000")
     (repo / "uncommitted-iso.py").write_text("X = 1\n", encoding="utf-8")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
@@ -568,22 +569,15 @@ def test_dirty_refusal_is_isolated_and_carries_error_code_and_remedy(repo: Path)
     assert "Commit or stash them" in str(excinfo.value)
 
 
-@pytest.mark.parametrize("log_state", ["absent", "empty"])
-def test_no_recorded_claim_is_not_a_resume_so_dirty_still_refuses(repo: Path, log_state: str) -> None:
+def test_no_recorded_claim_is_not_a_resume_so_dirty_still_refuses(repo: Path) -> None:
     """#7310 characterisation: the resume exemption needs a recorded ``in_progress`` claim.
 
-    An absent or empty ``status.events.jsonl`` records no claim, so the dirty-tree check
-    still fires (the read-door move must keep this; it used ``has_event_log`` before).
+    A ledger that names no such work package records no claim, so the dirty-tree check still fires.
     """
-    mission_slug = f"impl-noclaim-{log_state}"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLNOCLAIM0000000000" + ("1" if log_state == "absent" else "2"))
-    events = feature_dir / "status.events.jsonl"
-    if log_state == "absent":
-        events.unlink()
-    else:
-        events.write_text("", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", f"status: {log_state} log")
+    mission_slug = "impl-noclaim"
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKNXCKAJM0000000000001")
+    use_empty_services()
+    start_ledger(feature_dir)
     (repo / "uncommitted-noclaim.py").write_text("X = 1\n", encoding="utf-8")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
@@ -598,7 +592,7 @@ def test_review_lock_in_write_checkout_is_not_dirty(repo: Path) -> None:
     The real operator edit beside it still refuses, so the exemption is not
     "any dirt"."""
     mission_slug = "impl-review-lock"
-    _build_mission(repo, mission_slug, "01IMPLREVIEWLOCK000001")
+    _build_mission(repo, mission_slug, "01JMPKREVJEWKXCK0000010000")
     lock = repo / LOCK_DIR / LOCK_FILE
     lock.parent.mkdir()
     lock.write_text("{}\n", encoding="utf-8")
@@ -658,7 +652,7 @@ def test_next_bookkeeping_in_write_checkout_is_not_dirty(repo: Path, form: Any) 
     """``spec-kitty next`` leaves ``kitty-ops/`` and this Mission's event log
     uncommitted; the claim must accept every git form of them (#5930)."""
     mission_slug = "impl-next-bookkeeping"
-    _build_mission(repo, mission_slug, "01IMPLNEXTBOOKKEEP00001")
+    _build_mission(repo, mission_slug, "01JMPKNEXTBXXKKEEP00001000")
     form(repo, mission_slug)
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 
@@ -668,7 +662,7 @@ def test_next_bookkeeping_in_write_checkout_is_not_dirty(repo: Path, form: Any) 
 def test_operator_edit_beside_next_bookkeeping_still_refuses_naming_only_the_edit(repo: Path) -> None:
     """The exemption is not "any dirt": the refusal lists only the operator file (#5930)."""
     mission_slug = "impl-next-bookkeeping-edit"
-    _build_mission(repo, mission_slug, "01IMPLNEXTBOOKKEEP00002")
+    _build_mission(repo, mission_slug, "01JMPKNEXTBXXKKEEP00002000")
     _write_bookkeeping(repo, mission_slug)
     (repo / "README.md").write_text("operator edit\n", encoding="utf-8")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
@@ -684,7 +678,7 @@ def test_operator_edit_beside_next_bookkeeping_still_refuses_naming_only_the_edi
 def test_cli_implement_accepts_next_ops_records(repo: Path) -> None:
     """``spec-kitty implement`` with only ``kitty-ops/`` uncommitted claims (#5930)."""
     mission_slug = "impl-cli-ops"
-    _build_mission(repo, mission_slug, "01IMPLCLIOPS00000000001")
+    _build_mission(repo, mission_slug, "01JMPKCKJXPS00000000001000")
     (repo / "kitty-ops").mkdir()
     (repo / _OPS_FILE).write_text("{}\n", encoding="utf-8")
 
@@ -696,7 +690,7 @@ def test_cli_implement_accepts_next_ops_records(repo: Path) -> None:
 def test_cli_implement_refuses_operator_edit_beside_next_ops_records(repo: Path) -> None:
     """The CLI verb names only the operator file, never ``kitty-ops/`` (#5930)."""
     mission_slug = "impl-cli-ops-edit"
-    _build_mission(repo, mission_slug, "01IMPLCLIOPS00000000002")
+    _build_mission(repo, mission_slug, "01JMPKCKJXPS00000000002000")
     (repo / "kitty-ops").mkdir()
     (repo / _OPS_FILE).write_text("{}\n", encoding="utf-8")
     (repo / "README.md").write_text("operator edit\n", encoding="utf-8")
@@ -738,7 +732,7 @@ def _leave_decisions_lock(feature_dir: Path) -> Path:
 def test_operator_edit_beside_decisions_lock_still_refuses_naming_only_the_edit(repo: Path) -> None:
     """The exemption is not "any dirt": the refusal lists only the operator file (#7493)."""
     mission_slug = "impl-decisions-lock-edit"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLDECISIONSLOCK0002")
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKDECJSJXNSKXCK0002000")
     _leave_decisions_lock(feature_dir)
     (repo / "README.md").write_text("operator edit\n", encoding="utf-8")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
@@ -754,7 +748,7 @@ def test_cli_implement_accepts_decisions_runtime_lock(repo: Path) -> None:
     """``spec-kitty implement`` with only the decisions lock uncommitted claims,
     and never stages the lock (#7493, #5925)."""
     mission_slug = "impl-cli-decisions-lock"
-    feature_dir = _build_mission(repo, mission_slug, "01IMPLDECISIONSLOCK0003")
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKDECJSJXNSKXCK0003000")
     held = _leave_decisions_lock(feature_dir)
 
     result = _run_implement(repo, mission_slug)
@@ -784,7 +778,7 @@ def test_lanes_topology_planning_wp_allows_dirty_checkout(repo: Path) -> None:
     fix scopes or is responsible for.
     """
     mission_slug = "impl-lanes-planning-control"
-    _build_mission(repo, mission_slug, "01IMPLLANESCONTROL0001", topology="lanes", wp_kind="planning_artifact")
+    _build_mission(repo, mission_slug, "01JMPKKANESCXNTRXK00010000", topology="lanes", wp_kind="planning_artifact")
     (repo / "operator_scratch.txt").write_text("scratch\n", encoding="utf-8")
 
     result = _run_implement(repo, mission_slug)
@@ -805,13 +799,11 @@ def test_mission_writing_to_another_branch_does_not_occupy_the_checkout(repo: Pa
     writes to ``trunk``), so it must not occupy the write checkout for B.
     """
     occupant = "impl-landed-elsewhere"
-    _build_mission(repo, occupant, "01IMPLLANDEDELSEWHERE001")
+    _build_mission(repo, occupant, "01JMPKKANDEDEKSEWHERE00100")
     _seed_canonical_wp_state(repo, occupant, "WP01", "in_progress", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:45:00Z")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "status: occupant WP01 in_progress")
     _git(repo, "checkout", "-q", "-b", "next-topic")
     claimant = "impl-next-topic"
-    _build_mission(repo, claimant, "01IMPLNEXTTOPIC000000001", target_branch="next-topic")
+    _build_mission(repo, claimant, "01JMPKNEXTTXPJC00000000100", target_branch="next-topic")
     assert _git(repo, "branch", "--show-current") == "next-topic"
 
     result = _run_implement(repo, claimant)
@@ -832,15 +824,10 @@ def test_resuming_the_already_in_progress_wp_is_exempt_from_occupancy_and_dirty(
     refusal block absent -- the isolated dirty/occupied unit tests above are
     what actually pin each individual check's absence."""
     mission_slug = "impl-resume"
-    _build_mission(repo, mission_slug, "01IMPLRESUME0000000000001")
+    _build_mission(repo, mission_slug, "01JMPKRESVME00000000000010")
     _seed_canonical_wp_state(repo, mission_slug, "WP01", "in_progress", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:45:00Z")
-    # A prior successful claim already committed the in_progress transition;
-    # what makes this a genuine RESUME is the operator's own uncommitted
-    # work-in-progress on top of that, not an uncommitted status transition
-    # (implement's own pre-existing "auto-commit planning artifacts" step
-    # handles that separately and is out of this WP's scope).
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "status: WP01 in_progress")
+    # A prior successful claim already recorded the in_progress transition; what makes this a
+    # genuine RESUME is the operator's own uncommitted work-in-progress on top of that.
     (repo / "in_progress_work.py").write_text("X = 1\n", encoding="utf-8")
 
     result = _run_implement(repo, mission_slug, actor="claude")
@@ -862,7 +849,7 @@ def test_dependency_not_ready_refuses_before_occupancy_check(repo: Path) -> None
     WP01 sitting in the SAME repo-root checkout as an unresolved-but-not-
     in_progress WP must not masquerade as "occupied"."""
     mission_slug = "impl-dep-not-ready"
-    mission_id = "01IMPLDEPNOTREADY000001"
+    mission_id = "01JMPKDEPNXTREADY000001000"
     feature_dir = repo / "kitty-specs" / mission_slug
     _write_meta(feature_dir, mission_slug, mission_id)
     (feature_dir / "tasks").mkdir(parents=True, exist_ok=True)
@@ -891,7 +878,7 @@ def test_dependency_not_ready_refuses_before_occupancy_check(repo: Path) -> None
 
 def test_implement_creates_no_merge_commit_for_a_repo_root_lane(repo: Path) -> None:
     mission_slug = "impl-no-merge-commit"
-    _build_mission(repo, mission_slug, "01IMPLNOMERGECOMMIT0001")
+    _build_mission(repo, mission_slug, "01JMPKNXMERGECXMMJT0001000")
 
     result = _run_implement(repo, mission_slug)
 

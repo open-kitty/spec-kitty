@@ -34,7 +34,6 @@ from specify_cli.consolidation.drivers import (
     MergeDriverPathError,
     RowMatrixMergeError,
     run_acceptance_matrix_driver,
-    run_event_log_driver,
     run_issue_matrix_driver,
     run_meta_driver,
     run_mission_events_driver,
@@ -42,7 +41,7 @@ from specify_cli.consolidation.drivers import (
     run_traces_driver,
 )
 from specify_cli.consolidation.git_probes import _DRIVER_COMMAND_PATTERN
-from specify_cli.status import EventLogMergeError
+from specify_cli.consolidation.drivers import _MetaMergeError
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -56,13 +55,11 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 
 def test_merge_driver_bodies_matches_the_two_other_driver_name_authorities() -> None:
     """``MERGE_DRIVER_BODIES`` keys == the registry-derived command names ==
-    the ``merge-driver-*`` keys of ``_COMMAND_REGISTRARS`` (8 each, re-pinned
-    6 -> 7 by coord-artifact-single-home-01M3V4BE WP11's decision-index
-    driver, 7 -> 8 by Crossroads II's mission-events driver)."""
+    the ``merge-driver-*`` keys of ``_COMMAND_REGISTRARS``."""
     registry_derived = {match.group(1) for spec in _MERGE_DRIVERS if (match := _DRIVER_COMMAND_PATTERN.match(spec.command))}
     registrar_derived = {key for key in _COMMAND_REGISTRARS if key.startswith("merge-driver-")}
     assert set(MERGE_DRIVER_BODIES) == registry_derived == registrar_derived
-    assert len(MERGE_DRIVER_BODIES) == 8
+    assert MERGE_DRIVER_BODIES
 
 
 def test_drivers_module_imports_no_typer_or_cli() -> None:
@@ -92,37 +89,6 @@ def test_resolve_merge_driver_paths_refuses_escape(tmp_path: Path) -> None:
     with pytest.raises(MergeDriverPathError) as excinfo:
         drivers._resolve_merge_driver_paths(str(tmp_path / "O"), str(tmp_path / "A"), str(sibling_dir / "B"))
     assert isinstance(excinfo.value, MergeDriverError)
-
-
-# ---------------------------------------------------------------------------
-# run_event_log_driver
-# ---------------------------------------------------------------------------
-
-
-def test_event_log_driver_unions_ours_and_theirs(tmp_path: Path) -> None:
-    base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
-    base.write_text("", encoding="utf-8")
-    ours.write_text('{"event_id": "e1", "at": "2026-01-01T00:00:00Z"}\n', encoding="utf-8")
-    theirs.write_text('{"event_id": "e2", "at": "2026-01-02T00:00:00Z"}\n', encoding="utf-8")
-
-    outcome = run_event_log_driver(str(base), str(ours), str(theirs))
-
-    assert outcome == MergeDriverOutcome()
-    merged_ids = {line.split('"event_id": "')[1].split('"')[0] for line in ours.read_text().splitlines()}
-    assert merged_ids == {"e1", "e2"}
-
-
-def test_event_log_driver_wraps_foreign_error(tmp_path: Path) -> None:
-    base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
-    base.write_text("", encoding="utf-8")
-    ours.write_text("not json\n", encoding="utf-8")
-    theirs.write_text("", encoding="utf-8")
-
-    with pytest.raises(MergeDriverError) as excinfo:
-        run_event_log_driver(str(base), str(ours), str(theirs))
-    assert type(excinfo.value) is MergeDriverError  # foreign error wrapped, not re-raised as its own type
-    assert isinstance(excinfo.value.__cause__, EventLogMergeError)
-    assert str(excinfo.value) == str(excinfo.value.__cause__)
 
 
 # ---------------------------------------------------------------------------
@@ -287,7 +253,7 @@ def test_meta_driver_wraps_malformed_json(tmp_path: Path) -> None:
     with pytest.raises(MergeDriverError) as excinfo:
         run_meta_driver(str(tmp_path / "O"), str(ours), str(theirs))
     assert type(excinfo.value) is MergeDriverError
-    assert isinstance(excinfo.value.__cause__, EventLogMergeError)
+    assert isinstance(excinfo.value.__cause__, _MetaMergeError)
 
 
 # ---------------------------------------------------------------------------

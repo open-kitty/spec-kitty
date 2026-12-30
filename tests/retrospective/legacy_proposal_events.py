@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict
 
 from kernel.clock import now_utc_iso
 from specify_cli.retrospective.schema import ActorRef
+from tests._support.stored_rows import store_rows
 
 logger = logging.getLogger(__name__)
 
@@ -157,23 +158,5 @@ def emit_retrospective_event(
     }
 
     events_path = feature_dir / "status.events.jsonl"
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # A fixture seeding an older log: one atomic append, no concurrent writer to serialize against.
-    from specify_cli.status._unsafe import append_raw_rows_atomic
-
-    append_raw_rows_atomic(events_path, [dict(envelope)])
-
-    logger.debug("Appended retrospective event %s (%s) to %s", event_id, event_name, events_path)
-    try:
-        from specify_cli.status import materialize
-
-        materialize(feature_dir)
-    except Exception as exc:  # noqa: BLE001 - append succeeded; keep event durable
-        logger.warning(
-            "Retrospective event %s was appended, but status.json materialization failed: %s",
-            event_id,
-            exc,
-        )
-
+    store_rows(events_path, [envelope])
     return event_id

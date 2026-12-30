@@ -33,6 +33,7 @@ from specify_cli.lanes.implement_support import LaneWorkspaceResult
 from specify_cli.status import actor_identity_str
 from specify_cli.status.work_package_lifecycle import start_implementation_status
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.status_seed import start_ledger, status_rows
 from tests._support.ansi import strip_ansi
 from tests.specify_cli.cli.commands._implement_fixtures import (
     ARGS,
@@ -180,6 +181,7 @@ def test_bulk_edit_gate_lets_a_bulk_edit_mission_with_a_valid_map_skip_the_infer
 
 def test_bulk_edit_inference_is_informational_for_the_wp_that_owns_the_occurrence_map(tmp_path: Path) -> None:
     ctx = _bulk_context(tmp_path, meta={"mission_slug": SLUG}, spec=BULK_SPEC, owned=f"kitty-specs/{SLUG}/occurrence_map.yaml")
+    start_ledger(ctx.mission_dir)
 
     with console.capture() as capture:
         implement_phases.run_bulk_edit_gate(ctx, "WP01", acknowledge_not_bulk_edit=False)
@@ -231,14 +233,14 @@ def _mission_context(repo: Path) -> ImplementContext:
 )
 def test_operational_context_carries_an_active_role_and_writes_nothing(repo: Path, actor: str | None, role: str, model: str | None) -> None:
     ctx = _mission_context(repo)
-    events_before = (ctx.mission_dir / "status.events.jsonl").read_bytes()
+    rows_before = status_rows(ctx.mission_dir)
 
     operational_context = implement_phases.build_operational_context("WP01", actor)
 
     assert operational_context.require_active_role() == role
     assert operational_context.active_model == model
     assert operational_context.current_activity == "implement"
-    assert (ctx.mission_dir / "status.events.jsonl").read_bytes() == events_before
+    assert status_rows(ctx.mission_dir) == rows_before
     assert not (repo / ".worktrees").exists()
 
 
@@ -430,9 +432,8 @@ def _calls_of(code: CodeType, run: Callable[[], _T]) -> tuple[_T, list[dict[str,
 
 
 def _claim_events(feature_dir: Path, actor: str) -> list[dict[str, Any]]:
-    lines = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()
     # The claim records the structured implementer actor; its tool is the --agent / actor given.
-    return [event for event in map(json.loads, lines) if "kind" not in event and actor_identity_str(event.get("actor") or "") == actor]
+    return [event for event in status_rows(feature_dir) if "to_lane" in event and actor_identity_str(event.get("actor") or "") == actor]
 
 
 def test_the_declared_dependencies_reach_the_workspace_allocation(repo: Path) -> None:

@@ -5,7 +5,7 @@ the CLI being on the ambient PATH.
 ``_merge_dependency_lane_tips`` ran ``git merge`` via ``subprocess.run`` with
 no ``env=``, so the custom merge drivers the CLI registers
 (``_ensure_merge_driver_git_config``; committed ``.gitattributes`` maps
-``kitty-specs/**/status.events.jsonl`` to them) resolved bare ``spec-kitty``
+``kitty-specs/**/traces/*.md`` to them) resolved bare ``spec-kitty``
 through the ambient PATH. Any caller whose PATH omits this CLI — invoked by
 absolute path, through a wrapper, from CI, or from an agent harness — got
 ``spec-kitty: command not found`` inside the driver (exit 127), so git
@@ -19,7 +19,7 @@ The fix routes both merges (and their aborts) through
 bin dir to the subprocess PATH. These tests strip that directory from PATH
 entirely and drive the real production entry points: pre-fix both raise,
 post-fix the union driver reconciles the add/add divergence and BOTH sides'
-events survive — proving the driver actually fired via the routed env, not
+entries survive — proving the driver actually fired via the routed env, not
 merely that no exception was raised. Repo shape mirrors
 ``test_worktree_allocator_merge_driver_selfheal.py`` (same add/add divergence;
 there the missing half was the driver's git-config, here it is the env).
@@ -27,7 +27,6 @@ there the missing half was the driver's git-config, here it is the env).
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -51,8 +50,8 @@ MISSION_SLUG = "issue-87-merge-env"
 MISSION_ID = "01KYHQ9FTN3W7C5J4K2M6R8QDS"
 WP_ID = "WP01"
 
-_EVENT_LOG_GITATTRIBUTES_ENTRY = "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log"
-_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-event-log %O %A %B"
+_TRACES_GITATTRIBUTES_ENTRY = "kitty-specs/**/traces/*.md merge=spec-kitty-traces"
+_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-traces %O %A %B"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -73,17 +72,16 @@ def _init_repo(repo: Path) -> None:
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
-    (repo / ".gitattributes").write_text(_EVENT_LOG_GITATTRIBUTES_ENTRY + "\n", encoding="utf-8")
+    (repo / ".gitattributes").write_text(_TRACES_GITATTRIBUTES_ENTRY + "\n", encoding="utf-8")
     (repo / "seed.txt").write_text("seed\n", encoding="utf-8")
     _git(repo, "add", ".gitattributes", "seed.txt")
     _git(repo, "commit", "-q", "-m", "seed (spec-kitty init shape)")
 
 
-def _write_status_event(feature_dir: Path, *, event_id: str, at: str) -> None:
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"event_id": event_id, "at": at, "kind": "wp_status_transition"}
-    events_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+def _write_trace_entry(feature_dir: Path, *, entry: str, at: str) -> None:
+    trace_path = feature_dir / "traces" / "notes.md"
+    trace_path.parent.mkdir(parents=True, exist_ok=True)
+    trace_path.write_text(f"- {at} {entry}\n", encoding="utf-8")
 
 
 def _assert_driver_unregistered(repo: Path) -> None:
@@ -92,7 +90,7 @@ def _assert_driver_unregistered(repo: Path) -> None:
     the allocator registers it — see
     ``test_worktree_allocator_merge_driver_selfheal.py``)."""
     result = subprocess.run(
-        ["git", "-C", str(repo), "config", "--get", "merge.spec-kitty-event-log.driver"],
+        ["git", "-C", str(repo), "config", "--get", "merge.spec-kitty-traces.driver"],
         capture_output=True,
         text=True,
     )
@@ -168,11 +166,11 @@ class TestPlanningCommitMergeResolvesDriverWithoutCliOnPath:
 
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
 
-        # Coordination branch independently ADDS status.events.jsonl.
+        # Coordination branch independently ADDS traces/notes.md.
         _git(repo, "checkout", "-q", coord_branch)
-        _write_status_event(feature_dir, event_id="evt-coord-claimed", at="2026-08-25T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-coord-claimed", at="2026-08-25T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: WP01 claimed")
+        _git(repo, "commit", "-q", "-m", "trace: WP01 claimed")
 
         # Target branch independently ADDS the SAME path with DIFFERENT
         # content — the add/add divergence only the union driver reconciles.
@@ -180,9 +178,9 @@ class TestPlanningCommitMergeResolvesDriverWithoutCliOnPath:
         feature_dir.mkdir(parents=True, exist_ok=True)
         (feature_dir / "spec.md").write_text("# Issue 87\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("## WP01\n- [ ] T001\n", encoding="utf-8")
-        _write_status_event(feature_dir, event_id="evt-mission-created", at="2026-08-25T08:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-mission-created", at="2026-08-25T08:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+mission-created event")
+        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+planning trace")
         planning_commit_sha = _git(repo, "rev-parse", "HEAD")
 
         manifest = _make_manifest(coord_branch, planning_commit_sha=planning_commit_sha)
@@ -197,16 +195,16 @@ class TestPlanningCommitMergeResolvesDriverWithoutCliOnPath:
             lanes_manifest=manifest,
         )
 
-        post_check = _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver")
+        post_check = _git(repo, "config", "--get", "merge.spec-kitty-traces.driver")
         assert post_check == _EXPECTED_DRIVER_COMMAND
 
         # The union driver actually FIRED despite the stripped ambient PATH:
-        # both sides' events survive in the merged lane branch (read via git
+        # both sides' entries survive in the merged lane branch (read via git
         # plumbing — a coord-topology lane worktree sparse-excludes the file
         # from disk by design, FR-024/FR-025/FR-029).
-        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/status.events.jsonl")
-        assert "evt-coord-claimed" in merged_text, f"coordination-branch event lost from the merged log: {merged_text!r}"
-        assert "evt-mission-created" in merged_text, f"planning-commit event lost from the merged log: {merged_text!r}"
+        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/traces/notes.md")
+        assert "trace-coord-claimed" in merged_text, f"coordination-branch entry lost from the merged trace: {merged_text!r}"
+        assert "trace-mission-created" in merged_text, f"planning-commit entry lost from the merged trace: {merged_text!r}"
 
 
 class TestDependencyTipMergeResolvesDriverWithoutCliOnPath:
@@ -224,12 +222,12 @@ class TestDependencyTipMergeResolvesDriverWithoutCliOnPath:
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
         dep_branch = code_lane_branch_name(MISSION_SLUG, "lane-dep")
 
-        # Dependency lane independently ADDS status.events.jsonl.
+        # Dependency lane independently ADDS traces/notes.md.
         _git(repo, "branch", dep_branch)
         _git(repo, "checkout", "-q", dep_branch)
-        _write_status_event(feature_dir, event_id="evt-dep-lane", at="2026-08-25T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-dep-lane", at="2026-08-25T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: dep lane event")
+        _git(repo, "commit", "-q", "-m", "trace: dep lane event")
         _git(repo, "checkout", "-q", "main")
 
         # The dependent lane's worktree independently ADDS the SAME path with
@@ -238,13 +236,13 @@ class TestDependencyTipMergeResolvesDriverWithoutCliOnPath:
         dependent_wt = repo / ".worktrees" / f"{MISSION_SLUG}-lane-c"
         dependent_wt.parent.mkdir(parents=True, exist_ok=True)
         _git(repo, "worktree", "add", "-b", dependent_branch, str(dependent_wt), "main")
-        _write_status_event(
+        _write_trace_entry(
             dependent_wt / "kitty-specs" / MISSION_SLUG,
-            event_id="evt-dependent-lane",
+            entry="trace-dependent-lane",
             at="2026-08-25T08:00:00Z",
         )
         _git(dependent_wt, "add", "kitty-specs")
-        _git(dependent_wt, "commit", "-q", "-m", "status: dependent lane event")
+        _git(dependent_wt, "commit", "-q", "-m", "trace: dependent lane event")
 
         dep_lane = ExecutionLane(
             lane_id="lane-dep",
@@ -277,9 +275,9 @@ class TestDependencyTipMergeResolvesDriverWithoutCliOnPath:
         # Regression assertion: pre-fix this raises DependencyLaneMergeConflictError.
         _merge_dependency_lane_tips(repo, dependent_wt, MISSION_SLUG, dependent_lane, manifest)
 
-        post_check = _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver")
+        post_check = _git(repo, "config", "--get", "merge.spec-kitty-traces.driver")
         assert post_check == _EXPECTED_DRIVER_COMMAND
 
-        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "status.events.jsonl").read_text(encoding="utf-8")
-        assert "evt-dep-lane" in merged_text, f"dep-lane event lost: {merged_text!r}"
-        assert "evt-dependent-lane" in merged_text, f"dependent-lane event lost: {merged_text!r}"
+        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "traces" / "notes.md").read_text(encoding="utf-8")
+        assert "trace-dep-lane" in merged_text, f"dep-lane entry lost: {merged_text!r}"
+        assert "trace-dependent-lane" in merged_text, f"dependent-lane entry lost: {merged_text!r}"

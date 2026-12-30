@@ -10,8 +10,7 @@ import typer
 
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import materialize
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.specify_cli.cli.commands.agent.test_feature_finalize_bootstrap import (
     MODULE,
     _common_patches,
@@ -116,18 +115,14 @@ def test_validate_only_reports_stale_pin_refresh_and_preserves_files(tmp_path: P
             execution_mode="worktree",
         ),
     )
-    materialize(feature_dir)
     amended_sha = _git_commit_marker(tmp_path)
     assert amended_sha != recorded_sha
 
     before = _snapshot_files(tmp_path)
     refs_before = _git(tmp_path, "for-each-ref", "--format=%(refname) %(objectname)")
     index_before = _index_snapshot(tmp_path)
-    event_path = feature_dir / "status.events.jsonl"
-    events_before = event_path.read_bytes()
+    rows_before = status_rows(feature_dir)
     status_before = _git(tmp_path, "status", "--porcelain=v1", "--untracked-files=all")
-    assert "status.events.jsonl" in status_before
-    assert "status.json" in status_before
     emitted: list[dict[str, object]] = []
     validate_patches = {**patches, f"{SEAM}._emit_json": emitted.append}
     _run_finalize(mission_slug, validate_patches, validate_only=True, refresh=True)
@@ -152,12 +147,10 @@ def test_validate_only_reports_stale_pin_refresh_and_preserves_files(tmp_path: P
     findings = refresh_preflight.get("status_findings")
     assert isinstance(findings, list) and all(isinstance(finding, str) for finding in findings)
     assert any("primary worktree has pending changes" in finding for finding in findings)
-    assert any("status.events.jsonl" in finding for finding in findings)
-    assert any("status.json" in finding for finding in findings)
     assert _snapshot_files(tmp_path) == before, "validate-only must not write any artifact"
     assert _git(tmp_path, "for-each-ref", "--format=%(refname) %(objectname)") == refs_before
     assert _index_snapshot(tmp_path) == index_before
-    assert event_path.read_bytes() == events_before, "validate-only must preserve event bytes exactly"
+    assert status_rows(feature_dir) == rows_before, "validate-only must record nothing"
     assert _git(tmp_path, "status", "--porcelain=v1", "--untracked-files=all") == status_before
 
 

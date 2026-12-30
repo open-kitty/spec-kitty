@@ -8,8 +8,8 @@ CI ``fast-tests-cli`` snapshots flaky (local wide vs CI 80-column wrap points).
 
 from __future__ import annotations
 
-import typer
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from tests.specify_cli.cli.commands._help_snapshot import (

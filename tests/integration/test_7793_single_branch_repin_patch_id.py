@@ -27,7 +27,7 @@ import pytest
 from tests.integration.test_5939_single_branch_autowalk_guards import _commit_specs, _env, _git, _sk
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _SHAPES = ("commit_to_target", "minted")
 

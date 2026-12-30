@@ -24,7 +24,7 @@ These three tests each pin a distinct, non-fakeable facet of the fix:
   before execution begins, an ownership-only amendment must still visibly
   regenerate (lane topology union or a re-captured tip), so the fix cannot
   be a blanket "never touch lanes.json again" refusal.
-* ``test_execution_begun_path_does_not_write_status_json`` — the read-does-
+* ``test_execution_begun_path_records_no_status`` — the read-does-
   not-write invariant. It snapshots the resolved status-surface directory's
   file set + content hashes before/after the execution-begun finalize call
   and asserts nothing changed, so a lazy ``reducer.materialize()`` swapped
@@ -34,10 +34,9 @@ These three tests each pin a distinct, non-fakeable facet of the fix:
 
 from __future__ import annotations
 
-import hashlib
 import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -46,7 +45,7 @@ from specify_cli.coordination.surface_resolver import (
 )
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.specify_cli.cli.commands.agent.finalize_runner import add_owned_file, run_finalize
 from tests.specify_cli.cli.commands.agent.test_feature_finalize_bootstrap import (
     MODULE,
@@ -239,41 +238,11 @@ def test_pre_execution_amendment_actually_regenerates(tmp_path: Path) -> None:
     )
 
 
-def _hash_status_surface_files(directory: Path) -> dict[str, str]:
-    """Content-hash the STATUS-surface files under ``directory``.
-
-    Scoped to ``status.json`` (must never exist — a ``reducer.materialize()``
-    call is the only thing that creates it) and ``status.events.jsonl`` (the
-    event log the read-only recipe reads but must never append to). Deliberately
-    EXCLUDES ``lanes.json`` and every other planning artifact: those are the
-    NORMAL write surface finalize legitimately rewrites on every run (T015
-    scopes this WP strictly to preserving the ``planning_commit_sha`` FIELD
-    inside that rewrite, not freezing the whole file) — asserting them
-    unchanged would conflate the write phase with the read-only gate this
-    test targets.
-    """
-    hashes: dict[str, str] = {}
-    for name in ("status.json", "status.events.jsonl"):
-        path = directory / name
-        if path.is_file():
-            # Non-charter use (TID251): a byte-for-byte file-integrity check
-            # on the raw status-surface files, not charter markdown content —
-            # `charter.hasher.hash_content()` normalizes BOM/line-endings for
-            # charter staleness comparison, which is the wrong semantics here.
-            hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()  # noqa: TID251
-    return hashes
-
-
-def test_execution_begun_path_does_not_write_status_json(tmp_path: Path) -> None:
+def test_execution_begun_path_records_no_status(tmp_path: Path) -> None:
     """Renata's crux hazard: the execution-begun read path must not WRITE.
 
-    Pins the read-does-not-write invariant two ways: (1) ``status.json`` must
-    not exist before or after, and ``status.events.jsonl`` must be
-    byte-identical before/after; (2) ``reducer.materialize`` must never be
-    called. A lazy ``reducer.materialize()`` swapped in for the mandated
-    ``get_all_wp_lanes`` read would create ``status.json`` and fail assertion
-    (1) even if it happened to also satisfy the preservation behavior — no
-    reviewer eyeball can catch that without this pin.
+    The execution-begun gate only asks which work packages started; the ledger must hold
+    exactly the rows it held before the run.
     """
     mission_slug = "064-lane-feature"
     feature_dir = _setup_lane_based_feature(tmp_path, mission_slug)
@@ -293,28 +262,15 @@ def test_execution_begun_path_does_not_write_status_json(tmp_path: Path) -> None
     _git_advance_tip(tmp_path)
     _amend_wp01_owned_files(feature_dir)
 
-    read_dir = resolve_status_surface_with_anchor(tmp_path, mission_slug).read_dir
-    assert not (read_dir / "status.json").exists(), (
-        "sanity: status.json must not exist before the execution-begun run (reducer.materialize() has never been called yet)"
-    )
-    before_files = _hash_status_surface_files(read_dir)
-    assert before_files, "sanity: the status surface must already contain the seeded event log"
+    rows_before = status_rows(feature_dir)
+    assert rows_before, "sanity: the ledger must already hold the seeded move"
     lanes_before = read_lanes_json(feature_dir)
     assert lanes_before is not None
     wp02_lane_before = lanes_before.lane_for_wp("WP02")
     assert wp02_lane_before is not None
 
-    with patch(
-        "specify_cli.status.reducer.materialize",
-        side_effect=AssertionError(
-            "reducer.materialize() must NEVER be called by the execution-begun "
-            "finalize gate — it writes status.json to disk, which a read-only "
-            "signal helper must never do (C-005)."
-        ),
-    ) as materialize_spy:
-        exit_code = run_finalize(mission_slug, patches)
+    exit_code = run_finalize(mission_slug, patches)
 
-    materialize_spy.assert_not_called()
     assert exit_code == 0, f"the execution-begun re-finalize must succeed; exit code {exit_code!r}"
     # #5573: WP02 is started, so the overlap amendment must not move it off
     # its recorded lane (lane ids key the branch and worktree holding its work).
@@ -327,13 +283,4 @@ def test_execution_begun_path_does_not_write_status_json(tmp_path: Path) -> None
         f"(#5573): WP02 went {wp02_lane_before.lane_id!r} -> {wp02_lane_after.lane_id!r}; "
         f"lanes after: {sorted((lane.lane_id, tuple(lane.wp_ids)) for lane in lanes_after.lanes)!r}"
     )
-    assert not (read_dir / "status.json").exists(), (
-        "the execution-begun finalize path must not create status.json — that is exclusively reducer.materialize()'s side effect"
-    )
-
-    after_files = _hash_status_surface_files(read_dir)
-    assert after_files == before_files, (
-        "the execution-begun finalize path must not modify status.json or "
-        f"status.events.jsonl under the resolved status surface ({read_dir}); "
-        f"before={before_files!r} after={after_files!r}"
-    )
+    assert status_rows(feature_dir) == rows_before, "the execution-begun finalize path must record nothing"

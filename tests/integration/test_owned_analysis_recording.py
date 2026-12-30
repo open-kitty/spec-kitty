@@ -13,7 +13,7 @@ from specify_cli.analysis_report import check_analysis_report_current
 from tests.integration.test_explicit_checkout_commands import SLUG, checkouts as checkouts, git, snapshot
 from tests.integration.test_owned_pr_bound_finalization import pr_bound_checkouts as pr_bound_checkouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 BODY = "---\nschema: analysis-findings/v1\nfindings: []\ncounts: {critical: 0, high: 0, medium: 0, low: 0, info: 0}\n---\n\n# Analysis\nNo blocking findings.\n"
 REPORT = f"kitty-specs/{SLUG}/analysis-report.md"
 

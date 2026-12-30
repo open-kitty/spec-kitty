@@ -204,7 +204,6 @@ class TestPostMergeRefreshAndInvariant:
                 return_value=None,
             ),
             patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
             patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
             patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
         ]
@@ -220,7 +219,7 @@ class TestPostMergeRefreshAndInvariant:
                 strategy=MergeStrategy.SQUASH,
             )
 
-        # Required ordering: hard_refresh → mark_done → status_check → safe_commit.
+        # Required ordering: hard_refresh → status_check → safe_commit → mark_done (recorded once the landing verified).
         assert "hard_refresh" in call_log, f"FR-013: post-merge `git reset --hard HEAD` must fire; call_log={call_log}"
         assert "mark_done" in call_log, "Merged WPs must be recorded as done after refresh"
         assert "status_check" in call_log, f"FR-014: post-merge `git status --porcelain` must fire; call_log={call_log}"
@@ -230,7 +229,7 @@ class TestPostMergeRefreshAndInvariant:
         mark_done_idx = call_log.index("mark_done")
         status_idx = call_log.index("status_check")
         commit_idx = call_log.index("safe_commit")
-        assert refresh_idx < mark_done_idx < status_idx < commit_idx, f"Expected refresh → mark_done → status → safe_commit, got {call_log}"
+        assert refresh_idx < status_idx < commit_idx < mark_done_idx, f"Expected refresh → status → safe_commit → mark_done, got {call_log}"
 
     def test_invariant_violation_aborts_before_safe_commit(self, tmp_path: Path) -> None:
         """FR-014: an unexpected diverging path aborts the merge before safe_commit."""
@@ -320,7 +319,6 @@ class TestPostMergeRefreshAndInvariant:
                 return_value=None,
             ),
             patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
             patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
             patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
         ]

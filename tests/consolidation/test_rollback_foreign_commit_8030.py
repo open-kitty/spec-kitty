@@ -74,8 +74,8 @@ class _Kind:
 
 _LANES_TARGET = _Kind("lanes", "target", "_phase_commit_and_assert")
 _COORD_TARGET = _Kind("coord", "target", "_phase_commit_and_assert")
-_COORD_COORD = _Kind("coord", "coord", "_phase_bake_and_pre_target_done")
-_LANES_MISSION = _Kind("lanes", "coord", "_phase_bake_and_pre_target_done")
+_COORD_COORD = _Kind("coord", "coord", "_phase_bake_mission_number")
+_LANES_MISSION = _Kind("lanes", "coord", "_phase_bake_mission_number")
 
 _DOOR_KINDS = (_LANES_TARGET, _COORD_COORD)
 
@@ -279,7 +279,7 @@ specify_cli.main()
 #: (injection kind, the phase whose recorder records F, the next phase the kill lands in)
 _ABORT_CASES = [
     (_Kind("lanes", "target", "_phase_mission_to_target"), "_phase_capture_and_baseline", "01M8030W"),
-    (_Kind("coord", "coord", "_phase_bake_and_pre_target_done"), "_phase_mission_to_target", "01M8030X"),
+    (_Kind("coord", "coord", "_phase_bake_mission_number"), "_phase_mission_to_target", "01M8030X"),
 ]
 
 

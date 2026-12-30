@@ -55,7 +55,6 @@ def _make_state(*, coord_husk: Path) -> _MoveTaskState:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,

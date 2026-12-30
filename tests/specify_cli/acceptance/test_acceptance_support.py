@@ -16,10 +16,13 @@ from specify_cli.acceptance.recorded_conventions import RecordedConfig, Recorded
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
 from specify_cli.status.models import ReviewResult, TransitionRequest
-from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, write_single_lane_manifest
+from specify_cli.status.read_client import CoreReadCode, EventsReadClient, StatusReadRefused
+from tests.lane_test_utils import commit_lane_implementation, create_lane_branch, derive_mission_id, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, record_evidence_prerequisites
+from tests._support.status_seed import edit_status_rows
 from tests._support.landing import LANDED
 from tests._support.mission_definition import record_without_path_conventions
+from tests._support.default_ledger import use_empty_services
 
 pytestmark = [pytest.mark.integration]
 
@@ -32,7 +35,7 @@ def _write_acceptance_meta(feature_repo: Path, mission_slug: str) -> None:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01KNXQS9ATWWFXS3K5ZJ9E5008",
+                "mission_id": derive_mission_id(mission_slug),
                 "mission_slug": mission_slug,
                 "mission_number": 1,
                 "slug": mission_slug,
@@ -198,17 +201,14 @@ def _force_lane(feature_repo: Path, mission_slug: str, wp_id: str, to_lane: str)
 
 
 def _remove_runtime_annotation_field(feature_repo: Path, mission_slug: str, field_name: str) -> None:
-    """Remove one runtime slot from the canonical annotation stream fixture."""
-    events_path = feature_repo / "kitty-specs" / mission_slug / "status.events.jsonl"
-    rows = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
-    for row in rows:
-        delta = row.get("delta")
-        if isinstance(delta, dict):
-            delta.pop(field_name, None)
-    events_path.write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
-        encoding="utf-8",
-    )
+    """Record the Mission's history again without one runtime slot."""
+
+    def without_field(row: dict[str, Any]) -> dict[str, Any]:
+        if isinstance(row.get("delta"), dict):
+            row["delta"] = {name: value for name, value in row["delta"].items() if name != field_name}
+        return row
+
+    edit_status_rows(feature_repo / "kitty-specs" / mission_slug, without_field)
 
 
 def _passing_acceptance_matrix(mission_slug: str) -> AcceptanceMatrix:
@@ -259,8 +259,6 @@ def test_perform_acceptance_without_commit(feature_repo: Path, mission_slug: str
     run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
 
     _land_wp(feature_repo, mission_slug, "WP01")
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Land WP01"], cwd=feature_repo)
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
     assert summary.lanes["planned"] == []
@@ -357,8 +355,6 @@ def test_accept_command_reports_approved_wps_without_closing(feature_repo: Path,
     _approve_wp(feature_repo, mission_slug, "WP01")
     _approve_wp(feature_repo, mission_slug, "WP02")
     _force_lane(feature_repo, mission_slug, "WP03", "canceled")
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Approve WPs"], cwd=feature_repo)
     # Accept commits the acceptance meta through the protected-primary router
     # (01KVMBD6). A flattened mission (no coordination_branch) commits to the
     # current ref; 'main' is protected and would be refused, so run accept from
@@ -403,14 +399,13 @@ def test_accept_command_reports_approved_wps_without_closing(feature_repo: Path,
     assert summary.recommended_fix_order == []
 
 
-def test_accept_diagnose_json_reports_missing_events_bootstrap_issue(feature_repo: Path, mission_slug: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_accept_diagnose_json_refuses_a_mission_without_a_ledger(feature_repo: Path, mission_slug: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.utils import run
 
-    feature_dir = feature_repo / "kitty-specs" / mission_slug
     _write_acceptance_meta(feature_repo, mission_slug)
-    (feature_dir / "status.events.jsonl").unlink()
     run(["git", "add", "-A"], cwd=feature_repo)
-    run(["git", "commit", "-m", "Add meta and remove status event log"], cwd=feature_repo)
+    run(["git", "commit", "-m", "Add meta"], cwd=feature_repo)
+    use_empty_services()  # the Mission has no ledger
 
     monkeypatch.chdir(feature_repo)
     result = runner.invoke(
@@ -424,11 +419,8 @@ def test_accept_diagnose_json_reports_missing_events_bootstrap_issue(feature_rep
         ],
     )
 
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["diagnose"] is True
-    assert any("status.events.jsonl" in issue for issue in payload["activity_issues"])
-    assert any("finalize-tasks" in issue for issue in payload["activity_issues"])
+    assert result.exit_code == 1, result.output
+    assert "MISSION_LEDGER_NOT_FOUND" in json.loads(result.stdout)["error"]
     assert "Traceback" not in result.output
 
 
@@ -448,8 +440,6 @@ def test_accept_no_commit_reports_merge_pending_without_mutation(feature_repo: P
     run(["git", "commit", "-m", "Add meta"], cwd=feature_repo)
     _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
 
     before_events = len(read_events(feature_dir))
     monkeypatch.chdir(feature_repo)
@@ -553,28 +543,33 @@ def test_accept_diagnose_json_blocks_corrupt_lanes_json(feature_repo: Path, miss
     assert status.stdout == ""
 
 
-def test_accept_diagnose_json_refuses_corrupt_status_log(feature_repo: Path, mission_slug: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A corrupt status log refuses ``--diagnose`` with exit 1, no partial readiness report, and nothing written."""
+def test_accept_diagnose_json_refuses_an_unreadable_status(feature_repo: Path, mission_slug: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A status that cannot be read refuses ``--diagnose`` with exit 1, no partial readiness report, and nothing written."""
     from tests.lane_test_utils import write_single_lane_manifest
     from tests.utils import run
 
     _write_acceptance_meta(feature_repo, mission_slug)
     mission_dir = feature_repo / "kitty-specs" / mission_slug
     write_single_lane_manifest(mission_dir)
-    (mission_dir / "status.events.jsonl").write_text("{torn-json\n", encoding="utf-8")
     run(["git", "branch", "-M", "main"], cwd=feature_repo)
     run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Seed corrupt canonical status"], cwd=feature_repo)
+    run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
     run(["git", "checkout", "-b", f"kitty/mission-{mission_slug}"], cwd=feature_repo)
     before_head = run(["git", "rev-parse", "HEAD"], cwd=feature_repo).stdout
     monkeypatch.chdir(feature_repo)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    for accessor in ("mission_overview", "wp_history"):
+        monkeypatch.setattr(EventsReadClient, accessor, refuse)
 
     result = runner.invoke(cli_app, ["accept", "--mission", mission_slug, "--diagnose", "--json"])
 
     assert result.exit_code == 1, result.output
     payload = json.loads(result.stdout)
-    assert "Status event log is corrupted" in payload["error"], payload
-    assert "skipped_checks" not in payload, "no partial readiness report is promised for an unreadable log"
+    assert "could not be read" in payload["error"], payload
+    assert "skipped_checks" not in payload, "no partial readiness report is promised for an unreadable status"
     assert run(["git", "rev-parse", "HEAD"], cwd=feature_repo).stdout == before_head
     assert run(["git", "status", "--short"], cwd=feature_repo).stdout == ""
 
@@ -609,8 +604,6 @@ def test_accept_diagnose_does_not_mutate_matrix_metadata_or_events(feature_repo:
     run(["git", "commit", "-m", "Prepare accepted lane mission"], cwd=feature_repo)
     _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
     run(["git", "checkout", "-b", f"kitty/mission-{mission_slug}"], cwd=feature_repo)
 
     matrix_path = feature_dir / "acceptance-matrix.json"
@@ -674,8 +667,6 @@ def test_accept_diagnose_does_not_execute_custom_negative_invariants(feature_rep
     run(["git", "commit", "-m", "Prepare custom invariant mission"], cwd=feature_repo)
     _prepare_lanes(feature_repo, mission_slug)
     _approve_wp(feature_repo, mission_slug, "WP01")
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Approve WP01"], cwd=feature_repo)
     run(["git", "checkout", "-b", f"kitty/mission-{mission_slug}"], cwd=feature_repo)
 
     before_matrix = (feature_dir / "acceptance-matrix.json").read_text(encoding="utf-8")
@@ -739,8 +730,6 @@ def test_accept_does_not_require_done_evidence_for_approved_wp(feature_repo: Pat
         reason="Expedited approval without review",
         repo_root=feature_repo,
     )
-    run(["git", "add", "."], cwd=feature_repo)
-    run(["git", "commit", "-m", "Force-approve WP01"], cwd=feature_repo)
     # Run accept from the mission branch: a flattened mission's acceptance commit
     # is refused on the protected primary 'main' (01KVMBD6). kitty/mission-<slug>
     # is never protected. Mirrors the sibling tests; the auth gate does not fire
@@ -917,8 +906,6 @@ def test_acceptance_succeeds_for_done_wp_without_assignee(feature_repo: Path, mi
     run(["git", "commit", "-m", "Add lane metadata"], cwd=feature_repo)
     _land_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
-    run(["git", "add", "-A"], cwd=feature_repo)
-    run(["git", "commit", "-m", "Move to done without runtime assignee"], cwd=feature_repo)
 
     # Strict validation should NOT complain about missing assignee for done lane
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
@@ -928,7 +915,6 @@ def test_acceptance_succeeds_for_done_wp_without_assignee(feature_repo: Path, mi
 # T040: Test that doing/for_review WPs still require assignee (Bug #119)
 def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_slug: str) -> None:
     """Doing and for_review WPs should still require assignee."""
-    from tests.utils import run
 
     write_single_lane_manifest(feature_repo / "kitty-specs" / mission_slug)
     _prepare_lanes(feature_repo, mission_slug)
@@ -936,7 +922,6 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     # Test doing lane
     _start_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "assignee")
-    run(["git", "commit", "-am", "Move to doing without runtime assignee"], cwd=feature_repo)
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
     assert any("missing assignee" in issue for issue in summary.metadata_issues), "Doing lane should still require assignee"
@@ -944,7 +929,6 @@ def test_assignee_still_required_for_active_lanes(feature_repo: Path, mission_sl
     # Test for_review lane
     _implement(feature_repo, mission_slug, "WP01")
     _move(feature_repo, mission_slug, "WP01", ("in_progress", "for_review"), _IMPLEMENTER)
-    run(["git", "commit", "-am", "Move to for_review without assignee"], cwd=feature_repo)
 
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
     assert any("missing assignee" in issue for issue in summary.metadata_issues), "For_review lane should still require assignee"
@@ -962,11 +946,9 @@ def test_required_fields_still_enforced(feature_repo: Path, mission_slug: str) -
     lane with no implementer is refused" is pinned in
     ``tests/specify_cli/acceptance/test_implementer_repair_hint.py``.
     """
-    from tests.utils import run
 
     _start_wp(feature_repo, mission_slug, "WP01")
     _remove_runtime_annotation_field(feature_repo, mission_slug, "agent")
-    run(["git", "commit", "-am", "Move to doing without runtime agent"], cwd=feature_repo)
     summary = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True)
     assert not any("missing agent" in issue for issue in summary.metadata_issues), "the claim, not the slot, names the implementer"
 

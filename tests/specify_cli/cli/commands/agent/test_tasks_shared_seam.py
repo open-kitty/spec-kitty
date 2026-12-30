@@ -158,38 +158,6 @@ def test_patched_subprocess_intercepts_resolve_git_common_dir(tmp_path: Path) ->
     run_mock.assert_called_once()
 
 
-def test_patched_coord_topology_intercepts_skip_target_branch_commit(tmp_path: Path) -> None:
-    """``tasks._coord_topology_active`` moved-sibling route + short-circuit order.
-
-    With coord topology inactive the ``and`` short-circuits BEFORE the
-    protection policy resolve — the verbatim evaluation order is part of the
-    contract (no policy I/O on flat missions).
-    """
-    with (
-        patch(f"{_TASKS}._coord_topology_active", return_value=False) as coord_mock,
-        patch(f"{_TASKS}.ProtectionPolicy") as policy_mock,
-    ):
-        result = tasks._skip_target_branch_commit(tmp_path, "some-mission", "main")
-    assert result is False
-    coord_mock.assert_called_once_with(tmp_path, "some-mission")
-    policy_mock.resolve_for_mission.assert_not_called()
-
-
-def test_patched_protection_policy_intercepts_skip_target_branch_commit(
-    tmp_path: Path,
-) -> None:
-    """``tasks.ProtectionPolicy`` route: coord active + protected primary → skip."""
-    with (
-        patch(f"{_TASKS}._coord_topology_active", return_value=True),
-        patch(f"{_TASKS}.ProtectionPolicy") as policy_mock,
-    ):
-        policy_mock.resolve_for_mission.return_value.is_protected.return_value = True
-        result = tasks._skip_target_branch_commit(tmp_path, "some-mission", "main")
-    assert result is True
-    policy_mock.resolve_for_mission.assert_called_once_with(tmp_path, "some-mission")
-    policy_mock.resolve_for_mission.return_value.is_protected.assert_called_once_with("main")
-
-
 def test_patched_protection_policy_intercepts_protected_branch_error(tmp_path: Path) -> None:
     """``tasks.ProtectionPolicy`` route inside ``_protected_branch_status_commit_error``."""
     with patch(f"{_TASKS}.ProtectionPolicy") as policy_mock:

@@ -1,7 +1,6 @@
 Usage: tasks move-task [OPTIONS] {task_id}
 Move task between lanes (planned → claimed → in_progress → for_review → in_review → approved → done).
-``blocked`` and ``canceled`` are reachable from the other lanes. ``doing`` is
-accepted as an input alias of ``in_progress`` and is never recorded.
+``blocked`` and ``canceled`` are reachable from the other lanes.
 Review-rejection edges (a backward move out of review — ``--to planned`` from
 in_progress/for_review/in_review/approved, or ``in_review → in_progress``) MUST
 carry a rationale: pass ``--review-feedback-file``. That rationale is emitted
@@ -27,7 +26,7 @@ spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedba
 Arguments
 * task_id <str> Task ID (e.g., WP01) [required]
 Options
-* --to <str> Target lane (planned/claimed/in_progress/for_review/in_review/approved/done/blocked/canceled; doing is accepted as an alias of in_progress) [required]
+* --to <str> Target lane (planned/claimed/in_progress/for_review/in_review/approved/done/blocked/canceled) [required]
 --mission <str> Mission slug
 --agent,--actor <str> Agent name (alias: --actor, matching issue-verdict's vocabulary). When the move hands the WP back for work (a rejection, a reopen, for_review -> in_progress) it records only who acted and does not reassign the WP; use --assignee for that. If both --agent and --actor are given, the one supplied LAST on the command line wins.
 --model <str> Refused: the dispatch Op carries no model identifier (#7013); omit it
@@ -46,7 +45,6 @@ Options
 --reviewer-failure-reason <str> Reason the intended reviewer failed.
 --done-override-reason <str> Required when --to done and merge ancestry cannot be verified; recorded in history/event reason. Not accepted when the Mission's lifecycle declares land on the move: `spec-kitty consolidate` makes it
 --force Force move even with unchecked subtasks (does not bypass planned rollback feedback requirement). Out of in_review or approved it needs --note.
---tracker-ref <str> External tracker reference (e.g., '#1298' or 'JIRA-123'). Repeatable; appended to the WP frontmatter tracker_refs.
 --skip-review-artifact-check Override a rejected latest review artifact when arbiter-approving; requires --note and records override evidence.
 --auto-commit --no-auto-commit Commit this move's record (the transition, its note and its review verdict); only an explicit --no-auto-commit keeps it uncommitted. Lane deliverables follow the project config
 --json Output JSON format

@@ -29,7 +29,6 @@ from specify_cli.cli.commands import accept as accept_module
 from specify_cli.frontmatter import read_frontmatter, write_frontmatter
 from specify_cli.status.emit import build_claim_policy_metadata
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import materialize
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import (
     commit_lane_implementation,
@@ -166,7 +165,6 @@ def _build_accept_ready_mission(tmp_path: Path) -> tuple[Path, Path]:
             reason="Test setup: approved work package lands as done",
         ),
     )
-    materialize(feature_dir)
 
     subprocess.run(["git", "-C", str(repo_root), "add", "-A"], check=True, capture_output=True)
     subprocess.run(

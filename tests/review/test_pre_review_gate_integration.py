@@ -94,9 +94,10 @@ from specify_cli.review.scope_source import DeclaredCommandScopeSource
 from specify_cli.review.test_timeout import WHOLE_COMMAND_TEST_TIMEOUT_SECONDS
 from specify_cli.status.wp_metadata import read_wp_frontmatter
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.default_ledger import use_empty_services
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_mission_meta
 from tests.mocked_env import setup_mocked_env
@@ -453,7 +454,6 @@ def _run_move(
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=force,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=json_output,
@@ -495,7 +495,7 @@ def test_coord_identity_runs_selected_gate_against_real_failure(tmp_path: Path, 
     )
     coord.mkdir(parents=True)
     _seed_wp_event(coord, "WP01", "in_progress")
-    before = (coord / "status.events.jsonl").read_bytes()
+    before = read_events(coord)
     assert not (coord / "meta.json").exists()
     assert placement_seam(repo, _MISSION).read_dir(MissionArtifactKind.PRIMARY_METADATA) == primary
     assert placement_seam(repo, _MISSION).read_dir(MissionArtifactKind.STATUS_STATE) == coord
@@ -535,9 +535,7 @@ def test_coord_identity_runs_selected_gate_against_real_failure(tmp_path: Path, 
     assert router.write_dir == coord
     assert router.status_calls[0].feature_dir == coord
     # The existing recording port captures the transition without emitting it.
-    assert len(read_events(coord)) == 1
-    assert (coord / "status.events.jsonl").read_bytes() == before
-    assert not (primary / "status.events.jsonl").exists()
+    assert read_events(coord) == before
     assert not (coord / "meta.json").exists()
 
 
@@ -588,7 +586,8 @@ def test_new_failure_surfaced_by_the_real_gate_red_first(tmp_path: Path) -> None
     assert len(router_off.status_calls) == 1
     assert router_off.status_calls[0].policy_metadata is None
 
-    # --- CAUGHT: hook enabled (default) -> the same breakage is surfaced ---
+    # --- CAUGHT: hook enabled (default) -> the same breakage is surfaced (the same Mission, in a new ledger) ---
+    use_empty_services()
     feature_dir_on, _wp_on = _build_wp_file(
         tmp_path / "hook-on",
         _MISSION,
@@ -1371,7 +1370,7 @@ raise SystemExit(result.exit_code)
         assert libc.prctl(36, 0, 0, 0, 0) == 0
 
     events_after = read_events(feature_dir)
-    snapshot = materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     assert events_after == events_before
     assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
     assert snapshot.event_count == len(events_before)

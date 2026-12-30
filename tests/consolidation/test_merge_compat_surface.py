@@ -27,7 +27,6 @@ from specify_cli.cli.commands import consolidate as shim
 from specify_cli.consolidation import (
     _constants,
     bookkeeping_projection as bp,
-    coord_strand,
     done_bookkeeping as db,
     entry_preflight,
     forecast,
@@ -72,8 +71,6 @@ _GIT_PROBES_SYMBOLS: tuple[str, ...] = (
 _CONSTANTS_SYMBOLS: tuple[str, ...] = (
     "TARGET_BRANCH_NOT_SYNCHRONIZED",
     "TARGET_BRANCH_SYNC_INVARIANT",
-    "_STATUS_EVENTS_FILENAME",
-    "_STATUS_FILENAME",
     "_SAFE_PATH_SEGMENT_DIAGNOSTIC",
     "LINEAR_HISTORY_REJECTION_TOKENS",
     "MissionBranchBlocker",
@@ -117,11 +114,7 @@ _MISSION_NUMBER_BAKE_SYMBOLS: tuple[str, ...] = ("_bake_mission_number_into_miss
 # so those three symbols left this shim's re-export surface.
 _BOOKKEEPING_PROJECTION_SYMBOLS: tuple[str, ...] = (
     "_validate_mission_slug_path_segment",
-    "_target_bookkeeping_status_paths",
     "_assert_status_path_within_target_surface",
-    "_assert_status_surface_path_is_trusted",
-    "_target_branch_still_at_baseline",
-    "_project_status_bookkeeping_to_target",
 )
 
 # ``forecast`` re-exports nothing (no identity battery in test_forecast_seam.py
@@ -153,7 +146,7 @@ def test_map_has_no_duplicate_source_symbol() -> None:
         + _BOOKKEEPING_PROJECTION_SYMBOLS
     )
     assert len(all_names) == len(set(all_names)), f"duplicate symbol across seam batteries: {sorted({n for n in all_names if all_names.count(n) > 1})}"
-    assert len(all_names) == len(SYMBOL_RESIDUAL_MAP) == 45
+    assert len(all_names) == len(SYMBOL_RESIDUAL_MAP) == 39
 
 
 # ===========================================================================
@@ -180,8 +173,6 @@ _RETIRED_BATTERY_UNION: frozenset[str] = frozenset(
         # test_constants_seam.py identity-parametrize list (9)
         "TARGET_BRANCH_NOT_SYNCHRONIZED",
         "TARGET_BRANCH_SYNC_INVARIANT",
-        "_STATUS_EVENTS_FILENAME",
-        "_STATUS_FILENAME",
         "_SAFE_PATH_SEGMENT_DIAGNOSTIC",
         "LINEAR_HISTORY_REJECTION_TOKENS",
         "MissionBranchBlocker",
@@ -215,11 +206,7 @@ _RETIRED_BATTERY_UNION: frozenset[str] = frozenset(
         # test_bookkeeping_projection_seam.py SHIM_REEXPORTED (6; WP09 T048 retired
         # the 3 snapshot/restore-compensator symbols to the owner compensator)
         "_validate_mission_slug_path_segment",
-        "_target_bookkeeping_status_paths",
         "_assert_status_path_within_target_surface",
-        "_assert_status_surface_path_is_trusted",
-        "_target_branch_still_at_baseline",
-        "_project_status_bookkeeping_to_target",
         # test_forecast_seam.py -- no identity battery (none retired).
     }
 )
@@ -234,7 +221,7 @@ def test_consolidated_map_is_superset_of_retired_batteries() -> None:
     # sets; this pins the union produced no accidental duplicate-symbol
     # collisions across the 8 retired per-seam batteries (a count invariant,
     # not a membership one -- membership is pinned by the literals themselves).
-    assert len(_RETIRED_BATTERY_UNION) == 45
+    assert len(_RETIRED_BATTERY_UNION) == 39
     missing = _RETIRED_BATTERY_UNION - set(SYMBOL_RESIDUAL_MAP)
     assert not missing, f"consolidated guard dropped symbols: {sorted(missing)}"
     assert set(SYMBOL_RESIDUAL_MAP) >= _RETIRED_BATTERY_UNION
@@ -295,7 +282,6 @@ _SEAM_IMPORT_TARGETS: tuple[tuple[str, ModuleType], ...] = (
     ("bookkeeping_projection", bp),
     # #2026: the executor phase split modules.
     ("run_state", run_state),
-    ("coord_strand", coord_strand),
     ("phase_claim", phase_claim),
     ("phase_advance", phase_advance),
     ("phase_bookkeeping", phase_bookkeeping),

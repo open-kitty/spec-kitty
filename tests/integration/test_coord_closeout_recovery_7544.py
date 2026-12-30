@@ -9,26 +9,20 @@ A Mission created without ``--topology`` and settled to ``lanes_with_coord`` by 
 * ``consolidate --abort`` tears the coordination worktree down (operator ruling on #5406), and
 * the next ``consolidate`` rematerializes it and lands every lane (#5406).
 
-A second scenario (the #5931 real-CLI kill, formerly its own test) kills ``consolidate`` while it records the work packages done (#5931): ``--abort``
-restores the run's own coordination commits and the next ``consolidate`` lands every lane.
-
 The fixture is the one ``test_default_mission_consolidate_lands_primary`` uses (root checkout and
 target on the unprotected branch ``work``), widened to six lanes. After the fixture build no git
-command is run by hand; the only in-process interventions are the injected failure (the shared
-shim's ``WP20_FAIL_BEFORE`` hook) and the kill (a ``git`` wrapper first on ``PATH``).
+command is run by hand; the only in-process intervention is the injected failure (the shared
+shim's ``WP20_FAIL_BEFORE`` hook).
 """
 
 from __future__ import annotations
 
 import json
-import os
-import shutil
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from tests._meta_write_support import record_fixture_acceptance
 from tests.integration.test_default_mission_consolidate_lands_primary import (
     _ANALYSIS,
     _SHIM,
@@ -40,54 +34,12 @@ from tests.integration.test_default_mission_consolidate_lands_primary import (
 )
 from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement import git, make_default_mission, run_finalize
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _TARGET = "work"
 _SIX_LANES = tuple(f"src/mod{index}.py" for index in range(1, 7))
 _LANE_IDS = "abcdef"
 _LATE_FAILURE = {"WP20_FAIL_BEFORE": "_phase_reconcile_before_teardown", "WP20_FAIL_KIND": "exit"}
-
-_KILL_MESSAGE = "status transition WP02"
-_SIGKILL_EXIT = -9
-
-#: Bash ``git`` that SIGKILLs its caller (the CLI) once, before WP02's done commit lands (a porcelain
-#: ``commit`` carrying the message, or the compare-and-swap ``update-ref`` of the expected-parent path).
-_WRAPPER = """#!/usr/bin/env bash
-marker='__MARKER__'
-if [ ! -e "$marker" ]; then
-  lands=0
-  names_wp=0
-  for arg in "$@"; do
-    case "$arg" in
-      commit|update-ref) lands=1 ;;
-    esac
-    case "$arg" in
-      *'__MESSAGE__'*) names_wp=1 ;;
-    esac
-  done
-  if [ "$lands" = 1 ] && [ "$names_wp" = 1 ]; then
-    : > "$marker"
-    kill -9 "$PPID"
-    exit 137
-  fi
-fi
-exec '__REAL_GIT__' "$@"
-"""
-
-
-def _install_kill_wrapper(tmp_path: Path) -> tuple[dict[str, str], Path]:
-    real_git = shutil.which("git")
-    assert real_git is not None
-    bin_dir = tmp_path / "kill-bin"
-    bin_dir.mkdir()
-    marker = tmp_path / "kill-fired"
-    wrapper = bin_dir / "git"
-    wrapper.write_text(
-        _WRAPPER.replace("__MARKER__", str(marker)).replace("__MESSAGE__", _KILL_MESSAGE).replace("__REAL_GIT__", real_git),
-        encoding="utf-8",
-    )
-    wrapper.chmod(0o755)
-    return {"PATH": os.pathsep.join((str(bin_dir), os.environ.get("PATH", "")))}, marker
 
 
 @pytest.fixture(autouse=True)
@@ -180,28 +132,4 @@ def test_closeout_accept_late_failure_abort_rerun(tmp_path: Path) -> None:
     rerun = consolidate(built)
     _ok(rerun)
     assert "git checkout" not in _output(rerun)
-    _assert_every_lane_landed(built)
-
-
-@pytest.mark.timeout(1800)
-def test_closeout_after_kill_in_done_commits(tmp_path: Path) -> None:
-    built = _build(tmp_path)
-    # Accepted before the snapshot the --abort is held to (#8241); not inside _build, whose
-    # other callers run the real ``accept``.
-    record_fixture_acceptance(built.root, built.slug)
-    topic_before = git(built.root, "rev-parse", built.mission.topic)
-    env, marker = _install_kill_wrapper(tmp_path)
-
-    killed = consolidate(built, hooks=env)
-    assert marker.exists() and killed.returncode == _SIGKILL_EXIT, _output(killed)
-
-    # (1) --abort explains the run's own done commits (#5931) and resyncs the coordination checkout (#7540 item 2).
-    aborted = cli(built, "consolidate", "--mission", built.slug, "--abort")
-    out = _output(aborted)
-    assert aborted.returncode == 0, out
-    assert "moved by another actor" not in out and "left as found" not in out, out
-    assert git(built.root, "rev-parse", built.mission.topic) == topic_before, out
-
-    # (2) the next consolidate lands every lane.
-    _ok(consolidate(built))
     _assert_every_lane_landed(built)

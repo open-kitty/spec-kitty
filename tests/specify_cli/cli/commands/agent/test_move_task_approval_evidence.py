@@ -27,6 +27,7 @@ from specify_cli.agent_tasks_ports import (
 )
 from specify_cli.cli.commands.agent.tasks import _do_move_task, _MoveTaskArgs
 from specify_cli.core.commit_guard import GuardCapability
+from specify_cli.status import has_event_log, read_events
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
@@ -58,6 +59,12 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path,
     return feature_dir, wp_file
 
 
+def _recorded_lane(feature_dir: Path, wp_id: str) -> Lane:
+    """The lane the ledger holds for the work package (``planned`` before its first row)."""
+    recorded = [event for event in read_events(feature_dir) if event.wp_id == wp_id] if has_event_log(feature_dir) else []
+    return Lane(recorded[-1].to_lane) if recorded else Lane.PLANNED
+
+
 def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str) -> None:
     seed_status_event(
         feature_dir,
@@ -65,7 +72,7 @@ def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str) -> None:
             event_id=f"test-{wp_id}-{to_lane}",
             mission_slug=feature_dir.name,
             wp_id=wp_id,
-            from_lane=Lane.PLANNED,
+            from_lane=_recorded_lane(feature_dir, wp_id),
             to_lane=Lane(to_lane),
             at="2026-01-01T00:00:00+00:00",
             actor="test",
@@ -133,7 +140,6 @@ def _run_approve(tmp_path: Path, *, ports: TasksPorts) -> None:
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=True,

@@ -185,6 +185,9 @@ def _build_coord_mission(
     _git(repo_root, "checkout", "-q", "-b", coord_branch)
     coord_feature_dir = repo_root / "kitty-specs" / mission_dirname
     coord_feature_dir.mkdir(parents=True)
+    # The ledger is keyed on the Mission's id; the coordination branch itself never carries meta.json.
+    coord_meta = coord_feature_dir / "meta.json"
+    coord_meta.write_text(json.dumps({"mission_id": mission_id, "mission_slug": mission_slug}), encoding="utf-8")
     for wp_id, ts_suffix in (("WP01", "01"), ("WP02", "02")):
         _seed_canonical_wp_state(
             repo_root,
@@ -196,6 +199,7 @@ def _build_coord_mission(
             shell_pid="1234",
             timestamp=f"2025-01-01T00:00:{ts_suffix}Z",
         )
+    coord_meta.unlink()
     _write_acceptance_matrix_for(coord_feature_dir, mission_dirname)
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "coord: bootstrap status + acceptance-matrix")

@@ -37,21 +37,20 @@ from specify_cli.acceptance.matrix import (
     write_acceptance_matrix,
 )
 from specify_cli.cli.commands.accept import accept
+from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.emit import build_claim_policy_metadata
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.lanes.branch_naming import lane_branch_name
-from specify_cli.status.reducer import materialize
+from tests._support.mission_definition import record_without_path_conventions
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
-from tests._support.mission_definition import record_without_path_conventions
 
 # Real git + the real accept pipeline: mutmut's forked sandbox cannot host it.
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
 _SLUG = "321-pr-accepted-mission-01TEST"
-_MISSION_ID = "01TESTPRACCEPTMUTATION00000"
+_MISSION_ID = "01TESTPRACCEPTMVTAT0000000"
 _MISSION_BRANCH = f"kitty/mission-{_SLUG}"
 
 
@@ -278,7 +277,6 @@ def _create_pr_merged_feature(
             review_id="01TESTPRACCEPTMUTATION000T",
             done_id="01TESTPRACCEPTMUTATION0006",
         )
-    materialize(feature_dir)
 
     lane_a_wps = ("WP01", *(("WP02",) if hollow_wp else ()))
     lane_a_scope = ("src/**", *(("tools/**",) if hollow_wp else ()))

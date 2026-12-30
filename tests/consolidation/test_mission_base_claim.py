@@ -35,6 +35,7 @@ from specify_cli.consolidation.reconciliation import (
 from specify_cli.lanes.compute import lane_created_branch
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.default_ledger import use_empty_services
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
 from tests._support.status_seed import seed_status_rows
 
@@ -307,10 +308,10 @@ def test_unreadable_mission_work_guard_degrades(fork_repo: _Fork, monkeypatch: p
     repo, manifest, base = fork_repo.repo, fork_repo.manifest, fork_repo.base
     feature_dir = _write_mission(repo, manifest, claim_stamp=fork_repo.scaffold, approve_stamp=fork_repo.lane_commit, mission_base_sha=base)
     mission_base = MissionBase(base, MissionBaseProvenance.RECORDED)
-    (feature_dir / "status.events.jsonl").write_text("{not json\n", encoding="utf-8")
+    use_empty_services()  # the Mission has no ledger, so its history cannot be read
 
-    unreadable_log = _pre_mission_attribution(repo, fork_repo.window_base, mission_base, feature_dir=feature_dir, lanes_manifest=manifest)
-    assert unreadable_log.shas == frozenset() and unreadable_log.base.kind is MissionBaseReason.PROBE_FAILED
+    unreadable_history = _pre_mission_attribution(repo, fork_repo.window_base, mission_base, feature_dir=feature_dir, lanes_manifest=manifest)
+    assert unreadable_history.shas == frozenset() and unreadable_history.base.kind is MissionBaseReason.PROBE_FAILED
 
     def _boom(*_args: object, **_kwargs: object) -> dict[str, str]:
         raise GitProbeError("for-each-ref exploded")

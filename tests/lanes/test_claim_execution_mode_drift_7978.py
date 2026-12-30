@@ -24,6 +24,7 @@ from specify_cli.lanes.implement_support import (
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane
 from specify_cli.workspace.context import clear_workspace_resolution_caches, resolve_workspace_for_wp
+from tests._support.status_seed import start_ledger
 from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
     _MISSION_SLUG,
     _WP_DEP,
@@ -66,9 +67,8 @@ def _drifted_repo(tmp_path: Path, wp_self_mode: str) -> Path:
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-qm", "analysis remediation: WP02 mode edited after finalize")
     _create_lane_a_branch(repo)
+    start_ledger(_feature_dir(repo))
     _seed_wp_lane(repo, _WP_DEP, Lane.APPROVED)
-    _git(repo, "add", "kitty-specs")
-    _git(repo, "commit", "-qm", "approved dependency")
     return repo
 
 

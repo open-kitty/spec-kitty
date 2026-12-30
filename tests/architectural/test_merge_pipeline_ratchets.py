@@ -12,10 +12,6 @@ Recurrence guards for mission ``coordination-merge-stabilization-01KTXRVR``:
   keyword. Widened repo-wide for ``rebase``/``cherry-pick`` argv sites by
   #266, since #106 and #87 both slipped through the file-scoped version of
   this ratchet.
-* **AC-F3** — the GENESIS fallback in
-  ``coordination/status_transition.py`` catches exactly the two documented
-  expected failures (``ValueError``, ``FileNotFoundError``); anything else
-  propagates (FR-008d).
 """
 
 from __future__ import annotations
@@ -28,7 +24,6 @@ from pathlib import Path
 import pytest
 
 import specify_cli
-from specify_cli.status import Lane
 
 pytestmark = [pytest.mark.architectural]
 
@@ -287,71 +282,3 @@ def test_worktree_allocator_git_merges_route_env_through_helper() -> None:
         "without an env= keyword (must route through make_merge_env so the "
         f"registered merge drivers resolve the running CLI, #87): {missing_env}"
     )
-
-
-# ---------------------------------------------------------------------------
-# AC-F3 — narrow GENESIS-fallback exception mask (FR-008d)
-# ---------------------------------------------------------------------------
-
-
-def _read_state(tmp_path: Path) -> tuple[Lane, str | None]:
-    from specify_cli.coordination.status_transition import (
-        read_current_wp_state_transactional,
-    )
-
-    feature_dir = tmp_path / "kitty-specs" / "099-mask-test"
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    current = read_current_wp_state_transactional(
-        feature_dir=feature_dir,
-        mission_slug="099-mask-test",
-        wp_id="WP01",
-        repo_root=tmp_path,  # not a git repo → transaction topology unavailable
-    )
-    return current.lane, current.actor
-
-
-def _absent_log_error() -> Exception:
-    from specify_cli.status.lane_reader import CanonicalStatusNotFoundError
-
-    return CanonicalStatusNotFoundError("expected miss")
-
-
-@pytest.mark.parametrize(
-    "expected_exc",
-    [
-        ValueError("expected miss"),
-        FileNotFoundError("expected miss"),
-        # The codebase's concrete "absent log" signal — the failure shape the
-        # contract (R7) denotes by FileNotFoundError.
-        _absent_log_error(),
-    ],
-    ids=["pre-schema-value", "absent-file", "absent-canonical-log"],
-)
-def test_genesis_fallback_catches_documented_expected_types(tmp_path: Path, expected_exc: Exception) -> None:
-    """AC-F3: the two documented expected failure shapes (pre-schema lane
-    value, absent log/WP file) fall back to GENESIS."""
-    from unittest.mock import patch
-
-    with patch(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        side_effect=expected_exc,
-    ):
-        lane, actor = _read_state(tmp_path)
-    assert lane == Lane.GENESIS
-    assert actor is None
-
-
-def test_genesis_fallback_propagates_unexpected_exceptions(tmp_path: Path) -> None:
-    """AC-F3: a non-expected exception (e.g. ``PermissionError``) is a real
-    error signal and MUST propagate — the former broad ``except Exception``
-    silently converted it into "unseeded WP" (#1736 dormant mask 1)."""
-    from unittest.mock import patch
-
-    with (
-        patch(
-            "specify_cli.status.lane_reader.get_wp_lane",
-            side_effect=PermissionError("events log unreadable"),
-        ),
-        pytest.raises(PermissionError),
-    ):
-        _read_state(tmp_path)

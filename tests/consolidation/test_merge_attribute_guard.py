@@ -265,9 +265,6 @@ def test_registered_merge_driver_specs_agree_with_the_attribute_lines() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "kitty-specs/a/status.events.jsonl",
-        "kitty-specs/status.events.jsonl",
-        "kitty-specs/a/b/status.events.jsonl",
         "kitty-specs/a/b/tasks/WP01/review-cycle-1.md",
         "kitty-specs/m/tasks/WP01/review-cycle-2.md",
         "kitty-specs/a/meta.json",

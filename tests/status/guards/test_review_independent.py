@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from runtime.next.lifecycle_definition import GuardDefinition, GuardEntry
-from specify_cli.status.guards import GuardInputs, GuardOutcome, GuardResult, TransitionEdge, evaluate
 from specify_cli.status.actor import build_system_actor, compose_status_actor
+from specify_cli.status.guards import GuardInputs, GuardOutcome, GuardResult, TransitionEdge, evaluate
 from specify_cli.status.guards.context import ActorDimensions, OwnedChangeEvidence, RecordedAct
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]

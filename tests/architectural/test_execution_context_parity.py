@@ -13,8 +13,11 @@ execution modes:
 2. **lane-worktree CWD** — commands driven from the ``.worktrees/`` lane path
    (the conventional agent CWD during implementation).
 3. **direct-to-target** — commands driven from the repository root with *no*
-   worktree; the declared target branch is used directly and an unauthorized
-   write to a mainline-protected branch is refused (C-001).
+   worktree; the declared target branch is used directly.
+
+Status is recorded in and read from the Mission's ledger in the Events services,
+so CWD-invariance means that a command finds the same Mission, and with it the
+same ledger, from every CWD.
 
 CI gate (FR-024)
 ----------------
@@ -34,49 +37,29 @@ exercise the parity gate even when the wider core-misc suite is skipped.
 
 Write-path extension (#1672 / FR-008)
 -------------------------------------
-``test_cwd_parity_write`` proves that a write transition driven via
-``agent status emit`` produces an **identical deterministic event identity**
-(``from_lane`` / ``to_lane`` / ``wp_id`` / ``actor``) and an **identical
-resulting persisted lane** regardless of whether ``emit`` is invoked from the
-main-checkout CWD or a lane-worktree CWD, and that the write lands in the
-**main checkout's** event log in both cases.
-
-``test_write_ratchet_catches_divergence`` is the anti-vacuity proof for the
-write path.
+``test_cwd_parity_write`` proves that a transition driven via
+``agent status emit`` has an identical deterministic identity
+(``from_lane`` / ``to_lane`` / ``wp_id`` / ``actor``) from both CWDs and reaches
+the Mission's own ledger.
 
 Full-sequence extension (execution-state-canonical-surface-01KTG6P9 / FR-020..022)
 -----------------------------------------------------------------------------------
-``test_full_sequence_main_checkout_parity`` (T002) and
-``test_full_sequence_worktree_parity`` (T003) drive WP01 through the complete
-lane progression ``planned → claimed → in_progress → for_review → in_review``
-via ``agent tasks move-task --no-auto-commit``, one from the main-checkout CWD
-and the other from the lane-worktree CWD.  The ratchet asserts that:
-
-* the **resolved WP identity** (``wp_id`` / ``from_lane`` / ``to_lane`` in each
-  transition) is identical across both CWDs, and
-* the **final persisted lane** (from ``agent tasks status --json``) is identical.
-
-``test_full_sequence_direct_to_target`` (T004) drives the same sequence from
-the main-checkout CWD with *no* worktree present, verifying direct-to-target
-mode.  It also asserts that ``agent status emit`` targeting the ``main``
-protected branch without ``SPEC_KITTY_TEST_MODE`` is **refused** (C-001).
-
-``test_full_sequence_ratchet_catches_divergence`` (T005) is the non-vacuity
-proof: it injects a divergent status transition in the worktree-local event
-log and asserts the two independent read paths diverge, proving the full-
-sequence ratchet would catch a real CWD-routing regression.
+``test_full_sequence_is_cwd_invariant`` drives WP01 through
+``planned → claimed → in_progress → for_review → in_review`` via
+``agent tasks move-task --no-auto-commit`` from each of the three modes, and
+asserts the same transitions and the same final lane every time.
 
 Design principles
 -----------------
 * Uses ``subprocess`` with explicit ``cwd=`` — NEVER ``os.chdir()`` which
   mutates global process state.
-* Uses minimal hand-crafted fixtures (git init + JSONL bootstrap) rather than
+* Uses minimal hand-crafted fixtures (git init + a seeded ledger) rather than
   invoking the full ``spec-kitty init`` / ``finalize-tasks`` pipeline to keep
   fixture setup fast and hermetic.
 * The fixture creates a real git worktree so that ``find_repo_root()`` resolves
   correctly from both the main checkout and the worktree path.
-* The injection proofs verify that the ratchet is not vacuously passing by
-  deliberately corrupting the status in one location and asserting divergence.
+* Every expectation is an absolute value, not only equality between two CWDs, so
+  two CWDs that are wrong in the same way fail as well.
 * ``--no-auto-commit`` is passed to ``move-task`` throughout the full-sequence
   tests so the fixture does not need to commit on a specific branch — the
   ratchet tests CWD-invariant status-event routing, not the commit flow.
@@ -134,13 +117,15 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 
 import pytest
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from specify_cli.status import Lane, StatusEvent, get_wp_lane
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_events
 
 pytestmark = [
     pytest.mark.architectural,
@@ -154,9 +139,11 @@ pytestmark = [
 
 _MISSION_SLUG = "test-parity-mission"
 
+_MISSION_ID = "01TESTPAR1TY00000000000001"
+
 _META_JSON = json.dumps(
     {
-        "mission_id": "01TESTPARITY00000000000001",
+        "mission_id": _MISSION_ID,
         "mission_slug": _MISSION_SLUG,
         "mission_number": None,
         "mission_type": "software-dev",
@@ -211,31 +198,27 @@ _WP02_MD = textwrap.dedent(
 )
 
 
-def _make_status_event(
-    wp_id: str,
-    from_lane: str,
-    to_lane: str,
-    event_id: str,
-    at: str = "2026-06-03T10:00:00+00:00",
-) -> str:
-    """Emit a single status event as a sorted-key JSON line."""
-    event = {
-        "actor": "test-fixture",
-        "at": at,
-        "event_id": event_id,
-        "evidence": None,
-        "execution_mode": "worktree",
-        "force": True,
-        "from_lane": from_lane,
-        "mission_id": "01TESTPARITY00000000000001",
-        "mission_slug": _MISSION_SLUG,
-        "policy_metadata": None,
-        "reason": "parity-fixture bootstrap",
-        "review_ref": None,
-        "to_lane": to_lane,
-        "wp_id": wp_id,
-    }
-    return json.dumps(event, sort_keys=True)
+def _seed_lanes(feature_dir: Path, mission_id: str, moves: list[tuple[str, str, str]]) -> None:
+    """Record ``(wp_id, from_lane, to_lane)`` moves in the Mission's ledger."""
+    seed_status_events(
+        feature_dir,
+        [
+            StatusEvent(
+                event_id=f"01TESTPAR1TY{index:014d}",
+                mission_slug=feature_dir.name,
+                mission_id=mission_id,
+                wp_id=wp_id,
+                from_lane=Lane(from_lane),
+                to_lane=Lane(to_lane),
+                at="2026-06-03T10:00:00+00:00",
+                actor="test-fixture",
+                force=True,
+                reason="parity-fixture bootstrap",
+                execution_mode="worktree",
+            )
+            for index, (wp_id, from_lane, to_lane) in enumerate(moves)
+        ],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -284,28 +267,8 @@ def _build_mission_dir(repo_root: Path, slug: str) -> Path:
     (tasks_dir / "WP01.md").write_text(_WP01_MD, encoding="utf-8")
     (tasks_dir / "WP02.md").write_text(_WP02_MD, encoding="utf-8")
 
-    # Bootstrap status events for both WPs (both planned)
-    events = [
-        _make_status_event(
-            "WP01",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITY00000000000P01",
-            at="2026-06-03T10:00:00+00:00",
-        ),
-        _make_status_event(
-            "WP02",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITY00000000000P02",
-            at="2026-06-03T10:00:01+00:00",
-        ),
-    ]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
-
-    # Minimal status.json (derived snapshot; content doesn't affect reads
-    # in Phase 2 but must exist to satisfy directory-level checks).
-    (feature_dir / "status.json").write_text(json.dumps({"event_count": 0, "work_packages": {}}), encoding="utf-8")
+    # Both work packages start planned.
+    _seed_lanes(feature_dir, _MISSION_ID, [("WP01", "genesis", "planned"), ("WP02", "genesis", "planned")])
 
     # lanes.json is now a required precondition to leave 'planned' (#4758
     # _mt_guard_planned_boundary_lanes). This fixture hand-builds the mission
@@ -381,7 +344,7 @@ def _build_repo(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @pytest.fixture(scope="module")
-def parity_repo(tmp_path_factory: pytest.TempPathFactory) -> Generator[tuple[Path, Path, str], None, None]:
+def parity_repo(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Generator[tuple[Path, Path, str], None, None]:
     """Create a minimal spec-kitty project with one lane worktree.
 
     Returns ``(repo_root, worktree_path, mission_slug)``.
@@ -390,6 +353,7 @@ def parity_repo(tmp_path_factory: pytest.TempPathFactory) -> Generator[tuple[Pat
     """
     base = tmp_path_factory.mktemp("parity_repo")
     repo_root, worktree_path = _build_repo(base)
+    _seed_lanes(repo_root / "kitty-specs" / _MISSION_SLUG, _MISSION_ID, [("WP01", "planned", "claimed")])
     yield repo_root, worktree_path, _MISSION_SLUG
 
 
@@ -421,173 +385,19 @@ def _wp_lanes(status_json: dict[str, object]) -> dict[str, str]:
     return {wp["id"]: wp["lane"] for wp in wps}
 
 
-# ---------------------------------------------------------------------------
-# T009 — Parity assertions (T007 + T008 combined into one hermetic test)
-# ---------------------------------------------------------------------------
-
-
-def _cwd_derived_lane(cwd: Path, mission_slug: str, wp_id: str) -> str:
-    """The lane of ``wp_id`` as read from the event log under ``cwd``'s own ``kitty-specs/``.
-
-    This is the *regressed* read path the parity ratchets exist to catch: the
-    correct product resolves the status authority to the primary checkout
-    whatever the caller's CWD is; this reader derives it from the CWD instead.
-    """
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_events
-
-    snapshot = reduce(read_events(cwd / "kitty-specs" / mission_slug))
-    return str(snapshot.work_packages.get(wp_id, {}).get("lane", "planned"))
-
-
-def _cwd_derived_status(cwd: Path, mission_slug: str) -> dict[str, object]:
-    """Drop-in for ``_get_status_json`` that simulates the CWD-routing regression."""
-    return {"work_packages": [{"id": wp, "lane": _cwd_derived_lane(cwd, mission_slug, wp)} for wp in ("WP01", "WP02")]}
-
-
-def _assert_cwd_parity(
-    repo_root: Path,
-    worktree_path: Path,
-    mission_slug: str,
-    read_status: Callable[..., dict[str, object]] = _get_status_json,
-) -> None:
-    """The read-path ratchet: main-checkout and lane-worktree status reads must agree.
-
-    ``read_status`` defaults to the real CLI read; the injection proof substitutes
-    a deliberately CWD-sensitive reader so the *real* comparison below is what fails.
-    """
-    # Run from main checkout CWD
-    main_status = read_status(cwd=repo_root, mission_slug=mission_slug)
-    main_lanes = _wp_lanes(main_status)
-
-    # Run from lane worktree CWD
-    lane_status = read_status(cwd=worktree_path, mission_slug=mission_slug)
-    lane_lanes = _wp_lanes(lane_status)
-
-    # Both must see the same set of WPs
-    assert set(main_lanes.keys()) == set(lane_lanes.keys()), (
-        f"Main-checkout and lane-worktree see different WP sets.\n"
-        f"  main WPs:  {sorted(main_lanes.keys())}\n"
-        f"  lane WPs:  {sorted(lane_lanes.keys())}\n"
-        "This indicates ``find_repo_root()`` resolves to a different repo root "
-        "when invoked from the worktree CWD."
-    )
-
-    # Each WP must be in the same lane from both CWDs
-    for wp_id in main_lanes:
-        assert main_lanes[wp_id] == lane_lanes[wp_id], (
-            f"Lane divergence for {wp_id}:\n"
-            f"  from main checkout CWD:  {main_lanes[wp_id]!r}\n"
-            f"  from lane worktree CWD:  {lane_lanes[wp_id]!r}\n"
-            "CWD-parity violation: the same status-event log is being read "
-            "differently depending on the caller's working directory."
-        )
-
-
 def test_cwd_parity(parity_repo: tuple[Path, Path, str]) -> None:
-    """CWD-invariance: status reads from main-checkout and lane-worktree are identical.
-
-    This test runs ``spec-kitty agent tasks status --json --mission <slug>``
-    from two CWDs and asserts that the resolved WP lane state is the same:
-
-    * ``cwd=repo_root`` — the conventional invocation from the main checkout
-    * ``cwd=worktree_path`` — the agent's natural CWD during implementation
-
-    Both invocations must traverse back to the same status-read authority
-    (the primary checkout at this fixture's lifecycle stage) and return the
-    same ``{wp_id: lane}`` mapping.
-
-    Failure indicates that ``find_repo_root()`` or the status-read path
-    resolver diverges based on CWD, which is the core regression class
-    documented in issue #1619.
-    """
+    """A status read finds the same Mission, and so the same lanes, from the main checkout and from a lane worktree (#1619)."""
     repo_root, worktree_path, mission_slug = parity_repo
-    _assert_cwd_parity(repo_root, worktree_path, mission_slug)
-
-
-# ---------------------------------------------------------------------------
-# T009 injection proof — ratchet must catch real divergence
-# ---------------------------------------------------------------------------
-
-
-def test_ratchet_catches_divergence(tmp_path: Path) -> None:
-    """Injection proof: the REAL read ratchet FAILS when CWD-parity is genuinely broken.
-
-    Builds a repo whose worktree carries a divergent ``status.events.jsonl``
-    (WP01 ``in_progress``) while the main checkout stays ``planned``, then runs
-    ``_assert_cwd_parity`` -- the same function ``test_cwd_parity`` runs -- twice:
-
-    * with the real CLI reader (control): both CWDs resolve to the primary
-      authority, so the divergent worktree copy is invisible and parity holds;
-    * with a CWD-derived reader (the #1619 regression): the ratchet must raise.
-
-    If the second call did not raise, the ratchet would be vacuous.
-    """
-    repo_root, worktree_path = _build_repo(tmp_path)
-    mission_slug = _MISSION_SLUG
-
-    # Write a divergent event ONLY to the worktree's copy of status.events.jsonl.
-    # This simulates the state that would exist under a CWD-routing regression
-    # (where the worktree CWD causes reads from kitty-specs/ inside the worktree
-    # rather than from the primary checkout).
-    worktree_feature_dir = worktree_path / "kitty-specs" / mission_slug
-    worktree_feature_dir.mkdir(parents=True, exist_ok=True)
-
-    # Bootstrap the worktree copy with the same initial events
-    initial_events = [
-        _make_status_event(
-            "WP01",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITY00000000000P01",
-            at="2026-06-03T10:00:00+00:00",
-        ),
-        _make_status_event(
-            "WP02",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITY00000000000P02",
-            at="2026-06-03T10:00:01+00:00",
-        ),
-    ]
-    divergent_event = _make_status_event(
-        "WP01",
-        from_lane="planned",
-        to_lane="in_progress",
-        event_id="01TESTPARITY0000DIVERGENT01",
-        at="2026-06-03T11:00:00+00:00",
-    )
-    worktree_events = initial_events + [divergent_event]
-    (worktree_feature_dir / "status.events.jsonl").write_text("\n".join(worktree_events) + "\n", encoding="utf-8")
-    (worktree_feature_dir / "status.json").write_text(json.dumps({"event_count": 0, "work_packages": {}}), encoding="utf-8")
-    (worktree_feature_dir / "meta.json").write_text(_META_JSON, encoding="utf-8")
-    tasks_dir = worktree_feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True, exist_ok=True)
-    (tasks_dir / "WP01.md").write_text(_WP01_MD, encoding="utf-8")
-    (tasks_dir / "WP02.md").write_text(_WP02_MD, encoding="utf-8")
-
-    # Control: the real product reads the primary-checkout authority from both
-    # CWDs, so the divergent worktree-local copy is invisible and parity holds.
-    _assert_cwd_parity(repo_root, worktree_path, mission_slug)
-
-    # Injection: a CWD-routing regression (status read from the CWD's own
-    # kitty-specs/) makes the worktree see WP01 'in_progress' while the main
-    # checkout still sees 'planned'. The REAL ratchet must reject that.
-    with pytest.raises(AssertionError, match="Lane divergence for WP01"):
-        _assert_cwd_parity(repo_root, worktree_path, mission_slug, read_status=_cwd_derived_status)
+    for cwd in (repo_root, worktree_path):
+        assert _wp_lanes(_get_status_json(cwd=cwd, mission_slug=mission_slug)) == {"WP01": "claimed", "WP02": "planned"}, f"from {cwd}"
 
 
 # ---------------------------------------------------------------------------
 # WRITE-PATH RATCHET (#1672 / FR-008)
 # ---------------------------------------------------------------------------
 #
-# WP01 routed ``agent status emit`` through ``MissionStatus.transition()``,
-# whose write target is the coord-aware ``read_dir`` (the primary-checkout
-# authority). The tests below ratchet the CWD-invariance of that WRITE
-# transition. They reuse the proven ``_build_repo`` fixture helper and the same
-# ``_spec_kitty`` subprocess invocation (``sys.executable -m specify_cli``) as
-# the read-path tests, so they run under the identical CI job and markers
-# (``architectural``, ``git_repo``, ``non_sandbox``) with no new exclusion.
+# ``agent status emit`` goes through ``MissionStatus.transition()``. The test below
+# ratchets the CWD-invariance of that write.
 # ---------------------------------------------------------------------------
 
 
@@ -643,188 +453,25 @@ def _event_identity(emit_json: dict[str, object]) -> dict[str, str]:
     }
 
 
-def test_cwd_parity_write(tmp_path: Path) -> None:
-    """CWD-invariance of the status WRITE transition (#1672 / FR-008).
+@pytest.mark.usefixtures("real_events")
+@pytest.mark.parametrize("from_worktree", [False, True], ids=["main-checkout", "lane-worktree"])
+def test_cwd_parity_write(tmp_path: Path, from_worktree: bool) -> None:
+    """A move issued from either CWD has the same identity and reaches the Mission's ledger (#1672 / FR-008)."""
+    repo_root, worktree = _build_repo(tmp_path)
 
-    Drives ``spec-kitty agent status emit WP01 --to claimed`` against two
-    *independent but identically seeded* repos:
+    emitted = _emit_status(cwd=worktree if from_worktree else repo_root, mission_slug=_MISSION_SLUG, wp_id="WP01", to_lane="claimed", actor="parity-writer")
 
-    * one write is issued from the **main-checkout CWD**
-    * the other is issued from the **lane-worktree CWD**
-
-    Two independent repos are used (rather than two writes against one repo)
-    so that each ``emit`` exercises the *same* ``planned -> claimed`` first
-    transition; issuing both against a single repo would make the second a
-    no-op / illegal re-transition and so would not test parity of the write.
-
-    The ratchet asserts that:
-
-    1. the **deterministic emitted event identity** (``from_lane`` /
-       ``to_lane`` / ``wp_id`` / ``actor``) is identical across both CWDs, and
-    2. the **resulting persisted lane** is identical (``claimed``), and
-    3. in BOTH cases the write landed in the **main checkout's** event log
-       (the coord-aware authority), NOT the worktree's ``kitty-specs/`` — i.e.
-       the write target is CWD-invariant.
-
-    Failure indicates that the write path re-derives its execution context /
-    target directory from the caller's CWD, which is the regression class this
-    write ratchet exists to catch.
-    """
-    # Repo A: write issued from the main-checkout CWD.
-    base_a = tmp_path / "a"
-    base_a.mkdir()
-    repo_a_root, _worktree_a = _build_repo(base_a)
-    # Repo B: write issued from the lane-worktree CWD.
-    base_b = tmp_path / "b"
-    base_b.mkdir()
-    repo_b_root, worktree_b = _build_repo(base_b)
-
-    mission_slug = _MISSION_SLUG
-
-    main_emit = _emit_status(
-        cwd=repo_a_root,
-        mission_slug=mission_slug,
-        wp_id="WP01",
-        to_lane="claimed",
-        actor="parity-writer",
-    )
-    lane_emit = _emit_status(
-        cwd=worktree_b,
-        mission_slug=mission_slug,
-        wp_id="WP01",
-        to_lane="claimed",
-        actor="parity-writer",
-    )
-
-    # (1) Deterministic event identity must match across CWDs.
-    assert _event_identity(main_emit) == _event_identity(lane_emit), (
-        "Write-path CWD divergence: the emitted event identity differs "
-        "depending on the caller's working directory.\n"
-        f"  from main-checkout CWD: {_event_identity(main_emit)!r}\n"
-        f"  from lane-worktree CWD: {_event_identity(lane_emit)!r}\n"
-        "The status write must produce the same (from_lane, to_lane, wp_id, "
-        "actor) transition regardless of CWD."
-    )
-
-    # Sanity: the transition is the expected planned -> claimed.
-    assert main_emit["from_lane"] == "planned"
-    assert main_emit["to_lane"] == "claimed"
-
-    _assert_persisted_write_target(repo_a_root, repo_b_root, worktree_b, mission_slug)
-
-
-def _assert_persisted_write_target(repo_a_root: Path, repo_b_root: Path, worktree_b: Path, mission_slug: str) -> None:
-    """The write ratchet's persisted-state checks (lane parity + CWD-invariant write target)."""
-    from specify_cli.status.lane_reader import get_wp_lane
-
-    # (2) The resulting persisted lane must be identical across both CWDs.
-    main_authority_a = repo_a_root / "kitty-specs" / mission_slug
-    main_authority_b = repo_b_root / "kitty-specs" / mission_slug
-    main_lane = get_wp_lane(main_authority_a, "WP01")
-    lane_lane = get_wp_lane(main_authority_b, "WP01")
-    assert main_lane == "claimed", f"Write from main-checkout CWD did not persist 'claimed'; got {main_lane!r}"
-    assert lane_lane == "claimed", f"Write from lane-worktree CWD did not persist 'claimed'; got {lane_lane!r}"
-    assert main_lane == lane_lane, (
-        "Write-path CWD divergence: the resulting lane differs across CWDs.\n"
-        f"  main-checkout CWD wrote -> {main_lane!r}\n"
-        f"  lane-worktree CWD wrote -> {lane_lane!r}"
-    )
-
-    # (3) The write issued from the worktree CWD must have landed in the MAIN
-    # checkout's event log (the coord-aware authority), NOT the worktree's own
-    # kitty-specs/. A divergent write target would write 'claimed' into the
-    # worktree copy instead.
-    main_authority_dir = repo_b_root / "kitty-specs" / mission_slug
-    assert get_wp_lane(main_authority_dir, "WP01") == "claimed", (
-        "Write from the lane-worktree CWD did not land in the main checkout's event log; the write target was re-derived from the worktree CWD."
-    )
-    # The worktree carries its own checked-out copy of the seeded event log
-    # (committed before the worktree was created). The write issued from the
-    # worktree CWD must NOT have touched that copy — its WP01 lane must remain
-    # the seeded ``planned``. If the write target were CWD-derived, this copy
-    # would read ``claimed`` instead.
-    worktree_feature_dir = worktree_b / "kitty-specs" / mission_slug
-    assert get_wp_lane(worktree_feature_dir, "WP01") == "planned", (
-        "Write from the lane-worktree CWD mutated the worktree-local event log "
-        f"at {worktree_feature_dir}; the write target must remain the "
-        "CWD-invariant main-checkout authority, leaving the worktree copy at "
-        "its seeded 'planned' state."
-    )
-
-
-def _append_claimed_event(feature_dir: Path, event_id: str) -> None:
-    """Persist ``WP01 planned -> claimed`` into ``feature_dir``'s event log (a simulated emit)."""
-    event = _make_status_event(
-        "WP01",
-        from_lane="planned",
-        to_lane="claimed",
-        event_id=event_id,
-        at="2026-06-03T11:00:00+00:00",
-    )
-    with (feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as f:
-        f.write(event + "\n")
-
-
-def test_write_ratchet_catches_divergence(tmp_path: Path) -> None:
-    """Anti-vacuity proof for the WRITE ratchet (#1672 / FR-008).
-
-    Runs the REAL persisted-state check (``_assert_persisted_write_target``, the
-    function ``test_cwd_parity_write`` runs after its CLI emits) against two
-    simulated emit outcomes over two identically seeded repos:
-
-    * control -- both ``emit`` writes landed in the main-checkout authority
-      (the correct, CWD-invariant target): the check passes;
-    * regression -- the write issued from the lane-worktree CWD landed in the
-      worktree's own ``kitty-specs/`` instead: the check must raise.
-
-    If the regression case did not raise, a write-target CWD-routing
-    regression could not be detected and the ratchet would be vacuous.
-    """
-    base_a = tmp_path / "a"
-    base_a.mkdir()
-    repo_a_root, _worktree_a = _build_repo(base_a)
-    base_b = tmp_path / "b"
-    base_b.mkdir()
-    repo_b_root, worktree_b = _build_repo(base_b)
-    mission_slug = _MISSION_SLUG
-
-    _append_claimed_event(repo_a_root / "kitty-specs" / mission_slug, "01TESTPARITY000000CLAIMED1")
-    _append_claimed_event(repo_b_root / "kitty-specs" / mission_slug, "01TESTPARITY000000CLAIMED2")
-    _assert_persisted_write_target(repo_a_root, repo_b_root, worktree_b, mission_slug)
-
-    # Regression: repo B's worktree-CWD write went to the worktree copy, not the main authority.
-    main_b_log = repo_b_root / "kitty-specs" / mission_slug / "status.events.jsonl"
-    seeded = "".join(line for line in main_b_log.read_text(encoding="utf-8").splitlines(keepends=True) if "CLAIMED2" not in line)
-    main_b_log.write_text(seeded, encoding="utf-8")
-    _append_claimed_event(worktree_b / "kitty-specs" / mission_slug, "01TESTPARITY000000CLAIMED3")
-    with pytest.raises(AssertionError, match="did not persist"):
-        _assert_persisted_write_target(repo_a_root, repo_b_root, worktree_b, mission_slug)
-
-    # Regression: dual write -- the main authority is correct, but the worktree-local
-    # copy was ALSO mutated (a CWD-derived write on top of the authority write).
-    _append_claimed_event(repo_b_root / "kitty-specs" / mission_slug, "01TESTPARITY000000CLAIMED2")
-    with pytest.raises(AssertionError, match="mutated the worktree-local event log"):
-        _assert_persisted_write_target(repo_a_root, repo_b_root, worktree_b, mission_slug)
+    assert _event_identity(emitted) == {"wp_id": "WP01", "from_lane": "planned", "to_lane": "claimed", "actor": "parity-writer"}
+    assert get_wp_lane(repo_root / "kitty-specs" / _MISSION_SLUG, "WP01") == "claimed"
 
 
 # ---------------------------------------------------------------------------
 # FULL-SEQUENCE RATCHET (FR-020..022 / execution-state-canonical-surface)
 # ---------------------------------------------------------------------------
 #
-# T002/T003: Drive WP01 through planned→claimed→in_progress→for_review→in_review
-# via ``agent tasks move-task --no-auto-commit``.  Two independent repos are used
-# (one CWD per repo) so that each transition exercises the same ``planned→X``
-# first step; a single shared repo would produce duplicate transitions.
-#
-# T004: Direct-to-target (no worktree) mode.  Verifies the sequence succeeds
-# without a worktree AND that ``agent status emit`` targeting the ``main``
-# protected branch is refused when SPEC_KITTY_TEST_MODE is absent (C-001).
-#
-# T005: Non-vacuity negative control — mirrors the read/write injection proofs
-# for the full-sequence ratchet.
-#
-# T006: CI gate registration — asserts the ``execution_context`` path filter in
-# ci-quality.yml already includes the surfaces required by FR-024.
+# Drives WP01 through planned→claimed→in_progress→for_review→in_review via
+# ``agent tasks move-task --no-auto-commit``, once per execution mode, each in its
+# own repository.
 # ---------------------------------------------------------------------------
 
 # The ordered lane sequence that represents the full agent workflow:
@@ -950,244 +597,20 @@ def _drive_full_sequence(cwd: Path, mission_slug: str) -> tuple[list[dict[str, s
     return transitions, final_lanes
 
 
-# ---------------------------------------------------------------------------
-# T002 — Full sequence from main-checkout CWD
-# ---------------------------------------------------------------------------
+@pytest.mark.usefixtures("real_events")
+@pytest.mark.parametrize("mode", ["main-checkout", "lane-worktree", "direct-to-target"])
+def test_full_sequence_is_cwd_invariant(tmp_path: Path, mode: str) -> None:
+    """The same sequence gives the same transitions and the same final lane in every execution mode (#1619)."""
+    if mode == "direct-to-target":
+        cwd = _build_repo_no_worktree(tmp_path)
+    else:
+        repo_root, worktree = _build_repo(tmp_path)
+        cwd = worktree if mode == "lane-worktree" else repo_root
 
+    transitions, final_lanes = _drive_full_sequence(cwd=cwd, mission_slug=_MISSION_SLUG)
 
-def test_full_sequence_main_checkout_parity(tmp_path: Path) -> None:
-    """T002: full-sequence status progression from the main-checkout CWD.
-
-    Drives WP01 through planned→claimed→in_progress→for_review→in_review via
-    ``agent tasks move-task --no-auto-commit`` from ``cwd=repo_root``.
-
-    Asserts:
-    * each transition produces the expected (from_lane, to_lane, wp_id) identity,
-    * ``agent tasks status --json`` reports WP01 as ``in_review`` at the end.
-
-    This is the baseline proof that the full-sequence ratchet itself works
-    correctly from the main-checkout CWD.
-    """
-    repo_root, _worktree_path = _build_repo(tmp_path)
-    mission_slug = _MISSION_SLUG
-
-    transitions, final_lanes = _drive_full_sequence(cwd=repo_root, mission_slug=mission_slug)
-
-    # Each step must have the expected (from_lane, to_lane) identity.
-    for i, ((expected_from, expected_to), got) in enumerate(zip(_FULL_SEQUENCE_TRANSITIONS, transitions, strict=True)):
-        assert got["from_lane"] == expected_from, f"Step {i}: expected from_lane={expected_from!r}; got {got['from_lane']!r}"
-        assert got["to_lane"] == expected_to, f"Step {i}: expected to_lane={expected_to!r}; got {got['to_lane']!r}"
-        assert got["wp_id"] == "WP01", f"Step {i}: expected wp_id='WP01'; got {got['wp_id']!r}"
-
-    # Final lane must be the last step's target.
-    assert final_lanes.get("WP01") == "in_review", f"Full sequence from main-checkout CWD did not reach 'in_review'; got {final_lanes.get('WP01')!r}"
-
-
-# ---------------------------------------------------------------------------
-# T003 — Same sequence from lane-worktree CWD (parity with T002) [P]
-# ---------------------------------------------------------------------------
-
-
-def test_full_sequence_worktree_parity(tmp_path: Path) -> None:
-    """T003: full-sequence parity — main-checkout CWD vs. lane-worktree CWD.
-
-    Drives the identical ``planned→…→in_review`` sequence against two
-    *independent but identically seeded* repos:
-
-    * Repo A: sequence driven from the **main-checkout CWD**.
-    * Repo B: sequence driven from the **lane-worktree CWD**.
-
-    Two independent repos are used (rather than two sequences against one repo)
-    so that each drive exercises the same ``planned→claimed`` first transition;
-    issuing both against one repo would make the second a duplicate/illegal
-    re-transition.
-
-    Asserts that:
-    1. The **transition identity** (from_lane, to_lane, wp_id) for every step
-       is identical across both CWDs.
-    2. The **final persisted lane** (from ``agent tasks status --json``) is
-       identical across both repos.
-
-    Failure indicates that ``find_repo_root()`` or the status-event write path
-    diverges based on CWD — the core regression class documented in #1619.
-    """
-    base_a = tmp_path / "a"
-    base_a.mkdir()
-    repo_a_root, _wt_a = _build_repo(base_a)
-
-    base_b = tmp_path / "b"
-    base_b.mkdir()
-    repo_b_root, worktree_b = _build_repo(base_b)
-
-    mission_slug = _MISSION_SLUG
-
-    main_transitions, main_lanes = _drive_full_sequence(cwd=repo_a_root, mission_slug=mission_slug)
-    lane_transitions, lane_lanes = _drive_full_sequence(cwd=worktree_b, mission_slug=mission_slug)
-
-    _assert_sequence_parity(main_transitions, main_lanes, lane_transitions, lane_lanes)
-
-
-def _assert_sequence_parity(
-    main_transitions: list[dict[str, str | None]],
-    main_lanes: dict[str, str],
-    lane_transitions: list[dict[str, str | None]],
-    lane_lanes: dict[str, str],
-) -> None:
-    """The full-sequence ratchet's comparison: identical transitions and identical final lane."""
-    # (1) Transition identity must match step-for-step.
-    assert len(main_transitions) == len(lane_transitions), (
-        f"Sequence length divergence: main-checkout drove {len(main_transitions)} steps; lane-worktree drove {len(lane_transitions)} steps."
-    )
-    for i, (main_step, lane_step) in enumerate(zip(main_transitions, lane_transitions, strict=True)):
-        assert main_step == lane_step, (
-            f"Transition identity divergence at step {i}:\n"
-            f"  from main-checkout CWD: {main_step!r}\n"
-            f"  from lane-worktree CWD: {lane_step!r}\n"
-            "CWD-parity violation: the same status transition is being "
-            "resolved differently depending on the caller's working directory."
-        )
-
-    # (2) Final persisted lane must be identical across both repos.
-    assert main_lanes.get("WP01") == lane_lanes.get("WP01"), (
-        "Final-lane CWD divergence: the status read after the full sequence "
-        "returns different WP01 lanes.\n"
-        f"  main-checkout CWD → {main_lanes.get('WP01')!r}\n"
-        f"  lane-worktree CWD → {lane_lanes.get('WP01')!r}"
-    )
-    assert main_lanes.get("WP01") == "in_review", f"Full sequence did not reach 'in_review'; got {main_lanes.get('WP01')!r}"
-
-
-# ---------------------------------------------------------------------------
-# T004 — Direct-to-target mode (no worktree; mainline write refused)
-# ---------------------------------------------------------------------------
-
-
-def test_full_sequence_direct_to_target(tmp_path: Path) -> None:
-    """T004: full-sequence in direct-to-target mode (no worktree).
-
-    Drives the same ``planned→…→in_review`` sequence from the repository root
-    with *no* ``.worktrees/`` lane directory present (direct-to-target mode).
-
-    Asserts:
-    1. The sequence succeeds from the repo root on a non-mainline branch
-       (``feat/direct-target``), reaching the expected final lane.
-    2. An ``agent status emit`` call targeting the ``main`` protected branch
-       (without ``SPEC_KITTY_TEST_MODE``) is **refused** (C-001 / FR-012).
-
-    The second assertion proves that the mode-correct branch gate is enforced:
-    a surface that re-derived the target from CWD could silently write to the
-    wrong branch; the refusal shows that the protection is active and that a
-    write to ``main`` without explicit authorization is blocked.
-    """
-    repo_root = _build_repo_no_worktree(tmp_path)
-    mission_slug = _MISSION_SLUG
-
-    # (1) Full sequence from repo root without a worktree.
-    transitions, final_lanes = _drive_full_sequence(cwd=repo_root, mission_slug=mission_slug)
-    assert final_lanes.get("WP01") == "in_review", f"Direct-to-target full sequence did not reach 'in_review'; got {final_lanes.get('WP01')!r}"
-    # All transitions must carry the correct WP identity.
-    for step in transitions:
-        assert step["wp_id"] == "WP01"
-
-    # (2) Verify that an auto-committing ``move-task`` on the ``main`` protected
-    # branch is refused (C-001 / FR-012).
-    # Switch HEAD to ``main`` to simulate an unauthorized mainline write attempt.
-    # The fixture repo has ``main`` as its initial branch (the non-mainline
-    # ``feat/direct-target`` branch was used for the sequence above).
-    _git(["checkout", "main"], repo_root)
-
-    # WP01 is now at 'in_review'; the next valid forward transition is 'approved'.
-    result_refused = _spec_kitty(
-        [
-            "agent",
-            "tasks",
-            "move-task",
-            "WP01",
-            "--to",
-            "approved",
-            "--mission",
-            mission_slug,
-            "--auto-commit",
-            "--force",
-            "--json",
-        ],
-        cwd=repo_root,
-    )
-    # The command must fail (non-zero exit) when auto-commit would write to main.
-    # The protected-branch guard returns exit code 1 with a descriptive error.
-    assert result_refused.returncode != 0, (
-        "Mainline write protection FAILED: ``agent tasks move-task --auto-commit`` "
-        "succeeded on the ``main`` branch without SPEC_KITTY_TEST_MODE set.\n"
-        "C-001 requires that unauthorized mainline writes are refused.\n"
-        f"  stdout: {result_refused.stdout.strip()[:500]}\n"
-        f"  stderr: {result_refused.stderr.strip()[:500]}"
-    )
-
-
-# ---------------------------------------------------------------------------
-# T005 — Non-vacuous negative control for the full-sequence ratchet
-# ---------------------------------------------------------------------------
-
-
-def test_full_sequence_ratchet_catches_divergence(tmp_path: Path) -> None:
-    """T005: injection proof — the REAL full-sequence comparison FAILS on divergence.
-
-    Drives WP01 through the full sequence from the main-checkout CWD (so the
-    primary authority reflects the real post-sequence state, ``in_review``),
-    then runs ``_assert_sequence_parity`` -- the function
-    ``test_full_sequence_worktree_parity`` runs -- twice:
-
-    * control: the lane-worktree observation equals the main-checkout one, so
-      the check passes;
-    * regression: the worktree CWD resolves to its own divergent
-      ``kitty-specs/`` (WP01 ``approved``, a CWD-routing regression), so the
-      check must raise.
-
-    If the regression case did not raise, the ratchet would be vacuous.
-    """
-    repo_root, worktree_path = _build_repo(tmp_path)
-    mission_slug = _MISSION_SLUG
-
-    main_transitions, main_lanes = _drive_full_sequence(cwd=repo_root, mission_slug=mission_slug)
-    assert main_lanes.get("WP01") == "in_review", (
-        f"Setup error: expected WP01='in_review' in the main authority after driving the full sequence; got {main_lanes.get('WP01')!r}"
-    )
-
-    # Control: identical observations from both CWDs pass the real ratchet.
-    _assert_sequence_parity(main_transitions, main_lanes, list(main_transitions), dict(main_lanes))
-
-    # Regression: the worktree CWD reads its own divergent event log ('approved').
-    worktree_feature_dir = worktree_path / "kitty-specs" / mission_slug
-    worktree_feature_dir.mkdir(parents=True, exist_ok=True)
-    divergent_events = [
-        _make_status_event(
-            "WP01",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITY00000000000P01",
-            at="2026-06-03T10:00:00+00:00",
-        ),
-        _make_status_event(
-            "WP01",
-            from_lane="planned",
-            to_lane="approved",
-            event_id="01TESTPARITY0000FULLSEQDV01",
-            at="2026-06-03T12:00:00+00:00",
-        ),
-    ]
-    (worktree_feature_dir / "status.events.jsonl").write_text("\n".join(divergent_events) + "\n", encoding="utf-8")
-    regressed_lane = _cwd_derived_lane(worktree_path, mission_slug, "WP01")
-    assert regressed_lane == "approved", f"Injection setup error: expected the divergent log to read 'approved'; got {regressed_lane!r}"
-
-    with pytest.raises(AssertionError, match="Final-lane CWD divergence"):
-        _assert_sequence_parity(main_transitions, main_lanes, list(main_transitions), {"WP01": regressed_lane})
-
-    # Regression: same length and same final lane, but one transition differs.
-    changed_transitions = [dict(step) for step in main_transitions]
-    changed_transitions[0]["to_lane"] = "divergent_lane"
-    assert changed_transitions != main_transitions, "Injection setup error: the changed transition must differ."
-    with pytest.raises(AssertionError, match="Transition identity divergence"):
-        _assert_sequence_parity(main_transitions, main_lanes, changed_transitions, dict(main_lanes))
+    assert transitions == [{"wp_id": "WP01", "from_lane": start, "to_lane": end} for start, end in _FULL_SEQUENCE_TRANSITIONS]
+    assert final_lanes == {"WP01": "in_review", "WP02": "planned"}
 
 
 # ---------------------------------------------------------------------------
@@ -1553,7 +976,7 @@ _FLATTENED_MISSION_SLUG = "test-parity-flattened"
 
 _FLATTENED_META_JSON = json.dumps(
     {
-        "mission_id": "01TESTPARITYFLAT0000000001",
+        "mission_id": "01TESTPAR1TYF1AT0000000001",
         "mission_slug": _FLATTENED_MISSION_SLUG,
         "mission_number": None,
         "mission_type": "software-dev",
@@ -1597,17 +1020,7 @@ def _build_flattened_repo(tmp_path: Path) -> tuple[Path, str]:
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(_FLATTENED_META_JSON, encoding="utf-8")
     (tasks_dir / "WP01.md").write_text(_WP01_MD, encoding="utf-8")
-    events = [
-        _make_status_event(
-            "WP01",
-            from_lane="planned",
-            to_lane="planned",
-            event_id="01TESTPARITYFLAT0000000P01",
-            at="2026-06-03T10:00:00+00:00",
-        ),
-    ]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(events) + "\n", encoding="utf-8")
-    (feature_dir / "status.json").write_text(json.dumps({"event_count": 0, "work_packages": {}}), encoding="utf-8")
+    _seed_lanes(feature_dir, json.loads(_FLATTENED_META_JSON)["mission_id"], [("WP01", "genesis", "planned")])
 
     _git(["add", "."], repo_root)
     _git(["commit", "-m", "chore: flattened parity fixture initial commit"], repo_root)
@@ -1621,7 +1034,7 @@ def _build_flattened_repo(tmp_path: Path) -> tuple[Path, str]:
 
 
 @pytest.fixture
-def flattened_repo(tmp_path: Path) -> Generator[tuple[Path, str], None, None]:
+def flattened_repo(real_events: None, tmp_path: Path) -> Generator[tuple[Path, str], None, None]:
     """Synthetic flattened-topology mission (no coordination worktree/branch).
 
     Function-scoped (cheap, single commit) and self-cleaning via ``tmp_path``.

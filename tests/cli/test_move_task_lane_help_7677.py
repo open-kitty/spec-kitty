@@ -2,9 +2,8 @@
 
 The help text (docstring and ``--to`` option) is published verbatim on the
 generated CLI reference page (``docs/api/agent-subcommands.md``). It used to
-print the pre-9-lane flow ``planned → doing → for_review → approved → done``:
-``doing`` is an input alias that is never recorded, and ``claimed`` and
-``in_review`` were missing. These tests pin the documented lanes to the
+print the pre-9-lane flow ``planned → doing → for_review → approved → done``,
+without ``claimed`` and ``in_review``. These tests pin the documented lanes to the
 ``Lane`` enum so the help cannot drift from the lifecycle again.
 """
 
@@ -51,9 +50,8 @@ def test_docstring_names_side_lanes_and_no_retired_wording() -> None:
 
 
 def test_to_option_help_lists_every_display_lane() -> None:
-    listed = MOVE_TASK_TO_HELP[MOVE_TASK_TO_HELP.index("(") + 1 : MOVE_TASK_TO_HELP.index(";")]
+    listed = MOVE_TASK_TO_HELP[MOVE_TASK_TO_HELP.index("(") + 1 : MOVE_TASK_TO_HELP.index(")")]
     assert listed.split("/") == _DISPLAY_LANES
-    assert "doing is accepted as an alias of in_progress" in MOVE_TASK_TO_HELP
 
 
 def _feedback_option_help() -> str:

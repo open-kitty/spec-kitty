@@ -61,7 +61,7 @@ import pytest
 
 from specify_cli.status.emit import parse_agent_boundary_string
 from specify_cli.status.models import ActorField, Lane, actor_identity_str, is_migration_actor
-from specify_cli.status.reducer import reduce
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.review_claim_predicate import review_claim_decision
 from specify_cli.status.store import read_events
 from specify_cli.status.work_package_lifecycle import (
@@ -331,7 +331,7 @@ def test_transition_actor_slot_and_runtime_agent_slot_converge_after_claim(tmp_p
         policy_metadata={"agent": _FULL_IDENTITY},
     )
 
-    snapshot = reduce(read_events(feature_dir))
+    snapshot = materialize_snapshot(feature_dir)
     wp_state = snapshot.work_packages["WP01"]
 
     assert _actor_key(wp_state["actor"]) == "codex"

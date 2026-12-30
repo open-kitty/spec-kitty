@@ -33,6 +33,7 @@ from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from tests._support.mission_definition import record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -80,10 +81,16 @@ def _write_wp(tasks_dir: Path, wp_id: str, dependencies_yaml: str | None, *, tit
     return wp_file
 
 
+def _start_mission(planning_dir: Path) -> None:
+    (planning_dir / "meta.json").write_text('{"mission_id": "01K41350000000000000000001", "target_branch": "main"}\n', encoding="utf-8")
+    start_ledger(planning_dir)
+
+
 def _build_planning_dir(tmp_path: Path, *, wp_dependencies_yaml: str | None) -> tuple[Path, list[Path]]:
     planning_dir = tmp_path / "kitty-specs" / _MISSION
     tasks_dir = planning_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    _start_mission(planning_dir)
     (planning_dir / "tasks.md").write_text(_TASKS_MD_CHAIN, encoding="utf-8")
     wp_files = [_write_wp(tasks_dir, wp_id, wp_dependencies_yaml) for wp_id in _EXPECTED_WP_IDS]
     return planning_dir, wp_files
@@ -107,6 +114,7 @@ def test_nonempty_frontmatter_dependencies_remain_tier2_authoritative(tmp_path: 
     planning_dir = tmp_path / "kitty-specs" / _MISSION
     tasks_dir = planning_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    _start_mission(planning_dir)
     # tasks.md says WP02 depends on WP01; frontmatter says WP03. The
     # non-empty frontmatter value must win for WP02, while WP03's empty
     # artifact falls through to the tasks.md chain.
@@ -139,6 +147,7 @@ def test_empty_frontmatter_dependencies_with_no_tasks_md_deps_stays_empty(tmp_pa
     planning_dir = tmp_path / "kitty-specs" / _MISSION
     tasks_dir = planning_dir / "tasks"
     tasks_dir.mkdir(parents=True)
+    _start_mission(planning_dir)
     (planning_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01 — Foundation\n\n- [ ] standalone\n",
         encoding="utf-8",
@@ -175,7 +184,7 @@ def _build_poisoned_feature(tmp_path: Path) -> Path:
     feature_dir = tmp_path / "kitty-specs" / _MISSION
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    _start_mission(feature_dir)
     record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"

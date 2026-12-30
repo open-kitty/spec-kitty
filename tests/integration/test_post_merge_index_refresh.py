@@ -176,7 +176,6 @@ def _drive_merge(tmp_path: Path, slug: str, *, refresh_returncode: int = 0):
         patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
         # WP10 (#2057): target-history asserts moved to the done_bookkeeping /
         # baseline seams; the executor binds them — patch there.
-        patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
         patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
     ]

@@ -164,24 +164,6 @@ def test_the_proof_refuses_a_plan_output_handed_to_it_as_projected(tmp_path: Pat
     ) == [(_QUICKSTART, ProjectedPathReason.NO_MERGE_DRIVER)]
 
 
-def test_plan_outputs_commit_to_the_primary_target_not_coordination() -> None:
-    """The implement/review commit partition routes plan outputs like spec.md.
-
-    ``workflow._partition_paths_by_primary_kind`` sends PRIMARY kinds to the
-    primary target and keeps only coordination bookkeeping on coord; before
-    #5552 the unclassified plan outputs fell into the coord bucket.
-    """
-    from specify_cli.cli.commands.agent.workflow import _partition_paths_by_primary_kind
-
-    status_log = Path(_MISSION) / "status.events.jsonl"
-    plan_outputs = [Path(_QUICKSTART), Path(_CONTRACT), Path(_NESTED_CONTRACT)]
-
-    primary_bound, coord_bound = _partition_paths_by_primary_kind([*plan_outputs, status_log], mission_slug=_SLUG)
-
-    assert primary_bound == plan_outputs
-    assert coord_bound == [status_log]
-
-
 # A path the classifier deliberately does NOT recognize (stays ``None`` after the
 # whole mission): a top-level ``notes/`` working dir is not in the classifier maps.
 # ``research/**`` is NOT used here — this mission classifies it RESEARCH (a PRIMARY

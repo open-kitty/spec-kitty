@@ -1,17 +1,11 @@
 """NFR-002 (#5697): an unclassified artifact kind has ONE meaning, via ONE authority.
 
-``kind_for_mission_file -> None`` means "not a coordination record". The two consumers
-that used to read it as "coordination bookkeeping" must decide through the canonical
-mission-runtime classification — either the ``coordination.coherence.is_coordination_kind_file``
-wrapper, or the exact pair it wraps (``mission_runtime.kind_for_mission_file`` +
-``mission_runtime.is_primary_artifact_kind``) — and must never contain a positive
-``is None`` / ``== None`` branch that routes the unclassified case into a
-coord/projected bucket.
-
-(``_post_checkpoint_mission_paths`` uses the wrapper; ``_partition_paths_by_primary_kind``
-lives in a trio-seam module that may not import the ``KITTY_SPECS_DIR`` primitive the
-wrapper's tail needs — ``test_trio_seam_only.py`` — so it decides through the pair the
-wrapper is built from. Both are the same single authority.)
+``kind_for_mission_file -> None`` means "not a coordination record". A consumer decides
+through the canonical mission-runtime classification — either the
+``coordination.coherence.is_coordination_kind_file`` wrapper, or the exact pair it wraps
+(``mission_runtime.kind_for_mission_file`` + ``mission_runtime.is_primary_artifact_kind``) —
+and never contains a positive ``is None`` / ``== None`` branch that routes the unclassified
+case into a coord/projected bucket.
 """
 
 from __future__ import annotations
@@ -29,7 +23,6 @@ _WRAPPER = "is_coordination_kind_file"
 _CLASSIFIER_PAIR = ("kind_for_mission_file", "is_primary_artifact_kind")
 _FLOOR: dict[str, tuple[str, str]] = {
     "projection": ("consolidation/bookkeeping_projection.py", "_post_checkpoint_mission_paths"),
-    "partition": ("cli/commands/agent/workflow.py", "_partition_paths_by_primary_kind"),
 }
 _BUCKET_HINTS = ("coord", "project", "paths")
 
@@ -83,12 +76,6 @@ def _appends_to_bucket(body: list[ast.stmt]) -> bool:
 
 def _none_branches_into_bucket(fn: ast.FunctionDef) -> list[int]:
     return [n.lineno for n in ast.walk(fn) if isinstance(n, ast.If) and _is_positive_none_compare(n.test) and _appends_to_bucket(n.body)]
-
-
-def test_floor_set_is_exactly_the_two_none_consumers() -> None:
-    assert set(_FLOOR) == {"projection", "partition"}
-    for relpath, name in _FLOOR.values():
-        assert _function(relpath, name).name == name
 
 
 @pytest.mark.parametrize("key", sorted(_FLOOR))

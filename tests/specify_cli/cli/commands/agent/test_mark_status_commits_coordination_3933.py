@@ -1,10 +1,4 @@
-"""#3933: ``mark-status`` commits its subtask annotation on every topology under auto-commit.
-
-#5655 made ``mark-status`` commit only on single_branch Missions. On a
-coordination Mission it left ``status.events.jsonl`` and ``status.json``
-modified in the coordination worktree until a later ``move-task`` happened to
-commit them, so a gate in between saw them as dirt (observed in research.md).
-"""
+"""#3933: ``mark-status`` leaves the coordination worktree clean: the subtask record goes to the ledger, no file waits for a commit."""
 
 from __future__ import annotations
 
@@ -14,7 +8,7 @@ import pytest
 
 from tests.integration.cli_mission_fixture_7545 import create_mission, dirty, flat, init_repo
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
 
 
 @pytest.fixture()

@@ -464,8 +464,8 @@ class TestCliWiring:
     ) -> None:
         from typer.testing import CliRunner
 
-        from specify_cli.cli.commands.agent import app as agent_app
         import specify_cli.cli.commands.agent.issue_verdict as issue_verdict
+        from specify_cli.cli.commands.agent import app as agent_app
 
         _make_mission(tmp_path)
         monkeypatch.setattr(issue_verdict, "locate_project_root", lambda: tmp_path)
@@ -561,8 +561,8 @@ class TestIssueTitle:
     def test_cli_threads_title(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from typer.testing import CliRunner
 
-        from specify_cli.cli.commands.agent import app as agent_app
         import specify_cli.cli.commands.agent.issue_verdict as issue_verdict
+        from specify_cli.cli.commands.agent import app as agent_app
 
         feature_dir = _make_mission(tmp_path)
         monkeypatch.setattr(issue_verdict, "locate_project_root", lambda: tmp_path)

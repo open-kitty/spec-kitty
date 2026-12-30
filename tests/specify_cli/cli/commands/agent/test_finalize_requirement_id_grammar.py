@@ -27,13 +27,13 @@ import pytest
 from typer.testing import CliRunner
 
 from kernel.git import GitPath, StatusEntry
-
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from specify_cli.status import read_wp_frontmatter
 from tests._support.mission_definition import pinned_with_work_packages, record_mission_type, with_work_packages
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.fast]
 
@@ -99,6 +99,7 @@ def _seed_mission(tmp_path: Path, *, spec_md: str, wp_refs: dict[str, list[str]]
         )
 
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": mission_type}), encoding="utf-8")
+    start_ledger(feature_dir)
     if definition is None:
         definition = pinned_with_work_packages(tmp_path / "definitions" / mission_type, mission_type)
     record_mission_type(feature_dir, mission_type, source=definition)
@@ -361,6 +362,7 @@ def test_real_run_converts_scalar_requirement_refs_to_list(tmp_path: Path) -> No
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     result = _invoke_finalize(tmp_path, feature_dir)

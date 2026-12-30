@@ -151,7 +151,7 @@ def test_init_registers_merge_driver_git_config_in_existing_repo(
     and the ``git config --local merge.<key>.name`` / ``.driver`` definitions.
 
     Before #4146, init wrote only the attribute half; the union driver stayed
-    inert (git fell back to a plain 3-way merge on the append-only event log)
+    inert (git fell back to a plain 3-way merge on those files)
     until the first merge/auto-rebase happened to self-heal the config -- by
     which time a lane claim could already have conflicted.
     """
@@ -183,7 +183,7 @@ def test_init_registers_merge_driver_git_config_in_existing_repo(
 
     # The attribute half (already covered elsewhere) plus the config half.
     attributes = (repo / ".gitattributes").read_text(encoding="utf-8")
-    assert "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log" in attributes
+    assert "kitty-specs/**/meta.json merge=spec-kitty-meta" in attributes
 
     for spec in _MERGE_DRIVERS:
         name = _git("config", "--local", "--get", f"merge.{spec.config_key}.name", cwd=repo)

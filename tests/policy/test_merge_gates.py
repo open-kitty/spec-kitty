@@ -11,15 +11,18 @@ from specify_cli.policy.merge_gates import (
     MergeGateEvaluation,
     evaluate_merge_gates,
 )
+from tests._support.status_seed import seed_status_rows
+from tests.lane_test_utils import derive_mission_id
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 
 def _setup_feature(tmp_path, wp_ids, wp_lanes=None, wp_deps=None):
-    """Create minimal feature directory with event log."""
+    """Create a minimal Mission directory whose ledger holds *wp_lanes*."""
     feature_dir = tmp_path / "kitty-specs" / "010-feat"
     feature_dir.mkdir(parents=True)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": derive_mission_id("010-feat")}))
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir()
 
@@ -30,7 +33,6 @@ def _setup_feature(tmp_path, wp_ids, wp_lanes=None, wp_deps=None):
         deps_yaml = "[" + ", ".join(deps) + "]"
         (tasks_dir / f"{wp_id}-test.md").write_text(f"---\nwork_package_id: {wp_id}\ndependencies: {deps_yaml}\n---\nBody\n")
 
-    # Create event log with lane transitions.
     if wp_lanes:
         events = []
         for wp_id, lane in wp_lanes.items():
@@ -47,8 +49,7 @@ def _setup_feature(tmp_path, wp_ids, wp_lanes=None, wp_deps=None):
                     "execution_mode": "worktree",
                 }
             )
-        events_path = feature_dir / "status.events.jsonl"
-        events_path.write_text("\n".join(json.dumps(e, sort_keys=True) for e in events) + "\n")
+        seed_status_rows(feature_dir, events)
 
     return feature_dir
 
@@ -219,9 +220,6 @@ class TestDependencyGateReadOnly:
             capture_output=True,
         )
 
-        from specify_cli.status.reducer import materialize
-
-        materialize(feature_dir)
         subprocess.run(["git", "-C", str(repo_root), "add", "-A"], check=True, capture_output=True)
         subprocess.run(
             ["git", "-C", str(repo_root), "commit", "-m", "init"],

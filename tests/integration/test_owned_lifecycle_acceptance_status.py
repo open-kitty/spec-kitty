@@ -233,6 +233,7 @@ def test_o1_flag_status_no_stale_copy_gives_null(
     assert payload["stale_repository_root_copy"] is None
 
 
+@pytest.mark.usefixtures("real_events")
 def test_us1_as1_human_mode_warns_on_stderr(
     owned_checkouts: OwnedCheckouts,
     stale_root_copy: Any,
@@ -259,6 +260,7 @@ def _move_task(owned_root: Any, wp_id: str, to: str, mission_slug: str) -> Any:
     )
 
 
+@pytest.mark.usefixtures("real_events")
 def test_t045_step5_owned_in_progress_wp_renders_owned_checkout_workspace_kind(
     owned_checkouts: OwnedCheckouts,
     monkeypatch: pytest.MonkeyPatch,
@@ -272,8 +274,9 @@ def test_t045_step5_owned_in_progress_wp_renders_owned_checkout_workspace_kind(
     _finalize(owned_checkouts, owned_checkouts.mission_slug, monkeypatch)
     monkeypatch.chdir(owned_checkouts.repository_root)
 
-    move_result = _move_task(owned_checkouts.owned_root, "WP01", "doing", owned_checkouts.mission_slug)
-    assert move_result.exit_code == 0, move_result.output
+    for lane in ("claimed", "in_progress"):
+        move_result = _move_task(owned_checkouts.owned_root, "WP01", lane, owned_checkouts.mission_slug)
+        assert move_result.exit_code == 0, move_result.output
 
     result = _status(
         "--owned-checkout",
@@ -289,6 +292,7 @@ def test_t045_step5_owned_in_progress_wp_renders_owned_checkout_workspace_kind(
     assert wp01["workspace_kind"] == "owned_checkout", wp01
 
 
+@pytest.mark.usefixtures("real_events")
 def test_t045_step5_stale_copy_lane_mismatch_reports_p_lane(
     owned_checkouts: OwnedCheckouts,
     stale_root_copy: Any,
@@ -302,8 +306,9 @@ def test_t045_step5_stale_copy_lane_mismatch_reports_p_lane(
     _finalize(owned_checkouts, owned_checkouts.mission_slug, monkeypatch)
     monkeypatch.chdir(owned_checkouts.repository_root)
 
-    move_result = _move_task(owned_checkouts.owned_root, "WP01", "doing", owned_checkouts.mission_slug)
-    assert move_result.exit_code == 0, move_result.output
+    for lane in ("claimed", "in_progress"):
+        move_result = _move_task(owned_checkouts.owned_root, "WP01", lane, owned_checkouts.mission_slug)
+        assert move_result.exit_code == 0, move_result.output
 
     # R's stale copy is a DIFFERENT lane composition (WP01 stays "planned"
     # there -- stale_root_copy's own status.events.jsonl is never touched by

@@ -117,7 +117,6 @@ def _create_acceptready_feature(repo_root: Path) -> Path:
         NegativeInvariant,
         write_acceptance_matrix,
     )
-    from specify_cli.status.reducer import materialize
 
     _git(repo_root, "init", ".")
     _git(repo_root, "config", "user.email", "test@example.com")
@@ -171,7 +170,6 @@ def _create_acceptready_feature(repo_root: Path) -> Path:
             reason="Test setup: skip to done",
         ),
     )
-    materialize(feature_dir)
 
     write_lanes_json(
         feature_dir,

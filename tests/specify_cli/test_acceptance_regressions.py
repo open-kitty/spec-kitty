@@ -1,10 +1,10 @@
 """Regression tests for acceptance pipeline fixes (feature 052).
 
 Each test targets exactly one of the 4 regressions fixed in WP01-WP03:
-- T012: materialize() no longer dirties the repo during verification
+- T012: materialize_snapshot() no longer dirties the repo during verification
 - T013: perform_acceptance() persists accept_commit SHA to meta.json
 - T014: standalone tasks_cli.py --help works via subprocess
-- T015: malformed JSONL raises AcceptanceError, not StoreError
+- T015: a status that cannot be read raises AcceptanceError, not StoreError
 - T016: acceptance.py and acceptance_support.py stay API-aligned
 """
 
@@ -33,7 +33,10 @@ from specify_cli.cli.commands import accept as accept_module
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-from specify_cli.status.store import StoreError, append_annotations_atomic_verified
+from specify_cli.status.store import StoreError
+from specify_cli.status.ledger_services import bound_seams
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+from tests._support.status_seed import seed_status_events, start_ledger
 from specify_cli.task_utils import LANES
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_mission_meta, write_single_lane_manifest
@@ -230,7 +233,6 @@ def _create_test_feature(
     tmp_path: Path,
     mission_slug: str = _FEATURE_SLUG,
     *,
-    malformed_events: str | None = None,
     omit_status_events: bool = False,
     reviewed_owned_files: tuple[str, ...] | None = None,
 ) -> Tuple[Path, Path]:
@@ -280,6 +282,7 @@ def _create_test_feature(
 
     # meta.json
     meta = {
+        "mission_id": _MISSION_ID,
         "mission_number": "099",
         "slug": mission_slug,
         "mission_slug": mission_slug,
@@ -312,11 +315,9 @@ def _create_test_feature(
     )
     (tasks_dir / "WP01-test.md").write_text(wp_content)
 
-    # Status event log
+    # Status history
     if omit_status_events or reviewed_owned_files is not None:
         pass
-    elif malformed_events is not None:
-        (feature_dir / "status.events.jsonl").write_text(malformed_events)
     else:
         # Build a valid transition chain: planned -> done (with force to skip intermediate)
         from ulid import ULID
@@ -352,7 +353,7 @@ def _create_test_feature(
             reason="Test setup: skip to done",
         )
         seed_status_event(feature_dir, event)
-        append_annotations_atomic_verified(
+        seed_status_events(
             feature_dir,
             [
                 InnerStateChanged(
@@ -365,11 +366,7 @@ def _create_test_feature(
             ],
         )
 
-        # Pre-materialize so status.json is part of the committed state.
-        # In real usage, status.json would already exist from prior operations.
-        from specify_cli.status.reducer import materialize
-
-        materialize(feature_dir)
+        from specify_cli.status.reducer import materialize_snapshot
 
     # Initial commit so the repo is clean
     subprocess.run(
@@ -459,14 +456,14 @@ def _seed_lane_gate(
 
 
 # ---------------------------------------------------------------------------
-# T012: materialize() does not dirty the repo
+# T012: materialize_snapshot() does not dirty the repo
 # ---------------------------------------------------------------------------
 
 
 def test_collect_feature_summary_does_not_dirty_repo(tmp_path: Path) -> None:
     """Regression: collect_feature_summary() must not leave the repo dirty.
 
-    Before the fix, materialize() wrote status.json (with a fresh timestamp)
+    Before the fix, materialize_snapshot() wrote status.json (with a fresh timestamp)
     *before* the git-cleanliness check, making every clean feature fail.
     """
     repo_root, _feature_dir = _create_test_feature(tmp_path)
@@ -486,7 +483,7 @@ def test_collect_feature_summary_reads_planning_artifacts_from_primary(tmp_path:
     artifact-read surface for spec/plan/tasks. WP03 split the single
     ``status_feature_dir`` per-partition: PLANNING reads now resolve the PRIMARY
     surface via the WP01 kind-aware seam, while only the STATUS reads
-    (status.events.jsonl, acceptance-matrix) stay coord-aware. The coord-only
+    (status, acceptance-matrix) stay coord-aware. The coord-only
     single-authority read was the drift this mission removes, not a contract to
     preserve (unification, not parity).
 
@@ -722,7 +719,6 @@ def test_collect_feature_summary_allows_planning_artifact_research_without_matri
     deliverables_path = "docs/research/research-planning-only/"
     meta_path = feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["mission_id"] = "01K00000000000000000000000"
     meta["mission_type"] = "research"
     meta["mission"] = "research"
     meta["deliverables_path"] = deliverables_path
@@ -1247,63 +1243,35 @@ class TestIntegrationBranchGuard:
 # ---------------------------------------------------------------------------
 
 
-class TestMalformedJsonlRaisesAcceptanceError:
-    """Regression: malformed status.events.jsonl must raise AcceptanceError.
+class TestUnreadableStatusRaisesAcceptanceError:
+    """A status the services cannot serve is an ``AcceptanceError``, never an uncaught ``StoreError``."""
 
-    Before the fix, StoreError propagated uncaught to the CLI layer,
-    producing an unhandled traceback instead of a structured error.
-    """
+    def test_a_service_that_does_not_answer_is_refused(self, tmp_path: Path) -> None:
+        def unreachable(*_args: object, **_kwargs: object) -> None:
+            raise StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "the read service did not answer")
 
-    def test_completely_invalid_json(self, tmp_path: Path) -> None:
-        """Totally invalid JSON raises AcceptanceError with 'corrupted'."""
-        repo_root, _feature_dir = _create_test_feature(
-            tmp_path,
-            malformed_events="this is not valid json\n",
-        )
+        repo_root, _feature_dir = _create_test_feature(tmp_path, omit_status_events=True)
 
-        with pytest.raises(AcceptanceError, match="corrupted") as exc_info:
-            collect_feature_summary(repo_root, _FEATURE_SLUG)
-
-        # Must be AcceptanceError, NOT StoreError
-        assert not isinstance(exc_info.value, StoreError)
-
-    def test_partially_valid_jsonl(self, tmp_path: Path) -> None:
-        """First line valid JSON, second line invalid -- still AcceptanceError."""
-        valid_line = json.dumps({"key": "value"})
-        malformed = f"{valid_line}\nthis is broken\n"
-        repo_root, _feature_dir = _create_test_feature(
-            tmp_path,
-            malformed_events=malformed,
-        )
-
-        with pytest.raises(AcceptanceError, match="corrupted") as exc_info:
+        with bound_seams(unreachable, unreachable), pytest.raises(AcceptanceError, match="could not be read.*did not answer") as exc_info:
             collect_feature_summary(repo_root, _FEATURE_SLUG)
 
         assert not isinstance(exc_info.value, StoreError)
 
-    def test_empty_events_file_does_not_raise(self, tmp_path: Path) -> None:
-        """Empty file (zero bytes) is not an error -- read_events returns []."""
-        repo_root, _feature_dir = _create_test_feature(
-            tmp_path,
-            malformed_events="",
-        )
+    def test_a_mission_without_a_ledger_is_refused(self, tmp_path: Path) -> None:
+        repo_root, _feature_dir = _create_test_feature(tmp_path, omit_status_events=True)
 
-        # Should not raise -- empty events file is valid
-        summary = collect_feature_summary(repo_root, _FEATURE_SLUG)
-        # But the feature won't be "ok" because there's no canonical state
-        assert isinstance(summary, AcceptanceSummary)
+        with pytest.raises(AcceptanceError, match="MISSION_LEDGER_NOT_FOUND"):
+            collect_feature_summary(repo_root, _FEATURE_SLUG)
 
-    def test_missing_events_file_reports_bootstrap_issue(self, tmp_path: Path) -> None:
-        """Missing status.events.jsonl reports bootstrap guidance instead of crashing."""
-        repo_root, _feature_dir = _create_test_feature(
-            tmp_path,
-            omit_status_events=True,
-        )
+    def test_a_ledger_without_work_package_moves_reports_the_bootstrap_issue(self, tmp_path: Path) -> None:
+        """A Mission whose work packages were never finalized is reported, not crashed on."""
+        repo_root, feature_dir = _create_test_feature(tmp_path, omit_status_events=True)
+        start_ledger(feature_dir)
 
         summary = collect_feature_summary(repo_root, _FEATURE_SLUG)
 
         assert isinstance(summary, AcceptanceSummary)
-        assert any("status.events.jsonl" in issue for issue in summary.activity_issues)
+        assert not summary.ok
         assert any("finalize-tasks" in issue for issue in summary.activity_issues)
 
 

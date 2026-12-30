@@ -16,9 +16,9 @@ a zero-code squash-merge while reporting success:
 - Bug 0 (FR-035): finalize/recovery + merge staging passed tracked
   ``.worktrees/`` content to ``git add``. ``spec-kitty doctor coordination``
   must flag pre-existing tracked ``.worktrees/`` content.
-- Bug 4 (FR-038): post-merge validation read a ``.worktrees/`` worktree path
-  that is never tracked in a branch tree. Validation must resolve the
-  in-branch status path.
+
+Bug 4 (FR-038), post-merge validation reading a status file no branch tracks, cannot recur: status
+is read from the ledger.
 
 The consolidation test drives the REAL ``consolidate_lane_into_mission`` /
 ``integrate_mission_into_target`` / ``_merge_branch_into`` functions against a real
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-from kernel.clock import now_utc_iso
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,15 +41,16 @@ import pytest
 # and trip a known import-order cycle. Mirroring the production order here keeps
 # this regression test importable under ``PYTHONPATH=src``.
 import specify_cli.status  # noqa: F401  # import-order guard (see comment above)
-
+from kernel.clock import now_utc_iso
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
+from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.consolidation.config import MergeStrategy
-from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
+from tests._support.status_seed import seed_status_rows
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import record_mission_type
+from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -90,7 +90,7 @@ def _init_git_repo(repo: Path) -> None:
 # ---------------------------------------------------------------------------
 
 MISSION_SLUG = "coord-topology-1772"
-MISSION_ID = "01CRDTOPO000000000000001772"
+MISSION_ID = "01CRDTXPX00000000000001772"
 # The product composes a coordination branch as ``kitty/mission-<slug>-<mid8>`` and
 # every coordination write resolves the worktree under that name, whatever
 # ``meta.json`` declares. On ``upstream/main`` a coordination status write already
@@ -174,32 +174,11 @@ def _bootstrap_coord_mission(
     _write_meta(feature_dir)
     _write_manifest(feature_dir)
 
-    # status.events.jsonl in-branch (tracked). Pre-record per-WP done events so
-    # the in-branch status path resolves and post-merge validation can read it.
-    done_event = {
-        "actor": "merge",
-        "at": now_utc_iso(),
-        "event_id": "01HXYZDONE0000000000000001",
-        "execution_mode": "worktree",
-        "feature_slug": MISSION_SLUG,
-        "force": False,
-        "from_lane": "approved",
-        "to_lane": "done",
-        "wp_id": "WP01",
-    }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(done_event) + "\n", encoding="utf-8")
     # #6715: the work package declares the surface its lane commits; the evidence axis reads it.
     (feature_dir / "tasks" / "WP01-work.md").write_text(
         "---\nwork_package_id: WP01\ntitle: WP01 work\ndependencies: []\nsubtasks: []\nowned_files:\n  - src/**\n---\n# WP01\n",
         encoding="utf-8",
     )
-    # Derived status snapshot (tracked alongside the event log in real
-    # missions; the bookkeeping safe_commit stages it, so it must exist).
-    (feature_dir / "status.json").write_text(
-        json.dumps({"event_count": 1, "work_packages": {"WP01": {"lane": "done"}}}) + "\n",
-        encoding="utf-8",
-    )
-
     if with_tracked_worktrees_junk:
         # Tracked ``.worktrees/<m>-coord/…`` junk (the F-07 pollution).
         junk = repo / ".worktrees" / f"{MISSION_SLUG}-coord" / "kitty-specs" / MISSION_SLUG
@@ -226,6 +205,7 @@ def _bootstrap_coord_mission(
     # branch nor on main.
     lane_branch = f"kitty/mission-{MISSION_SLUG}-lane-a"
     _git(repo, "branch", lane_branch, COORD_BRANCH)
+    lane_base = _git(repo, "rev-parse", lane_branch).stdout.strip()
     _git(repo, "checkout", lane_branch)
     code_path = repo / lane_code_relpath
     code_path.parent.mkdir(parents=True, exist_ok=True)
@@ -234,10 +214,10 @@ def _bootstrap_coord_mission(
     _git(repo, "commit", "-m", f"feat({MISSION_SLUG}): lane code for WP01")
     _git(repo, "checkout", "main")
 
-    # The log records the approval the ``done`` event follows, stamped with the lane tip
+    # The ledger records the approval, stamped with the lane tip
     # review approved (#5668: an approval with no stamp cannot be bounded).
     approved_event = {
-        "actor": "reviewer-renata",
+        "actor": {"tool": "claude", "profile": "reviewer-renata", "role": "reviewer", "model": None},
         "at": now_utc_iso(),
         "event_id": "01HXYZAPPR0000000000000001",
         "execution_mode": "worktree",
@@ -251,12 +231,16 @@ def _bootstrap_coord_mission(
     }
     # #6715: the implementer's own claim hops precede the approval, under a different identity, so
     # the recorded approval reads as an independent review.
-    (feature_dir / "status.events.jsonl").write_text(
-        "".join(json.dumps(event) + "\n" for event in [*implementer_claim_events(approved_event), approved_event, done_event]),
-        encoding="utf-8",
-    )
-    _git(repo, "add", str((feature_dir / "status.events.jsonl").relative_to(repo)))
-    _git(repo, "commit", "-m", f"chore({MISSION_SLUG}): record the approval stamped at the lane tip")
+    # The claim opens the work window where the lane is cut, so the lane commit lies inside it.
+    window = {"wp_window": {"schema_version": 1, "open_sha": lane_base}}
+    hops = implementer_claim_events(approved_event)
+    for hop in hops:
+        hop["actor"] = {"tool": "claude", "profile": "implementer-ivan", "role": "implementer", "model": None}
+        if hop["to_lane"] in ("claimed", "in_progress"):
+            hop["policy_metadata"] = window
+        elif hop["to_lane"] == "in_review":
+            hop["actor"] = approved_event["actor"]
+    seed_status_rows(feature_dir, [*hops, approved_event])
     _git(repo, "branch", "-f", COORD_BRANCH, "HEAD")
 
     return feature_dir
@@ -399,48 +383,3 @@ def test_doctor_flags_tracked_worktrees_content(tmp_path: Path) -> None:
     assert worktree_findings, f"#1772 FR-035 regression: doctor did not flag tracked .worktrees/ content. Findings: {payload!r}"
     assert worktree_findings[0]["severity"] == "error"
     assert worktree_findings[0]["next_step"], "must carry a remediation hint"
-
-
-# ---------------------------------------------------------------------------
-# T057 — FR-038: post-merge validation resolves the in-branch status path
-# ---------------------------------------------------------------------------
-
-
-def test_post_merge_validation_reads_in_branch_status_path(tmp_path: Path) -> None:
-    """#1772 Bug 4 / FR-038: post-merge target validation must resolve the
-    in-branch tracked ``kitty-specs/<m>/status.events.jsonl`` path, never a
-    ``.worktrees/`` worktree path (``git show <branch>:.worktrees/…``)."""
-    from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_done_on_target
-
-    _init_git_repo(tmp_path)
-    feature_dir = _bootstrap_coord_mission(tmp_path)
-
-    captured_refs: list[str] = []
-
-    # WP08 (#2057): _assert_merged_wps_done_on_target moved to the
-    # ``done_bookkeeping`` seam, so its ``run_command`` collaborator must be
-    # spied there (patching the shim no longer intercepts the call).
-    import specify_cli.consolidation.done_bookkeeping as db_mod
-
-    real_run_command = db_mod.run_command
-
-    def spy_run_command(cmd, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003
-        if len(cmd) >= 3 and cmd[0] == "git" and cmd[1] == "show":
-            captured_refs.append(cmd[2])
-        return real_run_command(cmd, *args, **kwargs)
-
-    # The done event is already committed in-branch on main via bootstrap.
-    with patch.object(db_mod, "run_command", side_effect=spy_run_command):
-        _assert_merged_wps_done_on_target(
-            tmp_path,
-            MISSION_SLUG,
-            "main",
-            ["WP01"],
-            feature_dir=feature_dir,
-            mission_id=MISSION_ID,
-        )
-
-    assert captured_refs, "expected a git show invocation for in-branch validation"
-    for ref in captured_refs:
-        assert ".worktrees" not in ref, f"#1772 FR-038 regression: post-merge validation read a .worktrees/ path that is never tracked in a branch tree: {ref!r}"
-        assert "kitty-specs/" in ref, f"post-merge validation must read the in-branch kitty-specs path: {ref!r}"

@@ -86,6 +86,7 @@ from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.core.paths import is_worktree_context
 from specify_cli.lanes.claim_base import record_claim_base
 from specify_cli.status.models import Lane, StatusEvent
+from ulid import ULID
 from tests._support.mission_definition import EVIDENCE_GUARDS, pinned_with_work_packages, record_mission_type, without_guards
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
@@ -94,7 +95,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 
-_MISSION_ID = "01KXCWDFIX7M8N0RAB4CDXYZ90"
+_MISSION_ID = "01KXCWDFJX7M8N0RAB4CDXYZ90"
 _MID8 = _MISSION_ID[:8]
 _MISSION_SLUG = f"movetask-cwd-fix-{_MID8}"
 _LANE_BRANCH = f"kitty/mission-{_MISSION_SLUG}-{_MID8}-lane-c"
@@ -123,7 +124,7 @@ def _build_mission(repo_root: Path) -> Path:
     (feature_dir / "tasks").mkdir(parents=True)
     # Recorded: placement refuses a write for a Mission folder nothing records (#8176). A
     # recorded Mission's status writes are held to branch protection, so it opts in to ``main``.
-    recorded = {"mission_slug": _MISSION_SLUG, "mission_id": f"{_MID8}000000000000000000", "target_branch": "main"}
+    recorded = {"mission_slug": _MISSION_SLUG, "mission_id": f"{_MID8}{str(ULID())[8:]}", "target_branch": "main"}
     recorded |= {"topology": "single_branch", "commit_to_target": True}
     (feature_dir / "meta.json").write_text(json.dumps(recorded), encoding="utf-8")
     record_mission_type(feature_dir)
@@ -310,7 +311,7 @@ def test_worktree_cwd_and_repo_root_cwd_produce_the_identical_transition(tmp_pat
 # out of WP06's scope (see module docstring + design-decisions.md).
 # ---------------------------------------------------------------------------
 
-_LEGACY_MISSION_ID = "01KXCWDF3TRANSACTWRITELEG0"
+_LEGACY_MISSION_ID = "01KXCWDF3TRANSACTWRJTEKEG0"
 _LEGACY_MID8 = _LEGACY_MISSION_ID[:8]
 _LEGACY_MISSION_SLUG = f"movetask-legacy-write-{_LEGACY_MID8}"
 _LEGACY_LANE_BRANCH = f"kitty/mission-{_LEGACY_MISSION_SLUG}-{_LEGACY_MID8}-lane-c"
@@ -367,7 +368,7 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": _LEGACY_MISSION_ID,
+                "mission_id": f"{_LEGACY_MISSION_ID[:8]}{str(ULID())[8:]}",  # one ledger per built repository
                 "mission_slug": _LEGACY_MISSION_SLUG,
                 "mission_type": "research",  # sidesteps the software-dev
                 # worktree-currency guard (_validate_worktree_state) so the

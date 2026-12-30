@@ -34,6 +34,7 @@ class TestResolveMissionReadPath:
         # Create coord worktree directory
         coord_mission_dir = tmp_path / ".worktrees" / f"{slug}-{mid8}-coord" / "kitty-specs" / f"{slug}-{mid8}"
         coord_mission_dir.mkdir(parents=True)
+        (coord_mission_dir / "meta.json").write_text(f'{{"mission_slug":"{slug}-{mid8}"}}', encoding="utf-8")
 
         result = resolve_mission_read_path(tmp_path, slug, mid8)
         assert result == coord_mission_dir
@@ -76,6 +77,8 @@ class TestResolveMissionReadPath:
         """Modern coord missions must not read primary once coord root exists."""
         from specify_cli.missions._read_path_resolver import (
             StatusReadPathNotFound,
+        )
+        from specify_cli.missions._read_path_resolver import (
             _resolve_mission_read_path as resolve_mission_read_path,
         )
 
@@ -110,6 +113,8 @@ class TestResolveMissionReadPath:
         """require_exists=True raises StatusReadPathNotFound when both paths absent."""
         from specify_cli.missions._read_path_resolver import (
             StatusReadPathNotFound,
+        )
+        from specify_cli.missions._read_path_resolver import (
             _resolve_mission_read_path as resolve_mission_read_path,
         )
 
@@ -138,7 +143,7 @@ class TestResolveMissionReadPath:
         primary_mission_dir = tmp_path / "kitty-specs" / mission_slug
         primary_mission_dir.mkdir(parents=True)
         (primary_mission_dir / "meta.json").write_text(
-            '{"coordination_branch":"kitty/mission-my-feature-01KT3YBD"}',
+            '{"mission_id":"01KT3YBD0000000000000000AA","mission_slug":"my-feature-01KT3YBD","coordination_branch":"kitty/mission-my-feature-01KT3YBD"}',
             encoding="utf-8",
         )
 

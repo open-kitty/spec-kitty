@@ -40,7 +40,7 @@ from pathlib import Path
 import pytest
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 

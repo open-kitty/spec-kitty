@@ -52,7 +52,6 @@ _READ_ONLY = "read-only"
 #: (module, enclosing function) -> how a residue directory is handled.
 _WALKER_INVENTORY: dict[tuple[str, str], str] = {
     # Unchanged under the new rule: each reads meta.json first (a folder with meta.json is never residue).
-    ("src/specify_cli/migration/backfill_merged_at.py", "_mission_dirs"): _FILTERS,
     ("src/specify_cli/migration/backfill_identity.py", "backfill_repo"): _REQUIRES_META,
     ("src/specify_cli/migration/backfill_mission_type.py", "backfill_mission_type_repo"): _REQUIRES_META,
     ("src/specify_cli/migration/backfill_topology.py", "_kitty_specs_mission_dirs"): _REQUIRES_META,

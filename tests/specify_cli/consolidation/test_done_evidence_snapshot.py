@@ -30,9 +30,10 @@ from specify_cli.status import (
     ReviewOverride,
     WPInnerStateDelta,
     emit_inner_state_changed,
-    read_event_stream,
     resolve_snapshot_review,
 )
+from specify_cli.status.reducer import wp_snapshot_state
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -68,7 +69,9 @@ def _seed_mission(repo_root: Path, *, review_status: str = "", reviewed_by: str 
         ),
         encoding="utf-8",
     )
-    return resolve_planning_read_dir(repo_root, _MISSION_SLUG, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
+    start_ledger(feature_dir)
+    resolved: Path = resolve_planning_read_dir(repo_root, _MISSION_SLUG, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
+    return resolved
 
 
 def _seed_review_slot(feature_dir: Path, wp_id: str, *, actor: str, reason: str = "approved") -> None:
@@ -186,21 +189,21 @@ def test_empty_actor_review_slot_is_treated_as_absent(tmp_path: Path) -> None:
     feature_dir = _seed_mission(tmp_path)
     _seed_review_slot(feature_dir, "WP01", actor="   ")  # whitespace-only actor
 
-    assert _resolve_snapshot_done_evidence(read_event_stream(feature_dir), "WP01") is None
+    assert _resolve_snapshot_done_evidence(wp_snapshot_state(feature_dir, "WP01"), "WP01") is None
 
 
 def test_shared_reader_is_the_single_canonical_interpretation() -> None:
-    """The facade and module expose ONE event-stream review reader,
+    """The facade and module expose ONE review-slot reader,
     and the merge gate's done-evidence helper consumes it (D-14: the merge gate
     and the CLI cannot diverge on the review slot's interpretation)."""
     import specify_cli.status as status_facade
     import specify_cli.status.wp_review as wp_review
 
-    assert status_facade.resolve_event_stream_review is wp_review.resolve_event_stream_review
+    assert status_facade.review_override_of is wp_review.review_override_of
 
 
 def test_done_evidence_helper_consumes_the_shared_reader(tmp_path: Path, monkeypatch: Any) -> None:
-    """``_resolve_snapshot_done_evidence`` routes through ``resolve_snapshot_review``
+    """``_resolve_snapshot_done_evidence`` routes through ``review_override_of``
     (the shared reader), so patching the shared symbol changes the merge helper's
     output — the single interpretation seam, not a re-derived one."""
     import specify_cli.status as status_facade
@@ -210,15 +213,16 @@ def test_done_evidence_helper_consumes_the_shared_reader(tmp_path: Path, monkeyp
     _seed_review_slot(feature_dir, "WP01", actor="reviewer-snap")
 
     calls: list[str] = []
-    real = status_facade.resolve_event_stream_review
+    real = status_facade.review_override_of
 
-    def _tracking(event_stream: Any, wp: str) -> Any:
-        calls.append(wp)
-        return real(event_stream, wp)
+    def _tracking(snapshot: Any) -> Any:
+        override = real(snapshot)
+        calls.append(override.wp_id if override else "")
+        return override
 
-    monkeypatch.setattr(status_facade, "resolve_event_stream_review", _tracking)
+    monkeypatch.setattr(status_facade, "review_override_of", _tracking)
 
-    evidence = done_bookkeeping._resolve_snapshot_done_evidence(read_event_stream(feature_dir), "WP01")
+    evidence = done_bookkeeping._resolve_snapshot_done_evidence(wp_snapshot_state(feature_dir, "WP01"), "WP01")
     assert evidence is not None
     assert evidence.review.reviewer == "reviewer-snap"
     assert calls == ["WP01"]
@@ -239,6 +243,8 @@ def test_workflow_cores_frontmatter_feedback_is_not_authority(tmp_path: Path) ->
 
     feature_dir = tmp_path / "kitty-specs" / _MISSION_SLUG
     feature_dir.mkdir(parents=True)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": "01TEST00000000000000000000"}), encoding="utf-8")
+    start_ledger(feature_dir)
     frontmatter = 'review_status: "has_feedback"\nreview_feedback: "legacy-ref"\n'
 
     result = resolve_review_feedback_context(feature_dir, "WP01", frontmatter)
@@ -303,7 +309,6 @@ def _make_move_task_state(tmp_path: Path, **overrides: object) -> Any:
         "reviewer_failure_reason": None,
         "done_override_reason": None,
         "force": False,
-        "tracker_ref": None,
         "skip_review_artifact_check": False,
         "auto_commit": None,
         "json_output": False,
@@ -320,6 +325,7 @@ def test_mt_resolve_current_agent_reads_snapshot_slot(tmp_path: Path) -> None:
 
     feature_dir = tmp_path / "kitty-specs" / _MISSION_SLUG
     feature_dir.mkdir(parents=True)
+    start_ledger(feature_dir)
     emit_inner_state_changed(
         feature_dir,
         "WP01",
@@ -340,6 +346,7 @@ def test_mt_resolve_current_agent_none_for_unclaimed_wp(tmp_path: Path) -> None:
 
     feature_dir = tmp_path / "kitty-specs" / _MISSION_SLUG
     feature_dir.mkdir(parents=True)
+    start_ledger(feature_dir)
     st = _make_move_task_state(tmp_path)
     st.feature_dir = feature_dir
 

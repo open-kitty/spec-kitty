@@ -1,9 +1,9 @@
-"""The recovery scan reads the status log once per scan (#7539 item 2, pre-PR squad row 9).
+"""The recovery scan reads the served status once per scan (#7539 item 2, pre-PR squad row 9).
 
-``scan_recovery_state`` looks each live lane's work packages up in the status event log. The
-outcomes pinned here (#7310, ``968fdc8e``): a WP's recorded lane, ``planned`` for a WP the log
-does not hold or holds with an unknown lane, ``planned`` for every WP when the log has a corrupt
-line, a door refusal (an unreadable ref) propagating, and ``planned`` without a status surface.
+``scan_recovery_state`` looks each live lane's work packages up in the Mission's served status. The
+outcomes pinned here (#7310, ``968fdc8e``): a WP's recorded lane, ``planned`` for a WP the status
+does not hold or holds with an unknown lane, a refused read or door refusal (an unreadable ref)
+propagating, and ``planned`` without a status surface.
 The scan's git and filesystem probes are stubbed; the status reader is spied on the
 ``specify_cli.status`` package attribute, which the helpers import at call time.
 """
@@ -28,7 +28,7 @@ _LANE_WPS = {"lane-a": ["WP01", "WP02"], "lane-b": ["WP03", "WP04"]}
 _RECORDED = {"WP01": {"lane": "in_progress"}, "WP02": {"lane": "for_review"}, "WP03": {"lane": "bogus"}}
 _EXPECTED_LANES = {"WP01": "in_progress", "WP02": "for_review", "WP03": "planned", "WP04": "planned"}
 
-#: Status log reads per scan, for ``consult_status_events`` True and False: one reduction per scan.
+#: Status reads per scan, for ``consult_status_events`` True and False.
 _READS = {True: 1, False: 1}
 
 
@@ -55,14 +55,13 @@ def _stub_scan(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, surface: StatusR
 def _counting_reader(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> list[object]:
     reads: list[object] = []
 
-    def _read(surface: object) -> list[object]:
+    def _read(surface: object) -> object:
         reads.append(surface)
         if isinstance(outcome, Exception):
             raise outcome
-        return ["event"]
+        return SimpleNamespace(work_packages=_RECORDED)
 
-    monkeypatch.setattr(status_pkg, "read_status_events", _read)
-    monkeypatch.setattr(status_pkg, "reduce", lambda _events: SimpleNamespace(work_packages=_RECORDED))
+    monkeypatch.setattr(status_pkg, "materialize_status", _read)
     return reads
 
 
@@ -82,13 +81,12 @@ def test_scan_reports_each_wps_recorded_lane(tmp_path: Path, monkeypatch: pytest
 
 
 @pytest.mark.parametrize("consult", [True, False])
-def test_a_corrupt_log_degrades_every_wp_to_planned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, consult: bool) -> None:
+def test_an_unreadable_status_propagates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, consult: bool) -> None:
     _stub_scan(monkeypatch, tmp_path, _surface())
-    _counting_reader(monkeypatch, StoreError("corrupt line"))
+    _counting_reader(monkeypatch, StoreError("unreadable row"))
 
-    states = recovery.scan_recovery_state(tmp_path, SLUG, consult_status_events=consult)
-
-    assert _lanes(states) == dict.fromkeys(_EXPECTED_LANES, "planned")
+    with pytest.raises(StoreError, match="unreadable row"):
+        recovery.scan_recovery_state(tmp_path, SLUG, consult_status_events=consult)
 
 
 @pytest.mark.parametrize("consult", [True, False])

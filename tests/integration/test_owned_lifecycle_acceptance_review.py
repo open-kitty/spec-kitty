@@ -60,7 +60,6 @@ runner = CliRunner()
 next_app = typer.Typer()
 next_app.command(name="next")(next_cmd.next_step)
 
-_EVENTS = "status.events.jsonl"
 _NON_OWNED_SLUG = "flat-review-01M2D901"
 _NON_OWNED_MISSION_ID = "01M2D901000000000000000001"
 _NON_OWNED_TARGET = "codex/flat"
@@ -194,6 +193,7 @@ def _non_owned_review_ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 class TestFr025RepositoryRootReviewBase:
+    @pytest.mark.usefixtures("real_events")
     def test_agent_action_review_context_names_the_claim_commit(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-025: the repository-root ``agent action review`` names a deterministic review base.
 
@@ -202,7 +202,7 @@ class TestFr025RepositoryRootReviewBase:
         runs as written.
         """
         repo, mission_dir = _non_owned_review_ready(tmp_path, monkeypatch)
-        base, tip = recorded_window_ends(mission_dir / _EVENTS, "WP01")
+        base, tip = recorded_window_ends(mission_dir, "WP01")
         monkeypatch.chdir(repo)
         monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
 
@@ -223,10 +223,11 @@ class TestFr025RepositoryRootReviewBase:
 
 
 class TestUs3As4OwnedReviewBase:
+    @pytest.mark.usefixtures("real_events")
     def test_review_prompt_is_scoped_to_wp_owned_files(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         """re-pin (IC-05, DIRECTIVE_041): ``claim..HEAD`` text replaced by the WP review range."""
         _owned_review_ready(owned_checkouts, monkeypatch)
-        base, tip = recorded_window_ends(owned_checkouts.mission_dir / _EVENTS, "WP01")
+        base, tip = recorded_window_ends(owned_checkouts.mission_dir, "WP01")
         snapshot = RSnapshotter(owned_checkouts.repository_root, owned_checkouts.owned_root, None)
         before = snapshot.take()
 
@@ -265,6 +266,7 @@ def _assert_review_base_blocked(payload: dict[str, Any]) -> None:
 
 
 class TestUs3As5OwnedReviewBaseUnavailable:
+    @pytest.mark.usefixtures("real_events")
     def test_no_owned_files_is_blocked(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         _owned_review_ready(owned_checkouts, monkeypatch)
         wp_file = owned_checkouts.mission_dir / "tasks" / "WP01-owned.md"
@@ -273,78 +275,15 @@ class TestUs3As5OwnedReviewBaseUnavailable:
 
         _assert_review_base_blocked(_owned_next(owned_checkouts, monkeypatch))
 
+    @pytest.mark.usefixtures("real_events")
     def test_unresolvable_scoped_range_is_blocked(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         """Operator ruling Q7 (FR-013): an owned checkout whose scoped review range is genuinely unavailable is blocked.
 
-        Re-pinned from ``test_claim_on_no_commit_is_blocked`` (the claim commit is no longer the
-        review base): WP01's stamps are stripped and committed, its claim-base ref dropped, and its
-        claim and submission lines removed in a commit and re-added with ids no commit introduced (left uncommitted), so
-        the range has no recorded end, no claim-base ref and no event commit. The block keeps
+        WP01's history carries no stamps and its claim-base ref is dropped, so the range has no
+        recorded end and no claim-base ref. The block keeps
         ``OWNED_REVIEW_BASE_UNAVAILABLE`` and prints no unscoped diff.
         """
         _owned_review_ready(owned_checkouts, monkeypatch)
         make_owned_range_unavailable(owned_checkouts.owned_root, owned_checkouts.mission_dir, owned_checkouts.mission_slug, "WP01")
 
         _assert_review_base_blocked(_owned_next(owned_checkouts, monkeypatch))
-
-    def test_ambiguous_event_commits_without_stamps_are_blocked(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Operator ruling Q7 (FR-013): stripped stamps plus ambiguous claim and submission commits leave the scoped range unavailable.
-
-        Re-pinned from ``test_ambiguous_claim_commit_is_blocked``: with the stamps present the range
-        is recorded, so the ambiguity alone no longer blocks; stripped, the event commits are the
-        only fallback and they are ambiguous.
-        """
-        _owned_review_ready(owned_checkouts, monkeypatch)
-        make_owned_range_unavailable(owned_checkouts.owned_root, owned_checkouts.mission_dir, owned_checkouts.mission_slug, "WP01", ambiguous=True)
-
-        _assert_review_base_blocked(_owned_next(owned_checkouts, monkeypatch))
-
-
-# ---------------------------------------------------------------------------
-# FR-009: prompt governance is read from P, never from R
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# T065 uniqueness pin: no later event cites a claim event id
-# ---------------------------------------------------------------------------
-
-
-_REVIEWER = "codex"
-
-
-class TestClaimEventUniquenessPin:
-    """The ``-S<event_id>`` algorithm assumes no later status event mentions a claim ``event_id``.
-
-    Drives a full real lifecycle with ``move-task`` (claimed, in_progress,
-    for_review, rejected back to planned, claimed again, in_progress, for_review,
-    in_review, approved) and asserts that EVERY claim id is introduced by exactly
-    one commit and is never cited by a later event. If a future schema starts
-    citing event ids (``review_ref``, ``evidence``, ``reason``), this goes red
-    deliberately, before the helper's ``ambiguous`` refusal ever fires in the field.
-    """
-
-    def test_each_claim_event_id_is_introduced_by_exactly_one_commit_and_never_cited_later(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        repo, mission_dir = _non_owned_review_ready(tmp_path, monkeypatch)
-        feedback = tmp_path / "feedback.md"
-        feedback.write_text("Please rework.\n", encoding="utf-8")
-        # #6715: review hops run as an identity independent of the implementer (claude).
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "in_review", agent=_REVIEWER)
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "planned", "--review-feedback-file", str(feedback), agent=_REVIEWER)
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "claimed")
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "in_progress")
-        _write_and_commit(repo, "wp01.py", "# WP01 reworked\n")
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "for_review")
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "in_review", agent=_REVIEWER)
-        _move(monkeypatch, repo, _NON_OWNED_SLUG, "WP01", "approved", "--approval-ref", "PR#1", agent=_REVIEWER)
-
-        raw = (mission_dir / _EVENTS).read_text(encoding="utf-8").splitlines()
-        events = [json.loads(line) for line in raw if line.strip()]
-        claim_ids = [e["event_id"] for e in events if e.get("wp_id") == "WP01" and e.get("to_lane") == "claimed"]
-        assert len(claim_ids) == 2, claim_ids
-        rel = mission_dir.relative_to(repo) / _EVENTS
-        for claim_id in claim_ids:
-            commits = _git(repo, "log", "--format=%H", f"-S{claim_id}", "HEAD", "--", str(rel)).splitlines()
-            assert len(commits) == 1, (claim_id, commits)
-            later = raw[next(i for i, line in enumerate(raw) if claim_id in line) + 1 :]
-            assert not any(claim_id in line for line in later), f"a later event cites {claim_id}"

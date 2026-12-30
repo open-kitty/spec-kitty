@@ -41,6 +41,7 @@ from specify_cli.cli.commands.agent import tasks_move_task
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.frontmatter import SHELL_PID_BASELINE_FIELD
 from specify_cli.task_utils.support import split_frontmatter
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -84,6 +85,7 @@ def _build_coord_mission(repo_root: Path) -> Path:
         "coordination_branch": _COORD_BRANCH,
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    start_ledger(feature_dir)
     (feature_dir / "tasks").mkdir()
     _git(repo_root, "add", ".")
     _git(repo_root, "commit", "-q", "-m", "fixture")
@@ -108,7 +110,6 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
         "reviewer_failure_reason": None,
         "done_override_reason": None,
         "force": False,
-        "tracker_ref": None,
         "skip_review_artifact_check": False,
         "auto_commit": None,
         "json_output": True,
@@ -158,7 +159,7 @@ def test_persist_wp_file_is_event_only_leaves_frontmatter_byte_stable(repo: Path
     st.resolved_auto_commit = False  # bypass the commit/router leg entirely
     st.target_lane = tasks_move_task.Lane.FOR_REVIEW
     st.shell_pid = str(live_pid)
-    st.decision = cast(Any, SimpleNamespace(skip_primary=False))
+    st.decision = cast(Any, SimpleNamespace())
     st.wp = cast(Any, SimpleNamespace(path=wp_file))
 
     tasks_move_task._mt_persist_wp_file(st, MagicMock())

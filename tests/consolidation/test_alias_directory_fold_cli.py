@@ -1,8 +1,8 @@
 """``spec-kitty consolidate`` folds EVERY coordination-kind file of the composed directory into the primary one (#5651).
 
 A bare-slug coordination Mission keeps its primary directory at ``kitty-specs/<slug>`` while the
-coordination seed carries every coordination-kind file of that directory (traces, matrices, the
-decision log, review cycles, the status pair) into the composed ``kitty-specs/<slug>-<mid8>``
+coordination writes of a run keep every coordination-kind file of that directory (traces, matrices,
+the decision log, review cycles) in the composed ``kitty-specs/<slug>-<mid8>``
 directory, and the squash lands that directory on the target. The consolidation must end with ONE
 Mission directory on the target (FR-019). These cases drive the REAL consolidation CLI over the
 fixture builder of ``tests/integration/test_merge_lane_planning_data_loss.py`` (imported, so the
@@ -10,7 +10,7 @@ per-PR ``consolidation`` home pins the contract the nightly-only integration dir
 No product code is patched.
 
 Mutation notes (revert one change, a case goes red): reverting the fold's generalisation leaves the
-composed ``traces/`` file on the target (``test_a_seed_carried_coordination_file_is_folded...``);
+composed ``traces/`` file on the target (``test_a_coordination_file_held_under_both_names_is_folded...``);
 reverting the per-file proof lets the fold delete a file the primary directory lacks
 (``test_a_coordination_file_the_primary_directory_lacks_is_a_rendered_refusal...``); reverting the
 gate leg turns the ``--strategy merge`` variant of the first red.
@@ -48,9 +48,9 @@ _WRITTEN_AFTER_THE_SEED = {"traces/written-during-the-mission.md": "a trace the 
 
 
 @_STRATEGIES
-def test_a_seed_carried_coordination_file_is_folded_into_the_primary_directory(tmp_path: Path, strategy_args: list[str]) -> None:
-    """The seed copies the primary directory's coordination files under the composed name; the fold removes the copies, not the originals."""
-    slug, mission_branch, pre_run_event_ids = _build_bare_slug_coord_mission(tmp_path, primary_dir_files=_CARRIED)
+def test_a_coordination_file_held_under_both_names_is_folded_into_the_primary_directory(tmp_path: Path, strategy_args: list[str]) -> None:
+    """The mission branch holds the primary directory's coordination files under the composed name too; the fold removes the copies, not the originals."""
+    slug, mission_branch, pre_run_event_ids = _build_bare_slug_coord_mission(tmp_path, primary_dir_files=_CARRIED, alias_dir_files=_CARRIED)
 
     result = _invoke_merge_cli(tmp_path, ["--mission", slug, "--yes", "--allow-sparse-checkout", *strategy_args])
 

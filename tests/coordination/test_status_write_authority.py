@@ -1,19 +1,15 @@
-"""WP04 (FR-004) — single status write-authority.
+"""WP04 (FR-004) — which Mission directory a status write outside a transaction works in.
 
-Pins the topology-conditional non-transactional fallback (contract rows 7-8):
+* **Coordination topology**: the write works in the coordination worktree, materialized first when it is
+  not; when that cannot be done the write fails loud and records nothing.
+* **No coordination** (``SINGLE_BRANCH`` / ``LANES``): it works in the checkout it was given, and no
+  coordination worktree is forced into existence.
 
-* **Coord topology** — a status write in the ``_transaction_topology_available``
-  False arm materializes/targets the coord worktree via
-  ``CoordinationWorkspace.resolve`` and COMMITS the event there (never a
-  primary-only-uncommitted write that leaves the coord log stale).
-* **Coord-less topology** (``SINGLE_BRANCH``/``LANES``/flat, or a coord mission
-  whose worktree cannot be materialized) — the primary-uncommitted write path is
-  PRESERVED; no coord path is forced and no error is raised.
+The move itself is one row in the Mission's ledger either way, and no branch or status file carries it.
 
-Plus the T015 campsite: the auto-rebase lane-sync ``_git_stdout`` helper must
-tolerate a not-yet-materialized lane worktree (its documented "Returns None when
-... no lane worktree exists" contract) instead of crashing with a raw
-``FileNotFoundError``.
+Plus the T015 campsite: the auto-rebase lane-sync ``_git_stdout`` helper must tolerate a not-yet-materialized
+lane worktree (its documented "Returns None when ... no lane worktree exists" contract) instead of crashing
+with a raw ``FileNotFoundError``.
 """
 
 from __future__ import annotations
@@ -26,21 +22,19 @@ import pytest
 
 from specify_cli.coordination import status_transition as st
 from specify_cli.coordination.workspace import CoordinationWorkspace
-from specify_cli.mission_metadata import load_meta
 from specify_cli.status.models import Lane, TransitionRequest
+from specify_cli.status.store import read_events
 from tests.characterization.test_trio_json_envelope import _build_mission_repo
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
-def _git_show(repo_root: Path, ref: str, rel_path: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), "show", f"{ref}:{rel_path}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.stdout if result.returncode == 0 else ""
+def _git(repo_root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo_root), *args], capture_output=True, text=True, check=True).stdout
+
+
+def _recorded(feature_dir: Path) -> list[str]:
+    return [str(event.to_lane) for event in read_events(feature_dir)]
 
 
 def _claim_request(feature_dir: Path, repo_root: Path, mission_slug: str) -> TransitionRequest:
@@ -57,13 +51,13 @@ def _claim_request(feature_dir: Path, repo_root: Path, mission_slug: str) -> Tra
 
 
 # ---------------------------------------------------------------------------
-# (a) Coord topology → the fallback commits the event to the coord worktree.
+# (a) Coord topology → the write works in the coord worktree.
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.git_repo
-def test_fallback_commits_status_to_coord_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-004 row 7: a coord-topology fallback write lands on the coord branch."""
+def test_fallback_records_once_through_the_coord_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-004 row 7: the move is recorded once and neither the root checkout nor a branch changes."""
     repo_root, mission_slug = _build_mission_repo(
         tmp_path,
         monkeypatch,
@@ -73,16 +67,13 @@ def test_fallback_commits_status_to_coord_worktree(tmp_path: Path, monkeypatch: 
         materialize_coord=True,
     )
     feature_dir = repo_root / "kitty-specs" / mission_slug
-    # Reads meta.json directly for test-setup assertions (not exercising
-    # status_transition's internal routing) — use the canonical reader rather
-    # than reaching through the module under test, which no longer imports
-    # load_meta at module scope after FR-007 routing to load_meta_fail_closed.
-    coord_branch = load_meta(feature_dir, on_malformed="raise")["coordination_branch"]
-
     request = _claim_request(feature_dir, repo_root, mission_slug)
     identity = st._identity_for_request(request)
     # Precondition: this IS a coord topology the fallback recognizes.
     assert identity.coordination_branch is not None
+
+    refs = _git(repo_root, "for-each-ref")
+    root_status = _git(repo_root, "status", "--porcelain")
 
     event = st._fallback_emit_single(
         identity,
@@ -91,11 +82,10 @@ def test_fallback_commits_status_to_coord_worktree(tmp_path: Path, monkeypatch: 
     )
 
     assert str(event.to_lane) == str(Lane.CLAIMED)
-    # The event is COMMITTED to the coord branch (not merely written to a
-    # primary-uncommitted working copy).
-    committed_log = _git_show(repo_root, coord_branch, f"kitty-specs/{mission_slug}/status.events.jsonl")
-    assert "claimed" in committed_log, committed_log
-    assert event.event_id in committed_log, committed_log
+    assert _recorded(feature_dir) == ["planned", "claimed"]
+    assert st._resolve_fallback_coord_worktree(identity, mission_slug) is not None
+    assert _git(repo_root, "for-each-ref") == refs, "a status move commits nothing"
+    assert _git(repo_root, "status", "--porcelain") == root_status
 
 
 # ---------------------------------------------------------------------------
@@ -127,11 +117,9 @@ def test_fallback_preserves_primary_for_flat_topology(tmp_path: Path, monkeypatc
         mission_slug,
     )
 
-    # The primary event log records the transition (primary write path), and no
-    # coord worktree was forced into existence.
+    # The move is recorded, and no coord worktree was forced into existence.
     assert str(event.to_lane) == str(Lane.CLAIMED)
-    primary_log = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert event.event_id in primary_log
+    assert _recorded(feature_dir) == ["planned", "claimed"]
     assert not (repo_root / ".worktrees").exists()
 
 
@@ -183,16 +171,14 @@ def test_fallback_fails_loud_for_stored_coord_when_worktree_unresolvable(tmp_pat
     with pytest.raises(st.FallbackCoordWorktreeUnresolved):
         st._resolve_fallback_coord_worktree(identity, mission_slug)
 
-    # The higher-level emit fails loud too — and leaks NO event to the primary log.
+    # The higher-level emit fails loud too — and records nothing.
     with pytest.raises(st.FallbackCoordWorktreeUnresolved):
         st._fallback_emit_single(
             identity,
             request,
             mission_slug,
         )
-    primary_events = feature_dir / "status.events.jsonl"
-    if primary_events.exists():
-        assert "claimed" not in primary_events.read_text(encoding="utf-8")
+    assert _recorded(feature_dir) == ["planned"]
 
 
 @pytest.mark.git_repo
@@ -262,50 +248,6 @@ def test_fallback_routes_coord_for_stored_lanes_with_coord(tmp_path: Path, monke
     # identity, never recompute via ``derive_mission_id``.
     expected = CoordinationWorkspace.worktree_path(repo_root, mission_slug, identity.mid8)
     assert resolved == expected
-
-
-@pytest.mark.git_repo
-def test_coord_fallback_commit_failure_rolls_back_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remediation #4: the coord fallback arm is rollback-symmetric — if the coord
-    commit fails, the just-emitted event is truncated back rather than left
-    stranded uncommitted on the coord worktree.
-    """
-    repo_root, mission_slug = _build_mission_repo(
-        tmp_path,
-        monkeypatch,
-        coord=True,
-        mission_slug="write-authority-rollback",
-        wp_lane="planned",
-        materialize_coord=True,
-    )
-    feature_dir = repo_root / "kitty-specs" / mission_slug
-
-    request = _claim_request(feature_dir, repo_root, mission_slug)
-    identity = st._identity_for_request(request)
-    assert identity.coordination_branch is not None
-
-    # ``mid8`` is a non-deterministic ULID slice — read it from the resolved
-    # identity, never recompute via ``derive_mission_id``.
-    mission_dirname = st._transaction_dir_name(mission_slug, identity.mid8)
-    coord_worktree = CoordinationWorkspace.worktree_path(repo_root, mission_slug, identity.mid8)
-    coord_events = coord_worktree / "kitty-specs" / mission_dirname / "status.events.jsonl"
-    before = coord_events.read_bytes() if coord_events.exists() else b""
-
-    def _commit_boom(**_k: object) -> None:
-        raise RuntimeError("simulated: coord commit refused")
-
-    monkeypatch.setattr(st, "_commit_status_artifacts_to_coord", _commit_boom)
-
-    with pytest.raises(RuntimeError, match="coord commit refused"):
-        st._fallback_emit_single(
-            identity,
-            request,
-            mission_slug,
-        )
-
-    # The event log was truncated back to its pre-emit content (rollback).
-    after = coord_events.read_bytes() if coord_events.exists() else b""
-    assert after == before
 
 
 # ---------------------------------------------------------------------------

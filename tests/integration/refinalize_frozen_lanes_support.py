@@ -30,11 +30,12 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import emit_status_transition
-from specify_cli.status import store as status_store
+from specify_cli.status import emit as status_emit
+from tests._support.default_ledger import use_real_services
+from tests._support.status_seed import status_rows
 from tests._factories import make_mission
 
 __all__ = [
-    "EVENTS",
     "FinalizeResult",
     "Mission",
     "PLANNING_LANE",
@@ -67,7 +68,6 @@ SLUG = "lane-preservation"
 # bookkeeping on a protected target such as ``main`` is refused.
 TARGET = "qa-main"
 PLANNING_LANE = "lane-planning"
-EVENTS = "status.events.jsonl"
 WP_FILES = {"WP01": "WP01.md", "WP02": "WP02.md", "WP03": "WP03.md"}
 
 runner = CliRunner()
@@ -158,6 +158,7 @@ def write_wp(feature_dir: Path, wp_id: str, owned: list[str], requirement: str, 
 
 
 def setup_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
+    use_real_services()
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", TARGET)
@@ -208,8 +209,7 @@ def start_wp(mission: Mission, wp_id: str, *, commit_work: bool, in_progress: bo
     if in_progress:
         emit_status_transition(mission.feature_dir, mission.slug, wp_id, "in_progress", "test", workspace_context=str(worktree))
         expected_lane = "in_progress"
-    events = [json.loads(line) for line in (mission.feature_dir / EVENTS).read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert any(event.get("wp_id") == wp_id and event.get("to_lane") == expected_lane for event in events), (
+    assert any(event.get("wp_id") == wp_id and event.get("to_lane") == expected_lane for event in status_rows(mission.feature_dir)), (
         f"seed: {wp_id} must have a {expected_lane} event before the amendment"
     )
     return Started(worktree, branch)
@@ -292,25 +292,22 @@ def wrap_everywhere(monkeypatch: pytest.MonkeyPatch, original: Callable[..., obj
 def spy_writers(monkeypatch: pytest.MonkeyPatch) -> WriteSpy:
     """Record every status-event append and every ``write_lanes_json`` call.
 
-    The status sink is the physical writer of ``status.events.jsonl``:
-    ``append_raw_rows_atomic`` (the atomic batch writer every
-    ``append_*_atomic*`` helper delegates to).
+    The status sink is the one door to the write service, ``_record_work_package_transition``.
     """
     spy = WriteSpy()
 
-    def _record_events_path(path: Path, *_args: object, **_kwargs: object) -> None:
-        if Path(path).name == EVENTS:
-            spy.status_dirs.append(Path(path).parent)
+    def _record_status_dir(feature_dir: Path, *_args: object, **_kwargs: object) -> None:
+        spy.status_dirs.append(Path(feature_dir))
 
     def _record_lanes_dir(planning_dir: Path, *_args: object, **_kwargs: object) -> None:
         spy.lanes_dirs.append(Path(planning_dir))
 
-    wrap_everywhere(monkeypatch, status_store.append_raw_rows_atomic, _record_events_path)
+    wrap_everywhere(monkeypatch, status_emit._record_work_package_transition, _record_status_dir)
     wrap_everywhere(monkeypatch, lanes_persistence.write_lanes_json, _record_lanes_dir)
     return spy
 
 
 def snapshot(mission: Mission) -> dict[str, bytes]:
-    paths = [mission.feature_dir / name for name in ("lanes.json", EVENTS, "tasks.md", "meta.json", "wps.yaml")]
+    paths = [mission.feature_dir / name for name in ("lanes.json", "tasks.md", "meta.json", "wps.yaml")]
     paths += sorted((mission.feature_dir / "tasks").glob("*.md"))
     return {str(path.relative_to(mission.feature_dir)): path.read_bytes() for path in paths if path.is_file()}

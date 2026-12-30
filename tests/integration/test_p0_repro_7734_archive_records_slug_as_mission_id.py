@@ -34,11 +34,9 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import supply_mission_types
-from tests._support.served_rows import serve_mission_created_to_cli
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 RunCli = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -140,7 +138,7 @@ def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli:
     )
 
 
-def test_archive_create_without_meta_in_the_root_checkout_names_where_it_is(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
+def test_archive_create_without_meta_in_the_root_checkout_names_where_it_is(tmp_path: Path, run_cli: RunCli) -> None:
     """Review of #8440: with the root checkout on another branch, ``meta.json`` is absent, not id-less.
 
     The refusal must not send the operator to ``migrate backfill-identity`` (which changes
@@ -148,7 +146,6 @@ def test_archive_create_without_meta_in_the_root_checkout_names_where_it_is(tmp_
     recorded. Nothing is appended to the registry.
     """
     repo, slug, _mission_id = _archivable_coord_mission(tmp_path, run_cli)
-    serve_mission_created_to_cli(stubbed_events.read, json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8")))
     _git(repo, "checkout", "-q", "main")
     assert not (repo / "kitty-specs" / slug / "meta.json").exists(), "fixture: the root checkout no longer holds meta.json"
 

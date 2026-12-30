@@ -31,6 +31,7 @@ import pytest
 import typer
 
 from kernel.clock import now_utc_iso
+from tests._support.status_seed import start_ledger
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.consolidation.resume_recovery import _report_pre_mutation_refusal
 from specify_cli.git.destructive_guard import (
@@ -90,6 +91,7 @@ def _write_meta(feature_dir: Path, slug: str) -> None:
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
 
 
 def _write_lanes_manifest(feature_dir: Path, slug: str) -> LanesManifest:

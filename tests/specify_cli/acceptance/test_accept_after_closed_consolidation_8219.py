@@ -31,12 +31,12 @@ from specify_cli import app as cli_app
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
-from tests._support.status_seed import seed_status_events
+from tests._support.status_seed import seed_status_events, status_rows
 
 pytestmark = [pytest.mark.git_repo]
 
 _CODE = "CONSOLIDATION_ALREADY_CLOSED"
-_MISSION_ID = "01KZ8219CLOSED000000000000"
+_MISSION_ID = "01KZ8219C10SED000000000000"
 _SLUG = "closed-fx-01KZ8219"
 
 
@@ -101,7 +101,6 @@ def _landed_mission(tmp_path: Path, *, landed: bool = True, pr_merge_route: bool
     for relpath, body in layout.items():
         (repo / relpath).parent.mkdir(parents=True, exist_ok=True)
         (repo / relpath).write_text(body, encoding="utf-8")
-    seed_status_events(fd, [*_events("WP01", 1), *_events("WP02", 2)])
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "user.name", "QA")
@@ -120,6 +119,7 @@ def _landed_mission(tmp_path: Path, *, landed: bool = True, pr_merge_route: bool
         "vcs": "git",
     }
     (fd / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    seed_status_events(fd, [*_events("WP01", 1), *_events("WP02", 2)])
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "the Mission's work and planning")
     manifest.planning_commit_sha = _git(repo, "rev-parse", "HEAD")
@@ -141,11 +141,11 @@ def _landed_mission(tmp_path: Path, *, landed: bool = True, pr_merge_route: bool
     return repo, fd
 
 
-def _snapshot(repo: Path, fd: Path) -> tuple[str, str, bytes, bytes]:
+def _snapshot(repo: Path, fd: Path) -> tuple[str, str, list[dict[str, object]], bytes]:
     return (
         _git(repo, "rev-parse", "HEAD"),
         _git(repo, "status", "--porcelain", "--untracked-files=all"),
-        (fd / "status.events.jsonl").read_bytes(),
+        status_rows(fd),
         (fd / "meta.json").read_bytes(),
     )
 

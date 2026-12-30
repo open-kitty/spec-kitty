@@ -71,7 +71,7 @@ from specify_cli.analysis_report import write_analysis_report
 from specify_cli.cli.commands.agent import tasks as agent_tasks
 from specify_cli.cli.commands.agent import workflow
 from specify_cli.frontmatter import write_frontmatter
-from specify_cli.status import Lane, StatusEvent, read_events, reduce
+from specify_cli.status import Lane, StatusEvent, materialize_snapshot, read_events
 from specify_cli.status.store import read_event_stream
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import lane_worktree_path, write_single_lane_manifest
@@ -150,10 +150,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
-    )
     return repo_root
 
 
@@ -227,17 +223,17 @@ def _mark_status_done(repo_root: Path, *task_ids: str, mission_slug: str = _MISS
 
 
 class TestClaimEventCarriesShellPidAndAgent:
-    def test_claimed_transition_policy_metadata_carries_the_claim_triple(self, workflow_repo: Path) -> None:
+    def test_claim_records_the_holder_triple(self, workflow_repo: Path) -> None:
         feature_dir, _wp_path = _seed_mission(workflow_repo)
 
         result = _claim_wp01()
         assert result.exit_code == 0, result.stdout
 
-        claimed_event = _claimed_transition(feature_dir)
-        assert claimed_event.policy_metadata is not None
-        assert claimed_event.policy_metadata["agent"] == "test-agent"
-        assert isinstance(claimed_event.policy_metadata["shell_pid"], int)
-        assert "shell_pid_created_at" in claimed_event.policy_metadata
+        _claimed_transition(feature_dir)
+        held = materialize_snapshot(feature_dir).work_packages["WP01"]
+        assert held["agent"] == "test-agent"
+        assert isinstance(held["shell_pid"], int)
+        assert held.get("shell_pid_created_at")
 
     def test_reduced_snapshot_exposes_shell_pid_and_agent_after_claim(self, workflow_repo: Path) -> None:
         feature_dir, _wp_path = _seed_mission(workflow_repo)
@@ -245,8 +241,7 @@ class TestClaimEventCarriesShellPidAndAgent:
         result = _claim_wp01()
         assert result.exit_code == 0, result.stdout
 
-        stream = read_event_stream(feature_dir)
-        snapshot = reduce(stream.transitions, stream.annotations)
+        snapshot = materialize_snapshot(feature_dir)
         wp_state = snapshot.work_packages["WP01"]
         assert wp_state.get("agent") == "test-agent"
         assert isinstance(wp_state.get("shell_pid"), int)
@@ -276,9 +271,8 @@ class TestClaimDualWriteParity:
         after = wp_path.read_bytes()
         assert after == before, "the WP file must stay byte-identical across the claim"
 
-        claimed_event = _claimed_transition(feature_dir)
-        assert claimed_event.policy_metadata is not None
-        assert claimed_event.policy_metadata["agent"] == "test-agent"
+        _claimed_transition(feature_dir)
+        assert materialize_snapshot(feature_dir).work_packages["WP01"]["agent"] == "test-agent"
 
 
 # ---------------------------------------------------------------------------
@@ -323,7 +317,7 @@ class TestSubtaskCompletionIdempotent:
         assert len(annotations_after_first) == 1, (
             f"exactly one subtask-completion annotation expected after the first mark-status done, got {annotations_after_first!r}"
         )
-        snapshot_after_first = reduce(stream_after_first.transitions, stream_after_first.annotations)
+        snapshot_after_first = materialize_snapshot(feature_dir)
         assert snapshot_after_first.work_packages["WP01"]["subtasks"]["T001"] == str(Lane.DONE)
 
         # Re-completing the SAME already-done subtask must not regress the
@@ -331,8 +325,7 @@ class TestSubtaskCompletionIdempotent:
         second = _mark_status_done(workflow_repo, "T001")
         assert second.exit_code == 0, second.stdout
 
-        stream_after_second = read_event_stream(feature_dir)
-        snapshot_after_second = reduce(stream_after_second.transitions, stream_after_second.annotations)
+        snapshot_after_second = materialize_snapshot(feature_dir)
         assert snapshot_after_second.work_packages["WP01"]["subtasks"]["T001"] == str(Lane.DONE), (
             "the reduced snapshot's completion authority must remain DONE across a repeat mark-status done call"
         )
@@ -395,7 +388,7 @@ class TestInProgressUserActorResume:
         transitions_after = [e for e in read_events(feature_dir) if e.wp_id == "WP01"]
         assert transitions_after == transitions_before
         assert "already claimed" not in result.stdout
-        snapshot = reduce(read_event_stream(feature_dir).transitions, read_event_stream(feature_dir).annotations)
+        snapshot = materialize_snapshot(feature_dir)
         assert snapshot.work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
 
         # F-67: the implementation prompt file is (re)generated at the

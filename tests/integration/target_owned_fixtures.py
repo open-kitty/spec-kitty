@@ -59,7 +59,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION
-from specify_cli.status.reducer import materialize
+from tests._support.status_seed import seed_status_rows
 from tests._meta_write_support import accept_before_consolidate
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
@@ -73,7 +73,7 @@ _git_out = _harness._git_out
 _event = _harness._event
 _APPROVE_CHAIN = _harness._APPROVE_CHAIN
 _now_iso = _harness._now_iso
-_STATUS_EVENTS_FILENAME = _harness._STATUS_EVENTS_FILENAME
+_STATUS_EVENTS_FILENAME = "status.events.jsonl"
 _cli_env = _harness._cli_env
 _bootstrapped_home_template = _harness._bootstrapped_home_template
 # ---------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ def append_status_event_on_branch(
     force: bool = False,
     reason: str | None = None,
 ) -> str:
-    """Commit one appended status event onto ``branch``'s mission event log.
+    """Record one status event in the ledger and commit it onto ``branch``'s archived event log.
 
     Stands in for a status transition recorded on ``branch`` (for example a
     coordination lifecycle commit) without driving the CLI, which refuses
@@ -424,6 +424,7 @@ def append_status_event_on_branch(
     if current and not current.endswith("\n"):
         current += "\n"
     event = status_event(project.mission, wp_id, from_lane, to_lane, force=force, reason=reason)
+    seed_status_rows(project.feature_dir, [event])
     return commit_file_on_branch(project.repo, branch, rel, current + _event_line(event), f"status: {wp_id} {from_lane} -> {to_lane}")
 
 
@@ -626,8 +627,9 @@ def build_older_version_lanes_project(
         )
         events.extend(status_event(mission, wp_id, frm, to) for frm, to in _APPROVE_CHAIN)
     (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("".join(_event_line(event) for event in events), encoding="utf-8")
-    # The derived snapshot comes from the product reducer, as every status write does.
-    materialize(mission.feature_dir)
+    # The committed pair is the archive an older release left; the Mission's status is its ledger.
+    (mission.feature_dir / _STATUS_JSON).write_text("{}\n", encoding="utf-8")
+    seed_status_rows(mission.feature_dir, events)
     if with_analysis_report:
         _write_analysis_report(mission)
     mission_dir = str(mission.feature_dir.relative_to(mission.repo))
@@ -667,8 +669,8 @@ def stamp_approvals(project: LanesProject) -> None:
     before :func:`commit_broken_upgrade_state` models a mission approved before the pre-fix
     upgrade committed on its lanes (the usual order: the bound then refuses that commit);
     calling it after models a mission approved, or re-approved, after the upgrade. The
-    older-version project refuses status commands, so the stamp is written to the log
-    directly, committed on the target (the status surface of a ``lanes`` mission).
+    older-version project refuses status commands, so the ledger is recorded with the
+    stamp directly.
     """
     restamp_log_at_lane_tips(project.repo, project.feature_dir)
 

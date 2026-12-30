@@ -29,7 +29,6 @@ from specify_cli.consolidation.baseline import BaselineMergeCommitError
 from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.consolidation import (
     claim_inputs,
-    coord_strand,
     phase_bookkeeping,
     phase_claim,
 )
@@ -41,7 +40,7 @@ pytestmark = pytest.mark.fast
 _UNEXPECTED = StatusEntry(xy=" M", path=GitPath.parse("src/unexpected.py"))
 
 
-def _make_run(tmp_path: Path, *, done_marked_before_target: bool = False) -> ex._MergeRunState:
+def _make_run(tmp_path: Path) -> ex._MergeRunState:
     from types import SimpleNamespace
 
     lanes_manifest = SimpleNamespace(
@@ -68,11 +67,7 @@ def _make_run(tmp_path: Path, *, done_marked_before_target: bool = False) -> ex.
         planning_artifact_only=False,
         state=state,
         is_resume=False,
-        done_marked_before_target=done_marked_before_target,
     )
-    run.canonical_events_path = tmp_path / "kitty-specs" / "m" / "status.events.jsonl"
-    run.canonical_status_path = tmp_path / "kitty-specs" / "m" / "status.json"
-    run.merge_state_path = tmp_path / "state.json"
     run.target_baseline_sha = "abc123"
     run.baseline_mission_id = "01ID"
     return run
@@ -110,17 +105,16 @@ def test_locked_driver_calls_phases_in_frozen_order() -> None:
         # #7692: the retarget record is the first mutation inside the rollback door.
         "_phase_retarget_record(run)",
         "_phase_merge_lanes(run)",
-        "_phase_baseline_and_surface(run)",
-        "_phase_bake_and_pre_target_done(run)",
+        "_phase_target_baseline(run)",
+        "_phase_bake_mission_number(run)",
         "_phase_mission_to_target(run)",
         "_phase_capture_and_baseline(run)",
-        # Landing reconciliation (#5444): main's interim phase-local
-        # ``_phase_record_done_and_project_or_roll_back`` was removed when #5385's
-        # single rollback door subsumed it; the done-and-project phase now runs
-        # inside that one ``try``/``except`` as the base ``_phase_record_done_and_project``.
-        "_phase_record_done_and_project(run)",
+        "_phase_project_bookkeeping(run)",
         "_phase_porcelain_invariant(run)",
         "_phase_commit_and_assert(run)",
+        # A recorded move is not rolled back, so ``done`` is recorded only after the gate passed.
+        "_phase_reconcile_before_teardown(run)",
+        "_phase_record_done(run)",
     ]
     positions = [src.index(call) for call in expected_order]
     assert positions == sorted(positions), "phase calls are out of order"
@@ -143,15 +137,9 @@ def test_record_then_commit_then_assert_ordering(tmp_path: Path) -> None:
     with (
         patch_executor_family("_refresh_primary_checkout_after_merge", lambda *_a, **_k: None),
         patch_executor_family("_capture_merge_snapshots", lambda *_a, **_k: {}),
-        patch.object(
-            phase_bookkeeping,
-            "_target_bookkeeping_status_paths",
-            lambda **_k: (tmp_path / "e.jsonl", tmp_path / "s.json"),
-        ),
         patch.object(phase_bookkeeping, "_record_baseline_merge_commit", side_effect=_record_baseline),
         patch_executor_family("_paths_have_status_changes", lambda *_a, **_k: True),
         patch_executor_family("commit_merge_bookkeeping", side_effect=lambda **_k: events.append("commit")),
-        patch.object(phase_bookkeeping, "_assert_merged_wps_done_on_target", lambda *_a, **_k: None),
         patch.object(
             phase_bookkeeping,
             "_assert_baseline_merge_commit_on_target",
@@ -188,11 +176,6 @@ def test_resume_records_pre_mutation_baseline_after_target_already_advanced(tmp_
         patch_executor_family("_capture_merge_snapshots", lambda *_a, **_k: {}),
         patch.object(
             phase_bookkeeping,
-            "_target_bookkeeping_status_paths",
-            lambda **_k: (tmp_path / "e.jsonl", tmp_path / "s.json"),
-        ),
-        patch.object(
-            phase_bookkeeping,
             "_record_baseline_merge_commit",
             side_effect=lambda _path, sha, **_k: recorded.append(sha),
         ),
@@ -217,16 +200,11 @@ def test_baseline_record_error_restores_then_exits(tmp_path: Path) -> None:
         patch_executor_family("_capture_merge_snapshots", lambda *_a, **_k: {}),
         patch.object(
             phase_bookkeeping,
-            "_target_bookkeeping_status_paths",
-            lambda **_k: (tmp_path / "e.jsonl", tmp_path / "s.json"),
-        ),
-        patch.object(
-            phase_bookkeeping,
             "_record_baseline_merge_commit",
             side_effect=BaselineMergeCommitError("boom"),
         ),
         patch.object(
-            coord_strand,
+            phase_bookkeeping,
             "restore_generated_artifact_snapshots",
             side_effect=lambda snaps: restored.append(snaps),
         ),
@@ -243,15 +221,13 @@ def test_commit_failure_restores_then_reraises(tmp_path: Path) -> None:
     restored: list[dict[Path, bytes | None]] = []
     run = _make_run(tmp_path)
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"orig"}
-    run.target_events_path = tmp_path / "e.jsonl"
-    run.target_status_path = tmp_path / "s.json"
 
     boom = RuntimeError("commit failed")
     with (
         patch_executor_family("_paths_have_status_changes", lambda *_a, **_k: True),
         patch_executor_family("commit_merge_bookkeeping", side_effect=boom),
         patch.object(
-            coord_strand,
+            phase_bookkeeping,
             "restore_generated_artifact_snapshots",
             side_effect=lambda snaps: restored.append(snaps),
         ),
@@ -272,7 +248,7 @@ def test_porcelain_invariant_violation_restores_then_exits(tmp_path: Path) -> No
         patch.object(phase_bookkeeping, "_raw_porcelain_status", lambda *_a, **_k: (0, (_UNEXPECTED,))),
         patch.object(phase_bookkeeping, "_classify_porcelain_lines", lambda *_a, **_k: ([_UNEXPECTED], 0)),
         patch.object(
-            coord_strand,
+            phase_bookkeeping,
             "restore_generated_artifact_snapshots",
             side_effect=lambda snaps: restored.append(snaps),
         ),

@@ -8,37 +8,31 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import typer
 from typer.testing import CliRunner
 
-from kernel.clock import now_utc
 from specify_cli.analysis_report import write_analysis_report
 from specify_cli.cli.commands.agent import workflow
-from specify_cli.coordination.types import CommitReceipt
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.frontmatter import write_frontmatter
-from specify_cli.lanes.lifecycle_sync import LaneAutoRebaseSyncError
-from specify_cli.status import RollbackPoint
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.task_utils import extract_scalar, split_frontmatter
 from tests._support.mission_definition import foundation_lifecycle, record_mission_type
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
-    """Seed a WP into a specific lane in the event log."""
-    _lane_alias = {"doing": "in_progress"}
-    canonical_lane = _lane_alias.get(lane, lane)
+    """Seed a WP into a specific lane."""
     event = StatusEvent(
-        event_id=f"test-{wp_id}-{canonical_lane}",
+        event_id=f"test-{wp_id}-{lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
         from_lane=Lane.PLANNED,
-        to_lane=Lane(canonical_lane),
+        to_lane=Lane(lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
         force=True,
@@ -171,10 +165,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
-    )
     return repo_root
 
 
@@ -218,7 +208,6 @@ def test_workflow_review_rejects_planned_lane(workflow_repo: Path) -> None:
     write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
     wp_path = tasks_dir / "WP01-test.md"
     _write_wp_file(wp_path, "WP01", lane="planned")
-    # Seed event log with planned lane so review command finds canonical state
     _seed_wp_lane(feature_dir, "WP01", "planned")
 
     result = CliRunner().invoke(
@@ -257,7 +246,6 @@ def test_workflow_review_accepts_for_review_lane(workflow_repo: Path) -> None:
     write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
     wp_path = tasks_dir / "WP01-test.md"
     _write_wp_file(wp_path, "WP01", lane="for_review")
-    # Seed event log with for_review lane so review command finds canonical state
     _seed_wp_lane(feature_dir, "WP01", "for_review")
     _mark_fake_worktree(lane_worktree_path(workflow_repo, mission_slug))
 
@@ -267,18 +255,12 @@ def test_workflow_review_accepts_for_review_lane(workflow_repo: Path) -> None:
     )
 
     assert result.exit_code == 0
-    # Lane is event-log-only; verify canonical state via event log
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_events
-
-    events = read_events(feature_dir)
-    snapshot = reduce(events)
-    wp_state = snapshot.work_packages.get("WP01", {})
-    assert wp_state.get("lane") in ("in_progress", "doing", "in_review"), f"Expected in_progress or in_review lane, got: {wp_state.get('lane')}"
+    # The lane lives only in the ledger, never in the frontmatter.
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.IN_REVIEW
 
 
-def test_workflow_implement_moves_planned_to_doing(workflow_repo: Path) -> None:
-    """Implement command should transition a planned WP to doing lane.
+def test_workflow_implement_moves_planned_to_in_progress(workflow_repo: Path) -> None:
+    """Implement command should transition a planned WP to in_progress.
 
     Extracted from tests/legacy/specify_cli/test_workflow_auto_moves.py.
     """
@@ -310,10 +292,7 @@ def test_workflow_implement_moves_planned_to_doing(workflow_repo: Path) -> None:
 
     # Assert
     assert result.exit_code == 0, result.stdout
-    from specify_cli.status import read_event_stream, reduce
-
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+    snapshot = materialize_snapshot(feature_dir)
     assert snapshot.work_packages["WP01"]["agent"] == "test-agent"
     assert extract_scalar(split_frontmatter(wp_path.read_text(encoding="utf-8"))[0], "agent") == ""
 
@@ -356,10 +335,7 @@ def test_workflow_implement_reads_canonical_status_from_main_when_run_in_sparse_
     )
 
     assert result.exit_code == 0, result.stdout
-    from specify_cli.status import read_event_stream, reduce
-
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+    snapshot = materialize_snapshot(feature_dir)
     assert snapshot.work_packages["WP01"]["agent"] == "test-agent"
     assert extract_scalar(split_frontmatter(main_wp_path.read_text(encoding="utf-8"))[0], "agent") == ""
 
@@ -416,11 +392,11 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
     assert ("planned", "claimed") not in moves[-2:], moves
 
 
-def test_workflow_implement_emits_the_start_to_coord_status_path(
+def test_workflow_implement_starts_a_coordination_mission_from_its_recorded_claim(
     workflow_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Modern missions must read and write the same coord canonical status path."""
+    """The start continues the claim the Mission's ledger holds, whichever checkout recorded it."""
     mission_slug = "demo-feature-01J6XW9K"
     mid8 = "01J6XW9K"
     mission_id = "01J6XW9KABCDEFGHJKMNPQRSTV"
@@ -442,8 +418,6 @@ def test_workflow_implement_emits_the_start_to_coord_status_path(
     write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
     _write_current_analysis_report(feature_dir, workflow_repo)
     _write_wp_file(tasks_dir / "WP01-test.md", "WP01", lane="claimed")
-    # Primary canonical state stays at ``planned`` — proving the start lands
-    # on the coord path, not primary.
     _seed_wp_lane(feature_dir, "WP01", "planned")
 
     # The fail-loud coord-write policy (``FallbackCoordWorktreeUnresolved`` /
@@ -464,16 +438,10 @@ def test_workflow_implement_emits_the_start_to_coord_status_path(
 
     coord_worktree = CoordinationWorkspace.resolve(workflow_repo, mission_slug, mid8)
     coord_feature_dir = coord_worktree / "kitty-specs" / mission_slug
-    # Diverge the coord canonical state to ``claimed`` by the same agent and commit it on
-    # the coord branch, so ``implement`` reads (and starts from) the coord status path.
-    (coord_feature_dir / "status.events.jsonl").unlink(missing_ok=True)
     _seed_claimed_by(coord_feature_dir, "WP01", "test-agent")
-    _git(coord_worktree, "add", "-A")
-    _git(coord_worktree, "commit", "-q", "-m", "coord: WP01 claimed")
 
     workspace = lane_worktree_path(workflow_repo, mission_slug)
-    _mark_fake_worktree(workspace)
-    (workspace / "kitty-specs" / mission_slug / "tasks").mkdir(parents=True)
+    _git(workflow_repo, "worktree", "add", "-q", "-b", lane_branch_name(mission_slug), str(workspace), coord_branch)
 
     monkeypatch.setattr(workflow, "locate_project_root", lambda: workspace)
     monkeypatch.setattr(workflow, "get_main_repo_root", lambda _repo_root: workflow_repo)
@@ -483,7 +451,6 @@ def test_workflow_implement_emits_the_start_to_coord_status_path(
         "_ensure_target_branch_checked_out",
         lambda _repo_root, _mission_slug: (workflow_repo, "main"),
     )
-    monkeypatch.setattr(workflow, "_commit_workflow_change", lambda **_kwargs: None)
 
     result = CliRunner().invoke(
         workflow.app,
@@ -492,159 +459,10 @@ def test_workflow_implement_emits_the_start_to_coord_status_path(
 
     assert result.exit_code == 0, result.stdout
 
-    from specify_cli.status.reducer import reduce
     from specify_cli.status.store import read_events
 
     coord_events = [event for event in read_events(coord_feature_dir) if event.wp_id == "WP01"]
     assert (coord_events[-1].from_lane, coord_events[-1].to_lane) == (Lane.CLAIMED, Lane.IN_PROGRESS)
-
-    primary_snapshot = reduce(read_events(feature_dir))
-    assert primary_snapshot.work_packages["WP01"]["lane"] == Lane.PLANNED
-
-
-BEFORE_ROW = '{"event_id":"before"}\n'
-AFTER_ROW = '{"event_id":"after"}\n'
-
-
-def test_commit_workflow_change_syncs_lane_after_coord_commit(
-    workflow_repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workflow._reset_workflow_receipts()
-    mission_slug = "demo-feature-01J6XW9K"
-    mid8 = "01J6XW9K"
-    mission_id = "01J6XW9KABCDEFGHJKMNPQRSTV"
-    coord_branch = f"kitty/mission-{mission_slug}"
-    feature_dir = workflow_repo / "kitty-specs" / mission_slug
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_slug": mission_slug,
-                "mission_id": mission_id,
-                "mid8": mid8,
-                "coordination_branch": coord_branch,
-            }
-        ),
-        encoding="utf-8",
-    )
-    event_path = feature_dir / "status.events.jsonl"
-    event_path.write_text("", encoding="utf-8")
-
-    calls: list[str] = []
-
-    def fake_commit(**_kwargs: object) -> None:
-        calls.append("commit")
-
-    def fake_sync(**kwargs: object) -> None:
-        calls.append("sync")
-        assert kwargs["coord_branch"] == coord_branch
-        assert kwargs["wp_id"] == "WP01"
-
-    monkeypatch.setattr(workflow, "_commit_via_coordination_transaction", fake_commit)
-    monkeypatch.setattr(workflow, "_sync_lane_after_coordination_commit", fake_sync)
-
-    workflow._commit_workflow_change(
-        repo_root=workflow_repo,
-        mission_slug=mission_slug,
-        target_branch="main",
-        paths=[event_path],
-        message="chore: Start WP01 implementation [agent]",
-        operation="planned -> claimed for WP01",
-        wp_id="WP01",
-        rollback_point=RollbackPoint(events_path=event_path, status_path=feature_dir / "status.json", pre_event_size=0, pre_status_bytes=None, events_existed=True),
-        auto_rebase_lane_after_commit=True,
-    )
-
-    assert calls == ["commit", "sync"]
-
-
-def test_commit_workflow_change_reverts_coord_commit_on_lane_sync_refusal(
-    workflow_repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workflow._reset_workflow_receipts()
-    mission_slug = "demo-feature-01J6XW9K"
-    mid8 = "01J6XW9K"
-    mission_id = "01J6XW9KABCDEFGHJKMNPQRSTV"
-    coord_branch = f"kitty/mission-{mission_slug}"
-    feature_dir = workflow_repo / "kitty-specs" / mission_slug
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_slug": mission_slug,
-                "mission_id": mission_id,
-                "mid8": mid8,
-                "coordination_branch": coord_branch,
-            }
-        ),
-        encoding="utf-8",
-    )
-    event_path = feature_dir / "status.events.jsonl"
-    event_path.write_text(BEFORE_ROW, encoding="utf-8")
-    status_path = feature_dir / "status.json"
-    status_path.write_text('{"lane":"planned"}\n', encoding="utf-8")
-    receipt = CommitReceipt(
-        commit_sha="abc123",
-        committed_at=now_utc(),
-        destination_ref=coord_branch,
-        worktree_root=workflow_repo / ".worktrees" / f"{mission_slug}-{mid8}-coord",
-        event_ids=("evt-1",),
-    )
-    calls: list[str] = []
-
-    def fake_commit(**_kwargs: object) -> CommitReceipt:
-        calls.append("commit")
-        event_path.write_text(BEFORE_ROW + AFTER_ROW, encoding="utf-8")
-        status_path.write_text('{"lane":"claimed"}\n', encoding="utf-8")
-        workflow._record_receipt(
-            coord_branch,
-            "chore: Start WP01 implementation [agent]",
-            "committed",
-            sha=receipt.commit_sha,
-            wp_id="WP01",
-        )
-        return receipt
-
-    def fake_sync(**_kwargs: object) -> None:
-        calls.append("sync")
-        raise LaneAutoRebaseSyncError(
-            lane_id="lane-a",
-            lane_branch=f"{coord_branch}-lane-a",
-            lane_worktree_path=workflow_repo / ".worktrees" / f"{mission_slug}-lane-a",
-            coordination_branch=coord_branch,
-            coordination_head=receipt.commit_sha,
-            halt_reason="manual conflict",
-        )
-
-    def fake_revert(actual_receipt: CommitReceipt) -> None:
-        calls.append("revert")
-        assert actual_receipt is receipt
-
-    monkeypatch.setattr(workflow, "_commit_via_coordination_transaction", fake_commit)
-    monkeypatch.setattr(workflow, "_sync_lane_after_coordination_commit", fake_sync)
-    monkeypatch.setattr(workflow, "_revert_coordination_commit", fake_revert)
-
-    with pytest.raises(typer.Exit):
-        workflow._commit_workflow_change(
-            repo_root=workflow_repo,
-            mission_slug=mission_slug,
-            target_branch="main",
-            paths=[event_path],
-            message="chore: Start WP01 implementation [agent]",
-            operation="planned -> claimed for WP01",
-            wp_id="WP01",
-            rollback_point=RollbackPoint(
-                events_path=event_path, status_path=status_path, pre_event_size=len(BEFORE_ROW), pre_status_bytes=b'{"lane":"planned"}\n', events_existed=True
-            ),
-            auto_rebase_lane_after_commit=True,
-        )
-
-    assert calls == ["commit", "sync", "revert"]
-    assert workflow._WORKFLOW_COMMIT_RECEIPTS[-1]["outcome"] == "refused"
-    assert event_path.read_text(encoding="utf-8") == BEFORE_ROW
-    assert status_path.read_text(encoding="utf-8") == '{"lane":"planned"}\n'
 
 
 def test_workflow_review_tracks_reviewer_agent_name(workflow_repo: Path) -> None:
@@ -661,7 +479,6 @@ def test_workflow_review_tracks_reviewer_agent_name(workflow_repo: Path) -> None
     _write_current_analysis_report(feature_dir, workflow_repo)
     wp_path = tasks_dir / "WP01-test.md"
     _write_wp_file(wp_path, "WP01", lane="for_review")
-    # Seed event log with for_review lane so review command finds canonical state
     _seed_wp_lane(feature_dir, "WP01", "for_review")
     _mark_fake_worktree(lane_worktree_path(workflow_repo, mission_slug))
 
@@ -677,10 +494,7 @@ def test_workflow_review_tracks_reviewer_agent_name(workflow_repo: Path) -> None
 
     # Assert
     assert result.exit_code == 0, result.stdout
-    from specify_cli.status import read_event_stream, reduce
-
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+    snapshot = materialize_snapshot(feature_dir)
     assert snapshot.work_packages["WP01"]["agent"] == "claude"
     frontmatter, _, _ = split_frontmatter(wp_path.read_text(encoding="utf-8"))
     assert extract_scalar(frontmatter, "agent") == ""
@@ -698,6 +512,7 @@ def test_workflow_review_uses_existing_canonical_event_lane(workflow_repo: Path)
     _write_wp_file(wp_path, "WP01", lane="for_review")
     _mark_fake_worktree(lane_worktree_path(workflow_repo, mission_slug))
 
+    start_ledger(feature_dir)
     # Seed the canonical lane along declared edges: force bridges guards, never an edge (FR-009).
     for lane in ("planned", "claimed", "in_progress", "for_review"):
         emit_status_transition(
@@ -719,14 +534,8 @@ def test_workflow_review_uses_existing_canonical_event_lane(workflow_repo: Path)
     )
 
     assert result.exit_code == 0, result.stdout
-    # Lane is event-log-only; verify canonical state via event log
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_events
-
-    events = read_events(feature_dir)
-    snapshot = reduce(events)
-    wp_state = snapshot.work_packages.get("WP01", {})
-    assert wp_state.get("lane") in ("in_progress", "doing", "in_review"), f"Expected in_progress or in_review lane, got: {wp_state.get('lane')}"
+    # The lane lives only in the ledger, never in the frontmatter.
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.IN_REVIEW
 
 
 def _setup_implement_fixture(workflow_repo: Path, *, lane: str = "planned") -> tuple[Path, str]:
@@ -819,10 +628,6 @@ def test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch(wor
     assert f"--to-branch {expected_branch}" in content
     # implement_finalize_and_print's own recipe, printed to stdout.
     assert f"--to-branch {expected_branch}" in result.stdout
-    # implement itself prints the receipt for the commits its claim made.
-    _, receipt_header, receipts = result.stdout.partition("[implement] Commits recorded:")
-    assert receipt_header, result.stdout
-    assert any(line.rstrip().endswith("[ok]") for line in receipts.splitlines()), result.stdout
     for emitted in (content, result.stdout):
         recipes = [shlex.split("spec-kitty" + line.partition("spec-kitty")[2]) for line in emitted.splitlines() if "spec-kitty agent tasks mark-status " in line]
         assert recipes

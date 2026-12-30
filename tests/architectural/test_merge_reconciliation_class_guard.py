@@ -9,7 +9,7 @@ per-registry lint home: ``tests/architectural/test_merge_pipeline_ratchets.py``.
   FR-005 regression is ``consolidation/bookkeeping_projection.py`` blind-``write_bytes``-ing
   a *foreign* status/meta/trace source straight onto the *authoritative*
   target-surface artifact (event log / ``meta.json`` / ``traces/*.md``) instead of
-  reconciling it (``_union_event_logs`` / rematerialize). The lint fires on that
+  reconciling it (a registered merge driver). The lint fires on that
   exact shape and stays silent on the fixed tree — including the deliberately
   *derived* ``status.json`` copy (line ``write_bytes(source_status_bytes)``), which
   is a rematerialized/degenerate view, not an authoritative both-sides-divergent
@@ -50,9 +50,6 @@ from mission_runtime.artifacts import (
 )
 from specify_cli.cli.commands import init as _init_command
 from specify_cli.lanes.consolidation import _MERGE_DRIVERS
-from specify_cli.upgrade.migrations import (
-    m_3_1_1_event_log_merge_driver as _event_log_migration,
-)
 from specify_cli.upgrade.migrations import (
     auto_discover_migrations as _auto_discover_migrations,
 )
@@ -112,8 +109,7 @@ def _arg_is_raw_foreign_read(call: ast.Call) -> bool:
 
     A ``source_*`` bare name, an inline ``_read_optional_bytes(...)`` call, or an
     inline ``<path>.read_bytes()/​.read_text()`` call passed straight to the write
-    is a blind copy. A reconciler call (``_union_event_logs(...)``,
-    ``_rematerialize_status_snapshot(...)``, …) is NOT one of these, so reconciled
+    is a blind copy. A reconciler call (``_merge_meta(...)``, …) is NOT one of these, so reconciled
     writes are permitted.
     """
     if not call.args:
@@ -235,7 +231,11 @@ _NON_DIVERGENT_CANONICAL_ARTIFACTS: frozenset[str] = frozenset(
         # no reconcile driver needed (same class as ``tasks.md`` above).
         "wps.yaml",
         # derived / materialized views
+        # archives of earlier releases: status lives in the Events services and nothing
+        # writes a decision log, so no side of a merge appends to a stored one
         "status.json",
+        "status.events.jsonl",
+        "decisions.events.jsonl",
         "lanes.json",
         "acceptance-matrix.json",
         "snapshot-latest.json",
@@ -598,7 +598,7 @@ def _init_seed_attribute_lines() -> set[str]:
     """
     with tempfile.TemporaryDirectory() as scratch:
         project = Path(scratch)
-        _init_command._ensure_event_log_merge_attributes(project)
+        _init_command._ensure_merge_attributes(project)
         written = (project / ".gitattributes").read_text(encoding="utf-8").splitlines()
     return {line for line in written if _MERGE_ATTRIBUTES_LINE.match(line)}
 
@@ -607,15 +607,13 @@ def _migration_seed_attribute_lines() -> set[str]:
     """Every gitattributes ``merge=`` line the upgrade migrations seed.
 
     Discovered, not enumerated: every registered migration deriving from
-    ``MergeDriverSeedingMigration`` contributes its ``drivers``, plus the legacy
-    single-entry event-log migration (``m_3_1_1``, predates the shared base).
-    Their UNION is the upgraded-repo seed surface.
+    ``MergeDriverSeedingMigration`` contributes its ``drivers``. Their UNION is the upgraded-repo seed surface.
 
     Discovery matters here: an enumeration listing specific modules goes stale
     the moment a new driver migration lands, and this guard then passes a driver
     that no migration actually seeds — the exact failure it exists to catch.
     """
-    lines = {_event_log_migration._ATTRIBUTES_ENTRY}
+    lines: set[str] = set()
     _auto_discover_migrations()  # registration fires on import; discovery is lazy
     for migration in _MigrationRegistry.get_all():
         if isinstance(migration, _MergeDriverSeedingMigration):

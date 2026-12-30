@@ -16,8 +16,6 @@ import pytest
 from specify_cli.gitignore_manager import GitignorePathError, _tracked_git_paths
 from specify_cli.lanes.auto_rebase import (
     _list_conflicted_files,
-    _staged_status_artifact_dirs,
-    _status_artifact_paths_from_ref,
 )
 from specify_cli.lanes.checkout_occupancy import dirty_paths
 from specify_cli.lanes.consolidation import make_merge_env, _unmerged_paths
@@ -172,47 +170,6 @@ class TestMergeConflictListings:
         plain.mkdir()
         with pytest.raises(RuntimeError, match="Could not inspect squash merge conflicts"):
             _unmerged_paths(plain, make_merge_env())
-
-
-class TestAutoRebaseStatusArtifacts:
-    def test_status_artifacts_under_quoted_mission_dir_are_found(self, repo: Path) -> None:
-        _write(repo, EVENTS)
-        _write(repo, f"kitty-specs/{SLUG}/status.json")
-        _write(repo, f"kitty-specs/{SLUG}/notes é.md")
-        _commit_all(repo, "mission")
-        paths, error = _status_artifact_paths_from_ref(repo, "HEAD")
-        assert error is None
-        assert paths == {EVENTS, f"kitty-specs/{SLUG}/status.json"}
-
-    def test_unknown_ref_reports_an_error(self, repo: Path) -> None:
-        paths, error = _status_artifact_paths_from_ref(repo, "no-such-ref")
-        assert paths == set()
-        assert error
-
-    def test_staged_deletion_of_quoted_events_file_refuses(self, repo: Path) -> None:
-        _write(repo, EVENTS)
-        _commit_all(repo, "mission")
-        _git(repo, "rm", "-q", "--", EVENTS)
-        dirs, error = _staged_status_artifact_dirs(repo)
-        assert dirs == set()
-        assert error is not None and EVENTS in error
-
-    def test_staged_modification_collects_the_quoted_feature_dir(self, repo: Path) -> None:
-        _write(repo, EVENTS)
-        _commit_all(repo, "mission")
-        _write(repo, EVENTS, "changed\n")
-        _git(repo, "add", "--", EVENTS)
-        dirs, error = _staged_status_artifact_dirs(repo)
-        assert error is None
-        assert dirs == {repo / "kitty-specs" / SLUG}
-
-    def test_staged_rename_away_from_events_file_refuses(self, repo: Path) -> None:
-        _write(repo, EVENTS, "content that is long enough to be a rename\n" * 5)
-        _commit_all(repo, "mission")
-        _git(repo, "mv", "--", EVENTS, f"kitty-specs/{SLUG}/status.moved é.jsonl")
-        dirs, error = _staged_status_artifact_dirs(repo)
-        assert dirs == set()
-        assert error is not None and "staged deletion" in error
 
 
 class TestGitignoreTrackedPaths:

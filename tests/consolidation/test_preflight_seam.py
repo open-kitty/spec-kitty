@@ -23,13 +23,15 @@ import pytest
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import serve_self_approvals
 import typer
+from ulid import ULID
 
 from specify_cli.consolidation import preflight
 from specify_cli.consolidation._constants import HollowReviewWarnings
 from specify_cli.consolidation.state import ConsolidationState, get_state_path
 from specify_cli.consolidation import entry_preflight
-from mission_runtime import Establishment, SeedReport, TopologySurface, WriteLocation
-from tests._support.status_seed import seed_status_rows
+from mission_runtime import Establishment, TopologySurface, WriteLocation
+from specify_cli.status import emit_reviewer_self_approval
+from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
 
 pytestmark = pytest.mark.fast
 
@@ -63,54 +65,67 @@ def test_domain_preflight_has_no_push_preflight_module_import() -> None:
 
 
 def test_collect_force_count_warnings_threshold(tmp_path: Path) -> None:
-    (tmp_path / "status.json").write_text(
-        json.dumps(
-            {
-                "work_packages": {
-                    "WP01": {"force_count": 2},
-                    "WP02": {"force_count": 1},
-                    "WP03": {"force_count": "bad"},
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
+    _force_moves(tmp_path, "WP01", 2)
+    _force_moves(tmp_path, "WP02", 1)
     warnings: HollowReviewWarnings = {}
     preflight._collect_force_count_warnings(tmp_path, {"WP01", "WP02", "WP03"}, warnings)
     assert warnings == {"WP01": ["force_count=2"]}
 
 
-def test_collect_force_count_warnings_no_status_file(tmp_path: Path) -> None:
+def test_collect_force_count_warnings_no_work_package_status(tmp_path: Path) -> None:
+    start_ledger(tmp_path)
     warnings: HollowReviewWarnings = {}
     preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
     assert warnings == {}
 
 
 def _write_transition(
-    tmp_path: Path,
+    feature_dir: Path,
     *,
     wp_id: str,
     to_lane: str,
     actor: object,
-    event_id: str,
     at: str,
-    from_lane: str = "planned",
     review_ref: str | None = None,
 ) -> None:
+    """Record one move of *wp_id* by *actor*, from the state its last recorded move left it in."""
+    recorded = [row for row in status_rows(feature_dir) if row["wp_id"] == wp_id] if (feature_dir / "meta.json").exists() else []
+    from_lane = recorded[-1]["to_lane"] if recorded else "planned"
     seed_status_rows(
-        tmp_path,
+        feature_dir,
         [
             {
-                "event_id": event_id,
+                "event_id": str(ULID()),
                 "wp_id": wp_id,
                 "to_lane": to_lane,
                 "from_lane": from_lane,
                 "at": at,
                 "actor": actor,
-                "force": False,
+                "force": from_lane == to_lane,
                 "execution_mode": "worktree",
                 "review_ref": review_ref,
             }
+        ],
+    )
+
+
+def _force_moves(feature_dir: Path, wp_id: str, count: int) -> None:
+    """Record *count* forced moves of *wp_id* that no review documents."""
+    seed_status_rows(
+        feature_dir,
+        [
+            {
+                "event_id": str(ULID()),
+                "wp_id": wp_id,
+                "from_lane": "planned",
+                "to_lane": "planned",
+                "at": "2026-07-20T00:00:00+00:00",
+                "actor": "operator",
+                "force": True,
+                "reason": "fixture",
+                "execution_mode": "worktree",
+            }
+            for _ in range(count)
         ],
     )
 
@@ -124,7 +139,6 @@ def test_latest_actor_for_transition_picks_the_latest_in_append_order(tmp_path: 
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-a",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     # Rework cycle: a second, later claim by a different implementer.
@@ -133,14 +147,14 @@ def test_latest_actor_for_transition_picks_the_latest_in_append_order(tmp_path: 
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-b",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     # The full identity is ``tool:model:profile`` (#5340): a bare compact actor is its tool alone.
     assert preflight._latest_actor_for_transition(tmp_path, "WP01", "in_progress") == "implementer-b::"
 
 
-def test_latest_actor_for_transition_no_events_file(tmp_path: Path) -> None:
+def test_latest_actor_for_transition_no_work_package_status(tmp_path: Path) -> None:
+    start_ledger(tmp_path)
     assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
 
 
@@ -150,7 +164,6 @@ def test_latest_actor_for_transition_no_matching_wp_or_lane(tmp_path: Path) -> N
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-a",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     assert preflight._latest_actor_for_transition(tmp_path, "WP02", "in_progress") is None
@@ -163,7 +176,6 @@ def test_independent_reviewer_confirmed_when_actors_differ(tmp_path: Path) -> No
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-ivan",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     _write_transition(
@@ -171,7 +183,6 @@ def test_independent_reviewer_confirmed_when_actors_differ(tmp_path: Path) -> No
         wp_id="WP01",
         to_lane="approved",
         actor="reviewer-renata",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is True
@@ -190,25 +201,20 @@ def test_independent_review_not_confirmed_after_a_forced_operator_reopen(tmp_pat
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-ivan",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     _write_transition(
         tmp_path,
         wp_id="WP01",
         to_lane="approved",
-        from_lane="in_review",
         actor="reviewer-renata",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     _write_transition(
         tmp_path,
         wp_id="WP01",
         to_lane="in_progress",
-        from_lane="approved",
         actor="codex-operator",
-        event_id="01C",
         at="2026-07-21T02:00:00Z",
         review_ref="force-override",
     )
@@ -216,9 +222,7 @@ def test_independent_review_not_confirmed_after_a_forced_operator_reopen(tmp_pat
         tmp_path,
         wp_id="WP01",
         to_lane="approved",
-        from_lane="in_review",
         actor="codex-operator",
-        event_id="01D",
         at="2026-07-21T03:00:00Z",
     )
     # A different identity re-opened and then approved: not independent, even
@@ -232,7 +236,6 @@ def test_independent_reviewer_not_confirmed_when_actors_match(tmp_path: Path) ->
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-ivan",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     _write_transition(
@@ -240,7 +243,6 @@ def test_independent_reviewer_not_confirmed_when_actors_match(tmp_path: Path) ->
         wp_id="WP01",
         to_lane="approved",
         actor="implementer-ivan",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
@@ -254,18 +256,17 @@ def test_independent_reviewer_not_confirmed_when_actor_unknown(tmp_path: Path) -
         wp_id="WP01",
         to_lane="approved",
         actor="reviewer-renata",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
 
 
-@pytest.mark.parametrize("placeholder", ["user", "unknown", "implement-command", '{"tool": "user", "role": "reviewer"}'])
+@pytest.mark.parametrize("placeholder", ["user", "unknown", "implement-command", '{"tool": "user", "role": "reviewer", "profile": null, "model": null}'])
 def test_a_placeholder_approver_is_not_an_independent_reviewer(tmp_path: Path, placeholder: str) -> None:
     """#6715 review cycle 1: a generic placeholder approver is unknown, so the review is not confirmed independent."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", event_id="01A", at="2026-07-21T00:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
     actor: object = json.loads(placeholder) if placeholder.startswith("{") else placeholder
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=actor, event_id="01B", at="2026-07-21T01:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=actor, at="2026-07-21T01:00:00Z")
 
     assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
@@ -273,19 +274,18 @@ def test_a_placeholder_approver_is_not_an_independent_reviewer(tmp_path: Path, p
 
 def test_a_placeholder_approval_after_a_real_one_is_unknown(tmp_path: Path) -> None:
     """The latest approval decides: a later placeholder approval does not fall back to an earlier real reviewer."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", event_id="01A", at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", event_id="01B", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="user", event_id="01C", at="2026-07-21T02:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", at="2026-07-21T01:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="user", at="2026-07-21T02:00:00Z")
 
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
 
 
-@pytest.mark.parametrize("blank", ["", "   "])
-def test_a_blank_approval_after_a_real_one_is_unknown(tmp_path: Path, blank: object) -> None:
+def test_a_blank_approval_after_a_real_one_is_unknown(tmp_path: Path) -> None:
     """#6715 squad fold: a newer approval whose actor carries no identity leaves the approver unknown, never the older reviewer."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", event_id="01A", at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", event_id="01B", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=blank, event_id="01C", at="2026-07-21T02:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", at="2026-07-21T01:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="   ", at="2026-07-21T02:00:00Z")
 
     assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
@@ -302,8 +302,8 @@ def test_a_blank_approval_after_a_real_one_is_unknown(tmp_path: Path, blank: obj
 )
 def test_independence_is_segment_wise(tmp_path: Path, implementer: str, approver: str, independent: bool) -> None:
     """#6715 squad fold, operator ruling R1: a segment recorded on only one side never proves independence."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor=implementer, event_id="01A", at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=approver, event_id="01B", at="2026-07-21T01:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor=implementer, at="2026-07-21T00:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=approver, at="2026-07-21T01:00:00Z")
 
     assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is independent
 
@@ -311,13 +311,12 @@ def test_independence_is_segment_wise(tmp_path: Path, implementer: str, approver
 def test_collect_force_count_warnings_suppressed_when_reviewer_differs(tmp_path: Path) -> None:
     """The field-reported false positive: force_count>=2 alone used to warn
     regardless of whether the review was genuinely independent."""
-    (tmp_path / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
+    _force_moves(tmp_path, "WP01", 3)
     _write_transition(
         tmp_path,
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-ivan",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     _write_transition(
@@ -325,7 +324,6 @@ def test_collect_force_count_warnings_suppressed_when_reviewer_differs(tmp_path:
         wp_id="WP01",
         to_lane="approved",
         actor="reviewer-renata",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     warnings: HollowReviewWarnings = {}
@@ -334,13 +332,12 @@ def test_collect_force_count_warnings_suppressed_when_reviewer_differs(tmp_path:
 
 
 def test_collect_force_count_warnings_kept_when_same_actor(tmp_path: Path) -> None:
-    (tmp_path / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
+    _force_moves(tmp_path, "WP01", 3)
     _write_transition(
         tmp_path,
         wp_id="WP01",
         to_lane="in_progress",
         actor="implementer-ivan",
-        event_id="01A",
         at="2026-07-21T00:00:00Z",
     )
     _write_transition(
@@ -348,7 +345,6 @@ def test_collect_force_count_warnings_kept_when_same_actor(tmp_path: Path) -> No
         wp_id="WP01",
         to_lane="approved",
         actor="implementer-ivan",
-        event_id="01B",
         at="2026-07-21T01:00:00Z",
     )
     warnings: HollowReviewWarnings = {}
@@ -356,9 +352,9 @@ def test_collect_force_count_warnings_kept_when_same_actor(tmp_path: Path) -> No
     assert warnings == {"WP01": ["force_count=3"]}
 
 
-def test_collect_force_count_warnings_kept_when_no_event_log(tmp_path: Path) -> None:
-    """Fail-safe default: with no event log to check, keep warning as before."""
-    (tmp_path / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
+def test_collect_force_count_warnings_kept_when_nobody_reviewed(tmp_path: Path) -> None:
+    """Fail-safe default: with no approval on record to judge, keep warning."""
+    _force_moves(tmp_path, "WP01", 3)
     warnings: HollowReviewWarnings = {}
     preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
     assert warnings == {"WP01": ["force_count=3"]}
@@ -381,9 +377,9 @@ def test_collect_self_approval_warnings_from_events(tmp_path: Path, predetermine
     assert "reviewer-renata failed: timeout" in warnings["WP01"][0]
 
 
-def test_collect_hollow_review_warnings_merges_both_sources(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
-    (tmp_path / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
-    serve_self_approvals(predetermined_ledger, tmp_path, [{"wp_id": "WP01", **_RENATA}])
+def test_collect_hollow_review_warnings_merges_both_sources(tmp_path: Path) -> None:
+    _force_moves(tmp_path, "WP01", 3)
+    emit_reviewer_self_approval(tmp_path, tmp_path, mission_slug="m", wp_id="WP01", **_RENATA)
     result = preflight._collect_hollow_review_warnings(tmp_path, ["WP01"])
     assert result["WP01"][0] == "force_count=3"
     assert "ReviewerSelfApproval" in result["WP01"][1]
@@ -625,19 +621,13 @@ def test_validate_target_branch_generic_message_without_slug(tmp_path: Path) -> 
 # test_gate_allows_real_lane_transition).
 
 
-def test_canonical_status_history_noop_without_log(tmp_path: Path) -> None:
-    # Log file absent -> early return.
-    preflight._enforce_canonical_status_history(feature_dir=tmp_path, mission_slug="m", wp_ids=["WP01"])
-
-
-def test_canonical_status_history_bootstrap_only_exits(tmp_path: Path) -> None:
-    (tmp_path / "status.events.jsonl").write_text("{}\n", encoding="utf-8")
-    with (
-        patch("specify_cli.status.has_non_bootstrap_status_history", return_value=False),
-        pytest.raises(typer.Exit) as exc,
-    ):
+def test_canonical_status_history_bootstrap_only_exits(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    row = {"event_id": str(ULID()), "wp_id": "WP01", "from_lane": "genesis", "to_lane": "planned", "at": "2026-07-20T00:00:00+00:00"}
+    seed_status_rows(tmp_path, [{**row, "actor": "finalize-tasks", "force": False, "execution_mode": "worktree"}])
+    with pytest.raises(typer.Exit) as exc:
         preflight._enforce_canonical_status_history(feature_dir=tmp_path, mission_slug="m", wp_ids=["WP01"])
     assert exc.value.exit_code == 1
+    assert "bootstrap-only" in capsys.readouterr().out
 
 
 # --- review-artifact gate: schema_error + verdict diagnostic keys -----------
@@ -676,6 +666,7 @@ def test_warn_or_confirm_noop_without_warnings(tmp_path: Path) -> None:
     The terminal is forced interactive and the prompt would decline, so the
     empty-warnings early return is the only thing that keeps the merge going.
     """
+    start_ledger(tmp_path)
     with (
         patch.dict("os.environ", {"SPEC_KITTY_FORCE_INTERACTIVE": "1"}),
         patch.object(preflight.typer, "confirm", return_value=False) as confirm_mock,
@@ -687,6 +678,7 @@ def test_warn_or_confirm_noop_without_warnings(tmp_path: Path) -> None:
 
 
 def test_warn_or_confirm_aborts_when_user_declines(tmp_path: Path) -> None:
+    start_ledger(tmp_path)
     with (
         patch.object(preflight, "_collect_hollow_review_warnings", return_value={"WP01": ["force_count=2"]}),
         # #2912: the gate now routes through is_interactive(); force the
@@ -708,35 +700,6 @@ def test_collect_self_approval_skips_non_matching(tmp_path: Path, predetermined_
 
     warnings: HollowReviewWarnings = {}
     preflight._collect_self_approval_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-
-
-@pytest.mark.parametrize("has_ledger", [True, False])
-def test_collect_self_approval_says_when_the_evidence_is_unavailable(
-    tmp_path: Path, predetermined_ledger: PredeterminedLedger, capsys: pytest.CaptureFixture[str], has_ledger: bool
-) -> None:
-    """No ledger is not "no self-approval": the run says it cannot tell. A ledger with no such row says nothing."""
-    if has_ledger:
-        serve_self_approvals(predetermined_ledger, tmp_path, [])
-    else:
-        (tmp_path / "meta.json").write_text(json.dumps({"mission_id": "01J6XW9KQT7M0YB3N4R5CQZ2EX"}), encoding="utf-8")
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_self_approval_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-    assert ("cannot be determined" in capsys.readouterr().out) is not has_ledger
-
-
-def test_collect_force_count_warnings_non_dict_work_packages(tmp_path: Path) -> None:
-    (tmp_path / "status.json").write_text(json.dumps({"work_packages": ["not", "a", "dict"]}), encoding="utf-8")
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-
-
-def test_collect_force_count_warnings_corrupt_json(tmp_path: Path) -> None:
-    (tmp_path / "status.json").write_text("{not valid", encoding="utf-8")
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
     assert warnings == {}
 
 
@@ -913,7 +876,7 @@ def test_consolidate_command_renders_an_escaped_policy_refusal(monkeypatch: pyte
 
 
 # ---------------------------------------------------------------------------
-# FR-006 / #5651: a refused coordination seed commit stops the run with its real cause
+# FR-006 / #5750: a write location that cannot be resolved stops the run with its real cause
 # ---------------------------------------------------------------------------
 
 
@@ -936,18 +899,17 @@ class _StubSeam:
 _SEED_MISSION_ID = "01KX0000000SEEDUNIT00001"
 
 
-def _location(tmp_path: Path, seed: SeedReport | None) -> WriteLocation:
+def _location(tmp_path: Path) -> WriteLocation:
     return WriteLocation(
         path=tmp_path / "coord" / "kitty-specs" / "m",
         surface_root=tmp_path / "coord",
         surface=TopologySurface.COORD,
         coord_state_before=None,
-        establishment=Establishment.SEEDED,
-        seed=seed,
+        establishment=Establishment.NONE,
     )
 
 
-def _seam(tmp_path: Path, seed: SeedReport | None, *, merge_record: bool = False) -> Any:
+def _seam(tmp_path: Path, *, merge_record: bool = False) -> Any:
     primary = tmp_path / "kitty-specs" / "m"
     primary.mkdir(parents=True, exist_ok=True)
     (primary / "meta.json").write_text(json.dumps({"mission_id": _SEED_MISSION_ID, "mission_slug": "m"}), encoding="utf-8")
@@ -955,76 +917,18 @@ def _seam(tmp_path: Path, seed: SeedReport | None, *, merge_record: bool = False
         state_path = get_state_path(tmp_path, _SEED_MISSION_ID)
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_path.write_text("{}", encoding="utf-8")
-    return _StubSeam(_location(tmp_path, seed), repo_root=tmp_path, primary_dir=primary)
+    return _StubSeam(_location(tmp_path), repo_root=tmp_path, primary_dir=primary)
 
 
-_REFUSED_SEED = SeedReport(
-    carried=(),  # a retry carries nothing: the file names must come from ``uncommitted_paths``
-    commit_refused="status='error', reason='hook [failed]'",
-    uncommitted_paths=("kitty-specs/m/status.events.jsonl", "kitty-specs/m/status.json"),
-    warnings=("seed commit not applied (status='error'); the mission dir is present but uncommitted.",),
-)
-
-
-def test_resolve_run_status_dir_returns_the_path_when_no_seed_ran(tmp_path: Path) -> None:
-    assert entry_preflight._resolve_run_status_dir(_seam(tmp_path, None)) == tmp_path / "coord" / "kitty-specs" / "m"
-
-
-def test_resolve_run_status_dir_returns_the_path_when_the_seed_commit_was_applied(tmp_path: Path) -> None:
-    seed = SeedReport(carried=("status.json",), coord_commit="abc123", warnings=("a conflicting copy was kept",))
-    assert entry_preflight._resolve_run_status_dir(_seam(tmp_path, seed)) == tmp_path / "coord" / "kitty-specs" / "m"
-
-
-def test_resolve_run_status_dir_refuses_a_refused_seed_commit_naming_the_kept_files(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    with pytest.raises(typer.Exit) as excinfo:
-        entry_preflight._resolve_run_status_dir(_seam(tmp_path, _REFUSED_SEED))
-
-    assert excinfo.value.exit_code == 1
-    out = " ".join(capsys.readouterr().out.split())
-    assert out.endswith("Error code: COORD_SEED_COMMIT_REFUSED.")
-    assert "kitty-specs/m/status.events.jsonl" in out and "kitty-specs/m/status.json" in out
-    assert "hook [failed]" in out  # the structured reason is shown literally, not parsed as markup
-    assert str(tmp_path / "coord") in out
-    assert "files are kept" in out and "re-run spec-kitty consolidate" in out
-    assert "Consolidation refused before any branch moved." in out
-    assert "--abort" not in out
-    assert "before any state change" not in out
-    assert "Commit, stash, or revert" not in out
-
-
-def test_resolve_run_status_dir_with_an_earlier_merge_record_does_not_claim_no_branch_ever_moved(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    """An earlier attempt may have moved branches: scope the claim to THIS run and point at ``--abort``."""
-    with pytest.raises(typer.Exit) as excinfo:
-        entry_preflight._resolve_run_status_dir(_seam(tmp_path, _REFUSED_SEED, merge_record=True))
-
-    assert excinfo.value.exit_code == 1
-    out = " ".join(capsys.readouterr().out.split())
-    assert out.endswith("Error code: COORD_SEED_COMMIT_REFUSED.")
-    assert "this run moved no branch, but an earlier attempt may have" in out
-    assert "spec-kitty consolidate --abort" in out
-    assert "before any branch moved" not in out
-    assert "kitty-specs/m/status.json" in out and "files are kept" in out
-
-
-def test_resolve_run_status_dir_reads_an_unreadable_identity_as_a_possible_earlier_record(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    """An unreadable ``meta.json`` leaves the record unknown: only the wording that is true either way is used."""
-    seam = _seam(tmp_path, _REFUSED_SEED)
-    (tmp_path / "kitty-specs" / "m" / "meta.json").write_text("{not json", encoding="utf-8")
-
-    with pytest.raises(typer.Exit) as excinfo:
-        entry_preflight._resolve_run_status_dir(seam)
-
-    assert excinfo.value.exit_code == 1
-    out = " ".join(capsys.readouterr().out.split())
-    assert "this run moved no branch, but an earlier attempt may have" in out
-    assert out.endswith("Error code: COORD_SEED_COMMIT_REFUSED.")
+def test_resolve_run_status_dir_returns_the_write_location_path(tmp_path: Path) -> None:
+    assert entry_preflight._resolve_run_status_dir(_seam(tmp_path)) == tmp_path / "coord" / "kitty-specs" / "m"
 
 
 class _MismatchSeam(_StubSeam):
     """A seam whose coordination write location cannot be resolved: the raised error is the one the router really raises."""
 
     def __init__(self, error: Exception, *, repo_root: Path, primary_dir: Path) -> None:
-        super().__init__(_location(repo_root, None), repo_root=repo_root, primary_dir=primary_dir)
+        super().__init__(_location(repo_root), repo_root=repo_root, primary_dir=primary_dir)
         self._error = error
 
     def write_dir(self, kind: object) -> WriteLocation:
@@ -1036,7 +940,7 @@ def _mismatch_seam(tmp_path: Path, *, wrapped: bool, merge_record: bool = False)
     from specify_cli.coordination.commit_router import CoordWorktreeResolutionError
     from specify_cli.coordination.workspace import CoordinationWorkspaceBranchMismatch
 
-    base = _seam(tmp_path, None, merge_record=merge_record)
+    base = _seam(tmp_path, merge_record=merge_record)
     worktree = tmp_path / "coord"
     seeded = worktree / "kitty-specs" / "m-01KX0000"
     seeded.mkdir(parents=True)
@@ -1086,7 +990,7 @@ def test_resolve_run_status_dir_tells_the_operator_to_check_out_the_declared_bra
     from specify_cli.coordination.workspace import CoordinationWorkspaceBranchMismatch
 
     composed = "kitty/mission-m-01KX0000"
-    base = _seam(tmp_path, None)
+    base = _seam(tmp_path)
     meta = {"mission_id": _SEED_MISSION_ID, "mission_slug": "m", "coordination_branch": composed}
     (base._primary_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     mismatch = CoordinationWorkspaceBranchMismatch(worktree_path=tmp_path / "coord", expected_ref=composed, actual_ref=actual_ref)
@@ -1130,7 +1034,7 @@ def test_resolve_run_status_dir_lets_any_other_coordination_resolution_failure_p
     from specify_cli.coordination.commit_router import CoordWorktreeResolutionError
 
     failure = CoordWorktreeResolutionError("no mission_id")
-    base = _seam(tmp_path, None)
+    base = _seam(tmp_path)
     seam = _MismatchSeam(failure, repo_root=base.repo_root, primary_dir=base._primary_dir)
 
     with pytest.raises(CoordWorktreeResolutionError) as excinfo:
@@ -1334,7 +1238,7 @@ def test_pre_mutation_refusal_for_an_interrupted_fold_prints_the_fold_guidance_n
 
 def test_latest_actor_for_transition_follows_append_order_not_the_timestamp(tmp_path: Path) -> None:
     """#5340: both sides of the hollow-review check read the one lenient reader in append order."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-a", event_id="01B", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-b", event_id="01A", at="2026-07-21T00:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-a", at="2026-07-21T01:00:00Z")
+    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-b", at="2026-07-21T00:00:00Z")
 
     assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") == "reviewer-b::"

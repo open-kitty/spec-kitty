@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 
 from tests._support.hasher import hash_content
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 from tests.specify_cli.cli.commands.agent.test_finalize_lane_dependency_cycle import (
     _MISSION_SLUG,
@@ -73,11 +75,15 @@ def _stable_fields(stdout: str) -> bytes:
     return json.dumps(selected, sort_keys=True, separators=(",", ":")).encode()
 
 
+@pytest.mark.usefixtures("real_events")
 def test_canonical_finalize_cycle_fields_are_stable_across_hash_seeds(
     tmp_path: Path,
 ) -> None:
     """Seeds 1, 7, and 97 produce byte-identical terminal cycle facts."""
-    _write_cyclic_mission(tmp_path)
+    mission_dir = _write_cyclic_mission(tmp_path)
+    meta_path = mission_dir / "meta.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "mission_id": derive_mission_id(_MISSION_SLUG)}), encoding="utf-8")
+    start_ledger(mission_dir)
     checkout_root = Path(__file__).resolve().parents[3]
     python_path = os.pathsep.join((str(checkout_root / "src"), str(checkout_root)))
     captures: list[bytes] = []

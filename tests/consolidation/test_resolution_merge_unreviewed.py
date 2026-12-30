@@ -59,7 +59,7 @@ from tests.terminus.post_approval_support import (
     rework_and_reapprove,
 )
 from tests.terminus.rollback_harness import reflog_shas, state_path
-from tests._support.status_seed import replace_status_rows, seed_status_rows
+from tests._support.status_seed import replace_status_rows, status_rows, seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -392,12 +392,11 @@ def test_octopus_merge_with_own_content_refuses(tmp_path: Path) -> None:
 def test_merge_reached_only_by_the_presync_stamp_is_reviewed(tmp_path: Path) -> None:
     """Binding addendum 5: the claim reads each approved WP's pre-sync stamp as a reach anchor, as the gate does."""
     repo, feature_dir, manifest, base, evil = _evil_claim(tmp_path)
-    log = feature_dir / "status.events.jsonl"
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    rows = status_rows(feature_dir)
     approval = next(row for row in reversed(rows) if row["wp_id"] == "WP02" and row["to_lane"] == "approved")
     # The reviewer's sync merge (lane_head) never reached this clone; the pre-sync stamp is the merge itself.
     approval["policy_metadata"] = {"lane_head": "f" * 40, "lane_head_presync": evil}
-    replace_status_rows(log.parent, rows)
+    replace_status_rows(feature_dir, rows)
     claim = _claim(repo, feature_dir, manifest, base)
     assert _CODE not in _codes(claim), claim.refusal
 
@@ -763,12 +762,11 @@ def test_recorded_merge_attributes_fail_closed(tmp_path: Path, monkeypatch: pyte
 def test_canceled_window_with_a_missing_stamp_holds_every_merge(tmp_path: Path) -> None:
     """A canceled WP window whose cancel carried no stamp cannot be bounded: every merge reads as inside it."""
     repo, feature_dir, manifest, base, merge = _canceled_window_merge(tmp_path)
-    log = feature_dir / "status.events.jsonl"
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    rows = status_rows(feature_dir)
     for row in rows:
         if row["wp_id"] == "WP02" and row["to_lane"] == "canceled":
             row.pop("policy_metadata", None)
-    replace_status_rows(log.parent, rows)
+    replace_status_rows(feature_dir, rows)
     claim = _claim(repo, feature_dir, manifest, base, canceled=("WP02",))
     assert claim.refusal is not None and "inside canceled WP02's window" in claim.refusal, claim.refusal
 

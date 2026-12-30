@@ -1,7 +1,7 @@
 """Claim tests over the US1 divergent lane-naming shapes (#5108).
 
 Drives the pre-existing entry point ``build_approved_wp_set`` over each of the
-four divergent shapes from :mod:`tests.consolidation._divergent_shapes`, guarding
+divergent shapes with a ledger from :mod:`tests.consolidation._divergent_shapes`, guarding
 against the #5108 defect (the claim reading a name composed from
 ``mission_id`` instead of the lane's *created* branch).
 

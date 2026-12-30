@@ -11,6 +11,7 @@ from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.implement_support import _approved_dependency_lane_refs, _root_checkout_is_target
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane
+from tests._support.status_seed import start_ledger
 from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
     _MISSION_SLUG,
     _WP_DEP,
@@ -39,9 +40,8 @@ def repo(tmp_path: Path) -> Path:
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "planning lane")
     _create_lane_a_branch(root)
+    start_ledger(_feature_dir(root))
     _seed_wp_lane(root, _WP_DEP, Lane.APPROVED)
-    _git(root, "add", ".")
-    _git(root, "commit", "-qm", "approved dependency")
     return root
 
 

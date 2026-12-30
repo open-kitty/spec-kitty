@@ -8,7 +8,7 @@ Commands
 move-task Move task between lanes (planned → claimed → in_progress → for_review → in_review → approved → done).
 mark-status Record subtask status for one or more tasks.
 list-tasks List tasks with optional lane filtering.
-add-history Record a history note in the WP status event log.
+add-history Record a history note in the Mission's ledger.
 finalize-tasks Parse tasks.md and inject dependencies into WP frontmatter.
 map-requirements Register requirement-to-WP mappings with immediate validation.
 validate-workflow Validate task metadata structure and workflow consistency.

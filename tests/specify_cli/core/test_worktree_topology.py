@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import start_ledger
 from specify_cli.core.worktree_topology import materialize_worktree_topology, render_topology_json
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
@@ -68,6 +69,7 @@ def test_mixed_mission_topology_includes_repo_root_planning_entry(tmp_path: Path
         json.dumps({"feature_number": "077", "mission_slug": mission_slug, "target_branch": "main"}),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     _write_wp(tasks_dir / "WP01-code.md", "WP01", execution_mode="code_change")
     _write_wp(tasks_dir / "WP02-planning.md", "WP02", execution_mode="planning_artifact")
     write_lanes_json(feature_dir, _manifest(mission_slug))
@@ -97,6 +99,7 @@ def test_render_topology_json_marks_repo_root_planning_workspace(tmp_path: Path)
         json.dumps({"feature_number": "077", "mission_slug": mission_slug, "target_branch": "main"}),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     _write_wp(tasks_dir / "WP01-code.md", "WP01", execution_mode="code_change")
     _write_wp(tasks_dir / "WP02-planning.md", "WP02", execution_mode="planning_artifact")
     write_lanes_json(feature_dir, _manifest(mission_slug))
@@ -124,6 +127,7 @@ def test_planning_only_mission_without_lanes_json_still_materializes_topology(tm
         json.dumps({"feature_number": "077", "mission_slug": mission_slug, "target_branch": "main"}),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     _write_wp(tasks_dir / "WP02-planning.md", "WP02", execution_mode="planning_artifact")
 
     topology = materialize_worktree_topology(repo_root, mission_slug)

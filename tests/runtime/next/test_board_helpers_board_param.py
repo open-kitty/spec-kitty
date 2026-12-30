@@ -2,26 +2,27 @@
 
 Same-fixture equivalence: every helper gives the same answer from
 ``board=board_status_from_dir(d)`` as from its Path form ``status_dir=d``. The Path forms keep
-their own exception policy, pinned here for an absent and a corrupt log.
+their own exception policy, pinned here for a refused read.
 """
 
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.runtime.next._board_path import board_status_from_dir
 from runtime.next.decision import _compute_wp_progress, _find_first_wp_by_lane
 from runtime.next.discovery import preview_claimable_wp
-from specify_cli.status import StoreError
+from specify_cli.status import CoreReadCode, StatusReadRefused
+from specify_cli.status.ledger_services import bound_seams
 from tests.runtime._next_mission_scaffold import scaffold_software_dev, seed_wp_lane
 
 pytestmark = pytest.mark.fast
 
 _SLUG = "071-board-helpers"
-_EVENTS = "status.events.jsonl"
 
 # One WP per lane the board can hold, plus WP09 (genesis: a task file with no lane event).
 _SEEDED: dict[str, str] = {
@@ -36,7 +37,7 @@ _SEEDED: dict[str, str] = {
 }
 _GENESIS = "WP09"
 _ALL_WPS = (*_SEEDED, _GENESIS, "WP10")
-_LANE_QUERIES = ("planned", "claimed", "doing", "in_progress", "for_review", "approved", "done", "canceled", "blocked", "genesis")
+_LANE_QUERIES = ("planned", "claimed", "in_progress", "for_review", "approved", "done", "canceled", "blocked", "genesis")
 
 
 def _write_task(tasks_dir: Path, wp_id: str, deps: tuple[str, ...] = ()) -> None:
@@ -66,17 +67,16 @@ def feature_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def split_status_dir(feature_dir: Path, tmp_path: Path) -> Path:
-    """The same log in a distinct status directory (the coord-husk shape of ``status_dir=``)."""
-    status_dir = tmp_path / "coord" / _SLUG
+def split_status_dir(feature_dir: Path) -> Path:
+    """The Mission's directory in its coordination worktree (the coord-husk shape of ``status_dir=``)."""
+    status_dir = feature_dir.parents[1] / ".worktrees" / f"{_SLUG}-coord" / "kitty-specs" / _SLUG
     status_dir.mkdir(parents=True)
-    shutil.copy2(feature_dir / _EVENTS, status_dir / _EVENTS)
     return status_dir
 
 
 @pytest.fixture(params=["same", "split"])
 def status_dir(request: pytest.FixtureRequest, feature_dir: Path) -> Path:
-    """The status directory: the Mission dir itself, or a distinct copy of its log."""
+    """The status directory: the Mission dir itself, or its coordination worktree's."""
     if request.param == "same":
         return feature_dir
     split: Path = request.getfixturevalue("split_status_dir")
@@ -154,43 +154,21 @@ def test_find_first_wp_by_lane_board_equals_path(feature_dir: Path, status_dir: 
     assert _find_first_wp_by_lane(feature_dir, lane, board=board) == _find_first_wp_by_lane(feature_dir, lane, status_dir=status_dir)
 
 
-def test_absent_log_reads_the_same_both_ways(feature_dir: Path) -> None:
-    (feature_dir / _EVENTS).unlink()
-    board = board_status_from_dir(feature_dir)
-    assert board.has_log is False
+def test_a_refused_read_raises_from_every_form(feature_dir: Path) -> None:
+    """A read the services refuse is never "not finalized" and never an empty board."""
 
-    assert preview_claimable_wp(feature_dir, board=board) == preview_claimable_wp(feature_dir, status_dir=feature_dir)
-    assert _compute_wp_progress(feature_dir, board=board) == _compute_wp_progress(feature_dir, status_dir=feature_dir)
-    for lane in _LANE_QUERIES:
-        assert _find_first_wp_by_lane(feature_dir, lane, board=board) == _find_first_wp_by_lane(feature_dir, lane, status_dir=feature_dir)
+    def _refuse(_repo_root: Path) -> Any:
+        raise StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "the read service did not answer")
 
-
-def test_corrupt_status_log_keeps_the_path_forms_and_the_board_raises(feature_dir: Path, split_status_dir: Path) -> None:
-    # Corrupt only the status directory, so the planning reads on feature_dir stay clean.
-    with (split_status_dir / _EVENTS).open("a", encoding="utf-8") as handle:
-        handle.write("{not json\n")
-
-    # Pinned Path-form behaviour: discovery's lane read is best-effort (no states, so every
-    # candidate reads as genesis); the progress helpers raise, as ``get_all_wp_lanes`` does.
-    preview = preview_claimable_wp(feature_dir, status_dir=split_status_dir)
-    assert preview.wp_id is None
-    assert preview.selection_reason == "not_finalized"
-    with pytest.raises(StoreError):
-        _compute_wp_progress(feature_dir, status_dir=split_status_dir)
-    with pytest.raises(StoreError):
-        _find_first_wp_by_lane(feature_dir, "planned", status_dir=split_status_dir)
-
-    with pytest.raises(StoreError):
-        board_status_from_dir(split_status_dir)
-
-
-def test_corrupt_mission_log_raises_from_the_planning_read(feature_dir: Path) -> None:
-    """Pinned: with one directory, the dependency-graph planning read raises before any lane read."""
-    with (feature_dir / _EVENTS).open("a", encoding="utf-8") as handle:
-        handle.write("{not json\n")
-
-    with pytest.raises(StoreError):
-        preview_claimable_wp(feature_dir, status_dir=feature_dir)
+    with bound_seams(_refuse, _refuse):
+        for read in (
+            lambda: preview_claimable_wp(feature_dir, status_dir=feature_dir),
+            lambda: _compute_wp_progress(feature_dir, status_dir=feature_dir),
+            lambda: _find_first_wp_by_lane(feature_dir, "planned", status_dir=feature_dir),
+            lambda: board_status_from_dir(feature_dir),
+        ):
+            with pytest.raises(StatusReadRefused):
+                read()
 
 
 def test_no_tasks_dir_is_none_both_ways(feature_dir: Path) -> None:

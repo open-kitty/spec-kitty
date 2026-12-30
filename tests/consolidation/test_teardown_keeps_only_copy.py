@@ -109,17 +109,19 @@ def test_5965_consolidate_keeps_uncommitted_review_feedback_and_traces(two_wp_co
 
 
 def test_5965_control_regenerated_tool_output_alone_does_not_block_teardown(two_wp_coord_mission: CoordMission) -> None:
-    """FR-002 no-op guard: the Mission's own status files are the only dirt, so teardown still removes the worktree.
+    """FR-002 no-op guard: status files an earlier release left are the only dirt, so teardown still removes the worktree.
 
-    WP02 is canceled straight from ``approved`` (no rejection, so no review-cycle file); the
-    cancellation leaves ``status.events.jsonl`` and ``status.json`` modified in the coordination
-    worktree, which is regenerated tool output and genuine residue.
+    WP02 is canceled straight from ``approved`` (no rejection, so no review-cycle file). The
+    ``status.events.jsonl`` and ``status.json`` an earlier release wrote in the coordination
+    worktree are tool output and genuine residue.
     """
     mission = two_wp_coord_mission
     worktree = _coord_worktree(mission)
     _move_task(mission, "WP02", "canceled", "--note", "dropped from scope")
+    for name, content in (("status.events.jsonl", '{"event_id": "01M5965ARCH000000000000001"}\n'), ("status.json", "{}\n")):
+        (worktree / "kitty-specs" / mission.slug / name).write_text(content, encoding="utf-8")
     dirty = subprocess.run(["git", "-C", str(worktree), "status", "--porcelain", "-uall"], check=True, capture_output=True, text=True).stdout.splitlines()
-    assert dirty, "fixture invalid: the cancellation must leave regenerated status output uncommitted"
+    assert dirty, "fixture invalid: the earlier release's status output must be uncommitted"
     assert all(line.endswith(("status.events.jsonl", "status.json")) for line in dirty), f"fixture invalid: only tool output may be dirty: {dirty}"
 
     result = _consolidate(mission)

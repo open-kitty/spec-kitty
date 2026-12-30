@@ -29,6 +29,8 @@ from specify_cli.cli.commands.agent.mission_branch_context import (
 from specify_cli.context.resolver import _read_meta_json
 from specify_cli.retrospective.generator import generate_retrospective
 from specify_cli.retrospective.policy import default_policy
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -54,7 +56,7 @@ def _write_meta_without_target_branch(feature_dir: Path, mission_slug: str) -> N
     """Write a realistic meta.json with target_branch deliberately absent."""
     feature_dir.mkdir(parents=True, exist_ok=True)
     meta = {
-        "mission_id": "01TESTRECONCILE00000000TB",
+        "mission_id": derive_mission_id(mission_slug),
         "mission_slug": mission_slug,
         "friendly_name": "Reconcile Fixture Mission",
         "mission_type": "software-dev",
@@ -116,6 +118,7 @@ class TestGeneratorTargetBranch:
         mission_slug = "reconcile-generator"
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         _write_meta_without_target_branch(feature_dir, mission_slug)
+        start_ledger(feature_dir)
 
         record = generate_retrospective(mission_slug, default_policy(), tmp_path)
 

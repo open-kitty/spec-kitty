@@ -28,9 +28,10 @@ from pathlib import Path
 import pytest
 
 from specify_cli.distribution.release_index import RELEASE_INDEX_URL
+from tests._support.status_seed import seed_status_rows
 from tests._support.mission_definition import record_mission_type
 
-pytestmark = [pytest.mark.distribution, pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.distribution, pytest.mark.integration, pytest.mark.git_repo]
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -181,6 +182,12 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
         cwd=fixture_copy,
         check=True,
         capture_output=True,
+    )
+
+    # The Mission's status lives in its ledger; the installed CLI reads it from the running services.
+    seed_status_rows(
+        fixture_copy / "kitty-specs" / "clean-install-fixture-01KQ22XX",
+        [{"wp_id": "WP01", "from_lane": "planned", "to_lane": "planned", "actor": "finalize-tasks", "force": True, "reason": "canonical bootstrap"}],
     )
 
     result = subprocess.run(

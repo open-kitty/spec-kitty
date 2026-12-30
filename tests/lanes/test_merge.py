@@ -216,7 +216,6 @@ class TestMergeLaneToMission:
         assert ".worktrees/" not in result.errors[0]
         assert "repository-root checkout" in result.errors[0]
         assert "git checkout release/3.1.1 && git merge kitty/mission-010-feat" in result.errors[0]
-        assert "spec-kitty agent status materialize" in result.errors[0]
 
 
 class TestMergeMissionToTarget:
@@ -389,7 +388,7 @@ class TestMergeMissionToTarget:
                     "config",
                     "--local",
                     "--get",
-                    "merge.spec-kitty-event-log.driver",
+                    "merge.spec-kitty-traces.driver",
                 ],
                 cwd=str(repo),
                 capture_output=True,
@@ -533,7 +532,7 @@ class TestMergeMissionToTarget:
         assert retry.errors == []
         assert commits_after_retry == commits_after_first
 
-    def test_merge_self_heals_event_log_merge_driver_config(self, tmp_path):
+    def test_merge_self_heals_the_merge_driver_config(self, tmp_path):
         repo = _make_repo(tmp_path)
         manifest = _make_manifest()
 
@@ -544,7 +543,7 @@ class TestMergeMissionToTarget:
 
         assert (
             subprocess.run(
-                ["git", "config", "--local", "--get", "merge.spec-kitty-event-log.driver"],
+                ["git", "config", "--local", "--get", "merge.spec-kitty-traces.driver"],
                 cwd=str(repo),
                 capture_output=True,
                 text=True,
@@ -556,13 +555,13 @@ class TestMergeMissionToTarget:
 
         assert result.success is True
         driver = subprocess.run(
-            ["git", "config", "--local", "--get", "merge.spec-kitty-event-log.driver"],
+            ["git", "config", "--local", "--get", "merge.spec-kitty-traces.driver"],
             cwd=str(repo),
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-        assert driver == "spec-kitty merge-driver-event-log %O %A %B"
+        assert driver == "spec-kitty merge-driver-traces %O %A %B"
 
     def test_nonexistent_mission_branch(self, tmp_path):
         repo = _make_repo(tmp_path)
@@ -658,8 +657,8 @@ class TestSquashDoesNotLeakInfoAttributes:
     ``$GIT_COMMON_DIR/info/attributes`` for the duration of the ephemeral merge
     only, and MUST tear that seeding down afterwards. If it persisted, a later
     ``auto_rebase`` in the same repo would find the git driver pre-activated and
-    resolve ``status.events.jsonl`` via ``spec-kitty merge-driver-event-log`` on
-    PATH before its in-process ``R-STATUS-EVENTS-JSONL-UNION`` classifier runs,
+    resolve bookkeeping files via ``spec-kitty merge-driver-*`` on
+    PATH before its in-process classifier runs,
     re-coupling the two paths the split was meant to keep apart."""
 
     def test_squash_merge_tears_down_info_attributes_but_keeps_config(self, tmp_path):
@@ -677,19 +676,19 @@ class TestSquashDoesNotLeakInfoAttributes:
         assert result.success is True
 
         # info/attributes activation is gone post-merge: a later auto_rebase must
-        # fall back to its in-process union classifier, not the git driver.
+        # fall back to its in-process classifier, not the git driver.
         assert _info_attributes_driver_lines(repo) == []
 
         # ...but the git-config driver *definitions* persist (intended, inert
         # without an active attribute mapping — the self-heal surface).
         driver = subprocess.run(
-            ["git", "config", "--local", "--get", "merge.spec-kitty-event-log.driver"],
+            ["git", "config", "--local", "--get", "merge.spec-kitty-traces.driver"],
             cwd=str(repo),
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-        assert driver == "spec-kitty merge-driver-event-log %O %A %B"
+        assert driver == "spec-kitty merge-driver-traces %O %A %B"
 
     def test_repeated_squash_merges_do_not_accumulate_info_attributes(self, tmp_path):
         repo = _make_repo(tmp_path)
@@ -828,6 +827,23 @@ def test_install_merge_driver_config_repairs_one_missing_key(tmp_path):
 
     assert install_merge_driver_config(repo) == "installed"
     assert _merge_driver_config_snapshot(repo)[key] is not None
+
+
+def test_install_merge_driver_config_drops_the_retired_event_log_driver_and_keeps_your_own(tmp_path):
+    from specify_cli.lanes.consolidation import _git_config_get, install_merge_driver_config
+
+    repo = _make_repo(tmp_path)
+    install_merge_driver_config(repo)
+    key = "merge.spec-kitty-event-log.driver"
+
+    _run(["git", "config", "--local", key, "our-own-tool %O %A %B"], repo)
+    assert install_merge_driver_config(repo) == "present"
+    assert _git_config_get(repo, key) == "our-own-tool %O %A %B"
+
+    _run(["git", "config", "--local", key, "spec-kitty merge-driver-event-log %O %A %B"], repo)
+    assert install_merge_driver_config(repo) == "installed"
+    assert _git_config_get(repo, key) is None
+    assert install_merge_driver_config(repo) == "present"
 
 
 def test_install_merge_driver_config_is_present_outside_a_git_repository(tmp_path):

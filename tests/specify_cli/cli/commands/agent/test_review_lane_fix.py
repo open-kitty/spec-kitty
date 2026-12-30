@@ -5,11 +5,14 @@ T016/T017/T018/T019: Verify is_review_claimed detection for new canonical shape
 compatibility and execution_context detection parity.
 """
 
-import pytest
+import json
+from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from specify_cli.status.models import Lane, StatusEvent
 
+import pytest
+
+from specify_cli.status.models import Lane, StatusEvent
+from tests._support.status_seed import seed_status_events, seed_status_rows
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -193,12 +196,10 @@ class TestLegacyJsonlCompatibility:
             '"from_lane":"for_review","reason":"Started review via action command",'
             '"review_ref":"action-review-claim","to_lane":"in_progress","wp_id":"WP01"}'
         )
-        events_file = tmp_path / "status.events.jsonl"
-        events_file.write_text(legacy_event + "\n", encoding="utf-8")
-        events = read_events(tmp_path)
-        assert len(events) == 1
-        assert events[0].to_lane == Lane.IN_PROGRESS
-        assert events[0].review_ref == "action-review-claim"
+        seed_status_rows(tmp_path, [json.loads(legacy_event)])
+        event = read_events(tmp_path)[-1]  # the rows before it are the path the seed records to reach it
+        assert event.to_lane == Lane.IN_PROGRESS
+        assert event.review_ref == "action-review-claim"
 
     def test_legacy_event_is_detected_as_review_claimed(self, tmp_path: Path) -> None:
         """is_review_claimed logic recognizes legacy JSONL shape."""
@@ -212,10 +213,8 @@ class TestLegacyJsonlCompatibility:
             '"from_lane":"for_review","reason":"Started review via action command",'
             '"review_ref":"action-review-claim","to_lane":"in_progress","wp_id":"WP01"}'
         )
-        events_file = tmp_path / "status.events.jsonl"
-        events_file.write_text(legacy_event + "\n", encoding="utf-8")
-        events = read_events(tmp_path)
-        latest = events[-1]
+        seed_status_rows(tmp_path, [json.loads(legacy_event)])
+        latest = read_events(tmp_path)[-1]
         is_claimed = _is_review_claimed_workflow(latest)
         assert is_claimed is True
 
@@ -231,13 +230,11 @@ class TestLegacyJsonlCompatibility:
             '"from_lane":"for_review","reason":"Started review via action command",'
             '"review_ref":"action-review-claim","to_lane":"in_review","wp_id":"WP01"}'
         )
-        events_file = tmp_path / "status.events.jsonl"
-        events_file.write_text(new_event + "\n", encoding="utf-8")
-        events = read_events(tmp_path)
-        assert len(events) == 1
-        assert events[0].to_lane == Lane.IN_REVIEW
-        assert events[0].force is False
-        is_claimed = _is_review_claimed_workflow(events[0])
+        seed_status_rows(tmp_path, [json.loads(new_event)])
+        event = read_events(tmp_path)[-1]  # the rows before it are the path the seed records to reach it
+        assert event.to_lane == Lane.IN_REVIEW
+        assert event.force is False
+        is_claimed = _is_review_claimed_workflow(event)
         assert is_claimed is True
 
 
@@ -251,62 +248,31 @@ class TestFindFirstForReviewWp:
             encoding="utf-8",
         )
 
+    @staticmethod
+    def _submitted(wp_id: str) -> StatusEvent:
+        return replace(_make_event(Lane.FOR_REVIEW, wp_id=wp_id), from_lane=Lane.IN_PROGRESS)
+
     def test_prefers_explicit_for_review_lane(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from specify_cli.cli.commands.agent import workflow
-        import specify_cli.status as status_module
 
         feature_dir = tmp_path / "kitty-specs" / "test-feature"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         self._write_wp(tasks_dir / "WP01-alpha.md", "WP01")
         self._write_wp(tasks_dir / "WP02-beta.md", "WP02")
-        seed_event = _make_event(Lane.FOR_REVIEW, wp_id="WP02")
-
+        seed_status_events(feature_dir, [_make_event(Lane.IN_REVIEW, wp_id="WP01"), self._submitted("WP02")])
         monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr("specify_cli.core.paths.is_worktree_context", lambda _path: False)
-        # read-surface-ssot-closeout WP04 (T017): the vestigial monkeypatch of
-        # ``workflow.resolve_feature_dir_for_mission`` was removed — that import
-        # was dropped when the four workflow.py sites were routed onto the
-        # kind-aware placement seam, and ``_find_first_for_review_wp`` resolves
-        # its tasks/ dir via ``resolve_planning_read_dir(kind=WORK_PACKAGE_TASK)``
-        # anchored on ``get_main_repo_root(tmp_path)`` — so the real path
-        # resolves ``tmp_path/kitty-specs/test-feature`` here without any patch.
-        monkeypatch.setattr(status_module, "read_events", lambda _feature_dir: [seed_event])
-        monkeypatch.setattr(
-            status_module,
-            "reduce",
-            lambda _events: SimpleNamespace(
-                work_packages={
-                    "WP01": {"lane": Lane.IN_REVIEW},
-                    "WP02": {"lane": Lane.FOR_REVIEW},
-                }
-            ),
-        )
 
         assert workflow._find_first_for_review_wp(tmp_path, "test-feature") == "WP02"
 
     def test_falls_back_to_claimed_in_review_wp(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from specify_cli.cli.commands.agent import workflow
-        import specify_cli.status as status_module
 
         feature_dir = tmp_path / "kitty-specs" / "test-feature"
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         self._write_wp(tasks_dir / "WP01-alpha.md", "WP01")
-
-        claimed_event = _make_event(Lane.IN_REVIEW, wp_id="WP01")
-
+        seed_status_events(feature_dir, [_make_event(Lane.IN_REVIEW, wp_id="WP01")])
         monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr("specify_cli.core.paths.is_worktree_context", lambda _path: False)
-        # read-surface-ssot-closeout WP04 (T017): vestigial
-        # ``resolve_feature_dir_for_mission`` monkeypatch removed — see the
-        # sibling test above; ``_find_first_for_review_wp`` resolves tasks/ via
-        # the kind-aware seam anchored on ``get_main_repo_root(tmp_path)``.
-        monkeypatch.setattr(status_module, "read_events", lambda _feature_dir: [claimed_event])
-        monkeypatch.setattr(
-            status_module,
-            "reduce",
-            lambda _events: SimpleNamespace(work_packages={"WP01": {"lane": Lane.IN_REVIEW}}),
-        )
 
         assert workflow._find_first_for_review_wp(tmp_path, "test-feature") == "WP01"

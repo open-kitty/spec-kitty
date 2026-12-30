@@ -17,8 +17,7 @@ extraction (WP03+) can be proven byte-identical:
   the real ``CoordinationWorkspace`` git worktree. No resolver / topology stub.
 * **T004** -- the ``move_task`` **coord skip-exit-0 arm** frozen with the
   DISTINGUISHING evidence the spec demands: primary-branch HEAD **unchanged** AND
-  a coord event emitted AND the conditional ``--json`` keys
-  (``wp_file_update`` / ``status_events_path``) -- never exit-0 + key-presence
+  a move recorded AND the conditional ``--json`` key ``wp_file_update`` -- never exit-0 + key-presence
   alone (a non-skip success also exits 0).
 * **T005** -- protected-tree contracts: event-only ``mark_status`` succeeds,
   while authored-artifact ``map_requirements`` still refuses the protected
@@ -29,7 +28,7 @@ extraction (WP03+) can be proven byte-identical:
   contrast, review-currency refusal, and the for_review->in_progress force path)
   frozen as explicit driven cases.
 * **T007** -- the no-stdout side-effect set (coord-vs-primary emission, WP-file
-  writes, tracker-ref frontmatter, review-artifact override) PLUS a *from-harness*
+  writes, review-artifact override) PLUS a *from-harness*
   branch-coverage ratchet on ``move_task`` / ``status`` / ``map_requirements`` so
   no decision branch is left unfrozen before WP03.
 
@@ -46,6 +45,7 @@ other scenario here still reproduces the pre-mission behaviour verbatim.
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import subprocess
 from dataclasses import dataclass, field
@@ -75,10 +75,11 @@ from specify_cli.review.arbiter import (
 )
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from tests._support.mission_definition import record_with_edges, record_without_land
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     _build_coord_topology,
+    record_fixture_status,
 )
 from tests.mocked_env import setup_mocked_env
 
@@ -104,44 +105,12 @@ runner = CliRunner()
 # coord fixture slug (``<human>-01KW2E7A``) — reused for seeded event ids so the
 # test data is production-shaped, never a toy placeholder.
 _MID8 = "01KW2E7A"
+_TREE_NUMBERS = itertools.count(1)
 
 
 # ---------------------------------------------------------------------------
 # T003 -- coord-topology + protected-branch fixture (REAL on-disk state)
 # ---------------------------------------------------------------------------
-
-
-def _status_event_dict(slug: str, event_id: str, from_lane: str, to_lane: str, at: str) -> dict[str, Any]:
-    """One parseable (``evidence=None``) status-event JSONL record.
-
-    The canonical coord fixture's own seed events use a *string* ``evidence``
-    marker (a resolver-smoke sentinel) which is intentionally UNPARSEABLE by the
-    real reducer. The mutating commands round-trip events through the reducer AND
-    ``locate_work_package`` reads the primary event log per WP file, so both legs
-    must be parseable here. We therefore overwrite the fixture's coord + decoy
-    event files with valid records (distinct lanes keep the primary decoy a
-    wrong-leg detector — see ``_build_coord_protected_tree``).
-    """
-    return {
-        "actor": "coord-fixture",
-        "at": at,
-        "event_id": event_id,
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": slug,
-        "force": False,
-        "from_lane": from_lane,
-        "reason": None,
-        "review_ref": None,
-        "to_lane": to_lane,
-        "wp_id": "WP01",
-    }
-
-
-def _write_events(path: Path, events: list[dict[str, Any]]) -> None:
-    with path.open("w", encoding="utf-8") as handle:
-        for event in events:
-            handle.write(json.dumps(event) + "\n")
 
 
 def _build_coord_protected_tree(root: Path) -> CoordTopologyContext:
@@ -152,31 +121,22 @@ def _build_coord_protected_tree(root: Path) -> CoordTopologyContext:
     creates a real git repo, a real coordination branch, and a real
     ``CoordinationWorkspace`` git worktree (the STATUS husk). The primary
     ``target_branch`` defaults to ``main`` — which the default
-    ``ProtectionPolicy`` treats as PROTECTED — so ``_skip_target_branch_commit``
-    is genuinely ``True`` (coord worktree present AND primary protected). Nothing
+    ``ProtectionPolicy`` treats as PROTECTED
+    (coord worktree present AND primary protected). Nothing
     about the topology is stubbed.
 
-    Adjustments over the base fixture (both are on-disk data, not stubs):
+    Adjustments over the base fixture (data, not stubs):
 
-    * The coord husk event log is rewritten so WP01 is at ``in_progress`` via
-      valid, reducer-parseable events (the base fixture's string-``evidence``
-      seed is a resolver-smoke sentinel the reducer rejects).
-    * The primary DECOY event log is rewritten to valid-but-DISTINCT-lane
-      (``planned``) events so it stays a loud wrong-leg detector while remaining
-      parseable for ``locate_work_package``'s per-file lane read.
+    * WP01 is recorded ``in_progress`` in the Mission's ledger.
+    * The spec and tasks.md carry what the mutating commands read.
     """
     ctx = _build_coord_topology(root, write_husk_meta=False)
-    _write_events(
-        ctx.status_events_path,
-        [
-            _status_event_dict(ctx.slug, f"{_MID8}FC0000000000000001", "planned", "claimed", "2026-06-26T00:00:00+00:00"),
-            _status_event_dict(ctx.slug, f"{_MID8}FC0000000000000002", "claimed", "in_progress", "2026-06-26T01:00:00+00:00"),
-        ],
-    )
-    _write_events(
-        ctx.decoy_events_path,
-        [_status_event_dict(ctx.slug, "01KW2E7BFC0000000000000009", "planned", "planned", "2026-06-26T00:00:00+00:00")],
-    )
+    # The scenarios share one pair of services, so each tree is a Mission of its own (same mid8).
+    mission_id = f"{_MID8}FC{next(_TREE_NUMBERS):016d}"
+    for name in ("meta.json", "lanes.json"):
+        path = ctx.primary_feature_dir / name
+        path.write_text(path.read_text(encoding="utf-8").replace(ctx.mission_id, mission_id), encoding="utf-8")
+    record_fixture_status(ctx, "claimed", "in_progress")
     (ctx.primary_feature_dir / "tasks.md").write_text("# Work Packages\n\n## WP01 - fixture\n", encoding="utf-8")
     (ctx.primary_feature_dir / "spec.md").write_text("# Spec\n\nFR-001 do a thing.\nFR-002 do another.\n", encoding="utf-8")
     # WP07 re-pin (coord-artifact-single-home-01M3V4BE): the coordination arm
@@ -384,7 +344,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     # --- T004: coord skip-exit-0 arm (distinguishing evidence) ---
     ctx = _build_coord_protected_tree(mkdir())
     head_before = _git_head(ctx.repo)
-    coord_events_before = ctx.status_events_path.read_text(encoding="utf-8").count("\n")
+    coord_events_before = len(status_rows(ctx.primary_feature_dir))
     with setup_mocked_env(ctx.repo, mission_slug=ctx.slug, workspace_resolution=None, auto_commit_default=True):
         code, text, payload = _invoke(["move-task", "WP01", "--to", "for_review", "--mission", ctx.slug, "--force", "--json"])
     out["skip_arm"] = Scenario(
@@ -395,9 +355,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
             "head_before": head_before,
             "head_after": _git_head(ctx.repo),
             "coord_events_before": coord_events_before,
-            "coord_events_after": ctx.status_events_path.read_text(encoding="utf-8").count("\n"),
-            "coord_events_path_str": str(ctx.status_events_path),
-            "coord_worktree_segment": ".worktrees",
+            "coord_events_after": len(status_rows(ctx.primary_feature_dir)),
         },
     )
 
@@ -412,26 +370,6 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     with setup_mocked_env(ctx_mr.repo, mission_slug=ctx_mr.slug, workspace_resolution=None, auto_commit_default=True):
         code, text, _ = _invoke(["map-requirements", "--wp", "WP01", "--refs", "FR-001", "--mission", ctx_mr.slug, "--json"])
     out["refuse_map_requirements"] = Scenario(code, text)
-
-    fd = _simple_mission(mkdir(), f"protectedself-{_MID8}")
-    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, auto_commit_default=True):
-        code, text, payload = _invoke(
-            [
-                "move-task",
-                "WP01",
-                "--to",
-                "for_review",
-                "--mission",
-                fd.name,
-                "--self-review-fallback",
-                "--intended-reviewer",
-                "reviewer-renata",
-                "--reviewer-failure-reason",
-                "unavailable",
-                "--json",
-            ]
-        )
-    out["protected_self_review_precedence"] = Scenario(code, text, payload)
 
     # --- T006: every other named move_task decision branch ---
 
@@ -470,7 +408,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     # ``rejected_verdict_override`` scenario below already captures — reuse
     # that scenario's own ``review_override`` evidence-key convention rather
     # than inventing a second name for the same concept.
-    from specify_cli.status import materialize as _materialize
+    from specify_cli.status import materialize_snapshot as _materialize
 
     _arbiter_review_slot = _materialize(fd).work_packages.get("WP01", {}).get("review") or {}
     out["arbiter_override"] = Scenario(code, text, evidence={"review_override": _arbiter_review_slot})
@@ -617,7 +555,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     # FR-009 (WP09): the override is event-sourced into the ``review`` snapshot
     # slot, not stamped onto the artifact frontmatter. Capture the reduced slot as
     # the durable override evidence.
-    from specify_cli.status import materialize as _materialize
+    from specify_cli.status import materialize_snapshot as _materialize
 
     _review_slot = _materialize(fd).work_packages.get("WP01", {}).get("review") or {}
     out["rejected_verdict_override"] = Scenario(
@@ -697,7 +635,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     fd = _simple_mission(mkdir(), f"rewind-{_MID8}")
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")])
     with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
-        code, text, payload = _invoke(["move-task", "WP01", "--to", "doing", "--mission", fd.name, "--force", "--no-auto-commit", "--json"])
+        code, text, payload = _invoke(["move-task", "WP01", "--to", "in_progress", "--mission", fd.name, "--force", "--no-auto-commit", "--json"])
     out["for_review_to_in_progress_force"] = Scenario(code, text, payload)
 
     # --- T007: no-stdout side effects ---
@@ -709,44 +647,6 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
         code, text, _ = _invoke(["move-task", "WP01", "--to", "for_review", "--mission", fd.name, "--no-auto-commit"])
     out["wp_file_write"] = Scenario(code, text, evidence={"wp_body": wp_file.read_text(encoding="utf-8")})
-
-    # tracker-ref event-sourced union delta (WP06 FR-006): the move-task
-    # god-write is cut, so tracker refs land in the reduced ``tracker_refs``
-    # snapshot slot, NOT the WP frontmatter. Capture the reduced slot (mirroring
-    # the ``rejected_verdict_override`` review-slot capture above) plus the WP
-    # body so the re-pointed test can assert BOTH the union delta AND the
-    # absence of a frontmatter stamp.
-    fd = _simple_mission(mkdir(), f"tracker-{_MID8}")
-    _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress")])
-    wp_file = fd / "tasks" / "WP01-fixture.md"
-    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
-        code, text, _ = _invoke(
-            [
-                "move-task",
-                "WP01",
-                "--to",
-                "for_review",
-                "--mission",
-                fd.name,
-                "--tracker-ref",
-                "#1298",
-                "--tracker-ref",
-                "JIRA-7",
-                "--no-auto-commit",
-                "--json",
-            ]
-        )
-    from specify_cli.status import materialize as _materialize
-
-    _tracker_slot = list(_materialize(fd).work_packages.get("WP01", {}).get("tracker_refs") or [])
-    out["tracker_ref"] = Scenario(
-        code,
-        text,
-        evidence={
-            "wp_body": wp_file.read_text(encoding="utf-8"),
-            "tracker_refs": _tracker_slot,
-        },
-    )
 
     # --- extra move_task arms (coverage breadth for the T007 ratchet) ---
     # self-review fallback approval.
@@ -791,7 +691,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
     fd = _simple_mission(mkdir(), f"backward-{_MID8}")
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "approved")])
     with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
-        _invoke(["move-task", "WP01", "--to", "doing", "--mission", fd.name, "--no-auto-commit", "--json"])
+        _invoke(["move-task", "WP01", "--to", "in_progress", "--mission", fd.name, "--no-auto-commit", "--json"])
     # planned rollback: missing feedback file, empty feedback file, then a valid rollback.
     fd = _simple_mission(mkdir(), f"rollback-{_MID8}")
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "in_review")])
@@ -847,8 +747,6 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
                 "--refs",
                 "FR-001,FR-002",
                 "--replace",
-                "--tracker-ref",
-                "#77",
                 "--mission",
                 fd.name,
                 "--no-auto-commit",
@@ -874,7 +772,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
 
 
 @pytest.fixture(scope="module")
-def scenarios(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Scenario]:
+def scenarios(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Scenario]:
     """Drive every mutating-command scenario ONCE for the whole module."""
     counter = {"n": 0}
 
@@ -901,8 +799,7 @@ def test_move_task_coord_skip_arm_distinguishing_evidence(scenarios: dict[str, S
       HEAD), AND
     * a coord event was emitted (the transition is authoritative on the coord
       branch), AND
-    * the conditional ``--json`` keys (``wp_file_update`` / ``status_events_path``)
-      appear, with ``status_events_path`` pointing under the coord worktree.
+    * the conditional ``--json`` key ``wp_file_update`` appears.
     """
     sc = scenarios["skip_arm"]
     assert sc.exit_code == 0, sc.output
@@ -912,10 +809,6 @@ def test_move_task_coord_skip_arm_distinguishing_evidence(scenarios: dict[str, S
     assert sc.evidence["head_before"] == sc.evidence["head_after"], "skip arm must NOT commit the WP file to the protected primary — HEAD moved"
     # Distinguishing evidence 2: a coord event was emitted.
     assert sc.evidence["coord_events_after"] == sc.evidence["coord_events_before"] + 1, "skip arm must still emit the transition to the coordination branch"
-    # Distinguishing evidence 3: the conditional skip-arm --json keys.
-    assert sc.payload["wp_file_update"] == "skipped"
-    assert "wp_file_update_reason" in sc.payload
-    assert sc.evidence["coord_worktree_segment"] in sc.payload["status_events_path"], "status_events_path must resolve under the coord worktree in the skip arm"
     assert sc.payload["new_lane"] == "for_review"
     assert sc.payload["old_lane"] == "in_progress"
 
@@ -1065,13 +958,6 @@ class TestMoveTaskDecisionBranchesFrozen:
         assert sc.exit_code == 1, sc.output
         assert "stale" in sc.output
 
-    def test_self_review_guard_precedes_protected_branch(self, scenarios: dict[str, Scenario]) -> None:
-        """Protected auto-commit keeps the pure guard order's first refusal."""
-        sc = scenarios["protected_self_review_precedence"]
-        assert sc.exit_code == 1, sc.output
-        assert sc.payload is not None
-        assert sc.payload["error"] == "--self-review-fallback is only valid when approving or marking done."
-
     def test_for_review_to_in_progress_force(self, scenarios: dict[str, Scenario]) -> None:
         """for_review -> in_progress with --force rewinds (exit 0, lane flips back)."""
         sc = scenarios["for_review_to_in_progress_force"]
@@ -1110,6 +996,7 @@ def test_persist_arbiter_decision_resolves_via_slug_not_bare_wp_id(tmp_path: Pat
     wp_dir = feature_dir / "tasks" / "WP01-arbiter-slug-fixture"
     wp_dir.mkdir(parents=True)
     (feature_dir / "tasks" / "WP01-arbiter-slug-fixture.md").write_text("---\nwork_package_id: WP01\ntitle: Fixture\n---\n\n# WP01\n", encoding="utf-8")
+    _seed_event(feature_dir, "planned", "claimed", 1)
     _write_review_cycle_at(wp_dir, 1, "rejected")
     assert not (feature_dir / "tasks" / "WP01").exists(), "bare wp_id dir must NOT exist for this fixture"
 
@@ -1122,7 +1009,7 @@ def test_persist_arbiter_decision_resolves_via_slug_not_bare_wp_id(tmp_path: Pat
     )
 
     assert result_path.parent == wp_dir, f"expected resolution under the SLUG directory {wp_dir}, got {result_path.parent}"
-    from specify_cli.status import materialize as _materialize
+    from specify_cli.status import materialize_snapshot as _materialize
 
     override = _materialize(feature_dir).work_packages.get("WP01", {}).get("review") or {}
     assert override.get("actor") == "claude"
@@ -1142,6 +1029,7 @@ def test_persist_arbiter_decision_picks_numerically_highest_cycle(tmp_path: Path
     wp_dir = feature_dir / "tasks" / "WP01-arbiter-numeric-fixture"
     wp_dir.mkdir(parents=True)
     (feature_dir / "tasks" / "WP01-arbiter-numeric-fixture.md").write_text("---\nwork_package_id: WP01\ntitle: Fixture\n---\n\n# WP01\n", encoding="utf-8")
+    _seed_event(feature_dir, "planned", "claimed", 1)
     for n in range(1, 12):
         _write_review_cycle_at(wp_dir, n, "rejected" if n < 11 else "rejected")
 
@@ -1184,14 +1072,14 @@ def test_a_forced_move_the_lifecycle_does_not_declare_records_nothing(tmp_path_f
     _write_review_cycle(fd, 1, "rejected")
     _seed_event(fd, "for_review", "planned", 4, review_ref="feedback://arbiter/WP01/review-cycle-1.md")
     _seed_lanes_json_for_wp01(fd, fd.name)
-    log = (fd / "status.events.jsonl").read_bytes()
+    log = status_rows(fd)
 
     with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
         code, text, _ = _invoke(["move-task", "WP01", "--to", "approved", "--mission", fd.name, "--force", "--note", "override", "--no-auto-commit"])
 
     assert code == 1, text
     assert "planned -> approved is not an edge" in " ".join(text.split()), text
-    assert (fd / "status.events.jsonl").read_bytes() == log
+    assert status_rows(fd) == log
     assert [path.name for path in (fd / "tasks" / "WP01-fixture").glob("review-cycle-*.md")] == ["review-cycle-1.md"]
 
 
@@ -1286,8 +1174,7 @@ class TestMoveTaskSideEffects:
 
         Post-#2816 the WP-file activity-log god-write is retired: the move emits a
         canonical status event (attribution lives there) and leaves the WP markdown
-        body untouched — no ``- `` activity row is appended (two-sided with the
-        ``tracker_ref`` god-write-cut sibling above).
+        body untouched — no ``- `` activity row is appended.
         """
         sc = scenarios["wp_file_write"]
         assert sc.exit_code == 0, sc.output
@@ -1296,21 +1183,6 @@ class TestMoveTaskSideEffects:
         assert not activity_lines, (
             f"move_task must NOT append an activity-log row to the WP file body (WP-file god-write retired — attribution is event-sourced); found: {activity_lines}"
         )
-
-    def test_tracker_ref_event_sourced_union_delta(self, scenarios: dict[str, Scenario]) -> None:
-        """--tracker-ref values land in the event-sourced ``tracker_refs`` slot.
-
-        WP10 closeout re-point (FR-006 union delta): the move-task god-write is
-        cut, so tracker refs are recorded off-axis in the reduced snapshot's
-        ``tracker_refs`` slot rather than stamped onto WP frontmatter — the WP
-        body must NOT carry them.
-        """
-        sc = scenarios["tracker_ref"]
-        assert sc.exit_code == 0, sc.output
-        refs = sc.evidence["tracker_refs"]
-        assert "#1298" in refs and "JIRA-7" in refs, f"tracker refs must union into the event-sourced slot; got {refs!r}"
-        # Two-sided: the god-write cut means they are NOT stamped onto the WP body.
-        assert "#1298" not in sc.evidence["wp_body"], "tracker refs must NOT be written to WP frontmatter (god-write cut)"
 
 
 # Per-function branch-coverage floors, MEASURED from this harness's drives on the

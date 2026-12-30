@@ -21,9 +21,10 @@ from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
-from tests.mocked_env import setup_mocked_env
+from tests._support.served_rows import state_mission_ledger
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
+from tests._support.status_seed import seed_status_event, start_ledger
+from tests.mocked_env import setup_mocked_env
 
 pytestmark = pytest.mark.fast
 
@@ -37,14 +38,12 @@ runner = CliRunner()
 
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
     """Seed a WP into a specific lane in the event log."""
-    _lane_alias = {"doing": "in_progress"}
-    canonical_lane = _lane_alias.get(lane, lane)
     event = StatusEvent(
-        event_id=f"test-{wp_id}-{canonical_lane}",
+        event_id=f"test-{wp_id}-{lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
         from_lane=Lane.PLANNED,
-        to_lane=Lane(canonical_lane),
+        to_lane=Lane(lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
         force=True,
@@ -186,6 +185,7 @@ class TestFinalizeTasksBootstrap:
         # explicit canonical mission_type (mission_number is deliberately still
         # omitted, see the assertion note below).
         (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+        start_ledger(feature_dir)
         record_mission_type(feature_dir, "software-dev")
 
         mock_root.return_value = tmp_path
@@ -243,6 +243,7 @@ class TestFinalizeTasksBootstrap:
         # explicit canonical mission_type (mission_number is deliberately still
         # omitted, see the assertion note below).
         (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+        start_ledger(feature_dir)
         record_mission_type(feature_dir, "software-dev")
 
         mock_root.return_value = tmp_path
@@ -458,6 +459,7 @@ class TestMoveTaskHardFail:
         """move_task exits with error when WP has no canonical status events."""
         mission_slug = "060-test"
         feature_dir = _build_wp_file(tmp_path, mission_slug, "WP01", "planned")
+        start_ledger(feature_dir)
 
         mock_root.return_value = tmp_path
         mock_slug.return_value = mission_slug
@@ -467,7 +469,7 @@ class TestMoveTaskHardFail:
         mock_lock.return_value.__enter__ = MagicMock()
         mock_lock.return_value.__exit__ = MagicMock(return_value=False)
 
-        # No events = no canonical state
+        # The Mission has a ledger, and it names no such work package = no canonical state
         mock_read_events_transactional.return_value = []
 
         wp_file = feature_dir / "tasks" / "WP01-test.md"
@@ -625,6 +627,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
         ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
@@ -683,6 +686,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
         ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
@@ -727,6 +731,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
         ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
 
@@ -787,6 +792,7 @@ class TestTypedFrontmatterMigration:
         feature_dir = tmp_path / "kitty-specs" / mission_slug
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
         ensure_recorded_lifecycle(feature_dir)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
         record_mission_type(feature_dir, "software-dev")
@@ -893,6 +899,7 @@ class TestStatusCanonicalStaleFields:
     ) -> None:
         mission_slug = "077-status-missing-lanes"
         _build_wp_file(tmp_path, mission_slug, "WP01")
+        state_mission_ledger(tmp_path / "kitty-specs" / mission_slug)
 
         with setup_mocked_env(tmp_path, mission_slug=mission_slug):
             result = runner.invoke(app, ["status", "--mission", mission_slug, "--json"])
@@ -920,6 +927,7 @@ class TestStatusCanonicalStaleFields:
             "---\nwork_package_id: WP01\ntitle: Legacy WP01\n---\n\nLegacy body without src, tests, docs, or planning references.\n",
             encoding="utf-8",
         )
+        state_mission_ledger(feature_dir)
 
         with setup_mocked_env(tmp_path, mission_slug=mission_slug):
             result = runner.invoke(app, ["status", "--mission", mission_slug, "--json"])

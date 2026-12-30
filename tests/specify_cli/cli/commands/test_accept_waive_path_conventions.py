@@ -21,6 +21,7 @@ from typer.testing import CliRunner
 
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.cli.commands.accept import accept
+from tests._support.served_rows import state_mission_ledger
 from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -85,6 +86,7 @@ def _content_repo(tmp_path: Path, *, meta_extra: dict[str, object] | None = None
     record_mission_type(feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", (), deliverables=deliverables))
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
+    state_mission_ledger(feature_dir)
     return repo_root
 
 
@@ -200,7 +202,6 @@ def test_flag_threads_the_reason_with_strict_metadata(tmp_path: Path) -> None:
     with (
         patch.object(accept_module, "_resolve_accept_entry", return_value=(tmp_path, None)),
         patch.object(accept_module, "_resolve_mission_identity", return_value=(_SLUG, tmp_path)),
-        patch.object(accept_module, "_check_origin_freshness", side_effect=lambda run, *_a, **_k: run),
         patch.object(accept_module, "_collect_summary_or_exit", side_effect=_fake_collect),
     ):
         result = _invoke("--mission", _SLUG, "--json", "--waive-path-conventions", "--waive-reason", "  content repository  ")

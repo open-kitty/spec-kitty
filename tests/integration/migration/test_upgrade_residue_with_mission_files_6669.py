@@ -151,8 +151,9 @@ def _snapshot(path: Path) -> dict[str, bytes]:
 
 
 def _upgrade(project: Path) -> tuple[int, str]:
+    """The fixture's Mission predates the ledger, so the operator says to go on without it (``--in-flight salvage``)."""
     with contextlib.chdir(project):
-        result = CliRunner().invoke(root_app, ["upgrade", "--yes"], catch_exceptions=False)
+        result = CliRunner().invoke(root_app, ["upgrade", "--yes", "--in-flight", "salvage"], catch_exceptions=False)
     return result.exit_code, result.output
 
 

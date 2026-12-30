@@ -32,7 +32,7 @@ for s in discover_write_sinks():
 
 **Scope boundary.** The surfaces are the generated-write **owner** surfaces:
 `coordination/transaction.py` (the transaction owner) and
-`merge/bookkeeping_projection.py` (the bookkeeping projector, the mission's
+`consolidation/bookkeeping_projection.py` (the bookkeeping projector, the mission's
 duplicate-compensator crime scene). As the owner grows to enrol further sinks, add its
 surface to `ENROLMENT_SURFACES` and re-freshen from the tool output.
 
@@ -40,10 +40,5 @@ surface to `ENROLMENT_SURFACES` and re-freshen from the tool output.
 
 | file:line | qualname | token | sink op | disposition |
 |---|---|---|---|---|
-| src/specify_cli/coordination/transaction.py:910 | BookkeepingTransaction._rollback | self . _snapshot_path . write_bytes ( | .write_bytes() | enrolled |
-| src/specify_cli/consolidation/bookkeeping_projection.py:218 | _restore_optional_bytes | path . write_bytes ( original ) | .write_bytes() | pending-owner |
-| src/specify_cli/consolidation/bookkeeping_projection.py:358 | _project_status_bookkeeping_to_target | trusted_target_events_path . write_bytes ( union_events_byte… | .write_bytes() | pending-owner |
-| src/specify_cli/consolidation/bookkeeping_projection.py:650 | _project_status_bookkeeping_to_target | trusted_target_status_path . write_bytes ( union_status_byte… | .write_bytes() | pending-owner |
-| src/specify_cli/consolidation/bookkeeping_projection.py:365 | _project_status_bookkeeping_to_target | trusted_target_status_path . write_bytes ( source_status_byt… | .write_bytes() | pending-owner |
-| src/specify_cli/consolidation/bookkeeping_projection.py:545 | project_post_checkpoint_commits_to_target | trusted . write_bytes ( content ) | .write_bytes() | pending-owner |
-| src/specify_cli/consolidation/bookkeeping_projection.py:1055 | project_late_gate_matrix_commits | trusted . write_bytes ( coord_content ) | .write_bytes() | pending-owner |
+| src/specify_cli/consolidation/bookkeeping_projection.py:531 | project_post_checkpoint_commits_to_target | trusted . write_bytes ( content ) | .write_bytes() | pending-owner |
+| src/specify_cli/consolidation/bookkeeping_projection.py:795 | project_late_gate_matrix_commits | trusted . write_bytes ( coord_content ) | .write_bytes() | pending-owner |

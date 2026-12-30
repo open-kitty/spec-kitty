@@ -19,7 +19,6 @@ import pytest
 import typer
 
 from specify_cli.cli.commands.implement import _json_safe_output
-from specify_cli.status import actor_identity_str
 from tests._support.ansi import strip_ansi
 from tests.specify_cli.cli.commands._implement_fixtures import (
     ARGS,
@@ -159,9 +158,7 @@ def test_off_target_claim_without_auto_commit_is_not_refused(off_target_repo: Pa
 
     assert result.exit_code == 0, result.output
     assert (off_target_repo / ".worktrees" / f"{SLUG}-lane-a").is_dir()
-    events = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines()]
-    claim = [(event["from_lane"], event["to_lane"]) for event in events if actor_identity_str(event.get("actor") or "") == "tester"]
-    assert claim == [("planned", "claimed"), ("claimed", "in_progress")]
+    assert mission.moves_by("tester") == [("planned", "claimed"), ("claimed", "in_progress")]
 
 
 def test_off_target_resume_of_an_in_progress_wp_is_not_refused(off_target_repo: Path) -> None:
@@ -226,8 +223,8 @@ COORD_MISSION_BRANCH = f"kitty/mission-{COORD_SLUG}"
 @pytest.mark.parametrize("topology", ["coord", "lanes_with_coord"])
 def test_a_coordination_topology_claim_from_the_destination_is_not_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> None:
     """The claim commit's destination is the PRIMARY target, never the coordination branch: an
-    auto-commit claim run from the target checkout goes through, its status transition lands on
-    the coordination branch and the claim commit on the target.
+    auto-commit claim run from the target checkout goes through, its status transition is
+    recorded in the ledger (no commit on the coordination branch) and the claim commit lands on the target.
 
     Planted break (proven red): judge the HEAD against the coordination branch instead of the
     claim commit's destination.
@@ -245,10 +242,7 @@ def test_a_coordination_topology_claim_from_the_destination_is_not_refused(tmp_p
     assert "HEAD is" not in flat(result.output)
     assert git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "trunk"
     assert git(repo, "log", "-1", "--format=%s", "trunk") == "chore: WP01 claimed for implementation"
-    assert git(repo, "log", "-1", "--format=%s", COORD_MISSION_BRANCH) == (
-        # #4837: the implicit subject now names the staged mission area.
-        f"chore(spec-kitty): status transition batch WP01 (kitty-specs/{COORD_SLUG})"
-    )
+    assert git(repo, "log", "-1", "--format=%s", COORD_MISSION_BRANCH) == f"planning: seed {COORD_SLUG}"  # recording a status commits nothing
 
 
 def test_a_protected_single_branch_claim_from_the_minted_mission_branch_is_not_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

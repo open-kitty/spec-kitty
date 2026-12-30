@@ -23,11 +23,11 @@ from typer.testing import CliRunner, Result
 
 from specify_cli.cli.commands import init as init_module
 from specify_cli.cli.commands.init import register_init_command
-from specify_cli.template.manager import TemplateCopyResult
 from specify_cli.core.agent_config import load_agent_config
 from specify_cli.core.config import AGENT_COMMAND_CONFIG
 from specify_cli.runtime.agent_commands import get_global_command_dir
 from specify_cli.template.asset_generator import render_command_template
+from specify_cli.template.manager import TemplateCopyResult
 from tests._support.mission_definition import PINNED_DEFINITIONS
 
 pytestmark = pytest.mark.integration

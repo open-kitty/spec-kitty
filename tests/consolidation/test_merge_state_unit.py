@@ -266,7 +266,7 @@ class TestStatePersistence:
         state_path = get_state_path(tmp_path, MISSION_ID)
         before = state_path.read_text(encoding="utf-8")
 
-        state.pending_coord_reconcile = {"unserializable": object()}
+        state.pre_mutation_refs["main"] = object()  # type: ignore[assignment]  # the point: a value json cannot write
         with pytest.raises(TypeError):
             save_state(state, tmp_path)
 

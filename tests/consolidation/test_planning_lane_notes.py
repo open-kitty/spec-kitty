@@ -25,6 +25,7 @@ from specify_cli.consolidation.reconciliation_claim_types import PlanningLaneNot
 from specify_cli.consolidation.reconciliation_verifier import Divergence, VerifyResult, _with_attribution_hint
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+from specify_cli.status import Lane, StatusEvent
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -264,7 +265,7 @@ def test_an_unproven_window_start_is_named_with_the_reopen_and_restart_remedy(sh
 
     reopen = f"`spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file <file> --mission {_SLUG}`"
     implement = f"`spec-kitty agent action implement WP03 --agent <agent> --mission {_SLUG}`"
-    assert "the claim of WP03 on the Mission branch cannot be proven" in note
+    assert "the recorded work window of WP03 is not usable on the Mission branch" in note
     assert f"first reopen it with {reopen} and claim it with {implement}" in note
     assert f"run {reopen} again (a move to planned from claimed or in_progress starts a new window) and {implement}" in note
     assert "a commit made before the new claim does not count" in note and "reviewed and approved again" in note
@@ -284,14 +285,13 @@ def test_an_absent_opener_is_named_with_one_reopen(shape: dict[str, object]) -> 
     assert "no window-opening (claim) status event is recorded for WP03" in note
 
 
-def test_an_unproven_approval_commit_is_named_with_its_remedy(shape: dict[str, object]) -> None:
-    """Review M1: a lane whose approval commit cannot be proven credits nothing, and the note says why."""
+def test_an_approval_with_no_usable_head_is_named(shape: dict[str, object]) -> None:
+    """Review M1: a lane whose approval recorded no head on the Mission branch credits nothing, and the note says why."""
     shape["unended"] = {"WP03"}
 
     (note,) = _notes()
 
-    assert "the commit that introduced the review approval of WP03 on the Mission branch cannot be proven" in note
-    assert "Commit the status events of the approval" in note
+    assert "the review approval of WP03 recorded no head that is on the Mission branch" in note
 
 
 _REOPEN_X = "`spec-kitty agent tasks move-task WP09 --to planned --review-feedback-file <file> --mission m`"
@@ -329,6 +329,21 @@ def test_the_opener_reading_comes_from_the_evidence_axis(monkeypatch: pytest.Mon
     assert recorded is {"no_opener": False, "unprovable": True}.get(outcome)
 
 
+def _claim_event() -> StatusEvent:
+    """A claim that recorded no work window."""
+    return StatusEvent(
+        event_id="01M8FFFF00000000000000WP02",
+        mission_slug=_SLUG,
+        wp_id="WP02",
+        from_lane=Lane.PLANNED,
+        to_lane=Lane.CLAIMED,
+        at="2026-11-27T00:00:00+00:00",
+        actor="claude",
+        force=False,
+        execution_mode="worktree",
+    )
+
+
 def _unreadable_raises(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     """The three ``IMPLEMENTATION_UNREADABLE`` raises of the evidence axis, each driven through its own raise site."""
     import mission_runtime
@@ -347,8 +362,15 @@ def _unreadable_raises(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     with pytest.raises(wp_evidence.PlanningWindowUnresolved) as unreadable_log:
         wp_evidence._planning_window_start(Path(), _manifest(), "WP02", None, "kitty/mission-x")
     raised.append(unreadable_log.value)
-    unavailable = mission_runtime.ClaimCommitUnresolved("WP02", "git_unavailable", "boom")
-    raised.append(wp_evidence._unresolved_start(unavailable, "kitty/mission-x", "01EVENT"))
+
+    def _git_fails(*_args: object) -> tuple[str | None, str]:
+        raise GitProbeError("boom")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wp_evidence, "_work_window_open", _git_fails)
+        with pytest.raises(wp_evidence.PlanningWindowUnresolved) as unreadable_git:
+            wp_evidence._planning_window_start(Path(), _manifest(), "WP02", [_claim_event()], "kitty/mission-x")
+    raised.append(unreadable_git.value)
     return raised
 
 
@@ -377,15 +399,14 @@ def test_the_unreadable_raises_say_nothing_about_the_opener(monkeypatch: pytest.
         assert planning_window_restart("WP02", "m", opener_recorded=recorded) == planning_window_restart("WP02", "m")
 
 
-def test_an_unprovable_claim_commit_records_its_opener() -> None:
-    """Review 8 issue 3: only the unprovable-claim-commit raise sets ``opener_recorded`` True."""
-    import mission_runtime
-
+def test_an_unusable_recorded_window_records_its_opener() -> None:
+    """Review 8 issue 3: only a recorded claim whose window is not usable sets ``opener_recorded`` True."""
     from specify_cli.consolidation import wp_evidence
 
-    error = wp_evidence._unresolved_start(mission_runtime.ClaimCommitUnresolved("WP02", "ambiguous", "two"), "kitty/mission-x", "01EVENT")
+    with pytest.raises(wp_evidence.PlanningWindowUnresolved) as unusable:
+        wp_evidence._planning_window_start(Path(), _manifest(), "WP02", [_claim_event()], "kitty/mission-x")
 
-    assert error.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE and error.opener_recorded is True
+    assert unusable.value.code == wp_evidence.EVIDENCE_WINDOW_UNCOMPUTABLE and unusable.value.opener_recorded is True
 
 
 def test_all_empty_ownership_is_named(shape: dict[str, object]) -> None:

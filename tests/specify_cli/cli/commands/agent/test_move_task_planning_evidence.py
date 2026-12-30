@@ -65,7 +65,6 @@ def _state(repo: Path = Path(), *, target_lane: Lane = Lane.FOR_REVIEW, json_out
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=json_output,

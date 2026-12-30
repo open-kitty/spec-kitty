@@ -32,7 +32,6 @@ from specify_cli.core.mission_creation_decisions import (
     created_file_sets,
     decide_protected_mint,
     is_abandoned,
-    is_coordination_routed,
     is_same_mission_type,
     meta_flag_patch,
     orphan_scaffold_candidates,
@@ -165,44 +164,6 @@ def test_earlier_refusal_wins_over_later_facts() -> None:
     decision = decide_protected_mint(_facts(target_has_commit=False, dirty_outside_scaffold=("x",), branch_name=_BRANCH, branch_exists=True))
     assert decision == Refuse("error", _NO_COMMIT_MESSAGE)
     assert decide_protected_mint(_facts(mint_applies=False, target_has_commit=False)) == NoMint()
-
-
-# ---------------------------------------------------------------------------
-# Coordination-routed predicate (defined once) and its call sites
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("mints", "owned", "expected"), [(True, False, True), (True, True, False), (False, False, False), (False, True, False)])
-def test_is_coordination_routed(mints: bool, owned: bool, expected: bool) -> None:
-    assert is_coordination_routed(mints_coordination=mints, owned=owned) is expected
-
-
-@pytest.mark.parametrize(("topology", "owned"), list(itertools.product(_ALL_TOPOLOGIES, (False, True))))
-def test_scaffold_site_result_unchanged(topology: MissionTopology, owned: bool) -> None:
-    """``_scaffold_mission_dir``: formerly ``owned is None and topology_mints_coordination_branch(topology)``."""
-    legacy = (not owned) and topology_mints_coordination_branch(topology)
-    assert is_coordination_routed(mints_coordination=topology_mints_coordination_branch(topology), owned=owned) is legacy
-
-
-@pytest.mark.parametrize(("topology", "owned"), list(itertools.product(_COORD_TOPOLOGIES, (False, True))))
-def test_seed_site_result_unchanged(topology: MissionTopology, owned: bool) -> None:
-    """``_seed_coord_surface_for_create``: past its topology gate it formerly returned early on ``owned is not None``."""
-    legacy_returns_early = owned
-    assert (not is_coordination_routed(mints_coordination=topology_mints_coordination_branch(topology), owned=owned)) is legacy_returns_early
-
-
-def test_result_site_keeps_its_own_condition() -> None:
-    """``_build_create_result`` keys on the seeded log: a skipped seed is not routed there.
-
-    A coordination topology whose seed was skipped (``status_log_path`` unset)
-    is routed for the topology predicate but not for the result, so the two
-    are not identical and the result site keeps its own condition.
-    """
-    status_log_path = None
-    owned_create_root = None
-    result_site = status_log_path is not None and owned_create_root is None
-    assert result_site is False
-    assert is_coordination_routed(mints_coordination=True, owned=False) is True
 
 
 # ---------------------------------------------------------------------------
@@ -354,27 +315,21 @@ _SPEC = Path("m/spec.md")
 _META = Path("m/meta.json")
 _README = Path("m/tasks/README.md")
 _GITKEEP = Path("m/tasks/.gitkeep")
-_LOCAL_LOG = Path("m/status.events.jsonl")
-_COORD_LOG = Path("coord/m/status.events.jsonl")
 
 
 @pytest.mark.parametrize(
-    ("routed", "skipped", "log", "created", "uncommitted"),
+    ("skipped", "created", "uncommitted"),
     [
-        (False, False, _LOCAL_LOG, [_SPEC, _META, _README], [_SPEC]),
-        (True, False, _COORD_LOG, [_SPEC, _META, _README, _COORD_LOG], [_SPEC]),
-        (False, True, _LOCAL_LOG, [_SPEC, _META, _README, _GITKEEP, _LOCAL_LOG], [_SPEC, _META, _README, _GITKEEP, _LOCAL_LOG]),
-        (True, True, _COORD_LOG, [_SPEC, _META, _README, _COORD_LOG, _GITKEEP], [_SPEC, _META, _README, _GITKEEP]),
+        (False, [_SPEC, _META, _README], [_SPEC]),
+        (True, [_SPEC, _META, _README, _GITKEEP], [_SPEC, _META, _README, _GITKEEP]),
     ],
 )
-def test_created_file_sets(routed: bool, skipped: bool, log: Path, created: list[Path], uncommitted: list[Path]) -> None:
+def test_created_file_sets(skipped: bool, created: list[Path], uncommitted: list[Path]) -> None:
     result = created_file_sets(
         spec_file=_SPEC,
         meta_file=_META,
         tasks_readme=_README,
         tasks_gitkeep=_GITKEEP,
-        log_path=log,
-        coordination_routed=routed,
         scaffold_commit_skipped=skipped,
     )
     assert result == (created, uncommitted)

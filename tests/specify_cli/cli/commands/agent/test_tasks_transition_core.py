@@ -7,9 +7,8 @@ current decision behaviour.
 
 Every branch enumerated here maps 1:1 to a NAMED decision branch that the WP01
 golden harness (``test_tasks_cli_contract.py``) freezes at the CLI boundary —
-Emit / the coord skip arm (``skip_primary``) / RefuseExit1, plus each guard
-(agent-ownership, rejected-verdict, protected-branch-without-skip,
-feedback-required, done-override, arbiter-override, planning-artifact arm,
+Emit / RefuseExit1, plus each guard
+(agent-ownership, rejected-verdict, feedback-required, done-override, arbiter-override, planning-artifact arm,
 review-currency, force). ``--cov-branch`` on ``tasks_transition_core`` ratchets
 that no decision branch is extracted unguarded (NFR-002).
 
@@ -27,7 +26,6 @@ still reproduces the pre-mission behaviour verbatim.
 from __future__ import annotations
 
 import dataclasses
-
 import json
 from pathlib import Path
 from typing import Any
@@ -35,13 +33,13 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from runtime.next.lifecycle_definition import Edge, RecordedLifecycle
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_transition_core import (
     Emit,
     MoveTaskRequest,
     RefuseExit1,
-    TransitionPlan,
     _guard_agent_ownership,
     _guard_subtasks,
     _ownership_role_allowance,
@@ -51,8 +49,6 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     override_persist_signal,
 )
 from specify_cli.status import GENERIC_IMPLEMENTATION_ACTORS, latest_implementer_actor
-from runtime.next.lifecycle_definition import Edge, RecordedLifecycle
-from tests._support.mission_definition import foundation_lifecycle
 from specify_cli.status.models import (
     InnerStateChanged,
     Lane,
@@ -62,8 +58,9 @@ from specify_cli.status.models import (
     SubtaskValue,
     WPInnerStateDelta,
 )
-from specify_cli.status.store import append_annotations_atomic_verified, read_event_stream
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.store import read_event_stream
+from tests._support.mission_definition import foundation_lifecycle
+from tests._support.status_seed import seed_status_event, seed_status_events, start_ledger
 from tests._support.tasks_transition_request import base_request as _base_request
 from tests.mocked_env import setup_mocked_env
 
@@ -77,14 +74,13 @@ pytestmark = pytest.mark.fast
 
 
 # ---------------------------------------------------------------------------
-# Emit (happy path) + the coord skip arm (``skip_primary``)
+# Emit (happy path)
 # ---------------------------------------------------------------------------
 
 
 def test_plain_forward_move_emits() -> None:
     outcome = decide_transition(_base_request())
     assert isinstance(outcome, Emit)
-    assert outcome.skip_primary is False
     assert outcome.plan.canonical_lane == "for_review"
     # Non-force forward from in_progress hops through the single next lane.
     assert outcome.plan.transition_targets == ["for_review"]
@@ -93,24 +89,6 @@ def test_plain_forward_move_emits() -> None:
     assert outcome.authorize_review_override is False
     assert outcome.is_review_rejection is False
     assert outcome.arbiter_forward is False
-
-
-def test_coord_skip_arm_sets_skip_primary() -> None:
-    """The coord + protected-primary skip arm is Emit(skip_primary=True).
-
-    ``move_task`` still EMITS the transition (to the coordination branch) and
-    exits 0 — the skip is of the *primary* WP-file commit, not the emission. So
-    the faithful encoding is ``skip_primary`` on Emit, never a no-emit terminal.
-    """
-    outcome = decide_transition(_base_request(auto_commit=True, skip_target_branch_commit=True))
-    assert isinstance(outcome, Emit)
-    assert outcome.skip_primary is True
-
-
-def test_skip_primary_false_when_not_coord_skip() -> None:
-    outcome = decide_transition(_base_request(auto_commit=True))
-    assert isinstance(outcome, Emit)
-    assert outcome.skip_primary is False
 
 
 # ---------------------------------------------------------------------------
@@ -144,55 +122,9 @@ def test_self_review_metadata_without_enable_refuses() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_unsupported_skip_metadata_refuses_with_diagnostic() -> None:
-    outcome = decide_transition(
-        _base_request(
-            auto_commit=True,
-            skip_target_branch_commit=True,
-            target_branch="main",
-            tracker_ref_values=("#1298",),
-            assignee="claude",
-            shell_pid="4242",
-            note="a note",
-        )
-    )
-    assert isinstance(outcome, RefuseExit1)
-    assert "WP frontmatter/activity metadata on protected" in outcome.error
-    assert outcome.diagnostic is not None
-    assert outcome.diagnostic["error"] == "WP_METADATA_UNSUPPORTED_ON_PROTECTED_COORD_BRANCH"
-    assert outcome.diagnostic["target_branch"] == "main"
-    # Order matches the current inline sequence: tracker_refs, assignee, shell_pid, activity_log.
-    assert outcome.diagnostic["fields"] == ["tracker_refs", "assignee", "shell_pid", "activity_log"]
-
-
 # ---------------------------------------------------------------------------
 # protected-branch-without-skip
 # ---------------------------------------------------------------------------
-
-
-def test_protected_branch_without_skip_refuses() -> None:
-    outcome = decide_transition(
-        _base_request(
-            auto_commit=True,
-            skip_target_branch_commit=False,
-            protected_error="Refusing status commit to protected branch 'main' (auto-commit).",
-        )
-    )
-    assert isinstance(outcome, RefuseExit1)
-    assert outcome.error == "Refusing status commit to protected branch 'main' (auto-commit)."
-
-
-def test_protected_error_ignored_when_skip_active() -> None:
-    """The protected refusal is suppressed under the coord skip arm (divergence #2300)."""
-    outcome = decide_transition(
-        _base_request(
-            auto_commit=True,
-            skip_target_branch_commit=True,
-            protected_error="should be ignored",
-        )
-    )
-    assert isinstance(outcome, Emit)
-    assert outcome.skip_primary is True
 
 
 # ---------------------------------------------------------------------------
@@ -450,7 +382,7 @@ def test_unparseable_verdict_refuses() -> None:
     assert "review-cycle-damaged" not in outcome.error
     assert "no parseable review verdict" in outcome.error
     assert "Repair the review artifact" not in outcome.error
-    assert "status event log" in outcome.error
+    assert "no parseable review verdict" in outcome.error
     assert "move-task WP01 --to planned --review-feedback-file <file>" in outcome.error
 
 
@@ -780,6 +712,7 @@ def _phase1_feature_dir(
     feature_dir = tmp_path / "kitty-specs" / "t008-mission"
     (feature_dir / "tasks").mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(json.dumps({"status_phase": "1"}), encoding="utf-8")
+    start_ledger(feature_dir)
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -796,7 +729,7 @@ def _phase1_feature_dir(
         ),
     )
     if subtasks is not None:
-        append_annotations_atomic_verified(
+        seed_status_events(
             feature_dir,
             [
                 InnerStateChanged(
@@ -875,12 +808,11 @@ def test_guard_subtasks_falls_back_to_legacy_when_dir_absent() -> None:
     assert "T001" in outcome.error
 
 
-def test_guard_subtasks_flag_off_uses_legacy_tuple(tmp_path: Path) -> None:
-    """Flag gate: with ``status_phase`` not 1, the guard reads the legacy tuple even
-    when a feature_dir is supplied (legacy ``tasks.md`` path until WP03 verify)."""
+def test_guard_subtasks_without_a_recorded_work_package_uses_the_legacy_tuple(tmp_path: Path) -> None:
+    """A Mission whose ledger names no such work package leaves the guard on the legacy tuple."""
     feature_dir = tmp_path / "kitty-specs" / "legacy-mission"
     (feature_dir / "tasks").mkdir(parents=True, exist_ok=True)
-    # No meta.json / status_phase != 1 -> _phase1_snapshot_authority_active is False.
+    start_ledger(feature_dir)  # no row names WP01, so the snapshot has no slot for it
     req = _base_request(
         task_id="WP01",
         target_lane="for_review",
@@ -1062,13 +994,8 @@ def test_non_force_backward_without_evidence_stays_forced() -> None:
     assert plan.emit_reason.startswith("backward rewind: approved -> in_progress")
 
 
-def test_in_progress_to_planned_is_force_promoted_for_wire_contract() -> None:
-    """#3307: ``in_progress -> planned`` is a review-rejection family edge that the
-    shared ``spec-kitty-events`` wire contract declares ``force=True``-required
-    regardless of evidence. The CLI-local FSM would accept it force-free on a
-    ``reason``, but ``build_transition_plan`` now gates on BOTH validators, so it
-    emits ``force=True`` with the structured rewind reason (never a contract-invalid
-    ``force=False`` event the SaaS would silently drop)."""
+def test_in_progress_to_planned_is_a_declared_rewind_and_records_no_force() -> None:
+    """The recorded lifecycle declares ``in_progress -> planned``: the plan emits it unforced, with the structured rewind reason."""
     plan = build_transition_plan(
         old_lane="in_progress",
         target_lane="planned",
@@ -1078,16 +1005,14 @@ def test_in_progress_to_planned_is_force_promoted_for_wire_contract() -> None:
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
-    assert plan.emit_force is True
+    assert plan.emit_force is False
     assert plan.transition_targets == ["planned"]
     assert plan.emit_reason is not None
     assert plan.emit_reason.startswith("backward rewind: in_progress -> planned")
 
 
-def test_approved_to_planned_is_force_promoted_and_carries_review_ref() -> None:
-    """#3307: ``approved -> planned`` is force-promoted to conform to the shared
-    wire contract, and still carries the ``review_ref`` rationale on the wire
-    (threaded via ``review_feedback_pointer`` on the planned-rollback path)."""
+def test_approved_to_planned_records_no_force_and_carries_review_ref() -> None:
+    """``approved -> planned`` is a declared rewind: unforced, and it still carries the ``review_ref`` rationale."""
     plan = build_transition_plan(
         old_lane="approved",
         target_lane="planned",
@@ -1097,7 +1022,7 @@ def test_approved_to_planned_is_force_promoted_and_carries_review_ref() -> None:
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
-    assert plan.emit_force is True
+    assert plan.emit_force is False
     assert plan.transition_targets == ["planned"]
     assert plan.emit_review_ref == "feedback://WP01/review-cycle-1.md"
 
@@ -1307,44 +1232,6 @@ def test_sentinel_refusal_drives_the_command_to_exit_1(tmp_path: Path, monkeypat
     assert "SENTINEL-REFUSAL-8f2a" in result.output
 
 
-def test_sentinel_skip_primary_drives_the_json_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A sentinel ``Emit(skip_primary=True)`` flips the ``--json`` envelope.
-
-    On this NON-coord tree the real decision returns ``skip_primary=False`` (no
-    ``wp_file_update`` key). The sentinel forces ``skip_primary=True`` — so the
-    command's ``--json`` envelope gains ``wp_file_update="skipped"`` ONLY because
-    the core's return value drives the polymorphic output.
-    """
-    fd = _sentinel_mission(tmp_path, f"sentinel-skip-{_MID8}")
-
-    sentinel = Emit(
-        plan=TransitionPlan(
-            canonical_lane="for_review",
-            transition_targets=["for_review"],
-            emit_force=False,
-            emit_reason=None,
-            emit_review_ref=None,
-        ),
-        skip_primary=True,
-        evidence_dict=None,
-        note_text=None,
-    )
-
-    def _fake(_req: MoveTaskRequest) -> Emit:
-        return sentinel
-
-    monkeypatch.setattr(tasks_module, "decide_transition", _fake)
-    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):
-        result = CliRunner().invoke(
-            app,
-            ["move-task", "WP01", "--to", "for_review", "--mission", fd.name, "--no-auto-commit", "--json"],
-        )
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["wp_file_update"] == "skipped"
-    assert payload["new_lane"] == "for_review"
-
-
 def _blocked_mission(root: Path, slug: str) -> Path:
     """A real on-disk mission with WP01 seeded to ``blocked``.
 
@@ -1415,7 +1302,7 @@ def test_fabricated_feedback_cannot_launder_blocked_to_planned(tmp_path: Path) -
     stream = read_event_stream(fd)
     # No new transition landed, and in particular none into ``planned``.
     assert len(stream.transitions) == transitions_before, result.output
-    assert all(t.to_lane != Lane.PLANNED for t in stream.transitions)
+    assert stream.transitions[-1].to_lane == Lane.BLOCKED
 
 
 # ---------------------------------------------------------------------------
@@ -1542,7 +1429,7 @@ def _done_exit_request(target: str, **overrides: Any) -> MoveTaskRequest:
 
 
 @pytest.mark.parametrize("force", [False, True])
-@pytest.mark.parametrize("target", [*_DONE_EXIT_TARGETS, "doing"])
+@pytest.mark.parametrize("target", _DONE_EXIT_TARGETS)
 def test_exit_from_done_is_refused_forced_or_not(target: str, force: bool) -> None:
     outcome = decide_transition(_done_exit_request(target, force=force, note="x"))
     assert isinstance(outcome, RefuseExit1)

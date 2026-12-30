@@ -20,6 +20,7 @@ Each test documents a specific bug and proves the fix:
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -61,81 +62,6 @@ def test_no_stale_for_review_to_in_progress() -> None:
 # --- #1615: coord-aware resolver must be present ---
 
 
-def test_implement_finalization_gate_reads_the_resolved_coordination_status_surface(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """#1615: implement's finalized/dependency gate reads the resolved coordination status surface.
-
-    Behavioural oracle (it replaces a substring match that a comment satisfied). The primary
-    checkout carries NO status events (every WP reads as genesis, "not finalized"); the WP is
-    finalized only on the status surface the canonical resolver returns, the way a coord-topology
-    mission is. implement must get past the finalization gate (and stop later, at the missing
-    ``lanes.json``). If it read the primary surface instead, it would refuse with "not finalized".
-
-    The resolver stub sits on the one status read door, ``specify_cli.status.resolve_status_read``
-    (ADR 2026-11-06-2, #7277), the seam implement's claim preflight reads through.
-    """
-    import json
-    import subprocess
-    from unittest.mock import patch
-
-    import typer
-
-    from specify_cli.cli.commands.implement import implement
-    from mission_runtime import MissionTopology
-    from specify_cli.status import StatusReadSource, StatusReadSurface
-    from tests._support.mission_definition import ensure_recorded_lifecycle
-    from tests.specify_cli.cli.commands._implement_fixtures import create_meta_json, seed_planned
-
-    monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
-    # A real (empty) repository: no implement collaborator is patched, so the oracle survives the
-    # implement module being split.
-    git_setup = (
-        ["init", "-q", "-b", "main"],
-        ["config", "user.email", "t@example.com"],
-        ["config", "user.name", "t"],
-        ["commit", "-q", "--allow-empty", "-m", "init"],
-    )
-    for argv in git_setup:
-        subprocess.run(["git", *argv], cwd=tmp_path, check=True, capture_output=True)
-    (tmp_path / ".kittify").mkdir()
-    primary = tmp_path / "kitty-specs" / "010-feature"
-    meta_path = create_meta_json(primary)
-    ensure_recorded_lifecycle(primary)
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["mission_id"] = "01KVCPCHMCA5GSGF6NBAEE5E17"
-    meta_path.write_text(json.dumps(meta), encoding="utf-8")
-    (primary / "tasks").mkdir(parents=True)
-    (primary / "tasks" / "WP01-setup.md").write_text(
-        "---\nwork_package_id: WP01\ndependencies: []\nexecution_mode: code_change\nowned_files:\n  - src/wp01/**\nauthoritative_surface: src/wp01/\n---\n# WP01",
-        encoding="utf-8",
-    )
-    coord_surface = tmp_path / ".worktrees" / "010-feature-coord" / "kitty-specs" / "010-feature"
-    coord_surface.mkdir(parents=True)
-    seed_planned(coord_surface, "WP01")  # finalized on the coordination surface only
-
-    monkeypatch.chdir(tmp_path)
-    with (
-        patch(
-            "specify_cli.status.resolve_status_read",
-            return_value=StatusReadSurface(
-                topology=MissionTopology.LANES_WITH_COORD,
-                source=StatusReadSource.COORD_WORKTREE,
-                mission_dir_name="010-feature",
-                path=coord_surface,
-                repo_root=tmp_path,
-                ref=None,
-            ),
-        ),
-        pytest.raises(typer.Exit),
-    ):
-        implement("WP01", mission="010-feature", json_output=True, recover=False)
-
-    error = json.loads(capsys.readouterr().out.strip())["error"]
-    assert "not finalized" not in error, f"implement read the primary surface, not the resolved status surface (#1615 regression): {error}"
-    assert "lanes.json is required" in error, f"implement did not get past the finalization gate: {error}"
-
-
 # ---------------------------------------------------------------------------
 # #1615: implement.py reads status from coord worktree when present
 # ---------------------------------------------------------------------------
@@ -150,6 +76,7 @@ class TestIssue1615ImplementCoordRead:
             _resolve_mission_read_path as resolve_mission_read_path,
         )
 
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
         slug = "my-feature"
         mid8 = "01KT3YBD"
         # Create coord mission dir
@@ -285,57 +212,3 @@ class TestIssue1617DecisionLogCoordRouting:
 # ---------------------------------------------------------------------------
 # #1618: move_task guard skips safe_commit when coord+protected
 # ---------------------------------------------------------------------------
-
-
-class TestIssue1618MoveTaskGuard:
-    """#1618: second safe_commit skipped when coord topology active + protected branch."""
-
-    def test_coord_topology_active_returns_true_when_coord_exists(self, tmp_path: Path) -> None:
-        """_coord_topology_active returns True with coord worktree present on disk."""
-        from specify_cli.cli.commands.agent.tasks import _coord_topology_active
-
-        slug = "my-feature-01KT3YBD"
-        mid8 = "01KT3YBD"
-        base_slug = "my-feature"
-
-        coord_path = tmp_path / ".worktrees" / f"{base_slug}-{mid8}-coord"
-        coord_path.mkdir(parents=True)
-
-        result = _coord_topology_active(tmp_path, slug)
-        assert result is True, (
-            "Regression: _coord_topology_active must return True when coord worktree exists. move_task guard was not detecting coord topology correctly."
-        )
-
-    def test_coord_topology_active_false_when_coord_absent(self, tmp_path: Path) -> None:
-        """_coord_topology_active returns False when coord worktree absent."""
-        from specify_cli.cli.commands.agent.tasks import _coord_topology_active
-
-        result = _coord_topology_active(tmp_path, "my-feature-01KT3YBD")
-        assert result is False
-
-    def test_guard_condition_skips_commit_on_coord_plus_protected(self) -> None:
-        """Guard: coord_active AND protected → skip second safe_commit."""
-        coord_active = True
-        target_branch = "main"
-        protected = ["main"]
-
-        skip = coord_active and target_branch in protected
-        assert skip is True, "Regression: move_task guard must set _skip_target_commit=True when coord topology active and target branch is protected."
-
-    def test_guard_condition_does_not_skip_on_legacy_missions(self) -> None:
-        """Guard: legacy mission (coord_active=False) → safe_commit proceeds normally."""
-        coord_active = False
-        target_branch = "main"
-        protected = ["main"]
-
-        skip = coord_active and target_branch in protected
-        assert skip is False, "Regression: safe_commit must proceed for legacy missions (no coord topology)."
-
-    def test_guard_condition_does_not_skip_on_unprotected_branch(self) -> None:
-        """Guard: coord active but target not protected → safe_commit still runs."""
-        coord_active = True
-        target_branch = "feature/my-work"
-        protected = ["main"]
-
-        skip = coord_active and target_branch in protected
-        assert skip is False, "Regression: safe_commit must run when target branch is not protected, even with coord topology active."

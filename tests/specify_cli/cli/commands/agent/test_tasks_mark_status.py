@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
@@ -16,9 +17,8 @@ from specify_cli.core.wps_manifest import (
     WpsManifest,
     generate_tasks_md_from_manifest,
 )
-
-import pytest
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger, status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -38,10 +38,11 @@ def _write_mission(
     # (event-sourced subtask completion). Default (None) = flag OFF, the
     # pre-cutover legacy state where tasks.md remains the completion authority
     # (#2684 flag-OFF dual-write: the CHECKBOX byte is written at flag OFF).
-    meta: dict[str, str] = {"mission_id": "01TESTMISSION"}
+    meta: dict[str, str] = {"mission_id": "01TESTM1SS10N0000000000000"}
     if status_phase is not None:
         meta["status_phase"] = status_phase
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    start_ledger(mission_dir)
     ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text(tasks_content, encoding="utf-8")
     tasks_dir = mission_dir / "tasks"
@@ -115,17 +116,17 @@ def test_repeated_subtask_requires_wp_and_scoped_mark_is_idempotent(tmp_path: Pa
     ambiguous = invoke()
     assert ambiguous.exit_code == 1
     assert "--wp" in ambiguous.output
-    assert not (mission_dir / "status.events.jsonl").exists()
+    assert status_rows(mission_dir) == []
 
     first = invoke("--wp", "WP02")
     assert first.exit_code == 0, first.output
     assert json.loads(first.stdout)["summary"]["updated"] == 1
-    events_before = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    events_before = json.dumps(status_rows(mission_dir))
     assert '"wp_id": "WP02"' in events_before
     again = invoke("--wp", "WP02")
     assert again.exit_code == 0, again.output
     assert json.loads(again.stdout)["summary"] == {"updated": 0, "already_satisfied": 1, "not_found": 0}
-    assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == events_before
+    assert json.dumps(status_rows(mission_dir)) == events_before
 
     # A prose mention of T002 under WP02 does not make WP02 an owner: the authored
     # roster decides, so T002 resolves to WP01 without --wp, and --wp WP02 refuses.
@@ -136,19 +137,19 @@ def test_repeated_subtask_requires_wp_and_scoped_mark_is_idempotent(tmp_path: Pa
     bad_format = invoke("--wp", "second")
     assert bad_format.exit_code == 1
     assert "expected WP<digits>" in bad_format.output
-    assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == events_before
+    assert json.dumps(status_rows(mission_dir)) == events_before
     prose_only = invoke(task_id="T002")
     assert prose_only.exit_code == 0, prose_only.output
-    assert '"wp_id": "WP01"' in (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    assert '"wp_id": "WP01"' in json.dumps(status_rows(mission_dir))
 
     # Fail closed: a roster that cannot be read could hide a second owner, so even a
     # --wp-scoped mark refuses (naming the file) rather than skipping it.
-    events_before = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    events_before = json.dumps(status_rows(mission_dir))
     (mission_dir / "tasks" / "WP03-broken.md").write_text("---\nsubtasks: [T001\n---\n", encoding="utf-8")
     unreadable = invoke("--wp", "WP02")
     assert unreadable.exit_code == 1
     assert "WP03-broken.md" in unreadable.output
-    assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == events_before
+    assert json.dumps(status_rows(mission_dir)) == events_before
 
 
 def test_skipped_subtask_delta_round_trips() -> None:
@@ -174,7 +175,7 @@ def test_mark_skipped_emits_skipped_state(tmp_path: Path, requested: str) -> Non
     ):
         result = runner.invoke(app, ["mark-status", "T001", "--wp", "WP01", "--status", requested, "--mission", slug, "--json", "--no-auto-commit"])
     assert result.exit_code == 0, result.output
-    events = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    events = json.dumps(status_rows(mission_dir))
     assert '"T001": "skipped"' in events
     assert "not_applicable" not in events  # the alias is an input synonym, never persisted
 
@@ -420,4 +421,4 @@ def test_event_append_failure_returns_error_without_mutating_tasks_md(tmp_path: 
     assert result.exit_code == 1
     assert "canonical append failed" in result.output
     assert (mission_dir / "tasks.md").read_text(encoding="utf-8") == original
-    assert not (mission_dir / "status.events.jsonl").exists()
+    assert status_rows(mission_dir) == []

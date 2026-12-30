@@ -11,6 +11,7 @@ import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,7 +20,11 @@ from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.implement_support import _claim_dirty_paths, _owned_status_prefixes
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from tests.utils import _seed_canonical_wp_state, write_wp
+from specify_cli.status import CoreReadCode, StatusReadRefused
+from specify_cli.status.ledger_services import bound_seams
+from tests._support.default_ledger import use_empty_services
+from tests.lane_test_utils import derive_mission_id
+from tests.utils import write_wp
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -44,7 +49,8 @@ def _init_repo(repo: Path) -> None:
     _git(repo, "commit", "-q", "-m", "seed")
 
 
-def _write_single_branch_meta(repo: Path, mission_slug: str, mission_id: str) -> None:
+def _write_single_branch_meta(repo: Path, mission_slug: str, mission_id: str | None = None) -> None:
+    mission_id = mission_id or derive_mission_id(mission_slug)
     feature_dir = repo / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(
@@ -119,7 +125,7 @@ def test_returns_empty_with_no_missions(tmp_path: Path) -> None:
 def test_finds_in_progress_wp_of_a_single_branch_mission(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mission-a", "01OCCMISSIONA00000000000A")
+    _write_single_branch_meta(repo, "occ-mission-a")
     _write_repo_root_lane(repo, "occ-mission-a", "WP01")
     write_wp(repo, "occ-mission-a", "in_progress", "WP01")
 
@@ -131,7 +137,7 @@ def test_finds_in_progress_wp_of_a_single_branch_mission(tmp_path: Path) -> None
 def test_excludes_the_callers_own_wp(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mission-b", "01OCCMISSIONB00000000000B")
+    _write_single_branch_meta(repo, "occ-mission-b")
     _write_repo_root_lane(repo, "occ-mission-b", "WP01")
     write_wp(repo, "occ-mission-b", "in_progress", "WP01")
 
@@ -144,10 +150,10 @@ def test_two_missions_sharing_a_checkout_both_surface(tmp_path: Path) -> None:
     """US2.7: two single_branch missions share the SAME repo-root checkout."""
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mission-c1", "01OCCMISSIONC100000000C1")
+    _write_single_branch_meta(repo, "occ-mission-c1")
     _write_repo_root_lane(repo, "occ-mission-c1", "WP01")
     write_wp(repo, "occ-mission-c1", "in_progress", "WP01")
-    _write_single_branch_meta(repo, "occ-mission-c2", "01OCCMISSIONC200000000C2")
+    _write_single_branch_meta(repo, "occ-mission-c2")
     _write_repo_root_lane(repo, "occ-mission-c2", "WP01")
     write_wp(repo, "occ-mission-c2", "in_progress", "WP01")
 
@@ -159,7 +165,7 @@ def test_two_missions_sharing_a_checkout_both_surface(tmp_path: Path) -> None:
 def test_non_in_progress_lanes_are_not_reported(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mission-d", "01OCCMISSIOND00000000000D")
+    _write_single_branch_meta(repo, "occ-mission-d")
     _write_repo_root_lane(repo, "occ-mission-d", "WP01", "WP02")
     write_wp(repo, "occ-mission-d", "for_review", "WP01")
     write_wp(repo, "occ-mission-d", "planned", "WP02")
@@ -178,7 +184,7 @@ def test_non_single_branch_missions_are_never_scanned(tmp_path: Path) -> None:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01OCCMISSIONE00000000000E",
+                "mission_id": derive_mission_id("occ-mission-e"),
                 "mission_slug": "occ-mission-e",
                 "mid8": "01occmis",
                 "mission_type": "software-dev",
@@ -203,7 +209,7 @@ def test_mission_with_unreadable_meta_is_skipped_not_fatal(tmp_path: Path) -> No
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text("{not valid json", encoding="utf-8")
     (feature_dir / "spec.md").write_text("# corrupt mission\n", encoding="utf-8")
-    _write_single_branch_meta(repo, "occ-mission-f", "01OCCMISSIONF00000000000F")
+    _write_single_branch_meta(repo, "occ-mission-f")
     _write_repo_root_lane(repo, "occ-mission-f", "WP01")
     write_wp(repo, "occ-mission-f", "in_progress", "WP01")
 
@@ -237,7 +243,7 @@ def test_legacy_single_branch_mission_without_lanes_json_is_not_an_occupant(tmp_
     a repo full of historical missions)."""
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-legacy", "01OCCLEGACY0000000000000L")
+    _write_single_branch_meta(repo, "occ-legacy")
     write_wp(repo, "occ-legacy", "in_progress", "WP01")
 
     assert in_progress_wps_in_write_checkout(repo, repo) == []
@@ -247,7 +253,7 @@ def test_completed_single_branch_mission_is_not_an_occupant(tmp_path: Path) -> N
     """A mission carrying the ``merged_at`` completion marker is done with the checkout."""
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-merged", "01OCCMERGED000000000000M")
+    _write_single_branch_meta(repo, "occ-merged")
     meta_path = repo / "kitty-specs" / "occ-merged" / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["merged_at"] = "2026-09-29T00:00:00+00:00"
@@ -273,7 +279,6 @@ def _set_meta_fields(repo: Path, mission_slug: str, **fields: object) -> None:
 def _in_progress_occupant(
     repo: Path,
     mission_slug: str,
-    mission_id: str,
     *,
     lanes_target_branch: str | None = None,
     **meta_fields: object,
@@ -284,7 +289,7 @@ def _in_progress_occupant(
     files disagreeing; by default it follows ``meta.json``'s ``target_branch``
     (or ``main`` when that is absent or not a usable string).
     """
-    _write_single_branch_meta(repo, mission_slug, mission_id)
+    _write_single_branch_meta(repo, mission_slug)
     _set_meta_fields(repo, mission_slug, **meta_fields)
     meta_target = meta_fields.get("target_branch", "main")
     if lanes_target_branch is None:
@@ -301,7 +306,7 @@ def test_mission_writing_to_another_branch_is_not_an_occupant(tmp_path: Path) ->
     """
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _in_progress_occupant(repo, "occ-landed", "01OCCLANDED000000000000L", target_branch="fix/landed-elsewhere")
+    _in_progress_occupant(repo, "occ-landed", target_branch="fix/landed-elsewhere")
 
     assert _git(repo, "branch", "--show-current") == "main"
     assert in_progress_wps_in_write_checkout(repo, repo) == []
@@ -315,8 +320,8 @@ def test_protected_target_mint_is_the_write_branch(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
     _git(repo, "checkout", "-q", "-b", "kitty/mission-occ-mint")
-    _in_progress_occupant(repo, "occ-mint", "01OCCMINT00000000000000T", mission_branch="kitty/mission-occ-mint")
-    _in_progress_occupant(repo, "occ-target-only", "01OCCTARGETONLY000000000O")
+    _in_progress_occupant(repo, "occ-mint", mission_branch="kitty/mission-occ-mint")
+    _in_progress_occupant(repo, "occ-target-only")
 
     # occ-target-only writes to ``main`` and is skipped; occ-mint writes to the mint it sits on.
     assert in_progress_wps_in_write_checkout(repo, repo) == [("occ-mint", "WP01")]
@@ -345,7 +350,6 @@ def test_unknown_write_branch_fails_closed(tmp_path: Path, meta_target: object, 
     _in_progress_occupant(
         repo,
         "occ-no-target",
-        "01OCCNOTARGET0000000000N",
         lanes_target_branch=lanes_target,
         target_branch=meta_target,
     )
@@ -357,7 +361,7 @@ def test_detached_head_fails_closed(tmp_path: Path) -> None:
     """A detached write checkout cannot be compared, so every candidate still counts."""
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _in_progress_occupant(repo, "occ-elsewhere", "01OCCELSEWHERE000000000E", target_branch="fix/landed-elsewhere")
+    _in_progress_occupant(repo, "occ-elsewhere", target_branch="fix/landed-elsewhere")
     _git(repo, "checkout", "-q", "--detach")
 
     assert in_progress_wps_in_write_checkout(repo, repo) == [("occ-elsewhere", "WP01")]
@@ -367,7 +371,7 @@ def test_wp_in_a_code_lane_of_a_single_branch_mission_is_not_an_occupant(tmp_pat
     """An unmigrated single_branch mission keeps its WPs in CODE lanes (own worktree)."""
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-code-lane", "01OCCCODELANE00000000000C")
+    _write_single_branch_meta(repo, "occ-code-lane")
     _write_lanes(repo, "occ-code-lane", {"lane-a": ("WP01",)})
     write_wp(repo, "occ-code-lane", "in_progress", "WP01")
 
@@ -377,7 +381,7 @@ def test_wp_in_a_code_lane_of_a_single_branch_mission_is_not_an_occupant(tmp_pat
 def test_only_the_repo_root_lane_wps_of_a_mixed_manifest_count(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mixed", "01OCCMIXED0000000000000X")
+    _write_single_branch_meta(repo, "occ-mixed")
     _write_lanes(repo, "occ-mixed", {PLANNING_LANE_ID: ("WP01",), "lane-a": ("WP02",)})
     write_wp(repo, "occ-mixed", "in_progress", "WP01")
     write_wp(repo, "occ-mixed", "in_progress", "WP02")
@@ -410,25 +414,13 @@ def test_dirty_paths_reports_a_real_user_change(tmp_path: Path) -> None:
 def test_dirty_paths_excludes_owned_status_files(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
-    _write_single_branch_meta(repo, "occ-mission-g", "01OCCMISSIONG0000000000G")
-    write_wp(repo, "occ-mission-g", "in_progress", "WP01")
-    # Commit the mission scaffolding (meta.json + WP task file + the status
-    # log write_wp's seed_canonical=True already produced) -- in the real
-    # implement flow these are already-committed planning artifacts by the
-    # time a WP is claimed; only the status transition below and the real
-    # code change happen "live".
+    _write_single_branch_meta(repo, "occ-mission-g")
+    for name in ("status.events.jsonl", "status.json"):  # what an earlier release stored
+        (repo / "kitty-specs" / "occ-mission-g" / name).write_text("{}\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "planning: seed occ-mission-g")
-    _seed_canonical_wp_state(
-        repo,
-        "occ-mission-g",
-        "WP01",
-        "for_review",
-        actor="claude",
-        assignee="Owner",
-        shell_pid="1234",
-        timestamp="2026-09-28T01:00:00Z",
-    )
+    for name in ("status.events.jsonl", "status.json"):
+        (repo / "kitty-specs" / "occ-mission-g" / name).write_text("{}\n{}\n", encoding="utf-8")
     (repo / "real_change.py").write_text("X = 1\n", encoding="utf-8")
 
     owned_prefixes = (
@@ -641,3 +633,28 @@ def test_claim_dirty_paths_drops_only_decisions_runtime_locks(tmp_path: Path, se
     setup(repo)
 
     assert _claim_dirty_paths(repo, _SELF) == expected
+
+
+def test_another_mission_without_a_ledger_does_not_block_the_checkout(tmp_path: Path) -> None:
+    """Work in one Mission must not stop because an older Mission in the project has no ledger."""
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _write_single_branch_meta(repo, "occ-no-ledger")
+    _write_repo_root_lane(repo, "occ-no-ledger", "WP01")
+    use_empty_services()
+
+    assert in_progress_wps_in_write_checkout(repo, repo) == []
+
+
+def test_a_mission_whose_status_cannot_be_read_blocks_the_checkout(tmp_path: Path) -> None:
+    """An unreachable service says nothing about who is working here, so the scan refuses."""
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    _write_single_branch_meta(repo, "occ-unreachable")
+    _write_repo_root_lane(repo, "occ-unreachable", "WP01")
+
+    def refuse(_repo_root: Path) -> Any:
+        raise StatusReadRefused(CoreReadCode.SERVICE_UNREACHABLE, "the read service did not answer")
+
+    with bound_seams(refuse, refuse), pytest.raises(StatusReadRefused):
+        in_progress_wps_in_write_checkout(repo, repo)

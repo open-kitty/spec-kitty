@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -50,12 +51,12 @@ def _write_meta(
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 
-def _write_events_file(mission_dir: Path, events: list[dict] | None = None) -> None:
-    """Create a status.events.jsonl file with given events (or empty)."""
-    lines = ""
+def _seed_history(mission_dir: Path, events: list[dict] | None = None) -> None:
+    """Record *events* in the Mission's ledger (none: a ledger that holds no work-package move)."""
     if events:
-        lines = "\n".join(json.dumps(e) for e in events)
-    (mission_dir / "status.events.jsonl").write_text(lines, encoding="utf-8")
+        seed_status_rows(mission_dir, events)
+    else:
+        start_ledger(mission_dir)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -243,7 +244,7 @@ class TestLoadCoordUnavailableFailsClosed:
     def test_bare_modern_slug_uses_composed_primary_dir_before_coord_materialized(self, tmp_path: Path) -> None:
         """Bare slug mirrors read resolvers: primary dir is ``<slug>-<mid8>``."""
         bare_slug = "demo-feature"
-        mission_id = "01ABCDEF1234567890123456"
+        mission_id = "01ABCDEF123456789012345678"
         mid8 = mission_id[:8]
         full_slug = f"{bare_slug}-{mid8}"
         primary_mission_dir = _make_mission_dir(tmp_path, full_slug)
@@ -271,7 +272,7 @@ class TestLoadCoordUnavailableFailsClosed:
         ``logging.WARNING``); the inverted assertion proves coord-empty no longer
         reaches the aggregate's ``CoordAuthorityUnavailable`` seam.
         """
-        mission_id = "01STALEKITTY1234567890AB"
+        mission_id = "01STA0EK0TTY1234567890ABCD"
         mid8 = mission_id[:8]
         # Canonical post-WP03 dir name carries the mid8 suffix; load by the same
         # handle so the aggregate resolves the coord-empty topology (not legacy).
@@ -288,7 +289,7 @@ class TestLoadCoordUnavailableFailsClosed:
             coordination_branch=f"kitty/mission-{full_slug}",
             topology="lanes_with_coord",
         )
-        _write_events_file(
+        _seed_history(
             primary_dir,
             [
                 _make_event(full_slug, "WP01", "planned", "claimed"),
@@ -315,15 +316,10 @@ class TestLoadCoordUnavailableFailsClosed:
         """Existing but corrupt meta.json cannot degrade to a primary-checkout read."""
         slug = "corrupt-meta-feature"
         mission_dir = _make_mission_dir(tmp_path, slug)
+        _seed_history(mission_dir, [_make_event(slug, "WP01", "planned", "claimed")])
         (mission_dir / "meta.json").write_text(
             '{"mission_id":"01CORRUPT12345678901234","coordination_branch":',
             encoding="utf-8",
-        )
-        _write_events_file(
-            mission_dir,
-            [
-                _make_event(slug, "WP01", "planned", "claimed"),
-            ],
         )
 
         from specify_cli.status.aggregate import MissionMetadataUnavailable, MissionStatus
@@ -358,8 +354,8 @@ class TestLoadCoordUnavailableFailsClosed:
         """
         slug = "unreadable-meta-mission"
         mission_dir = _make_mission_dir(tmp_path, slug)
+        _seed_history(mission_dir, [_make_event(slug, "WP01", "planned", "claimed")])
         (mission_dir / "meta.json").write_bytes(content)
-        _write_events_file(mission_dir, [_make_event(slug, "WP01", "planned", "claimed")])
 
         from specify_cli.status.aggregate import MissionMetadataUnavailable, MissionStatus
 
@@ -405,7 +401,7 @@ class TestClaimReturnsCorrectLane:
     def test_claim_returns_active_wp_status_for_known_wp(self, tmp_path: Path) -> None:
         slug = "034-claim-test"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH01"),
@@ -427,7 +423,7 @@ class TestClaimReturnsCorrectLane:
     def test_claim_current_lane_matches_last_event_to_lane(self, tmp_path: Path) -> None:
         slug = "034-lane-verify"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP02", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH10"),
@@ -446,7 +442,7 @@ class TestClaimReturnsCorrectLane:
         """When a WP has no events, get_wp_lane returns 'uninitialized'."""
         slug = "034-empty-wp"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(mission_dir, [])  # empty events
+        _seed_history(mission_dir, [])  # empty events
 
         from specify_cli.status.aggregate import MissionStatus
 
@@ -564,7 +560,7 @@ class TestTransitionHappyPath:
         """transition() rejects illegal transitions before calling BookkeepingTransaction."""
         slug = "034-transition-test"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH01"),
@@ -595,7 +591,7 @@ class TestTransitionHappyPath:
         """transition() preserves validator diagnostics for illegal moves."""
         slug = "034-invalid-transition"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH20"),
@@ -623,7 +619,7 @@ class TestTransitionHappyPath:
         """transition() preserves unknown-lane diagnostics instead of crashing."""
         slug = "034-coerce-bogus-lanes"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH21"),
@@ -654,7 +650,7 @@ class TestTransitionHappyPath:
         """Guard failures keep transactional TransitionError text."""
         slug = "034-done-missing-evidence"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH26"),
@@ -680,41 +676,10 @@ class TestTransitionHappyPath:
                 )
             )
 
-    def test_transition_preserves_legacy_alias_noop(self, tmp_path: Path) -> None:
-        """Legacy alias self-transitions remain no-ops through the aggregate."""
-        slug = "034-doing-noop"
-        mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
-            mission_dir,
-            [
-                _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH30"),
-                _make_event(slug, "WP01", "claimed", "in_progress", event_id="01HXYZ0123456789ABCDEFGH31"),
-            ],
-        )
-        before = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-
-        from specify_cli.status import TransitionRequest
-        from specify_cli.status.aggregate import MissionStatus
-
-        ms = MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
-        event = ms.transition(
-            TransitionRequest(
-                wp_id="WP01",
-                to_lane="doing",
-                actor="claude",
-                feature_dir=ms.read_dir,
-                mission_slug=slug,
-            )
-        )
-
-        assert str(event.from_lane) == "in_progress"
-        assert str(event.to_lane) == "in_progress"
-        assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == before
-
-    def test_transition_validates_against_coord_branch_when_worktree_absent(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Pre-validation reads coord branch state when no coord worktree exists."""
+    def test_transition_of_a_coordination_mission_needs_no_worktree(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The served status validates the move while no coordination worktree exists."""
         slug = "coord-ahead"
-        mission_id = "01ABCDEF1234567890123456"
+        mission_id = "01ABCDEF123456789012345678"
         mid8 = mission_id[:8]
         coord_branch = f"kitty/mission-{slug}-{mid8}"
         repo = _make_git_repo(tmp_path)
@@ -727,27 +692,16 @@ class TestTransitionHappyPath:
             "---\nwork_package_id: WP01\ndependencies: []\nsubtasks: []\n---\n# WP01\n",
             encoding="utf-8",
         )
-        _write_events_file(
-            primary_dir,
-            [
-                _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH32"),
-            ],
-        )
         _git(repo, "add", ".")
-        _git(repo, "commit", "-m", "primary claimed")
-        _git(repo, "checkout", "-b", coord_branch)
-        coord_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
-        coord_dir.mkdir(parents=True)
-        _write_events_file(
-            coord_dir,
+        _git(repo, "commit", "-m", "planning")
+        _git(repo, "branch", coord_branch)
+        _seed_history(
+            primary_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH33"),
                 _make_event(slug, "WP01", "claimed", "in_progress", event_id="01HXYZ0123456789ABCDEFGH34"),
             ],
         )
-        _git(repo, "add", ".")
-        _git(repo, "commit", "-m", "coord in progress")
-        _git(repo, "checkout", "main")
 
         from specify_cli.status import TransitionRequest
         from specify_cli.status.aggregate import MissionStatus
@@ -778,7 +732,7 @@ class TestTransitionHappyPath:
         assert result is marker
 
     def test_transition_rejects_empty_event_log_as_genesis(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Empty canonical log is unseeded; claim must not bypass genesis.
+        """A ledger without moves is unseeded; claim must not bypass genesis.
 
         WP06 (``fsm-write-path-integrity-01M1TZV6``): the refusal is raised by
         the status-owned pipeline INSIDE the transactional door (validation
@@ -787,8 +741,8 @@ class TestTransitionHappyPath:
         """
         slug = "034-empty-log-transition"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(mission_dir, [])
-        before = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+        _seed_history(mission_dir, [])
+        before = status_rows(mission_dir)
 
         from specify_cli.status import TransitionRequest
         from specify_cli.status.emit import TransitionError
@@ -820,23 +774,23 @@ class TestTransitionHappyPath:
                 )
             )
         assert entered == ["WP01"]
-        assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == before
+        assert status_rows(mission_dir) == before
 
     def test_transition_rejects_unknown_wp_in_nonempty_log_as_genesis(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Unknown WP rows are unseeded; claim must not bypass genesis.
 
         The refusal comes from the pipeline inside the transactional door
-        (WP06); the log is left untouched.
+        (WP06); the history is left untouched.
         """
         slug = "034-unknown-wp-transition"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH22"),
             ],
         )
-        before = (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+        before = status_rows(mission_dir)
 
         from specify_cli.status import TransitionRequest
         from specify_cli.status.emit import TransitionError
@@ -853,7 +807,7 @@ class TestTransitionHappyPath:
                     mission_slug=slug,
                 )
             )
-        assert (mission_dir / "status.events.jsonl").read_text(encoding="utf-8") == before
+        assert status_rows(mission_dir) == before
 
     def test_transition_infers_workspace_context_for_claimed_to_in_progress(self, tmp_path: Path) -> None:
         """The pipeline (not the aggregate) defaults the workspace context (#946).
@@ -865,7 +819,7 @@ class TestTransitionHappyPath:
         """
         slug = "034-claimed-to-progress"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH23"),
@@ -887,7 +841,7 @@ class TestTransitionHappyPath:
         )
 
         assert str(event.to_lane) == "in_progress"
-        assert event.event_id in (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+        assert event.event_id == status_rows(mission_dir)[-1]["event_id"]
 
     def test_transition_infers_for_review_guards(self, tmp_path: Path) -> None:
         """The pipeline (not the aggregate) infers the two review gates.
@@ -899,7 +853,7 @@ class TestTransitionHappyPath:
         """
         slug = "034-progress-to-review"
         mission_dir = _make_mission_dir(tmp_path, slug)
-        _write_events_file(
+        _seed_history(
             mission_dir,
             [
                 _make_event(slug, "WP01", "planned", "claimed", event_id="01HXYZ0123456789ABCDEFGH24"),
@@ -918,9 +872,9 @@ class TestTransitionHappyPath:
             Status,
             WPInnerStateDelta,
         )
-        from specify_cli.status._unsafe import append_annotations_atomic_verified
+        from tests._support.status_seed import seed_status_events
 
-        append_annotations_atomic_verified(
+        seed_status_events(
             mission_dir,
             [
                 InnerStateChanged(
@@ -948,108 +902,7 @@ class TestTransitionHappyPath:
         )
 
         assert str(event.to_lane) == "for_review"
-        assert event.event_id in (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-
-
-class TestSaveReturnType:
-    def test_save_uses_real_bookkeeping_transaction_and_returns_commit_receipt(self, tmp_path: Path) -> None:
-        """save() commits status artifacts through the real BookkeepingTransaction."""
-        slug = "save-modern"
-        mission_id = "01SAVE12345678901234567890"
-        mid8 = mission_id[:8]
-        coord_branch = f"kitty/mission-{slug}-{mid8}"
-        repo = _make_git_repo(tmp_path)
-
-        from specify_cli.status.aggregate import MissionStatus
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-
-        primary_dir = _make_mission_dir(repo, slug)
-        _write_meta(primary_dir, mission_id=mission_id, coordination_branch=coord_branch)
-        _git(repo, "add", ".")
-        _git(repo, "commit", "-m", "add mission meta")
-        _git(repo, "branch", coord_branch)
-
-        coord_root = CoordinationWorkspace.resolve(repo, slug, mid8)
-        coord_dir = coord_root / "kitty-specs" / f"{slug}-{mid8}"
-        coord_dir.mkdir(parents=True)
-        events_path = coord_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(_make_event(slug, "WP01", "planned", "claimed")) + "\n",
-            encoding="utf-8",
-        )
-
-        ms = MissionStatus.load(repo_root=repo, mission_slug=slug)
-        receipt = ms.save(operation="test-save")
-
-        assert receipt.destination_ref == coord_branch
-        assert receipt.commit_sha
-        committed = _git(repo, "show", f"{coord_branch}:kitty-specs/{slug}-{mid8}/status.events.jsonl")
-        assert "WP01" in committed
-
-    def test_save_supports_identity_bearing_legacy_mission(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Legacy mission (mission_id, no coord branch) commits on the legacy lane.
-
-        WP05 / FR-004 before→after rationale (the prompt flagged this as one of
-        the "two tests the write-target flip touches"). Live investigation while
-        implementing WP05 established that the ``destination_ref == "legacy-lane"``
-        here is NOT produced by the seam WP05 adopts. ``MissionStatus.save`` →
-        ``BookkeepingTransaction.acquire`` detects the legacy topology (no
-        ``coordination_branch``) and **overrides** the caller-supplied
-        ``destination_ref`` with ``_resolve_legacy_lane_destination`` — which
-        reads ``git symbolic-ref HEAD`` of the operator's current worktree
-        (``transaction.py``). That override is a ``BookkeepingTransaction``
-        internal, explicitly OUT of WP05's scope (C-004: "BookkeepingTransaction
-        internals are NOT changed"), and it dominates the receipt regardless of
-        what ``_identity_for_request`` computes.
-
-        The FR-004 write-target flip WP05 lands is in
-        ``coordination/status_transition.py::_identity_for_request`` (routed
-        through ``resolve_placement_only(...).ref``); its CWD-invariant
-        ``target_branch`` behaviour is proven directly in
-        ``tests/specify_cli/coordination/test_status_transition_adoption.py``
-        (``test_write_target_flat_arm_yields_target_branch_not_head``) and in the
-        WP01 net oracle. This legacy aggregate path therefore correctly STILL
-        commits to ``legacy-lane`` post-WP05 — the value is the transaction's
-        legacy-lane resolution, not the adopted ``_identity_for_request`` target.
-        """
-        base_slug = "save-legacy"
-        mission_id = "01LEGACY45678901234567890"
-        mid8 = mission_id[:8]
-        slug = f"{base_slug}-{mid8}"
-        repo = _make_git_repo(tmp_path)
-        _git(repo, "checkout", "-b", "legacy-lane")
-        monkeypatch.chdir(repo)
-
-        mission_dir = _make_mission_dir(repo, slug)
-        _write_meta(mission_dir, mission_id=mission_id)
-        events_path = mission_dir / "status.events.jsonl"
-        events_path.write_text(
-            json.dumps(_make_event(slug, "WP02", "planned", "claimed")) + "\n",
-            encoding="utf-8",
-        )
-
-        from specify_cli.status.aggregate import MissionStatus
-
-        ms = MissionStatus.load(repo_root=repo, mission_slug=slug)
-        receipt = ms.save(operation="test-save-legacy")
-
-        # Unchanged post-WP05: the legacy-topology BookkeepingTransaction override
-        # (C-004 internal, NOT the adopted _identity_for_request seam) resolves the
-        # destination to the operator's current lane branch.
-        assert receipt.destination_ref == "legacy-lane"
-        committed = _git(repo, "show", f"legacy-lane:kitty-specs/{slug}/status.events.jsonl")
-        assert "WP02" in committed
-
-    def test_save_fails_closed_without_mission_identity(self, tmp_path: Path) -> None:
-        """No-meta missions cannot be persisted through BookkeepingTransaction."""
-        slug = "034-save-test"
-        _make_mission_dir(tmp_path, slug)
-
-        from specify_cli.status.aggregate import MissionMetadataUnavailable, MissionStatus
-
-        ms = MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
-        with pytest.raises(MissionMetadataUnavailable, match="mission_id is required"):
-            ms.save(operation="test-save")
+        assert event.event_id == status_rows(mission_dir)[-1]["event_id"]
 
 
 # ---------------------------------------------------------------------------

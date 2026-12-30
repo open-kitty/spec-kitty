@@ -16,7 +16,6 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from specify_cli.consolidation import bookkeeping_projection as bp
 from specify_cli.consolidation import phase_advance as pa
 from specify_cli.consolidation import phase_claim as pc
 from specify_cli.consolidation.config import MergeStrategy
@@ -105,20 +104,6 @@ def _make_run(repo: Path) -> _MergeRunState:
     )
 
 
-def test_target_branch_still_at_baseline_uses_branch_tip(tmp_path: Path) -> None:
-    repo, _tag_sha, branch_tip = _repo_with_tagged_target(tmp_path)
-    # The baseline IS the branch tip; a tag named like the target must not
-    # make the comparison read the tag SHA and report the target as moved.
-    assert bp._target_branch_still_at_baseline(repo, "main", branch_tip) is True
-
-
-def test_target_branch_still_at_baseline_still_detects_real_moves(tmp_path: Path) -> None:
-    repo, tag_sha, _branch_tip = _repo_with_tagged_target(tmp_path)
-    # A baseline that is NOT the branch tip (it happens to be the tag's commit
-    # here) must still report "moved" — the guard stays discriminating.
-    assert bp._target_branch_still_at_baseline(repo, "main", tag_sha) is False
-
-
 def test_resolve_pre_mutation_target_sha_uses_branch_tip(tmp_path: Path) -> None:
     repo, _tag_sha, branch_tip = _repo_with_tagged_target(tmp_path)
     state = _make_state()
@@ -127,10 +112,10 @@ def test_resolve_pre_mutation_target_sha_uses_branch_tip(tmp_path: Path) -> None
     assert state.pre_mutation_target_sha == branch_tip
 
 
-def test_phase_baseline_and_surface_uses_branch_tip(tmp_path: Path) -> None:
+def test_phase_target_baseline_uses_branch_tip(tmp_path: Path) -> None:
     repo, _tag_sha, branch_tip = _repo_with_tagged_target(tmp_path)
     run = _make_run(repo)
-    pa._phase_baseline_and_surface(run)
+    pa._phase_target_baseline(run)
     assert run.target_baseline_sha == branch_tip
 
 

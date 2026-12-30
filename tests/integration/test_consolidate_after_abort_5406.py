@@ -30,7 +30,7 @@ from tests.integration.test_default_mission_consolidate_lands_primary import (
 )
 from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement import THREE_LANES, git
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _FAIL_AT_RECONCILE = {"WP20_FAIL_BEFORE": "_phase_reconcile_before_teardown", "WP20_FAIL_KIND": "exit"}
 

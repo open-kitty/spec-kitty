@@ -25,6 +25,8 @@ from specify_cli.ownership.models import (
     OwnershipManifest,
 )
 from specify_cli.status.wp_metadata import WPMetadata
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import write_mission_meta
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -135,6 +137,8 @@ class TestFrontmatterSourcePort:
             resolve_wp_manifests,
         )
 
+        write_mission_meta(tmp_path)
+        start_ledger(tmp_path)
         tasks_dir = tmp_path / "tasks"
         tasks_dir.mkdir()
         # On disk WP01 declares a *stale* narrow surface; the in-memory snapshot

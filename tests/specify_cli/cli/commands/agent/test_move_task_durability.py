@@ -67,7 +67,7 @@ from specify_cli.review.cycle import (
     resolve_review_cycle_pointer,
 )
 from specify_cli.review.verdict_commit_queue import VerdictSaveBusy, verdict_save_queue_is_held
-from specify_cli.status import TransitionError, TransitionRequest, read_events
+from specify_cli.status import TransitionError, TransitionRequest, has_event_log, read_events
 from specify_cli.status.models import (
     InnerStateChanged,
     Lane,
@@ -76,9 +76,9 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import event_sourced_review_result
-from specify_cli.status.store import append_annotations_atomic_verified
+from specify_cli.status.write_client import CoreWriteCode, StatusWriteRefused
 from tests._perf_helpers import assert_timing_budget
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events, status_rows
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeFsReader,
@@ -164,30 +164,20 @@ def _build_wp_file(repo: Path, mission_slug: str, wp_id: str) -> tuple[Path, Pat
 
 
 def _seed_event_at(seq: int) -> str:
-    """A monotonically increasing timestamp keyed by *seq*.
-
-    WP05 (verdict-seam-write-unification-01KZ9Q35) fixture fix:
-    ``status/reducer.py::reduce`` sorts transitions by ``(at, event_id)``
-    ascending -- every seed call in this module used the SAME literal
-    ``at``, so ties broke on ``event_id`` STRING order instead of the
-    intended seed/call sequence (e.g. ``"...-in_review-2"`` sorts before
-    ``"...-rejected-1"`` lexicographically, silently reordering a rejection
-    AFTER a later reopen and corrupting the reduced "current lane"). Giving
-    each seeded event its own ``seq``-derived minute makes the sort
-    unambiguous and matches the caller's intended chronological order.
-    """
+    """A monotonically increasing timestamp keyed by *seq* (the ledger orders rows by receipt)."""
     return f"2026-01-01T00:{seq:02d}:00+00:00"
 
 
 def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str, *, seq: int, policy_metadata: dict[str, Any] | None = None) -> None:
-    """Seed one forced hop; *policy_metadata* carries the work window a real claim records (``claim_window``)."""
+    """Seed one forced hop from the recorded lane; *policy_metadata* carries the work window a real claim records (``claim_window``)."""
+    recorded = [event for event in read_events(feature_dir) if event.wp_id == wp_id] if has_event_log(feature_dir) else []
     seed_status_event(
         feature_dir,
         StatusEvent(
             event_id=f"test-{wp_id}-{to_lane}-{seq}",
             mission_slug=feature_dir.name,
             wp_id=wp_id,
-            from_lane=Lane.PLANNED,
+            from_lane=recorded[-1].to_lane if recorded else Lane.PLANNED,
             to_lane=Lane(to_lane),
             at=_seed_event_at(seq),
             actor="test",
@@ -253,6 +243,8 @@ class _FaultInjectableCoordRouter:
     write_dir: Path
     real_router: RealCoordCommitRouter = field(default_factory=RealCoordCommitRouter)
     emit_should_fail: bool = False
+    #: The write is recorded, or not, and its answer is lost either way.
+    answer_lost: bool = False
     status_calls: list[TransitionRequest] = field(default_factory=list)
     status_results: list[CommitStatusResult] = field(default_factory=list)
     artifact_entered: threading.Event | None = None
@@ -268,6 +260,8 @@ class _FaultInjectableCoordRouter:
         if self.emit_should_fail:
             raise RuntimeError("T047: simulated transition-emit failure")
         result = self.real_router.commit_status(request, capability=capability)
+        if self.answer_lost:
+            raise StatusWriteRefused(CoreWriteCode.SERVICE_UNREACHABLE, "the write service did not answer")
         self.status_results.append(result)
         if self.status_committed is not None:
             self.status_committed.set()
@@ -341,7 +335,6 @@ def _run_move(
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=auto_commit,
                 json_output=json_output,
@@ -510,25 +503,7 @@ def test_lanes_automatic_approval_commits_transition_and_trailing_note(
         approval_ref="approval:lanes-clean-status",
     )
 
-    events_rel = str((feature_dir / "status.events.jsonl").relative_to(repo))
-    status_rel = str((feature_dir / "status.json").relative_to(repo))
-    status_porcelain = subprocess.run(
-        ["git", "status", "--porcelain", "--", events_rel, status_rel],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    assert status_porcelain == ""
-
-    committed_events = subprocess.run(
-        ["git", "show", f"main:{events_rel}"],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.splitlines()
-    payloads = [json.loads(line) for line in committed_events if line.strip()]
+    payloads = status_rows(feature_dir)
     assert any(row.get("to_lane") == "approved" and (row.get("review_result") or {}).get("verdict") == "approved" for row in payloads)
     assert any(row.get("kind") == "annotation" and (row.get("delta") or {}).get("note") == "LANES approval note" for row in payloads)
 
@@ -609,7 +584,6 @@ def _rejection_args(feedback: Path, reviewer: str) -> _MoveTaskArgs:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,
@@ -921,6 +895,20 @@ def test_failed_transition_emit_is_reverted_leaving_no_committed_verdict(
     assert lane == Lane.IN_REVIEW, f"expected the lane to still be in_review after the failed transition emit, got {lane}"
 
 
+def test_a_move_whose_answer_was_lost_keeps_the_review_the_ledger_names(tmp_path: Path) -> None:
+    """The service recorded the approval and only its answer was lost: the review file the row names stays committed."""
+    repo = tmp_path
+    feature_dir = _setup_fixture(repo)
+    coord = _FaultInjectableCoordRouter(write_dir=feature_dir, answer_lost=True)
+
+    with pytest.raises(typer.Exit) as exc_info:
+        _run_move(repo, ports=_fake_ports(feature_dir, coord), note="Review passed")
+
+    assert exc_info.value.exit_code == 1
+    assert _read_transactional_wp_lane(feature_dir=feature_dir, mission_slug=_MISSION, wp_id=_WP_ID, repo_root=repo) == Lane.APPROVED
+    assert _git_head_has_file(repo, f"kitty-specs/{_MISSION}/tasks/{_WP_ID}-test/review-cycle-2.md")
+
+
 def test_retry_after_reverted_orphan_records_the_genuine_approval(
     tmp_path: Path,
 ) -> None:
@@ -995,7 +983,7 @@ def test_retry_after_reverted_orphan_records_the_genuine_approval(
 
 
 # ---------------------------------------------------------------------------
-# T050: skip_target_branch_commit threaded to the review-cycle-artifact writer
+# A refused review-cycle commit is a typed, non-durable failure
 # ---------------------------------------------------------------------------
 
 
@@ -1074,7 +1062,6 @@ def _minimal_state(
     task_id: str = _WP_ID,
     mission_slug: str = _MISSION,
     resolved_auto_commit: bool,
-    skip_target_branch_commit: bool,
     json_output: bool = False,
     approval_ref: str | None = None,
     note: str | None = None,
@@ -1096,7 +1083,6 @@ def _minimal_state(
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=resolved_auto_commit,
         json_output=json_output,
@@ -1114,7 +1100,6 @@ def _minimal_state(
     # would have resolved for this flat-topology fixture.
     st.feature_dir = repo / "kitty-specs" / mission_slug
     st.resolved_auto_commit = resolved_auto_commit
-    st.skip_target_branch_commit = skip_target_branch_commit
     st.note_text = note
     st.resolved_feedback_source = resolved_feedback_source
     return st
@@ -1141,84 +1126,13 @@ def _seed_rejected_cycle_1(repo: Path, mission_slug: str, wp_id: str) -> None:
     _seed_rejection_result_event(repo / "kitty-specs" / mission_slug, wp_id, seq=0)
 
 
-def test_pre_fix_naive_commit_router_gating_crashes_on_protected_target_branch(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """T050 originally reproduced the PRE-FIX defect this WP's Objective
-    section describes -- gating the review-cycle-artifact ``commit_router``
-    on ``resolved_auto_commit`` ALONE (ignoring ``skip_target_branch_commit``,
-    the naive expression this WP replaces) raised ``ReviewCycleError``
-    uncaught on a protected-primary-coord topology.
-
-    **WP05 (verdict-seam-write-unification-01KZ9Q35, T026/D-PLAN-11) INVERTS
-    the failure mode this pins**: a non-``"committed"`` result is now a
-    logged WARNING, never a raised ``ReviewCycleError`` -- so the naive gate
-    no longer crashes either. What T050 actually cares about survives
-    unchanged, though: the naive expression still ATTEMPTS a protected-branch
-    ``commit_artifact`` call at all (an unwanted attempt the FIXED gate
-    avoids entirely -- see ``test_protected_target_branch_completes_without_
-    raising_after_fix``'s ``router.artifact_calls == []`` assertion), it just
-    no longer crashes when that attempt is refused.
-
-    #7861 (operator ruling DM-01M89KDT5DZQ4DX6ZFX54HY3J3) retired the T050
-    skip gate: the production path now ATTEMPTS this commit too, through the
-    router, because REVIEW_CYCLE is a COORD-partition kind committed to the
-    coordination branch (see
-    ``test_protected_primary_flag_still_routes_the_review_cycle_through_the_router``).
-    What this test still pins is that a refused attempt is logged, never
-    dropped.
-
-    This does not call ``_persist_approved_review_cycle`` itself (that
-    function is ALREADY fixed in this diff) -- it inlines the exact
-    pre-fix expression (``ports.coord if st.resolved_auto_commit else
-    None``) verbatim to prove, in isolation, that the naive gate is what
-    attempts the unwanted commit -- per the rule against reverting tracked
-    files to observe pre-fix behaviour.
-    """
-    repo = tmp_path
-    _init_repo(repo)
-    _build_wp_file(repo, _MISSION, _WP_ID)
-    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "seed"], cwd=repo, check=True, capture_output=True)
-    _seed_rejected_cycle_1(repo, _MISSION, _WP_ID)
-
-    st = _minimal_state(repo, resolved_auto_commit=True, skip_target_branch_commit=True)
-    router = _ProtectedBranchRefusingCommitRouter()
-
-    # The naive, pre-fix expression this WP replaces (tasks_verdict_
-    # persistence.py's two call sites used to read exactly this).
-    naive_commit_router = router if st.resolved_auto_commit else None
-
-    with caplog.at_level("WARNING", logger="specify_cli.review.cycle"):
-        create_rejected_review_cycle(
-            main_repo_root=st.main_repo_root,
-            mission_slug=st.mission_slug,
-            wp_id=st.task_id,
-            wp_slug=f"{_WP_ID}-test",
-            body="Approved by reviewer-renata: approval:WP01\n",
-            reviewer_agent="reviewer-renata",
-            verdict="approved",
-            commit_router=naive_commit_router,
-        )
-
-    assert router.artifact_calls, (
-        "the naive gate must still ATTEMPT the protected-branch commit -- that unwanted attempt, not a crash, is what the fixed gate avoids"
-    )
-    assert any("Failed to commit review-cycle" in record.message for record in caplog.records), (
-        f"the refused protected-branch commit must still be logged as a WARNING (T026), never silently dropped; records={caplog.records}"
-    )
-
-
-def test_protected_primary_flag_still_routes_the_review_cycle_through_the_router(
+def test_a_refusing_router_leaves_the_review_cycle_non_durable(
     tmp_path: Path,
 ) -> None:
-    """#7861 (operator ruling DM-01M89KDT5DZQ4DX6ZFX54HY3J3), reversing T050's gate.
+    """The review-cycle commit goes through the router (#7861, REVIEW_CYCLE is a COORD-partition kind).
 
-    ``skip_target_branch_commit`` (a protected primary under coordination
-    topology) is the WP-file flag; it no longer suppresses the review-cycle
-    commit, because REVIEW_CYCLE is a COORD-partition kind the router commits
-    to the coordination branch. The commit is therefore ATTEMPTED through the
-    router on both call sites; a router that refuses still yields a typed,
-    non-durable failure with the evidence retained (fail closed, never a
-    silent success). Both the approval and rejection call sites are exercised.
+    A router that refuses yields a typed, non-durable failure with the evidence retained (fail
+    closed, never a silent success). Both the approval and rejection call sites are exercised.
     """
     repo = tmp_path
     _init_repo(repo)
@@ -1230,7 +1144,6 @@ def test_protected_primary_flag_still_routes_the_review_cycle_through_the_router
     st = _minimal_state(
         repo,
         resolved_auto_commit=True,
-        skip_target_branch_commit=True,
         approval_ref="approval:WP01",
     )
     router = _ProtectedBranchRefusingCommitRouter()
@@ -1265,7 +1178,6 @@ def test_protected_primary_flag_still_routes_the_review_cycle_through_the_router
     st2 = _minimal_state(
         repo,
         resolved_auto_commit=True,
-        skip_target_branch_commit=True,
         resolved_feedback_source=None,
     )
     feedback = tmp_path / "feedback.md"
@@ -1312,7 +1224,6 @@ def test_no_auto_commit_announces_the_non_durable_write_on_console(tmp_path: Pat
     st = _minimal_state(
         repo,
         resolved_auto_commit=False,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
         json_output=False,
     )
@@ -1359,7 +1270,6 @@ def test_json_output_suppresses_the_durability_console_notice(tmp_path: Path, ca
     st = _minimal_state(
         repo,
         resolved_auto_commit=False,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
         json_output=True,
     )
@@ -1397,7 +1307,6 @@ def test_ordinary_auto_commit_path_reports_durably_persisted_true(
     st = _minimal_state(
         repo,
         resolved_auto_commit=True,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
     )
     ports = TasksPorts(
@@ -1428,7 +1337,6 @@ def test_automatic_verdict_commit_runs_inside_checkout_queue(tmp_path: Path, mon
     st = _minimal_state(
         repo,
         resolved_auto_commit=True,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
     )
     observed: list[bool] = []
@@ -1465,7 +1373,6 @@ def test_evidence_git_runs_without_allocation_lock_and_inside_checkout_queue(tmp
     st = _minimal_state(
         repo,
         resolved_auto_commit=True,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
     )
     ports = TasksPorts(
@@ -1528,7 +1435,6 @@ def test_local_only_verdict_bypasses_checkout_queue(tmp_path: Path, monkeypatch:
     st = _minimal_state(
         repo,
         resolved_auto_commit=False,
-        skip_target_branch_commit=False,
         approval_ref="approval:WP01",
     )
     observed: list[bool] = []
@@ -2064,7 +1970,7 @@ def test_json_ownership_refusal_is_typed_and_writes_no_verdict_authority(tmp_pat
     """A policy-valid refusal remains nonzero and proves it wrote nothing."""
     repo = tmp_path
     feature_dir = _setup_fixture(repo)
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -2177,7 +2083,7 @@ def test_adopted_review_cycle_survives_transition_revert(tmp_path: Path) -> None
     # run the transition-emit compensation the wedged retry would run.
     signal = _tvp._build_durability_signal(created)
     assert signal.durably_persisted
-    st = _minimal_state(repo, resolved_auto_commit=True, skip_target_branch_commit=False)
+    st = _minimal_state(repo, resolved_auto_commit=True)
     st.target_branch = "main"
     _tvp.revert_committed_verdict_write(st, signal)
 

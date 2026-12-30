@@ -88,7 +88,7 @@ from specify_cli.core.mission_creation import create_mission_core
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from tests._factories import provision_test_charter
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 

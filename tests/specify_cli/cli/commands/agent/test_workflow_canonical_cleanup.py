@@ -26,7 +26,7 @@ from specify_cli.frontmatter import write_frontmatter
 from specify_cli.status.models import Lane, StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
 from specify_cli.task_utils import split_frontmatter
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import lane_worktree_path, write_single_lane_manifest
 
 pytestmark = pytest.mark.fast
@@ -74,8 +74,12 @@ _SEQUENCED_AT = {
 }
 
 
-def _seed_and_commit(feature_dir: Path, wp_id: str, from_lane: Lane, to_lane: Lane) -> str:
-    """Append one unstamped transition to the status log and commit it alone (as ``move-task`` does)."""
+def _seed_stamped(feature_dir: Path, wp_id: str, from_lane: Lane, to_lane: Lane) -> str:
+    """Record one transition stamped with the branch head it was made at (as ``move-task`` does); returns that head."""
+    head = _git_run(feature_dir.parents[1], "rev-parse", "HEAD")
+    stamps: dict[str, object] = {"lane_head": head}
+    if to_lane in (Lane.CLAIMED, Lane.IN_PROGRESS):
+        stamps["wp_window"] = {"schema_version": 1, "open_sha": head}
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -88,9 +92,10 @@ def _seed_and_commit(feature_dir: Path, wp_id: str, from_lane: Lane, to_lane: La
             actor="test",
             force=True,
             execution_mode="direct_repo",
+            policy_metadata=stamps,
         ),
     )
-    return _commit_all(feature_dir.parents[1], f"chore(spec-kitty): {wp_id} {to_lane.value}")
+    return head
 
 
 def _write_wp_file(path: Path, wp_id: str, lane: str) -> None:
@@ -163,10 +168,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
-    )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
     )
     return repo_root
 
@@ -305,7 +306,8 @@ class TestImplementHardFailNoCanonical:
         (feature_dir / "tasks.md").write_text("## WP01 Test\n\n- [x] T001 Placeholder task\n", encoding="utf-8")
         wp_path = tasks_dir / "WP01-test.md"
         _write_wp_file(wp_path, "WP01", lane="planned")
-        # NO event seeding -- WP has no canonical state
+        # The Mission has a ledger, but no WP was ever started in it
+        start_ledger(feature_dir)
 
         workspace = lane_worktree_path(workflow_repo, mission_slug)
         _mint_fake_worktree(workflow_repo, workspace)
@@ -426,7 +428,8 @@ class TestReviewHardFailNoCanonical:
         write_single_lane_manifest(feature_dir, wp_ids=("WP01",), predicted_surfaces=("workflow",))
         wp_path = tasks_dir / "WP01-test.md"
         _write_wp_file(wp_path, "WP01", lane="for_review")
-        # NO event seeding -- WP has no canonical state
+        # The Mission has a ledger, but no WP was ever started in it
+        start_ledger(feature_dir)
 
         result = CliRunner().invoke(
             workflow.app,
@@ -583,13 +586,11 @@ class TestPlanningArtifactWorkflowPrompt:
         assert latest.execution_mode == "direct_repo"
 
     @pytest.mark.git_repo
-    def test_review_prompt_prints_the_derived_range_for_a_planning_artifact(self, workflow_repo: Path) -> None:
-        """Re-pin (#7578, IC-05, DIRECTIVE_041; operator ruling Q10): a planning-artifact WP of a lanes Mission gets the derived range.
+    def test_review_prompt_prints_the_recorded_range_for_a_planning_artifact(self, workflow_repo: Path) -> None:
+        """Re-pin (#7578, IC-05, DIRECTIVE_041; operator ruling Q10): a planning-artifact WP of a lanes Mission gets its recorded range.
 
-        Formerly pinned the claim-commit "Review commands unavailable" text, then the range's
-        unavailable notice. A planning-lane WP is never stamped (C-009), so its range is derived
-        from its committed claim and submission events (spec edge case: "it uses the derived
-        range"); the review still proceeds (exit 0, FR-013).
+        A planning-lane WP's moves are stamped like any other's, so its range runs from the head its work
+        window opened at to the head it was submitted at.
         """
         mission_slug = "077-test-feature"
         feature_dir = workflow_repo / "kitty-specs" / mission_slug
@@ -617,12 +618,12 @@ class TestPlanningArtifactWorkflowPrompt:
             encoding="utf-8",
         )
         _commit_all(workflow_repo, "chore: planning artifacts")
-        claim = _seed_and_commit(feature_dir, "WP02", Lane.PLANNED, Lane.CLAIMED)
+        claim = _seed_stamped(feature_dir, "WP02", Lane.PLANNED, Lane.CLAIMED)
         (feature_dir / "research").mkdir()
         (feature_dir / "research" / "WP02.md").write_text("# research\n", encoding="utf-8")
         work = _commit_all(workflow_repo, "docs: WP02 research")
-        _seed_and_commit(feature_dir, "WP02", Lane.CLAIMED, Lane.IN_PROGRESS)
-        tip = _seed_and_commit(feature_dir, "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW)
+        _seed_stamped(feature_dir, "WP02", Lane.CLAIMED, Lane.IN_PROGRESS)
+        tip = _seed_stamped(feature_dir, "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW)
 
         result = CliRunner().invoke(
             workflow.app,
@@ -632,9 +633,9 @@ class TestPlanningArtifactWorkflowPrompt:
         assert result.exit_code == 0, result.stdout
         prompt_path = Path(next(line.split("cat ", 1)[1].strip() for line in result.stdout.splitlines() if line.strip().startswith("cat ")))
         lines = prompt_path.read_text(encoding="utf-8").splitlines()
-        assert f"REVIEW RANGE (WP02): {claim[:12]}..{tip[:12]}  [derived]" in lines
-        assert f"  base: {claim[:12]} (claim event commit)" in lines
-        assert f"  tip:  {tip[:12]} (for_review event commit)" in lines
+        assert f"REVIEW RANGE (WP02): {claim[:12]}..{tip[:12]}  [recorded]" in lines
+        assert f"  base: {claim[:12]} (window open)" in lines
+        assert f"  tip:  {tip[:12]} (for_review submission)" in lines
         assert f"  {work[:12]} docs: WP02 research" in lines
         assert not [line for line in lines if line.startswith("REVIEW RANGE (WP02): unavailable")]
 

@@ -23,7 +23,6 @@ import pytest
 from specify_cli.status.store import read_events
 from tests.review import test_pre_review_gate_integration as helpers
 
-
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.git_repo,
@@ -49,13 +48,13 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
 
 feature_dir = Path(sys.argv[1])
 wp_path = Path(sys.argv[2])
 events = read_events(feature_dir)
-snapshot = materialize(feature_dir)
+snapshot = materialize_snapshot(feature_dir)
 print(json.dumps({
     "event_count": len(events),
     "event_ids": [event.event_id for event in events],

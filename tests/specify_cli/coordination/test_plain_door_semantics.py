@@ -6,7 +6,7 @@ Rationale: the pin exists because ``_fallback_emit_single._primary``
 (``coordination/status_transition.py``, the ``_transaction_topology_available``
 False arm for a coord-LESS topology) really does route a stored ``LANES`` /
 ``SINGLE_BRANCH`` / flat mission through the plain ``emit_status_transition``
-door with the legitimate primary-UNCOMMITTED write semantics (C-001 row 8).
+door with the legitimate commit-nothing write semantics (C-001 row 8).
 The four "plain-door callers" named in spec C-008 are docstring mentions, not
 callers (``research.md`` §3 D-1) -- the fallback arm is the live caller.
 
@@ -32,7 +32,8 @@ from typing import Any
 import pytest
 
 from specify_cli.coordination import status_transition as st
-from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+from specify_cli.status.store import read_events
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from tests._support.mission_definition import ensure_recorded_lifecycle
@@ -40,7 +41,7 @@ from tests._support.mission_definition import ensure_recorded_lifecycle
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 MISSION_SLUG = "lanes-plain-door"
-MISSION_ID = "01LANES00000000000000000001"
+MISSION_ID = "01ANES00000000000000000001"
 _MUTATING_GIT_VERBS = frozenset({"commit", "checkout", "merge", "rebase", "reset", "push", "tag"})
 _LOCK_PATH_PROBE = ["rev-parse", "--git-common-dir"]
 _FAN_OUT_BOUNDARIES = (
@@ -70,11 +71,11 @@ def lanes_repo(tmp_path: Path) -> tuple[Path, Path]:
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
-    append_event_stream_log(
-        EventLogWriteContract.primary_checkout_append(feature_dir),
+    seed_status_events(
+        feature_dir,
         [
             StatusEvent(
-                event_id="01SEEDLANES000000000000001",
+                event_id="01SEEDANES0000000000000001",
                 mission_slug=MISSION_SLUG,
                 mission_id=MISSION_ID,
                 wp_id="WP01",
@@ -135,7 +136,7 @@ def _mutating(argv: list[str]) -> bool:
 
 
 def test_plain_door_lanes_mission_gains_no_commits(lanes_repo: tuple[Path, Path], git_argv: list[list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
-    """The transactional door's ``_primary`` fallback arm keeps the uncommitted write.
+    """The transactional door's ``_primary`` fallback arm records the move and commits nothing.
 
     A stored-``LANES`` mission with a bare-slug directory has no transaction
     metadata dir, so ``_transaction_topology_available`` is False and the
@@ -158,7 +159,8 @@ def test_plain_door_lanes_mission_gains_no_commits(lanes_repo: tuple[Path, Path]
     assert event.to_lane == Lane.CLAIMED
     assert resolved == [None], "a coord-less topology must take the primary arm"
     assert _git(repo, "rev-list", "--count", "HEAD") == head_before, "the plain door never commits"
-    assert "kitty-specs/lanes-plain-door/status.events.jsonl" in _git(repo, "status", "--short")
+    assert read_events(feature_dir)[-1].event_id == event.event_id
+    assert _git(repo, "status", "--short") == "", "the move leaves no file behind"
     assert not (repo / ".worktrees").exists(), "no coordination worktree is materialised"
     assert not [argv for argv in git_argv if _mutating(argv)], git_argv
 

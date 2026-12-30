@@ -10,6 +10,8 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from specify_cli.status import materialize_snapshot
+from tests._support.status_seed import status_rows
 from tests.integration.test_explicit_checkout_commands import (
     SLUG,
     TARGET,
@@ -22,7 +24,7 @@ from tests.status.test_transition_request_owned import claim_counter
 from specify_cli.workspace.context import clear_workspace_resolution_caches
 
 __all__ = ["checkouts", "claim_counter"]
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 @pytest.fixture
@@ -100,12 +102,13 @@ def test_mark_status_updates_only_selected_checkout(
     assert len(payload["event_ids"]) == 1
 
     mission = owned / "kitty-specs" / SLUG
-    events = [json.loads(line) for line in (mission / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert events[-1]["wp_id"] == "WP01"
-    assert events[-1]["delta"]["subtasks"] == {"T001": "done"}
-    state = json.loads((mission / "status.json").read_text(encoding="utf-8"))
-    assert state["work_packages"]["WP01"]["subtasks"]["T001"] == "done"
-    assert git(owned, "rev-parse", "HEAD") != owned_head_before
+    recorded = status_rows(mission)[-1]
+    assert recorded["event_id"] == payload["event_ids"][0]
+    assert recorded["wp_id"] == "WP01"
+    assert recorded["delta"]["subtasks"] == {"T001": "done"}
+    assert materialize_snapshot(mission).work_packages["WP01"]["subtasks"]["T001"] == "done"
+    # The service owns the record: nothing is committed for it (C-008).
+    assert git(owned, "rev-parse", "HEAD") == owned_head_before
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == others_before
 
@@ -207,43 +210,6 @@ def test_owned_preflight_refuses_before_effects(
     assert tuple(snapshot(root) for root in (primary, owned, sibling)) == before
 
 
-def test_owned_materialization_failure_rolls_back_without_ambient_writes(
-    finalized_checkouts: tuple[Path, Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from specify_cli.coordination import transaction
-
-    before = tuple(snapshot(root) for root in finalized_checkouts)
-
-    def fail_materialize(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("injected materialization failure")
-
-    monkeypatch.setattr(transaction._reducer, "materialize", fail_materialize)
-    result = CliRunner().invoke(
-        tasks_app,
-        [
-            "mark-status",
-            "T001",
-            "--status",
-            "done",
-            "--mission",
-            SLUG,
-            "--owned-checkout",
-            str(finalized_checkouts[1]),
-            "--json",
-        ],
-    )
-
-    assert result.exit_code == 1, result.output
-    payload = json.loads(result.output)
-    assert payload["error"]["code"] == "MARK_STATUS_FAILED"
-    context = payload["context"]
-    assert context["state_applied"] is False
-    assert context["event_ids"] == []
-    assert context["dirty"] is False
-    assert tuple(snapshot(root) for root in finalized_checkouts) == before
-
-
 @pytest.fixture
 def multi_wp_finalized_checkouts(
     finalized_checkouts: tuple[Path, Path, Path],
@@ -320,10 +286,10 @@ def test_multi_wp_failure_reports_committed_prefix(
     assert context["state_applied"] is True
     assert context["applied_wps"] == ["WP01"]
     assert len(context["event_ids"]) == 1
-    state = json.loads((owned / "kitty-specs" / SLUG / "status.json").read_text(encoding="utf-8"))["work_packages"]
+    state = materialize_snapshot(owned / "kitty-specs" / SLUG).work_packages
     assert state["WP01"]["subtasks"]["T001"] == "done"
     assert state["WP02"].get("subtasks", {}).get("T002") != "done"
-    assert git(owned, "rev-parse", "HEAD") != head_before
+    assert git(owned, "rev-parse", "HEAD") == head_before
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == others_before
 
@@ -381,58 +347,6 @@ def test_concurrent_event_is_not_claimed_in_failure_envelope(
     assert context["applied_wps"] == ["WP01"]
     assert len(context["event_ids"]) == 1
     assert foreign_event_ids and foreign_event_ids[0] not in context["event_ids"]
-    assert git(owned, "status", "--porcelain") == ""
-    assert (snapshot(primary), snapshot(sibling)) == others_before
-
-
-def test_post_commit_recovery_reports_only_exact_commit_events(
-    finalized_checkouts: tuple[Path, Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from specify_cli.coordination import status_transition
-
-    primary, owned, sibling = finalized_checkouts
-    original = status_transition.emit_inner_state_changed_transactional
-    committed_event_ids: list[str] = []
-
-    class RecoveryAfterCommit(RuntimeError):
-        def __init__(self, commit_sha: str) -> None:
-            super().__init__("injected recovery failure after commit")
-            self.commit_sha = commit_sha
-
-    def commit_then_fail(*args: object, **kwargs: object):
-        event = original(*args, **kwargs)
-        committed_event_ids.append(event.event_id)
-        raise RecoveryAfterCommit(git(owned, "rev-parse", "HEAD"))
-
-    monkeypatch.setattr(
-        status_transition,
-        "emit_inner_state_changed_transactional",
-        commit_then_fail,
-    )
-    others_before = snapshot(primary), snapshot(sibling)
-    result = CliRunner().invoke(
-        tasks_app,
-        [
-            "mark-status",
-            "T001",
-            "--status",
-            "done",
-            "--mission",
-            SLUG,
-            "--owned-checkout",
-            str(owned),
-            "--json",
-        ],
-    )
-
-    assert result.exit_code == 1, result.output
-    payload = json.loads(result.output)
-    assert payload["error"]["code"] == "MARK_STATUS_FAILED"
-    context = payload["context"]
-    assert context["state_applied"] is True
-    assert context["applied_wps"] == ["WP01"]
-    assert context["event_ids"] == committed_event_ids
     assert git(owned, "status", "--porcelain") == ""
     assert (snapshot(primary), snapshot(sibling)) == others_before
 

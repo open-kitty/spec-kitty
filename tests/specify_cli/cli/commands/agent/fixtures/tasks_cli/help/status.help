@@ -2,7 +2,7 @@ Usage: tasks status [OPTIONS]
 Display kanban status board for all work packages in a mission.
 Shows a beautiful overview of work package statuses, progress metrics,
 and next steps based on dependencies.
-WPs in "doing" with no commits for --stale-threshold minutes are flagged
+WPs in "in_progress" with no commits for --stale-threshold minutes are flagged
 as potentially stale (agent may have stopped).
 Example:
 spec-kitty agent tasks status # the sole active mission

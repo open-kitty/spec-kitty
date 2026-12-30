@@ -22,6 +22,8 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
+from tests._support.status_seed import status_rows
+
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -173,6 +175,7 @@ THREE_LANES = ("src/one.py", "src/two.py", "src/three.py")
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("real_events")
 def test_two_wp_settles_single_branch_events_readable(tmp_path: Path) -> None:
     mission = make_default_mission(tmp_path, ("src/one.py", "src/two.py"))
     code, payload = run_finalize(mission)
@@ -184,8 +187,7 @@ def test_two_wp_settles_single_branch_events_readable(tmp_path: Path) -> None:
     assert not mission.coord_mission_dir.exists()
     meta = json.loads((mission.root_mission_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["topology_settled"] is True and meta["topology"] == "single_branch"
-    events = (mission.root_mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert '"WP01"' in events and '"WP02"' in events
+    assert {row["wp_id"] for row in status_rows(mission.root_mission_dir) if row.get("to_lane") == "planned"} == {"WP01", "WP02"}
 
 
 def _assert_lanes_with_coord(mission: DefaultMission, payload: dict[str, object]) -> None:
@@ -201,10 +203,10 @@ def _assert_lanes_with_coord(mission: DefaultMission, payload: dict[str, object]
     lanes = json.loads(git(mission.root, "show", f"{mission.topic}:kitty-specs/{mission.slug}/lanes.json"))
     assert len([lane for lane in lanes["lanes"] if lane["lane_id"] != "lane-planning"]) == 3
     assert not git(mission.root, "for-each-ref", "--format=%(refname)", f"refs/heads/{mission.topic}-lane-*")
-    events = git(mission.root, "show", f"{mission.topic}:kitty-specs/{mission.slug}/status.events.jsonl")
-    assert all(f'"WP0{index}"' in events for index in (1, 2, 3))
+    assert {row["wp_id"] for row in status_rows(mission.coord_mission_dir) if row.get("to_lane") == "planned"} == {"WP01", "WP02", "WP03"}
 
 
+@pytest.mark.usefixtures("real_events")
 def test_three_lanes_protected_settles_lanes_with_coord_topic_is_coord(tmp_path: Path) -> None:
     mission = make_default_mission(tmp_path, THREE_LANES)
     main_before = git(mission.root, "rev-parse", "main")
@@ -214,6 +216,7 @@ def test_three_lanes_protected_settles_lanes_with_coord_topic_is_coord(tmp_path:
     assert git(mission.root, "rev-parse", "main") == main_before, "no planning commit lands on the target"
 
 
+@pytest.mark.usefixtures("real_events")
 def test_three_lanes_unprotected_settles_lanes_with_coord_topic_is_coord(tmp_path: Path) -> None:
     mission = make_default_mission(tmp_path, THREE_LANES, standing_on="work")
     work_before = git(mission.root, "rev-parse", "work")

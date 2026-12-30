@@ -20,11 +20,9 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import supply_mission_types
-from tests._support.served_rows import serve_mission_created_to_cli
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
 
 _TARGET = "mission/example"
 _FORBIDDEN = ("has no tasks directory", "No mission found")
@@ -82,7 +80,7 @@ _WP = (
 )
 
 
-def _build(tmp_path: Path, run_cli: RunCli, events: StubbedEvents) -> ExplicitMission:
+def _build(tmp_path: Path, run_cli: RunCli) -> ExplicitMission:
     """A kittified repository with a finalized explicit ``lanes_with_coord`` Mission; the root back on ``main``."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -119,7 +117,6 @@ def _build(tmp_path: Path, run_cli: RunCli, events: StubbedEvents) -> ExplicitMi
     )
     slug = str(created["mission_slug"])
     mission = ExplicitMission(repo=repo, slug=slug, mid8=str(created["mission_id"])[:8])
-    serve_mission_created_to_cli(events.read, json.loads((repo / mission.rel_dir / "meta.json").read_text(encoding="utf-8")))
     assert _git(repo, "branch", "--show-current").stdout.strip() == _TARGET  # #7979: create switched to the target
     mission_dir = repo / mission.rel_dir
     (mission_dir / "spec.md").write_text(_SPEC, encoding="utf-8")
@@ -147,8 +144,8 @@ def _assert_refused(result: subprocess.CompletedProcess[str]) -> str:
     return out
 
 
-def test_root_less_held_elsewhere_is_found_by_mid8_and_read_from_the_holder(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
-    mission = _build(tmp_path, run_cli, stubbed_events)
+def test_root_less_held_elsewhere_is_found_by_mid8_and_read_from_the_holder(tmp_path: Path, run_cli: RunCli) -> None:
+    mission = _build(tmp_path, run_cli)
     holder = tmp_path / "holder"
     _git(mission.repo, "worktree", "add", "-q", str(holder), _TARGET)
 
@@ -162,8 +159,8 @@ def test_root_less_held_elsewhere_is_found_by_mid8_and_read_from_the_holder(tmp_
     assert implement.returncode == 0, out
 
 
-def test_root_less_unheld_refuses_planning_checkout_missing(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
-    mission = _build(tmp_path, run_cli, stubbed_events)
+def test_root_less_unheld_refuses_planning_checkout_missing(tmp_path: Path, run_cli: RunCli) -> None:
+    mission = _build(tmp_path, run_cli)
 
     _assert_refused(run_cli(mission.repo, "agent", "action", "implement", "WP01", "--mission", mission.slug, "--agent", "claude"))
     _assert_refused(run_cli(mission.repo, "agent", "action", "implement", "WP01", "--mission", mission.mid8, "--agent", "claude"))
@@ -180,9 +177,9 @@ def test_root_less_unheld_refuses_planning_checkout_missing(tmp_path: Path, run_
     assert "MISSION_NOT_FOUND" not in nxt.stdout and "MISSION_META_READ_ERROR" not in nxt.stdout
 
 
-def test_stale_untracked_root_copy_unheld_refuses_with_move_first_remedy(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
+def test_stale_untracked_root_copy_unheld_refuses_with_move_first_remedy(tmp_path: Path, run_cli: RunCli) -> None:
     """The reporter's layout: a stale untracked Mission directory in the root on main (#7980)."""
-    mission = _build(tmp_path, run_cli, stubbed_events)
+    mission = _build(tmp_path, run_cli)
     stale = mission.repo / mission.rel_dir
     stale.mkdir(parents=True, exist_ok=True)
     (stale / "meta.json").write_text(_git(mission.repo, "show", f"{_TARGET}:{mission.rel_dir}/meta.json").stdout, encoding="utf-8")
@@ -198,9 +195,9 @@ def test_stale_untracked_root_copy_unheld_refuses_with_move_first_remedy(tmp_pat
     assert "WP01" in status.stdout
 
 
-def test_primary_write_from_the_root_lands_in_the_holder(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
+def test_primary_write_from_the_root_lands_in_the_holder(tmp_path: Path, run_cli: RunCli) -> None:
     """A PRIMARY write (the decision ledger) follows the holder, never the root on main (US3-6)."""
-    mission = _build(tmp_path, run_cli, stubbed_events)
+    mission = _build(tmp_path, run_cli)
     holder = tmp_path / "holder"
     _git(mission.repo, "worktree", "add", "-q", str(holder), _TARGET)
 
@@ -232,9 +229,9 @@ def test_primary_write_from_the_root_lands_in_the_holder(tmp_path: Path, run_cli
     assert list((holder / mission.rel_dir / "decisions").glob(f"*{decision_id}*")), "the decision is recorded in the holder"
 
 
-def test_landed_explicit_mission_is_read_where_the_root_has_it(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
+def test_landed_explicit_mission_is_read_where_the_root_has_it(tmp_path: Path, run_cli: RunCli) -> None:
     """A landed explicit Mission is not covered: a copy merged into main is read in place (R-3)."""
-    mission = _build(tmp_path, run_cli, stubbed_events)
+    mission = _build(tmp_path, run_cli)
     meta_path = mission.repo / mission.rel_dir / "meta.json"
     _git(mission.repo, "merge", "-q", "--no-ff", "-m", "land", _TARGET)
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -246,9 +243,9 @@ def test_landed_explicit_mission_is_read_where_the_root_has_it(tmp_path: Path, r
     assert "WP01" in status.stdout
 
 
-def test_spec_commit_from_the_root_commits_on_the_planning_branch_in_the_holder(tmp_path: Path, run_cli: RunCli, stubbed_events: StubbedEvents) -> None:
+def test_spec_commit_from_the_root_commits_on_the_planning_branch_in_the_holder(tmp_path: Path, run_cli: RunCli) -> None:
     """US3-6: a PRIMARY write commits from the holder onto the planning branch; the root on main is untouched."""
-    mission = _build(tmp_path, run_cli, stubbed_events)
+    mission = _build(tmp_path, run_cli)
     holder = tmp_path / "holder"
     _git(mission.repo, "worktree", "add", "-q", str(holder), _TARGET)
     plan = holder / mission.rel_dir / "plan.md"

@@ -37,8 +37,7 @@ from specify_cli.core.governance_provider import POINTER_PATH, GovernanceRefusal
 from specify_cli.core.mission_creation import create_mission_core
 from tests.core.test_charter_provider import _ApiException, _client_module, _served_entry, _served_foundation, _served_guard, _Service
 from tests.integration.test_explicit_supply_journey import _Project, _supplied_copy
-from tests.next.test_asset_carriage import ASSET_ID, ENTRY, PACK_NAME, SIDECAR, _GUARD, build_pack
-
+from tests.next.test_asset_carriage import _GUARD, ASSET_ID, ENTRY, PACK_NAME, SIDECAR, build_pack
 
 _CREATE = {
     "mission": "checks",

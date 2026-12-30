@@ -21,7 +21,7 @@ import pytest
 from tests.integration.test_6715_consolidate_lane_evidence import _BANNER, _git, _sk, drive, lanes_of, on_target
 from tests.integration.test_accept_consolidate_canceled_lane_7881 import _branch_of, _claim_then_cancel, _lane_branch, _ref_value, _setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 
 @pytest.fixture(autouse=True)

@@ -28,9 +28,9 @@ import pytest
 from typer.testing import CliRunner
 
 from mission_runtime import MissionTopology
+from specify_cli.cli.commands.agent import app as agent_app
 from tests._support.decision_rows import every_mission_started, opened_payload, served_history, served_row
 from tests._support.ledger_harness import PredeterminedLedger
-from specify_cli.cli.commands.agent import app as agent_app
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission,
     _init_git_repo,

@@ -87,7 +87,7 @@ def _init_repo(repo: Path) -> None:
 def _write_meta(feature_dir: Path, mission_slug: str) -> None:
     feature_dir.mkdir(parents=True, exist_ok=True)
     payload = {
-        "mission_id": "01ISSUE5100PLANNINGLANEXX",
+        "mission_id": "01JSSVE5100P1ANN1NG1ANEXXX",
         "mission_slug": mission_slug,
         "mid8": "01ISSUE5",
         "mission_type": "software-dev",
@@ -104,7 +104,7 @@ def _manifest(mission_dirname: str) -> LanesManifest:
     return LanesManifest(
         version=1,
         mission_slug=mission_dirname,
-        mission_id="01ISSUE5100PLANNINGLANEXX",
+        mission_id="01JSSVE5100P1ANN1NG1ANEXXX",
         mission_branch=f"kitty/mission-{mission_dirname}",
         target_branch=_TARGET_BRANCH,
         lanes=[
@@ -199,21 +199,10 @@ def test_planning_lane_for_review_gate_lifecycle(tmp_path: Path, monkeypatch: py
     control = evaluate_for_review_gate(repo, mission_dirname, "WP01")
     assert control.passed is False, control.reason
 
-    # Scenario 4: a status-only commit (WP02 claimed) must NOT satisfy the gate.
-    _seed_canonical_wp_state(
-        repo,
-        mission_dirname,
-        "WP02",
-        "claimed",
-        actor="claude",
-        assignee="Owner",
-        shell_pid="1234",
-        timestamp="2026-09-28T01:05:00Z",
-    )
-    status_events_path = feature_dir / "status.events.jsonl"
-    assert status_events_path.exists()
+    # Scenario 4: a commit that carries only a stored status log must NOT satisfy the gate.
+    (feature_dir / "status.events.jsonl").write_text("{}\n", encoding="utf-8")
     _git(repo, "add", "kitty-specs")
-    _git(repo, "commit", "-q", "-m", "status: WP02 claimed (status-only)")
+    _git(repo, "commit", "-q", "-m", "status: stored log (status-only)")
 
     status_only = evaluate_for_review_gate(repo, mission_dirname, "WP01")
     assert status_only.passed is False, status_only.reason

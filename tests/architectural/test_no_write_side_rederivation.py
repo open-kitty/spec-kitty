@@ -139,7 +139,6 @@ _WRITE_DIR_CONSUMER_MODULES: tuple[Path, ...] = (
     # scan scope (the run status-dir write accessor lives in entry_preflight).
     _SRC / "consolidation" / "entry_preflight.py",
     _SRC / "consolidation" / "run_state.py",
-    _SRC / "consolidation" / "coord_strand.py",
     _SRC / "consolidation" / "phase_claim.py",
     _SRC / "consolidation" / "phase_advance.py",
     _SRC / "consolidation" / "phase_bookkeeping.py",
@@ -147,9 +146,7 @@ _WRITE_DIR_CONSUMER_MODULES: tuple[Path, ...] = (
     _SRC / "consolidation" / "phase_teardown.py",
     _SRC / "consolidation" / "phase_finalize.py",
     _SRC / "consolidation" / "resume_recovery.py",
-    _SRC / "cli" / "commands" / "materialize.py",
     _SRC / "coordination" / "commit_router.py",
-    _SRC / "coordination" / "coord_seed.py",
     _SRC / "coordination" / "transaction.py",
     # implement-degod WP04: the planning-commit decisions moved here; the scan follows the code.
     _SRC / "coordination" / "planning_commit.py",
@@ -849,18 +846,6 @@ _CHECKOUT_GRAMMAR_ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
         ),
     ),
     ContentDescriptor(
-        rel_path="src/specify_cli/cli/commands/agent/workflow.py",
-        qualname="_commit_via_legacy_safe_commit",
-        token_substring="CommitTarget ( ref = target_branch )",
-        occurrence=None,
-        rationale=(
-            "tracked: #2453 - _commit_via_legacy_safe_commit's target_branch "
-            "parameter is a pre-coordination-topology legacy mission's "
-            "checked-out branch; same deferred bucket as the other #2453 "
-            "residuals."
-        ),
-    ),
-    ContentDescriptor(
         rel_path="src/specify_cli/cli/commands/agent/tasks_move_task.py",
         qualname="_mt_commit_lane_deliverables",
         token_substring="CommitTarget ( ref = workspace . branch_name )",
@@ -1389,7 +1374,7 @@ def test_same_qualname_sibling_offender_reds_the_twin_guard() -> None:
 #:   append/commit write path).
 #: * ``status_transition.py::_coord_feature_dir`` (retired by WP07) -> the two
 #:   functions that now hold the COORD status write: ``_resolve_fallback_coord_worktree``
-#:   and ``_emit_on_coord_then_commit``.
+#:   and ``_emit_on_coord``.
 #: * ``mission_finalize.py::_emit_local_canonical_events`` ->
 #:   ``mission_finalize_bootstrap.py`` (#5627 moved the function verbatim into
 #:   the bootstrap phase module).
@@ -1406,7 +1391,7 @@ _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
     ("src/specify_cli/tasks/issue_matrix.py", "write_issue_matrix"),
     ("src/specify_cli/cli/commands/agent/acceptance_verdict.py", "_matrix_write_dir"),
     ("src/specify_cli/coordination/status_transition.py", "_resolve_fallback_coord_worktree"),
-    ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord_then_commit"),
+    ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord"),
     ("src/specify_cli/coordination/transaction.py", "BookkeepingTransaction._acquire_locked"),
     ("src/specify_cli/coordination/transaction.py", "BookkeepingTransaction.preflight_refusal"),
     # #2560: re-pointed; ``_wrap_with_decision_git_log`` moved verbatim to the decision-log seam.
@@ -1417,12 +1402,9 @@ _COORD_WRITER_CENSUS: tuple[tuple[str, str], ...] = (
     # ``agent retrospect synthesize`` (a pinned command removal; its writer is gone, not moved).
     # #5634: re-pointed; ``_emit_create_events`` moved verbatim to the events leaf.
     ("src/specify_cli/core/mission_creation_events.py", "_emit_create_events"),
-    # Operator ruling Q4 / research D21: the consolidation and ``materialize``
-    # sites were MIGRATED (WP18), not allow-listed.
-    ("src/specify_cli/consolidation/phase_advance.py", "_phase_baseline_and_surface"),
+    # The status flip: ``phase_advance.py::_phase_baseline_and_surface`` left. Status is recorded in the
+    # Events services, so consolidation resolves no status surface to write (the writer is gone, not moved).
     ("src/specify_cli/consolidation/executor.py", "_run_lane_based_consolidation"),
-    ("src/specify_cli/cli/commands/materialize.py", "_resolve_selected_dir"),
-    ("src/specify_cli/cli/commands/materialize.py", "materialize"),
     ("src/specify_cli/lanes/recovery.py", "reconcile_status"),
 )
 
@@ -1438,7 +1420,7 @@ _PRE_SPLIT_QUALNAMES: dict[tuple[str, str], tuple[str, ...]] = {
     ("src/specify_cli/tasks/issue_matrix.py", "write_issue_matrix"): ("scaffold_issue_matrix",),
     ("src/specify_cli/cli/commands/agent/acceptance_verdict.py", "_matrix_write_dir"): ("_matrix_read_dir",),
     ("src/specify_cli/coordination/status_transition.py", "_resolve_fallback_coord_worktree"): ("_coord_feature_dir",),
-    ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord_then_commit"): ("_coord_feature_dir",),
+    ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord"): ("_coord_feature_dir",),
 }
 
 #: ``MissionArtifactKind`` members that live on the COORD partition. A

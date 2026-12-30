@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
-    """Seed a WP into a specific lane in the event log."""
+    """Record a WP's status in a specific lane."""
     _lane_alias = {"doing": "in_progress"}
     canonical_lane = _lane_alias.get(lane, lane)
     event = StatusEvent(

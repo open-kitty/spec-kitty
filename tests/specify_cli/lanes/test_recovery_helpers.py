@@ -24,6 +24,8 @@ from specify_cli.lanes.recovery import (
     _enumerate_expected_wp_ids,
 )
 from specify_cli.status import Lane
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import write_mission_meta
 
 # Pure, deterministic helper tests (no filesystem/git) — same profile as the
 # sibling lane unit tests (e.g. ``test_resolve_lanes_dir.py``). The ``fast``
@@ -31,6 +33,7 @@ from specify_cli.status import Lane
 # (``tests/specify_cli/lanes/ -m "fast and not windows_ci"`` in ci-quality.yml),
 # so it is selected by a gate rather than orphaned (test_gate_coverage) and
 # satisfies the module-level pytestmark convention (test_pytest_marker_convention).
+
 pytestmark = [pytest.mark.fast]
 
 
@@ -193,8 +196,14 @@ def test_compute_ready_to_start_empty_without_done_wps(tmp_path: Path) -> None:
     )
 
 
+def _start_mission_ledger(mission_dir: Path) -> None:
+    write_mission_meta(mission_dir)
+    start_ledger(mission_dir)
+
+
 def test_compute_ready_to_start_unblocks_when_deps_done(tmp_path: Path) -> None:
     """WP02 depends on WP01; WP01 is done → WP02 is ready to start."""
+    _start_mission_ledger(tmp_path)
     tasks_dir = tmp_path / "tasks"
     tasks_dir.mkdir()
     (tasks_dir / "WP02.md").write_text(
@@ -220,6 +229,7 @@ def test_compute_ready_to_start_globs_tasks_once_for_n_wps(tmp_path: Path, monke
     """
     from collections.abc import Iterator
 
+    _start_mission_ledger(tmp_path)
     tasks_dir = tmp_path / "tasks"
     tasks_dir.mkdir()
     for wp_id in ("WP01", "WP02", "WP03"):
@@ -296,25 +306,24 @@ def test_lane_helpers_read_no_status_without_a_surface() -> None:
     assert _get_all_wp_lanes_from_events(None) == {}
 
 
-def test_lane_helpers_propagate_a_door_refusal_but_tolerate_a_corrupt_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unreadable ref stays loud (never PLANNED / {}); a corrupt log line still degrades."""
+def test_an_unreadable_status_is_never_read_as_no_work_packages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-    from specify_cli.lanes.recovery import _get_all_wp_lanes_from_events, _wp_lane
+    from specify_cli.lanes.recovery import _get_all_wp_lanes_from_events
     from specify_cli.status import StatusReadSurface, StoreError
     import specify_cli.status as status_pkg
 
     surface = StatusReadSurface.__new__(StatusReadSurface)  # the helpers only hand it to the reader
 
-    def refuse(_surface: object) -> list[object]:
+    def refuse(_surface: object) -> object:
         raise StatusSurfaceRefUnreadable(repo_root=tmp_path, ref="refs/heads/x", path="p", detail="bad object")
 
-    monkeypatch.setattr(status_pkg, "read_status_events", refuse)
+    monkeypatch.setattr(status_pkg, "materialize_status", refuse)
     with pytest.raises(StatusSurfaceRefUnreadable):
         _get_all_wp_lanes_from_events(surface)
 
-    def corrupt(_surface: object) -> list[object]:
-        raise StoreError("corrupt line")
+    def corrupt(_surface: object) -> object:
+        raise StoreError("unreadable row")
 
-    monkeypatch.setattr(status_pkg, "read_status_events", corrupt)
-    assert _wp_lane(_get_all_wp_lanes_from_events(surface), "WP01") == Lane.PLANNED.value
-    assert _get_all_wp_lanes_from_events(surface) == {}
+    monkeypatch.setattr(status_pkg, "materialize_status", corrupt)
+    with pytest.raises(StoreError):
+        _get_all_wp_lanes_from_events(surface)

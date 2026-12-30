@@ -12,12 +12,13 @@ from jsonschema import Draft202012Validator
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from tests.specify_cli.cli.commands.agent.test_feature_finalize_bootstrap import (
     MODULE,
     _common_patches,
     _make_bootstrap_result,
 )
-from tests._support.mission_definition import record_mission_type
 
 pytestmark = [
     pytest.mark.integration,
@@ -80,6 +81,7 @@ def _write_cyclic_mission(
         json.dumps({"mission_slug": _MISSION_SLUG, "target_branch": "main"}),
         encoding="utf-8",
     )
+    start_ledger(mission_dir)
     record_mission_type(mission_dir, "software-dev")
 
     definitions = (

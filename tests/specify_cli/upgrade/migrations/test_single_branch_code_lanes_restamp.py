@@ -313,6 +313,23 @@ def test_live_single_branch_code_lane_mission_still_restamped(tmp_path: Path) ->
     assert json.loads(meta_path.read_text(encoding="utf-8"))["topology"] == "lanes"
 
 
+def test_a_mission_without_an_id_is_restamped(tmp_path: Path) -> None:
+    """A Mission from before Mission ids has no ledger to say it ended, so it counts as live."""
+    from specify_cli.migration.backfill_topology import restamp_single_branch_with_code_lanes
+
+    slug = "no-id-single-branch-code-lane"
+    dir_ = tmp_path / "kitty-specs" / slug
+    meta = _single_branch_meta(slug)
+    del meta["mission_id"]
+    meta_path = _write_meta(dir_, meta)
+    _write_lanes(dir_, [{"lane_id": "lane-a", "wp_ids": ["WP01"]}])
+
+    results = restamp_single_branch_with_code_lanes(tmp_path, dry_run=False)
+
+    assert [result.action for result in results] == ["restamped"]
+    assert json.loads(meta_path.read_text(encoding="utf-8"))["topology"] == "lanes"
+
+
 # ---------------------------------------------------------------------------
 # T010 test 3 (moved to WP05 T022 — post-tasks fold B-2): the fail-closed
 # writer call sites land together with the single_branch compute_lanes arm.

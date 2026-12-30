@@ -26,9 +26,9 @@ from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     FlatTopologyContext,
     assert_reads_primary,
-    assert_status_from_coord,
     coord_topology_mission,
     flat_topology_mission,
+    record_fixture_status,
 )
 
 # Re-export fixtures so pytest discovers them for this module.
@@ -56,7 +56,7 @@ class TestCoordTopologyFixtureSmoke:
         self,
         coord_topology_mission: CoordTopologyContext,
     ) -> None:
-        """(a) Coord husk carries status.events.jsonl only — no tasks/, no meta.json."""
+        """(a) Coord husk carries a stored status.events.jsonl only — no tasks/, no meta.json."""
         ctx = coord_topology_mission
         assert ctx.coord_feature_dir.exists(), "coord husk dir must exist"
         assert ctx.status_events_path.exists(), "status.events.jsonl must exist on coord husk"
@@ -196,23 +196,13 @@ class TestDualLegAsserterSelfProof:
         with pytest.raises(AssertionError):
             assert_reads_primary(ctx.coord_feature_dir, ctx)
 
-    def test_assert_status_from_coord_fails_on_primary_decoy_path(
-        self,
-        coord_topology_mission: CoordTopologyContext,
-    ) -> None:
-        """assert_status_from_coord must reject the primary decoy events path."""
-        ctx = coord_topology_mission
-        with pytest.raises(AssertionError):
-            assert_status_from_coord(ctx.decoy_events_path, ctx)
 
-    def test_assert_status_from_coord_fails_on_wrong_path_entirely(
-        self,
-        coord_topology_mission: CoordTopologyContext,
-        tmp_path: pytest.TempPathFactory,
-    ) -> None:
-        """assert_status_from_coord must fail on any path that is not the coord husk."""
-        ctx = coord_topology_mission
-        # A completely wrong path (no events file at all) also fails.
-        wrong_path = ctx.primary_feature_dir / "status.events.jsonl"
-        with pytest.raises(AssertionError):
-            assert_status_from_coord(wrong_path, ctx)
+def test_status_is_read_from_the_ledger_not_from_a_stored_log(coord_topology_mission: CoordTopologyContext) -> None:
+    """The stored logs say ``blocked`` (primary) and ``claimed`` (coordination husk); the ledger says ``for_review``."""
+    from specify_cli.status import get_wp_lane
+
+    ctx = coord_topology_mission
+    record_fixture_status(ctx, "claimed", "in_progress", "for_review")
+
+    assert str(get_wp_lane(ctx.primary_feature_dir, "WP01")) == "for_review"
+    assert str(get_wp_lane(ctx.coord_feature_dir, "WP01")) == "for_review"

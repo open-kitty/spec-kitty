@@ -32,7 +32,7 @@ from specify_cli.consolidation.workspace import (
     create_merge_workspace,
     get_merge_runtime_dir,
 )
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 
 MISSION_ID = "067-test-feature"
@@ -234,11 +234,13 @@ class TestEventDedupGuard:
     """Test that _has_transition_to prevents duplicate event emissions."""
 
     def test_has_transition_to_empty_log(self, tmp_path: Path):
-        """Returns False when there is no event log."""
+        """Returns False when the ledger holds no move."""
         from specify_cli.consolidation.done_bookkeeping import _has_transition_to
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
+
+        start_ledger(feature_dir)
 
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
 
@@ -249,8 +251,6 @@ class TestEventDedupGuard:
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
 
-        # Write a fake event to the JSONL file
-        events_file = feature_dir / "status.events.jsonl"
         event = {
             "event_id": "01TEST001",
             "mission_slug": MISSION_ID,
@@ -262,7 +262,7 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        seed_status_rows(events_file.parent, [event])
+        seed_status_rows(feature_dir, [event])
 
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is True
 
@@ -273,7 +273,6 @@ class TestEventDedupGuard:
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
 
-        events_file = feature_dir / "status.events.jsonl"
         event = {
             "event_id": "01TEST002",
             "mission_slug": MISSION_ID,
@@ -285,7 +284,7 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        seed_status_rows(events_file.parent, [event])
+        seed_status_rows(feature_dir, [event])
 
         # WP01 has approved but NOT done
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
@@ -298,7 +297,6 @@ class TestEventDedupGuard:
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
 
-        events_file = feature_dir / "status.events.jsonl"
         event = {
             "event_id": "01TEST003",
             "mission_slug": MISSION_ID,
@@ -310,17 +308,18 @@ class TestEventDedupGuard:
             "force": False,
             "execution_mode": "worktree",
         }
-        seed_status_rows(events_file.parent, [event])
+        seed_status_rows(feature_dir, [event])
 
         assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
         assert _has_transition_to(feature_dir, MISSION_ID, "WP02", "done", tmp_path) is True
 
     def test_reconcile_completed_wps_drops_missing_done_evidence(self, tmp_path: Path):
-        """Resume state cannot skip a WP when its uncommitted done event was lost."""
+        """Resume state cannot skip a WP whose done move the ledger does not hold."""
         from specify_cli.consolidation.done_bookkeeping import _reconcile_completed_wps_for_resume
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
+        start_ledger(feature_dir)
         state = ConsolidationState(
             mission_id=MISSION_ID,
             mission_slug=MISSION_ID,
@@ -348,24 +347,18 @@ class TestEventDedupGuard:
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
-        (feature_dir / "status.events.jsonl").write_text(
-            json.dumps(
-                {
-                    "event_id": "01TESTDONE",
-                    "mission_slug": MISSION_ID,
-                    "wp_id": "WP01",
-                    "from_lane": "approved",
-                    "to_lane": "done",
-                    "at": "2026-04-06T12:00:00+00:00",
-                    "actor": "merge",
-                    "force": False,
-                    "execution_mode": "worktree",
-                },
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
+        event = {
+            "event_id": "01TESTDONE",
+            "mission_slug": MISSION_ID,
+            "wp_id": "WP01",
+            "from_lane": "approved",
+            "to_lane": "done",
+            "at": "2026-04-06T12:00:00+00:00",
+            "actor": "merge",
+            "force": False,
+            "execution_mode": "worktree",
+        }
+        seed_status_rows(feature_dir, [event])
         state = ConsolidationState(
             mission_id=MISSION_ID,
             mission_slug=MISSION_ID,

@@ -26,6 +26,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests._support.status_seed import start_ledger
 
 from specify_cli.cli.commands.agent import workflow_cores as cores
 from specify_cli.cli.commands.agent import workflow_executor as executor
@@ -153,7 +154,7 @@ def _mission(tmp_path: Path) -> Path:
         json.dumps({"mission_slug": "my-mission", "mission_id": "01KABCDEFGHJKMNPQRSTVWXYZ0", "target_branch": "main"}),
         encoding="utf-8",
     )
-    (mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    start_ledger(mission_dir)
     return tmp_path
 
 

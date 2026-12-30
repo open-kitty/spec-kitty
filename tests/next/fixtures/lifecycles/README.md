@@ -13,4 +13,4 @@ Test fixtures for the recorded work-package lifecycle (Mission
   `3e3f779`): the `research-inquiry` lifecycle and the two guards it names, copied verbatim, and the
   `architectural-research` Mission Type with `work_package_lifecycle: {lifecycle: research-inquiry}`
   added and its step prompts renamed from `.prompt.txt` to the `.prompt.md` paths it declares. Its
-  states are not ones Events 12 records, so Core refuses it with `LIFECYCLE_NOT_RECORDABLE` (spec C-005).
+  states are not ones Core holds, so Core refuses it with `LIFECYCLE_NOT_RECORDABLE` (spec C-005).

@@ -23,11 +23,7 @@ from kernel.git_topology import NotAGitRepositoryError
 from kernel.locks import LockAcquireTimeout
 from specify_cli.cli.commands.agent import tasks as tasks_cli
 from specify_cli.cli.commands.agent import workflow
-from specify_cli.cli.commands.agent.tasks import (
-    _collect_status_artifacts,
-    _validate_ready_for_review,
-    app,
-)
+from specify_cli.cli.commands.agent.tasks import _validate_ready_for_review, app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
@@ -52,7 +48,8 @@ from specify_cli.status.locking import (
 )
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.write_client import EventsWriteClient
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = pytest.mark.git_repo
 
@@ -120,66 +117,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
     return repo_root
-
-
-class TestCollectStatusArtifacts:
-    """Tests for _collect_status_artifacts helper."""
-
-    def test_returns_empty_when_no_artifacts(self, tmp_path: Path):
-        """Should return empty list when feature_dir has no status files."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        result = _collect_status_artifacts(feature_dir)
-        assert result == []
-
-    def test_returns_events_jsonl_when_present(self, tmp_path: Path):
-        """Should include status.events.jsonl when it exists."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        events_file = feature_dir / "status.events.jsonl"
-        events_file.write_text("{}\n")
-        result = _collect_status_artifacts(feature_dir)
-        assert events_file in result
-
-    def test_returns_status_json_when_present(self, tmp_path: Path):
-        """Should include status.json when it exists."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        status_file = feature_dir / "status.json"
-        status_file.write_text("{}")
-        result = _collect_status_artifacts(feature_dir)
-        assert status_file in result
-
-    def test_returns_tasks_md_when_present(self, tmp_path: Path):
-        """Should include tasks.md when it exists."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        tasks_file = feature_dir / "tasks.md"
-        tasks_file.write_text("# Tasks\n")
-        result = _collect_status_artifacts(feature_dir)
-        assert tasks_file in result
-
-    def test_returns_all_artifacts_when_all_present(self, tmp_path: Path):
-        """Should return all three artifacts when they all exist."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        (feature_dir / "status.events.jsonl").write_text("{}\n")
-        (feature_dir / "status.json").write_text("{}")
-        (feature_dir / "tasks.md").write_text("# Tasks\n")
-        result = _collect_status_artifacts(feature_dir)
-        assert len(result) == 3
-        names = {p.name for p in result}
-        assert names == {"status.events.jsonl", "status.json", "tasks.md"}
-
-    def test_skips_missing_files(self, tmp_path: Path):
-        """Should only return files that actually exist on disk."""
-        feature_dir = tmp_path / "kitty-specs" / "017-feature"
-        feature_dir.mkdir(parents=True)
-        # Only create events.jsonl
-        (feature_dir / "status.events.jsonl").write_text("{}\n")
-        result = _collect_status_artifacts(feature_dir)
-        assert len(result) == 1
-        assert result[0].name == "status.events.jsonl"
 
 
 class TestFeatureStatusLock:
@@ -629,14 +566,6 @@ Test content.
         feature_dir = repo / "kitty-specs" / "017-test-feature"
         wp_path = feature_dir / "tasks" / "WP01-test.md"
         wp_before = wp_path.read_bytes()
-        _append_status_event(
-            feature_dir,
-            mission_slug="017-test-feature",
-            wp_id="WP01",
-            from_lane=Lane.CLAIMED,
-            to_lane=Lane.IN_PROGRESS,
-        )
-
         recorded_targets: list[str] = []
         real_emit = tasks_cli.emit_status_transition_transactional
 
@@ -747,6 +676,7 @@ class TestMarkStatusAtomicCommit:
         feature_dir.mkdir(parents=True)
         (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
         record_mission_type(feature_dir)
+        start_ledger(feature_dir)
 
         subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
         subprocess.run(
@@ -902,10 +832,10 @@ class TestMarkStatusAtomicCommit:
         assert not any("commit boom" in str(call.args[0]) for call in mock_print.call_args_list if call.args)
 
 
-def test_workflow_review_holds_feature_lock_through_safe_commit(
+def test_workflow_review_holds_feature_lock_while_it_records(
     workflow_repo: Path,
 ) -> None:
-    """workflow review should hold the feature lock across WP write and commit."""
+    """workflow review should hold the Mission lock while it records its move."""
     mission_slug = "001-test-feature"
     feature_dir = workflow_repo / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
@@ -933,25 +863,8 @@ Test content.
 """
     wp_path.write_text(task_content, encoding="utf-8")
 
-    # Seed event log so review command can read lane=for_review from canonical source
-    import json as _json
-
-    events_file = feature_dir / "status.events.jsonl"
-    _seed_event = {
-        "actor": "test",
-        "at": "2025-01-01T00:00:00+00:00",
-        "event_id": "01JTEST00000000000000000003",
-        "evidence": None,
-        "execution_mode": "direct_repo",
-        "mission_slug": mission_slug,
-        "force": False,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "for_review",
-        "wp_id": "WP01",
-    }
-    events_file.write_text(_json.dumps(_seed_event, sort_keys=True) + "\n", encoding="utf-8")
+    # The review command reads lane=for_review from the Mission's ledger.
+    _append_status_event(feature_dir, mission_slug=mission_slug, wp_id="WP01", from_lane=Lane.PLANNED, to_lane=Lane.FOR_REVIEW)
 
     lock_state = {"held": False}
 
@@ -967,16 +880,21 @@ Test content.
             finally:
                 lock_state["held"] = False
 
-    def fake_safe_commit(**kwargs: object) -> bool:
-        del kwargs
-        assert lock_state["held"] is True
-        return True
+    held_at_write: list[bool] = []
+    real_submit = EventsWriteClient._write
 
-    with patch("specify_cli.status.mission_write.feature_status_lock", tracking_lock):
-        with patch("specify_cli.cli.commands.agent.workflow.safe_commit", side_effect=fake_safe_commit):
-            result = CliRunner().invoke(
-                workflow.app,
-                ["review", "WP01", "--mission", mission_slug, "--agent", "test-reviewer"],
-            )
+    def tracking_submit(self: EventsWriteClient, *args: Any, **kwargs: Any) -> Any:
+        held_at_write.append(lock_state["held"])
+        return real_submit(self, *args, **kwargs)
+
+    with (
+        patch("specify_cli.status.mission_write.feature_status_lock", tracking_lock),
+        patch.object(EventsWriteClient, "_write", tracking_submit),
+    ):
+        result = CliRunner().invoke(
+            workflow.app,
+            ["review", "WP01", "--mission", mission_slug, "--agent", "test-reviewer"],
+        )
 
     assert result.exit_code == 0, result.stdout
+    assert held_at_write and all(held_at_write), "every review write is recorded while the Mission lock is held"

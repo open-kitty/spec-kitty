@@ -33,7 +33,7 @@ from mission_runtime import CommitTarget, MissionArtifactKind, OwnedCheckout, pl
 from specify_cli.core.owned_mission import resolve_owned_mission
 from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _TARGET = "codex/owned"
 

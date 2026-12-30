@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
-from specify_cli.cli.commands.intake import MAX_BRIEF_FILE_SIZE_BYTES
 
+import pytest
+
+from specify_cli.cli.commands.intake import MAX_BRIEF_FILE_SIZE_BYTES
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

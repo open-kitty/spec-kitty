@@ -46,13 +46,6 @@ def _manifest_ids() -> list[str]:
     return ids
 
 
-_DONE_EVENT = (
-    '{"actor":"claude","at":"2026-02-08T12:00:00+00:00","event_id":"01HXYZ00000000000000000001","evidence":null,'
-    '"execution_mode":"worktree","feature_slug":"001-landed-mission","force":true,"from_lane":"planned","reason":null,'
-    '"review_ref":null,"to_lane":"done","wp_id":"WP01"}'
-)
-
-
 class _ResolverCallerProbe(BaseMigration):
     """An unregistered, unflagged migration that calls the resolver through a ``from ... import`` alias.
 
@@ -91,14 +84,6 @@ def _project(root: Path, *, populated: bool = False) -> Path:
         # An interview selection the list lacks, so the interview promotion (#6629) reaches its write path.
         (kittify / "charter" / "interview").mkdir()
         (kittify / "charter" / "interview" / "answers.yaml").write_text("selected_directives:\n  - DIRECTIVE_024\n", encoding="utf-8")
-        # A landed Mission with no merged_at marker, so the merged_at backfill (#7433, a
-        # flagged migration) reaches the status read door and its write path.
-        mission = root / "kitty-specs" / "001-landed-mission"
-        mission.mkdir(parents=True)
-        (mission / "meta.json").write_text(
-            '{"mission_id": "01KAAAAAAAAAAAAAAAAAAAAAAA", "mission_slug": "001-landed-mission", "target_branch": "main"}\n', encoding="utf-8"
-        )
-        (mission / "status.events.jsonl").write_text(_DONE_EVENT + "\n", encoding="utf-8")
         (root / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
         (root / ".claude" / "commands").mkdir(parents=True)
     return root

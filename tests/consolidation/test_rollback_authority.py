@@ -596,37 +596,6 @@ def test_rollback_is_idempotent(tmp_path: Path) -> None:
     assert set(_kinds(again).values()) == {BranchOutcomeKind.ALREADY_AT_SNAPSHOT}
 
 
-def test_coord_restore_clears_pending_coord_reconcile(tmp_path: Path) -> None:
-    env = make_env(tmp_path)
-    coord = "kitty/coord-x"
-    _git(env.repo, "branch", coord)
-    env.state.pre_mutation_coord_ref = coord
-    _snapshot_and_begin(env, coord_ref=coord)
-    _commit_on(env.repo, coord, "coord-advance")
-    _advance_run(env)
-    env.state.pending_coord_reconcile = {"coord_ref": coord}
-    assert rollback_to_snapshot(env.repo, env.state, target_branch=_TARGET).fully_restored
-    assert env.state.pending_coord_reconcile is None
-
-
-def test_coord_cas_conflict_keeps_pending_coord_reconcile(tmp_path: Path) -> None:
-    env = make_env(tmp_path)
-    coord = "kitty/coord-x"
-    _git(env.repo, "branch", coord)
-    env.state.pre_mutation_coord_ref = coord
-    _snapshot_and_begin(env, coord_ref=coord)
-    _commit_on(env.repo, coord, "coord-advance")
-    _advance_run(env)
-    _commit_on(env.repo, coord, "other-actor-on-coord")  # the coord CAS now conflicts
-    env.state.pending_coord_reconcile = {"coord_ref": coord}
-
-    report = rollback_to_snapshot(env.repo, env.state, target_branch=_TARGET)
-
-    assert not report.fully_restored
-    assert _kinds(report)[coord] is BranchOutcomeKind.NOT_RESTORED
-    assert env.state.pending_coord_reconcile == {"coord_ref": coord}, "the marker must survive a coord ref that was NOT restored"
-
-
 _COORD_STATUS = f"kitty-specs/{_SLUG}/status.events.jsonl"
 
 

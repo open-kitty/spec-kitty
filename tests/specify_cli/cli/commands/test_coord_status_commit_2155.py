@@ -46,16 +46,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import specify_cli.missions._read_path_resolver as rpr
+
 # Import-order guard: the production entrypoint imports ``status`` before the
 # coordination/commit modules; mirroring that here keeps this module importable
 # under ``PYTHONPATH=src`` without tripping the known coordination import cycle.
 import specify_cli.status  # noqa: F401  # import-order guard
-
 from mission_runtime import MissionArtifactKind
+from specify_cli.coordination.commit_router import commit_for_mission
 from specify_cli.git import SafeCommitPathPolicyError
 from specify_cli.git.protection_policy import ProtectionPolicy
-from specify_cli.coordination.commit_router import commit_for_mission
-import specify_cli.missions._read_path_resolver as rpr
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -372,8 +372,8 @@ def test_safe_commit_guard_raises_on_worktrees_path_directly(tmp_path: Path) -> 
     ``.worktrees/`` path staged from the primary root — the discriminator WP02
     must NOT touch. This pins the guard contract independently of the router fold.
     """
-    from specify_cli.git import safe_commit
     from mission_runtime import CommitTarget
+    from specify_cli.git import safe_commit
 
     repo = tmp_path / "repo"
     _init_repo(repo, branch="feat/guard")

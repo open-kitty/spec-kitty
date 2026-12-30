@@ -1,8 +1,8 @@
-"""Integration tests for canonical acceptance — status.events.jsonl is sole authority.
+"""Integration tests for canonical acceptance — the Mission's ledger is sole authority.
 
 Verifies that:
-- Acceptance reads canonical state (materialize()) instead of Activity Log
-- Missing event log gives explicit bootstrap issue, not silent fallback
+- Acceptance reads canonical state (materialize_snapshot()) instead of Activity Log
+- Missing ledger gives explicit bootstrap issue, not silent fallback
 - record_acceptance() produces identical metadata structure for all paths
 - Falsified Activity Log is ignored when canonical state disagrees
 """
@@ -20,8 +20,8 @@ from specify_cli.acceptance import collect_feature_summary
 from specify_cli.mission_metadata import load_meta, record_acceptance
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.mission_definition import record_without_path_conventions
-from tests._support.status_seed import seed_status_event
-from tests.lane_test_utils import write_single_lane_manifest
+from tests._support.status_seed import seed_status_event, start_ledger
+from tests.lane_test_utils import derive_mission_id, write_single_lane_manifest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -31,9 +31,13 @@ from tests.lane_test_utils import write_single_lane_manifest
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
+_MISSION_ID = "01J6XW9KABCDEFGHJKMNPQRSTV"
+
+
 def _minimal_meta() -> dict[str, Any]:
     """Return a minimal valid meta dict with all required fields."""
     return {
+        "mission_id": _MISSION_ID,
         "mission_number": "099",
         "slug": "099-test-feature",
         "mission_slug": "099-test-feature",
@@ -121,6 +125,7 @@ def _setup_feature(
     # Write meta.json
     meta = _minimal_meta()
     meta["mission_number"] = mission_slug.split("-")[0]
+    meta["mission_id"] = derive_mission_id(mission_slug)
     meta["slug"] = mission_slug
     meta["mission_slug"] = mission_slug
     meta_path = feature_dir / "meta.json"
@@ -183,7 +188,7 @@ def _setup_feature(
                     from_l,
                     to_l,
                     event_id=f"01TEST{wp_id}{counter:020d}",
-                    at=f"2026-03-18T{12 + counter:02d}:00:00+00:00",
+                    at=f"2026-03-18T12:{counter:02d}:00+00:00",
                     policy_metadata=policy_metadata,
                 )
                 seed_status_event(feature_dir, event)
@@ -214,7 +219,7 @@ def _setup_feature(
 
 
 class TestCanonicalStateAuthority:
-    """Acceptance reads canonical status.events.jsonl, not Activity Log."""
+    """Acceptance reads the canonical ledger, not Activity Log."""
 
     def test_acceptance_succeeds_with_deleted_activity_log(self, tmp_path: Path) -> None:
         """Activity Log deleted from all WP files -- acceptance still works.
@@ -288,24 +293,23 @@ class TestCanonicalStateAuthority:
         assert summary.lanes.get("for_review", []) == [], f"for_review lane should be empty, got: {summary.lanes.get('for_review')}"
         assert summary.activity_issues == [], f"Expected no activity issues, got: {summary.activity_issues}"
 
-    def test_acceptance_reads_coord_status_when_primary_branch_is_stale(
+    def test_acceptance_reads_the_status_recorded_from_the_coordination_checkout(
         self,
         tmp_path: Path,
     ) -> None:
-        """Acceptance uses the coordination status view for modern missions."""
+        """A Mission has one status, whichever checkout its moves were recorded from."""
         mission_slug = "099-test-feature-01J6XW9K"
         mid8 = "01J6XW9K"
         feature_dir = _setup_feature(
             tmp_path,
             mission_slug=mission_slug,
             wp_ids=["WP01"],
-            include_events=True,
-            wp_lanes={"WP01": "planned"},
+            include_events=False,
         )
         meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
         meta.update(
             {
-                "mission_id": "01J6XW9KABCDEFGHJKMNPQRSTV",
+                "mission_id": _MISSION_ID,
                 "mid8": mid8,
                 "coordination_branch": f"kitty/mission-{mission_slug}",
                 "target_branch": f"kitty/mission-{mission_slug}",
@@ -327,6 +331,7 @@ class TestCanonicalStateAuthority:
 
         coord_feature_dir = tmp_path / ".worktrees" / f"{mission_slug}-{mid8}-coord" / "kitty-specs" / mission_slug
         coord_feature_dir.mkdir(parents=True)
+        (coord_feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
         seed_status_event(
             coord_feature_dir,
             _make_event(
@@ -385,29 +390,6 @@ class TestCanonicalStateAuthority:
             f"Expected canonical lane mismatch for WP02, got: {summary.activity_issues}"
         )
 
-    def test_acceptance_reports_bootstrap_issue_with_missing_event_log(self, tmp_path: Path) -> None:
-        """No status.events.jsonl -- explicit bootstrap issue, not Activity Log fallback."""
-        _setup_feature(
-            tmp_path,
-            all_done=True,
-            include_events=False,  # No event log
-            include_activity_log=True,
-        )
-
-        with patch("specify_cli.acceptance.run_git") as mock_git, patch("specify_cli.acceptance.git_status_entries", return_value=[]):
-            mock_git.return_value.stdout = "main\n"
-            summary = collect_feature_summary(
-                tmp_path,
-                "099-test-feature",
-                strict_metadata=False,
-            )
-
-        assert summary.ok is False
-        assert summary.lanes["planned"] == ["WP01", "WP02"]
-        assert summary.lanes["done"] == []
-        assert any("status.events.jsonl" in issue for issue in summary.activity_issues)
-        assert any("finalize-tasks" in issue for issue in summary.activity_issues)
-
     def test_wp_with_no_events_reports_no_canonical_state(self, tmp_path: Path) -> None:
         """WP exists in task files but has no events in the log."""
         feature_dir = _setup_feature(
@@ -434,7 +416,7 @@ class TestCanonicalStateAuthority:
                 from_l,
                 to_l,
                 event_id=f"01TESTWP01{i:020d}",
-                at=f"2026-03-18T{12 + i:02d}:00:00+00:00",
+                at=f"2026-03-18T12:{i:02d}:00+00:00",
             )
             seed_status_event(feature_dir, event)
 
@@ -447,7 +429,7 @@ class TestCanonicalStateAuthority:
             )
 
         # WP02 should be flagged as missing canonical state
-        assert any("WP02" in issue and "no canonical state" in issue for issue in summary.activity_issues), (
+        assert any("WP02" in issue and "no recorded status" in issue for issue in summary.activity_issues), (
             f"Expected WP02 missing state error, got: {summary.activity_issues}"
         )
 
@@ -455,12 +437,7 @@ class TestCanonicalStateAuthority:
         assert not any("WP01" in issue for issue in summary.activity_issues), f"WP01 should not have issues, got: {summary.activity_issues}"
 
     def test_acceptance_fails_with_empty_event_log(self, tmp_path: Path) -> None:
-        """Empty status.events.jsonl triggers feature-level error.
-
-        If the file exists but is empty, materialize() returns a snapshot with
-        no work_packages. This must produce the same feature-level error as a
-        missing file, not fall through to per-WP messages.
-        """
+        """A ledger without a work-package move gives one Mission-level error, not one per work package."""
         feature_dir = _setup_feature(
             tmp_path,
             wp_ids=["WP01", "WP02"],
@@ -468,9 +445,7 @@ class TestCanonicalStateAuthority:
             include_activity_log=True,
         )
 
-        # Create an empty status.events.jsonl (file exists but no events)
-        events_file = feature_dir / "status.events.jsonl"
-        events_file.write_text("", encoding="utf-8")
+        start_ledger(feature_dir)
 
         with patch("specify_cli.acceptance.run_git") as mock_git, patch("specify_cli.acceptance.git_status_entries", return_value=[]):
             mock_git.return_value.stdout = "main\n"
@@ -667,7 +642,7 @@ class TestEndToEndCanonicalAcceptance:
 
         Validates SC-001 through SC-005 by running the full acceptance flow
         and verifying that:
-        1. Canonical state (materialize) determines lane status
+        1. The served status determines lane status
         2. record_acceptance() writes through mission_metadata.py
         3. meta.json has standard format (sorted keys, trailing newline)
         4. acceptance_history is populated
@@ -791,13 +766,13 @@ class TestCorruptedCompatibilityViews:
         assert summary.activity_issues == []
 
     def test_corrupted_frontmatter_lane_no_effect(self, tmp_path: Path) -> None:
-        """Wrong frontmatter lane does not affect materialize() or acceptance.
+        """Wrong frontmatter lane does not affect materialize_snapshot() or acceptance.
 
         Setup: canonical state has WP01 and WP02 in done lane.
         Action: Change WP frontmatter lane to 'planned'.
         Assert: canonical state still returns 'done', acceptance passes.
         """
-        from specify_cli.status.reducer import materialize as raw_materialize
+        from specify_cli.status.reducer import materialize_snapshot
 
         feature_dir = _setup_feature(
             tmp_path,
@@ -819,10 +794,10 @@ class TestCorruptedCompatibilityViews:
                 activity_log_lane="planned",
             )
 
-        # materialize() reads from event log, not frontmatter
-        snapshot = raw_materialize(feature_dir)
+        # materialize_snapshot() reads the ledger, not frontmatter
+        snapshot = materialize_snapshot(feature_dir)
         for wp_id in ["WP01", "WP02"]:
-            assert snapshot.work_packages[wp_id]["lane"] == "done", f"{wp_id}: materialize() should return 'done' regardless of frontmatter"
+            assert snapshot.work_packages[wp_id]["lane"] == "done", f"{wp_id}: materialize_snapshot() should return 'done' regardless of frontmatter"
 
         # Acceptance should still pass
         with patch("specify_cli.acceptance.run_git") as mock_git, patch("specify_cli.acceptance.git_status_entries", return_value=[]):
@@ -842,9 +817,9 @@ class TestCorruptedCompatibilityViews:
         """Wrong/missing tasks.md status block does not affect canonical state.
 
         The tasks.md file can be entirely absent or have corrupted status
-        markers; canonical state comes from status.events.jsonl.
+        markers; canonical state comes from the ledger.
         """
-        from specify_cli.status.reducer import materialize as raw_materialize
+        from specify_cli.status.reducer import materialize_snapshot
 
         feature_dir = _setup_feature(
             tmp_path,
@@ -862,8 +837,8 @@ class TestCorruptedCompatibilityViews:
             encoding="utf-8",
         )
 
-        # materialize() should still return correct state
-        snapshot = raw_materialize(feature_dir)
+        # materialize_snapshot() should still return correct state
+        snapshot = materialize_snapshot(feature_dir)
         for wp_id in ["WP01", "WP02"]:
             assert snapshot.work_packages[wp_id]["lane"] == "done"
 
@@ -886,7 +861,7 @@ class TestCorruptedCompatibilityViews:
         corrupt ALL three simultaneously and verify canonical state still
         drives correct acceptance decisions.
         """
-        from specify_cli.status.reducer import materialize as raw_materialize
+        from specify_cli.status.reducer import materialize_snapshot
 
         feature_dir = _setup_feature(
             tmp_path,
@@ -911,7 +886,7 @@ class TestCorruptedCompatibilityViews:
         (feature_dir / "tasks.md").write_text("TOTALLY CORRUPTED FILE\n- [x] done\n", encoding="utf-8")
 
         # Canonical state should be unaffected
-        snapshot = raw_materialize(feature_dir)
+        snapshot = materialize_snapshot(feature_dir)
         for wp_id in ["WP01", "WP02", "WP03"]:
             assert snapshot.work_packages[wp_id]["lane"] == "done"
 
@@ -999,7 +974,7 @@ def _append_cancellation_event(
 
     from kernel.clock import now_utc_iso
     from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
-    from specify_cli.status.store import append_annotations_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     seed_status_event(
         feature_dir,
@@ -1017,7 +992,7 @@ def _append_cancellation_event(
             reason_source="operator" if operator else None,
         ),
     )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -1081,11 +1056,11 @@ def test_canceled_free_mission_reduces_to_unchanged_golden(tmp_path: Path) -> No
     the golden lane shape is pinned right here — NEVER via a live
     ``git checkout a59460ec15`` (an out-of-diff dependency, the #3590 anti-trap).
     """
-    from specify_cli.status.reducer import materialize as raw_materialize
+    from specify_cli.status.reducer import materialize_snapshot
 
     feature_dir = _setup_feature(tmp_path, wp_ids=["WP01", "WP02"], wp_lanes={"WP01": "done", "WP02": "done"})
 
-    snapshot = raw_materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
 
     # Golden shape: both WPs done, and — critically — the canceled-only
     # projection slots are ABSENT from every snapshot (byte-for-byte parity with

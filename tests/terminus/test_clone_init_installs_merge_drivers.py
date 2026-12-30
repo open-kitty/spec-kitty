@@ -4,14 +4,14 @@
 ``merge.<key>.driver`` live in ``.git/config`` and do not. ``spec-kitty init`` on
 an already-initialized clone returned before installing them and ``upgrade`` ran
 only unrecorded migrations, so the first ``git pull`` of divergent
-``status.events.jsonl`` / ``meta.json`` edits produced raw conflict markers.
+``traces/*.md`` / ``meta.json`` edits produced raw conflict markers.
 
 Closed-world arms against REAL git and the REAL CLI (this worktree's ``src``,
 no mocks), following the red-first policy of ADR 2026-07-17-1:
 
 * init arm: clone + ``init`` -> same ``merge.*`` key count as the original clone;
 * pull arm: divergent edits pulled with ``git pull --no-rebase`` merge cleanly
-  (both appended event lines kept, both adjacent ``meta.json`` edits kept);
+  (both appended trace sections kept, both adjacent ``meta.json`` edits kept);
 * base control: a clone WITHOUT the config conflicts on exactly the same pull,
   so the pull arm can fail on the base behaviour;
 * upgrade arm: clone + ``upgrade --yes`` installs the same config.
@@ -38,7 +38,7 @@ pytestmark = [pytest.mark.regression, pytest.mark.integration, pytest.mark.git_r
 _WORKTREE_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _WORKTREE_ROOT / "src"
 _MISSION_DIR = "kitty-specs/m"
-_EVENTS = f"{_MISSION_DIR}/status.events.jsonl"
+_TRACE = f"{_MISSION_DIR}/traces/notes.md"
 _META = f"{_MISSION_DIR}/meta.json"
 _MERGE_KEYS = r"^merge\."
 _ALREADY_INITIALIZED = "Already Initialized"
@@ -47,21 +47,7 @@ _CLI_TIMEOUT = 300
 _MIN_DRIVER_KEYS = 14  # 7 registered drivers x (name + driver); see lanes.consolidation._MERGE_DRIVERS
 
 
-def _event(event_id: str, to_lane: str) -> str:
-    return json.dumps(
-        {
-            "actor": "t",
-            "at": "2026-01-01T00:00:00+00:00",
-            "event_id": event_id,
-            "from_lane": "planned",
-            "to_lane": to_lane,
-            "wp_id": "WP01",
-        },
-        sort_keys=True,
-    )
-
-
-_BASE_EVENT = _event("01JBASE000000000000000000A", "claimed")
+_BASE_TRACE = "## Plan\n\nbase\n"
 _BASE_META = {"mission_id": "01JBASE000000000000000000A", "slug": "m", "title": "base", "status": "base", "note": "base"}
 
 
@@ -138,8 +124,8 @@ def world() -> Iterator[_World]:
             assert init.returncode == 0, init.stdout + init.stderr
             # Positive control for the init arm: a normal ``init`` defines every driver.
             assert _merge_key_count(original) >= _MIN_DRIVER_KEYS
-            (original / _MISSION_DIR).mkdir(parents=True)
-            (original / _EVENTS).write_text(_BASE_EVENT + "\n", encoding="utf-8")
+            (original / _TRACE).parent.mkdir(parents=True)
+            (original / _TRACE).write_text(_BASE_TRACE, encoding="utf-8")
             _write_meta(original)
             _commit_all(original, "initialize project with a mission")
             attach_and_push(original, bare, ["main"])
@@ -149,19 +135,19 @@ def world() -> Iterator[_World]:
 
 
 def _teammate_branch(world: _World, branch: str) -> None:
-    """The other side of a divergent pull: appends an event and edits ``title``; pushed to *branch*."""
+    """The other side of a divergent pull: appends a trace section and edits ``title``; pushed to *branch*."""
     teammate = world.clone(f"teammate-{branch}")
-    with (teammate / _EVENTS).open("a", encoding="utf-8") as handle:
-        handle.write(_event("01JTEAMMATE00000000000000A", "in_progress") + "\n")
+    with (teammate / _TRACE).open("a", encoding="utf-8") as handle:
+        handle.write("\n## Teammate\n\nteammate note\n")
     _write_meta(teammate, title="teammate")
     _commit_all(teammate, "teammate progress")
     _git(teammate, "push", "-q", "origin", f"main:refs/heads/{branch}")
 
 
 def _local_progress_then_pull(world: _World, clone: Path, branch: str) -> subprocess.CompletedProcess[str]:
-    """Local edit on the line next to the teammate's (``status``, ours-authoritative in the meta driver) + an appended event, then a merge pull."""
-    with (clone / _EVENTS).open("a", encoding="utf-8") as handle:
-        handle.write(_event("01JLOCAL00000000000000000A", "for_review") + "\n")
+    """Local edit on the line next to the teammate's (``status``, ours-authoritative in the meta driver) + an appended trace section, then a merge pull."""
+    with (clone / _TRACE).open("a", encoding="utf-8") as handle:
+        handle.write("\n## Local\n\nlocal note\n")
     _write_meta(clone, status="local")
     _commit_all(clone, "local progress")
     return _git(clone, "pull", "--no-rebase", "origin", branch, check=False)
@@ -203,10 +189,10 @@ def test_pull_of_divergent_mission_artifacts_merges_after_init_on_the_clone(worl
     pull = _local_progress_then_pull(world, clone, "pull-arm")
 
     assert pull.returncode == 0, pull.stdout + pull.stderr
-    events = (clone / _EVENTS).read_text(encoding="utf-8")
-    assert "<<<<<<<" not in events
-    assert "01JTEAMMATE00000000000000A" in events
-    assert "01JLOCAL00000000000000000A" in events
+    trace = (clone / _TRACE).read_text(encoding="utf-8")
+    assert "<<<<<<<" not in trace
+    assert "teammate note" in trace
+    assert "local note" in trace
     meta_text = (clone / _META).read_text(encoding="utf-8")
     assert "<<<<<<<" not in meta_text
     merged = json.loads(meta_text)
@@ -222,7 +208,7 @@ def test_base_control_the_same_pull_conflicts_without_the_driver_config(world: _
     pull = _local_progress_then_pull(world, clone, "control")
 
     assert pull.returncode != 0, "adjacent meta.json edits + same-EOF appends must conflict without drivers"
-    assert "<<<<<<<" in (clone / _EVENTS).read_text(encoding="utf-8")
+    assert "<<<<<<<" in (clone / _TRACE).read_text(encoding="utf-8")
     assert "<<<<<<<" in (clone / _META).read_text(encoding="utf-8")
 
 

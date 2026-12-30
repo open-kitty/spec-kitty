@@ -387,7 +387,6 @@ def _merge_external_mocks() -> ExitStack:
         "hollow": patch("specify_cli.consolidation.phase_claim._warn_or_confirm_hollow_reviews"),
         "baseline_record": patch("specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit", return_value=None),
         "baseline_assert": patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        "done_on_target": patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         "record_done": patch_executor_family("_record_merged_wps_done_for_merge"),
         "gates": patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
         "policy": patch("specify_cli.policy.config.load_policy_config"),

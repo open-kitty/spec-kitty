@@ -37,9 +37,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 RunCli = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -66,14 +67,9 @@ def _wp_file(wp_id: str, scope: str) -> str:
     )
 
 
-def _latest_lane(events: Path, wp_id: str) -> str | None:
-    lane: str | None = None
-    for line in events.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            event = json.loads(line)
-            if event.get("wp_id") == wp_id and event.get("to_lane"):
-                lane = event["to_lane"]
-    return lane
+def _latest_lane(feature_dir: Path, wp_id: str) -> str | None:
+    lanes = [str(row["to_lane"]) for row in status_rows(feature_dir) if row.get("wp_id") == wp_id and row.get("to_lane")]
+    return lanes[-1] if lanes else None
 
 
 def _owned_mission(tmp_path: Path, run_cli: RunCli) -> tuple[Path, str, Path, Callable[..., subprocess.CompletedProcess[str]], Callable[[str], None]]:
@@ -174,7 +170,7 @@ def test_owned_wp_without_implementation_cannot_reach_approved_through_in_review
     to_review = move("WP02", "in_review", _IMPLEMENTER)
     approved = move("WP02", "approved", _REVIEWER, "--reviewer", "reviewer", "--approval-ref", "review/WP02")
 
-    lane = _latest_lane(feature_dir / "status.events.jsonl", "WP02")
+    lane = _latest_lane(feature_dir, "WP02")
     assert not (owned / "src" / "two").exists(), "fixture: WP02 wrote nothing under src/two/"
     assert lane != "approved", (
         f"P0 #5458: WP02 has no committed change under its owned_files src/two/**, yet it ended {lane!r} "
@@ -209,4 +205,4 @@ def test_an_owned_approval_with_no_owned_change_left_is_refused_at_the_move(tmp_
 
     assert approved.returncode != 0, f"an owned approval with no owned change left must refuse:\n{approved.stdout[-1500:]}\n{approved.stderr[-800:]}"
     assert _MISSING in " ".join((approved.stdout + approved.stderr).split()), approved.stdout[-1500:]
-    assert _latest_lane(feature_dir / "status.events.jsonl", "WP01") == "in_review"
+    assert _latest_lane(feature_dir, "WP01") == "in_review"

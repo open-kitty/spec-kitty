@@ -32,9 +32,7 @@ from specify_cli.status.models import (
     decode_actor,
     is_migration_actor,
 )
-from specify_cli.status.reducer import reduce
 from specify_cli.status.review_roles import latest_implementer_event
-from specify_cli.status.validate import validate_timestamp_continuity
 from specify_cli.status.work_package_lifecycle import _actor_key
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -192,66 +190,3 @@ def test_migration_prefix_gate_is_shape_blind() -> None:
     assert is_migration_actor(_SEED_IDENTITY) is True
     assert is_migration_actor(build_system_actor(_SEED_IDENTITY)) is True
     assert is_migration_actor(build_system_actor("merge")) is False
-
-
-def test_reducer_seed_arm_is_shape_blind() -> None:
-    """A seed claim counts only when no real claim is at or after it — for either shape.
-
-    The corpus case (#6093): the seed re-stamps the real claim's ``at`` and its
-    ``event_id`` sorts after it, so only the seed exclusion keeps the real claimant.
-    """
-    real_claim = _claim_event("claude", event_id="01REAL00000000000000000001", at="2026-01-01T00:00:05+00:00", policy_metadata={"agent": "claude"})
-    for actor in (_SEED_IDENTITY, build_system_actor(_SEED_IDENTITY)):
-        seed = _claim_event(actor, event_id="01SEED00000000000000000002", at="2026-01-01T00:00:05+00:00", policy_metadata={"agent": "migration"})
-        snapshot = reduce([real_claim, seed])
-        assert snapshot.work_packages["WP01"]["implementer_of_record"] == "claude"
-
-
-def test_timestamp_continuity_exemption_is_shape_blind() -> None:
-    """The #6271 exemption is on the identity, so a dict seed is exempt too."""
-    for actor in (_SEED_IDENTITY, build_system_actor(_SEED_IDENTITY)):
-        rows = [
-            {
-                "event_id": "01A00000000000000000000001",
-                "wp_id": "WP01",
-                "from_lane": "planned",
-                "to_lane": "in_progress",
-                "at": "2026-01-01T00:00:00+00:00",
-                "actor": "claude",
-            },
-            {
-                "event_id": "01A00000000000000000000002",
-                "wp_id": "WP01",
-                # Skewed: claims to come from `planned` while the lane is `in_progress`.
-                "from_lane": "planned",
-                "to_lane": "claimed",
-                "at": "2026-01-01T00:00:01+00:00",
-                "actor": actor,
-            },
-        ]
-        assert validate_timestamp_continuity(rows) == []
-
-
-def test_mixed_shape_log_reduces_to_the_all_string_snapshot() -> None:
-    """The load-bearing proof: the actor's shape is unobservable in the reduced state."""
-    string_seeds = [
-        _seed_event(_SEED_IDENTITY, event_id="01SEED00000000000000000001", at="2026-01-01T00:00:00+00:00"),
-        _claim_event(_SEED_IDENTITY, event_id="01SEED00000000000000000002", at="2026-01-01T00:00:02+00:00"),
-    ]
-    structured_seeds = [
-        _seed_event(build_system_actor(_SEED_IDENTITY), event_id="01SEED00000000000000000001", at="2026-01-01T00:00:00+00:00"),
-        _claim_event(build_system_actor(_SEED_IDENTITY), event_id="01SEED00000000000000000002", at="2026-01-01T00:00:02+00:00"),
-    ]
-    # The mixed log is the shape a real upgrade produces: rows already in the log keep
-    # the string, rows written after this change carry the dict.
-    mixed_seeds = [string_seeds[0], structured_seeds[1]]
-
-    assert reduce(structured_seeds).to_dict() == reduce(string_seeds).to_dict()
-    assert reduce(mixed_seeds).to_dict() == reduce(string_seeds).to_dict()
-
-
-def test_system_actor_and_string_seed_share_the_snapshot_actor_slot() -> None:
-    """The display identity the board reads is unchanged by the shape."""
-    string_snapshot = reduce([_seed_event(_SEED_IDENTITY, event_id="01SEED00000000000000000001")])
-    dict_snapshot = reduce([_seed_event(build_system_actor(_SEED_IDENTITY), event_id="01SEED00000000000000000001")])
-    assert string_snapshot.work_packages["WP01"]["actor"] == dict_snapshot.work_packages["WP01"]["actor"]

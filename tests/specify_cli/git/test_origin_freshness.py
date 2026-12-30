@@ -8,7 +8,6 @@ pure function of them.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,14 +18,14 @@ import pytest
 from kernel.git import GitCommandError
 from kernel.git.remote import tracking_ref
 from kernel.git import remote as kernel_remote
-from mission_runtime import MissionArtifactKind, placement_seam
+from tests._support.default_ledger import use_empty_services
+from tests._support.status_seed import seed_status_rows
 from specify_cli.git.origin_freshness import (
     ORIGIN_CHECK_ENV,
     ORIGIN_LANE_DIVERGED,
     ORIGIN_LANE_STALE,
     ORIGIN_COMPARE_FAILED,
     ORIGIN_REMOTE_AMBIGUOUS,
-    ORIGIN_STATUS_STALE,
     ORIGIN_UNREACHABLE,
     FreshnessState,
     FreshnessVerdict,
@@ -36,13 +35,12 @@ from specify_cli.git.origin_freshness import (
     ReviewLaneKind,
     approved_lane_branches,
     check_branches,
-    check_mission_branches,
     enforce_merge_gate,
     plan_review_lane,
     resolve_origin_check_mode,
 )
 from specify_cli.lanes.persistence import read_lanes_json
-from tests.terminus.conftest import _cancel_event, build_coord_mission
+from tests.terminus.conftest import _cancel_event
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests._support.two_clone import (
     attach_and_push,
@@ -54,7 +52,6 @@ from tests._support.two_clone import (
 
 pytestmark = [pytest.mark.git_repo]
 
-_STATUS_LOG = "status.events.jsonl"
 _FLAG_WARN_SETTING = OriginCheckSetting(OriginCheckMode.WARN, "flag")
 _ENFORCE_SETTING = OriginCheckSetting(OriginCheckMode.ENFORCE, "default")
 _OPT_OUT_LINE = "Opt out (not recommended): --origin-check warn, or SPEC_KITTY_ORIGIN_CHECK=warn."
@@ -64,13 +61,6 @@ _OPT_OUT_LINE = "Opt out (not recommended): --origin-check warn, or SPEC_KITTY_O
 def _origin_check_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     """An operator's exported ``SPEC_KITTY_ORIGIN_CHECK`` must not flip the default-mode assertions here."""
     monkeypatch.delenv(ORIGIN_CHECK_ENV, raising=False)
-
-
-def _status_evidence(repo: Path, slug: str) -> FreshnessVerdict:
-    """The status evidence verdict alone: the evidence half of ``check_mission_branches`` with no lanes."""
-    evidence = check_mission_branches(repo, slug, lane_branches=()).evidence
-    assert evidence is not None
-    return evidence
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -136,13 +126,13 @@ def test_no_remote_when_repository_has_no_remotes(tmp_path: Path, monkeypatch: p
     assert verdict.state is FreshnessState.NO_REMOTE
     assert verdict.remote is None
     # A repository that never had a remote passes in silence ...
-    assert _gate(evidence=verdict, lanes=(verdict,)) == []
+    assert _gate(lanes=(verdict,)) == []
 
     # ... but a clone whose origin was removed (tracking refs left behind) passes with one warning, never a refusal.
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     removed = _only(check_branches(repo, ["main"]))
     assert removed.state is FreshnessState.NO_REMOTE
-    (note,) = _gate(evidence=removed, lanes=(removed,))
+    (note,) = _gate(lanes=(removed,))
     assert "remote was removed" in note
 
     # Remotes exist but none owns the branch (no branch.<b>.remote, not one remote, no origin): ambiguous, not "no remote".
@@ -289,7 +279,7 @@ def test_check_branches_empty_input_is_empty(world: World) -> None:
     assert check_branches(world.a, []) == []
 
 
-# --------------------------------------------------------------------------- evidence (lanes topology)
+# --------------------------------------------------------------------------- a lanes Mission
 
 
 @dataclass
@@ -322,179 +312,6 @@ def mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MissionWorld:
     )
 
 
-def _append_status_event(clone: Path, slug: str) -> None:
-    log = clone / "kitty-specs" / slug / _STATUS_LOG
-    log.write_text(log.read_text(encoding="utf-8") + json.dumps({"event_id": "01EXTRA", "wp_id": "WP01"}) + "\n", encoding="utf-8")
-    _git(clone, "add", "-A")
-    _git(clone, "commit", "-q", "-m", "status: extra event")
-
-
-def test_status_evidence_behind_when_the_second_clone_appended_an_event(mission: MissionWorld) -> None:
-    second = mission.second
-    _append_status_event(second, mission.slug)
-    _git(second, "push", "-q", "origin", mission.target_branch)
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert verdict.state is FreshnessState.BEHIND
-    assert verdict.branch == mission.target_branch
-    assert verdict.behind == 1
-    assert verdict.scope and _STATUS_LOG in verdict.scope
-
-
-def test_status_evidence_ignores_unrelated_remote_commits(mission: MissionWorld) -> None:
-    second = mission.second
-    _commit(second, "src/x.py", "x = 1")
-    _git(second, "push", "-q", "origin", mission.target_branch)
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert verdict.state is FreshnessState.UP_TO_DATE
-    assert verdict.behind == 0
-
-
-def test_status_evidence_local_only_commits_never_refuse(mission: MissionWorld) -> None:
-    _commit(mission.repo, "src/local.py", "y = 1")
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert verdict.state is FreshnessState.UP_TO_DATE
-    assert verdict.ahead == 1
-
-
-def test_status_evidence_diverged_when_remote_status_moved_and_local_committed(mission: MissionWorld) -> None:
-    _append_status_event(mission.second, mission.slug)
-    _git(mission.second, "push", "-q", "origin", mission.target_branch)
-    _commit(mission.repo, "src/local.py", "y = 1")
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert (verdict.state, verdict.behind, verdict.ahead) == (FreshnessState.DIVERGED, 1, 1)
-
-
-def _write_status_log(clone: Path, slug: str, event_ids: list[str]) -> None:
-    log = clone / "kitty-specs" / slug / _STATUS_LOG
-    log.write_text("".join(json.dumps({"event_id": event_id, "wp_id": "WP01"}) + "\n" for event_id in event_ids), encoding="utf-8")
-    _git(clone, "add", "-A")
-    _git(clone, "commit", "-q", "-m", f"status: {len(event_ids)} events")
-
-
-def test_status_evidence_squash_with_identical_log_content_is_up_to_date(mission: MissionWorld) -> None:
-    """The remote squashed the per-event commits into one: commits differ, the log content is identical."""
-    _write_status_log(mission.repo, mission.slug, ["01A"])
-    _write_status_log(mission.repo, mission.slug, ["01A", "01B"])
-    _write_status_log(mission.second, mission.slug, ["01A", "01B"])
-    _git(mission.second, "push", "-q", "origin", mission.target_branch)
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert verdict.state is FreshnessState.UP_TO_DATE
-    assert verdict.behind == 0
-
-
-def test_status_evidence_squash_with_different_log_content_still_diverges(mission: MissionWorld) -> None:
-    _write_status_log(mission.repo, mission.slug, ["01A"])
-    _write_status_log(mission.second, mission.slug, ["01A", "01B"])
-    _git(mission.second, "push", "-q", "origin", mission.target_branch)
-
-    verdict = _status_evidence(mission.repo, mission.slug)
-
-    assert (verdict.state, verdict.behind) == (FreshnessState.DIVERGED, 1)
-
-
-def test_status_evidence_unreachable(mission: MissionWorld) -> None:
-    unreachable_remote(mission.repo)
-
-    assert _status_evidence(mission.repo, mission.slug).state is FreshnessState.UNREACHABLE
-
-
-def test_check_mission_branches_contacts_each_remote_once_for_evidence_and_lanes(mission: MissionWorld, monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.git import origin_freshness
-
-    calls = {"heads": 0, "fetch": 0}
-    real_heads, real_fetch = kernel_remote.remote_heads, kernel_remote.fetch_branches
-
-    def counting_heads(*args: Any, **kwargs: Any) -> dict[str, str]:
-        calls["heads"] += 1
-        return real_heads(*args, **kwargs)
-
-    def counting_fetch(*args: Any, **kwargs: Any) -> None:
-        calls["fetch"] += 1
-        real_fetch(*args, **kwargs)
-
-    monkeypatch.setattr(origin_freshness, "remote_heads", counting_heads)
-    monkeypatch.setattr(origin_freshness, "fetch_branches", counting_fetch)
-
-    result = check_mission_branches(mission.repo, mission.slug, lane_branches=list(mission.lane_branches.values()))
-
-    assert calls == {"heads": 1, "fetch": 1}
-    assert result.evidence is not None
-    assert result.evidence.state is FreshnessState.UP_TO_DATE
-    assert [v.state for v in result.lanes] == [FreshnessState.UP_TO_DATE, FreshnessState.UP_TO_DATE]
-    assert [v.branch for v in result.lanes] == list(mission.lane_branches.values())
-
-
-def test_check_mission_branches_scopes_evidence_but_not_lanes(mission: MissionWorld) -> None:
-    lane = mission.lane_branches["WP01"]
-    _git(mission.second, "checkout", "-q", lane)
-    _commit(mission.second, "src/more.py", "z = 1")
-    _git(mission.second, "push", "-q", "origin", lane)
-    _git(mission.second, "checkout", "-q", mission.target_branch)
-    _commit(mission.second, "src/unrelated.py", "q = 1")
-    _git(mission.second, "push", "-q", "origin", mission.target_branch)
-
-    result = check_mission_branches(mission.repo, mission.slug, lane_branches=[lane])
-
-    assert result.evidence is not None
-    assert result.evidence.state is FreshnessState.UP_TO_DATE
-    assert result.lanes[0].state is FreshnessState.BEHIND
-
-
-def test_check_mission_branches_leaves_an_unnameable_evidence_branch_to_the_caller(mission: MissionWorld, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A placement refusal (e.g. a deleted coordination branch) yields no evidence verdict; lanes are still checked."""
-    from mission_runtime import ActionContextError
-    from specify_cli.git import origin_freshness
-
-    def refusing_seam(*args: Any, **kwargs: Any) -> Any:
-        raise ActionContextError("COORDINATION_BRANCH_DELETED", "declared in meta.json but deleted from git")
-
-    monkeypatch.setattr(origin_freshness, "placement_seam", refusing_seam)
-    lane = mission.lane_branches["WP01"]
-
-    result = check_mission_branches(mission.repo, mission.slug, lane_branches=[lane])
-
-    assert result.evidence is None
-    assert [v.state for v in result.lanes] == [FreshnessState.UP_TO_DATE]
-
-
-def test_check_mission_branches_unreachable_marks_everything_unreachable(mission: MissionWorld) -> None:
-    unreachable_remote(mission.repo)
-
-    result = check_mission_branches(mission.repo, mission.slug, lane_branches=list(mission.lane_branches.values()))
-
-    assert result.evidence.state is FreshnessState.UNREACHABLE
-    assert {v.state for v in result.lanes} == {FreshnessState.UNREACHABLE}
-
-
-def test_coordination_local_missing_is_returned_and_write_target_stays_benign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fetched ``refs/remotes/<r>/<coord>`` leaves ``write_target`` (the #4979 probe) benign; the verdict is passed through."""
-    isolated_git_env(monkeypatch, tmp_path)
-    coord = build_coord_mission(tmp_path / "c", wps=("WP01",))
-    bare = make_bare_remote(tmp_path)
-    attach_and_push(coord.repo, bare, [coord.target_branch, coord.coord_branch])
-    for line in _git(coord.repo, "worktree", "list", "--porcelain").splitlines():
-        if line.startswith("worktree ") and Path(line.split(" ", 1)[1]) != coord.repo:
-            _git(coord.repo, "worktree", "remove", "--force", line.split(" ", 1)[1])
-    _git(coord.repo, "branch", "-D", coord.coord_branch)
-    before = placement_seam(coord.repo, coord.slug).write_target(MissionArtifactKind.STATUS_STATE).ref
-
-    verdict = _status_evidence(coord.repo, coord.slug)
-
-    assert verdict.branch == before == coord.coord_branch
-    assert verdict.state is FreshnessState.LOCAL_MISSING
-    assert placement_seam(coord.repo, coord.slug).write_target(MissionArtifactKind.STATUS_STATE).ref == before
-
-
 # --------------------------------------------------------------------------- approved_lane_branches
 
 
@@ -512,9 +329,7 @@ def test_approved_lane_branches_selects_code_lanes_and_honours_resume(mission: M
 def test_approved_lane_branches_skips_planning_and_fully_canceled_lanes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     isolated_git_env(monkeypatch, tmp_path)
     built = build_lanes_mission(tmp_path / "m", wps=("WP01", "WP02"), with_planning_lane_wp=True)
-    log = built.feature_dir / _STATUS_LOG
-    canceled = _cancel_event(built, "WP02", from_lane="approved")
-    log.write_text(log.read_text(encoding="utf-8") + json.dumps(canceled, sort_keys=True) + "\n", encoding="utf-8")
+    seed_status_rows(built.feature_dir, [_cancel_event(built, "WP02", from_lane="approved")])
     manifest = read_lanes_json(built.feature_dir)
     assert manifest is not None
 
@@ -522,51 +337,11 @@ def test_approved_lane_branches_skips_planning_and_fully_canceled_lanes(tmp_path
 
 
 def test_approved_lane_branches_over_selects_when_status_is_unreadable(mission: MissionWorld) -> None:
-    (mission.feature_dir / _STATUS_LOG).write_text("not json\n", encoding="utf-8")
+    use_empty_services()  # the read service no longer knows the Mission
     manifest = read_lanes_json(mission.feature_dir)
     assert manifest is not None
 
     assert approved_lane_branches(mission.repo, mission.slug, manifest) == list(mission.lane_branches.values())
-
-
-def test_approved_lane_branches_over_selects_when_the_status_ref_is_unreadable(mission: MissionWorld, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A status read refusal of the read door (here an unreadable coordination ref) is absorbed by
-    over-selecting, never a crash (#5780). An unmaterialized coordination worktree is no longer a
-    refusal: the door reads the committed coordination branch (ADR 2026-11-06-2, #7408)."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-
-    manifest = read_lanes_json(mission.feature_dir)
-    assert manifest is not None
-
-    def refuse(*args: object, **kwargs: object) -> None:
-        raise StatusSurfaceRefUnreadable(repo_root=mission.repo, ref="refs/heads/kitty/mission-x", path="status.events.jsonl", detail="planted")
-
-    monkeypatch.setattr("specify_cli.git.origin_freshness.resolve_status_read", refuse)
-    assert approved_lane_branches(mission.repo, mission.slug, manifest) == list(mission.lane_branches.values())
-
-
-def test_canceled_wp_ids_reads_the_committed_coordination_branch_without_a_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#7408: with no coordination worktree on disk the canceled set comes from the committed
-    coordination branch (the read door's COORD_BRANCH_REF), not an over-selecting refusal and
-    not the repository root checkout's stale copy."""
-    from specify_cli.git.origin_freshness import _canceled_wp_ids
-
-    isolated_git_env(monkeypatch, tmp_path)
-    coord = build_coord_mission(tmp_path / "c", wps=("WP01", "WP02"))
-    coord_worktree = next(
-        Path(line.split(" ", 1)[1])
-        for line in _git(coord.repo, "worktree", "list", "--porcelain").splitlines()
-        if line.startswith("worktree ") and Path(line.split(" ", 1)[1]) != coord.repo
-    )
-    coord_log = coord_worktree / "kitty-specs" / coord.slug / _STATUS_LOG
-    canceled = _cancel_event(coord, "WP02", from_lane="approved")
-    coord_log.write_text(coord_log.read_text(encoding="utf-8") + json.dumps(canceled, sort_keys=True) + "\n", encoding="utf-8")
-    _git(coord_worktree, "add", "-A")
-    _git(coord_worktree, "commit", "-qm", "cancel WP02 on the coordination branch")
-    _git(coord.repo, "worktree", "remove", "--force", str(coord_worktree))
-    assert "canceled" not in (coord.feature_dir / _STATUS_LOG).read_text(encoding="utf-8")
-
-    assert _canceled_wp_ids(coord.repo, coord.slug, None) == frozenset({"WP02"})
 
 
 # --------------------------------------------------------------------------- mode
@@ -621,39 +396,20 @@ def _verdict(state: FreshnessState, branch: str = "kitty/lane-a", *, behind: int
 
 def _gate(
     *,
-    evidence: FreshnessVerdict | None = None,
     lanes: tuple[FreshnessVerdict, ...] = (),
     setting: OriginCheckSetting = _ENFORCE_SETTING,
-    merge_record_exists: bool = False,
-    evidence_checkout: Path | None = Path("/work/repo"),
 ) -> list[str]:
-    warnings: list[str] = enforce_merge_gate(
-        evidence=evidence,
-        lanes=lanes,
-        setting=setting,
-        merge_record_exists=merge_record_exists,
-        evidence_checkout=evidence_checkout,
-    )
+    warnings: list[str] = enforce_merge_gate(lanes, setting)
     return warnings
 
 
 @pytest.mark.parametrize("state", [FreshnessState.UP_TO_DATE, FreshnessState.AHEAD, FreshnessState.REMOTE_MISSING])
 def test_gate_passes_for_non_stale_states(state: FreshnessState) -> None:
-    assert _gate(evidence=_verdict(state, "develop"), lanes=(_verdict(state),)) == []
+    assert _gate(lanes=(_verdict(state),)) == []
 
 
 def test_gate_with_nothing_to_check_passes() -> None:
     assert _gate() == []
-
-
-@pytest.mark.parametrize("state", [FreshnessState.BEHIND, FreshnessState.DIVERGED, FreshnessState.LOCAL_MISSING])
-def test_gate_refuses_stale_status_evidence(state: FreshnessState) -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(state, "develop", behind=2, ahead=1 if state is FreshnessState.DIVERGED else 0))
-
-    assert caught.value.error_code == ORIGIN_STATUS_STALE
-    assert caught.value.error_codes == [ORIGIN_STATUS_STALE]
-    assert caught.value.verdicts[0].branch == "develop"
 
 
 @pytest.mark.parametrize("state", [FreshnessState.BEHIND, FreshnessState.DIVERGED, FreshnessState.LOCAL_MISSING])
@@ -664,9 +420,9 @@ def test_gate_refuses_stale_lanes(state: FreshnessState) -> None:
     assert caught.value.error_code == ORIGIN_LANE_STALE
 
 
-def test_gate_refuses_unreachable_for_evidence_and_lanes() -> None:
+def test_gate_names_one_code_once_for_several_unreachable_lanes() -> None:
     with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.UNREACHABLE, "develop", detail="timed out"), lanes=(_verdict(FreshnessState.UNREACHABLE, detail="timed out"),))
+        _gate(lanes=(_verdict(FreshnessState.UNREACHABLE, "kitty/lane-b", detail="timed out"), _verdict(FreshnessState.UNREACHABLE, detail="timed out")))
 
     assert caught.value.error_code == ORIGIN_UNREACHABLE
     assert caught.value.error_codes == [ORIGIN_UNREACHABLE]
@@ -678,125 +434,30 @@ def test_gate_refuses_an_ambiguous_remote_and_only_warns_in_warn_mode() -> None:
     ambiguous = FreshnessVerdict("develop", None, FreshnessState.REMOTE_AMBIGUOUS, detail="alpha, beta")
 
     with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=ambiguous)
+        _gate(lanes=(ambiguous,))
 
     assert caught.value.error_codes == [ORIGIN_REMOTE_AMBIGUOUS]
     text = str(caught.value)
     assert "git config branch.develop.remote <name>" in text
     assert "alpha, beta" in text
     assert text.splitlines()[-1] == _OPT_OUT_LINE
-    (warning,) = _gate(evidence=ambiguous, setting=_FLAG_WARN_SETTING)
+    (warning,) = _gate(lanes=(ambiguous,), setting=_FLAG_WARN_SETTING)
     assert warning.startswith(f"{ORIGIN_REMOTE_AMBIGUOUS}: develop")
 
 
-def test_gate_lists_every_distinct_code_evidence_first() -> None:
+def test_gate_lists_every_distinct_code_in_lane_order() -> None:
     with pytest.raises(OriginFreshnessRefused) as caught:
         _gate(
-            evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1),
-            lanes=(_verdict(FreshnessState.BEHIND, "kitty/lane-a", behind=2), _verdict(FreshnessState.BEHIND, "kitty/lane-b", behind=1)),
+            lanes=(
+                _verdict(FreshnessState.UNREACHABLE, "kitty/lane-c", detail="timed out"),
+                _verdict(FreshnessState.BEHIND, "kitty/lane-a", behind=2),
+                _verdict(FreshnessState.BEHIND, "kitty/lane-b", behind=1),
+            ),
         )
 
-    assert caught.value.error_codes == [ORIGIN_STATUS_STALE, ORIGIN_LANE_STALE]
-    assert caught.value.error_code == ORIGIN_STATUS_STALE
+    assert caught.value.error_codes == [ORIGIN_UNREACHABLE, ORIGIN_LANE_STALE]
+    assert caught.value.error_code == ORIGIN_UNREACHABLE
     assert len(caught.value.verdicts) == 3
-
-
-def test_status_refusal_text_names_branch_counts_remote_remedy_and_opt_out() -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=2, ahead=1), evidence_checkout=Path("/work/repo"))
-
-    lines = str(caught.value).splitlines()
-    assert lines[0] == f"{ORIGIN_STATUS_STALE}: develop is behind (2 behind / 1 ahead of origin/develop)"
-    assert "git -C /work/repo pull origin develop" in str(caught.value)
-    assert lines[-1] == _OPT_OUT_LINE
-
-
-def test_status_refusal_with_merge_record_starts_remedy_with_abort() -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), merge_record_exists=True)
-
-    text = str(caught.value)
-    abort_at = text.index("spec-kitty consolidate --abort")
-    assert abort_at < text.index("git -C /work/repo pull origin develop") < text.index("spec-kitty consolidate\n")
-
-
-def test_status_refusal_without_a_holding_checkout_fast_forwards_the_branch_ref() -> None:
-    """No checkout holds the branch: `git pull` in the root checkout would merge it into the current branch."""
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.BEHIND, "kitty/mission-x", behind=1), evidence_checkout=None)
-
-    text = str(caught.value)
-    assert "git fetch origin kitty/mission-x:kitty/mission-x" in text
-    assert "git pull" not in text
-
-
-def test_status_refusal_with_a_merge_record_and_no_checkout_still_aborts_first() -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), merge_record_exists=True, evidence_checkout=None)
-
-    lines = str(caught.value).splitlines()
-    assert lines[1] == "  A consolidation record exists. Recover with:"
-    assert lines[2] == "    spec-kitty consolidate --abort"
-    assert lines[3] == "    git fetch origin develop:develop"
-
-
-def test_diverged_status_with_a_holding_checkout_merges_explicitly() -> None:
-    """A plain `git pull` aborts on git >= 2.33 without pull.rebase, so a diverged branch is pulled with --no-rebase."""
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.DIVERGED, "develop", behind=1, ahead=2), evidence_checkout=Path("/work/repo"))
-
-    text = str(caught.value)
-    assert "git -C /work/repo pull --no-rebase origin develop" in text
-    assert "git fetch origin develop:develop" not in text
-
-
-def test_diverged_status_without_a_holder_says_to_check_the_branch_out_first() -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.DIVERGED, "kitty/mission-x", behind=1, ahead=1), evidence_checkout=None)
-
-    text = str(caught.value)
-    assert "git worktree add <path> kitty/mission-x" in text
-    assert "git switch kitty/mission-x" in text
-    assert text.index("git worktree add") < text.index("git pull --no-rebase origin kitty/mission-x")
-    assert "git fetch origin kitty/mission-x:kitty/mission-x" not in text
-
-
-def test_diverged_status_with_a_merge_record_still_aborts_first() -> None:
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.DIVERGED, "develop", behind=1, ahead=1), merge_record_exists=True, evidence_checkout=Path("/work/repo"))
-
-    lines = str(caught.value).splitlines()
-    record = next(i for i, line in enumerate(lines) if "consolidation record exists" in line)
-    assert lines[record + 1] == "    spec-kitty consolidate --abort"
-    assert lines[record + 2] == "    git -C /work/repo pull --no-rebase origin develop"
-    assert lines[record + 3] == "    spec-kitty consolidate"
-
-
-@pytest.mark.parametrize("merge_record_exists", [False, True], ids=["no-record", "record"])
-def test_diverged_status_names_the_publish_route_for_a_branch_rebuilt_on_purpose(merge_record_exists: bool) -> None:
-    # #8525: a branch rebuilt to take a refused commit off it diverges from its remote; merging it
-    # back reintroduces the commit, so the remedy names the publish route beside the merge.
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(
-            evidence=_verdict(FreshnessState.DIVERGED, "kitty/mission-x", behind=2, ahead=2),
-            merge_record_exists=merge_record_exists,
-            evidence_checkout=Path("/work/repo"),
-        )
-
-    text = str(caught.value)
-    assert "git push --force-with-lease origin kitty/mission-x" in text
-    # Read from the top, the rebuilt-branch route comes before any merge or consolidate step.
-    assert text.index("--force-with-lease") < text.index("pull --no-rebase")
-    if merge_record_exists:
-        assert text.index("--force-with-lease") < text.index("spec-kitty consolidate --abort")
-
-
-def test_a_behind_status_has_no_publish_route() -> None:
-    # Strictly behind: nothing was rebuilt locally, so a fast-forward is the whole remedy.
-    with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), evidence_checkout=Path("/work/repo"))
-
-    assert "--force-with-lease" not in str(caught.value)
 
 
 def test_lane_refusal_text_gives_fetch_and_branch_force_remedy() -> None:
@@ -811,7 +472,7 @@ def test_lane_refusal_text_gives_fetch_and_branch_force_remedy() -> None:
 
 def test_unreachable_refusal_text_points_at_network_and_credentials() -> None:
     with pytest.raises(OriginFreshnessRefused) as caught:
-        _gate(evidence=_verdict(FreshnessState.UNREACHABLE, "develop", detail="remote origin unreachable: timed out"))
+        _gate(lanes=(_verdict(FreshnessState.UNREACHABLE, "develop", detail="remote origin unreachable: timed out"),))
 
     text = str(caught.value)
     assert text.startswith(f"{ORIGIN_UNREACHABLE}: develop is unreachable")
@@ -825,26 +486,25 @@ def test_unreachable_refusal_text_points_at_network_and_credentials() -> None:
     # A timeout is "slow", not "down": the text names the bound and says to retry before opting out.
     slow = FreshnessVerdict("develop", "origin", FreshnessState.UNREACHABLE, detail="remote origin unreachable: timed out", timeout_seconds=15.0)
     with pytest.raises(OriginFreshnessRefused) as timed_out:
-        _gate(evidence=slow)
+        _gate(lanes=(slow,))
     assert "did not answer within 15 s" in str(timed_out.value) and "retry" in str(timed_out.value)
     assert f"{ORIGIN_CHECK_ENV}=off" in str(timed_out.value)
 
 
 def test_warn_mode_returns_warnings_naming_verdict_and_source_instead_of_raising() -> None:
     warnings = _gate(
-        evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1),
-        lanes=(_verdict(FreshnessState.UNREACHABLE, detail="timed out"),),
+        lanes=(_verdict(FreshnessState.BEHIND, "kitty/lane-b", behind=1), _verdict(FreshnessState.UNREACHABLE, detail="timed out")),
         setting=_FLAG_WARN_SETTING,
     )
 
     assert len(warnings) == 2
     assert all("flag" in warning for warning in warnings)
-    assert ORIGIN_STATUS_STALE in warnings[0] and "develop" in warnings[0]
+    assert ORIGIN_LANE_STALE in warnings[0] and "kitty/lane-b" in warnings[0]
     assert ORIGIN_UNREACHABLE in warnings[1]
 
 
 def test_warn_mode_names_the_environment_source() -> None:
-    warnings = _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), setting=OriginCheckSetting(OriginCheckMode.WARN, "environment"))
+    warnings = _gate(lanes=(_verdict(FreshnessState.BEHIND, behind=1),), setting=OriginCheckSetting(OriginCheckMode.WARN, "environment"))
 
     assert "environment" in warnings[0]
 

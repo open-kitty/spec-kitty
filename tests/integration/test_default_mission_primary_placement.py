@@ -28,7 +28,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     run_finalize,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 _PRIMARY_KINDS = ("SPEC", "TASKS_INDEX", "WORK_PACKAGE_TASK", "PRIMARY_METADATA")
 
@@ -122,13 +122,11 @@ def test_status_write_after_root_moved_is_readable_through_the_door(tmp_path: Pa
     assert surface.path is not None and surface.path.resolve() == held_dir.resolve(), surface
     assert any(event.wp_id == "WP01" and str(event.to_lane) == "claimed" for event in events)
 
-    # The transactional door (move-task) writes and commits on the topic holder too.
+    # The transactional door (move-task) writes there too, and no checkout receives a status file.
     from specify_cli.coordination.status_transition import emit_status_transition_transactional
     from specify_cli.status.models import TransitionRequest
 
     emit_status_transition_transactional(TransitionRequest(mission_dir=write_dir, mission_slug=mission.slug, wp_id="WP02", to_lane="claimed", actor="claude"))
     events = read_status_events(resolve_status_read(mission.root, mission.slug))
     assert any(event.wp_id == "WP02" and str(event.to_lane) == "claimed" for event in events)
-    assert "claimed" in git(holder, "show", f"HEAD:kitty-specs/{mission.slug}/status.events.jsonl")
-    stale = (mission.root_mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert '"to_lane":"claimed"' not in stale.replace(" ", "")
+    assert not [path for root in (held_dir, mission.root_mission_dir) for path in root.glob("status.*")]

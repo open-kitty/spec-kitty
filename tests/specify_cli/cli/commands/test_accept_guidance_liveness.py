@@ -57,17 +57,16 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.emit import build_claim_policy_metadata
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import materialize
+from tests._support.mission_definition import record_without_path_conventions
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
-from tests._support.mission_definition import record_without_path_conventions
 
 # Marked for mutmut sandbox skip — subprocess/git-backed fixture, mirroring
 # the sibling accept CLI regression suites (test_accept_clean_tree.py etc.).
 pytestmark = [pytest.mark.regression, pytest.mark.non_sandbox, pytest.mark.git_repo]
 
 _SLUG = "2745-accept-guidance-liveness"
-_MISSION_ID = "01K5ACCEPTGUIDANCELIVENESS0"
+_MISSION_ID = "01K5ACCEPTGVJDANCEKJVENESS"
 
 #: The impossible, historically-emitted instruction (retired
 #: ``assert_not_protected_branch`` / ``ProtectedBranchCommitError`` wording).
@@ -205,7 +204,6 @@ def _build_accept_ready_mission_with_no_lane_branch(repo_root: Path) -> Path:
             reason="Test setup: skip to done",
         ),
     )
-    materialize(feature_dir)
 
     write_lanes_json(
         feature_dir,

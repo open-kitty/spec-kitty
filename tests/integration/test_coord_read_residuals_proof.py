@@ -38,7 +38,6 @@ flat (single-branch) mission, where the routing is a structural no-op.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -50,12 +49,13 @@ from tests._meta_write_support import stamp_fixture_acceptance
 import typer
 
 from tests.integration.coord_topology_fixture import (
-    SENTINEL_HUSK_MISSION_ID,
-    SENTINEL_HUSK_MISSION_TYPE,
     CoordTopologyContext,
     FlatTopologyContext,
+    SENTINEL_HUSK_MISSION_ID,
+    SENTINEL_HUSK_MISSION_TYPE,
     _git,
     build_flat_topology_mission,
+    record_fixture_status,
     record_wp01_implementation,
 )
 
@@ -229,6 +229,7 @@ def test_materialize_worktree_topology_returns_primary_worktrees(
     from specify_cli.core.worktree_topology import materialize_worktree_topology
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     _assert_divergence_triad(ctx)
 
     topo = materialize_worktree_topology(ctx.repo, ctx.slug)
@@ -355,70 +356,18 @@ def test_scan_recovery_state_returns_primary_lane_membership(
 # ===========================================================================
 
 
-def test_recovery_status_leg_reads_coord_husk_not_primary(
-    coord_topology_mission_sentinel_meta: CoordTopologyContext,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``scan_recovery_state`` reads the STATUS event log from the COORD husk.
-
-    NFR-001 primary evidence: the status read door's ``read_status_events`` is invoked
-    ONLY with a surface on the coord husk dir during the scan — NEVER the PRIMARY dir —
-    and the resolved ``status_lane`` reflects the coord event (a returned domain value).
-
-    Revert-fails guard (executed below): re-routing the STATUS leg to PRIMARY (at the
-    door, ``resolve_status_read``, #7310) makes the scan read the PRIMARY decoy — whose
-    event carries a non-reducible marker — so ``status_lane`` collapses to the
-    ``planned`` default, flipping the domain value. A silent STATUS→PRIMARY re-route is
-    caught.
-    """
-    from specify_cli import status as status_mod
-    from specify_cli.lanes import recovery
+def test_recovery_status_leg_reads_the_ledger(coord_topology_mission: CoordTopologyContext) -> None:
+    """``scan_recovery_state`` reports the lane the ledger holds, not what either stored status log says."""
     from specify_cli.lanes.branch_naming import code_lane_branch_name
     from specify_cli.lanes.recovery import scan_recovery_state
 
-    ctx = coord_topology_mission_sentinel_meta
-    _assert_divergence_triad(ctx)
+    ctx = coord_topology_mission
+    record_fixture_status(ctx, "claimed", "in_progress")
+    _git_branch(ctx, code_lane_branch_name(ctx.slug, "lane-a"))
 
-    # Seed a reducible 'claimed' event on the COORD husk (the shared fixture stuffs
-    # a non-reducible string marker into evidence — a wrong-leg probe — which the
-    # real reducer rejects; the STATUS leg needs a reducible log to yield a lane).
-    _seed_reducible_event(ctx.coord_feature_dir, ctx.slug, to_lane="claimed")
-    lane_branch = code_lane_branch_name(ctx.slug, "lane-a")
-    _git_branch(ctx, lane_branch)
+    wp01 = next(state for state in scan_recovery_state(ctx.repo, ctx.slug) if state.wp_id == "WP01")
 
-    # Pass-through spy capturing the dir of every surface the read door reads during the scan.
-    real_read_status_events = status_mod.read_status_events
-    seen_dirs: list[Any] = []
-
-    def _spy_read_status_events(surface: Any) -> Any:
-        seen_dirs.append(surface.path)
-        return real_read_status_events(surface)
-
-    monkeypatch.setattr(status_mod, "read_status_events", _spy_read_status_events)
-
-    states = scan_recovery_state(ctx.repo, ctx.slug)
-    wp01 = next(rs for rs in states if rs.wp_id == "WP01")
-
-    assert ctx.coord_feature_dir in seen_dirs, "NFR-001: the STATUS leg must read the event log from the COORD husk"
-    assert ctx.primary_feature_dir not in seen_dirs, (
-        "NFR-001 REGRESSION: a STATUS read was routed to PRIMARY — the event log must stay coord-aware (zero STATUS legs re-routed)"
-    )
-    assert wp01.status_lane == "claimed", f"the WP status_lane must reflect the COORD husk event (read coord-aware); got {wp01.status_lane!r}"
-
-    # --- Executed revert-fails guard: re-route the STATUS leg to PRIMARY. ---
-    seen_dirs.clear()
-    real_resolve_status_read = recovery.resolve_status_read
-
-    def _rerouted_to_primary(repo_root: Path, mission: str) -> Any:
-        return dataclasses.replace(real_resolve_status_read(repo_root, mission), path=ctx.primary_feature_dir)
-
-    monkeypatch.setattr(recovery, "resolve_status_read", _rerouted_to_primary)
-    reverted_states = recovery.scan_recovery_state(ctx.repo, ctx.slug)
-    reverted_wp01 = next(rs for rs in reverted_states if rs.wp_id == "WP01")
-    assert ctx.primary_feature_dir in seen_dirs, "the revert must route the STATUS read to PRIMARY (guard setup sanity)"
-    assert reverted_wp01.status_lane != "claimed", (
-        "REVERT GUARD FAILED: a silent STATUS→PRIMARY re-route went undetected — the PRIMARY decoy event is non-reducible so status_lane must NOT be 'claimed'"
-    )
+    assert wp01.status_lane == "in_progress"
 
 
 def test_executor_status_feature_dir_stays_coord_aware(
@@ -490,6 +439,7 @@ def test_flat_topology_materialize_is_noop(
     from specify_cli.core.worktree_topology import materialize_worktree_topology
 
     ctx = flat_topology_mission
+    record_fixture_status(ctx)
     topo = materialize_worktree_topology(ctx.repo, ctx.slug)
 
     assert {entry.wp_id for entry in topo.entries} == {"WP01"}
@@ -698,30 +648,3 @@ def _git_branch(ctx: CoordTopologyContext | FlatTopologyContext, branch: str) ->
         capture_output=True,
         text=True,
     )
-
-
-def _seed_reducible_event(feature_dir: Any, slug: str, *, to_lane: str) -> None:
-    """Write a single reducible status event (``planned`` → *to_lane*) for WP01.
-
-    The shared fixture stuffs a plain-string marker into ``evidence`` (a wrong-leg
-    probe) which the real reducer rejects; a coord-aware STATUS read therefore
-    needs a reducible log to yield a concrete lane. We overwrite the target dir's
-    event log with a production-shaped ``claimed`` event for WP01 — exercising the
-    STATUS leg legitimately while leaving the PRIMARY tasks/identity routing under
-    test untouched.
-    """
-    event = {
-        "actor": "claude",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": "01KW2E7AFC00000000000CLAIM",
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": slug,
-        "force": False,
-        "from_lane": "planned",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": to_lane,
-        "wp_id": "WP01",
-    }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")

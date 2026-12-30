@@ -33,6 +33,7 @@ from tests.integration.coord_topology_fixture import CoordTopologyContext, coord
 from tests._support.mission_definition import record_without_path_conventions
 from tests.lane_test_utils import derive_mission_id, write_single_lane_manifest
 from tests.specify_cli.test_acceptance_regressions import _create_test_feature
+from tests._support.status_seed import seed_status_rows
 from tests.status.conftest import seed_wp_to_planned
 
 # Re-exported so pytest discovers the coordination-topology fixture in this module.
@@ -192,8 +193,8 @@ def test_a_synthetic_cancellation_is_not_ready(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _event_row(n: int, slug: str, from_lane: str, to_lane: str, actor: object, **extra: Any) -> str:
-    row: dict[str, Any] = {
+def _event_row(n: int, slug: str, from_lane: str, to_lane: str, actor: object, **extra: Any) -> dict[str, Any]:
+    return {
         "event_id": f"01M5781C00RD000000000000{n:02d}",
         "mission_slug": slug,
         "wp_id": "WP01",
@@ -205,11 +206,10 @@ def _event_row(n: int, slug: str, from_lane: str, to_lane: str, actor: object, *
         "execution_mode": "worktree",
         **extra,
     }
-    return json.dumps(row) + "\n"
 
 
 def test_an_api_claimed_wp_on_the_coordination_surface_passes_the_strict_gate(coord_topology_mission: CoordTopologyContext) -> None:
-    """The claim rows sit on the coordination surface, exactly as on disk in the #5781 reproduction.
+    """The claim rows of the #5781 reproduction, on a coordination Mission.
 
     This fixture carries no planning artifacts or acceptance matrix, so the summary is not ``ok``
     on those; the test judges only the metadata axis and the lane the gate reads.
@@ -218,18 +218,16 @@ def test_an_api_claimed_wp_on_the_coordination_surface_passes_the_strict_gate(co
     review = {"reviewer": "codex", "verdict": "approved", "reference": "review-5781"}
     claude = {"tool": "claude", "role": "implementer", "profile": None, "model": None}
     codex = {"tool": "codex", "role": "reviewer", "profile": None, "model": None}
-    ctx.status_events_path.write_text(
-        "".join(
-            [
-                _event_row(1, ctx.slug, "genesis", "planned", "finalize-tasks"),
-                _event_row(2, ctx.slug, "planned", "claimed", claude, policy_metadata=dict(_ORCHESTRATOR_POLICY)),
-                _event_row(3, ctx.slug, "claimed", "in_progress", claude, policy_metadata=dict(_ORCHESTRATOR_POLICY)),
-                _event_row(4, ctx.slug, "in_progress", "for_review", claude),
-                _event_row(5, ctx.slug, "for_review", "in_review", codex),
-                _event_row(6, ctx.slug, "in_review", "approved", codex, review_result=review),
-            ]
-        ),
-        encoding="utf-8",
+    seed_status_rows(
+        ctx.repo / "kitty-specs" / ctx.slug,
+        [
+            _event_row(1, ctx.slug, "genesis", "planned", "finalize-tasks"),
+            _event_row(2, ctx.slug, "planned", "claimed", claude, policy_metadata=dict(_ORCHESTRATOR_POLICY)),
+            _event_row(3, ctx.slug, "claimed", "in_progress", claude, policy_metadata=dict(_ORCHESTRATOR_POLICY)),
+            _event_row(4, ctx.slug, "in_progress", "for_review", claude),
+            _event_row(5, ctx.slug, "for_review", "in_review", codex),
+            _event_row(6, ctx.slug, "in_review", "approved", codex, review_result=review),
+        ],
     )
 
     summary = collect_feature_summary(ctx.repo, ctx.slug, strict_metadata=True, mutate_matrix=False)

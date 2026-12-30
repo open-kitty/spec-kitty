@@ -21,7 +21,7 @@ import pytest
 from tests.integration.test_default_mission_consolidate_lands_primary import Built, _ok, build, cli
 from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement import git
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 
 @pytest.fixture(autouse=True)

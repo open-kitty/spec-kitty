@@ -39,6 +39,7 @@ from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
 
 from tests.runtime._next_mission_scaffold import direct_on_main_meta
 from tests._factories import provision_test_charter
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -159,7 +160,7 @@ def _scaffold_project(tmp_path: Path, *, mission_slug: str, mission_type: str) -
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps(direct_on_main_meta(mission_type, mission_id="01HSEAMTESTMISSIONULID0001")),
+        json.dumps(direct_on_main_meta(mission_type, mission_id="01K2SEAM000000000000000001")),
         encoding="utf-8",
     )
     return repo_root
@@ -177,6 +178,7 @@ def _write_three_step_mission(repo_root: Path, mission_type: str, mission_slug: 
 
     source = write_definition(repo_root / ".kittify" / "mission-types" / mission_type, mission_type, ("step_one", "step_two", "execute"))
     record_mission_type(repo_root / "kitty-specs" / mission_slug, mission_type, source=source)
+    start_ledger(repo_root / "kitty-specs" / mission_slug)
 
 
 class TestNextAdvanceLifecycleSeamEffects:

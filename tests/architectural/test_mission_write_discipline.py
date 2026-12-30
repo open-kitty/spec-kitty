@@ -6,8 +6,7 @@ other's data:
 
 1. **Status and run logs are only rewritten by construction-safe code.**
    * Any ``truncate`` / ``ftruncate`` shape and any ``.unlink(`` of an expression
-     naming the event log is flagged outside the primitive
-     ``src/specify_cli/status/mission_write.py``.
+     naming the event log is flagged, everywhere.
    * A *whole-file rewrite* of a status log (``status.events.jsonl``) or a run
      log / run state (``run.events.jsonl`` / ``state.json``) is flagged. The
      sinks are ``write_text`` / ``write_bytes``, a clobbering ``open`` (a mode
@@ -20,11 +19,10 @@ other's data:
      ``src/runtime`` is scanned with the run-log and run-state names (FR-008).
 
    **Stated structural non-sinks** (each has a near-miss test):
-   * an append-only ``open(..., "a")`` — the engine's ``_append_event`` and
-     ``status/store.py``'s canonical append never clobber;
+   * an append-only ``open(..., "a")`` — the engine's ``_append_event`` never
+     clobbers;
    * an exclusive create ``open(..., "x")`` — it fails if the file exists, so it
-     cannot clobber an earlier writer's log (the lane auto-rebase hydrate uses
-     this);
+     cannot clobber an earlier writer's log;
    * the tmp-then-``os.replace`` publish of a freshly built file — when the
      ``os.replace`` / ``shutil.move`` source is a name opened ``"w"``/``"x"`` in
      the same function, the replace publishes fresh content and clobbers nothing
@@ -44,7 +42,7 @@ other's data:
    never by an allowlist entry.
 
 2. **Read/sink pairs in one locked region (FR-006, A11).** A registered sink
-   (``_append_entry``, ``_repair_status_log_phases``) must sit in a *locked region*. A
+   (``_append_entry``) must sit in a *locked region*. A
    callable passed into a lock region is accepted only when its reference is
    *solely* the function of a call: passing it as an argument or keyword
    (``Thread(target=f)``, ``submit(f)``, ``partial(f)``), returning it, assigning
@@ -110,9 +108,6 @@ _RUNTIME = _REPO_ROOT / "src" / "runtime"
 _PRIMITIVE = "src/specify_cli/status/mission_write.py"
 _TASKS = "src/specify_cli/cli/commands/agent/tasks.py"
 _TRACER = "src/specify_cli/retrospective/tracer_writer.py"
-_MISSION_STATE = "src/specify_cli/migration/mission_state.py"
-_BOOKKEEPING = "src/specify_cli/consolidation/bookkeeping_projection.py"
-_AUTO_REBASE = "src/specify_cli/lanes/auto_rebase.py"
 
 _TRUNCATE_NAMES = frozenset({"truncate", "ftruncate"})
 _TRUNCATE_HOSTS = frozenset({"os", "posix"})
@@ -138,7 +133,7 @@ _OS_HOSTS = frozenset({"os", "posix"})
 
 # Allowlists are intentionally empty (shrink-only at zero). The only exclusion is
 # the primitive's own module, per NFR-004 ("the primitive's own sites").
-_ALLOWED_TRUNCATE_FILES: frozenset[str] = frozenset({_PRIMITIVE})
+_ALLOWED_TRUNCATE_FILES: frozenset[str] = frozenset()
 _RULE1_EXCLUDED_FILES: frozenset[str] = frozenset({_PRIMITIVE})
 _RULE3_EXCLUDED_FILES: frozenset[str] = frozenset({_PRIMITIVE})
 _RULE4_EXCLUDED_FILES: frozenset[str] = frozenset({_PRIMITIVE})
@@ -185,12 +180,6 @@ SINK_PAIRS: tuple[SinkPair, ...] = (
         read="_read_current_coord_content",
         path=_TRACER,
         rationale="tracer-append: read and merge happen in the stage thunk run under mission_write_lock",
-    ),
-    SinkPair(
-        sink="_repair_status_log_phases",
-        read="_read_jsonl_rows",
-        path=_MISSION_STATE,
-        rationale="mission-state repair (#5974): the event-log read and the canonicalize/replace phases share one mission_write_lock hold in _repair_mission",
     ),
 )
 
@@ -1051,24 +1040,18 @@ def test_scan_reaches_every_tracked_file() -> None:
 
 
 def test_allowlists_are_empty() -> None:
-    assert {_PRIMITIVE} == _ALLOWED_TRUNCATE_FILES == _RULE1_EXCLUDED_FILES == _RULE3_EXCLUDED_FILES == _RULE4_EXCLUDED_FILES
+    assert not _ALLOWED_TRUNCATE_FILES
+    assert {_PRIMITIVE} == _RULE1_EXCLUDED_FILES == _RULE3_EXCLUDED_FILES == _RULE4_EXCLUDED_FILES
 
 
-def test_rule1_truncate_only_in_the_primitive() -> None:
+def test_rule1_nothing_truncates_a_log() -> None:
     found = _scan_tree()["truncate"]
-    assert not found, f"truncate/unlink of the status log outside {_PRIMITIVE}:\n{_fmt(found)}"
+    assert not found, f"truncate/unlink of a status or run log:\n{_fmt(found)}"
 
 
 def test_rule1_wholefile_rewrites_are_locked_or_structural() -> None:
     found = _scan_tree()["wholefile"]
     assert not found, f"whole-file rewrite of a status/run log outside a lock or the primitive:\n{_fmt(found)}"
-
-
-def test_rule1_floor_primitive_holds_its_sites() -> None:
-    """Non-vacuity: the scanner still sees both kinds of site in the primitive (a rename of either would blind rule 1)."""
-    reasons = Counter(why for _, why in find_truncate_sites(_parse(_REPO_ROOT / _PRIMITIVE)))
-    assert reasons["attribute .ftruncate"] >= 1
-    assert reasons["unlink of the event log"] >= 1
 
 
 def test_rule1_floor_runtime_engine_is_scanned() -> None:
@@ -1078,20 +1061,6 @@ def test_rule1_floor_runtime_engine_is_scanned() -> None:
     sink_kinds = {kind for _, _, kind, _ in _wholefile_sinks(tree)}
     assert any(kind.startswith("os.replace") for kind in sink_kinds), "engine _write_snapshot os.replace should be seen"
     assert find_wholefile_rewrite_sites(tree) == [], "the engine's append + tmp-replace publish are structural non-sinks"
-
-
-def test_rule1_floor_mission_state_repair_events_rewrite_is_seen() -> None:
-    """Non-vacuity for #5974: the repair's event-log ``atomic_write`` is recognised as a log sink (and is locked).
-
-    ``_wholefile_sinks`` lists every ``atomic_write`` whatever its target, so the floor asserts the target IS the
-    event log. A rename of ``events_path`` to an unrecognised name would blind rule 1 and turn this red.
-    """
-    tree = _parse(_REPO_ROOT / _MISSION_STATE)
-    func = next(f for f in _functions(tree) if getattr(f, "name", None) == "_repair_events_phase")
-    tracked = _tracked_log_names(func)
-    log_writes = [node for node, target, kind, _ in _wholefile_sinks(func) if kind == "atomic_write" and _is_log_target(target, tracked)]
-    assert log_writes, "_repair_events_phase's atomic_write onto the event log is no longer recognised as a log sink"
-    assert find_wholefile_rewrite_sites(tree) == [], "the repair's event-log rewrite must sit in a Mission-lock region"
 
 
 def test_rule2_sinks_are_in_a_locked_region() -> None:
@@ -1424,21 +1393,6 @@ class _StripLockWith(_Mutation):
         return node
 
 
-class _ExclusiveCreateToClobber(_Mutation):
-    """``open(target, "x")`` -> ``open(target, "w")``: the exclusive create turns into a clobber."""
-
-    def visit_Call(self, node: ast.Call) -> ast.AST:
-        self.generic_visit(node)
-        opened = _open_target_and_mode(node)
-        if opened is not None and "x" in opened[1]:
-            self.changed += 1
-            return ast.copy_location(
-                ast.Call(func=node.func, args=[node.args[0], ast.Constant("w")], keywords=list(node.keywords)),
-                node,
-            )
-        return node
-
-
 def _mutate(rel: str, transformer: _Mutation) -> ast.AST:
     transformer.changed = 0  # a parametrized instance is reused on a rerun; count this application only
     tree = ast.fix_missing_locations(transformer.visit(copy.deepcopy(_parse(_REPO_ROOT / rel))))
@@ -1452,111 +1406,8 @@ def test_self_mutation_tracer_without_the_lock_is_flagged() -> None:
     assert any("_append_entry" in why for _, why in find_sink_findings(mutated, _TRACER))
 
 
-def test_self_mutation_bookkeeping_projection_without_the_lock_is_flagged() -> None:
-    """The status-log projection passes only because its rewrite sits under the Mission lock."""
-    mutated = _mutate(_BOOKKEEPING, _StripLockWith())
-    assert find_wholefile_rewrite_sites(mutated), "stripping the lock must expose the projection's status-log rewrite"
-
-
-def test_self_mutation_auto_rebase_clobber_create_is_flagged() -> None:
-    """The lane hydrate passes only because it uses an exclusive create, not a clobbering open."""
-    mutated = _mutate(_AUTO_REBASE, _ExclusiveCreateToClobber())
-    assert find_wholefile_rewrite_sites(mutated), "turning the exclusive create into a clobber must expose the hydrate rewrite"
-
-
 def test_self_mutation_meta_writer_without_the_lock_is_flagged() -> None:
     """``mission_metadata.py`` passes rule 4 only because its ``meta.json`` writes sit under the Mission lock."""
     mutated = _mutate(_META_MODULE, _StripLockWith())
     self_locked = collect_self_locked_named_sinks((mutated,))
     assert find_mission_file_sink_findings(mutated, self_locked=self_locked), "stripping the lock must expose the meta.json writers"
-
-
-# --------------------------------------------------------------------------- SC-002: mission-state repair lock mutants (#5974)
-
-_REPAIR_OUTER = "_repair_mission"
-_REPAIR_INNER = "_repair_events_phase"
-_MSG_RULE1 = "atomic_write whole-file rewrite of a status/run log outside a Mission-lock region"
-_MSG_NOT_LOCKED = "_repair_status_log_phases: not inside a locked region"
-_MSG_READ_SPLIT = "_repair_status_log_phases: its read _read_jsonl_rows is not in the same locked region"
-
-
-class _UnwrapLocksIn(_Mutation):
-    """``with <lock>: body`` -> ``body``, only inside the named function(s)."""
-
-    def __init__(self, *names: str) -> None:
-        super().__init__()
-        self._names = frozenset(names)
-        self._depth = 0
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
-        entered = node.name in self._names
-        self._depth += entered
-        self.generic_visit(node)
-        self._depth -= entered
-        return node
-
-    def visit_With(self, node: ast.With) -> ast.AST | list[ast.stmt]:
-        self.generic_visit(node)
-        if self._depth and _is_lock_with(node):
-            self.changed += 1
-            return node.body
-        return node
-
-
-class _MoveFirstReadBeforeLock(_Mutation):
-    """In ``_repair_mission`` move the first ``_read_jsonl_rows`` assignment out of the lock, just before it."""
-
-    def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
-        if node.name != _REPAIR_OUTER:
-            return node
-        for parent in ast.walk(node):
-            body = getattr(parent, "body", None)
-            if not isinstance(body, list):
-                continue
-            for index, stmt in enumerate(body):
-                if not _is_lock_with(stmt):
-                    continue
-                read = next((s for s in stmt.body if isinstance(s, ast.Assign) and _call_name(getattr(s.value, "func", s.value)) == "_read_jsonl_rows"), None)
-                if read is None:
-                    continue
-                stmt.body.remove(read)
-                body.insert(index, read)
-                self.changed += 1
-                return node
-        return node
-
-
-def _repair_findings(tree: ast.AST) -> tuple[list[str], list[str]]:
-    rule1 = [why for _, why in find_wholefile_rewrite_sites(tree)]
-    rule2 = [why for _, why in find_sink_findings(tree, _MISSION_STATE)]
-    return rule1, rule2
-
-
-def test_mission_state_repair_unmutated_tree_is_green_on_rules_1_and_2() -> None:
-    """Positive control: the fixed tree has no finding, so the mutant tests below can only go red because of the mutation."""
-    assert _repair_findings(_parse(_REPO_ROOT / _MISSION_STATE)) == ([], [])
-
-
-@pytest.mark.parametrize(
-    ("mutation", "expected_rule1", "expected_rule2"),
-    [
-        pytest.param(_UnwrapLocksIn(_REPAIR_INNER), [_MSG_RULE1], [], id="inner-lock-dropped"),
-        pytest.param(_UnwrapLocksIn(_REPAIR_OUTER), [], [_MSG_NOT_LOCKED], id="outer-hold-dropped"),
-        pytest.param(_UnwrapLocksIn(_REPAIR_INNER, _REPAIR_OUTER), [_MSG_RULE1], [_MSG_NOT_LOCKED], id="both-dropped"),
-        pytest.param(_MoveFirstReadBeforeLock(), [], [_MSG_READ_SPLIT], id="read-moved-out-of-the-lock"),
-    ],
-)
-def test_rule1_rule2_red_on_mission_state_repair_lock_mutants(mutation: _Mutation, expected_rule1: list[str], expected_rule2: list[str]) -> None:
-    """SC-002: each way of reopening #5974 turns the gate red, with the finding that names it."""
-    mutant = _mutate(_MISSION_STATE, mutation)
-    assert _repair_findings(mutant) == (expected_rule1, expected_rule2)
-
-
-def test_mission_state_repair_unwrap_mutations_remove_the_locks_they_claim() -> None:
-    """Non-vacuity of the mutation itself: each named function really loses at least one lock ``with``."""
-    for name in (_REPAIR_INNER, _REPAIR_OUTER):
-        mutation = _UnwrapLocksIn(name)
-        mutant = _mutate(_MISSION_STATE, mutation)
-        assert mutation.changed >= 1, f"{name} has no Mission-lock with to unwrap"
-        func = next(n for n in ast.walk(mutant) if isinstance(n, ast.FunctionDef) and n.name == name)
-        assert not [n for n in ast.walk(func) if isinstance(n, ast.With) and _is_lock_with(n)], f"{name} still holds a Mission-lock with"

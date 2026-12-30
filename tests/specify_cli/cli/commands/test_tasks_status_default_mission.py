@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._support.served_rows import state_mission_ledger
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
@@ -39,7 +40,7 @@ def _make_mission(project: Path, slug: str, *, merged: bool = False) -> None:
     # non-empty ``mission_id`` (or git tracks it); without one it is read-side residue and the sole-active default
     # finds no candidate. The id is distinct per slug (built on the slug's mid8) so several Missions stay several.
     meta: dict[str, str] = {
-        "mission_id": slug.rsplit("-", 1)[-1].ljust(26, "0"),
+        "mission_id": slug.rsplit("-", 1)[-1].replace("U", "W").ljust(26, "0"),
         "mission_slug": slug,
         "mission_type": "software-dev",
         "target_branch": "main",
@@ -48,6 +49,7 @@ def _make_mission(project: Path, slug: str, *, merged: bool = False) -> None:
         # ``merged_at`` is the explicit completion marker ``is_mission_completed`` honours.
         meta["merged_at"] = "2026-01-01T00:00:00+00:00"
     (mission / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    state_mission_ledger(mission)
 
 
 def test_bare_status_defaults_to_the_only_mission(project: Path) -> None:

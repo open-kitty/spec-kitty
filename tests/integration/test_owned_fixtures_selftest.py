@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from tests._owned_fixtures import RSnapshotter
     from tests.integration.conftest import OwnedCheckouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _git(root: Path, *args: str) -> str:

@@ -2,33 +2,28 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
-from tests._support.ledger_harness import PredeterminedLedger
-from tests._support.served_rows import serve_self_approvals
 import typer
+from ulid import ULID
 
 from specify_cli.cli.commands.consolidate import (
     _collect_hollow_review_warnings,
     _warn_or_confirm_hollow_reviews,
 )
+from specify_cli.status import emit_reviewer_self_approval
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
 
 
-def test_collect_hollow_review_warnings_reads_force_count_and_self_approval(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+def test_collect_hollow_review_warnings_reads_force_count_and_self_approval(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(
-        json.dumps({"work_packages": {"WP01": {"force_count": 3}, "WP02": {"force_count": 0}}}),
-        encoding="utf-8",
-    )
-    serve_self_approvals(
-        predetermined_ledger, feature_dir, [{"wp_id": "WP02", "implementing_actor": "codex", "intended_reviewer": "claude", "failure_reason": "exit 1"}]
+    _record(feature_dir, _undocumented_forces(3))
+    emit_reviewer_self_approval(
+        feature_dir, tmp_path, mission_slug="034-test", wp_id="WP02", implementing_actor="codex", intended_reviewer="claude", failure_reason="exit 1"
     )
 
     warnings = _collect_hollow_review_warnings(feature_dir, ["WP01", "WP02", "WP03"])
@@ -54,11 +49,7 @@ def test_warn_or_confirm_hollow_reviews_assume_yes_does_not_prompt(tmp_path: Pat
 
     monkeypatch.setattr(typer, "confirm", _declining_confirm)
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(
-        json.dumps({"work_packages": {"WP01": {"force_count": 2}}}),
-        encoding="utf-8",
-    )
+    _record(feature_dir, _undocumented_forces(2))
 
     _warn_or_confirm_hollow_reviews(feature_dir=feature_dir, wp_ids=["WP01"], assume_yes=True)
 
@@ -75,11 +66,7 @@ def test_warn_or_confirm_hollow_reviews_non_interactive_env_does_not_prompt(tmp_
     (and could hang an agent) whenever stdin merely looked like a TTY."""
     monkeypatch.setenv("SPEC_KITTY_NON_INTERACTIVE", "1")
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(
-        json.dumps({"work_packages": {"WP01": {"force_count": 2}}}),
-        encoding="utf-8",
-    )
+    _record(feature_dir, _undocumented_forces(2))
 
     _warn_or_confirm_hollow_reviews(feature_dir=feature_dir, wp_ids=["WP01"], assume_yes=False)
 
@@ -88,32 +75,50 @@ def test_warn_or_confirm_hollow_reviews_non_interactive_env_does_not_prompt(tmp_
     assert "Proceeding without interactive confirmation" in out
 
 
-def _write_force_history(feature_dir: Path, wp_id: str, review_refs: list[str | None], *, force_count: int) -> None:
-    """status.json reporting ``force_count`` plus the forced rewinds behind it.
+def _record(feature_dir: Path, steps: list[dict[str, object]]) -> None:
+    """Record WP01's *steps* (``actor``, ``to_lane`` and any other field of a row), each from the state the one before it left."""
+    feature_dir.mkdir(parents=True, exist_ok=True)
+    rows: list[dict[str, object]] = []
+    lane = "planned"
+    for n, step in enumerate(steps):
+        row: dict[str, object] = {
+            "event_id": str(ULID()),
+            "wp_id": "WP01",
+            "from_lane": lane,
+            "at": f"2026-10-07T10:{n:02d}:00+00:00",
+            "force": False,
+            "execution_mode": "worktree",
+            **step,
+        }
+        rows.append(row)
+        lane = str(step["to_lane"])
+    seed_status_rows(feature_dir, rows)
+
+
+def _undocumented_forces(count: int) -> list[dict[str, object]]:
+    """*count* forced moves no review documents, before the work package is claimed."""
+    return [{"actor": "operator", "to_lane": "planned", "force": True, "reason": "fixture"} for _ in range(count)]
+
+
+def _write_force_history(feature_dir: Path, review_refs: list[str | None], *after: dict[str, object]) -> None:
+    """One forced rewind to ``planned`` per review ref, then an approval, then the steps of *after*.
 
     Implementer and approver are the same actor, so the independent-reviewer
     suppression does not apply and only the force signal decides.
     """
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(
-        json.dumps({"work_packages": {wp_id: {"force_count": force_count}}}),
-        encoding="utf-8",
-    )
-    events = [{"event_id": "e00", "wp_id": wp_id, "actor": "claude", "from_lane": "planned", "to_lane": "in_progress"}]
-    for n, ref in enumerate(review_refs, 1):
-        events += [
-            {"event_id": f"f{n:02d}", "wp_id": wp_id, "actor": "claude", "force": True, "from_lane": "for_review", "to_lane": "planned", "review_ref": ref},
-            {"event_id": f"p{n:02d}", "wp_id": wp_id, "actor": "claude", "from_lane": "planned", "to_lane": "in_progress"},
-        ]
-    events.append({"event_id": "a00", "wp_id": wp_id, "actor": "claude", "from_lane": "in_review", "to_lane": "approved"})
-    seed_status_rows(feature_dir, events)
+    implement = [{"actor": "claude", "to_lane": lane} for lane in ("claimed", "in_progress", "for_review")]
+    steps: list[dict[str, object]] = [*implement]
+    for ref in review_refs:
+        steps += [{"actor": "claude", "to_lane": "planned", "force": True, "reason": "sent back", "review_ref": ref}, *implement]
+    steps += [{"actor": "claude", "to_lane": "in_review"}, {"actor": "claude", "to_lane": "approved"}]
+    _record(feature_dir, [*steps, *after])
 
 
 def test_documented_rejections_do_not_count_as_hollow_review(tmp_path: Path) -> None:
     """#2267: the --force a documented rejection requires is not hollow-review evidence."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     refs = ["review-cycle://034-test/WP01/review-cycle-1.md", "review-cycle://034-test/WP01/review-cycle-2.md"]
-    _write_force_history(feature_dir, "WP01", refs, force_count=2)
+    _write_force_history(feature_dir, refs)
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {}
 
@@ -121,58 +126,26 @@ def test_documented_rejections_do_not_count_as_hollow_review(tmp_path: Path) -> 
 def test_undocumented_forcing_still_warns(tmp_path: Path) -> None:
     """Non-vacuity: forced rewinds with only the force-override sentinel still warn."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    _write_force_history(feature_dir, "WP01", ["force-override", None], force_count=2)
+    _write_force_history(feature_dir, ["force-override", None])
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
 
 
 def test_an_attested_approval_does_not_confirm_an_independent_review(tmp_path: Path) -> None:
-    """#5668: ``--attest-approved-reviewed`` records an operator's forced ``approved -> approved``; it is not a review, so the warning stays."""
+    """#5668: ``--attest-approved-reviewed`` records an operator's forced ``approved -> approved``; it is not a review, so the warning stays
+    (and the attestation, a forced move, counts)."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    _write_force_history(feature_dir, "WP01", ["force-override", None], force_count=2)
-    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
-    attestation = {
-        "event_id": "z99",
-        "wp_id": "WP01",
-        "actor": "operator",
-        "force": True,
-        "from_lane": "approved",
-        "to_lane": "approved",
-        "policy_metadata": {"attestation": "approved_reviewed"},
-    }
-    with (feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as log:
-        log.write(json.dumps(attestation) + "\n")
+    attestation = {"actor": "operator", "to_lane": "approved", "force": True, "reason": "read it", "policy_metadata": {"attestation": "approved_reviewed"}}
+    _write_force_history(feature_dir, ["force-override", None], attestation)
 
-    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
+    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=3"]}
 
 
 def test_mixed_forcing_reports_the_undocumented_count(tmp_path: Path) -> None:
     """Only the undocumented forced transitions count towards the threshold."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
     refs = ["review-cycle://034-test/WP01/review-cycle-1.md", None, None]
-    _write_force_history(feature_dir, "WP01", refs, force_count=3)
-
-    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
-
-
-def test_duplicate_rejection_lines_are_discounted_once(tmp_path: Path) -> None:
-    """A merged log may repeat an event line; the reducer dedupes by event_id."""
-    feature_dir = tmp_path / "kitty-specs" / "034-test"
-    refs = ["review-cycle://034-test/WP01/review-cycle-1.md", None, None]
-    _write_force_history(feature_dir, "WP01", refs, force_count=3)
-    events_path = feature_dir / "status.events.jsonl"
-    first_rejection = events_path.read_text(encoding="utf-8").splitlines()[1]
-    with events_path.open("a", encoding="utf-8") as handle:
-        handle.write(first_rejection + "\n")
-
-    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
-
-
-def test_missing_event_log_keeps_the_raw_force_count(tmp_path: Path) -> None:
-    """No event log to correlate with: fail toward the warning."""
-    feature_dir = tmp_path / "kitty-specs" / "034-test"
-    _write_force_history(feature_dir, "WP01", ["review-cycle://034-test/WP01/review-cycle-1.md"] * 2, force_count=2)
-    (feature_dir / "status.events.jsonl").unlink()
+    _write_force_history(feature_dir, refs)
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
 
@@ -180,55 +153,36 @@ def test_missing_event_log_keeps_the_raw_force_count(tmp_path: Path) -> None:
 def test_review_claims_do_not_count_as_hollow_review(tmp_path: Path) -> None:
     """#2267: forced review claims (for_review -> in_progress) are the review path."""
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    _write_force_history(feature_dir, "WP01", [], force_count=2)
-    claims = [
-        {"event_id": f"c{n}", "wp_id": "WP01", "actor": "claude", "force": True, "from_lane": "for_review", "to_lane": "in_progress", "review_ref": marker}
-        for n, marker in enumerate(("action-review-claim", "workflow-review-claim"))
-    ]
-    with (feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write("\n".join(json.dumps(c) for c in claims) + "\n")
+    claims: list[dict[str, object]] = []
+    for marker in ("action-review-claim", "workflow-review-claim"):
+        claims += [
+            {"actor": "claude", "to_lane": "for_review"},
+            {"actor": "claude", "to_lane": "in_progress", "force": True, "reason": "review claim", "review_ref": marker},
+        ]
+    _write_force_history(feature_dir, [], *claims)
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {}
 
 
-def test_malformed_event_lines_are_skipped(tmp_path: Path) -> None:
-    """Garbage and non-object lines neither crash nor discount."""
-    feature_dir = tmp_path / "kitty-specs" / "034-test"
-    _write_force_history(feature_dir, "WP01", ["review-cycle://034-test/WP01/review-cycle-1.md", None, None], force_count=3)
-    with (feature_dir / "status.events.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write("not json\n[1, 2]\n\n")
-
-    assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=2"]}
-
-
-def _loop_event(event_id: str, actor: str, from_lane: str, to_lane: str, *, review_ref: str | None = None) -> dict[str, object]:
-    event: dict[str, object] = {"event_id": event_id, "wp_id": "WP01", "actor": actor, "from_lane": from_lane, "to_lane": to_lane}
-    if review_ref:
-        event.update({"force": True, "review_ref": review_ref})
-    return event
+def _write_loop(feature_dir: Path, steps: list[tuple[object, str]]) -> None:
+    """Three undocumented forced moves, then the ``(actor, to)`` steps; the second may carry ``@ref``, a forced documented rejection."""
+    rows = _undocumented_forces(3)
+    for actor, target in steps:
+        to_lane, _, ref = target.partition("@")
+        rows.append({"actor": actor, "to_lane": to_lane, **({"force": True, "reason": "rejected", "review_ref": ref} if ref else {})})
+    _record(feature_dir, rows)
 
 
-def _write_loop(feature_dir: Path, steps: list[tuple[str, str, str]], *, force_count: int = 4) -> None:
-    """status.json plus an event log of ``(actor, from, to)`` steps; the third arg may carry ``@ref``."""
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": force_count}}}), encoding="utf-8")
-    events = []
-    for n, (actor, src, dst) in enumerate(steps):
-        to_lane, _, ref = dst.partition("@")
-        events.append(_loop_event(f"e{n:02d}", actor, src, to_lane, review_ref=ref or None))
-    seed_status_rows(feature_dir, events)
-
-
-def _loop_steps(implementer: str, reviewer: str) -> list[tuple[str, str, str]]:
+def _loop_steps(implementer: str, reviewer: str) -> list[tuple[object, str]]:
     return [
-        (implementer, "planned", "claimed"),
-        (implementer, "claimed", "in_progress"),
-        (implementer, "in_progress", "for_review"),
-        (reviewer, "for_review", "in_review"),
-        (reviewer, "in_review", "in_progress@review-cycle-1.md"),
-        (implementer, "in_progress", "for_review"),
-        (reviewer, "for_review", "in_review"),
-        (reviewer, "in_review", "approved"),
+        (implementer, "claimed"),
+        (implementer, "in_progress"),
+        (implementer, "for_review"),
+        (reviewer, "in_review"),
+        (reviewer, "in_progress@review-cycle-1.md"),
+        (implementer, "for_review"),
+        (reviewer, "in_review"),
+        (reviewer, "approved"),
     ]
 
 
@@ -270,12 +224,7 @@ def _dict_actor(tool: str, *, profile: str | None = None, role: str | None = Non
 
 
 def _write_dict_loop(feature_dir: Path, implementer: object, reviewer: object) -> None:
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
-    lanes = [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "in_review")]
-    events = [{"event_id": f"e{n}", "wp_id": "WP01", "actor": implementer, "from_lane": a, "to_lane": b} for n, (a, b) in enumerate(lanes)]
-    events.append({"event_id": "e9", "wp_id": "WP01", "actor": reviewer, "from_lane": "in_review", "to_lane": "approved"})
-    seed_status_rows(feature_dir, events)
+    _write_loop(feature_dir, [*((implementer, lane) for lane in ("claimed", "in_progress", "for_review", "in_review")), (reviewer, "approved")])
 
 
 def test_dict_actor_self_approval_still_warns(tmp_path: Path) -> None:
@@ -319,29 +268,22 @@ def test_the_same_tool_model_and_profile_is_a_self_review_whatever_the_role(tmp_
 def test_the_approving_reviewer_is_the_latest_appended_approval_whatever_the_clock_says(tmp_path: Path) -> None:
     """A skewed wall clock must not let an earlier-appended approval outrank a later one.
 
-    ADR 2026-02-09-3 orders events causally, not by timestamp: the second approval is
-    appended after the first, so its reviewer is the approving one even though its ``at`` is earlier.
+    The ledger orders events as it received them, not by timestamp: the second approval is
+    recorded after the first, so its reviewer is the approving one even though its ``at`` is earlier.
     """
     feature_dir = tmp_path / "kitty-specs" / "034-test"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
-    steps = [
-        ("e0", "claude", "planned", "claimed", "2026-10-07T10:00:00+00:00"),
-        ("e1", "claude", "claimed", "in_progress", "2026-10-07T10:01:00+00:00"),
-        ("e2", "claude", "in_progress", "for_review", "2026-10-07T10:02:00+00:00"),
-        ("e3", "claude", "in_review", "approved", "2026-10-07T12:00:00+00:00"),  # self-approval, clock ahead
-        ("e4", "codex", "in_review", "approved", "2026-10-07T11:00:00+00:00"),  # appended later, clock behind
-    ]
-    events = [{"event_id": i, "wp_id": "WP01", "actor": a, "from_lane": f, "to_lane": t, "at": at} for i, a, f, t, at in steps]
-    seed_status_rows(feature_dir, events)
+    implemented = [{"actor": "claude", "to_lane": lane} for lane in ("claimed", "in_progress", "for_review", "in_review")]
+    ahead = {"actor": "claude", "to_lane": "approved", "at": "2026-10-07T12:00:00+00:00"}  # self-approval, clock ahead
+    behind = {"actor": "codex", "to_lane": "approved", "at": "2026-10-07T11:00:00+00:00"}  # recorded later, clock behind
+    _record(feature_dir, [*_undocumented_forces(3), *implemented, ahead, {"actor": "codex", "to_lane": "in_review"}, behind])
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {}
 
 
 _BACKFILL_SEED = "migration:backfill_runtime_state"
 _VERDICT_SEED = "migration:verdict_provenance_backfill"
-_CLAIM_SEED = (_BACKFILL_SEED, "planned", "claimed")
-_APPROVAL_SEED = (_VERDICT_SEED, "in_review", "approved")
+_CLAIM_SEED = (_BACKFILL_SEED, "claimed")
+_APPROVAL_SEED = (_VERDICT_SEED, "approved")
 
 
 @pytest.mark.regression

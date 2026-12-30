@@ -1,13 +1,18 @@
 """Real zero-WP status regression for #4643 (FR-006/012)."""
 
 from __future__ import annotations
+
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
+
 import pytest
+
+from tests._support.served_rows import state_mission_ledger
 from typer.testing import CliRunner
-from specify_cli.cli.commands.agent.tasks import app
+
 from specify_cli.agent_utils.status import show_kanban_status
+from specify_cli.cli.commands.agent.tasks import app
 
 pytestmark = [pytest.mark.regression, pytest.mark.git_repo]
 
@@ -21,6 +26,7 @@ def empty_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     mission = tmp_path / "kitty-specs" / slug
     (mission / "tasks").mkdir(parents=True)
     (mission / "meta.json").write_text(json.dumps({"mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}), encoding="utf-8")
+    state_mission_ledger(mission)
     monkeypatch.chdir(tmp_path)
     return slug
 
@@ -106,6 +112,7 @@ def test_status_selector_errors_use_canonical_shape_and_human_exit(empty_mission
 @pytest.mark.parametrize("handle", [None, "missing"])
 def test_shared_selector_default_keeps_existing_error_contract(empty_mission: str, handle: str | None, capsys: pytest.CaptureFixture[str]) -> None:
     import typer
+
     from specify_cli.cli.commands.agent.tasks_shared import _find_mission_slug
 
     with pytest.raises((SystemExit, typer.Exit)) as exc_info:

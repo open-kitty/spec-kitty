@@ -41,8 +41,9 @@ from typer.testing import CliRunner
 
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.status.bootstrap import BootstrapResult
-from specify_cli.status.lane_reader import has_event_log
+from specify_cli.status.store import read_events
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.regression
 
@@ -85,6 +86,7 @@ def _build_feature(
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     for wp_id, deps in wp_deps.items():
         dep_block = "dependencies:\n" + "\n".join(f"  - {d}" for d in deps) + "\n" if deps else "dependencies: []\n"
         (tasks_dir / f"{wp_id}-test.md").write_text(
@@ -173,7 +175,7 @@ class TestLegacyFinalizeValidatesEffectiveGraph:
         assert "circular" in result.output.lower()
 
         feature_dir = tmp_path / "kitty-specs" / mission_slug
-        assert not has_event_log(feature_dir), "#4890: a rejected finalize must seed NO canonical status"
+        assert read_events(feature_dir) == [], "#4890: a rejected finalize must seed NO canonical status"
 
     def test_frontmatter_unknown_wp_is_rejected(self, tmp_path: Path) -> None:
         mission_slug = "060-frontmatter-unknown"
@@ -186,7 +188,7 @@ class TestLegacyFinalizeValidatesEffectiveGraph:
         assert result.exit_code != 0, f"#4890: a frontmatter dependency on unknown WP99 finalized with exit 0 on the pre-fix tree. Output: {result.output}"
 
         feature_dir = tmp_path / "kitty-specs" / mission_slug
-        assert not has_event_log(feature_dir), "#4890: a rejected finalize must seed NO canonical status"
+        assert read_events(feature_dir) == [], "#4890: a rejected finalize must seed NO canonical status"
 
     def test_frontmatter_self_dependency_is_rejected(self, tmp_path: Path) -> None:
         mission_slug = "060-frontmatter-selfdep"
@@ -199,7 +201,7 @@ class TestLegacyFinalizeValidatesEffectiveGraph:
         assert result.exit_code != 0, f"#4890: a frontmatter self-dependency WP02->WP02 finalized with exit 0 on the pre-fix tree. Output: {result.output}"
 
         feature_dir = tmp_path / "kitty-specs" / mission_slug
-        assert not has_event_log(feature_dir), "#4890: a rejected finalize must seed NO canonical status"
+        assert read_events(feature_dir) == [], "#4890: a rejected finalize must seed NO canonical status"
 
     def test_valid_acyclic_frontmatter_graph_finalizes_with_effective_payload(self, tmp_path: Path) -> None:
         """Anchor (green on base too): a genuinely acyclic frontmatter graph

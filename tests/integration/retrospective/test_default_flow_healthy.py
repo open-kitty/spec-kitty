@@ -22,9 +22,9 @@ pytestmark = [pytest.mark.integration]
 
 import ulid as _ulid_mod
 
-from tests._support.ledger_harness import PredeterminedLedger
+from specify_cli.status.mission_rows import MissionRowType, mission_history
+from tests._support.status_seed import seed_status_rows
 from tests._support.mission_definition import record_mission_type
-from tests._support.retrospective_rows import written_rows
 
 
 # ---------------------------------------------------------------------------
@@ -66,29 +66,14 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
         encoding="utf-8",
     )
 
-    # Bootstrap a WP done event in status.events.jsonl so generator can read it.
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        json.dumps(
-            {
-                "actor": "test",
-                "at": "2026-01-01T00:00:00+00:00",
-                "event_id": str(_ulid_mod.ULID()),
-                "evidence": None,
-                "execution_mode": "worktree",
-                "feature_slug": mission_slug,
-                "force": False,
-                "from_lane": "planned",
-                "reason": None,
-                "review_ref": None,
-                "to_lane": "done",
-                "wp_id": "WP01",
-            }
-        )
-        + "\n",
-        encoding="utf-8",
-    )
     record_mission_type(feature_dir)
+    seed_status_rows(
+        feature_dir,
+        [
+            {"from_lane": "genesis", "to_lane": "planned", "wp_id": "WP01", "actor": "test", "force": True},
+            {"from_lane": "planned", "to_lane": "done", "wp_id": "WP01", "actor": "test", "force": True},
+        ],
+    )
     return feature_dir, mission_id
 
 
@@ -98,13 +83,12 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
 
 
 @pytest.mark.integration
-def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path) -> None:
     """Default flow: healthy mission → record on disk + RetrospectiveCaptured event."""
     from runtime.next.runtime_bridge_retrospective import _build_retrospective_facilitator_callback
 
     mission_slug = "default-flow-healthy-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
-    predetermined_ledger.started(mission_id)
 
     # Build and invoke the facilitator callback.
     callback = _build_retrospective_facilitator_callback(
@@ -127,9 +111,9 @@ def test_default_flow_healthy_writes_record_and_emits_captured(tmp_path: Path, p
     assert canonical.exists(), f"Expected record at {canonical}"
 
     # (c) Exactly one row was sent: the RetrospectiveCaptured row of this Mission.
-    rows = written_rows(predetermined_ledger)
-    assert [(row.event_type, row.mission_id) for row in rows] == [("RetrospectiveCaptured", mission_id)]
-    captured = rows[0].payload
+    history = mission_history(tmp_path, mission_id, [MissionRowType.RETROSPECTIVE_CAPTURED])
+    [row] = [item.row.actual_instance for item in history.rows]
+    captured = row.payload
 
     # (d) policy_source is non-empty and, with no charter or config present, every
     # one of its values is '<default>' (T021).

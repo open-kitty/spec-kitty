@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 

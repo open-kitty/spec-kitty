@@ -10,6 +10,7 @@ import pytest
 
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 from specify_cli.lanes.recovery import scan_recovery_state
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -52,6 +53,7 @@ def _seed_repo(tmp_path: Path, *, deleted_coord: bool) -> Path:
 def test_recovery_scan_preserves_healthy_primary_read(tmp_path: Path) -> None:
     """A healthy lanes mission still resolves its recovery inputs from PRIMARY."""
     repo_root = _seed_repo(tmp_path, deleted_coord=False)
+    start_ledger(repo_root / "kitty-specs" / _MISSION_SLUG)
 
     assert scan_recovery_state(repo_root, _MISSION_SLUG) == []
 

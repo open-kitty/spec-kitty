@@ -145,7 +145,6 @@ class _Fixture:
                     reviewer_failure_reason=None,
                     done_override_reason=None,
                     force=force,
-                    tracker_ref=None,
                     skip_review_artifact_check=False,
                     auto_commit=False,
                     json_output=json_output,

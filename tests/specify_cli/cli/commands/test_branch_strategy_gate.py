@@ -26,7 +26,6 @@ from specify_cli.cli.commands._branch_strategy_gate import (
     evaluate_branch_strategy,
 )
 
-
 pytestmark = [pytest.mark.unit]
 
 

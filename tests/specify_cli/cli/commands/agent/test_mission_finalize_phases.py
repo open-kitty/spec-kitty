@@ -25,16 +25,16 @@ from pathlib import Path
 
 import pytest
 import typer
-
-from specify_cli import __version__ as SPEC_KITTY_VERSION
 from rich.console import Console
 
+from specify_cli import __version__ as SPEC_KITTY_VERSION
 from specify_cli.cli.commands.agent import mission_finalize as seam
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.ownership.models import WorkProductKind, OwnershipManifest
+from specify_cli.ownership.models import OwnershipManifest, WorkProductKind
 from specify_cli.status import Lane, WPMetadata
 from tests._support.mission_definition import record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -72,16 +72,14 @@ def test_collect_finalize_artifacts_dedupes_and_filters_missing(tmp_path: Path) 
     tasks = feature / "tasks"
     tasks.mkdir(parents=True)
     (feature / "tasks.md").write_text("x", encoding="utf-8")
-    (feature / "status.json").write_text("{}", encoding="utf-8")
     (tasks / "WP01.md").write_text("x", encoding="utf-8")
     lanes = feature / "lanes.json"
     lanes.write_text("{}", encoding="utf-8")
 
     artifacts = seam._collect_finalize_artifacts(feature, tasks, lanes_path=lanes)
 
-    # Only existing files; no duplicates; missing candidates (events log, matrices) skipped.
+    # Only existing files; no duplicates; missing candidates (matrices) skipped.
     assert (feature / "tasks.md") in artifacts
-    assert (feature / "status.json") in artifacts
     assert (tasks / "WP01.md") in artifacts
     assert lanes in artifacts
     assert len(artifacts) == len(set(artifacts))
@@ -214,6 +212,7 @@ def test_compute_and_write_lanes_empty_planning_artifact_inputs_are_laneless(mon
     # pure core -- this fixture flattens planning_dir == tmp_path (a real
     # repo nests it under kitty-specs/<slug>/), so meta.json must live here.
     (tmp_path / "meta.json").write_text(json.dumps({"topology": "lanes"}), encoding="utf-8")
+    start_ledger(tmp_path)
     record_mission_type(tmp_path, "software-dev")
 
     lanes_path, lanes_manifest, planning_sha = seam._compute_and_write_lanes(
@@ -680,7 +679,10 @@ def test_read_spec_requirement_ids_also_returns_raw_spec_content(tmp_path: Path)
 
 
 def _wp_file(tmp_path: Path, name: str, deps: list[str]) -> Path:
-    f = tmp_path / name
+    tasks_dir = tmp_path / "kitty-specs" / "001-m" / "tasks"
+    tasks_dir.mkdir(parents=True)
+    start_ledger(tasks_dir.parent)
+    f = tasks_dir / name
     dep_yaml = "[]" if not deps else "[" + ", ".join(deps) + "]"
     f.write_text(
         f"---\nwork_package_id: {name[:4]}\ntitle: t\ndependencies: {dep_yaml}\n---\nbody\n",

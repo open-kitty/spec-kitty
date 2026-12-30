@@ -8,8 +8,6 @@ documented operator escape hatch ``SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS``.
 
 Coverage map:
 
-* ``workflow._commit_via_legacy_safe_commit`` — behavioral refusal on a
-  protected target with zero env (no commit lands).
 * ``workflow`` baseline-artifact commit, the three ``agent tasks`` commit
   sites (move-task / mark-status / map-requirements), and the
   ``bootstrap_canonical_state`` seeding calls — call-site capability parity:
@@ -42,13 +40,13 @@ from specify_cli.core.commit_guard import (
     ProtectionState,
     evaluate,
 )
-from specify_cli.git.commit_helpers import ProtectedBranchRefused
 
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
 )
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.git_repo
 
@@ -111,12 +109,8 @@ def _capabilities_at_call_sites(path: Path, callee: str) -> list[GuardCapability
 @pytest.mark.parametrize(
     ("module_rel", "callee"),
     [
-        # (b) legacy workflow commit. coord-authority-trio-degod-01KX7094 WP02
-        # (T009) relocated the sibling baseline-artifact commit call site into
-        # ``workflow_executor.capture_and_commit_baseline`` -- see the adjacent
-        # ``workflow_executor.py`` parametrize entry below for its capability
-        # parity (moved call site, same STANDARD assertion, unchanged).
-        ("cli/commands/agent/workflow.py", "safe_commit"),
+        # (b) the baseline-artifact commit (``workflow_executor.capture_and_commit_baseline``).
+        # ``workflow.py`` itself commits nothing: a status move is recorded, not committed.
         ("cli/commands/agent/workflow_executor.py", "safe_commit"),
         # (d) move-task / mark-status / map-requirements auto-commits now route
         # through the canonical ``commit_for_mission`` router (WP07 / #2058 / FR-006);
@@ -244,31 +238,6 @@ def test_bootstrap_wrapper_forwards_call_site_capability(call_kwargs: dict[str, 
 # ---------------------------------------------------------------------------
 
 
-def test_legacy_workflow_commit_refused_on_protected_target(
-    protected_target_repo: ProtectedTargetRepo,  # noqa: F811
-) -> None:
-    """``_commit_via_legacy_safe_commit`` on a protected target lands nothing."""
-    from specify_cli.cli.commands.agent import workflow
-
-    repo = protected_target_repo
-    repo.assert_target_is_protected()
-    changed = repo.write("kitty-specs/100-legacy/notes.md", "workflow bookkeeping\n")
-    head_before = _head_sha(repo.repo_root)
-
-    with pytest.raises(ProtectedBranchRefused):
-        workflow._commit_via_legacy_safe_commit(
-            repo_root=repo.repo_root,
-            target_branch=repo.target_branch,
-            paths=[changed],
-            message="chore: workflow status bookkeeping",
-            wp_id="WP01",
-        )
-
-    assert _head_sha(repo.repo_root) == head_before, (
-        "the legacy workflow safe_commit path landed a commit on the protected target with zero env — the TEST_MODE capability waiver regressed (PR #1850 M1)"
-    )
-
-
 # ---------------------------------------------------------------------------
 # (M2) The command pre-checks: SPEC_KITTY_TEST_MODE is not a waiver; the
 # operator hatch is the ONE sanctioned ambient channel.
@@ -345,8 +314,9 @@ def test_mark_status_test_mode_env_lands_no_commit_on_protected_target(
     slug = "001-guard-regression"
     mission_dir = repo.repo_root / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01GUARDREGRESSIONMISSION00"}), encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01KGARDREGRESS0NM0SS0N0000"}), encoding="utf-8")
     ensure_recorded_lifecycle(mission_dir)
+    start_ledger(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01\nSubtasks: T001\n", encoding="utf-8")
 
     monkeypatch.setenv("SPEC_KITTY_TEST_MODE", "true")

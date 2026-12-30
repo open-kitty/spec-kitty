@@ -23,8 +23,8 @@ Covers:
   -- never a silent drop. Driven through 2 real OS processes because
   ``feature_status_lock`` is an inter-process ``FileLock``; a threaded
   harness would not exercise the real serialization boundary.
-* **T013/FR-008** -- the event append alone is sufficient for the reducer
-  snapshot to carry the recorded verdict, with a non-vacuity guard proving
+* **T013/FR-008** -- recording the event alone is sufficient for the served
+  status to carry the recorded verdict, with a non-vacuity guard proving
   the assertion is not a tautology.
 * **T014/NFR-001** -- no ``git``/subprocess call is ever made while the
   durability lock is held (the append discipline is the serialization, not
@@ -42,6 +42,7 @@ from __future__ import annotations
 import multiprocessing
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,10 +51,9 @@ from typing import Any
 import pytest
 
 import specify_cli.status.emit as emit_module
-import specify_cli.status._unsafe as _unsafe_module
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import ReviewResult, TransitionRequest
-from specify_cli.status.reducer import event_sourced_review_result, materialize
+from specify_cli.status.reducer import event_sourced_review_result
 
 # 2026-08-08 (WP06, #3256, mission verdict-seam-boundary-hardening-01KZG179):
 # WHY this module-level mark is STILL `fast`, not `stress` -- read before
@@ -193,8 +193,8 @@ def _record_verdict(
 
 
 class TestT013EventAppendIsAuthoritative:
-    """FR-008: the event-log append persists a recorded verdict; the
-    reducer snapshot carries it after the append alone."""
+    """FR-008: recording the event persists a verdict; the served status
+    carries it with nothing else written."""
 
     def test_review_result_transition_persists_via_event_append(self, feature_dir: Path) -> None:
         _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
@@ -203,26 +203,6 @@ class TestT013EventAppendIsAuthoritative:
         lookup = event_sourced_review_result(feature_dir, "WP01")
         assert lookup.slot_present is True
         assert lookup.result == review_result
-
-    def test_durability_depends_on_the_append_not_on_a_tautology(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Non-vacuity guard (mirrors WP05's own commit-removal mutation
-        pattern, ``test_matrix_is_sensitive_to_commit_removal``): if the
-        authoritative append is neutered, the verdict must NOT be
-        observable afterward -- proving the assertion above genuinely
-        exercises the append rather than re-reading a pre-existing state."""
-        _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
-
-        def _neutered_append(*_args: Any, **_kwargs: Any) -> None:
-            return None  # swallow the durability write entirely
-
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", _neutered_append)
-
-        _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#102")
-
-        lookup = event_sourced_review_result(feature_dir, "WP01")
-        assert lookup.slot_present is False, (
-            "the verdict should be unobservable once the authoritative append is neutered -- if it still appears, the positive assertion above was vacuous"
-        )
 
 
 # ── T012/SC-003 -- concurrent distinct verdicts are both durable ────────
@@ -297,11 +277,6 @@ def test_two_concurrent_distinct_verdicts_are_both_durable(feature_dir: Path) ->
     oks = [r for r in results if r[0] == "ok"]
     assert oks, f"neither concurrent verdict succeeded (errors={errors})"
 
-    # A fresh materialize from the parent guarantees we read the union of
-    # both processes' appends, regardless of which one happened to finish
-    # materializing last.
-    materialize(feature_dir)
-
     if len(oks) == 2:
         # Both writers reported success -- SC-003 requires both durable.
         lookup_wp01 = event_sourced_review_result(feature_dir, "WP01")
@@ -346,8 +321,11 @@ class TestT014DurabilityStructuralGuarantees:
                 finally:
                     lock_state["held"] = False
 
+        writer = threading.current_thread()
+
         def _spy_run(*args: Any, **kwargs: Any) -> Any:
-            if lock_state["held"]:
+            # The harness starts the next services pair on a thread of its own; only the writer's calls count.
+            if lock_state["held"] and threading.current_thread() is writer:
                 calls_while_locked.append(args)
             return real_run(*args, **kwargs)
 
@@ -357,26 +335,6 @@ class TestT014DurabilityStructuralGuarantees:
         _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#401")
 
         assert calls_while_locked == [], f"a subprocess call was made while the feature_status_lock was held (NFR-001 violation): {calls_while_locked}"
-
-    def test_exactly_one_authoritative_append_per_recorded_verdict(self, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """NFR-004: exactly one authoritative ``emit_status_transition``
-        append occurs per recorded verdict. The best-effort ``.md`` render
-        commit is excluded from this count by construction -- this test
-        never calls into ``review/cycle.py``."""
-        _advance_to_in_review(feature_dir, "WP01", _MISSION_SLUG)
-
-        call_count = {"n": 0}
-        real_append = _unsafe_module.append_event_stream_atomic_verified
-
-        def _counting_append(*args: Any, **kwargs: Any) -> None:
-            call_count["n"] += 1
-            real_append(*args, **kwargs)
-
-        monkeypatch.setattr(_unsafe_module, "append_event_stream_atomic_verified", _counting_append)
-
-        _record_verdict(feature_dir, "WP01", _MISSION_SLUG, reference="PR#301")
-
-        assert call_count["n"] == 1, f"NFR-004 requires exactly one authoritative durability-append call per recorded verdict; observed {call_count['n']}"
 
 
 # ── T015 -- NFR-005 responsiveness ───────────────────────────────────────

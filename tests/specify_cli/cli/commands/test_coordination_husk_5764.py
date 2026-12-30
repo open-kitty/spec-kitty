@@ -2,7 +2,7 @@
 
 A husk is a plain directory, not a registered git worktree, at the coordination worktree path
 (released 4.0.0rc5's ``mark-status`` left one with a fresh status log). The doctor reports it
-with ``COORDINATION_WORKTREE_HUSK``, naming the status events the coordination branch lacks;
+with ``COORDINATION_WORKTREE_HUSK``, naming its path;
 ``--fix`` moves it aside under the git common dir (never deletes it) and re-materializes the
 worktree from the branch. A refused materialization puts the husk back. The end-to-end board
 outcome is pinned by ``tests/integration/test_p0_repro_5764_coord_husk_not_repaired.py``.
@@ -47,16 +47,16 @@ def _kept_husks(repo: Path) -> list[Path]:
     return sorted(kept.iterdir()) if kept.is_dir() else []
 
 
-def test_the_doctor_reports_a_husk_and_the_events_the_branch_lacks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_doctor_reports_a_husk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, mission_slug = _fresh_unmaterialized_coord_mission(tmp_path, "husk_report")
-    _leave_husk(repo, mission_slug)
+    path = _leave_husk(repo, mission_slug)
     monkeypatch.chdir(repo)
 
     findings = json.loads(_doctor(repo, "--mission", mission_slug, "--json"))
 
     husk = [f for f in findings if f["error_code"] == "COORDINATION_WORKTREE_HUSK"]
     assert husk, findings
-    assert _HUSK_EVENT in husk[0]["message"]
+    assert str(path) in husk[0]["message"]
     assert "--fix" in husk[0]["next_step"]
 
 
@@ -71,7 +71,6 @@ def test_fix_keeps_the_husk_and_materializes_the_worktree(tmp_path: Path, monkey
     kept = _kept_husks(repo)
     assert len(kept) == 1, kept
     assert _HUSK_EVENT in (kept[0] / "kitty-specs" / mission_slug / "status.events.jsonl").read_text(encoding="utf-8")
-    assert _HUSK_EVENT in " ".join(output.split())
     # Idempotent: the materialized worktree is no husk, so a second run moves nothing.
     _doctor(repo, "--mission", mission_slug, "--fix")
     assert len(_kept_husks(repo)) == 1

@@ -2,7 +2,7 @@ Usage: tasks list-tasks [OPTIONS]
 List tasks with optional lane filtering.
 Examples:
 spec-kitty agent tasks list-tasks --json
-spec-kitty agent tasks list-tasks --lane doing --json
+spec-kitty agent tasks list-tasks --lane in_progress --json
 Options
 --lane <str> Filter by lane
 --mission <str> Mission slug

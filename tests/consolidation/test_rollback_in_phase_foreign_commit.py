@@ -91,7 +91,7 @@ class _Window:
 # The documented A2/A3 residual: after this run's own advance of the target, before the recorder.
 _AFTER_OWN_ADVANCE = _Window("after_own_target_advance", "target", "_switch_write_checkout_after_single_branch_landing", True)
 # The wider case: the step (``_phase_merge_lanes``) never moves the target; the commit lands on it anyway.
-_STEP_NOT_MOVING_IT = _Window("step_that_does_not_move_the_target", "mission", "_phase_baseline_and_surface", False)
+_STEP_NOT_MOVING_IT = _Window("step_that_does_not_move_the_target", "mission", "_phase_target_baseline", False)
 _WINDOWS = [pytest.param(w, id=w.name) for w in (_AFTER_OWN_ADVANCE, _STEP_NOT_MOVING_IT)]
 
 

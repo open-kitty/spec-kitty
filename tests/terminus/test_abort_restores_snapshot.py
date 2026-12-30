@@ -5,18 +5,11 @@ Contract (FR-005/FR-007/FR-011, SC-005/SC-006, ``contracts/rollback-authority.md
 authority FIRST, and clears the record only after a full restore. Without that,
 the NEXT fresh run would capture the ADVANCED base as its own "pre-run" state.
 
-Trigger: the #5385 shape. A LANES mission whose target is the protected ``main``
-raises ``BookkeepingPolicyRefused`` in ``_phase_record_done_and_project`` AFTER the
-squash advanced the target and AFTER the post-mutation tips were recorded for the
-``_phase_mission_to_target`` phase. Since #5385 the driver's rollback door restores
-that crash in-process, so a real run only leaves crash residue (advanced ``main`` +
-advanced mission branch + a resumable ``state.json``) when the process dies between
-the failure and the in-process rollback. :func:`tests.terminus.rollback_harness.run_hard_killed` models exactly that
-hard kill: it runs the REAL CLI in a subprocess whose ``_report_rollback`` prints the
-original traceback and calls ``os._exit(137)`` -- everything before it (git, the
-policy refusal, the recorded tips) is real. The same wrapper disables the up-front
-protected-target preflight (#5385 WP02), which would otherwise refuse this shape
-before any branch moves.
+Trigger: a hard kill. Every failure the process survives is rolled back in-process (#5385), so
+crash residue (advanced target + advanced mission branch + a resumable ``state.json``) exists only
+when the process dies after the squash. :func:`tests.terminus.rollback_harness.run_hard_killed`
+models exactly that: it runs the REAL CLI in a subprocess that calls ``os._exit(137)`` where the
+bookkeeping phase would start -- everything before it (git, the recorded tips) is real.
 
 Cases that a real CLI run cannot produce say so in their docstring:
 
@@ -25,7 +18,7 @@ Cases that a real CLI run cannot produce say so in their docstring:
 * the FR-011 verified landing reuses ``test_repro_5021``'s real mid-teardown fixture and
   adds the real pre-run tips as ``pre_mutation_refs`` (that fixture predates the snapshot).
 
-Provenance: #5318 (abort), #5338 (abort after a deleted lane branch), #5385 (crash trigger).
+Provenance: #5318 (abort), #5338 (abort after a deleted lane branch).
 
 One smoke per behaviour family (#5618 part 2): this file keeps the end-to-end proof
 that ``--abort`` restores every snapshotted branch after a hard-killed run. The other
@@ -75,13 +68,12 @@ def _state_path(mission: CoordMission) -> Path:
 
 
 def _crashed_lanes_run(tmp_path: Path, mid8: str) -> tuple[CoordMission, dict[str, str]]:
-    """LANES mission on protected ``main``: a post-squash crash (#5385) hard-killed before the rollback, refs advanced."""
-    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), target_branch="main", mid8=mid8)
+    """LANES mission whose run is killed right after the squash: refs advanced, nothing rolled back."""
+    mission = build_lanes_mission(tmp_path, wps=("WP01", "WP02"), mid8=mid8)
     before = ref_shas(mission)
     result = run_hard_killed(mission, ["consolidate", "--mission", mission.slug, "--yes"])
     output = flat(result)
-    assert result.returncode != 0, f"fixture precondition: the run must crash. output={output}"
-    assert "PROTECTED_BRANCH_REFUSED" in output, f"fixture precondition: the crash must be the #5385 policy refusal. output={output}"
+    assert result.returncode == 137, f"fixture precondition: the run must be killed. output={output}"
     after = ref_shas(mission)
     assert after["target"] != before["target"], "fixture precondition: the squash must have advanced the target before the crash"
     assert after["coord"] != before["coord"], "fixture precondition: the mission branch must have advanced (lane merges + bake)"

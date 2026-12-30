@@ -10,7 +10,6 @@ import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.cli.commands import mission_type, next_cmd, verify
-from specify_cli.cli.commands import retrospect
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -100,26 +99,6 @@ def test_migrated_primary_kinds_stay_silent_when_coord_branch_was_deleted(
     assert next_cmd._resolve_mission_slug(MID8, tmp_path) == mission_dir.name
     assert verify._existing_feature_dir(tmp_path, MID8) == mission_dir
     assert placement_seam(tmp_path, MISSION_DIR_NAME).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK).resolve() == mission_dir.resolve()
-
-
-def test_stay_lenient_retrospect_fallback_tolerates_missing_status_surface(
-    tmp_path: Path,
-) -> None:
-    """Ledger stay-lenient ``_canonical_status_events`` read must keep working.
-
-    A legacy Mission with no ``meta.json`` reads its own directory's log (the read
-    door's write-checkout answer, or the ``FileNotFoundError`` / ``ValueError``
-    fallback) — an empty log is an empty history, never a raise.
-    """
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "read-seam@example.test")
-    _git(tmp_path, "config", "user.name", "Read Seam Test")
-    _git(tmp_path, "commit", "--allow-empty", "-qm", "init")
-    mission_dir = tmp_path / "kitty-specs" / MISSION_DIR_NAME
-    mission_dir.mkdir(parents=True)
-    # No meta.json → resolve_status_surface cannot classify; fallback engages.
-
-    assert retrospect._canonical_status_events(tmp_path, MISSION_DIR_NAME) == []
 
 
 def test_coord_partition_kind_still_fails_loud_via_seam(tmp_path: Path) -> None:

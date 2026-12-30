@@ -35,7 +35,7 @@ from tests.integration.target_owned_fixtures import (
     upgrade_commits_on,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _git(repo: Path, *args: str) -> str:

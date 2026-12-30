@@ -38,7 +38,6 @@ from specify_cli.status.reducer import materialize_snapshot
 from tests.terminus.approved_content_support import InterruptedConsolidate
 from tests.terminus.conftest import CoordMission, blob_present_at
 from tests.terminus.conftest import _git as git
-from tests.terminus.conftest import _git_out as git_out
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -74,14 +73,9 @@ class Interrupted(InterruptedConsolidate):
         git(self.coord_wt, "reset", "--hard", "HEAD")
 
 
-def wp_lanes(mission: CoordMission, ref: str, scratch: Path) -> dict[str, str]:
-    """Each WP's lane in the status log as of *ref*, reduced in a directory under *scratch* (nothing is written to the repository)."""
-    events = git_out(mission.repo, "show", f"{ref}:kitty-specs/{mission.slug}/status.events.jsonl")
-    feature_dir = scratch / f"snap-{mission.mid8}-{ref.replace('/', '_')}"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "status.events.jsonl").write_text(events, encoding="utf-8")
-    snapshot = materialize_snapshot(feature_dir)
-    return {wp: str(state["lane"]) for wp, state in snapshot.work_packages.items()}
+def wp_lanes(mission: CoordMission) -> dict[str, str]:
+    """Each WP's recorded lane."""
+    return {wp: str(state["lane"]) for wp, state in materialize_snapshot(mission.feature_dir).work_packages.items()}
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -99,9 +93,8 @@ def test_5571_committed_staged_deletions_make_resume_refuse(tmp_path: Path, stra
     _assert_remedy_order(flat)
     assert mission.rev(mission.target_branch) == run.pre_target, "target must be restored to the pre-mutation snapshot"
     assert not blob_present_at(mission.repo, mission.target_branch, WP_PATHS["WP01"])
-    for ref in (mission.target_branch, mission.coord_branch):
-        lanes = wp_lanes(mission, ref, tmp_path)
-        assert "done" not in lanes.values(), f"no WP may be marked done on {ref}: {lanes}"
+    lanes = wp_lanes(mission)
+    assert "done" not in lanes.values(), f"no WP may be marked done: {lanes}"
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)

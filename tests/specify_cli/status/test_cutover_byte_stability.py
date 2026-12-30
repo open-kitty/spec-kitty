@@ -7,7 +7,7 @@ deletes is proven dead here, and the two load-bearing invariants are pinned:
   (claim / inner-state annotation) writes **0 bytes** to ``tasks/WP##.md`` — a
   genuine before/after ``read_bytes()`` compare (never a mock). The three
   dual-write blocks and ``write_shell_pid_claim`` are gone, so the claim rides
-  the event log / policy_metadata sidecar only.
+  the ledger / policy_metadata sidecar only.
 * **SC-002 (predicate gone).** ``_phase1_snapshot_authority_active`` and its
   facade export have zero occurrences in WP04's owned source files, the facade
   import now raises ``ImportError``, and the name is off ``status.__all__``.
@@ -41,6 +41,7 @@ from specify_cli.status.wp_metadata import read_wp_frontmatter
 from specify_cli.cli.commands.agent.tasks_status_cmd import _st_runtime_row
 from specify_cli.task_utils.support import WorkPackage, split_frontmatter
 
+from tests._support.served_rows import state_mission_ledger
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = pytest.mark.unit
@@ -138,25 +139,21 @@ def _no_emit_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_claim_writes_zero_bytes_to_wp_file(tmp_path: Path) -> None:
     """A real claim transition leaves ``tasks/WP##.md`` byte-identical while the
-    event log gains the event and the snapshot reflects the claim triple."""
+    served status reflects the claim triple."""
     fd = _make_feature_dir(tmp_path, status_phase=1)
     # Modern WP shape: no runtime frontmatter, no ``lane:`` field -> the retained
     # lane mirror is a no-op and the deleted dual-write cannot fire.
     wp_file = _write_wp_file(fd)
 
     before = wp_file.read_bytes()
-    events_before = (fd / "status.events.jsonl").read_bytes() if (fd / "status.events.jsonl").exists() else b""
 
     _claim(fd, shell_pid=424242, agent="claude")
 
     after = wp_file.read_bytes()
-    events_after = (fd / "status.events.jsonl").read_bytes()
 
     # Real before/after compare (SC-004 — not a mock).
     assert after == before, "the claim must write 0 bytes to tasks/WP01.md"
-    # The transition genuinely happened: the event log grew and the snapshot
-    # carries the claim triple (proving the runtime slots rode the event log).
-    assert events_after != events_before
+    # The transition genuinely happened: the served status carries the claim triple.
     snap = wp_snapshot_state(fd, _WP)
     assert snap is not None
     assert str(snap.get("lane")) == str(Lane.CLAIMED)
@@ -268,6 +265,7 @@ def test_infer_subtasks_complete_silent_snapshot_blocks_fail_closed(tmp_path: Pa
     _write_wp_file(fd, extra_frontmatter="subtasks:\n- T001\n")
     # A tasks.md unchecked row is now IRRELEVANT — the roster is snapshot-gated.
     (fd / "tasks.md").write_text(f"## {_WP}: Repro\n- [ ] T001 First ({_WP})\n", encoding="utf-8")
+    state_mission_ledger(fd)
     # No snapshot subtasks slot -> silent -> fail-closed BLOCK on the roster id.
     assert _infer_subtasks_complete(fd, _WP) is False
 

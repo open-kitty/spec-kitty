@@ -1,55 +1,10 @@
-"""WP08 T030 — solo PR-bound coord mission: read == write, killed by construction.
+"""Solo PR-bound coord Mission (#2533): reads and writes name the same surface before the first write.
 
-#2533: a solo (no-lanes) PR-bound ``--start-branch`` mission is forced onto
-``MissionTopology.COORD`` by the (frozen, out-of-scope) ``if pr_bound: return
-COORD`` derivation (#2581,
-``test_create_pr_bound_on_non_primary_branch_still_defaults_to_coord``) even
-though no lane worktree will ever write to the minted coordination branch.
-Its coordination worktree ROOT gets materialized (``ensure_coordination_branch``
-mints the branch; a first ``BookkeepingTransaction.acquire()`` — or an operator
-running ``spec-kitty doctor workspaces --fix`` — materializes the worktree root)
-but its mission dir never does, because nothing ever appends a status event
-there. ``resolve_status_surface_with_anchor``'s ``CoordState.EMPTY`` arm
-(WP08 T029) now routes this EXPECTED state to PRIMARY without warning.
-
-This module is the **D4 same-path agreement regression**
-(``kitty-specs/loop-friction-quickwins-2-01KXBWA4/tasks/WP08-solo-coord-
-surface-routing.md``, "WP07 <-> WP08 boundary rule" item 3): it proves the fix
-does not merely mute the READ-side warning while a write silently drifts to a
-coordination branch nobody reads from again (the highest-listed WP08 risk —
-"muting the READ warning while the WRITE still targets coord would MASK the
-split-brain"). Four assertions, each load-bearing:
-
-1. **READ surface** (:func:`resolve_status_surface`) resolves to the PRIMARY
-   ``status.events.jsonl`` path — the WP08 T029 fix.
-2. **WRITE commit-ref** (``mission_runtime.placement_seam(...)
-   .write_target(MissionArtifactKind.STATUS_STATE)`` — the ONE kind-aware
-   write-placement authority, contracts/seam-api.md; read here, never
-   mutated) is READ and PINNED explicitly rather than ignored: for
-   ``MissionTopology.COORD`` it is (by frozen, out-of-scope design,
-   ``coordination/status_transition.py:_resolve_write_target``'s own
-   docstring — "STATUS write target MUST keep resolving the coordination
-   branch under coord topology") the coordination branch, NOT
-   ``target_branch``. This is asserted OPENLY, not hidden, so a reviewer
-   sees exactly what WP08 does and does not change.
-3. **No-masking proof**: at this legitimate-empty moment the coordination
-   branch has NOT diverged from ``target_branch`` — same commit SHA. Nothing
-   has ever been committed to the coordination branch that the PRIMARY
-   fallback could be silently hiding; a real mismatch (assertion 3 failing)
-   would mean data exists on coordination that reads never surface — exactly
-   the masked split-brain the WP08 risk note warns against.
-4. **Self-healing regression**: once a real write lands under the coord
-   worktree (mirroring ``BookkeepingTransaction.append_event()``'s
-   ``feature_dir.mkdir()``), ``resolve_status_surface_with_anchor``
-   immediately tracks it there (``CoordState.MATERIALIZED``) — the EMPTY-arm
-   quiet-primary routing is a live, self-correcting reflection of on-disk
-   state, never a cached/stale answer that could keep masking a write after
-   one actually happens.
-
-Fixture data mirrors ``tests/mission_runtime/test_placement_seam.py`` (real
-git repo, real 26-char ULID ``mission_id``, canonical coordination-branch
-naming via ``specify_cli.missions._create.coordination_branch_name`` —
-realistic test data, no synthetic short IDs).
+A solo (no-lanes) PR-bound ``--start-branch`` Mission runs on ``MissionTopology.COORD`` although no lane
+worktree will ever write to its coordination branch. Its coordination worktree root exists, its Mission
+directory in there does not yet. Reads name the coordination branch then and the coordination worktree as
+soon as it holds the Mission directory, and the STATUS write target is the coordination branch throughout,
+so a read never names a checkout the write does not.
 """
 
 from __future__ import annotations
@@ -66,6 +21,7 @@ from specify_cli.coordination.surface_resolver import (
     resolve_status_surface_with_anchor,
 )
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from specify_cli.status.read_surface import StatusReadSource, resolve_status_read
 from specify_cli.missions._create import coordination_branch_name
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -144,83 +100,42 @@ def _build_solo_pr_bound_coord_mission(repo_root: Path) -> Path:
     return primary_dir
 
 
-def test_read_surface_resolves_primary(repo: Path) -> None:
-    """Assertion 1: the READ authority resolves the legitimate-empty coord
-    surface cleanly to PRIMARY (WP08 T029) — the same fixture T031/T032 pin
-    the no-warning behaviour for in ``test_surface_resolver_coord_empty_
-    warning.py``."""
+def _coord_mission_dir(repo_root: Path) -> Path:
+    mission_dir: Path = CoordinationWorkspace.worktree_path(repo_root, _SLUG, _MID8) / "kitty-specs" / _SLUG
+    return mission_dir
+
+
+def test_read_surface_names_the_coordination_branch_the_write_targets(repo: Path) -> None:
     primary_dir = _build_solo_pr_bound_coord_mission(repo)
 
     resolved = resolve_status_surface_with_anchor(repo, _SLUG)
 
-    assert resolved.read_dir.resolve() == primary_dir.resolve(), (
-        f"solo-empty coord must resolve READ to the PRIMARY checkout, not the coord dir. Got: {resolved.read_dir}"
-    )
+    assert resolved.read_dir.resolve() == _coord_mission_dir(repo).resolve(), "the root checkout is not where this Mission's coordination files live"
     assert resolved.primary_anchor.resolve() == primary_dir.resolve()
-    assert resolve_status_surface(repo, _SLUG).resolve() == (primary_dir / "status.events.jsonl").resolve()
+    assert resolve_status_surface(repo, _SLUG).resolve() == (_coord_mission_dir(repo) / "status.events.jsonl").resolve()
 
 
-def test_write_placement_ref_is_read_openly_not_masked(repo: Path) -> None:
-    """Assertion 2: the WRITE placement authority is READ (never mutated) and
-    its answer is pinned explicitly — proving WP08 does not silently ignore
-    what the write side does while only patching the read side's noise."""
+def test_write_target_is_the_coordination_branch_before_the_first_write(repo: Path) -> None:
+    """The STATUS write target is the coordination branch, whatever the worktree holds."""
     _build_solo_pr_bound_coord_mission(repo)
 
     target = placement_seam(repo, _SLUG).write_target(MissionArtifactKind.STATUS_STATE)
 
-    # Frozen, out-of-scope behaviour (status_transition.py's own docstring):
-    # STATUS_STATE keeps resolving the coordination branch under COORD
-    # topology regardless of on-disk materialization state — WP08 does not
-    # touch this, and this test does not pretend otherwise.
-    assert target.ref == _COORD_BRANCH, (
-        f"write placement must keep resolving the coordination branch for COORD topology (frozen WP07-adjacent behaviour); got {target.ref!r}"
-    )
-
-
-def test_no_masking_coordination_branch_has_not_diverged(repo: Path) -> None:
-    """Assertion 3: the coordination branch the write side names has NOT
-    diverged from the primary branch the read side resolves — so falling
-    back to PRIMARY cannot silently hide committed coordination-branch data.
-
-    This is the concrete "do not mask a mismatch" proof (WP08's highest-
-    listed risk): if the coordination branch carried ANY commit beyond
-    ``target_branch``'s tip, this assertion would fail, flagging a REAL
-    split-brain rather than the legitimate empty-before-first-write state.
-    """
-    _build_solo_pr_bound_coord_mission(repo)
-
-    target_sha = _git(repo, "rev-parse", _TARGET_BRANCH)
-    coord_sha = _git(repo, "rev-parse", _COORD_BRANCH)
-
-    assert coord_sha == target_sha, (
-        "the coordination branch must not have diverged from target_branch "
-        "for the legitimate-empty case — a divergence here would mean the "
-        "PRIMARY fallback is masking real coordination-branch data "
-        f"(target={target_sha!r}, coord={coord_sha!r})"
-    )
+    assert target.ref == _COORD_BRANCH, f"write placement must keep resolving the coordination branch for COORD topology; got {target.ref!r}"
 
 
 def test_read_tracks_write_once_coord_worktree_is_populated(repo: Path) -> None:
-    """Assertion 4: the quiet-primary routing is a live reflection of on-disk
-    state, not a sticky/cached answer — the moment a real write lands under
-    the coord worktree (mirroring ``BookkeepingTransaction.append_event()``'s
-    ``feature_dir.mkdir()``), reads track it there immediately. Reads can
-    never permanently mask a write that has actually happened.
-    """
+    """The answer reflects the disk: once the Mission directory exists, the read names the worktree itself."""
     _build_solo_pr_bound_coord_mission(repo)
+    assert resolve_status_read(repo, _SLUG).source is StatusReadSource.COORD_BRANCH_REF
 
-    # Sanity: still EMPTY -> PRIMARY before any write.
-    pre_write = resolve_status_surface_with_anchor(repo, _SLUG)
-    assert pre_write.read_dir.resolve() == (repo / "kitty-specs" / _SLUG).resolve()
-
-    # Simulate the first real coordination-branch write materializing the
-    # mission dir under the (already-rooted) coord worktree.
-    coord_mission_dir = CoordinationWorkspace.worktree_path(repo, _SLUG, _MID8) / "kitty-specs" / _SLUG
+    coord_mission_dir = _coord_mission_dir(repo)
     coord_mission_dir.mkdir(parents=True)
-    (coord_mission_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    (coord_mission_dir / "acceptance-matrix.json").write_text("{}\n", encoding="utf-8")
 
     post_write = resolve_status_surface_with_anchor(repo, _SLUG)
 
+    assert resolve_status_read(repo, _SLUG).source is StatusReadSource.COORD_WORKTREE
     assert post_write.read_dir.resolve() == coord_mission_dir.resolve(), (
         f"once the coord worktree is populated, reads must track it immediately (CoordState.MATERIALIZED) — got {post_write.read_dir}"
     )

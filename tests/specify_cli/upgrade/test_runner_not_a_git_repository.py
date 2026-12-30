@@ -3,9 +3,8 @@
 A migration that resolves the canonical repo root raises
 ``NotInsideRepositoryError`` outside a repository. The runner treats that as
 "not applicable here" (skip, no ledger record) rather than letting the exception
-abort the whole upgrade. ``4.0.0rc8_backfill_merged_at`` is the registry's
-flagged migration (``requires_git_repository``) since the migrations below the
-3.2.7 upgrade floor, ``3.2.0rc35_unified_bundle`` among them, were removed.
+abort the whole upgrade. No registered migration declares ``requires_git_repository``
+today, so the tests bring their own.
 """
 
 from __future__ import annotations
@@ -19,14 +18,10 @@ from unittest.mock import patch
 
 from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError
 from specify_cli.core.project_metadata import ProjectMetadata
-from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
-from specify_cli.upgrade import runner as runner_module
 from specify_cli.upgrade.runner import MigrationRunner
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-MIGRATION_ID = "4.0.0rc8_backfill_merged_at"
 
 
 @pytest.fixture(autouse=True)
@@ -48,33 +43,6 @@ def _ledger_ids(project: Path) -> list[str]:
     if not ledger_file.exists():
         return []
     return [json.loads(line).get("id", "") for line in ledger_file.read_text("utf-8").splitlines() if line.strip()]
-
-
-@pytest.mark.parametrize("dry_run", [True, False])
-def test_upgrade_outside_git_repository_skips_the_flagged_migration(tmp_path: Path, dry_run: bool) -> None:
-    auto_discover_migrations()
-    project = _make_project(tmp_path)
-    probes: list[Path] = []
-    real_probe = runner_module.project_is_inside_git_repository
-
-    def _counting_probe(path: Path) -> bool:
-        probes.append(path)
-        return real_probe(path)
-
-    with patch.object(runner_module, "project_is_inside_git_repository", _counting_probe):
-        result = MigrationRunner(project).upgrade("4.0.0rc8", dry_run=dry_run, include_worktrees=False)
-        # The one flagged migration in the registry triggers exactly one git probe.
-        assert len(probes) == 1
-        # Memoised: a second question to the same probe does not run git again.
-        probe = runner_module.RepositoryProbe(project)
-        assert probe.inside() is False
-        assert probe.inside() is False
-        assert len(probes) == 2
-
-    assert MIGRATION_ID in result.migrations_skipped
-    assert MIGRATION_ID not in result.migrations_applied
-    assert any("not inside a git repository" in w for w in result.warnings)
-    assert MIGRATION_ID not in _ledger_ids(project)
 
 
 class _DetectOutsideRepository(BaseMigration):

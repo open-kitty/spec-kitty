@@ -156,18 +156,18 @@ def test_default_output_differs_from_json_output(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_status_kind_json_is_byte_identical_to_prechange_shape(tmp_path: Path) -> None:
-    """NFR-004: `--log status --once --json` keeps the pre-#6611 output shape —
+def test_file_kind_json_is_byte_identical_to_prechange_shape(tmp_path: Path) -> None:
+    """NFR-004: `--log decisions --once --json` keeps the pre-#6611 output shape —
     the reader-injected cursor keys included, same json.dumps serialization."""
     rows = [{"event_id": "evt-1", "wp_id": "WP01"}, {"event_id": "evt-2", "wp_id": "WP02"}]
-    log_path = _write_rows(_surface(tmp_path) / "status.events.jsonl", rows)
+    log_path = _write_rows(_surface(tmp_path) / "decisions.events.jsonl", rows)
     with patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(tmp_path)):
         result = _invoke(
             "tail",
             "--mission",
             MISSION_SLUG,
             "--log",
-            "status",
+            "decisions",
             "--once",
             "--json",
             repo_root=tmp_path,
@@ -198,7 +198,6 @@ def test_status_kind_json_is_byte_identical_to_prechange_shape(tmp_path: Path) -
 @pytest.mark.parametrize(
     ("kind", "relative"),
     [
-        ("status", Path("kitty-specs") / MISSION_SLUG / "status.events.jsonl"),
         ("decisions", Path("kitty-specs") / MISSION_SLUG / "decisions.events.jsonl"),
         ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
@@ -371,38 +370,6 @@ def test_project_scoped_kind_ignores_a_failing_status_surface(tmp_path: Path) ->
     assert json.loads(result.stdout.splitlines()[0])["type"] == "op_started"
 
 
-def test_status_kind_still_refuses_on_failing_status_surface(tmp_path: Path) -> None:
-    """Contract row 10: the COORD-partition kinds keep the typed refusal."""
-    from specify_cli.coordination.surface_resolver import StatusReadPathNotFound
-
-    def _fail_closed(*_args: Any, **_kwargs: Any) -> Path:
-        raise StatusReadPathNotFound(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            mid8=MISSION_ID[:8],
-            coord_candidate=tmp_path / "coord",
-            primary_candidate=tmp_path / "primary",
-        )
-
-    with (
-        patch.object(events_cli, "resolve_status_read", side_effect=_fail_closed),
-        patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(tmp_path)),
-    ):
-        result = _invoke(
-            "tail",
-            "--mission",
-            MISSION_SLUG,
-            "--log",
-            "status",
-            "--once",
-            repo_root=tmp_path,
-        )
-    assert result.exit_code == 1
-    assert result.stdout == ""
-    stderr_body = json.loads(result.stderr)
-    assert stderr_body["error"] == "status_surface_unavailable"
-
-
 def test_resume_offset_validates_against_the_selected_log(tmp_path: Path) -> None:
     """Contract row 7: `--from-offset` validates against the SELECTED log."""
     _write_rows(_surface(tmp_path) / "decisions.events.jsonl", _DECISION_ROWS)
@@ -494,7 +461,7 @@ def test_human_mode_renders_log_truncated_as_warning_line() -> None:
         patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(Path("/tmp"))),
         patch.object(events_cli, "tail_events", return_value=iter([signal])),
     ):
-        result = _invoke("tail", "--mission", "does-not-matter", "--log", "status", "--max-events", "1")
+        result = _invoke("tail", "--mission", "does-not-matter", "--log", "ops", "--max-events", "1")
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == ["log truncated (size_shrink) at offset 128 — resynced from offset 0"]
     # The same signal in --json mode stays the machine envelope.
@@ -502,5 +469,5 @@ def test_human_mode_renders_log_truncated_as_warning_line() -> None:
         patch.object(events_cli, "resolve_mission_handle", return_value=_resolved(Path("/tmp"))),
         patch.object(events_cli, "tail_events", return_value=iter([signal])),
     ):
-        machine = _invoke("tail", "--mission", "does-not-matter", "--log", "status", "--json")
+        machine = _invoke("tail", "--mission", "does-not-matter", "--log", "ops", "--json")
     assert json.loads(machine.stdout.splitlines()[0])["type"] == "log_truncated"

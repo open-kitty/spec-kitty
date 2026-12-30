@@ -11,7 +11,7 @@ from tests.integration.conftest import OwnedCheckouts
 from tests.integration.test_owned_protected_single_branch import protected_mint as protected_mint, _git
 from tests.integration.test_explicit_checkout_commands import snapshot
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def invoke(f: OwnedCheckouts, *, explicit: bool, auto: bool, extra: list[str] | None = None):
@@ -58,7 +58,7 @@ def test_mapping_stays_owned(protected_mint: OwnedCheckouts, monkeypatch: pytest
 
 
 @pytest.mark.parametrize("replace", [False, True])
-def test_tracker_reference_ignores_stale_primary(protected_mint: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch, replace: bool):
+def test_mapping_ignores_stale_primary(protected_mint: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch, replace: bool):
     f = protected_mint
     stale = f.repository_root / "kitty-specs" / f.mission_slug
     shutil.copytree(f.mission_dir, stale)
@@ -66,7 +66,7 @@ def test_tracker_reference_ignores_stale_primary(protected_mint: OwnedCheckouts,
     monkeypatch.chdir(f.owned_root)
     monkeypatch.delenv("SPECIFY_REPO_ROOT", raising=False)
     before = (snapshot(f.repository_root), snapshot(f.sibling))
-    extra = ["--wp", "WP01", "--refs", "FR-001", "--tracker-ref", "#5878"]
+    extra = ["--wp", "WP01", "--refs", "FR-001"]
     if replace:
         extra += ["--replace"]
     result = invoke(f, explicit=False, auto=True, extra=extra)
@@ -74,25 +74,8 @@ def test_tracker_reference_ignores_stale_primary(protected_mint: OwnedCheckouts,
     data = json.loads(result.output)
     assert data["mapped"]["WP01"] == ["FR-001"]
     assert data["stale_repository_root_copy"] is not None
-    assert "#5878" in (f.mission_dir / "status.events.jsonl").read_text()
     assert (snapshot(f.repository_root), snapshot(f.sibling)) == before
     assert _git(f.owned_root, "status", "--porcelain") == ""
-
-
-@pytest.mark.parametrize("auto", [False, True])
-def test_tracker_only_preserves_refs(protected_mint: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch, auto: bool):
-    f = protected_mint
-    monkeypatch.chdir(f.owned_root)
-    monkeypatch.delenv("SPECIFY_REPO_ROOT", raising=False)
-    path = next((f.mission_dir / "tasks").glob("WP01*.md"))
-    before = path.read_bytes()
-    result = invoke(f, explicit=False, auto=auto, extra=["--wp", "WP01", "--tracker-ref", "#5878"])
-    assert result.exit_code == 0, result.output
-    assert path.read_bytes() == before
-    assert "#5878" in (f.mission_dir / "status.events.jsonl").read_text()
-    if auto:
-        assert json.loads(result.output)["committed"] is True
-        assert _git(f.owned_root, "status", "--porcelain") == ""
 
 
 @pytest.mark.parametrize("bad_claim", ["wrong_branch", "primary", "nested", "detached"])
@@ -130,7 +113,7 @@ def test_owned_annotation_refuses_foreign_mission(protected_mint: OwnedCheckouts
         emit_inner_state_changed(
             f.repository_root if foreign == "path" else f.mission_dir,
             "WP01",
-            WPInnerStateDelta(tracker_refs=["#5878"]),
+            WPInnerStateDelta(note="foreign"),
             actor="test",
             mission_slug="foreign" if foreign == "slug" else f.mission_slug,
             owned=owned,

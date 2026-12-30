@@ -37,7 +37,7 @@ from typer.testing import CliRunner
 from specify_cli.analysis_report import write_analysis_report
 from specify_cli.cli.commands.agent import workflow
 from specify_cli.frontmatter import write_frontmatter
-from specify_cli.status import Lane, StatusEvent, StatusSnapshot, read_events, reduce
+from specify_cli.status import Lane, StatusEvent, StatusSnapshot, materialize_snapshot, read_events
 from specify_cli.status.store import read_event_stream
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import lane_worktree_path, write_single_lane_manifest
@@ -141,10 +141,6 @@ def workflow_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "specify_cli.cli.commands.agent.workflow._ensure_target_branch_checked_out",
         lambda repo_root, mission_slug: (repo_root, "main"),
     )
-    monkeypatch.setattr(
-        "specify_cli.cli.commands.agent.workflow.safe_commit",
-        lambda **kwargs: True,
-    )
     return repo_root
 
 
@@ -174,12 +170,8 @@ def _claimed_transition(feature_dir: Path) -> StatusEvent:
 
 
 def _reduce_full(feature_dir: Path) -> StatusSnapshot:
-    """Reduce BOTH transitions and off-axis annotations (``reduce(read_events(...))``
-    alone drops annotations -- ``read_events`` is deliberately a
-    transitions-only view; the reducer's annotation-aware fold needs
-    :func:`read_event_stream`)."""
-    stream = read_event_stream(feature_dir)
-    return reduce(stream.transitions, stream.annotations)
+    """The Mission's served status."""
+    return materialize_snapshot(feature_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -188,7 +180,7 @@ def _reduce_full(feature_dir: Path) -> StatusSnapshot:
 
 
 class TestImplementClaimPolicyMetadata:
-    def test_claim_transition_carries_shell_pid_and_agent_in_policy_metadata(self, workflow_repo: Path) -> None:
+    def test_claim_records_shell_pid_and_agent(self, workflow_repo: Path) -> None:
         feature_dir, _wp_path = _seed_mission(workflow_repo)
 
         result = CliRunner().invoke(
@@ -197,12 +189,12 @@ class TestImplementClaimPolicyMetadata:
         )
         assert result.exit_code == 0, result.stdout
 
-        claimed_event = _claimed_transition(feature_dir)
-        assert claimed_event.policy_metadata is not None
-        assert claimed_event.policy_metadata["agent"] == "test-agent"
-        assert isinstance(claimed_event.policy_metadata["shell_pid"], int)
+        _claimed_transition(feature_dir)
+        held = _reduce_full(feature_dir).work_packages["WP01"]
+        assert held["agent"] == "test-agent"
+        assert isinstance(held["shell_pid"], int)
         # Best-effort baseline: present on this (real, live) test process.
-        assert "shell_pid_created_at" in claimed_event.policy_metadata
+        assert held.get("shell_pid_created_at")
 
     def test_claim_reduces_shell_pid_into_snapshot_slot(self, workflow_repo: Path) -> None:
         feature_dir, _wp_path = _seed_mission(workflow_repo)
@@ -217,28 +209,6 @@ class TestImplementClaimPolicyMetadata:
         wp_state = snapshot.work_packages["WP01"]
         assert wp_state.get("agent") == "test-agent"
         assert isinstance(wp_state.get("shell_pid"), int)
-
-    def test_claim_commits_the_same_path_list_as_spec_kitty_implement(self, workflow_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """#5673 parity: ``agent action implement`` commits exactly what ``implement`` selects for a claim that
-        stamped nothing: the status pair, never the WP prompt or ``tasks.md``."""
-        from specify_cli.cli.commands.agent.tasks import _collect_status_artifacts
-        from specify_cli.cli.commands.implement_claim import claim_commit_paths
-
-        feature_dir, wp_path = _seed_mission(workflow_repo)
-        commit_calls: list[dict[str, object]] = []
-        monkeypatch.setattr(workflow, "_commit_workflow_change", lambda **kwargs: commit_calls.append(kwargs))
-
-        result = CliRunner().invoke(workflow.app, ["implement", "WP01", "--mission", _MISSION_SLUG, "--agent", "test-agent"])
-
-        assert result.exit_code == 0, result.stdout
-        expected = claim_commit_paths(
-            feature_dir=feature_dir,
-            status_artifacts=_collect_status_artifacts(feature_dir),
-            routes_through_coord=False,
-            meta_written=False,
-        )
-        assert [c["paths"] for c in commit_calls] == [expected]
-        assert {p.name for p in expected} == {"status.events.jsonl", "status.json"}
 
     def test_claim_leaves_wp_file_byte_stable(self, workflow_repo: Path) -> None:
         """SC-001/SC-005 (post-cutover, UNCONDITIONAL): the runtime-state
@@ -263,10 +233,9 @@ class TestImplementClaimPolicyMetadata:
 
         # The claim triple still reaches the transition + snapshot even
         # though the frontmatter mirror is gone.
-        claimed_event = _claimed_transition(feature_dir)
-        assert claimed_event.policy_metadata is not None
-        assert claimed_event.policy_metadata["agent"] == "test-agent"
+        _claimed_transition(feature_dir)
         snapshot = _reduce_full(feature_dir)
+        assert snapshot.work_packages["WP01"]["agent"] == "test-agent"
         assert isinstance(snapshot.work_packages["WP01"].get("shell_pid"), int)
 
 
@@ -276,7 +245,7 @@ class TestImplementClaimPolicyMetadata:
 
 
 class TestReviewClaimPolicyMetadata:
-    def test_review_claim_carries_policy_metadata_and_reduces_shell_pid(self, workflow_repo: Path) -> None:
+    def test_review_claim_records_the_reviewer_and_shell_pid(self, workflow_repo: Path) -> None:
         feature_dir, _wp_path = _seed_mission(workflow_repo, lane="for_review")
 
         result = CliRunner().invoke(
@@ -288,8 +257,6 @@ class TestReviewClaimPolicyMetadata:
         events = read_events(feature_dir)
         review_events = [e for e in events if e.wp_id == "WP01" and str(e.to_lane) == "in_review"]
         assert review_events, f"expected a for_review -> in_review transition, got: {events}"
-        assert review_events[-1].policy_metadata is not None
-        assert review_events[-1].policy_metadata["agent"] == "test-reviewer"
 
         stream = read_event_stream(feature_dir)
         claim_annotations = [event for event in stream.annotations if event.wp_id == "WP01" and event.delta.agent == "test-reviewer"]
@@ -349,7 +316,6 @@ class TestResumeShellPidRefresh:
     def test_resume_emits_innerstatechanged_refresh_without_touching_wp_file(
         self,
         workflow_repo: Path,
-        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         feature_dir, wp_path = _seed_mission(workflow_repo)
 
@@ -361,12 +327,6 @@ class TestResumeShellPidRefresh:
 
         annotations_after_claim = read_event_stream(feature_dir).annotations
         wp_bytes_after_claim = wp_path.read_bytes()
-        commit_calls: list[dict[str, object]] = []
-        monkeypatch.setattr(
-            workflow,
-            "_commit_workflow_change",
-            lambda **kwargs: commit_calls.append(kwargs),
-        )
 
         # Bare resume: re-invoke implement on the now in_progress WP WITHOUT
         # --agent (agent assignment already resolved from the first claim,
@@ -384,12 +344,6 @@ class TestResumeShellPidRefresh:
 
         stream_after_resume = read_event_stream(feature_dir)
         assert len(stream_after_resume.annotations) > len(annotations_after_claim), "expected the resume to persist a NEW InnerStateChanged annotation"
-        assert len(commit_calls) == 1, "resume refresh must enter the status-artifact commit/rollback boundary"
-        assert "Refresh WP01 implementation liveness" in str(commit_calls[0]["message"])
-        # #5673: the refresh commits the status pair only, never the WP prompt or tasks.md.
-        refreshed = commit_calls[0]["paths"]
-        assert isinstance(refreshed, list)
-        assert {p.name for p in refreshed} == {"status.events.jsonl", "status.json"}
 
         # No fresh planned -> claimed transition was driven by the resume.
         claimed_transitions = [e for e in stream_after_resume.transitions if e.wp_id == "WP01" and str(e.to_lane) == "claimed"]
@@ -401,7 +355,7 @@ class TestResumeShellPidRefresh:
 
         # The reduced snapshot's shell_pid slot reflects the refresh (still
         # an int; this test process's own pid both times).
-        snapshot = reduce(stream_after_resume.transitions, stream_after_resume.annotations)
+        snapshot = materialize_snapshot(feature_dir)
         assert isinstance(snapshot.work_packages["WP01"].get("shell_pid"), int)
 
     def test_resume_refresh_persistence_failure_is_terminal(

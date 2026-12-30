@@ -47,8 +47,8 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands.merge_driver import merge_driver_review_cycle
-from specify_cli.lanes.consolidation import _MERGE_DRIVERS, _merge_branch_into
 from specify_cli.consolidation.config import MergeStrategy
+from specify_cli.lanes.consolidation import _MERGE_DRIVERS, _merge_branch_into
 from specify_cli.upgrade.migrations.m_3_2_7_review_cycle_merge_driver import (
     ReviewCycleMergeDriverMigration,
 )

@@ -232,14 +232,13 @@ def test_explicit_agent_with_more_than_four_segments_is_refused_before_any_write
 def test_recorded_migration_reviewer_identity_stays_a_reconstruction_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A recorded ``migration:`` identity (no ``--agent``) is kept whole, so it stays a seed (#6400 review F3)."""
     from spec_kitty_events import diary
+    from typer.testing import CliRunner
 
     from specify_cli.cli.commands.agent.tasks import app as tasks_app
     from specify_cli.status import Lane, StatusEvent, is_migration_actor
+    from tests._support.mission_definition import record_without_guards
     from tests._support.reconstruction_seed import reduces_as_reconstruction_seed
     from tests._support.status_seed import seed_status_event
-    from typer.testing import CliRunner
-
-    from tests._support.mission_definition import record_without_guards
 
     m = h.build_mission(tmp_path, monkeypatch)
     # What is pinned is the recorded actor. A reconstructed seed records no role, so it can never be shown

@@ -79,8 +79,9 @@ KNOWN_EXTRA_PASS: Mapping[str, Mapping[str, str]] = {}
 #: 2 and 13 of 27 since the migrations the governance package's deletion broke were
 #: retired, Mission core-consumes-only-01MA3P9W, WP04; 1 and 13 of 25 since
 #: ``3.2.8_provision_kitty_env`` was removed: on a fresh init it detected the scaffold it
-#: never got to write), so the per-migration check is never vacuous.
-APPLY_PATH_FLOOR: Mapping[str, int] = {"fresh_init": 1, "legacy_3_2_7": 13}
+#: never got to write; 1 and 11 of 22 since the event-log merge drivers and
+#: ``4.0.0rc8_backfill_merged_at`` left with the status files), so the per-migration check is never vacuous.
+APPLY_PATH_FLOOR: Mapping[str, int] = {"fresh_init": 1, "legacy_3_2_7": 11}
 
 
 def _git(project: Path, *args: str) -> str:

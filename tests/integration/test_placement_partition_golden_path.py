@@ -56,6 +56,8 @@ from specify_cli.missions._read_path_resolver import (
     resolve_planning_read_dir,
 )
 from specify_cli.status.bootstrap import bootstrap_canonical_state
+from tests._support.default_ledger import use_real_services
+from tests._support.status_seed import status_rows
 from tests._support.mission_definition import supply_mission_types
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     PROTECTED_TARGET_BRANCH,
@@ -64,7 +66,7 @@ from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixtu
 )
 from tests.mocked_env import setup_mocked_env
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 
@@ -378,88 +380,16 @@ def test_golden_path_resolves_partition_correct_authority(tmp_path: Path, monkey
 
 
 @pytest.mark.parametrize("topology", [MissionTopology.COORD, MissionTopology.SINGLE_BRANCH])
-def test_lifecycle_mutation_bookkeeping_lands_on_correct_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
-    """T039: a real ``move-task`` mutation's bookkeeping lands on the correct
-    surface — the COORD worktree for a coord mission, PRIMARY for a
-    non-coord one. This is the split-brain's real locus (#846/#2106 class):
-    a read-only proof can pass while the WRITE still lands on the wrong side.
-    """
-    # The bookkeeping transaction resolves its own project root when not
-    # threaded an explicit one; without this override a flat (non-coord)
-    # mission — with no coord-worktree ``.git`` pointer to anchor the
-    # walk-up — would resolve against the REAL enclosing spec-kitty repo
-    # (this lane worktree) instead of the tmp_path fixture. Same
-    # authoritative override used by the CWD-independence proof below.
+def test_a_lane_move_is_recorded_for_both_topologies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
+    """T039: ``move-task`` records the move in the Mission's ledger and writes no status file on either surface."""
+    use_real_services()
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(tmp_path))
-
-    slug = f"mutate-{topology.value.replace('_', '-')}"
-    # A SINGLE_BRANCH mission (meta.json present, no coordination_branch) is
-    # classified "legacy" by BookkeepingTransaction, which resolves its write
-    # target from Path.cwd() (see the chdir below) AND still applies the
-    # protected-branch guard against that target. Build the flat mission on a
-    # non-protected branch so THIS test proves mutation-surface ROUTING
-    # (coord vs primary), not the protected-branch refusal — that is T041's
-    # dedicated edge-state scenario.
     branch = "main" if topology is MissionTopology.COORD else "mission-work"
-    result = _build_golden_mission(tmp_path, slug, topology, branch=branch)
-
-    primary_events = result.feature_dir / "status.events.jsonl"
-    coord_events: Path | None = None
-    if topology is MissionTopology.COORD:
-        coord_root = _materialize_coord_worktree(tmp_path, result)
-        coord_events = coord_root / "kitty-specs" / result.mission_slug / "status.events.jsonl"
-        # Create-time seed (#5440, coord-artifact-single-home): mission
-        # creation now seeds AND commits the status log on the coordination
-        # branch (``MissionCreated`` + ``SpecifyStarted``, via
-        # ``core/mission_creation.py::_commit_coord_create_events``), so the
-        # coordination Mission dir is already a steady-state MATERIALIZED
-        # surface. The former WP07 touch/add/commit re-pin is obsolete (it now
-        # has nothing to commit); assert the seed instead, so a regression that
-        # stops seeding (or leaves it untracked -- indistinguishable from a
-        # pending carry-over seed for the write-location accessor) still fails.
-        assert coord_events.is_file(), f"create must seed the coordination status log; missing {coord_events}"
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(coord_root),
-                "cat-file",
-                "-e",
-                f"HEAD:{coord_events.relative_to(coord_root).as_posix()}",
-            ],
-            check=True,
-            capture_output=True,
-        )
-
-    # Bootstrap canonical status (the real "finalize-tasks" seed step) so WP01
-    # has an initial "planned" event before the mutation. Routes to the
-    # correct surface (coord vs primary) via the transactional emitter.
-    # A mission with meta.json but NO coordination_branch (our SINGLE_BRANCH
-    # fixture) is classified "legacy" by BookkeepingTransaction (pre-coord
-    # bookkeeping heuristic: meta present, no coordination_branch => legacy
-    # lane write). The legacy write target is resolved from the OPERATOR'S
-    # ACTUAL Path.cwd() (the real lane-worktree checkout an operator stands
-    # in), not from any threaded repo_root — matching a real invocation
-    # (an operator always runs from inside their own checkout). chdir into
-    # the fixture repo so this test reproduces that real invocation shape
-    # instead of resolving against the pytest process's own cwd.
+    result = _build_golden_mission(tmp_path, f"mutate-{topology.value.replace('_', '-')}", topology, branch=branch)
     monkeypatch.chdir(tmp_path)
     bootstrap_canonical_state(result.feature_dir, result.mission_slug, capability=GuardCapability.TEST_MODE)
 
-    # Snapshot AFTER bootstrap (the seed event itself is not the mutation
-    # under test) — the move-task call below is the WRITE this test proves.
-    # #3933: on a coordination Mission setup-plan now writes its lifecycle events
-    # through the coordination write location, so no PRIMARY "decoy" log need
-    # exist; a missing log reads as empty and must stay missing (or unchanged).
-    primary_events_before = primary_events.read_text(encoding="utf-8") if primary_events.exists() else ""
-    coord_events_before = coord_events.read_text(encoding="utf-8") if coord_events else ""
-
-    with setup_mocked_env(
-        tmp_path,
-        mission_slug=result.mission_slug,
-        target_branch=result.target_branch,
-        auto_commit_default=False,
-    ):
+    with setup_mocked_env(tmp_path, mission_slug=result.mission_slug, target_branch=result.target_branch, auto_commit_default=False):
         from specify_cli.cli.commands.agent import tasks as tasks_module
 
         move_result = runner.invoke(
@@ -467,25 +397,11 @@ def test_lifecycle_mutation_bookkeeping_lands_on_correct_surface(tmp_path: Path,
             ["move-task", "WP01", "--to", "claimed", "--mission", result.mission_slug, "--json"],
             catch_exceptions=False,
         )
+
     assert move_result.exit_code == 0, move_result.output
-    move_payload = _parse_json_output(move_result.output)
-    assert move_payload.get("new_lane") == "claimed", move_payload
-
-    primary_events_after = primary_events.read_text(encoding="utf-8") if primary_events.exists() else ""
-
-    if topology is MissionTopology.COORD:
-        assert coord_events is not None
-        coord_events_after = coord_events.read_text(encoding="utf-8")
-        assert coord_events_after != coord_events_before, (
-            f"coord mission: move-task bookkeeping must append to the COORD worktree's events log ({coord_events}), but it did not change"
-        )
-        assert primary_events_after == primary_events_before, (
-            "coord mission: move-task bookkeeping must NOT also write the primary decoy events log — the coord surface is authoritative"
-        )
-    else:
-        assert primary_events_after != primary_events_before, (
-            f"non-coord mission: move-task bookkeeping must append to the PRIMARY events log ({primary_events}), but it did not change"
-        )
+    assert _parse_json_output(move_result.output).get("new_lane") == "claimed"
+    assert [(row["wp_id"], row["to_lane"]) for row in status_rows(result.feature_dir) if "to_lane" in row] == [("WP01", "planned"), ("WP01", "claimed")]
+    assert list(tmp_path.rglob("status.events.jsonl")) == []
 
 
 # ===========================================================================

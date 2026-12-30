@@ -258,7 +258,7 @@ def test_forecast_retention_reads_primary_metadata_surface_across_topologies(
     derivation the merge executor's retention leg uses -- never off
     ``feature_dir_for_preview`` (the ``WORK_PACKAGE_TASK`` surface, which only
     happens to resolve to the same ``kitty-specs/<slug>/`` dir today). The
-    decoy WORK_PACKAGE_TASK dir below (no ``meta.json``) makes the two
+    decoy WORK_PACKAGE_TASK dir below (no retention fields) makes the two
     derivations DISAGREE: reading retention off it would report the default
     delete/remove, while the real primary meta (``retain_branches``/
     ``retain_worktrees: true``) retains. Asserts both the resolved decision
@@ -283,10 +283,11 @@ def test_forecast_retention_reads_primary_metadata_surface_across_topologies(
     )
     _lanes_json_for(mission)
 
-    # Decoy WORK_PACKAGE_TASK surface: same mission slug name, NO meta.json —
-    # a retention read off this dir resolves (None, None) → default delete.
+    # Decoy WORK_PACKAGE_TASK surface: same mission slug name, a meta.json that says nothing
+    # about retention — a read off this dir resolves (None, None) → default delete.
     decoy_wp_surface = tmp_path / "decoy-wp-surface" / mission.mission_slug
     decoy_wp_surface.mkdir(parents=True)
+    (decoy_wp_surface / "meta.json").write_text(json.dumps({"mission_id": mission.mission_id}), encoding="utf-8")
 
     real_resolve_artifact_surface = forecast.resolve_artifact_surface
 

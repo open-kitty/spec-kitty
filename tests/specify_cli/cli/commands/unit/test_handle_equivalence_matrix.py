@@ -31,13 +31,14 @@ from mission_runtime import (
     resolve_topology,
     routes_through_coordination,
 )
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from specify_cli.coordination.surface_resolver import (
     resolve_status_surface,
     resolve_status_surface_with_anchor,
 )
 from specify_cli.status import MissionStatus
+from tests._support.served_rows import state_mission_ledger
 from tests._meta_write_support import ACCEPTED_META_FIELDS
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import PINNED_DEFINITIONS, PINNED_MISSION_TYPES, record_mission_type, write_definition
 from tests._support.served_rows import state_created_ledger
@@ -459,6 +460,7 @@ def test_merge_dry_run_mission_slug_identical_across_handle_forms(repo: Path, ha
     from specify_cli.cli.commands import consolidate as merge_mod
 
     _write_lanes_json(repo)
+    state_mission_ledger(repo / "kitty-specs" / _FULL_SLUG)
     monkeypatch.chdir(repo)
     # Isolate the dry-run preview from live git preflight/target validation —
     # the assertion under test is the mission_slug the preview composes.
@@ -515,7 +517,6 @@ def test_next_run_identity_identical_across_handle_forms(repo: Path, handle: str
     run dir, canonical persisted mission_slug — never a split-brain duplicate
     run keyed by the raw handle."""
     from runtime.next import runtime_bridge
-
     from specify_cli.cli.commands.next_cmd import _resolve_mission_slug
 
     # The Mission targets _TARGET_BRANCH, so its progression record is committed there, not on main.
@@ -977,7 +978,6 @@ def test_mission_close_ambiguous_handle_propagates_structured_error(repo: Path, 
     from typer.testing import CliRunner
 
     from mission_runtime import ActionContextError
-
     from specify_cli.cli.commands import mission_type
     from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous
 

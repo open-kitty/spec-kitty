@@ -423,21 +423,6 @@ def _entry_primitive(token_substring: str) -> str:
 
 _ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
     ContentDescriptor(
-        rel_path="src/specify_cli/cli/commands/agent/tasks_move_task.py",
-        qualname="_coord_status_events_path",
-        token_substring="candidate_feature_dir_for_mission ( coord_root , mission_dir )",
-        occurrence=None,
-        rationale=(
-            "Ledger :2368 (ambiguous -- reviewer confirm): repo_root here is "
-            "CoordinationWorkspace.worktree_path(...) -- an ALREADY-RESOLVED "
-            "coord worktree path, not the primary checkout -- and the slug arg "
-            "is a composed mission_dir_name(...), not a raw handle. A direct "
-            "probe of an already-verified coord worktree's own "
-            "status.events.jsonl, not the seam's repo_root+topology contract. "
-            "Defaulted lenient pending a bespoke (non-mechanical) fix."
-        ),
-    ),
-    ContentDescriptor(
         rel_path="src/specify_cli/cli/commands/agent/tasks_status_cmd.py",
         qualname="_st_resolve_dirs",
         token_substring="candidate_feature_dir_for_mission ( status_read_root , st . mission_slug )",
@@ -467,34 +452,8 @@ _ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
         ),
     ),
     ContentDescriptor(
-        rel_path="src/specify_cli/cli/commands/_coordination_doctor.py",
-        qualname="_finding_for_reconcile_marker",
-        token_substring="feature_dir = resolve_planning_read_dir (",
-        occurrence=None,
-        rationale=(
-            "Ledger :933: named explicitly in research.md's hard-cases list -- "
-            "a diagnostic tool auditing pending_coord_reconcile markers / live-"
-            "strand findings across the corpus; this site already catches "
-            "(ValueError, MissionSelectorAmbiguous) and degrades to a warning "
-            "finding rather than aborting the doctor run. Kept lenient "
-            "module-wide per doctrine, independent of this kind's incidental "
-            "safety."
-        ),
-    ),
-    ContentDescriptor(
-        rel_path="src/specify_cli/cli/commands/_coordination_doctor.py",
-        qualname="_heal_one_strand",
-        token_substring="feature_dir = resolve_planning_read_dir (",
-        occurrence=None,
-        rationale=(
-            "Ledger :1057: same _coordination_doctor.py module-wide leniency "
-            "doctrine as :933 above -- a strand-healing diagnostic path that "
-            "must tolerate a half-materialized or deleted coord branch."
-        ),
-    ),
-    ContentDescriptor(
         rel_path="src/specify_cli/cli/commands/retrospect.py",
-        qualname="_canonical_status_events",
+        qualname="_canonical_status",
         token_substring="candidate_feature_dir_for_mission ( repo_root , mission_slug )",
         occurrence=None,
         rationale=(
@@ -518,18 +477,6 @@ _ALLOW_LIST_SEED: tuple[ContentDescriptor, ...] = (
             "mission's coord-branch "
             "deletion must not abort the whole report (named diagnostic "
             "pattern, research.md)."
-        ),
-    ),
-    ContentDescriptor(
-        rel_path="src/specify_cli/retrospective/summary.py",
-        qualname="_read_proposal_events",
-        token_substring="candidate_feature_dir_for_mission ( project_path , mission_slug , resolver = resolver )",
-        occurrence=None,
-        rationale=(
-            "Ledger :220: own docstring says 'Returns (0, 0, 0) on any error, "
-            "including missing slug, missing log, or corrupt lines' -- an "
-            "explicitly resilient summary-statistics reader, named in the "
-            "WP06 diagnostic cluster."
         ),
     ),
     ContentDescriptor(

@@ -85,7 +85,6 @@ def test_planning_commit_worktree_coord_kind_attempts_coord_worktree(tmp_path: P
     consulted — now via the raise rather than a degraded return.
     """
     from mission_runtime import MissionArtifactKind
-
     from specify_cli.coordination.commit_router import CoordWorktreeResolutionError
 
     _patch_topology(monkeypatch, coord=True)

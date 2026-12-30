@@ -55,7 +55,7 @@ from tests.integration.review.review_range_fixtures import (
 from tests.integration.test_owned_lifecycle_acceptance_review import _commit_all, _owned_next, _owned_review_ready
 from tests.runtime._next_mission_scaffold import analysis_is_current
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _MISSION_TYPE = "software-dev"
@@ -369,13 +369,10 @@ def _blocked_reason(payload: dict[str, Any]) -> str:
     return reason
 
 
-@pytest.mark.parametrize("ambiguous", [False, True], ids=["unresolvable", "ambiguous"])
-def test_owned_unavailable_scoped_range_is_blocked_with_its_reason_in_words(
-    owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch, ambiguous: bool
-) -> None:
+def test_owned_unavailable_scoped_range_is_blocked_with_its_reason_in_words(owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(next_cmd, "analysis_currency_for", lambda *_a, **_k: analysis_is_current)
     _owned_review_ready(owned_checkouts, monkeypatch)
-    make_owned_range_unavailable(owned_checkouts.owned_root, owned_checkouts.mission_dir, owned_checkouts.mission_slug, "WP01", ambiguous=ambiguous)
+    make_owned_range_unavailable(owned_checkouts.owned_root, owned_checkouts.mission_dir, owned_checkouts.mission_slug, "WP01")
 
     reason = _blocked_reason(_owned_next(owned_checkouts, monkeypatch))
 

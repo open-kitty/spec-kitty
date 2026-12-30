@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status.mission_rows import created_missions, MissionRowType, mission_history, mission_row, record_mission_rows
+from specify_cli.status.mission_rows import MissionRowType, created_missions, mission_history, mission_row, record_mission_rows
 from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
 from specify_cli.status.row_definition import DefinitionMarkerKind, mission_row_definition
 from tests._support.events_services import new_mission_id

@@ -77,8 +77,8 @@ def test_mt_2549_leak_surface_is_real(tmp_path: Path) -> None:
     deliverable set (via git status + the runtime-state filter), i.e. the leak
     surface exists. Only the Seam-A drop (the next test) stops it landing on the
     lane branch."""
-    from specify_cli.cli.commands.agent.tasks_move_task import _lane_deliverable_paths
     from kernel.git import status_entries
+    from specify_cli.cli.commands.agent.tasks_move_task import _lane_deliverable_paths
     from specify_cli.cli.commands.agent.tasks_shared import _filter_runtime_state_paths
 
     _repo, lane_wt = _make_lane_worktree(tmp_path)
@@ -134,7 +134,6 @@ def test_mt_2549_status_never_committed_on_lane_branch(tmp_path: Path, monkeypat
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=True,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
@@ -200,7 +199,6 @@ def test_repo_root_wp_never_auto_commits_arbitrary_dirty_paths(tmp_path: Path, m
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=True,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,

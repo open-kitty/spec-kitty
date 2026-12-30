@@ -2,11 +2,10 @@
 
 Mission ``runtime-status-read-door-01M73HHB``; ADR ``2026-11-06-2`` Amendment 2026-11-11. The
 fixture is the WP05 matrix Mission (``tests/status/test_status_read_matrix.py``): the
-coordination branch carries the authority (``planned -> claimed -> in_progress``). An owned
+Mission's one ledger ends ``in_progress``. An owned
 checkout P is then added and the Mission directory is removed from the repository root
 checkout R, so the Mission exists only in P while the coordination branch and its worktree stay
-under R. The door must take the Mission directory, ``meta.json``, the landed check and the
-pre-seed fallback from P, and probe the coordination state under R.
+under R. The door must take the Mission directory, ``meta.json``, the landed check from P, and probe the coordination state under R.
 """
 
 from __future__ import annotations
@@ -23,7 +22,6 @@ from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 from specify_cli.status.read_surface import StatusReadSource, StatusReadSurface, materialize_status, resolve_status_read
 from tests.status.test_status_read_matrix import (
     COORD_BRANCH,
-    EMPTY,
     KITTY_SPECS,
     LANES_WITH_COORD,
     MATERIALIZED,
@@ -98,8 +96,8 @@ def test_owned_only_coordination_mission_resolves(tmp_path: Path, topology: Miss
     assert surface.ref == f"refs/heads/{COORD_BRANCH}"
     assert surface.topology is topology
     assert surface.repo_root.resolve() == repo.resolve()
-    snapshot = materialize_status(surface)
-    assert snapshot.work_packages["WP01"]["lane"] == "in_progress"
+    assert surface.parser_dir == fact.mission_dir
+    assert _wp01_lane(surface) == "in_progress"
 
 
 # ---------------------------------------------------------------------------
@@ -167,19 +165,6 @@ def test_owned_landed_reads_the_owned_mission_dir(tmp_path: Path, topology: Miss
     assert surface.repo_root.resolve() == repo.resolve()
 
 
-@pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
-def test_owned_pre_seed_falls_back_to_the_owned_mission_dir(tmp_path: Path, topology: MissionTopology) -> None:
-    """The coordination branch holds no log yet: the declared fallback is P's directory, never R's."""
-    repo, fact = _owned_only_coordination_mission(tmp_path, topology, EMPTY)
-
-    surface = resolve_status_read(repo, SLUG, owned=fact)
-
-    assert surface.source is StatusReadSource.WRITE_CHECKOUT
-    assert surface.path == fact.mission_dir
-    assert surface.fallback_reason is not None
-    assert _wp01_lane(surface) == "planned"
-
-
 @pytest.mark.parametrize("topology", [MissionTopology.SINGLE_BRANCH, MissionTopology.LANES], ids=lambda t: t.value)
 def test_owned_coordination_less_topology_is_unchanged(tmp_path: Path, topology: MissionTopology) -> None:
     repo, fact = _owned_only_coordination_mission(tmp_path, topology)
@@ -189,4 +174,3 @@ def test_owned_coordination_less_topology_is_unchanged(tmp_path: Path, topology:
     assert surface.source is StatusReadSource.WRITE_CHECKOUT
     assert surface.path == fact.mission_dir
     assert surface.ref is None
-    assert surface.fallback_reason is None

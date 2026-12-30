@@ -45,7 +45,7 @@ def test_a_protected_new_target_is_refused_with_dry_run_parity(tmp_path: Path) -
 
 def test_an_unwritable_record_on_the_new_target_is_refused_with_dry_run_parity(tmp_path: Path) -> None:
     """FR-011: ``develop`` carries ``meta.json`` but this run cannot commit it there: dirty, then untracked in the index."""
-    mission = _lanes(tmp_path, "01M7692U")
+    mission = _lanes(tmp_path, "01M7692Z")
     _check_out_override(mission)
     meta = mission.feature_dir / "meta.json"
     rel_meta = str(meta.relative_to(mission.repo))
@@ -79,7 +79,7 @@ def test_an_index_bit_on_the_new_targets_record_is_refused_with_dry_run_parity(t
     be trusted with it (witnessed before the fold: the run failed in the landing and the rollback
     could not resync ``develop``, which stayed at the squash commit). The remedy names the bit.
     """
-    mission = _lanes(tmp_path, "01M7692I")
+    mission = _lanes(tmp_path, "01M7692Y")
     _check_out_override(mission)
     git(mission.repo, "update-index", flag, str((mission.feature_dir / "meta.json").relative_to(mission.repo)))
     before, reflogs_before = _branches(mission), _reflogs(mission)

@@ -3,9 +3,9 @@
 Red-first reproductions. Each test pauses writer A at the seam between its read
 of the current text and its write, lets writer B run, then releases A:
 
-* ``add-history`` (#5820 / #2334): each call records its note as an append-only
-  event-log annotation under the per-Mission status lock, so two overlapping
-  writers both keep their notes (no shared markdown buffer to clobber).
+* ``add-history`` (#5820 / #2334): each call records its note as an annotation in
+  the Mission's ledger, so two overlapping writers both keep their notes (no
+  shared markdown buffer to clobber).
 * ``tracer-append`` (#5467): A reads ``traces/<category>.md``, B appends and
   commits, A writes its merged copy and commits. Before the fix B's finding was
   absent from the committed file, on a coord and on a lanes Mission.
@@ -33,8 +33,8 @@ from specify_cli.retrospective.tracer_writer import append_tracer_finding
 from tests.integration.coord_topology_fixture import _build_coord_topology
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission,
-    _unprotect_main,
     _init_git_repo,
+    _unprotect_main,
     _write_wp_and_lanes,
 )
 
@@ -123,11 +123,12 @@ def _lanes_mission(tmp_path: Path) -> tuple[Path, str, Path]:
     return repo, result.mission_slug, result.feature_dir / "tasks" / "WP01.md"
 
 
+@pytest.mark.usefixtures("real_events")
 def test_overlapping_add_history_keeps_both_notes(tmp_path: Path) -> None:
-    """#5820 / #2334: concurrent add-history calls both land in the event log.
+    """#5820 / #2334: concurrent add-history calls both land in the ledger.
 
     add-history records each note as an append-only ``InnerStateChanged`` note
-    annotation under the per-Mission status lock (``emit_runtime_annotation``,
+    annotation (``emit_runtime_annotation``,
     #2334 end state (ii)), not a read-modify-write of a shared ``## Activity
     Log`` markdown section. Two overlapping writers therefore cannot lose each
     other's note: there is no stale shared buffer to clobber.

@@ -36,6 +36,7 @@ import yaml
 
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.mission_definition import supply_mission_types
+from tests._support.status_seed import status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -150,7 +151,7 @@ def _ok(result: subprocess.CompletedProcess[str]) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_the_printed_recovery_gets_a_planning_phase_mission_through_the_gate_to_claiming_a_work_package(project: Path) -> None:
+def test_the_printed_recovery_gets_a_planning_phase_mission_through_the_gate_to_claiming_a_work_package(real_events: object, project: Path) -> None:
     slug = _create_default_mission(project)
     _make_stale(project)
     branch = _git(project, "branch", "--show-current")
@@ -195,7 +196,7 @@ def test_the_printed_recovery_gets_a_planning_phase_mission_through_the_gate_to_
 
     _ok(claimed)
     assert _git(project, "branch", "--show-current") == branch
-    assert '"to_lane": "claimed"' in (mission_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    assert [row["to_lane"] for row in status_rows(mission_dir) if "to_lane" in row] == ["planned", "claimed", "in_progress"]
 
     (project / "src" / "greeting").mkdir(parents=True)
     (project / "src" / "greeting" / "hello.py").write_text('def hello() -> str:\n    return "hello"\n', encoding="utf-8")

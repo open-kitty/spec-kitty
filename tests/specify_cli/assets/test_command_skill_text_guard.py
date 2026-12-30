@@ -84,7 +84,7 @@ def test_planted_string_is_caught(name: str, tmp_path: Path) -> None:
     "allowed",
     [
         "spec-kitty consolidate --mission demo",
-        "git config merge.spec-kitty-event-log.driver 'spec-kitty merge-driver-event-log %O %A %B'",
+        "git config merge.spec-kitty-meta.driver 'spec-kitty merge-driver-meta %O %A %B'",
         "Release it after the loop ends.",
         "spec-kitty agent tasks status --mission demo",
     ],

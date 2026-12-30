@@ -17,6 +17,9 @@ from tests._support.status_seed import seed_status_event
 
 pytestmark = pytest.mark.fast
 
+#: The second Mission of a test that holds two: each has its own ledger.
+_OTHER_MISSION_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+
 
 def _write_meta(
     feature_dir: Path,
@@ -53,6 +56,7 @@ def _append_event(
     at: str,
     event_id: str,
     from_lane: str = "planned",
+    mission_id: str = "01ARZ3NDEKTSV4RRFFQ69G5FAV",
 ) -> None:
     seed_status_event(
         feature_dir,
@@ -66,7 +70,7 @@ def _append_event(
             actor="test-agent",
             force=False,
             execution_mode="worktree",
-            mission_id="01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            mission_id=mission_id,
         ),
     )
 
@@ -96,7 +100,7 @@ def test_derive_recently_completed_and_archived_states(tmp_path: Path) -> None:
     recent_dir = root / "035-recent"
     archived_dir = root / "036-archived"
     _write_meta(recent_dir)
-    _write_meta(archived_dir)
+    _write_meta(archived_dir, mission_id=_OTHER_MISSION_ID)
     _append_event(
         recent_dir,
         wp_id="WP01",
@@ -110,6 +114,7 @@ def test_derive_recently_completed_and_archived_states(tmp_path: Path) -> None:
         to_lane="done",
         at="2026-04-10T12:00:00+00:00",
         event_id="01TESTCOMPLETE000000000002",
+        mission_id=_OTHER_MISSION_ID,
     )
 
     now = datetime(2026, 4, 22, 12, 0, tzinfo=UTC)
@@ -127,7 +132,7 @@ def test_derive_stale_and_abandoned_states_for_old_active_work(tmp_path: Path) -
     stale_dir = root / "037-stale"
     abandoned_dir = root / "038-abandoned"
     _write_meta(stale_dir)
-    _write_meta(abandoned_dir)
+    _write_meta(abandoned_dir, mission_id=_OTHER_MISSION_ID)
     _append_event(
         stale_dir,
         wp_id="WP01",
@@ -141,6 +146,7 @@ def test_derive_stale_and_abandoned_states_for_old_active_work(tmp_path: Path) -
         to_lane="blocked",
         at="2026-03-20T12:00:00+00:00",
         event_id="01TESTSTALE000000000000002",
+        mission_id=_OTHER_MISSION_ID,
     )
 
     now = datetime(2026, 4, 22, 12, 0, tzinfo=UTC)
@@ -153,7 +159,7 @@ def test_derive_stale_and_abandoned_states_for_old_active_work(tmp_path: Path) -
     assert abandoned.surface_state is None
 
 
-def test_derive_recoverable_state_from_meta_when_event_log_missing(tmp_path: Path) -> None:
+def test_derive_recoverable_state_from_meta_when_nothing_is_recorded(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "039-recoverable"
     created_at = (datetime(2026, 4, 22, 12, 0, tzinfo=UTC) - timedelta(days=2)).isoformat()
     _write_meta(feature_dir, created_at=created_at)
@@ -194,7 +200,7 @@ def test_lifecycle_result_serializes_slug_and_state(tmp_path: Path) -> None:
 def test_is_mission_completed_true_when_merged_at_present(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "050-merged"
     _write_meta(feature_dir, merged_at="2026-04-03T10:00:00+00:00")
-    # No event log at all, but the merge marker alone signals completion.
+    # No ledger at all, but the merge marker alone signals completion.
     assert is_mission_completed(feature_dir) is True
 
 

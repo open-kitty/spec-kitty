@@ -284,7 +284,6 @@ def commit_reviewed_wp01(
     """
     from specify_cli.status.emit import build_claim_policy_metadata
     from specify_cli.status.models import StatusEvent
-    from specify_cli.status.reducer import materialize
     from tests._support.status_seed import seed_status_events
     from tests.terminus.conftest import implementer_claim_events
 
@@ -316,6 +315,7 @@ def commit_reviewed_wp01(
             }
         )
     seed_status_events(feature_dir, [StatusEvent.from_dict(event) for event in history])
-    materialize(feature_dir)
     subprocess.run(["git", "-C", str(repo_root), "add", "--", str(feature_dir.relative_to(repo_root))], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(repo_root), "commit", "-m", "chore: record the review of WP01"], check=True, capture_output=True)
+    # The moves are recorded with the Events services; only a mission_id minted into meta.json is left to commit.
+    if subprocess.run(["git", "-C", str(repo_root), "diff", "--cached", "--quiet"], check=False).returncode:
+        subprocess.run(["git", "-C", str(repo_root), "commit", "-m", "chore: record the review of WP01"], check=True, capture_output=True)

@@ -52,6 +52,7 @@ from mission_runtime import OwnedCheckout
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.persistence import read_lanes_json
+from tests._support.status_seed import status_rows
 from tests._owned_fixtures import RSnapshotter
 from tests._owned_tree_hash import hash_tree
 from tests.integration.conftest import OwnedCheckouts
@@ -83,6 +84,7 @@ def _invoke_finalize(mission_slug: str, *extra: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
+@pytest.mark.usefixtures("real_events")
 def test_owned_worktrees_finalize_succeeds_and_r_is_unchanged(
     make_owned_checkouts: Callable[..., OwnedCheckouts],
     make_r_snapshot: Callable[[OwnedCheckouts], RSnapshotter],
@@ -106,10 +108,7 @@ def test_owned_worktrees_finalize_succeeds_and_r_is_unchanged(
 
     assert exit_code == 0, output
     assert (checkouts.mission_dir / "lanes.json").is_file()
-    events_path = checkouts.mission_dir / "status.events.jsonl"
-    assert events_path.is_file()
-    events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert any(row.get("to_lane") == "planned" for row in events)
+    assert any(row.get("to_lane") == "planned" for row in status_rows(checkouts.mission_dir))
 
     after = snapshotter.take()
     snapshotter.assert_unchanged(before, after, tolerate_status_mutex_for=checkouts.mission_slug)
@@ -356,6 +355,7 @@ def test_stale_canceled_dependency_refusal_inside_owned_checkout_leaves_p_and_r_
     _assert_p_unchanged(before_p, after_p, "the stale-canceled refusal")
 
 
+@pytest.mark.usefixtures("real_events")
 def test_planning_pin_orphan_refusal_inside_owned_checkout_leaves_p_and_r_unchanged(
     make_owned_checkouts: Callable[..., OwnedCheckouts],
     make_r_snapshot: Callable[[OwnedCheckouts], RSnapshotter],
@@ -833,52 +833,20 @@ _RESOLVER_ENTRY_FRAMES = (
     "_resolve_coordination_branch",
     "resolve_topology",
     "_resolve_topology",
+    "project_activation",
 )
 
-# EXACT ledger of post-mint pass-through reads on an owned finalize (24 in
-# total; 20 before the 2026-10-04 re-pin below, 37 before WP18, 68 before review cycles 3-4). Keyed on (outermost resolver entry frame,
-# immediate caller of ``get_main_repo_root``) so a new read nested under an
-# allowed entry frame -- a different leaf -- is a new key and fails. The pin
-# asserts EQUALITY: every legitimate shrink must lower this table in the same
-# commit, so no headroom exists for a new read to hide in. Any read under
-# ``_declared_dependencies`` (WP dependency CONTENT read from R -- review
-# cycle 3 MEDIUM-2, fixed in status/emit.py) is forbidden outright.
-#   mission_has_coordination_branch  the status transaction's topology probe
-#                                    (WP18 dropped the ``_resolve_group_placement`` rows:
-#                                    ``finalize-tasks`` now hands ``commit_for_mission`` the
-#                                    fact itself instead of the bare ``owned_root``, so its
-#                                    placement no longer folds back to R.)
-#                                    2026-10-04 (16 -> 18): ``read_primary_meta``'s raw-miss
-#                                    fallback now routes through the shared
-#                                    ``_canonicalize_primary_read_handle`` (coord-artifact-
-#                                    single-home WP09 review cycle 2, B1-residual fix), adding
-#                                    ``_preflight_policy_verdict > mission_has_coordination_branch
-#                                    > resolve_topology > candidate_feature_dir_for_mission >
-#                                    _stored_topology_best_effort > read_primary_meta >
-#                                    _canonicalize_primary_read_handle >
-#                                    _canonicalize_bare_modern_handle >
-#                                    _compose_primary_feature_dir`` once per status transaction
-#                                    (two transactions -> +2). Same entry frame, same leaf: a
-#                                    WHERE lookup, not a content read.
-#                                    2026-11-08 (+2, one new leaf): the status read door (#7277,
-#                                    ADR 2026-11-06-2 "Root normalization") makes
-#                                    ``candidate_feature_dir_for_mission`` normalize its root first
-#                                    through ``canonical_status_read_root``, which re-anchors a root
-#                                    the worktree registry disposes as a lane worktree to the
-#                                    main worktree root. Frames: ``_preflight_policy_verdict >
-#                                    mission_has_coordination_branch > resolve_topology >
-#                                    candidate_feature_dir_for_mission >
-#                                    canonical_status_read_root``, once per status transaction
-#                                    (two transactions -> 2). Same entry frame, same WHERE
-#                                    lookup (which directory), no content read; the dependency
-#                                    content and R-unchanged assertions below still hold.
-_RESOLVER_READ_LEDGER = {
-    ("mission_has_coordination_branch", "_compose_primary_feature_dir"): 18,
-    ("mission_has_coordination_branch", "resolve_topology"): 2,
-    ("mission_has_coordination_branch", "canonical_status_read_root"): 2,
-}
+# EXACT ledger of post-mint pass-through reads on an owned finalize. Keyed on (outermost resolver
+# entry frame, immediate caller of ``get_main_repo_root``) so a new read nested under an allowed entry
+# frame -- a different leaf -- is a new key and fails. A status move commits nothing, so its topology probe
+# is gone; what remains is the project's Charter pointer, which the write client reads in the repository's main
+# working tree by design (``ledger_services.project_activation``), once per recorded unit. The pin asserts
+# EQUALITY, so no headroom exists for a new read to hide in. Any read under ``_declared_dependencies``
+# (WP dependency CONTENT read from R, review cycle 3 MEDIUM-2) is forbidden outright.
+_RESOLVER_READ_LEDGER: dict[tuple[str, str], int] = {("project_activation", "resolve_canonical_root"): 2}
 
 
+@pytest.mark.usefixtures("real_events")
 def test_armed_get_main_repo_root_pin_owned_finalize(
     make_owned_checkouts: Callable[..., OwnedCheckouts],
     make_r_snapshot: Callable[[OwnedCheckouts], RSnapshotter],
@@ -967,6 +935,7 @@ def test_armed_get_main_repo_root_pin_owned_mission_create(tmp_path: Path, monke
 
 
 @pytest.mark.parametrize("r_copy", ["absent", "stale_declares_none"])
+@pytest.mark.usefixtures("real_events")
 def test_owned_claim_dependency_gate_reads_p_not_the_repository_root(
     owned_checkouts: OwnedCheckouts,
     stale_root_copy: Callable[..., Path],
@@ -999,7 +968,7 @@ def test_owned_claim_dependency_gate_reads_p_not_the_repository_root(
 
     result = CliRunner().invoke(
         tasks_app,
-        ["move-task", "WP02", "--to", "doing", "--owned-checkout", str(owned_checkouts.owned_root), "--mission", owned_checkouts.mission_slug],
+        ["move-task", "WP02", "--to", "in_progress", "--owned-checkout", str(owned_checkouts.owned_root), "--mission", owned_checkouts.mission_slug],
     )
 
     assert result.exit_code != 0, f"WP02 was claimed although P declares an unsatisfied dependency on WP01:\n{result.output}"

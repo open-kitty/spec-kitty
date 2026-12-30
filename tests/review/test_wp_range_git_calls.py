@@ -9,7 +9,6 @@ change the count.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -20,19 +19,13 @@ import pytest
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.review.wp_range import RangeStatus, WpReviewRange, resolve_wp_review_range
 from tests.consolidation import characterization_support as cs
-from tests.integration import single_branch_window_support as sb
-from tests.integration.review.review_range_fixtures import strip_single_branch_stamps, submitted_planning_lane_wp
+from tests.integration.review.review_range_fixtures import submitted_planning_lane_wp
 from tests.terminus.canceled_dependency_support import ACTOR, _commit_in
 from tests.terminus.mixed_lane_support import transition
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _BUDGET = 10
-#: NFR-002 for a derived range (decision DM-01M77PZ5833WWQB5J457GXNWYW): the event-commit lookups and their race
-#: guards, plus the moved-past probe now that a commit-to-target Mission has a live head. Still constant.
-#: +1 (12 -> 13): FR-007 (approved-lane-resolution-route) mandatory full-history merge listing,
-#: one fixed rev-list per range, independent of commit count (runner ruling, WP10 leeway edit).
-_DERIVED_BUDGET = 13
 _OWNED_FILES = 60
 _OUT_OF_MAP = ("docs/a.md", "docs/b.md", "tools/c.cfg")
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE", "SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS")
@@ -54,7 +47,7 @@ def _submitted_lane(tmp_path: Path, *, commits: int, mid8: str) -> cs.ShapeMissi
 
 
 @pytest.fixture(scope="module")
-def lanes_by_size(tmp_path_factory: pytest.TempPathFactory) -> dict[int, cs.ShapeMission]:
+def lanes_by_size(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> dict[int, cs.ShapeMission]:
     root = tmp_path_factory.mktemp("wp-range-calls")
     return {
         1: _submitted_lane(root / "one", commits=1, mid8="01M77C01"),
@@ -115,38 +108,14 @@ def test_recorded_range_costs_a_constant_number_of_git_processes(
     assert counts[1] == counts[200], f"the cost must not depend on the range size: {counts}"
 
 
-def test_derived_pre_stamp_commit_to_target_range_stays_within_budget(tmp_path: Path, git_processes: list[list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, slug = sb.build_template(tmp_path / "template", commit_to_target=True)
-    copy = tmp_path / "copy" / "repo"
-    shutil.copytree(repo, copy, symlinks=True)
-    monkeypatch.chdir(copy)
-    for key, value in sb.cli_env(tmp_path / "copy").items():
-        if key.startswith(("HOME", "XDG_", "SPEC_KITTY_")):
-            monkeypatch.setenv(key, value)
-    for key in _HARNESS_VARIABLES:
-        monkeypatch.delenv(key, raising=False)
-    m = sb.Mission(copy, slug, tmp_path / "copy")
-    sb.claim(m, "WP01")
-    sb.implement(m, "WP01")
-    sb.submit(m, "WP01")
-    # The Mission's events predate the window stamps (recorded before #7578).
-    strip_single_branch_stamps(copy, copy / "kitty-specs" / slug, "WP01")
-
-    found, calls = _measure(git_processes, lambda: resolve_wp_review_range(copy, slug, "WP01", owned_files=["src/m1/**"]))
-
-    assert found.status is RangeStatus.DERIVED, "precondition: a pre-stamp commit-to-target range is derived"
-    assert _has(calls, "log", "--format=%H", "--no-show-signature"), calls
-    assert len(calls) <= _DERIVED_BUDGET, calls
-
-
-def test_derived_planning_lane_range_stays_within_budget(tmp_path: Path, git_processes: list[list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
-    """Operator ruling Q10: a planning-lane WP's derived range on a ``lanes`` Mission keeps the derived budget."""
+def test_planning_lane_range_stays_within_budget(tmp_path: Path, git_processes: list[list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A planning-lane work package on a ``lanes`` Mission costs no more than a code lane's."""
     for key in _HARNESS_VARIABLES:
         monkeypatch.delenv(key, raising=False)
     submitted = submitted_planning_lane_wp(tmp_path)
 
     found, calls = _measure(git_processes, lambda: resolve_wp_review_range(submitted.repo, submitted.slug, submitted.wp_id, owned_files=submitted.owned_files))
 
-    assert found.status is RangeStatus.DERIVED, "precondition: a planning-lane range is derived"
-    assert _has(calls, "log", "--format=%H", "--no-show-signature"), calls
-    assert len(calls) <= _DERIVED_BUDGET, calls
+    assert found.status is RangeStatus.RECORDED, "precondition: a planning-lane range is recorded"
+    assert _has(calls, "log"), calls
+    assert len(calls) <= _BUDGET, calls

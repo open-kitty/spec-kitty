@@ -38,7 +38,7 @@ from tests._support.mission_definition import supply_mission_types
 
 # Each case drives ~50 real CLI calls over four work packages plus a consolidation; the default
 # budget is too tight on a loaded runner, so the cases carry their own (pytest.ini: mark, never raise the default).
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _BANNER = "Reconciliation verified"

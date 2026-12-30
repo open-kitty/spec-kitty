@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import pytest
 
+from specify_cli.cli import StepTracker
 from specify_cli.cli.commands.verify import TOOL_LABELS
 from specify_cli.core.tool_checker import check_tool_for_tracker
-from specify_cli.cli import StepTracker
 
 pytestmark = pytest.mark.fast
 

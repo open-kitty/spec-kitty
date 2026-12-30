@@ -225,7 +225,6 @@ def _move_with_readiness(repo: Path, ports: TasksPorts) -> None:
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=True,

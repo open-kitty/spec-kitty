@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import start_ledger
 from tests.tasks.conftest import create_mission_fast
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]  # non_sandbox: run_cli subprocess fixture
@@ -205,6 +206,7 @@ def test_full_planning_workflow_no_worktrees(test_project: Path, run_cli) -> Non
     """Test complete planning workflow (specify → plan → [manual tasks]) without worktrees."""
     # Step 1: Create mission in-process (not the test target for this test)
     feature_dir = create_mission_fast(test_project, "full-workflow-test")
+    start_ledger(feature_dir)
     mission_slug = feature_dir.name
     assert feature_dir.exists(), "Feature directory not created"
     assert (feature_dir / "spec.md").exists(), "spec.md not created"

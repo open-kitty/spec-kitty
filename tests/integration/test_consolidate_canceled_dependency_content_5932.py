@@ -38,7 +38,7 @@ import pytest
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.mission_definition import supply_mission_types
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 

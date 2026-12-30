@@ -32,8 +32,8 @@ from typer.testing import CliRunner
 
 from specify_cli.status import actor_from_option, build_status_actor, is_migration_actor
 from specify_cli.status.models import MIGRATION_ACTOR_PREFIX
-from specify_cli.status.store import read_events_raw
 from tests._support.reconstruction_seed import reduces_as_reconstruction_seed
+from tests._support.status_seed import status_rows
 from tests.status.conftest import seed_wp_to_planned
 
 runner = CliRunner()
@@ -186,24 +186,24 @@ def test_an_explicit_agent_is_never_a_seed() -> None:
 
 @pytest.mark.fast
 def test_status_emit_refuses_a_seed_and_writes_nothing(mission_repo: Path) -> None:
-    before = read_events_raw(_feature_dir(mission_repo))
+    before = status_rows(_feature_dir(mission_repo))
 
     result = _invoke_emit(mission_repo, "--to", "claimed", "--actor", "migration:backfill")
 
     assert result.exit_code == 1, result.output
     assert _refusal() in result.output
-    assert read_events_raw(_feature_dir(mission_repo)) == before
+    assert status_rows(_feature_dir(mission_repo)) == before
 
 
 @pytest.mark.fast
 def test_status_emit_json_refusal_is_a_machine_envelope(mission_repo: Path) -> None:
-    before = read_events_raw(_feature_dir(mission_repo))
+    before = status_rows(_feature_dir(mission_repo))
 
     result = _invoke_emit(mission_repo, "--to", "claimed", "--actor", "migration:backfill", "--json")
 
     assert result.exit_code == 1, result.output
     assert json.loads(result.stdout)["error"] == _refusal()
-    assert read_events_raw(_feature_dir(mission_repo)) == before
+    assert status_rows(_feature_dir(mission_repo)) == before
 
 
 @pytest.mark.fast
@@ -212,7 +212,7 @@ def test_status_emit_still_accepts_a_live_actor_on_the_same_fixture(mission_repo
     result = _invoke_emit(mission_repo, "--to", "claimed", "--actor", "claude", "--json")
 
     assert result.exit_code == 0, result.output
-    stored = [event for event in read_events_raw(_feature_dir(mission_repo)) if event.get("to_lane") == "claimed"]
+    stored = [event for event in status_rows(_feature_dir(mission_repo)) if event.get("to_lane") == "claimed"]
     assert stored[-1]["actor"] == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
     assert is_migration_actor(stored[-1]["actor"]) is False
 

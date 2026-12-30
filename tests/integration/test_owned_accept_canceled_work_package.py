@@ -17,7 +17,7 @@ import pytest
 from specify_cli.consolidation.done_bookkeeping import acceptably_canceled_wp_ids
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_events
-from tests.integration.test_explicit_checkout_commands import SLUG, git, mint_fact
+from tests.integration.test_explicit_checkout_commands import SLUG, mint_fact
 from tests.integration.test_explicit_checkout_commands import checkouts as checkouts  # noqa: F401 -- pytest fixture
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -30,7 +30,7 @@ def _operator_cancellation() -> StatusEvent:
         wp_id="WP02",
         from_lane=Lane.PLANNED,
         to_lane=Lane.CANCELED,
-        at="2026-11-03T12:00+00:00",
+        at="2026-11-03T12:00:00+00:00",
         actor="operator",
         force=True,
         execution_mode="worktree",
@@ -43,8 +43,6 @@ def test_owned_checkout_canceled_work_packages_are_read_from_the_owned_checkout(
     primary, owned, _sibling = checkouts
     mission = owned / "kitty-specs" / SLUG
     seed_status_events(mission, [_operator_cancellation()])
-    git(owned, "add", "-A", "--", f"kitty-specs/{SLUG}")
-    git(owned, "commit", "-qm", "status: operator cancels WP02")
     assert not (primary / "kitty-specs" / SLUG).exists()
 
     assert acceptably_canceled_wp_ids(primary, SLUG, owned=mint_fact(primary, owned)) == {"WP02"}

@@ -33,9 +33,8 @@ from specify_cli.review import gate_bindings, gate_registry, pre_review_gate
 from specify_cli.review.gate_budget import assess_scope_budget
 from specify_cli.review.test_timeout import WHOLE_COMMAND_TEST_TIMEOUT_SECONDS
 from specify_cli.status import Lane, StatusEvent, TransitionRequest
-from specify_cli.status.reducer import materialize
 from specify_cli.workspace.context import ResolvedWorkspace
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeFsReader,
@@ -244,26 +243,10 @@ def _build_residue_fixture(
             execution_mode="worktree",
         ),
     )
-    materialize(primary_feature)
 
     coord_feature = coordination / "kitty-specs" / _MISSION
     coord_feature.mkdir(parents=True)
     (coord_feature / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    seed_status_event(
-        coord_feature,
-        StatusEvent(
-            event_id="residue-WP01-in-progress",
-            mission_slug=_MISSION,
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.IN_PROGRESS,
-            at="2026-07-14T00:00:00+00:00",
-            actor="test",
-            force=True,
-            execution_mode="worktree",
-        ),
-    )
-    materialize(coord_feature)
 
     (lane / "src").mkdir()
     (lane / "src" / "example.py").write_text("VALUE = 1\n", encoding="utf-8")
@@ -1093,7 +1076,7 @@ def test_json_interruption_is_singular_and_precedes_every_mutation(
     feature_dir = tmp_path / "kitty-specs" / _MISSION
     wp_path = feature_dir / "tasks" / "WP01-test.md"
     wp_before = wp_path.read_text(encoding="utf-8")
-    events_before = (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    rows_before = status_rows(feature_dir)
     terminal = pre_review_gate.GateVerdict(
         outcome=outcome,
         scope=pre_review_gate.ScopeResult.from_override(("tests/example",)),
@@ -1143,7 +1126,7 @@ def test_json_interruption_is_singular_and_precedes_every_mutation(
     assert payload["pre_review_gate"]["run_state"] == state.value
     assert router.status_calls == []
     assert wp_path.read_text(encoding="utf-8") == wp_before
-    assert (feature_dir / "status.events.jsonl").read_text(encoding="utf-8") == events_before
+    assert status_rows(feature_dir) == rows_before
 
 
 @pytest.mark.parametrize(
@@ -1167,17 +1150,11 @@ def test_exact_entry_interruption_has_zero_owned_residue_across_checkouts(
         router,
         workspace,
     ) = _build_residue_fixture(tmp_path)
-    coord_feature = coordination / "kitty-specs" / _MISSION
-    event_path = coord_feature / "status.events.jsonl"
-    status_path = coord_feature / "status.json"
+    primary_feature = primary / "kitty-specs" / _MISSION
     sentinel = lane / "test-owned-sentinel.txt"
 
     before = {
-        "event": event_path.read_bytes(),
-        "status": status_path.read_bytes(),
-        "primary_event": (primary / "kitty-specs" / _MISSION / "status.events.jsonl").read_bytes(),
-        "primary_status": (primary / "kitty-specs" / _MISSION / "status.json").read_bytes(),
-        "lane": json.loads(status_path.read_text(encoding="utf-8"))["work_packages"]["WP01"]["lane"],
+        "rows": status_rows(primary_feature),
         "wp": wp_path.read_bytes(),
         "primary_git": _git_snapshot(primary),
         "coord_git": _git_snapshot(coordination),
@@ -1253,11 +1230,7 @@ def test_exact_entry_interruption_has_zero_owned_residue_across_checkouts(
     assert "new_checkout_paths" not in payload["pre_review_gate"]
     assert payload["transition_applied"] is False
     assert router.status_calls == []
-    assert event_path.read_bytes() == before["event"]
-    assert status_path.read_bytes() == before["status"]
-    assert (primary / "kitty-specs" / _MISSION / "status.events.jsonl").read_bytes() == before["primary_event"]
-    assert (primary / "kitty-specs" / _MISSION / "status.json").read_bytes() == before["primary_status"]
-    assert json.loads(status_path.read_text(encoding="utf-8"))["work_packages"]["WP01"]["lane"] == before["lane"]
+    assert status_rows(primary_feature) == before["rows"]
     assert wp_path.read_bytes() == before["wp"]
     assert _git_snapshot(primary) == before["primary_git"]
     assert _git_snapshot(coordination) == before["coord_git"]
@@ -1659,7 +1632,7 @@ def test_2534_erroneous_activation_degrades_without_importing_gate_coverage(tmp_
 # --------------------------------------------------------------------------- #
 
 
-def _build_binding_resolution_fixture(tmp_path: Path) -> tuple[TasksPorts, _RecordingCoordRouter]:
+def _build_binding_resolution_fixture(tmp_path: Path, *, mission_id: str = "01KXG2TDVPTZSYY58E578T5RX3") -> tuple[TasksPorts, _RecordingCoordRouter]:
     """A fixture whose WP carries NO ``pre_review_test_scope``.
 
     The operator-override tier short-circuits binding resolution when a scope is
@@ -1672,7 +1645,7 @@ def _build_binding_resolution_fixture(tmp_path: Path) -> tuple[TasksPorts, _Reco
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (tmp_path / ".kittify").mkdir()
-    (feature_dir / "meta.json").write_text(_META_JSON, encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps({**json.loads(_META_JSON), "mission_id": mission_id}), encoding="utf-8")
     (tasks_dir / "WP01-test.md").write_text(
         "---\n"
         "work_package_id: WP01\n"
@@ -1761,7 +1734,7 @@ def test_unreadable_recorded_definition_during_resolution_is_refused(tmp_path: P
     assert router.status_calls == []
     assert "MISSION_DEFINITION_MALFORMED" in result.output
 
-    control_ports, control_router = _build_binding_resolution_fixture(tmp_path / "control")
+    control_ports, control_router = _build_binding_resolution_fixture(tmp_path / "control", mission_id="01KXG2TDVPTZSYY58E578T5RX4")
     control = _invoke_for_review(
         tmp_path / "control",
         control_ports,

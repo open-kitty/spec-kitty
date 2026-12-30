@@ -2,9 +2,9 @@
 
 The accept gate (``collect_feature_summary``) reads ~9 artifacts off a per-mission
 read dir. WP01 placed the PLANNING-kind artifacts (spec/plan/tasks/research/
-data-model) on the PRIMARY surface for both read and write; the STATUS-kind reads
-(``status.events.jsonl``, acceptance-matrix) stay on the COORDINATION surface for a
-coord-topology mission (C-001 append-only event log lives on coord).
+data-model) on the PRIMARY surface for both read and write; the acceptance matrix
+stays on the COORDINATION surface for a coord-topology mission, and the work-package
+status is read from the Mission's ledger.
 
 These tests pin the per-partition split in ONE coord-topology fixture and are
 deliberately NON-FAKEABLE / anti-mutant (NFR-004):
@@ -15,13 +15,10 @@ deliberately NON-FAKEABLE / anti-mutant (NFR-004):
   with the docs absent from coord it mis-blocked them as missing (RED — see
   ``test_pre_fix_planning_off_coord_mis_blocks`` for the witnessed precondition).
   Reverting any planning read to ``status_feature_dir`` turns this assertion RED.
-* ``test_status_read_resolves_coord`` — planting the status event log ONLY on the
-  COORD surface and asserting the gate does NOT raise the "no canonical state"
-  activity issue proves the STATUS read still resolved COORD. Redirecting the
-  status read to the primary dir (where no event log exists) turns this RED.
+* ``test_the_recorded_status_is_read`` — the status comes from the Mission's ledger,
+  whichever surface the planning docs are on.
 
-Both assertions hold on the SAME fixture, so the pair kills both the "always
-coord" and the "always primary" mutant. Identity is production-shaped: a real
+Identity is production-shaped: a real
 26-char Crockford ULID and the on-disk ``<slug>-<mid8>`` layout (NFR-002/NFR-005).
 """
 
@@ -42,6 +39,7 @@ from specify_cli.acceptance import (
 )
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from tests._support.mission_definition import record_without_path_conventions
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -94,9 +92,8 @@ def _plant_planning(feature_dir: Path) -> None:
         (feature_dir / name).write_text(f"# {name}\n\nContent.\n", encoding="utf-8")
 
 
-def _plant_status_events(feature_dir: Path) -> None:
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(_STATUS_EVENT) + "\n", encoding="utf-8")
+def _record_status(feature_dir: Path) -> None:
+    seed_status_rows(feature_dir, [_STATUS_EVENT])
 
 
 def _plant_wp_tasks(feature_dir: Path) -> None:
@@ -117,11 +114,11 @@ def _plant_wp_tasks(feature_dir: Path) -> None:
     )
 
 
-def _build_coord_topology(repo_root: Path, *, planning_on: str, events_on: str) -> tuple[Path, Path]:
+def _build_coord_topology(repo_root: Path, *, planning_on: str) -> tuple[Path, Path]:
     """Build a coord-topology mission with split planning / status surfaces.
 
-    ``planning_on`` / ``events_on`` ∈ {"primary", "coord"} decide which surface
-    carries the planning docs and the status event log respectively. Returns
+    ``planning_on`` ∈ {"primary", "coord"} decides which surface carries the
+    planning docs; the status is in the Mission's ledger. Returns
     ``(primary_feature_dir, coord_feature_dir)``.
     """
     subprocess.run(["git", "init", "-q"], cwd=repo_root, check=True)
@@ -137,7 +134,7 @@ def _build_coord_topology(repo_root: Path, *, planning_on: str, events_on: str) 
 
     surfaces = {"primary": primary_feature_dir, "coord": coord_feature_dir}
     _plant_planning(surfaces[planning_on])
-    _plant_status_events(surfaces[events_on])
+    _record_status(primary_feature_dir)
     # WORK_PACKAGE_TASK is a PRIMARY-partition kind: a real coord mission carries
     # WP tasks ONLY on primary. Plant them there so the gate's WP-task iteration
     # genuinely exercises the PRIMARY read (closeout N+1 de-mask — planting on
@@ -165,7 +162,7 @@ def _summary(repo_root: Path) -> AcceptanceSummary:
 
 def test_planning_reads_resolve_primary(tmp_path: Path) -> None:
     """Planning docs on PRIMARY only → the gate finds them (reads primary)."""
-    _build_coord_topology(tmp_path, planning_on="primary", events_on="coord")
+    _build_coord_topology(tmp_path, planning_on="primary")
 
     summary = _summary(tmp_path)
 
@@ -177,20 +174,13 @@ def test_planning_reads_resolve_primary(tmp_path: Path) -> None:
     )
 
 
-def test_status_read_resolves_coord(tmp_path: Path) -> None:
-    """Status event log on COORD only → the gate consults it (reads coord)."""
-    _build_coord_topology(tmp_path, planning_on="primary", events_on="coord")
+def test_the_recorded_status_is_read(tmp_path: Path) -> None:
+    """A coordination Mission's recorded status reaches the gate: no "no canonical state" issue."""
+    _build_coord_topology(tmp_path, planning_on="primary")
 
     summary = _summary(tmp_path)
 
-    # C-002: the STATUS read (status.events.jsonl) still resolves the COORD
-    # surface. If it were redirected to primary (no event log there),
-    # ``_collect_snapshot_wps`` would append the "No canonical state found"
-    # activity issue. Asserting that message is ABSENT proves the coord read.
-    no_canonical_state = [issue for issue in summary.activity_issues if "No canonical state found" in issue]
-    assert no_canonical_state == [], (
-        "Accept gate lost the status event log — it read the primary surface instead of coord (status-read split regressed; C-002 violated)."
-    )
+    assert [issue for issue in summary.activity_issues if "No canonical state found" in issue] == []
 
 
 def test_pre_fix_planning_off_coord_mis_blocks(tmp_path: Path) -> None:
@@ -202,7 +192,7 @@ def test_pre_fix_planning_off_coord_mis_blocks(tmp_path: Path) -> None:
     primary) correctly reports them missing. The post-fix run therefore SEES them
     missing — proving the read moved to primary, not coord.
     """
-    _build_coord_topology(tmp_path, planning_on="coord", events_on="coord")
+    _build_coord_topology(tmp_path, planning_on="coord")
 
     summary = _summary(tmp_path)
 
@@ -218,7 +208,7 @@ def test_flattened_topology_planning_and_status_resolve(tmp_path: Path) -> None:
     """NFR-001 regression: a FLATTENED mission (no coord) resolves on primary.
 
     With no ``coordination_branch`` both partitions resolve the primary feature
-    dir, so planting BOTH planning docs and the status event log on primary must
+    dir, so planting the planning docs on primary and recording the status must
     leave the gate with no missing-artifact and no missing-state issue.
     """
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -227,7 +217,7 @@ def test_flattened_topology_planning_and_status_resolve(tmp_path: Path) -> None:
     primary_feature_dir = tmp_path / "kitty-specs" / _HANDLE
     _write_meta(primary_feature_dir, coord=False)
     _plant_planning(primary_feature_dir)
-    _plant_status_events(primary_feature_dir)
+    _record_status(primary_feature_dir)
     _plant_wp_tasks(primary_feature_dir)
     subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "init"], cwd=tmp_path, check=True)
 

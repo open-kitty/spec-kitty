@@ -11,8 +11,8 @@ import typer as typer_module
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import status
-from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.cli.commands.agent.status import app as status_app
+from specify_cli.cli.commands.agent.tasks import app as tasks_app
 
 pytestmark = pytest.mark.fast
 

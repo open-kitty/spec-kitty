@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import subprocess
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -49,7 +50,8 @@ from tests.integration.test_merge_lane_planning_data_loss import (
     _write_meta,
     _write_wp_file,
 )
-from specify_cli.consolidation import phase_bookkeeping
+from specify_cli.consolidation import baseline, phase_bookkeeping
+from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -184,9 +186,7 @@ def _mission_number_merge_mocks(repo_root: Path):
     ``_bake_mission_number_into_mission_branch`` UNMOCKED (real) -- the whole
     point of these tests is to exercise the real mission-branch bake, the
     real squash + merge-driver reconciliation, and the real target-tree write
-    + read-back. Done-marking stays mocked; every fixture mission here is
-    LEGACY (no ``mission_id``), so the executor's own post-commit
-    done/baseline asserts early-return regardless.
+    + read-back. Done-marking stays mocked.
     """
     patches = [
         patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done"),
@@ -219,7 +219,8 @@ def _bootstrap_lanes_mission(repo: Path, slug: str) -> None:
     """A minimal LANES-topology (no coord) mission: one code WP, approved."""
     feature_dir = repo / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
-    _write_meta(feature_dir, slug)  # legacy: no mission_id
+    _write_meta(feature_dir, slug)
+    start_ledger(feature_dir)  # gives the Mission its identity
     _write_lanes_manifest(feature_dir, slug, code_wp_ids=["WP01"], planning_wp_ids=[])
     _write_wp_file(feature_dir, "WP01")
     _seed_wp_approved(feature_dir, slug, "WP01")
@@ -266,6 +267,23 @@ def _cut_mission_and_lane_branches(repo: Path, slug: str, *, code_relpath: str) 
     _git(repo, "commit", "-m", f"chore({slug}): accept (status: accepted, target-side)")
 
 
+_REAL_READ_META = baseline._read_committed_meta_json
+
+
+def _misread_mission_number(main_repo: Path, target_branch: str, meta_rel: str, mission_slug: str) -> dict[str, object]:
+    """The committed ``meta.json`` with a wrong ``mission_number``."""
+    return {**_REAL_READ_META(main_repo, target_branch, meta_rel, mission_slug), "mission_number": 999}
+
+
+@contextlib.contextmanager
+def _history_kept(repo: Path, slug: str) -> Iterator[None]:
+    """Record *slug*'s history again after the block: restamping one Mission starts a new ledger for all."""
+    feature_dir = repo / "kitty-specs" / slug
+    rows = status_rows(feature_dir)
+    yield
+    seed_status_rows(feature_dir, rows)
+
+
 def _consolidate(repo: Path, slug: str) -> None:
     with _mission_number_merge_mocks(repo):
         _run_lane_based_consolidation(
@@ -302,8 +320,10 @@ def test_sequential_consolidates_record_1_then_2_on_target(tmp_path: Path, capsy
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-m", "bootstrap both missions")
 
-    _cut_mission_and_lane_branches(tmp_path, slug_a, code_relpath="src/mission_a.py")
-    _cut_mission_and_lane_branches(tmp_path, slug_b, code_relpath="src/mission_b.py")
+    with _history_kept(tmp_path, slug_b):
+        _cut_mission_and_lane_branches(tmp_path, slug_a, code_relpath="src/mission_a.py")
+    with _history_kept(tmp_path, slug_a):
+        _cut_mission_and_lane_branches(tmp_path, slug_b, code_relpath="src/mission_b.py")
 
     _consolidate(tmp_path, slug_a)
     meta_a = _target_meta(tmp_path, slug_a)
@@ -432,9 +452,8 @@ def test_readback_mismatch_exits_nonzero_and_never_prints_false_assigned(tmp_pat
     in this test process has no effect on it. Instead this injects the fault
     in-process at the read seam :func:`baseline._read_committed_meta_json`
     (the same seam :func:`assert_baseline_merge_commit_on_target` and
-    ``assert_mission_number_on_target`` both use) -- the mission is LEGACY
-    (no ``mission_id``), so the baseline assert never calls this seam and
-    only the mission_number assert is exercised.
+    ``assert_mission_number_on_target`` both use): only ``mission_number`` is
+    misread, so the baseline assert passes and the mission_number assert fails.
     """
     slug = "mission-4900-mismatch"
     _init_git_repo(tmp_path)
@@ -443,14 +462,11 @@ def test_readback_mismatch_exits_nonzero_and_never_prints_false_assigned(tmp_pat
     _git(tmp_path, "commit", "-m", "bootstrap mismatch mission")
     _cut_mission_and_lane_branches(tmp_path, slug, code_relpath="src/mismatch.py")
 
-    def _fake_read_committed_meta_json(main_repo, target_branch, meta_rel, mission_slug):  # noqa: ANN001
-        return {"mission_number": 999}
-
     with (
         _mission_number_merge_mocks(tmp_path),
         patch(
             "specify_cli.consolidation.baseline._read_committed_meta_json",
-            side_effect=_fake_read_committed_meta_json,
+            side_effect=_misread_mission_number,
         ),
         pytest.raises(typer.Exit),
     ):
@@ -492,9 +508,6 @@ def test_resume_after_readback_failure_reverifies_and_records_correctly(tmp_path
     _git(tmp_path, "commit", "-m", "bootstrap resume mission")
     _cut_mission_and_lane_branches(tmp_path, slug, code_relpath="src/resume.py")
 
-    def _fake_read_committed_meta_json(main_repo, target_branch, meta_rel, mission_slug):  # noqa: ANN001
-        return {"mission_number": 999}
-
     # First run: read-back verification fails (injected fault). The actual
     # commit underneath is real and correct -- only the VERIFICATION read is
     # faked, mirroring a corrupted read/transient failure rather than a
@@ -503,7 +516,7 @@ def test_resume_after_readback_failure_reverifies_and_records_correctly(tmp_path
         _mission_number_merge_mocks(tmp_path),
         patch(
             "specify_cli.consolidation.baseline._read_committed_meta_json",
-            side_effect=_fake_read_committed_meta_json,
+            side_effect=_misread_mission_number,
         ),
         pytest.raises(typer.Exit),
     ):
@@ -771,7 +784,8 @@ def test_corrupt_target_meta_restores_and_exits_nonzero(tmp_path: Path, capsys: 
 def _bootstrap_planning_only_mission(repo: Path, slug: str) -> None:
     feature_dir = repo / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
-    _write_meta(feature_dir, slug)  # legacy: no mission_id, mission_number null
+    _write_meta(feature_dir, slug)  # mission_number null
+    start_ledger(feature_dir)
     _write_lanes_manifest(feature_dir, slug, code_wp_ids=[], planning_wp_ids=["WP01"])
     _write_wp_file(feature_dir, "WP01")
     # #6715 (ruling R2): the planning WP's deliverable is author-written content; its own WP file
@@ -790,14 +804,11 @@ def test_planning_only_readback_failure_never_prints_assigned(tmp_path: Path, ca
     _init_git_repo(tmp_path)
     _bootstrap_planning_only_mission(tmp_path, slug)
 
-    def _fake_read_committed_meta_json(main_repo, target_branch, meta_rel, mission_slug):  # noqa: ANN001
-        return {"mission_number": 999}
-
     with (
         _mission_number_merge_mocks(tmp_path),
         patch(
             "specify_cli.consolidation.baseline._read_committed_meta_json",
-            side_effect=_fake_read_committed_meta_json,
+            side_effect=_misread_mission_number,
         ),
         pytest.raises(typer.Exit) as exc_info,
     ):

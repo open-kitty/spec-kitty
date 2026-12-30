@@ -9,15 +9,11 @@ WP05 lands, and every consumer already ``str(...)``-coerces the lane before
 comparing it, so ``mypy`` cannot see the resulting behavior change. Only a
 behavior test can.
 
-Primary targets (these ACTUALLY FLIP after WP05 if the consumer isn't
+Primary target (this ACTUALLY FLIPS after WP05 if the consumer isn't
 updated -- the red-first spine; see the class module docstrings below for
 the live-repro proof each test encodes):
 
-1. ``done_bookkeeping._resolve_lane_with_planned_fallback`` (site-1): the
-   ``except ValueError`` used to return ``(coord_lane, False)``; the ``try``
-   now succeeds and would return ``(Lane.UNINITIALIZED, True)`` --
-   flipping the force-done flag ``False -> True``.
-2. ``coordination.status_transition.read_current_wp_state_transactional``
+1. ``coordination.status_transition.read_current_wp_state_transactional``
    (~:557): the ``except (ValueError, ...)`` used to return
    ``(Lane.GENESIS, None)``; the ``try`` now succeeds and would return
    ``(Lane.UNINITIALIZED, None)`` instead.
@@ -25,15 +21,16 @@ the live-repro proof each test encodes):
 Secondary characterization (already correct both before AND after WP05 --
 NOT the red-first spine, included for completeness):
 
-3. ``core.worktree_topology._read_canonical_lane_or_default`` maps an
+2. ``core.worktree_topology._read_canonical_lane_or_default`` maps an
    unseeded WP to ``"planned"`` (StrEnum equality already covered this).
-4. ``merge.done_bookkeeping._assert_merged_wps_reached_done`` (site-2)
+3. ``consolidation.done_bookkeeping._assert_merged_wps_reached_done`` (site-2)
    still treats an unseeded WP as NOT done (``Lane.UNINITIALIZED !=
    Lane.DONE``).
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -44,6 +41,8 @@ import typer
 from specify_cli.core.worktree_topology import _read_canonical_lane_or_default
 from specify_cli.consolidation import done_bookkeeping as db
 from specify_cli.status import Lane
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -54,14 +53,11 @@ def _git(repo: Path, *args: str) -> None:
 
 @pytest.fixture
 def unseeded_mission_repo(tmp_path: Path) -> tuple[Path, Path, str]:
-    """A real git repo with a mission whose event log exists but is empty.
+    """A real git repo with a created Mission that was not finalized.
 
-    Production-shaped fixture (not a toy placeholder): a genuine
-    ``status.events.jsonl`` file that exists on disk with zero events, which
-    is exactly the shape ``get_wp_lane`` documents as producing
-    ``Lane.UNINITIALIZED`` -- a WP that was never seeded via
-    ``finalize-tasks``, distinct from a mission whose event log is entirely
-    absent (that path raises ``CanonicalStatusNotFoundError`` instead and is
+    Its ledger holds no work package, which is the shape ``get_wp_lane``
+    documents as producing ``Lane.UNINITIALIZED`` -- a WP that was never
+    seeded via ``finalize-tasks``, distinct from a mission with no ledger (that path raises ``CanonicalStatusNotFoundError`` instead and is
     a different, already-covered contract).
     """
     repo = tmp_path / "repo"
@@ -74,64 +70,23 @@ def unseeded_mission_repo(tmp_path: Path) -> tuple[Path, Path, str]:
     mission_slug = "lane-consumer-behavior-01KXTEST"
     feature_dir = repo / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
-    (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": derive_mission_id(mission_slug), "mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     _git(repo, "add", "kitty-specs")
-    _git(repo, "commit", "-q", "-m", "seed mission (unfinalized event log)")
+    _git(repo, "commit", "-q", "-m", "seed mission (not finalized)")
 
     return repo, feature_dir, mission_slug
 
 
 # ---------------------------------------------------------------------------
-# Primary target 1: done_bookkeeping site-1 -- force-done must stay False.
+# Primary target: the transactional read of a work package that never moved.
 # ---------------------------------------------------------------------------
 
 
-def test_done_bookkeeping_planned_fallback_keeps_force_done_false_for_unseeded_wp() -> None:
-    """RED-FIRST (T050): the exact preserved tuple, not merely "not done".
-
-    Before WP05, ``Lane("uninitialized")`` raised ``ValueError`` and the
-    ``except`` branch returned ``(coord_lane, False)``. After WP05,
-    ``get_wp_lane`` returns the real ``Lane.UNINITIALIZED`` member and
-    ``Lane(resolve_lane_alias(...))`` no longer raises -- without WP06's
-    explicit handling this would silently flip the force-done flag to
-    ``True`` (an invalid PLANNED -> DONE jump the state machine should
-    reject). ``get_wp_lane`` is mocked to return ``Lane.UNINITIALIZED``
-    directly -- the real, production return type per WP05 -- not the
-    pre-WP05 raw string, so this test exercises the actual current
-    contract.
-    """
-    # WP02 (verdict-seam-boundary-hardening-01KZG179, T006): the call site now
-    # resolves this via ``from specify_cli.status import get_wp_lane`` (the
-    # facade symbol), not the ``status.lane_reader`` submodule object, so the
-    # mock target moves to the facade's own already-bound attribute.
-    with patch("specify_cli.status.get_wp_lane", return_value=Lane.UNINITIALIZED):
-        lane, force_done = db._resolve_lane_with_planned_fallback(
-            coord_lane=Lane.PLANNED,
-            primary_feature_dir=Path("/nonexistent/primary"),
-            wp_id="WP42",
-        )
-
-    assert (lane, force_done) == (Lane.PLANNED, False)
-
-
-# ---------------------------------------------------------------------------
-# Primary target 2: coordination/status_transition.py:557 -- GENESIS fallback.
-# ---------------------------------------------------------------------------
-
-
-def test_transactional_read_preserves_genesis_fallback_for_unseeded_wp(
+def test_transactional_read_reports_an_unseeded_wp_at_genesis(
     unseeded_mission_repo: tuple[Path, Path, str],
 ) -> None:
-    """RED-FIRST (T050): unseeded WP must still resolve to Lane.GENESIS.
-
-    Before WP05, ``Lane(resolve_lane_alias(get_wp_lane(...)))`` raised
-    ``ValueError`` for the "uninitialized" sentinel and the ``except``
-    branch returned ``(Lane.GENESIS, None)`` (the FR-008d/R7 contract).
-    After WP05 the ``try`` succeeds and would return
-    ``(Lane.UNINITIALIZED, None)`` instead -- a type-invisible flip (every
-    caller ``str(...)``-coerces the result) unless WP06 preserves the
-    fallback explicitly.
-    """
+    """A work package the ledger never moved reads as ``Lane.GENESIS``, with no actor."""
     repo, feature_dir, mission_slug = unseeded_mission_repo
 
     from specify_cli.coordination.status_transition import (
@@ -162,7 +117,7 @@ def test_worktree_topology_unseeded_wp_reads_as_planned(
     both before and after WP05 -- ``Lane.UNINITIALIZED`` compares equal to
     the legacy string sentinel via StrEnum equality either way. Included so
     the consumer's explicit ``Lane.UNINITIALIZED`` comparison (T052) stays
-    pinned against a real event log rather than only a mocked return value.
+    pinned against a real ledger rather than only a mocked return value.
     """
     _repo, feature_dir, _mission_slug = unseeded_mission_repo
 
@@ -184,7 +139,7 @@ def test_assert_merged_wps_reached_done_treats_unseeded_wp_as_not_done(
 
     No resolver stub: the check reads through the one status read door
     (``resolve_status_read``, ADR 2026-11-06-2, #7277), which resolves the
-    fixture's real, empty event log on the write checkout.
+    fixture's Mission directory.
     """
     repo, _feature_dir, mission_slug = unseeded_mission_repo
 

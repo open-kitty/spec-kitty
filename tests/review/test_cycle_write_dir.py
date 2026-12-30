@@ -35,7 +35,6 @@ from typer.testing import CliRunner
 from mission_runtime import MissionArtifactKind, MissionTopology, placement_seam
 from specify_cli.agent_tasks_ports import MissionHandle, RealCoordCommitRouter, default_ports
 from specify_cli.cli.commands.agent import app as agent_app
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.review.artifacts import ReviewCycleArtifact
@@ -45,11 +44,11 @@ from specify_cli.review.cycle import (
     next_review_feedback_source_path,
 )
 from specify_cli.status import TransitionRequest
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from tests._factories import make_mission
-from tests._factories.coord_mission import make_fork_fixture
+from tests._support.status_seed import status_rows
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _WP_ID = "WP01"
 _WP_SLUG = "WP01-cycle-write-dir"
@@ -111,7 +110,7 @@ def _unmaterialize_coord_worktree(repo: Path, mission_slug: str, mid8: str) -> P
 def _seed_in_review(repo: Path, mission_slug: str, status_dir: Path) -> None:
     """Walk the lifecycle's declared edges into ``in_review``; force bridges their guards, never an edge (FR-009)."""
     path = ("planned", "claimed", "in_progress", "for_review", "in_review")
-    held = materialize(status_dir).work_packages.get(_WP_ID)
+    held = materialize_snapshot(status_dir).work_packages.get(_WP_ID)
     start = path.index(str(held["lane"])) + 1 if held and str(held["lane"]) in path else 0
     for lane in path[start:]:
         request = TransitionRequest(
@@ -342,9 +341,7 @@ def test_mark_status_materializes_coordination_surface_via_the_write_accessor(
         "surface via the write-location accessor (a real git worktree), not "
         "a read-only fallback or a bare filesystem write at the same path"
     )
-    events_file = coord_worktree / "kitty-specs" / mission_slug / "status.events.jsonl"
-    assert events_file.is_file(), f"expected a status event log at {events_file}"
-    assert "T001" in events_file.read_text(encoding="utf-8")
+    assert any("T001" in json.dumps(row.get("delta")) for row in status_rows(created.feature_dir)), "the subtask mark is recorded in the Mission's ledger"
 
 
 def test_flat_topology_review_cycle_still_lands_on_primary(tmp_path: Path) -> None:
@@ -526,91 +523,6 @@ def test_rejection_on_a_never_touched_coordination_surface_still_materializes_in
     assert root_artifacts == [], f"review-cycle residue in the repository root checkout: {root_artifacts}"
     status = _git(repo, "status", "--porcelain", "--", f"kitty-specs/{mission_slug}").stdout
     assert status.strip() == "", f"dirty root checkout after a never-touched-Mission rejection: {status!r}"
-
-
-def test_review_cycle_write_on_a_genuinely_forked_surface_raises_coord_seed_fork_refused(
-    tmp_path: Path,
-) -> None:
-    """Review cycle 2 B4: ff74a9800a (Phase 2 durability-matrix re-pin) moved
-    every durability-matrix write-path cell OFF the pre-fix forked shape (a
-    coordination branch whose status log has genuinely, irreconcilably
-    diverged from the root copy) onto a committed, seed-trailer-bearing
-    surface instead -- correctly, since that IS the steady state a real
-    Mission reaches. But that re-pin left the genuine fork-refusal outcome
-    pinned NOWHERE for a review-cycle WRITE: ``write_dir``'s seed-time
-    fork-safety check is the ONLY thing standing between a genuinely forked
-    coordination branch and a silent, wrong-surface write.
-
-    ``create_rejected_review_cycle`` must raise ``CoordSeedForkRefused``
-    directly against :func:`make_fork_fixture`'s
-    ``"root_uncommitted_coord_untracked"`` shape (the #5519 fork shape: a
-    root-only status row, uncommitted, diverging from a second row appended
-    once the coordination Mission dir exists) -- never silently write to
-    either surface.
-    """
-    from specify_cli.review.cycle import create_rejected_review_cycle
-
-    fixture = make_fork_fixture(tmp_path, "root_uncommitted_coord_untracked", MissionTopology.COORD)
-
-    with pytest.raises(CoordSeedForkRefused):
-        create_rejected_review_cycle(
-            main_repo_root=fixture.repo_root,
-            mission_slug=fixture.mission_dir_name,
-            wp_id=_WP_ID,
-            wp_slug=_WP_ID,
-            body="**Issue**: pre-fix forked surface.\n",
-            reviewer_agent="reviewer-renata",
-            commit_router=RealCoordCommitRouter(),
-        )
-
-
-def test_move_task_renders_coord_seed_fork_refused_as_an_error_not_a_traceback(
-    tmp_path: Path,
-) -> None:
-    """The CLI-layer counterpart: ``move-task --review-feedback-file`` must
-    surface the same ``CoordSeedForkRefused`` as a clean ``Error: ...`` line
-    (exit 1), never an unhandled traceback, when the WP being rejected sits
-    on a genuinely forked coordination Mission."""
-    fixture = make_fork_fixture(tmp_path, "root_uncommitted_coord_untracked", MissionTopology.COORD)
-    mission_slug = fixture.mission_dir_name
-    repo = fixture.repo_root
-
-    tasks_dir = repo / "kitty-specs" / mission_slug / "tasks"
-    tasks_dir.mkdir(parents=True, exist_ok=True)
-    (tasks_dir / f"{_WP_ID}.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: fork CLI probe\nexecution_mode: code_change\nsubtasks: []\n---\n\n# WP01\n",
-        encoding="utf-8",
-    )
-    (repo / "kitty-specs" / mission_slug / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", "add WP01 for fork CLI probe")
-
-    feedback = repo.parent / "fork-cli-feedback.md"
-    feedback.write_text("**Issue**: pre-fix forked surface (CLI).\n", encoding="utf-8")
-
-    args = [
-        "tasks",
-        "move-task",
-        _WP_ID,
-        "--to",
-        "planned",
-        "--mission",
-        mission_slug,
-        "--agent",
-        "reviewer-renata",
-        "--reviewer",
-        "reviewer-renata",
-        "--review-feedback-file",
-        str(feedback),
-        "--force",
-    ]
-    with chdir(repo):
-        result = CliRunner().invoke(agent_app, args, catch_exceptions=True)
-
-    assert result.exit_code == 1
-    assert "Error:" in result.output, result.output
-    assert "coordination seed refused" in result.output, result.output
-    assert "Traceback" not in result.output, result.output
 
 
 def test_review_cycle_write_on_a_published_consolidated_mission_resolves_to_primary(

@@ -1,9 +1,9 @@
 """#4758 (WP02, FR-002/FR-006): ``move-task`` planned-boundary lanes guard.
 
 The bug (defense-in-depth half of #4758): the legacy ``agent tasks
-finalize-tasks`` path can seed the canonical event log (bootstrapping every WP
+finalize-tasks`` path can record the bootstrap moves (taking every WP
 to ``planned``) without computing ``lanes.json`` -- the escape this module
-pins. Once that happens, ``move-task --to doing`` (or any hop out of
+pins. Once that happens, ``move-task --to in_progress`` (or any hop out of
 ``planned``) drove the mission's canonical runtime state into a shape every
 downstream gate (``implement``, review, approval) refuses, with no documented
 repair -- the "wedge" the mission spec names.
@@ -102,7 +102,7 @@ def _fake_ports(feature_dir: Path) -> TasksPorts:
     return TasksPorts(fs=FakeFsReader(), coord=coord, git=FakeGitOps(), render=FakeRender())
 
 
-def _run_move(tmp_path: Path, ports: TasksPorts, *, to: str = "doing") -> None:
+def _run_move(tmp_path: Path, ports: TasksPorts, *, to: str = "in_progress") -> None:
     with setup_mocked_env(
         tmp_path,
         mission_slug=_MISSION,
@@ -129,7 +129,6 @@ def _run_move(tmp_path: Path, ports: TasksPorts, *, to: str = "doing") -> None:
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=True,
@@ -141,8 +140,8 @@ def _run_move(tmp_path: Path, ports: TasksPorts, *, to: str = "doing") -> None:
 def test_move_task_refuses_leaving_planned_without_lanes_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """T007/T009 (GREEN): the #4758 escape is closed.
 
-    A mission whose event log shows a bootstrapped ``planned`` WP but has no
-    ``lanes.json`` on disk must REFUSE ``move-task --to doing`` -- not
+    A mission whose ledger shows a bootstrapped ``planned`` WP but has no
+    ``lanes.json`` on disk must REFUSE ``move-task --to in_progress`` -- not
     silently succeed (the pre-fix escape) -- and the refusal must name the
     documented repair command.
     """
@@ -227,7 +226,7 @@ def test_move_task_already_past_planned_unaffected_by_missing_lanes_json(tmp_pat
     ports = _fake_ports(feature_dir)
 
     # claimed -> in_progress never touches the planned-boundary guard.
-    _run_move(tmp_path, ports, to="doing")
+    _run_move(tmp_path, ports, to="in_progress")
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["result"] == "success"

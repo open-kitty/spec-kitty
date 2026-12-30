@@ -69,7 +69,7 @@ def test_a_skip_worktree_meta_json_is_refused_before_any_branch_moves(tmp_path: 
 
 
 def test_an_assume_unchanged_meta_json_still_lands(tmp_path: Path) -> None:
-    mission = _lanes(tmp_path, "01M7692U")
+    mission = _lanes(tmp_path, "01M7692Z")
     git(mission.repo, "update-index", "--assume-unchanged", _meta(mission))
 
     result = _consolidate(mission)

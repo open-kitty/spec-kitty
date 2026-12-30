@@ -71,13 +71,11 @@ def test_printed_move_back_runs_on_a_protected_main_coordination_mission(tmp_pat
     assert argv[argv.index("--to") + 1] == "in_progress", f"the refusal prints the send-back to in_progress: {argv}"
 
     main_before = git_rev(route.repo, "main")
-    coord_before = git_rev(route.repo, route.mission.coord_branch)
     moved = cli(route, *argv)
 
     assert moved.returncode == 0, output(moved)
     assert lane_of(route, "WP02") == "in_progress", output(moved)
     assert git_rev(route.repo, "main") == main_before, "protected main is untouched"
-    assert git_rev(route.repo, route.mission.coord_branch) != coord_before, "the send-back is recorded on the coordination branch"
 
     # The refusal stays until a new independent approval reaches the merge: a re-run still refuses.
     code, again = consolidate(route, "squash")

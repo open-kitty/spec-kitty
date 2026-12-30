@@ -241,6 +241,7 @@ class TestFr023TopologyPairing:
 
 
 class TestO5NoWedge:
+    @pytest.mark.usefixtures("real_events")
     def test_result_success_at_analyze_advances_into_p(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         _as1(owned_checkouts, monkeypatch)
         snap = _r_snapshotter(owned_checkouts)
@@ -257,6 +258,7 @@ class TestO5NoWedge:
         assert follow_up["preview_step"] == "implement"
         snap.assert_unchanged(before, snap.take(), tolerate_status_mutex_for=owned_checkouts.mission_slug)
 
+    @pytest.mark.usefixtures("real_events")
     def test_us3_as1_full_row_step_with_prompt_file_in_p(self, owned_checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> None:
         _as1(owned_checkouts, monkeypatch)
 
@@ -465,6 +467,7 @@ class TestHandlelessOwnedNext:
 
 
 class TestFr007StaleCopy:
+    @pytest.mark.usefixtures("real_events")
     def test_owned_payload_reports_the_stale_copy_and_never_uses_r(
         self,
         owned_checkouts: OwnedCheckouts,
@@ -651,6 +654,7 @@ def _assert_as6_contract(outcome: _As6Outcome, checkouts: OwnedCheckouts) -> Non
 
 
 class TestUs3As6FactNotReDerived:
+    @pytest.mark.usefixtures("real_events")
     def test_branch_flip_after_validation_changes_nothing(
         self,
         owned_checkouts: OwnedCheckouts,
@@ -710,6 +714,7 @@ class TestFr021FlaglessAdoption:
         assert _stable(_payload(flagless)) == _stable(_payload(explicit))
         assert len(validation_count) == 1, f"observed {len(validation_count)} validations"
 
+    @pytest.mark.usefixtures("real_events")
     def test_flagless_advance_from_p_issues_implement_in_p(
         self,
         owned_checkouts: OwnedCheckouts,

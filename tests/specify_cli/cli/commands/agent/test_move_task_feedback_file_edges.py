@@ -30,10 +30,10 @@ from typing import Any
 import pytest
 
 from specify_cli.cli.commands.agent.tasks_transition_core import (
+    Emit,
     RefuseExit1,
     _guard_feedback_file,
     decide_transition,
-    Emit,
 )
 from tests.specify_cli.cli.commands.agent._rework_loop_harness import (
     IMPLEMENTER,

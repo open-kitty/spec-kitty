@@ -86,7 +86,6 @@ def test_move_task_owned_refusal_is_unified(tmp_path: Path, monkeypatch: pytest.
             reviewer_failure_reason=None,
             done_override_reason=None,
             force=False,
-            tracker_ref=None,
             skip_review_artifact_check=False,
             auto_commit=True,
             json_output=json_output,

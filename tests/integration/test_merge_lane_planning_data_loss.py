@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import shutil
 import subprocess
 from collections.abc import Collection, Mapping
 from kernel.clock import now_utc_iso
@@ -35,7 +34,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import typer
 
-from tests.consolidation.approval_stamps import approved_lane_tips, restamp_log_at_lane_tips, with_lane_head
+from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
+from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
@@ -92,54 +92,33 @@ def _make_manifest_with_planning_and_code(slug: str) -> MagicMock:
 
 
 def _seed_wp_done_raw(feature_dir: Path, mission_slug: str, wp_ids: list[str], *, lane_head: str | None = None, planning_wp_ids: Collection[str] = ()) -> None:
-    """Seed every ``wp_ids`` entry as ``done`` directly on the event log (#4764/T007).
+    """Record every ``wp_ids`` entry as ``done`` in the Mission's ledger, without the emit pipeline (#4764/T007).
 
-    ``_assert_mission_terminal_ready`` reads ``status.events.jsonl``/``reduce``
-    directly, so a mission with no real event log now refuses before any
-    mutation. This bookkeeping-layer test mocks the merge internals wholesale
-    and never writes WP prompt files, so the lighter raw-event seed (rather
-    than the real emit-pipeline walk ``_seed_wp_approved`` performs) is
-    sufficient and keeps this layer's fast-feedback intent.
+    #6715: the work package's own claim and its approval by a DIFFERENT identity precede the ``done``.
+    #5668: the approval carries the lane commit review approved, except on a planning lane.
     """
     feature_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = feature_dir / "status.events.jsonl"
-    with jsonl_path.open("a", encoding="utf-8") as handle:
-        for index, wp_id in enumerate(wp_ids):
-            event = {
-                "actor": "test",
-                "at": "2026-04-07T00:00:00+00:00",
-                "event_id": f"TESTPLANWPORD{wp_id}{index:03d}",
-                "evidence": None,
-                "execution_mode": "direct_repo",
-                "feature_slug": mission_slug,
-                "force": True,
-                "from_lane": "approved",
-                "reason": "test seed",
-                "review_ref": None,
-                "to_lane": "done",
-                "wp_id": wp_id,
-            }
-            # #6715: the work package's own claim and its approval by a DIFFERENT identity precede
-            # the seeded ``done``, dated earlier so the reduced lane stays ``done``; the evidence
-            # axis reads an implementer of record and an approving actor from them.
-            approved = {
-                **event,
-                "event_id": f"01HXYZAPPR000000000000{index:04d}",
-                "at": "2020-01-01T00:04:00+00:00",
-                "actor": "reviewer-renata",
-                "force": False,
-                "from_lane": "in_review",
-                "to_lane": "approved",
-            }
-            if lane_head is not None and wp_id not in planning_wp_ids:
-                # #5668: the stamp names the lane commit review approved; a planning lane is never stamped.
-                approved["policy_metadata"] = {"lane_head": lane_head}
-            for history in [*implementer_claim_events(approved), approved]:
-                handle.write(json.dumps(history, sort_keys=True) + "\n")
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-    from specify_cli.status.reducer import materialize
-
-    materialize(feature_dir)
+    rows: list[dict[str, object]] = []
+    for index, wp_id in enumerate(wp_ids):
+        approved: dict[str, object] = {
+            "actor": "reviewer-renata",
+            "at": "2020-01-01T00:04:00+00:00",
+            "event_id": f"01HXYZAPPR000000000000{index:04d}",
+            "evidence": None,
+            "execution_mode": "direct_repo",
+            "feature_slug": mission_slug,
+            "force": False,
+            "from_lane": "in_review",
+            "reason": "test seed",
+            "review_ref": None,
+            "to_lane": "approved",
+            "wp_id": wp_id,
+        }
+        if lane_head is not None and wp_id not in planning_wp_ids:
+            approved["policy_metadata"] = {"lane_head": lane_head}
+        done = {**approved, "actor": "test", "event_id": f"01HXYZD0NE000000000000{index:04d}", "from_lane": "approved", "to_lane": "done", "force": True}
+        rows += [*implementer_claim_events(approved), approved, done]
+    seed_status_rows(feature_dir, rows)
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +147,7 @@ class TestMergeIncludesPlanningLane:
         for wp_id in ("WP01", "WP02", "WP03", "WP04"):
             _write_wp_file(feature_dir, wp_id)
         # #8176: a Mission no ref records is refused by the placement seam; record this one.
-        _write_meta(feature_dir, slug)
+        _write_meta(feature_dir, slug, mission_id="01K2D0NE000000000000000001")
         _git(tmp_path, "add", "-A")
         _git(tmp_path, "commit", "-m", "declare ownership")
         manifest.planning_commit_sha = _git(tmp_path, "rev-parse", "HEAD").stdout.strip()
@@ -247,6 +226,7 @@ class TestMergeIncludesPlanningLane:
             # appended last to keep positional mock indices stable.
             patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
             patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
+            patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
         ]
         with contextlib.ExitStack() as stack:
             mocks = [stack.enter_context(p) for p in patches]
@@ -307,14 +287,7 @@ class TestMergeIncludesPlanningLane:
 
 
 def _write_meta(feature_dir: Path, slug: str, *, mission_id: str | None = None) -> None:
-    """Write a minimal meta.json for a mission directory.
-
-    ``mission_id`` defaults to ``None`` (legacy shape). Passing a canonical
-    ULID writes the MODERN shape, which the post-commit target-history
-    assertion (``_assert_merged_wps_done_on_target``) requires — it early-returns
-    on a legacy mission, so target-branch durability can only be asserted with a
-    modern mission.
-    """
+    """Write a minimal meta.json for a mission directory."""
     feature_dir.mkdir(parents=True, exist_ok=True)
     meta: dict[str, object] = {
         "mission_slug": slug,
@@ -784,9 +757,15 @@ def _write_wp_file(feature_dir: Path, wp_id: str, *, agent: str = "researcher-ry
 
 def _seed_wp_approved(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
     """Drive a WP to ``approved`` via the real status-emit pipeline."""
+    from specify_cli.status.mission_rows import MissionRowRefused
+    from specify_cli.status.read_client import StatusReadRefused
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import ReviewResult, TransitionRequest
 
+    try:
+        status_rows(feature_dir)
+    except (StatusReadRefused, MissionRowRefused):
+        start_ledger(feature_dir)
     ensure_recorded_lifecycle(feature_dir)  # its moves are decided by the recorded lifecycle (FR-005)
     # Seed out of the non-display 'genesis' state into 'planned' (as
     # finalize-tasks does) before walking the lane lifecycle.
@@ -874,6 +853,8 @@ def _real_persistence_external_mocks(repo_root: Path):
         # commit lands), so the new target-tree read-back verification would
         # otherwise fail. Neutralize only the verify/announce step.
         patch("specify_cli.consolidation.phase_bookkeeping._verify_and_announce_mission_number"),
+        # commit_merge_bookkeeping is mocked, so no baseline reaches the target.
+        patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
         # NOTE: _mark_wp_merged_done and _assert_merged_wps_reached_done are
         # intentionally NOT mocked — the real done-marking persistence runs.
     ]
@@ -893,51 +874,6 @@ def _real_persistence_external_mocks(repo_root: Path):
         yield {"safe_commit": ms[0]}
 
 
-@contextlib.contextmanager
-def _real_bookkeeping_commit_external_mocks(repo_root: Path):
-    """Like ``_real_persistence_external_mocks`` but the bookkeeping commit runs
-    for REAL — ``commit_merge_bookkeeping`` is NOT mocked.
-
-    This is the intent-proving surface (#2934): it lets the real merge land the
-    status *pair* on the target branch so a test can read it back from committed
-    history (``git show main:...``), rather than only asserting what was
-    *requested* of a mocked commit. Only genuine external boundaries stay stubbed
-    (dossier sync, SaaS/mission-closed emit, diff summary, stale-assertion network
-    check, git preflight, gates/policy, the mission-number branch bake). The
-    post-merge working-tree invariant (``_classify_porcelain_lines``) stays
-    short-circuited because the disposable fixture repo carries test-only
-    untracked paths the invariant would otherwise flag.
-    """
-    patches = [
-        patch("specify_cli.post_merge.stale_assertions.run_check"),
-        patch("specify_cli.consolidation.phase_finalize.run_check"),
-        patch("specify_cli.consolidation.executor.require_no_sparse_checkout"),
-        patch("specify_cli.cli.commands.consolidate._enforce_git_preflight"),
-        patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
-        patch("specify_cli.policy.config.load_policy_config"),
-        patch("specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch", return_value=None),
-        patch("specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines", return_value=([], 0)),
-        # NOTE: commit_merge_bookkeeping, _mark_wp_merged_done, and
-        # _assert_merged_wps_done_on_target are intentionally NOT mocked — the
-        # real bookkeeping commit lands on the target branch and the executor's
-        # own post-commit durability assertion runs.
-    ]
-    with contextlib.ExitStack() as stack:
-        ms = [stack.enter_context(p) for p in patches]
-        gate_eval = MagicMock()
-        gate_eval.overall_pass = True
-        gate_eval.gates = []
-        ms[4].return_value = gate_eval
-        policy = MagicMock()
-        policy.merge_gates = []
-        ms[5].return_value = policy
-        stale_report = MagicMock()
-        stale_report.findings = []
-        ms[0].return_value = stale_report
-        ms[1].return_value = stale_report
-        yield {}
-
-
 class TestPlanningOnlyDoneMarkingPersists:
     """F1: planning-only closeout must REALLY mark each WP done and persist the
     transition, not just call mocked side-effects.
@@ -954,7 +890,7 @@ class TestPlanningOnlyDoneMarkingPersists:
 
     def test_planning_only_done_events_are_persisted_and_readable(self, tmp_path: Path) -> None:
         from specify_cli.status.models import Lane
-        from specify_cli.status.reducer import reduce
+        from specify_cli.status.reducer import materialize_snapshot
         from specify_cli.status.store import read_events
 
         slug = "real-merge-planning-only-done-persist"
@@ -974,7 +910,7 @@ class TestPlanningOnlyDoneMarkingPersists:
             _seed_wp_approved(feature_dir, slug, wp_id)
 
         # Pre-condition: WPs are approved (not yet done) in the persisted log.
-        pre = reduce(read_events(feature_dir))
+        pre = materialize_snapshot(feature_dir)
         assert pre.work_packages["WP01"]["lane"] == Lane.APPROVED.value
         assert pre.work_packages["WP02"]["lane"] == Lane.APPROVED.value
         # coordination_branch must be absent for this primary-checkout case.
@@ -1005,7 +941,7 @@ class TestPlanningOnlyDoneMarkingPersists:
 
         # The real done-marking pipeline must have persisted a done transition
         # for every WP, readable back from the canonical event log.
-        post = reduce(read_events(feature_dir))
+        post = materialize_snapshot(feature_dir)
         assert post.work_packages["WP01"]["lane"] == Lane.DONE.value, "F1 regression: WP01 did not reach done in the persisted event log."
         assert post.work_packages["WP02"]["lane"] == Lane.DONE.value, "F1 regression: WP02 did not reach done in the persisted event log."
         # And the done transitions are concretely present in the JSONL log.
@@ -1036,26 +972,11 @@ class TestPlanningArtifactReachesTarget:
 
         Because the pipeline is real, the two WPs are seeded to ``approved``
         through the real status-emit pipeline first (as a finished mission would
-        be), so the done transitions the merge appends produce a genuine
-        ``status.events.jsonl``. The observable guarantees here are that both WPs
-        persist as done and that bookkeeping requests the status *pair* — the
-        append-only event log (sole authority) AND its derived ``status.json``.
-        ``commit_merge_bookkeeping`` remains a boundary spy here, so this test
-        does not independently prove target-branch history — that intent is
-        proven by ``test_planning_only_bookkeeping_reaches_target_branch``, which
-        runs the real bookkeeping commit and reads the log back from ``main``.
-
-        History: an earlier version mocked ``_mark_wp_merged_done`` to pin the
-        call-contract. That stub manufactured a zero-event mission the successful
-        approved-to-done closeout path represented here cannot produce, so
-        ``status.events.jsonl`` was never written and the requested-path assertion
-        below tracked a mock artifact rather than real behavior (surfaced as
-        #2934). Mocking internal system-under-test logic is the antipattern;
-        boundaries are the only legitimate seam.
+        be). The observable guarantees are that both WPs are served as done and
+        that the bookkeeping commit carries ``meta.json`` and no status file.
         """
         from specify_cli.status.models import Lane
-        from specify_cli.status.reducer import reduce
-        from specify_cli.status.store import read_events
+        from specify_cli.status.reducer import materialize_snapshot
 
         slug = "real-merge-planning-only-research"
         _init_git_repo(tmp_path)
@@ -1109,7 +1030,7 @@ class TestPlanningArtifactReachesTarget:
         # The REAL done-marking pipeline drove both WPs to done in the canonical
         # event log (no mocked call-contract to inspect — the persisted outcome
         # is the assertion).
-        post = reduce(read_events(feature_dir))
+        post = materialize_snapshot(feature_dir)
         assert post.work_packages["WP01"]["lane"] == Lane.DONE.value, "WP01 did not reach done in the persisted event log."
         assert post.work_packages["WP02"]["lane"] == Lane.DONE.value, "WP02 did not reach done in the persisted event log."
 
@@ -1121,78 +1042,7 @@ class TestPlanningArtifactReachesTarget:
         for call in mocks["safe_commit"].call_args_list:
             committed_paths.update(_rel_paths(call.kwargs.get("paths"), tmp_path))
         assert f"kitty-specs/{slug}/meta.json" in committed_paths
-        # The append-only event log (sole authority) must be requested alongside
-        # its derived snapshot — never the snapshot alone.
-        assert f"kitty-specs/{slug}/status.events.jsonl" in committed_paths
-        assert f"kitty-specs/{slug}/status.json" in committed_paths
-
-    def test_planning_only_bookkeeping_reaches_target_branch(self, tmp_path: Path) -> None:
-        """The status pair must land ON THE TARGET BRANCH — intent, not just request.
-
-        The sibling test above mocks ``commit_merge_bookkeeping`` (a boundary
-        spy), so it can only prove the pair was *requested*, not that it reached
-        ``main``. Per the intent-dominates principle, this test proves the actual
-        contract: it runs the REAL bookkeeping commit against a modern mission
-        (``mission_id`` present, so the executor's own post-commit
-        ``_assert_merged_wps_done_on_target`` runs instead of early-returning),
-        then reads the append-only event log back from ``main``'s committed tree
-        (``git show main:...``) and reduces it — proving both WPs are ``done`` on
-        the target branch, not merely in the working tree. If the merge left
-        ``main`` at ``approved`` (the durability-gap shape), this reduction fails.
-        """
-        from specify_cli.status.models import Lane
-        from specify_cli.status.reducer import reduce
-        from specify_cli.status.store import read_events_from_text
-
-        slug = "real-merge-planning-only-durability"
-        # A modern (canonical-ULID) mission; shape mirrors the reliability fixture
-        # default (not strictly validated at this seam, distinct per tmp repo).
-        mission_id = "01KQKV85DURABILITY0000000000"
-        _init_git_repo(tmp_path)
-
-        feature_dir = tmp_path / "kitty-specs" / slug
-        feature_dir.mkdir(parents=True)
-        _write_meta(feature_dir, slug, mission_id=mission_id)
-        _write_lanes_manifest(
-            feature_dir,
-            slug,
-            code_wp_ids=[],
-            planning_wp_ids=["WP01", "WP02"],
-        )
-        for wp_id in ("WP01", "WP02"):
-            _write_wp_file(feature_dir, wp_id)
-            _seed_wp_approved(feature_dir, slug, wp_id)
-        _git(tmp_path, "add", ".")
-        _git(tmp_path, "commit", "-m", f"chore({slug}): bootstrap approved modern mission")
-
-        planning_relpath = f"kitty-specs/{slug}/research/decision-A.md"
-        _commit_file(
-            tmp_path,
-            branch="main",
-            relpath=planning_relpath,
-            content="# Decision A\n\nPlanning artifact body.\n",
-            message=f"plan({slug}): commit planning artifact on target",
-        )
-
-        with _real_bookkeeping_commit_external_mocks(tmp_path):
-            _run_lane_based_consolidation(
-                repo_root=tmp_path,
-                mission_slug=slug,
-                push=False,
-                delete_branch=False,
-                remove_worktree=False,
-                strategy=MergeStrategy.SQUASH,
-                allow_sparse_checkout=True,
-            )
-
-        # INTENT: read the append-only event log back from main's COMMITTED tree
-        # (not the working tree) and prove both WPs are done on the target branch.
-        events_text = _git(tmp_path, "show", f"main:kitty-specs/{slug}/status.events.jsonl").stdout
-        target_snapshot = reduce(read_events_from_text(feature_dir, events_text))
-        assert target_snapshot.work_packages["WP01"]["lane"] == Lane.DONE.value, "WP01 is not done on the target branch — the done event did not reach main."
-        assert target_snapshot.work_packages["WP02"]["lane"] == Lane.DONE.value, "WP02 is not done on the target branch — the done event did not reach main."
-        # The derived snapshot must accompany its source log on the target branch.
-        _git(tmp_path, "show", f"main:kitty-specs/{slug}/status.json")
+        assert not [path for path in committed_paths if path.endswith(("status.events.jsonl", "status.json"))], "status is never committed"
 
 
 # ---------------------------------------------------------------------------
@@ -1202,59 +1052,20 @@ class TestPlanningArtifactReachesTarget:
 # ---------------------------------------------------------------------------
 
 
-_RETENTION_MISSION_ID = "01KX0000000RETENTIONCOORD01"
+_RETENTION_MISSION_ID = "01KX0000RETENT0NC00RD0001A"
 _RETENTION_MID8 = _RETENTION_MISSION_ID[:8]
 _RETENTION_SLUG = f"retention-repro-{_RETENTION_MID8}"
 _RETENTION_MISSION_BRANCH = f"kitty/mission-{_RETENTION_SLUG}"
 
 
-def _restamp_coord_worktree(repo: Path, slug: str, feature_dir: Path, composed_rel: Path | None = None) -> None:
-    """Give the coordination worktree the approval stamps the target already committed (#5668).
-
-    Call it after the target (checked out in *repo*) has committed its stamps. A coordination
-    branch with no commit of its own is fast-forwarded to the target, so both branches share the
-    target's stamp commits, the shape ``restamp_log_at_lane_tips(coord_branch=...)`` gives. Do not
-    stamp such a branch again in a commit of its own: that commit gets the target's SHA only when
-    both land in the same wall-clock second. Otherwise the merge base predates the stamp, and the
-    event-log merge driver refuses the ``approved`` event whose payload the stamp rewrote. That
-    was the ``TARGET_BRANCH_CONTENT_CONFLICT`` flake. A branch with a commit of its own is stamped
-    in place (its stamp commits never share the target's), together with the composed
-    *composed_rel* log when one is given.
-    """
+def _bring_coordination_checkout_to_target(repo: Path, slug: str) -> None:
+    """Fast-forward a coordination branch with no commit of its own to the target checked out in *repo*."""
     from specify_cli.coordination.workspace import CoordinationWorkspace
 
     coord = CoordinationWorkspace.worktree_path(repo, slug, _RETENTION_MID8)
     target_tip = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    has_own_commits = subprocess.run(["git", "-C", str(coord), "merge-base", "--is-ancestor", "HEAD", target_tip], check=False).returncode != 0
-    if not has_own_commits:
+    if subprocess.run(["git", "-C", str(coord), "merge-base", "--is-ancestor", "HEAD", target_tip], check=False).returncode == 0:
         _git(coord, "merge", "--ff-only", "-q", target_tip)
-        return
-    restamp_log_at_lane_tips(coord, coord / feature_dir.relative_to(repo))
-    if composed_rel is not None:
-        _stamp_composed_log_at_lane_tips(repo, feature_dir, coord, composed_rel)
-
-
-def _stamp_composed_log_at_lane_tips(repo: Path, primary_dir: Path, checkout: Path, composed_rel: Path) -> None:
-    """Stamp a bare-slug Mission's COMPOSED coordination log at the lane tips (#5668), if present.
-
-    The composed directory carries only a status pair (no ``lanes.json``), so the
-    lane tips come from the PRIMARY manifest; the stamped log is committed in
-    *checkout* (the target tree or the coordination worktree). A no-op when the
-    composed log is absent or already carries the stamp.
-    """
-    log = checkout / composed_rel / "status.events.jsonl"
-    if not log.exists():
-        return
-    tips = approved_lane_tips(repo, primary_dir)
-    original = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    events = [
-        with_lane_head(event, tips[str(event["wp_id"])]) if event.get("to_lane") == "approved" and event.get("wp_id") in tips else event for event in original
-    ]
-    if events == original:
-        return
-    log.write_text("".join(json.dumps(event, sort_keys=True) + "\n" for event in events), encoding="utf-8")
-    _git(checkout, "add", "-f", str(composed_rel / "status.events.jsonl"))
-    _git(checkout, "commit", "-qm", "test: stamp the composed coordination log at lane tips (#5668)")
 
 
 def _write_coord_retaining_meta(feature_dir: Path, slug: str) -> None:
@@ -1355,7 +1166,7 @@ class TestRetentionConstraintSurvivesCleanup:
         )
         _git(tmp_path, "checkout", "main")
         restamp_log_at_lane_tips(tmp_path, feature_dir)
-        _restamp_coord_worktree(tmp_path, slug, feature_dir)
+        _bring_coordination_checkout_to_target(tmp_path, slug)
 
         # A REAL lane worktree, at the MODERN mid8-embedded path the cleanup
         # phase resolves for a modern (mission_id-bearing) mission — NOT the
@@ -1465,7 +1276,7 @@ class TestRetentionConstraintSurvivesCleanup:
         )
         _git(tmp_path, "checkout", "main")
         restamp_log_at_lane_tips(tmp_path, feature_dir)
-        _restamp_coord_worktree(tmp_path, slug, feature_dir)
+        _bring_coordination_checkout_to_target(tmp_path, slug)
 
         # The CREATED worktree — never a Mission-identity-keyed path.
         # ``predict_lane_worktree`` is the
@@ -1542,7 +1353,7 @@ class TestRetentionConstraintSurvivesCleanup:
         )
         _git(tmp_path, "checkout", "main")
         restamp_log_at_lane_tips(tmp_path, feature_dir)
-        _restamp_coord_worktree(tmp_path, slug, feature_dir)
+        _bring_coordination_checkout_to_target(tmp_path, slug)
 
         # NO cleanup flags: the CLI default (unset tri-state) must resolve
         # through the mission's retention policy, not the pre-#3131 delete default.
@@ -1575,7 +1386,6 @@ def _build_bare_slug_coord_mission(
     repo: Path,
     *,
     alias_dir_file: str | None = None,
-    alias_pair_on_target: bool = False,
     primary_dir_files: Mapping[str, str] | None = None,
     alias_dir_files: Mapping[str, str] | None = None,
 ) -> tuple[str, str, frozenset[str]]:
@@ -1587,15 +1397,10 @@ def _build_bare_slug_coord_mission(
     ``lane-a``. Returns ``(slug, mission_branch, ids of the events already in
     the primary log before the run)``. ``alias_dir_file`` names one extra file
     committed on the mission branch under the composed directory (default none).
-    ``alias_pair_on_target`` commits a copy of the primary status pair under the
-    composed directory on the target BEFORE the mission branch is cut, so both the
-    target and the mission branch carry it (default: only ``alias_dir_file`` does).
     ``primary_dir_files`` maps relative paths to content committed under the PRIMARY
-    directory on the target before the mission branch is cut; the coordination seed
-    carries every coordination-kind one of them (traces, matrices, review cycles) into
-    the composed directory. ``alias_dir_files`` maps relative paths to content committed
-    on the mission branch under the composed directory, as a coordination write made
-    after the seed would (default none).
+    directory on the target before the mission branch is cut; ``alias_dir_files`` maps relative paths to content committed
+    on the mission branch under the composed directory, as a coordination write would
+    (default none).
     """
     slug = _BARE_SLUG
     mission_branch = _COMPOSED_BRANCH
@@ -1622,15 +1427,9 @@ def _build_bare_slug_coord_mission(
     )
     _write_wp_file(feature_dir, "WP01")
     _seed_wp_approved(feature_dir, slug, "WP01")
-    pre_run_event_ids = _event_ids(feature_dir / "status.events.jsonl")
     for relpath, content in (primary_dir_files or {}).items():
         (feature_dir / relpath).parent.mkdir(parents=True, exist_ok=True)
         (feature_dir / relpath).write_text(content, encoding="utf-8")
-    if alias_pair_on_target:
-        alias_dir = repo / "kitty-specs" / f"{slug}-{_RETENTION_MID8}"
-        alias_dir.mkdir(parents=True)
-        for status_name in ("status.events.jsonl", "status.json"):
-            shutil.copy2(feature_dir / status_name, alias_dir / status_name)
     # A project initialised by spec-kitty ignores the tool's own state
     # directories; without these rules the clean-checkout assertion below would
     # trip over the tool's runtime, derived-view and workspace records.
@@ -1658,9 +1457,6 @@ def _build_bare_slug_coord_mission(
         for relpath, content in composed_files.items():
             (composed_dir / relpath).parent.mkdir(parents=True, exist_ok=True)
             (composed_dir / relpath).write_text(content, encoding="utf-8")
-        # A coordination branch seeded by an earlier attempt already carries the status pair.
-        for status_name in ("status.events.jsonl", "status.json"):
-            shutil.copy2(feature_dir / status_name, composed_dir / status_name)
         _git(coord_worktree, "add", "-f", ".")
         _git(coord_worktree, "commit", "-qm", "chore: a planning file under the composed name")
     lane_a_branch = f"kitty/mission-{slug}-lane-a"
@@ -1674,28 +1470,17 @@ def _build_bare_slug_coord_mission(
     )
     _git(repo, "checkout", "main")
     restamp_log_at_lane_tips(repo, feature_dir)
-    # A bare-slug Mission's coordination writes resolve to the COMPOSED directory,
-    # so #5668's approved bound reads the approval stamp from a composed-name log
-    # -- not the inherited bare one restamped above. Stamp every composed log this
-    # fixture seeded (on the target tree via ``alias_pair_on_target`` /
-    # ``primary_dir_files``, and in the coordination worktree via ``composed_files``)
-    # at the lane tips, exactly as a real post-#5668 Mission records. The lane tips
-    # come from the PRIMARY manifest (the composed dirs carry only a status pair).
-    # The target's stamps are all committed first, so a coordination branch with
-    # no commit of its own shares them (see ``_restamp_coord_worktree``).
-    composed_rel = Path("kitty-specs") / f"{slug}-{_RETENTION_MID8}"
-    _stamp_composed_log_at_lane_tips(repo, feature_dir, repo, composed_rel)
-    _restamp_coord_worktree(repo, slug, feature_dir, composed_rel)
+    _bring_coordination_checkout_to_target(repo, slug)
 
     from specify_cli.lanes.worktree_allocator import predict_lane_worktree
 
     lane_worktree, _lane_branch = predict_lane_worktree(repo, slug, "lane-a")
     _git(repo, "worktree", "add", str(lane_worktree), lane_a_branch)
-    return slug, mission_branch, pre_run_event_ids
+    return slug, mission_branch, _event_ids(feature_dir)
 
 
-def _event_ids(events_path: Path) -> frozenset[str]:
-    return frozenset(json.loads(line)["event_id"] for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip())
+def _event_ids(feature_dir: Path) -> frozenset[str]:
+    return frozenset(str(row["event_id"]) for row in status_rows(feature_dir))
 
 
 def _assert_bare_slug_end_state(
@@ -1712,13 +1497,11 @@ def _assert_bare_slug_end_state(
     composed_paths = [path for path in _git(repo, "ls-tree", "-r", "--name-only", "main").stdout.splitlines() if path.startswith(f"kitty-specs/{slug}-")]
     assert composed_paths == [], f"#5651: nothing may remain under the composed name on the target: {composed_paths}"
 
-    log_text = _git(repo, "show", f"main:kitty-specs/{slug}/status.events.jsonl").stdout
-    events = [json.loads(line) for line in log_text.splitlines() if line.strip()]
+    events = status_rows(repo / "kitty-specs" / slug)
     event_ids = [event["event_id"] for event in events]
-    assert len(event_ids) == len(set(event_ids)), "#5651: the event log must not repeat an event id"
     assert pre_run_event_ids <= set(event_ids), f"#5651: events recorded before the run were lost: {sorted(pre_run_event_ids - set(event_ids))}"
     done_events = [event for event in events if event.get("wp_id") == "WP01" and event.get("to_lane") == "done"]
-    assert len(done_events) == 1, f"#5651: the log must hold exactly one WP01 done event; got {done_events}"
+    assert len(done_events) == 1, f"#5651: the ledger must hold exactly one WP01 done event; got {done_events}"
     assert done_events[0]["event_id"] not in pre_run_event_ids
 
     assert not _branch_exists(repo, mission_branch), "#5651: the coordination branch must be deleted"
@@ -1853,65 +1636,18 @@ def test_bare_slug_coord_mission_with_another_file_under_the_composed_name_is_re
 
 
 @pytest.mark.regression
-def test_bare_slug_coord_mission_whose_composed_log_holds_a_foreign_event_is_refused_and_rolled_back(tmp_path: Path) -> None:
-    """A composed log with an event the primary Mission directory's event log lacks is a rendered refusal, not a traceback (#5750).
+def test_mission_declaring_an_uncomposed_coordination_branch_consolidates(tmp_path: Path) -> None:
+    """A declared coordination branch without the ``-<mid8>`` the product composes still consolidates (#5750).
 
-    The target carries the composed directory's status pair and then gains an
-    event at the head of the composed log that the mission branch never saw; the
-    squash keeps it, but the run's union only brings the coordination log into the
-    primary log. The one-directory fold cannot prove that event preserved, so it
-    must refuse: the message names the Mission, the composed directory and the
-    missing event id, ends with its error code, the exit is non-zero, nothing is
-    deleted and the rollback runs. No product code is patched.
+    ``meta.json`` declares ``coordination_branch = kitty/mission-<slug>`` while the product composes
+    ``kitty/mission-<slug>-<mid8>``. Consolidation writes nothing to the coordination branch any more
+    (status is served by the ledger), so the mismatch no longer stops it. No product code is patched.
     """
-    from specify_cli.consolidation.bookkeeping_projection import AliasStatusEventsNotPreserved
-
-    slug, mission_branch, _pre_run_event_ids = _build_bare_slug_coord_mission(tmp_path, alias_pair_on_target=True)
-    composed_log = tmp_path / "kitty-specs" / f"{slug}-{_RETENTION_MID8}" / "status.events.jsonl"
-    foreign = json.loads(composed_log.read_text(encoding="utf-8").splitlines()[0])
-    foreign["event_id"] = "01KX0000000FOREIGNEVENT0001"
-    # Head-of-file, so the target's change and the run's own appended ``done`` event merge cleanly.
-    composed_log.write_text(json.dumps(foreign, sort_keys=True) + "\n" + composed_log.read_text(encoding="utf-8"), encoding="utf-8")
-    _git(tmp_path, "add", "-f", str(composed_log))
-    _git(tmp_path, "commit", "-m", "chore: the target gains an event in the composed log")
-    target_before = _git(tmp_path, "rev-parse", "main").stdout.strip()
-
-    result = _invoke_merge_cli(tmp_path, ["--mission", slug, "--yes", "--allow-sparse-checkout"])
-
-    output = getattr(result, "output", "")
-    assert getattr(result, "exit_code", None) == 1, output
-    assert not isinstance(getattr(result, "exception", None), AliasStatusEventsNotPreserved), "the refusal must be rendered, not raised"
-    assert slug in output, output
-    assert f"kitty-specs/{slug}-{_RETENTION_MID8}" in output.replace("\n", ""), output
-    assert "01KX0000000FOREIGNEVENT0001" in output, output
-    assert "Error code: ALIAS_STATUS_EVENTS_NOT_PRESERVED." in " ".join(output.split()), output  # rich wraps long lines
-    assert _git(tmp_path, "rev-parse", "main").stdout.strip() == target_before, "the target must be rolled back"
-    assert _branch_exists(tmp_path, mission_branch), "nothing may be torn down"
-    assert composed_log.exists(), "the composed directory's status files must not be deleted"
-
-
-@pytest.mark.regression
-def test_mission_declaring_an_uncomposed_coordination_branch_is_refused_truthfully_with_its_code(tmp_path: Path) -> None:
-    """A declared coordination branch without the ``-<mid8>`` the product composes is a rendered refusal (#5750).
-
-    The pre-re-pin shape of the retention fixtures: ``meta.json`` declares
-    ``coordination_branch = kitty/mission-<slug>`` while the product composes
-    ``kitty/mission-<slug>-<mid8>``. The coordination write location cannot be
-    resolved, which used to escape ``consolidate`` as a traceback. It must stop
-    before any branch moves, name the branch the worktree is on and the branch the
-    product expects, name the seeded files left untracked in the coordination
-    worktree and say they are kept, and end with its error code. It prints no
-    recovery command: the one that works (rename the branch, correct
-    ``coordination_branch`` and the manifest's ``mission_branch``, commit both on the
-    target) was not proven safe to print blind (#5750). No product code is patched.
-    """
-    from specify_cli.coordination.commit_router import CoordWorktreeResolutionError
     from specify_cli.coordination.workspace import CoordinationWorkspace
     from specify_cli.lanes.worktree_allocator import predict_lane_worktree
 
     slug = _RETENTION_SLUG + "-uncomposed"
     declared = f"kitty/mission-{slug}"
-    expected = f"kitty/mission-{slug}-{_RETENTION_MID8}"
     _init_git_repo(tmp_path)
     feature_dir = tmp_path / "kitty-specs" / slug
     (feature_dir / "tasks").mkdir(parents=True)
@@ -1933,29 +1669,15 @@ def test_mission_declaring_an_uncomposed_coordination_branch_is_refused_truthful
     _git(tmp_path, "branch", lane_a_branch, "main")
     _commit_file(tmp_path, branch=lane_a_branch, relpath="src/uncomposed_repro.py", content="def qux():\n    return 4\n", message=f"feat({slug}): add qux (WP01)")
     _git(tmp_path, "checkout", "main")
+    restamp_log_at_lane_tips(tmp_path, feature_dir)
     lane_worktree, _lane_branch = predict_lane_worktree(tmp_path, slug, "lane-a")
     _git(tmp_path, "worktree", "add", str(lane_worktree), lane_a_branch)
-    refs_before = _git(tmp_path, "for-each-ref", "--format=%(refname) %(objectname)").stdout
 
     result = _invoke_merge_cli(tmp_path, ["--mission", slug, "--yes", "--allow-sparse-checkout"])
 
-    output = getattr(result, "output", "")
-    assert getattr(result, "exit_code", None) == 1, output
-    assert not isinstance(getattr(result, "exception", None), CoordWorktreeResolutionError), "the refusal must be rendered, not raised"
-    flat = " ".join(output.split())
-    assert declared in flat, output
-    assert expected in flat, output
-    assert flat.endswith("Error code: COORDINATION_WORKTREE_BRANCH_MISMATCH."), output
-    assert "before any state change" not in flat, "the seed wrote files already: no clean-no-op notice"
-    assert "correct coordination_branch" not in flat, "an unproven recovery must not be printed"
-    assert _git(tmp_path, "for-each-ref", "--format=%(refname) %(objectname)").stdout == refs_before, "no branch may move"
-    # The seed wrote its status files into the coordination worktree before the write location failed:
-    # the refusal names them, says they are kept, and they are still there, untracked.
-    coord_worktree = CoordinationWorkspace.worktree_path(tmp_path, slug, _RETENTION_MID8)
-    seeded = f"kitty-specs/{slug}-{_RETENTION_MID8}/status.events.jsonl"
-    assert (coord_worktree / seeded).exists()
-    assert f"?? kitty-specs/{slug}-{_RETENTION_MID8}/" in _git(coord_worktree, "status", "--porcelain").stdout
-    assert seeded in flat and "are kept" in flat, output
+    assert getattr(result, "exit_code", None) == 0, getattr(result, "output", None)
+    assert _file_on_branch(tmp_path, "main", "src/uncomposed_repro.py")
+    assert status_rows(feature_dir)[-1]["to_lane"] == "done"
 
 
 _KILL_AT_BOOKKEEPING_COMMIT_DRIVER = """
@@ -1979,16 +1701,10 @@ with contextlib.chdir(sys.argv[1]), mock.patch.object(phase_bookkeeping, "commit
 
 
 @pytest.mark.regression
-@pytest.mark.parametrize(
-    "primary_dir_files",
-    [None, {"traces/mission-trace.md": "a trace\n", "traces/nested/step.md": "a nested trace\n", "issue-matrix.json": "{}\n"}],
-    ids=["status-pair-only", "every-coordination-kind"],
-)
-def test_a_run_killed_inside_the_fold_gets_advice_that_leads_to_a_successful_consolidation(tmp_path: Path, primary_dir_files: dict[str, str] | None) -> None:
+def test_a_run_killed_inside_the_fold_gets_advice_that_leads_to_a_successful_consolidation(tmp_path: Path) -> None:
     """After a kill between the fold's unlink and its commit, the refusal says what actually recovers (#5748).
 
-    The killed process leaves the composed directory's coordination files (the status pair,
-    and every trace or matrix the seed carried) deleted in the
+    The killed process leaves the composed directory's coordination files (traces and matrices) deleted in the
     root checkout while the target already holds the landed Mission. A re-run, with or
     without ``--resume``, refuses with ``MERGE_UNSAFE_PRIMARY_DIRTY`` over exactly those
     deletions. "Commit, stash, or revert" does not lead to a successful resume here;
@@ -2001,7 +1717,8 @@ def test_a_run_killed_inside_the_fold_gets_advice_that_leads_to_a_successful_con
     import subprocess
     import sys
 
-    slug, mission_branch, pre_run_event_ids = _build_bare_slug_coord_mission(tmp_path, primary_dir_files=primary_dir_files)
+    files = {"traces/mission-trace.md": "a trace\n", "traces/nested/step.md": "a nested trace\n", "issue-matrix.json": "{}\n"}
+    slug, mission_branch, pre_run_event_ids = _build_bare_slug_coord_mission(tmp_path, primary_dir_files=files, alias_dir_files=files)
     args = ["--mission", slug, "--yes", "--allow-sparse-checkout"]
     src_dir = Path(__file__).resolve().parents[2] / "src"
     killed = subprocess.run(
@@ -2013,7 +1730,7 @@ def test_a_run_killed_inside_the_fold_gets_advice_that_leads_to_a_successful_con
     )
     assert killed.returncode == 137, killed.stderr
     composed = f"kitty-specs/{slug}-{_RETENTION_MID8}"
-    assert not (tmp_path / composed / "status.events.jsonl").exists(), "the fold's unlink must have happened before the kill"
+    assert not (tmp_path / composed / "issue-matrix.json").exists(), "the fold's unlink must have happened before the kill"
 
     for extra in ([], ["--resume"]):
         refused = _invoke_merge_cli(tmp_path, [*args, *extra])

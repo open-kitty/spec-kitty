@@ -116,7 +116,6 @@ _CORPUS_MARKED_MODULES = frozenset(
         "tests/architectural/test_no_unsandboxed_agent_dispatch.py",
         "tests/contract/test_example_round_trip.py",
         "tests/integration/test_mission_review_contract_gate.py",
-        "tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py",
     }
 )
 

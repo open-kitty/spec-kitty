@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 from rich.panel import Panel
 
 from specify_cli.cli.commands import mission_type
-
-
-import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

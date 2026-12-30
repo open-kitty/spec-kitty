@@ -10,7 +10,6 @@ command is printed.
 
 from __future__ import annotations
 
-import json
 import re
 import shlex
 import subprocess
@@ -21,8 +20,8 @@ import pytest
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.status.emit import emit_status_transition
 from specify_cli.status.models import TransitionRequest
+from tests.integration.coord_topology_fixture import FlatTopologyContext, record_fixture_status
 from tests._support.landing import LANDED
-from tests.integration.coord_topology_fixture import FlatTopologyContext
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -30,21 +29,6 @@ _WP = "WP01"
 #: A generic placeholder actor: its moves are never an implementing claim (``review_roles``).
 _GENERIC = "user"
 _COMMAND = re.compile(r"`(spec-kitty [^`]+)`")
-
-
-def _reset_to_planned(ctx: FlatTopologyContext) -> None:
-    seed = {
-        "event_id": "01M04SEEDPLANNEDGENESIS001",
-        "mission_slug": ctx.slug,
-        "wp_id": _WP,
-        "from_lane": "genesis",
-        "to_lane": "planned",
-        "at": "2026-01-01T00:00:00+00:00",
-        "actor": "finalize-tasks",
-        "force": False,
-        "execution_mode": "direct_repo",
-    }
-    ctx.status_events_path.write_text(json.dumps(seed) + "\n", encoding="utf-8")
 
 
 def _drive(ctx: FlatTopologyContext, *hops: tuple[str, bool]) -> None:
@@ -99,7 +83,7 @@ _UNREPAIRABLE = {
 @pytest.mark.parametrize("lane", sorted(_REPAIRABLE))
 def test_the_printed_repair_runs_and_clears_the_refusal(flat_topology_mission: FlatTopologyContext, lane: str) -> None:
     ctx = flat_topology_mission
-    _reset_to_planned(ctx)
+    record_fixture_status(ctx, "planned")
     _drive(ctx, *_REPAIRABLE[lane])
     _commit(ctx)
 
@@ -121,7 +105,7 @@ def test_the_printed_repair_runs_and_clears_the_refusal(flat_topology_mission: F
 @pytest.mark.parametrize("lane", sorted(_UNREPAIRABLE))
 def test_no_command_is_printed_where_none_is_legal(flat_topology_mission: FlatTopologyContext, lane: str) -> None:
     ctx = flat_topology_mission
-    _reset_to_planned(ctx)
+    record_fixture_status(ctx, "planned")
     _drive(ctx, *_UNREPAIRABLE[lane])
     _commit(ctx)
 

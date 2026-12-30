@@ -5,8 +5,8 @@ non-empty ``reason`` for every move, so "non-empty reason" cannot tell a
 documented replan from a bare force-cancel. This module pins the fix — a durable
 ``operator`` / ``synthetic`` discriminator on the emitted **canceled** event —
 by driving the **real** ``move-task`` entry point (Typer ``CliRunner``) and
-reading the **persisted** :attr:`StatusEvent.reason_source` off
-``status.events.jsonl`` (never the plan object). The raw-event read is
+reading the **recorded** :attr:`StatusEvent.reason_source` back
+from the ledger (never the plan object). The raw-event read is
 mandatory: it proves the discriminator survives the whole emit round-trip, not
 only the reducer projection.
 
@@ -17,10 +17,8 @@ Cases:
   (this is what makes FR-003's blocker reachable through the canonical command).
 * whitespace-only ``--note``   → persisted ``reason_source == "synthetic"``
   (T002: trim before deciding; ``validate.py`` truthiness alone would fake-green).
-* legacy compat (NFR-002): a ``canceled`` event that predates the field
-  (``reason_source is None``) is classified by the reducer from its ``reason`` —
-  a synthetic-template reason reads ``synthetic``, any other non-empty reason
-  reads ``operator``.
+* a ``canceled`` event with no ``reason_source`` (another writer of the ledger): a
+  non-empty reason reads ``operator``, an empty one ``synthetic``.
 """
 
 from __future__ import annotations
@@ -33,7 +31,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import reduce
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
@@ -122,7 +120,7 @@ def test_operator_note_cancel_persists_reason_source_operator(tmp_path: Path) ->
     assert event.reason == note
 
     # And the reducer projects the same provenance into the canceled snapshot.
-    wp_state = reduce(read_events(feature_dir)).work_packages[wp_id]
+    wp_state = materialize_snapshot(feature_dir).work_packages[wp_id]
     assert wp_state["lane"] == "canceled"
     assert wp_state["reason_source"] == "operator"
     assert wp_state["cancellation_reason"] == note
@@ -158,7 +156,7 @@ def test_force_cancel_without_note_persists_reason_source_synthetic(
     # The force=true audit (actor + timestamp) is preserved (T002).
     assert event.force is True
 
-    wp_state = reduce(read_events(feature_dir)).work_packages[wp_id]
+    wp_state = materialize_snapshot(feature_dir).work_packages[wp_id]
     assert wp_state["reason_source"] == "synthetic"
 
 
@@ -196,10 +194,10 @@ def test_whitespace_note_cancel_persists_reason_source_synthetic(
 # ---------------------------------------------------------------------------
 
 
-def _legacy_canceled_event(reason: str | None) -> StatusEvent:
-    """A canceled event as written before ``reason_source`` existed."""
+def _canceled_event_without_a_source(reason: str | None) -> StatusEvent:
+    """A canceled event whose writer stated no ``reason_source`` (another writer of the ledger; the CLI always states it)."""
     event = StatusEvent(
-        event_id="legacy-cancel-0000000000000000000000",
+        event_id="cancel-0000000000000000000000",
         mission_slug="legacy",
         wp_id="WP01",
         from_lane=Lane.IN_PROGRESS,
@@ -210,7 +208,7 @@ def _legacy_canceled_event(reason: str | None) -> StatusEvent:
         execution_mode="worktree",
         reason=reason,
     )
-    assert event.reason_source is None  # the legacy shape under test
+    assert event.reason_source is None
     return event
 
 
@@ -218,14 +216,15 @@ def _legacy_canceled_event(reason: str | None) -> StatusEvent:
     "reason, expected",
     [
         ("Superseded by WP07 — documented replan", "operator"),
-        ("Force move to canceled", "synthetic"),
-        ("move-task: in_progress -> canceled", "synthetic"),
         (None, "synthetic"),
         ("   ", "synthetic"),
     ],
 )
-def test_legacy_canceled_event_reason_source_inferred_by_reducer(reason: str | None, expected: str) -> None:
-    snapshot = reduce([_legacy_canceled_event(reason)])
+def test_canceled_event_without_a_reason_source_is_read_from_its_reason(tmp_path: Path, reason: str | None, expected: str) -> None:
+    feature_dir = tmp_path / "kitty-specs" / "legacy"
+    feature_dir.mkdir(parents=True)
+    seed_status_event(feature_dir, _canceled_event_without_a_source(reason))
+    snapshot = materialize_snapshot(feature_dir)
     wp_state = snapshot.work_packages["WP01"]
     assert wp_state["lane"] == "canceled"
     assert wp_state["reason_source"] == expected

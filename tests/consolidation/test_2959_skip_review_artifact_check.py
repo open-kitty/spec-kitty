@@ -22,7 +22,7 @@ import pytest
 import typer
 
 from specify_cli.consolidation.preflight import _enforce_review_artifact_consistency
-from specify_cli.status import materialize
+from specify_cli.status import materialize_snapshot
 from specify_cli.status.models import Lane, ReviewOverride, ReviewResult, StatusEvent
 from tests._support.status_seed import seed_status_event
 
@@ -33,7 +33,7 @@ from tests._support.status_seed import seed_status_event
 pytestmark = pytest.mark.fast
 
 _MISSION_SLUG = "skip-review-artifact-2959"
-_MISSION_ID = "01KZSKIP2959000000000000AA"
+_MISSION_ID = "01KZSK1P2959000000000000AA"
 _WP_ID = "WP01"
 _NOTE = "Operator override: gate false-positive on a stale rejection (#2959)."
 
@@ -51,13 +51,13 @@ def _feature_dir_with_blocking_rejection(root: Path) -> Path:
         encoding="utf-8",
     )
     event = StatusEvent(
-        event_id="01KZSKIP2959EVENT0000000001",
+        event_id="01KZSK1P2959EVENT0000000001",
         mission_slug=_MISSION_SLUG,
         mission_id=_MISSION_ID,
         wp_id=_WP_ID,
         from_lane=Lane.FOR_REVIEW,
         to_lane=Lane.APPROVED,
-        at="2026-08-15T12:00:00Z",
+        at="2026-08-15T12:00:00+00:00",
         actor="operator",
         force=False,
         execution_mode="worktree",
@@ -79,7 +79,7 @@ def test_gate_blocks_without_skip(tmp_path: Path) -> None:
             wp_ids=[_WP_ID],
         )
     # The skip did not run, so no override evidence was recorded.
-    review_slot = materialize(feature_dir).work_packages[_WP_ID].get("review")
+    review_slot = materialize_snapshot(feature_dir).work_packages[_WP_ID].get("review")
     assert review_slot is None
 
 
@@ -104,7 +104,7 @@ def test_skip_bypasses_gate_and_records_evidence(tmp_path: Path) -> None:
     )
 
     # Evidence: a complete override carrying the note is now in the status log.
-    review_slot = materialize(feature_dir).work_packages[_WP_ID].get("review")
+    review_slot = materialize_snapshot(feature_dir).work_packages[_WP_ID].get("review")
     assert review_slot is not None, "the skip must record durable override evidence, not silently bypass"
     override = ReviewOverride.from_dict(review_slot)
     assert override.complete

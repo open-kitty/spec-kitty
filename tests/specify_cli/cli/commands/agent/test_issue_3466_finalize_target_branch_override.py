@@ -39,8 +39,8 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
-
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger, status_rows
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
@@ -79,10 +79,11 @@ def _scaffold_mission_pinned_to_main(repo: Path) -> Path:
         "mission_type": "software-dev",
         "target_branch": "main",
         "created_at": "2026-08-01T00:00:00+00:00",
-        "mission_id": "01ISSUE3466OVERRIDE0000001",
-        "mid8": "01ISSUE3",
+        "mission_id": "01K34660000000000000000001",
+        "mid8": "01K34660",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
@@ -203,22 +204,8 @@ def test_target_branch_override_reaches_wp_status_bookkeeping(
     )
     assert "destination ref 'main'" not in result.output, f"refusal still named 'main' despite the --target-branch override:\n{result.output}"
 
-    # The WP-status bootstrap seed event landed on the feature branch, not main:
-    # status.events.jsonl carries WP01's seeded "planned" transition there.
-    events_on_feature_branch = subprocess.run(
-        [
-            "git",
-            "show",
-            f"{FEATURE_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl",
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert '"wp_id":"WP01"' in events_on_feature_branch or '"wp_id": "WP01"' in events_on_feature_branch, (
-        f"expected WP01's bootstrap-seeded status event committed on {FEATURE_BRANCH!r}:\n{events_on_feature_branch}"
-    )
+    # WP01's first move is recorded in the Mission's ledger.
+    assert [(row["wp_id"], row["to_lane"]) for row in status_rows(repo / "kitty-specs" / MISSION_SLUG) if "to_lane" in row] == [("WP01", "planned")]
 
     # The corrected value is now canonical: meta.json on the resolved branch
     # reflects the override, so every other target_branch consumer converges
@@ -244,9 +231,10 @@ def test_branch_contract_write_ownership_uses_target_mission_checkout(
     entrypoint) — no ``chdir`` and no internal-symbol patch needed to make the
     three invocation shapes deterministic.
     """
+    from typer import Exit
+
     from specify_cli.cli.commands.agent.mission_finalize import _enforce_branch_contract_write_ownership
     from specify_cli.core.checkout_identity import CheckoutIdentity, Intent, resolve_checkout_identity
-    from typer import Exit
 
     def _identity(checkout: Path) -> CheckoutIdentity:
         # A real value object resolved from an EXPLICIT checkout path — not the
@@ -305,10 +293,11 @@ def _scaffold_mission_pinned_to_main_without_tasks_dir(repo: Path) -> Path:
         "mission_type": "software-dev",
         "target_branch": "main",
         "created_at": "2026-08-01T00:00:00+00:00",
-        "mission_id": "01ISSUE3466R001REVERT00001",
+        "mission_id": "01K34660000000000000000002",
         "mid8": "01ISSUR1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     _git(repo, "add", ".")
@@ -391,10 +380,11 @@ def _scaffold_mission_pinned_to_main_rr001(repo: Path) -> Path:
         "mission_type": "software-dev",
         "target_branch": "main",
         "created_at": "2026-08-01T00:00:00+00:00",
-        "mission_id": "01ISSUE3466RR001DANGLING01",
+        "mission_id": "01K34660000000000000000003",
         "mid8": "01ISSRR1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
@@ -747,10 +737,11 @@ def _scaffold_mission_on_own_target_branch(repo: Path, mission_slug: str, featur
         "mission_type": "software-dev",
         "target_branch": feature_branch,
         "created_at": "2026-08-01T00:00:00+00:00",
-        "mission_id": "01ISSUE3466REV001FOREIGN01",
+        "mission_id": "01K34660000000000000000004",
         "mid8": "01ISREV1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
@@ -950,10 +941,11 @@ def _scaffold_mission_pinned_to_main_rev2_001(repo: Path) -> Path:
         "mission_type": "software-dev",
         "target_branch": "main",
         "created_at": "2026-08-01T00:00:00+00:00",
-        "mission_id": "01ISSUE3466REV2001MIXED01",
+        "mission_id": "01K34660000000000000000005",
         "mid8": "01ISRV21",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(

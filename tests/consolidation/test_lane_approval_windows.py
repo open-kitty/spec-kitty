@@ -162,7 +162,7 @@ class _Templates:
     def copy(self, name: str, dest: Path) -> cs.ShapeMission:
         if name not in self._built:
             with fixture_phase():
-                self._built[name] = _TEMPLATES[name](self._root / name)
+                self._built[name] = cs.as_template(_TEMPLATES[name](self._root / name))
         return cs.copy_mission(self._built[name], dest / name)
 
 
@@ -434,7 +434,7 @@ def test_attested_approval_window_runs_to_attested_stamp(templates: _Templates, 
     """WW-4: a stripped stamp refuses ``APPROVAL_STAMP_MISSING`` unchanged; the attested stamp then closes WP02's window."""
     mission = templates.copy("plain", tmp_path)
     _set_windows(mission, WP01="recorded", WP02="recorded")
-    with fixture_phase(), cs.deterministic_commit_dates(mission.repo):
+    with fixture_phase():
         strip_approval_stamps(mission.coord_mission(), "WP02")
 
     refused = _fresh(mission)
@@ -460,7 +460,7 @@ def test_skewed_clock_rework_does_not_narrow_window(templates: _Templates, tmp_p
         return None
 
     with fixture_phase():
-        cs.rewrite_events(mission, _skew, "test: skew WP01's rework opener 1 s before its claim")
+        cs.rewrite_events(mission, _skew)
     require(any(e.get("at") == skewed for e in _events(mission)), "the rework opener must carry the skewed clock")
     _set_windows(mission, WP01="recorded", WP02="recorded")
 
@@ -678,11 +678,11 @@ def test_not_on_lane_open_sha_is_a_gap_not_a_probe_error(templates: _Templates, 
     """R-4: a recorded SHA the lane tip does not reach is a ``not on lane`` gap; the run passes like the all-gap lane."""
     not_on_lane = templates.copy("plain", tmp_path / "off")
     _set_windows(not_on_lane, WP01="not_on_lane", WP02="not_on_lane")
+    built = _forecast_claim(not_on_lane, monkeypatch)
+    off_result = _fresh(not_on_lane)
     all_gap = templates.copy("plain", tmp_path / "gap")
     _set_windows(all_gap, WP01="not_recorded", WP02="not_recorded")
-
-    built = _forecast_claim(not_on_lane, monkeypatch)
-    off_result, gap_result = _fresh(not_on_lane), _fresh(all_gap)
+    gap_result = _fresh(all_gap)
 
     assert built.claim.refusal is None, built.claim.refusal
     assert _gaps(built.claim) == [("WP01", "not on lane"), ("WP02", "not on lane")]

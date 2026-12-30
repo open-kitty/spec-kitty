@@ -33,7 +33,6 @@ import pytest
 from mission_runtime import MissionArtifactKind, is_primary_artifact_kind
 from specify_cli.coordination.commit_outcome import (
     COORD_RECORD_IN_ROOT_CHECKOUT,
-    COORD_SEED_FORK_REFUSED,
     COORDINATION_BRANCH_DELETED,
     COORDINATION_WORKTREE_UNMATERIALIZED,
     PATH_UNROUTABLE,
@@ -1062,130 +1061,19 @@ def test_coord_staging_keeps_its_own_status_log_through_a_symlinked_repo_root(tm
     assert coord_files == [linked_log]
 
 
-# ---------------------------------------------------------------------------
-# #5353: the router commits a coord-resident status log under the SAME mission
-# status lock (L1) the transactional status shell holds across emit -> commit.
-# Without it a router commit sweeps a concurrent transition's appended-but-
-# uncommitted row; the transition's own commit then finds an empty changeset
-# (``SafeCommitStagedTreeUnchanged``) and its rollback truncates a row that
-# already landed on the coordination branch.
-# ---------------------------------------------------------------------------
-
-_PENDING_TRANSITION_ROW = '{"simulated": "transition row"}\n'
+_STORED_ROW = '{"simulated": "a row an earlier release committed"}\n'
 
 
-def _coord_mission_with_clean_status_log(tmp_path: Path) -> tuple[CoordMission, Path, Path]:
-    """A real coord mission whose coord-resident status log is committed; returns (mission, log, coord worktree)."""
-    from specify_cli.coordination.surface_resolver import resolve_status_surface
-    from specify_cli.coordination.workspace import CoordinationWorkspace
-    from tests.terminus.conftest import build_coord_mission
-
-    mission = build_coord_mission(tmp_path, target_branch="feature/router-status-lock")
-    log = resolve_status_surface(mission.repo, mission.slug)
-    coord = CoordinationWorkspace.worktree_path(mission.repo, mission.slug, mission.mid8)
-    assert log.is_relative_to(coord), f"fixture must put the status log in the coord worktree: {log}"
-    subprocess.run(["git", "add", "--", str(log.relative_to(coord))], cwd=coord, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "baseline"], cwd=coord, check=False, capture_output=True)
-    return mission, log, coord
+def _commit_stored_log(checkout: Path, log: Path) -> None:
+    """Commit a status log in *checkout*, as an earlier release left it there."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(_STORED_ROW, encoding="utf-8")
+    subprocess.run(["git", "add", "-f", "--", str(log.relative_to(checkout))], cwd=checkout, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", "stored status log"], cwd=checkout, check=True, capture_output=True)
 
 
 def _coord_head(coord: Path) -> str:
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=coord, check=True, capture_output=True, text=True).stdout.strip()
-
-
-def _commit_log_via_router(mission: CoordMission, log: Path) -> CommitRouterResult:
-    from specify_cli.coordination.commit_router import commit_for_mission
-
-    return commit_for_mission(
-        mission.repo,
-        mission.slug,
-        (log,),
-        "chore(retrospective): retrospect-like router commit",
-        ProtectionPolicy.resolve(mission.repo),
-        kind=MissionArtifactKind.RETROSPECTIVE,
-    )
-
-
-@pytest.mark.git_repo
-def test_router_does_not_commit_a_status_row_while_a_transition_holds_the_status_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A transition holding L1 across emit -> commit keeps its row; the router refuses with an error result.
-
-    The holder takes the lock exactly as ``_emit_on_coord_then_commit`` does:
-    ``feature_status_lock(repo_root, <coord feature dir name>)``.
-    """
-    import threading
-
-    from specify_cli.coordination import status_transition as st
-    from specify_cli.status.locking import feature_status_lock
-
-    from mission_runtime import MissionArtifactKind, placement_seam
-
-    mission, log, coord = _coord_mission_with_clean_status_log(tmp_path)
-    # WP07 re-pin (coord-artifact-single-home-01M3V4BE, T038): ``status_transition.
-    # _coord_feature_dir`` is retired; the single write-location accessor is its
-    # successor.
-    coord_fd = placement_seam(mission.repo, mission.slug).write_dir(MissionArtifactKind.STATUS_STATE).path
-    assert coord_fd == log.parent
-    monkeypatch.setattr(st, "BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS", 0.2)
-    head_before = _coord_head(coord)
-    ready = threading.Event()
-    release = threading.Event()
-    outcome: dict[str, str] = {}
-
-    def _transition() -> None:
-        with feature_status_lock(mission.repo, coord_fd.name, timeout=5):
-            with log.open("a", encoding="utf-8") as fh:
-                fh.write(_PENDING_TRANSITION_ROW)
-            ready.set()
-            release.wait(timeout=10)
-            try:
-                st._commit_status_artifacts_to_coord(
-                    repo_root=mission.repo,
-                    mission_slug=mission.slug,
-                    coord_worktree=coord,
-                    coord_feature_dir=coord_fd,
-                )
-                outcome["transition"] = "committed"
-            except Exception as exc:  # recorded, asserted below
-                outcome["transition"] = type(exc).__name__
-
-    holder = threading.Thread(target=_transition, name="status-transition-holder")
-    holder.start()
-    try:
-        assert ready.wait(timeout=5), "the transition never took the status lock"
-        result = _commit_log_via_router(mission, log)
-        head_while_held = _coord_head(coord)
-    finally:
-        release.set()
-        holder.join(timeout=10)
-
-    assert not holder.is_alive()
-    assert result.status == "error"
-    assert ".status.lock" in (result.diagnostic or "")
-    assert head_while_held == head_before, "the router committed the transition's row while it held the lock"
-    assert outcome["transition"] == "committed"
-    committed_log = subprocess.run(["git", "show", f"HEAD:{log.relative_to(coord).as_posix()}"], cwd=coord, check=True, capture_output=True, text=True).stdout
-    assert committed_log.endswith(_PENDING_TRANSITION_ROW)
-
-
-@pytest.mark.git_repo
-def test_router_commits_a_status_row_when_its_own_thread_already_holds_the_status_lock(tmp_path: Path) -> None:
-    """The lock is re-entrant: a caller that already holds L1 is not deadlocked by the router."""
-    from specify_cli.status.locking import feature_status_lock
-
-    mission, log, coord = _coord_mission_with_clean_status_log(tmp_path)
-    head_before = _coord_head(coord)
-    with feature_status_lock(mission.repo, log.parent.name, timeout=5):
-        with log.open("a", encoding="utf-8") as fh:
-            fh.write(_PENDING_TRANSITION_ROW)
-        result = _commit_log_via_router(mission, log)
-
-    from mission_runtime import MissionArtifactKind, placement_seam
-
-    assert result.status == "committed"
-    assert _coord_head(coord) != head_before
-    # WP07 re-pin (coord-artifact-single-home-01M3V4BE, T038): successor accessor.
-    assert placement_seam(mission.repo, mission.slug).write_dir(MissionArtifactKind.STATUS_STATE).path == log.parent
 
 
 # ---------------------------------------------------------------------------
@@ -1220,11 +1108,7 @@ def test_no_target_advance_for_coordination_routed_mission(tmp_path: Path) -> No
     # Baseline: the coordination branch must genuinely DIVERGE ahead of the
     # target before this test's own commit, so the non-vacuity precondition
     # below is real rather than a same-SHA coincidence.
-    coord_rel = coord_log.relative_to(coord)
-    with coord_log.open("a", encoding="utf-8") as fh:
-        fh.write('{"simulated": "R12 baseline advance row"}\n')
-    subprocess.run(["git", "add", "--", str(coord_rel)], cwd=coord, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "baseline coord advance"], cwd=coord, check=True, capture_output=True)
+    _commit_stored_log(coord, coord_log)
     coord_sha_before = _coord_head(coord)
 
     # Non-vacuity: the target IS a clean ancestor of the coordination tip, and
@@ -1329,24 +1213,6 @@ def test_owned_arm_never_calls_resolve_topology(tmp_path: Path) -> None:
         )
 
     assert result.status == "committed"
-
-
-def test_coord_status_dirs_names_only_status_files_inside_the_commit_worktree(tmp_path: Path) -> None:
-    """Only STATUS_STATE files in the commit worktree select a status lock; the dirs come back sorted."""
-    from specify_cli.coordination.commit_router import _coord_status_dirs
-
-    worktree = tmp_path / "coord"
-    b_dir = worktree / "kitty-specs" / "002-b-01M5001B"
-    a_dir = worktree / "kitty-specs" / "001-a-01M5001A"
-    paths = (
-        b_dir / "status.events.jsonl",
-        a_dir / "status.json",
-        a_dir / "status.events.jsonl",
-        a_dir / "acceptance-matrix.json",
-        tmp_path / "elsewhere" / "kitty-specs" / "003-c" / "status.events.jsonl",
-    )
-
-    assert _coord_status_dirs(worktree, paths) == [a_dir, b_dir]
 
 
 # ---------------------------------------------------------------------------
@@ -1729,7 +1595,7 @@ def test_commit_partition_group_maps_owning_surface_refused_to_named_reason(tmp_
 
 @pytest.mark.parametrize(
     "reason",
-    [STATUS_LOCK_HELD, COORDINATION_BRANCH_DELETED, COORDINATION_WORKTREE_UNMATERIALIZED, COORD_SEED_FORK_REFUSED, PATH_UNROUTABLE],
+    [STATUS_LOCK_HELD, COORDINATION_BRANCH_DELETED, COORDINATION_WORKTREE_UNMATERIALIZED, PATH_UNROUTABLE],
 )
 def test_every_named_owning_surface_reason_is_refused_with_exit_code_1(tmp_path: Path, reason: str) -> None:
     """T029: one case per named ``write_dir``-sourced refusal reason, end-to-end through ``commit_for_mission``.
@@ -1857,30 +1723,6 @@ def test_resolve_owning_write_dir_translates_coordination_worktree_unmaterialize
             )
 
     assert excinfo.value.reason == "COORDINATION_WORKTREE_UNMATERIALIZED"
-
-
-def test_resolve_owning_write_dir_translates_coord_seed_fork_refused(tmp_path: Path) -> None:
-    from specify_cli.coordination.commit_router import _OwningSurfaceRefused, _resolve_owning_write_dir
-    from specify_cli.coordination.coord_seed import CoordSeedForkRefused
-
-    def _raise(*_a: object, **_kw: object) -> None:
-        raise CoordSeedForkRefused(
-            root_path=tmp_path / "kitty-specs" / "001-demo" / "status.events.jsonl",
-            coord_path="kitty-specs/001-demo/status.events.jsonl",
-            coord_ref="kitty/mission-001-demo-01ABCDEF",
-            first_divergence_root="01HXYZ0001",
-            first_divergence_coord="01HXYZ0002",
-            reconcile_steps=("inspect with `spec-kitty doctor decisions`",),
-        )
-
-    with patch("mission_runtime.placement_seam") as fake_seam:
-        fake_seam.return_value.write_dir.side_effect = _raise
-        with pytest.raises(_OwningSurfaceRefused) as excinfo:
-            _resolve_owning_write_dir(
-                tmp_path, MissionArtifactKind.STATUS_STATE, mission_slug="001-demo", owned=None, rel=Path("kitty-specs/001-demo/status.events.jsonl")
-            )
-
-    assert excinfo.value.reason == "COORD_SEED_FORK_REFUSED"
 
 
 def test_translate_to_owning_surface_refuses_a_non_mission_relative_path(tmp_path: Path) -> None:
@@ -2211,11 +2053,9 @@ def _build_coord_mission_with_baseline_status_log(tmp_path: Path) -> tuple[Coord
     coord_log = resolve_status_surface(mission.repo, mission.slug)
     primary_log = mission.feature_dir / _R2_STATUS_EVENTS
     assert coord_log.is_relative_to(coord), f"fixture must put the canonical status log in the coord worktree: {coord_log}"
-    assert primary_log.is_file(), f"fixture must carry a committed primary copy of the status log: {primary_log}"
-
+    _commit_stored_log(mission.repo, primary_log)
+    _commit_stored_log(coord, coord_log)
     coord_rel = coord_log.relative_to(coord)
-    subprocess.run(["git", "add", "--", coord_rel.as_posix()], cwd=coord, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "baseline"], cwd=coord, check=False, capture_output=True)
     assert _r2_porcelain(coord, coord_rel) == "", "precondition: coord status log starts committed"
     return mission, primary_log, coord_log, coord
 
@@ -2482,7 +2322,7 @@ def _bare_slug_coord_mission(tmp_path: Path, mid8: str = _BARE_SLUG_MID8) -> tup
 def test_seed_style_commit_for_a_bare_slug_mission_lands_the_composed_status_files_on_the_coordination_branch(tmp_path: Path) -> None:
     """#5651 layer 1: the composed-directory status files are COORD for a bare-slug Mission.
 
-    Same call shape as ``coord_seed._commit_seed``: the bare slug, the two composed-directory
+    The call names the bare slug, the two composed-directory
     status files, ``kind=STATUS_STATE``, a policy that protects the primary branch.  Before the
     directory alias set the files grouped to the PRIMARY partition, the commit was refused on
     ``main`` (``no_op_wrong_surface``) and the files stayed untracked.

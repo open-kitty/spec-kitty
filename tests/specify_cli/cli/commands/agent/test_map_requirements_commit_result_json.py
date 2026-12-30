@@ -91,10 +91,11 @@ def test_map_requirements_json_serializes_real_commit_result(tmp_path: Path, mon
     """
     import typer
 
+    from specify_cli.cli.commands.agent import tasks as tasks_mod
+
     # #2056 WP08: the planning-commit primitives relocated to commit_router and
     # tasks.py imports them from there, so patch the canonical home.
     from specify_cli.coordination import commit_router as commit_router_mod
-    from specify_cli.cli.commands.agent import tasks as tasks_mod
 
     primary_root, primary_mission_dir, coord_root = _build_primary_and_coord(tmp_path)
     # Ownership discovery must use this fixture, not the source checkout cwd.

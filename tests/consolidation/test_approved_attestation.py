@@ -91,12 +91,12 @@ def _attestation_events(mission: CoordMission) -> list[StatusEvent]:
     return [event for event in read_events(mission.feature_dir) if (event.policy_metadata or {}).get(ATTESTATION_KEY) == APPROVED_REVIEWED]
 
 
-@pytest.fixture(scope="module")
-def unstamped_mission(tmp_path_factory: pytest.TempPathFactory) -> Iterator[CoordMission]:
-    """WP01 is a legacy approval (no lane head); WP02 keeps its stamped review approval. Read-only: tests must not record."""
-    mission = build_post_approval_lanes_mission(tmp_path_factory.mktemp("unstamped"))
+@pytest.fixture
+def unstamped_mission(tmp_path: Path) -> CoordMission:
+    """WP01 is a legacy approval (no lane head); WP02 keeps its stamped review approval."""
+    mission = build_post_approval_lanes_mission(tmp_path)
     strip_approval_stamps(mission, "WP01")
-    yield mission
+    return mission
 
 
 @pytest.mark.integration

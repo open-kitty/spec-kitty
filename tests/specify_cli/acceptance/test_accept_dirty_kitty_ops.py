@@ -143,11 +143,11 @@ class TestAcceptGateOwnWriteScoping:
             f"own-write); got {result!r}"
         )
 
-    def test_status_json_is_still_accept_owned(self, tmp_path: Path) -> None:
-        """Counter-contract: the daemon-materialized ``status.json`` IS an own-write."""
+    def test_status_json_is_not_accept_owned(self, tmp_path: Path) -> None:
+        """Nothing writes ``status.json`` any more, so a dirty one is somebody's edit and blocks."""
         path = f"kitty-specs/{_FEATURE}/status.json"
         result = self._call_accept_gate(tmp_path, [path])
-        assert result == [], f"status.json is an accept-pipeline own-write and must stay benign; got {result!r}"
+        assert len(result) == 1, f"a dirty status.json is no accept own-write and must block; got {result!r}"
 
     def test_acceptance_matrix_json_is_still_accept_owned(self, tmp_path: Path) -> None:
         """Counter-contract: ``acceptance-matrix.json`` IS an own-write."""

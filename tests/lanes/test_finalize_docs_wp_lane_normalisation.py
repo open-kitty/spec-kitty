@@ -293,6 +293,7 @@ def test_settled_single_branch_refinalize_never_reads_the_status_log(tmp_path: P
     assert payload["kind_normalised"] == []
 
 
+@pytest.mark.usefixtures("real_events")
 def test_started_docs_wp_keeps_planning_artifact_and_its_lane_on_refinalize(tmp_path: Path) -> None:
     """Frozen membership (ADR 2026-10-04-2): a history-started docs WP is never rewritten (review N1)."""
     from specify_cli.ownership.kind_normalisation import KindNormalisation

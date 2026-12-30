@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -96,64 +95,6 @@ def test_snapshot_trust_rejects_outside_path(tmp_path: Path) -> None:
     outside = tmp_path / "elsewhere" / "evil.json"
     with pytest.raises(ValueError):
         aw.capture_generated_artifact_snapshots(outside, trusted_roots=[repo / KITTY_SPECS_DIR])
-
-
-def test_status_surface_trust_accepts_kitty_specs(tmp_path: Path) -> None:
-    repo = _repo_with_spec(tmp_path)
-    surface = repo / KITTY_SPECS_DIR / "m"
-    with patch.object(bp, "get_main_repo_root", lambda _r: repo):
-        trusted = bp._assert_status_surface_path_is_trusted(repo_root=repo, status_feature_dir=surface)
-    assert trusted == surface.resolve()
-
-
-def test_status_surface_trust_rejects_topology_mismatch(tmp_path: Path) -> None:
-    """A worktrees-shaped segment that resolves outside the worktrees root is rejected."""
-    repo = _repo_with_spec(tmp_path)
-    # A path under kitty-specs but named like a worktrees path is a mismatch.
-    bogus = repo / "not-real-root" / "x"
-    with (
-        patch.object(bp, "get_main_repo_root", lambda _r: repo),
-        pytest.raises(ValueError, match="Untrusted status surface path"),
-    ):
-        bp._assert_status_surface_path_is_trusted(repo_root=repo, status_feature_dir=bogus)
-
-
-def test_status_surface_file_trust_rejects_bad_filename(tmp_path: Path) -> None:
-    repo = _repo_with_spec(tmp_path)
-    surface = repo / KITTY_SPECS_DIR / "m"
-    with (
-        patch.object(bp, "get_main_repo_root", lambda _r: repo),
-        pytest.raises(ValueError, match="Refusing untrusted status filename"),
-    ):
-        bp._assert_status_surface_file_path_is_trusted(repo_root=repo, status_feature_dir=surface, filename="evil.txt")
-
-
-# --- _target_branch_still_at_baseline ---------------------------------------
-
-
-def test_target_branch_still_at_baseline(tmp_path: Path) -> None:
-    assert bp._target_branch_still_at_baseline(tmp_path, "main", "") is False
-    assert bp._target_branch_still_at_baseline(tmp_path, "main", "HEAD~1") is False
-    # #5058: the tip read routes through ``capture_branch_tip`` (the
-    # ``refs/heads/``-qualified authority), so the seam patches that, not
-    # ``run_command``.
-    with patch.object(bp, "capture_branch_tip", return_value="abc123"):
-        assert bp._target_branch_still_at_baseline(tmp_path, "main", "abc123") is True
-        assert bp._target_branch_still_at_baseline(tmp_path, "main", "deadbeef") is False
-    with patch.object(bp, "capture_branch_tip", return_value=None):
-        assert bp._target_branch_still_at_baseline(tmp_path, "main", "abc123") is False
-
-
-# --- _project_status_bookkeeping_to_target (non-worktree fast path) ----------
-
-
-def test_project_returns_target_paths_when_not_worktree(tmp_path: Path) -> None:
-    repo = _repo_with_spec(tmp_path)
-    surface = repo / KITTY_SPECS_DIR / "m"
-    with patch.object(bp, "get_main_repo_root", lambda _r: repo):
-        events, status = bp._project_status_bookkeeping_to_target(main_repo=repo, mission_slug="m", status_feature_dir=surface)
-    assert events.name == "status.events.jsonl"
-    assert status.name == "status.json"
 
 
 # --- driver-replay attribution probe (#5038, terminus-projection-driver-replay) --
@@ -455,64 +396,3 @@ def test_alias_files_refuses_an_unsafe_directory_name(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         _alias_files(repo, "..hidden")
-
-
-def _write_log(path: Path, *lines: str) -> Path:
-    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
-    return path
-
-
-def test_alias_events_preserved_accepts_a_subset_and_ignores_blank_lines(tmp_path: Path) -> None:
-    alias = _write_log(tmp_path / "alias.jsonl", '{"event_id": "A"}', "", '{"event_id": "B"}')
-    primary = _write_log(tmp_path / "primary.jsonl", '{"event_id": "A"}', '{"event_id": "B"}', '{"event_id": "C"}')
-
-    bp.assert_alias_events_preserved(alias_events_path=alias, primary_events_path=primary)
-
-
-def test_alias_events_preserved_names_the_missing_event(tmp_path: Path) -> None:
-    alias = _write_log(tmp_path / "alias.jsonl", '{"event_id": "A"}', '{"event_id": "LOST"}')
-    primary = _write_log(tmp_path / "primary.jsonl", '{"event_id": "A"}')
-
-    with pytest.raises(bp.AliasStatusEventsNotPreserved, match="LOST"):
-        bp.assert_alias_events_preserved(alias_events_path=alias, primary_events_path=primary)
-
-
-@pytest.mark.parametrize("bad_line", ["{not json", '{"wp_id": "WP01"}', '{"event_id": 7}', "[1, 2]"])
-def test_alias_events_preserved_fails_closed_on_a_line_without_a_string_event_id(tmp_path: Path, bad_line: str) -> None:
-    alias = _write_log(tmp_path / "alias.jsonl", bad_line)
-    primary = _write_log(tmp_path / "primary.jsonl", '{"event_id": "A"}')
-
-    with pytest.raises(bp.AliasStatusEventsNotPreserved):
-        bp.assert_alias_events_preserved(alias_events_path=alias, primary_events_path=primary)
-
-
-def test_alias_events_refusal_text_names_the_mission_the_directory_the_ids_and_the_code(tmp_path: Path) -> None:
-    (tmp_path / "kitty-specs" / "m-01KX0000").mkdir(parents=True)
-    alias = _write_log(tmp_path / "kitty-specs" / "m-01KX0000" / "status.events.jsonl", '{"event_id": "A"}', '{"event_id": "LOST"}')
-    primary = _write_log(tmp_path / "primary.jsonl", '{"event_id": "A"}')
-
-    with pytest.raises(bp.AliasStatusEventsNotPreserved) as raised:
-        bp.assert_alias_events_preserved(alias_events_path=alias, primary_events_path=primary)
-
-    text = raised.value.refusal_text("m")
-    assert text.startswith("Mission m: ")
-    assert "kitty-specs/m-01KX0000" in text
-    assert "LOST" in text
-    assert "the primary Mission directory's event log lacks: LOST" in text
-    assert "merged primary log" not in text  # terminology canon: never bare "primary"
-    assert text.endswith("Error code: ALIAS_STATUS_EVENTS_NOT_PRESERVED.")
-
-
-def test_alias_events_refusal_text_for_an_unreadable_log_carries_the_reason_not_an_id_list(tmp_path: Path) -> None:
-    (tmp_path / "kitty-specs" / "m-01KX0000").mkdir(parents=True)
-    alias = _write_log(tmp_path / "kitty-specs" / "m-01KX0000" / "status.events.jsonl", "{not json")
-    primary = _write_log(tmp_path / "primary.jsonl", '{"event_id": "A"}')
-
-    with pytest.raises(bp.AliasStatusEventsNotPreserved) as raised:
-        bp.assert_alias_events_preserved(alias_events_path=alias, primary_events_path=primary)
-
-    text = raised.value.refusal_text("m")
-    assert "cannot be proven present in the primary Mission directory's event log" in text
-    assert "merged primary log" not in text
-    assert "is not an event with an event_id" in text
-    assert text.endswith("Error code: ALIAS_STATUS_EVENTS_NOT_PRESERVED.")

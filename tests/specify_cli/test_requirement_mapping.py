@@ -20,6 +20,8 @@ from specify_cli.requirement_mapping import (
 )
 from tests._support.mission_definition import record_mission_type
 from tests._support.requirement_kinds import RESEARCH_KINDS, SOFTWARE_DEV_KINDS
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -525,7 +527,6 @@ FR-099 must hold.
                 new_mappings={},
                 existing_all_refs=existing_all_refs,
                 tasks_md_refs={},
-                mode="wp_refs",
                 replace=False,
                 kinds=SOFTWARE_DEV_KINDS,
             )
@@ -537,7 +538,6 @@ FR-099 must hold.
                 new_mappings={},
                 existing_all_refs=existing_all_refs,
                 tasks_md_refs={},
-                mode="wp_refs",
                 replace=False,
                 kinds=SOFTWARE_DEV_KINDS,
             )
@@ -620,11 +620,13 @@ def _scaffold_issue_3519_mission(repo: Path, mission_slug: str, mapped_refs: lis
             {
                 "mission_slug": mission_slug,
                 "target_branch": "main",
+                "mission_id": derive_mission_id(mission_slug),
             }
         )
         + "\n",
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     _write_finalize_wp(tasks_dir, "WP01", mapped_refs)
     record_mission_type(feature_dir, "software-dev")
 

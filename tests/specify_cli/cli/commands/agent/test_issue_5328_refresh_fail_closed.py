@@ -16,7 +16,7 @@ import typer
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, status_rows
 from tests.specify_cli.cli.commands.agent.test_feature_finalize_bootstrap import (
     MODULE,
     _common_patches,
@@ -104,15 +104,14 @@ def _prepare_coord_mission(
     recorded_pin = established.planning_commit_sha
 
     _finish_wp_frontmatter(repo_root, feature_dir)
-    _seed_execution_event(coord_root, mission_slug)
+    _seed_execution_event(feature_dir, mission_slug)
     _commit_marker(repo_root, "PLANNING-AMENDMENT.txt")
     assert _git(repo_root, "status", "--porcelain=v1", "--untracked-files=all") == ""
     assert _git(coord_root, "status", "--porcelain=v1", "--untracked-files=all") == ""
     return repo_root, feature_dir, coord_root, mission_slug, coord_branch, recorded_pin
 
 
-def _seed_execution_event(coord_root: Path, mission_slug: str) -> None:
-    event_dir = coord_root / "kitty-specs" / mission_slug
+def _seed_execution_event(event_dir: Path, mission_slug: str) -> None:
     seed_status_event(
         event_dir,
         StatusEvent(
@@ -121,14 +120,12 @@ def _seed_execution_event(coord_root: Path, mission_slug: str) -> None:
             wp_id="WP01",
             from_lane=Lane.PLANNED,
             to_lane=Lane.CLAIMED,
-            at="2026-09-29T00:00:00Z",
+            at="2026-09-29T00:00:00+00:00",
             actor="test-runner",
             force=False,
             execution_mode="worktree",
         ),
     )
-    _git(coord_root, "add", "--", f"kitty-specs/{mission_slug}/status.events.jsonl", f"kitty-specs/{mission_slug}/status.json")
-    _git(coord_root, "commit", "-q", "-m", "coord: reconcile execution status")
 
 
 def _file_snapshot(root: Path) -> dict[Path, bytes]:
@@ -234,43 +231,18 @@ def _run_refresh(
     return 0, emitted
 
 
-def _append_dirty_coord_event(coord_root: Path, mission_slug: str) -> None:
-    event_dir = coord_root / "kitty-specs" / mission_slug
-    seed_status_event(
-        event_dir,
-        StatusEvent(
-            event_id="01HXYZ0123456789ABCDEFGHJL",
-            mission_slug=mission_slug,
-            wp_id="WP02",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.CLAIMED,
-            at="2026-09-29T00:01:00Z",
-            actor="test-runner",
-            force=False,
-            execution_mode="worktree",
-        ),
-    )
+def _edit_coord_acceptance_matrix(coord_root: Path, mission_slug: str) -> None:
+    """Leave an uncommitted edit of a coordination-partition artifact in the coordination worktree."""
+    matrix = coord_root / "kitty-specs" / mission_slug / "acceptance-matrix.json"
+    matrix.write_text(matrix.read_text(encoding="utf-8") + "\n", encoding="utf-8")
 
 
-def test_refresh_wrong_surface_status_residue_refuses_before_any_write(
+def test_refresh_wrong_surface_residue_refuses_before_any_write(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo_root, feature_dir, coord_root, mission_slug, coord_branch, _recorded_pin = _prepare_coord_mission(tmp_path, monkeypatch)
-    seed_status_event(
-        feature_dir,
-        StatusEvent(
-            event_id="01HXYZ0123456789ABCDEFGHJM",
-            mission_slug=mission_slug,
-            wp_id="WP01",
-            from_lane=None,
-            to_lane=Lane.PLANNED,
-            at="2026-09-29T00:00:30Z",
-            actor="test-runner",
-            force=False,
-            execution_mode="worktree",
-        ),
-    )
+    (feature_dir / "acceptance-matrix.json").write_text("{}\n", encoding="utf-8")
     primary_before = _git(repo_root, "rev-parse", TARGET_BRANCH)
     coord_before = _git(repo_root, "rev-parse", coord_branch)
     files_before = _file_snapshot(repo_root)
@@ -279,21 +251,21 @@ def test_refresh_wrong_surface_status_residue_refuses_before_any_write(
 
     exit_code, emitted = _run_refresh(repo_root, feature_dir, mission_slug)
 
-    assert exit_code != 0, f"wrong-surface status residue must refuse refresh; emitted={emitted!r}"
+    assert exit_code != 0, f"wrong-surface residue must refuse refresh; emitted={emitted!r}"
     assert any("refresh" in str(row.get("error", "")).lower() for row in emitted), f"refusal must identify the refresh guard; emitted={emitted!r}"
     assert _git(repo_root, "rev-parse", TARGET_BRANCH) == primary_before
     assert _git(repo_root, "rev-parse", coord_branch) == coord_before
-    assert _file_snapshot(repo_root) == files_before, "refusal must preserve primary and coordination history byte-for-byte"
+    assert _file_snapshot(repo_root) == files_before, "refusal must preserve primary and coordination files byte-for-byte"
     assert _index_snapshot(repo_root) == primary_index_before
     assert _index_snapshot(coord_root) == coord_index_before
 
 
-def test_refresh_dirty_coord_history_refuses_without_touching_either_partition(
+def test_refresh_dirty_coord_worktree_refuses_without_touching_either_partition(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo_root, feature_dir, coord_root, mission_slug, coord_branch, _recorded_pin = _prepare_coord_mission(tmp_path, monkeypatch)
-    _append_dirty_coord_event(coord_root, mission_slug)
+    _edit_coord_acceptance_matrix(coord_root, mission_slug)
     primary_before = _git(repo_root, "rev-parse", TARGET_BRANCH)
     coord_before = _git(repo_root, "rev-parse", coord_branch)
     files_before = _file_snapshot(repo_root)
@@ -301,11 +273,11 @@ def test_refresh_dirty_coord_history_refuses_without_touching_either_partition(
 
     exit_code, emitted = _run_refresh(repo_root, feature_dir, mission_slug)
 
-    assert exit_code != 0, f"pending coord history must refuse refresh; emitted={emitted!r}"
+    assert exit_code != 0, f"a pending coordination edit must refuse refresh; emitted={emitted!r}"
     assert any("refresh" in str(row.get("error", "")).lower() for row in emitted), f"refusal must identify the refresh guard; emitted={emitted!r}"
     assert _git(repo_root, "rev-parse", TARGET_BRANCH) == primary_before
     assert _git(repo_root, "rev-parse", coord_branch) == coord_before
-    assert _file_snapshot(repo_root) == files_before, "refusal must preserve pending event history byte-for-byte"
+    assert _file_snapshot(repo_root) == files_before, "refusal must preserve the pending edit byte-for-byte"
     assert _git(repo_root, "diff", "--cached", "--binary") == ""
     assert _git(repo_root, "status", "--porcelain=v1", "--untracked-files=all") == ""
     assert _index_snapshot(coord_root) == coord_index_before
@@ -348,7 +320,7 @@ def test_unchanged_commit_result_restores_pin_candidate_and_refuses(
     coord_before = _git(repo_root, "rev-parse", coord_branch)
     primary_index_before = _index_snapshot(repo_root)
     coord_index_before = _index_snapshot(coord_root)
-    before_events = (coord_root / "kitty-specs" / mission_slug / "status.events.jsonl").read_bytes()
+    before_events = status_rows(feature_dir)
 
     def unchanged_commit(**_kwargs: object) -> CommitRouterResult:
         return CommitRouterResult(status="unchanged", placement_ref=TARGET_BRANCH)
@@ -369,7 +341,7 @@ def test_unchanged_commit_result_restores_pin_candidate_and_refuses(
     assert _git(repo_root, "status", "--porcelain=v1", "--untracked-files=all") == ""
     assert _index_snapshot(repo_root) == primary_index_before
     assert _index_snapshot(coord_root) == coord_index_before
-    assert (coord_root / "kitty-specs" / mission_slug / "status.events.jsonl").read_bytes() == before_events
+    assert status_rows(feature_dir) == before_events
 
 
 def test_refresh_refuses_when_planning_tip_moves_before_pin_write(
@@ -378,7 +350,7 @@ def test_refresh_refuses_when_planning_tip_moves_before_pin_write(
 ) -> None:
     repo_root, feature_dir, coord_root, mission_slug, coord_branch, _recorded_pin = _prepare_coord_mission(tmp_path, monkeypatch)
     before_lanes = (feature_dir / "lanes.json").read_bytes()
-    before_events = (coord_root / "kitty-specs" / mission_slug / "status.events.jsonl").read_bytes()
+    before_events = status_rows(feature_dir)
     coord_index_before = _index_snapshot(coord_root)
     moved_tip: list[str] = []
 
@@ -402,7 +374,7 @@ def test_refresh_refuses_when_planning_tip_moves_before_pin_write(
     assert exit_code != 0, f"refresh must refuse a moved planning tip; emitted={emitted!r}"
     assert _git(repo_root, "rev-parse", TARGET_BRANCH) == moved_tip[0]
     assert (feature_dir / "lanes.json").read_bytes() == before_lanes
-    assert (coord_root / "kitty-specs" / mission_slug / "status.events.jsonl").read_bytes() == before_events
+    assert status_rows(feature_dir) == before_events
     assert _git(repo_root, "rev-parse", coord_branch) == _git(coord_root, "rev-parse", "HEAD")
     assert _git(repo_root, "diff", "--cached", "--binary") == ""
     assert _git(repo_root, "status", "--porcelain=v1", "--untracked-files=all") == ""

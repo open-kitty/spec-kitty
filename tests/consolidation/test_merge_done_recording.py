@@ -13,7 +13,6 @@ import typer
 from specify_cli.cli.commands.consolidate import (
     BaselineMergeCommitError,
     _assert_baseline_merge_commit_on_target,
-    _project_status_bookkeeping_to_target,
     _record_baseline_merge_commit,
 )
 
@@ -23,11 +22,12 @@ from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reache
 from specify_cli.coordination.atomic_write import restore_generated_artifact_snapshots
 from specify_cli.status import (
     InnerStateChanged,
+    Lane,
     ReviewOverride,
+    StatusEvent,
     WPInnerStateDelta,
 )
-from specify_cli.status._unsafe import append_annotations_atomic_verified
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_event, seed_status_events
 
 pytestmark = pytest.mark.fast
 
@@ -55,6 +55,25 @@ def _write_wp(path: Path) -> None:
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _seed_lane(feature_dir: Path, lane: str, *, wp_id: str = "WP01") -> None:
+    """Record *wp_id* in *lane*, one move from its creation."""
+    seed_status_event(
+        feature_dir,
+        StatusEvent(
+            event_id=f"01H33333333333333333333{wp_id[-2:]}3",
+            mission_slug="021-test",
+            wp_id=wp_id,
+            from_lane=Lane.GENESIS,
+            to_lane=Lane(lane),
+            at="2026-07-20T00:00:00+00:00",
+            actor="fixture",
+            force=True,
+            execution_mode="worktree",
+            reason="fixture state",
+        ),
+    )
+
+
 def _seed_runtime(
     feature_dir: Path,
     *,
@@ -69,7 +88,7 @@ def _seed_runtime(
             wp_id="WP01",
             reason="approved",
         )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -94,11 +113,7 @@ def test_mark_wp_merged_done_emits_done_transition(tmp_path: Path, monkeypatch) 
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    # Lane is event-log-driven; seed it as "approved" via lane_reader
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "approved",
-    )
+    _seed_lane(feature_dir, "approved")
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -121,10 +136,7 @@ def test_mark_wp_merged_done_approved_without_review_metadata_synthesizes_eviden
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "approved",
-    )
+    _seed_lane(feature_dir, "approved")
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -147,10 +159,7 @@ def test_mark_wp_merged_done_for_review_without_metadata_skips(tmp_path: Path, m
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "for_review",
-    )
+    _seed_lane(feature_dir, "for_review")
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -171,10 +180,7 @@ def test_mark_wp_merged_done_records_approved_before_done_for_legacy_for_review(
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "for_review",
-    )
+    _seed_lane(feature_dir, "for_review")
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -201,10 +207,7 @@ def test_mark_wp_merged_done_recovers_reviewed_wps_from_pre_review_lanes(
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: lane_name,
-    )
+    _seed_lane(feature_dir, lane_name)
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -218,7 +221,7 @@ def test_mark_wp_merged_done_replays_approved_before_done_for_primary_fallback(
     monkeypatch: Any,
 ) -> None:
     """Primary fallback must replay conforming approved history before done."""
-    from specify_cli.status.models import CurrentWpState, Lane
+    from specify_cli.status.models import CurrentWpState
 
     repo_root = tmp_path
     mission_slug = "021-test"
@@ -249,10 +252,7 @@ def test_mark_wp_merged_done_replays_approved_before_done_for_primary_fallback(
         "specify_cli.coordination.status_transition.has_transition_to_transactional",
         lambda **_kw: False,
     )
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "approved",
-    )
+    _seed_lane(feature_dir, "approved")
 
     _mark_wp_merged_done(repo_root, mission_slug, "WP01", "main")
 
@@ -273,8 +273,6 @@ def test_mark_wp_merged_done_synthesized_evidence_uses_typed_agent(
     The runtime ``agent`` slot is the implementer's claim; reading it would record the
     implementer as its own reviewer.
     """
-    from specify_cli.status.models import Lane, StatusEvent
-    from tests._support.status_seed import seed_status_event
 
     repo_root = tmp_path
     feature_dir = repo_root / "kitty-specs" / "021-test"
@@ -301,10 +299,6 @@ def test_mark_wp_merged_done_synthesized_evidence_uses_typed_agent(
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "approved",
-    )
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 
@@ -328,49 +322,27 @@ def test_mark_wp_merged_done_does_not_read_runtime_frontmatter(
     assert not hasattr(db_mod, "read_wp_frontmatter")
 
 
-def test_assert_merged_wps_reached_done_allows_done_snapshot(
-    tmp_path: Path,
-    monkeypatch: Any,
-) -> None:
+def _reached_done_mission(tmp_path: Path, lanes: dict[str, str]) -> None:
     feature_dir = tmp_path / "kitty-specs" / "021-test"
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_id": "01TEST00000000000000000000", "mission_slug": "021-test"}),
-        encoding="utf-8",
-    )
+    _write_minimal_meta(feature_dir)
+    for wp_id, lane in lanes.items():
+        _seed_lane(feature_dir, lane, wp_id=wp_id)
 
-    # The validator reads through the status read door (WP07); pin its log and the
-    # per-WP reduction to an all-done snapshot.
-    from specify_cli.consolidation import done_bookkeeping
 
-    monkeypatch.setattr("specify_cli.status.read_status_text", lambda *_a, **_kw: "log")
-    monkeypatch.setattr(done_bookkeeping, "_not_done_wps", lambda *_a, **_kw: [])
+def test_assert_merged_wps_reached_done_allows_done_work_packages(tmp_path: Path) -> None:
+    _reached_done_mission(tmp_path, {"WP01": "done", "WP02": "done"})
 
     _assert_merged_wps_reached_done(tmp_path, "021-test", ["WP01", "WP02"])
 
 
-def test_assert_merged_wps_reached_done_fails_when_wp_not_done(
-    tmp_path: Path,
-    monkeypatch: Any,
-) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "021-test"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_id": "01TEST00000000000000000000", "mission_slug": "021-test"}),
-        encoding="utf-8",
-    )
-
-    lanes = {"WP01": "done", "WP02": "planned"}
-    # Same call-time re-export binding as the allows_done_snapshot test above;
-    # with the lane_reader target this passed for the WRONG reason (the real
-    # get_wp_lane raised CanonicalStatusNotFoundError -> Exit, not the lane check).
-    monkeypatch.setattr(
-        "specify_cli.status.get_wp_lane",
-        lambda _feature_dir, wp_id: lanes[wp_id],
-    )
+def test_assert_merged_wps_reached_done_fails_when_wp_not_done(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _reached_done_mission(tmp_path, {"WP01": "done", "WP02": "planned"})
 
     with pytest.raises(typer.Exit):
         _assert_merged_wps_reached_done(tmp_path, "021-test", ["WP01", "WP02"])
+
+    assert "Offending WPs: WP02=planned" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -641,63 +613,6 @@ def test_assert_baseline_on_target_raises_when_committed_differs_from_recorded(
 # ---------------------------------------------------------------------------
 
 
-def test_assert_merged_wps_reads_coord_surface_when_coord_branch_set(
-    tmp_path: Path,
-) -> None:
-    """ATDD anchor [RED]: _assert_merged_wps_reached_done must read from the
-    coordination worktree when coordination_branch is set in meta.json.
-
-    Current code reads from the primary checkout (no events there) and raises
-    CanonicalStatusNotFoundError. After WP02 wires resolve_status_surface this
-    test becomes GREEN.
-
-    Relates-to: #1726
-    """
-    mission_slug = "my-mission"
-    mission_id = "01KTDVHZKGCHCW6HQ4V577PNES"
-    mid8 = mission_id[:8]
-
-    # Primary checkout: meta.json present, NO status.events.jsonl
-    primary_dir = tmp_path / "kitty-specs" / mission_slug
-    primary_dir.mkdir(parents=True)
-    (primary_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_id": mission_id,
-                "mission_slug": mission_slug,
-                "coordination_branch": f"kitty/mission-{mission_slug}-{mid8}",
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    # Coordination worktree: status.events.jsonl with a done event for WP01
-    coord_dir = tmp_path / ".worktrees" / f"{mission_slug}-{mid8}-coord" / "kitty-specs" / f"{mission_slug}-{mid8}"
-    coord_dir.mkdir(parents=True)
-    done_event = {
-        "event_id": "01KTDVHZ000000000000000001",
-        "mission_slug": mission_slug,
-        "wp_id": "WP01",
-        "from_lane": "approved",
-        "to_lane": "done",
-        "at": "2026-06-06T00:00:00+00:00",
-        "actor": "merge",
-        "force": False,
-        "execution_mode": "worktree",
-        "reason": "Merged WP01 into main",
-        "review_ref": None,
-        "evidence": None,
-        "policy_metadata": None,
-    }
-    seed_status_rows(coord_dir, [done_event])
-
-    # The primary checkout has meta.json but NO status.events.jsonl, while the
-    # coordination worktree carries the done event. _assert_merged_wps_reached_done
-    # must read the coord surface (via resolve_status_surface): if it read the
-    # primary checkout instead, get_wp_lane would raise CanonicalStatusNotFoundError.
-    _assert_merged_wps_reached_done(tmp_path, mission_slug, ["WP01"])
-
-
 # ---------------------------------------------------------------------------
 # WP03: Coordination branch surface regression tests (parity ratchet — #1726)
 # ---------------------------------------------------------------------------
@@ -751,8 +666,6 @@ def coord_branch_mission(tmp_path: Path) -> dict:
 
 
 def _seed_done_event(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
-    from specify_cli.status.models import Lane, StatusEvent
-    from tests._support.status_seed import seed_status_event
 
     event = StatusEvent(
         event_id=f"01TESTREGRWP{wp_id[-2:]}DONE0000000"[:26],
@@ -768,191 +681,11 @@ def _seed_done_event(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
     seed_status_event(feature_dir, event)
 
 
-def test_coord_branch_assert_reads_from_coord_surface(
-    coord_branch_mission: dict,
-) -> None:
-    """With coord branch set, _assert_merged_wps_reached_done reads coord surface.
+def test_reached_done_reads_the_ledger_of_a_mission_with_a_coordination_branch(coord_branch_mission: dict) -> None:
+    """A coordination Mission's done check answers from its ledger, whatever either checkout holds (#1726)."""
+    _seed_done_event(coord_branch_mission["primary_dir"], _COORD_SLUG, "WP01")
 
-    Parity ratchet: done event on coord surface → assertion passes.
-    Proves the read path uses resolve_status_surface (not primary checkout).
-
-    Relates-to: #1726
-    """
-    repo_root = coord_branch_mission["repo_root"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    # Write done event to coord surface only (not primary checkout)
-    _seed_done_event(coord_specs, _COORD_SLUG, "WP01")
-
-    # Must NOT raise — reads from coord surface
-    _assert_merged_wps_reached_done(repo_root, _COORD_SLUG, ["WP01"])
-
-
-def test_coord_branch_assert_ignores_primary_checkout(
-    coord_branch_mission: dict,
-) -> None:
-    """With coord branch set, done event on primary checkout does not satisfy assertion.
-
-    Parity ratchet (inverse): done on primary + approved on coord → assertion fails.
-    Proves the coord surface and primary checkout are isolated: the reader must
-    not fall back to primary when coordination_branch is set.
-
-    Relates-to: #1726
-    """
-    from specify_cli.status.models import Lane, StatusEvent
-    from tests._support.status_seed import seed_status_event
-
-    repo_root = coord_branch_mission["repo_root"]
-    primary_dir = coord_branch_mission["primary_dir"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    # Write done event to PRIMARY ONLY
-    _seed_done_event(primary_dir, _COORD_SLUG, "WP01")
-
-    # Write only an approved event to coord surface (not done)
-    approved_event = StatusEvent(
-        event_id="01TESTCOORDSURFAPPRV00000000"[:26],
-        mission_slug=_COORD_SLUG,
-        wp_id="WP01",
-        from_lane=Lane.IN_PROGRESS,
-        to_lane=Lane.APPROVED,
-        at="2026-06-06T12:00:00+00:00",
-        actor="claude",
-        force=False,
-        execution_mode="worktree",
-    )
-    seed_status_event(coord_specs, approved_event)
-
-    # Must RAISE — coord surface only has approved, not done
-    with pytest.raises(typer.Exit):
-        _assert_merged_wps_reached_done(repo_root, _COORD_SLUG, ["WP01"])
-
-
-def test_project_status_bookkeeping_unions_coord_surface_into_primary_target(
-    coord_branch_mission: dict,
-) -> None:
-    """Final merge bookkeeping stages primary paths and UNIONS the event log.
-
-    FR-005 (#2709): the coord->target projection must union
-    ``source ∪ original`` (via ``merge_event_payloads``) and rematerialize
-    ``status.json`` from ``reduce(union)`` — never blind-overwrite the target
-    with the coord copy. A target-newer event the coord worktree lacks survives.
-    """
-    from specify_cli.status import (
-        materialize_snapshot,
-        materialize_to_json,
-        merge_event_log_texts,
-    )
-
-    repo_root = coord_branch_mission["repo_root"]
-    primary_dir = coord_branch_mission["primary_dir"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    # Target (primary) carries a NEWER done event the coord worktree lacks.
-    _seed_done_event(primary_dir, _COORD_SLUG, "WP02")
-    # Coord worktree carries the WP01 done event.
-    _seed_done_event(coord_specs, _COORD_SLUG, "WP01")
-
-    coord_events_text = (coord_specs / "status.events.jsonl").read_text(encoding="utf-8")
-    target_events_text = (primary_dir / "status.events.jsonl").read_text(encoding="utf-8")
-
-    target_events, target_status = _project_status_bookkeeping_to_target(
-        main_repo=repo_root,
-        mission_slug=_COORD_SLUG,
-        status_feature_dir=coord_specs,
-    )
-
-    assert target_events == primary_dir / "status.events.jsonl"
-    assert target_status == primary_dir / "status.json"
-    assert ".worktrees" not in target_events.parts
-    assert ".worktrees" not in target_status.parts
-
-    merged_events = target_events.read_text(encoding="utf-8")
-    assert "WP02" in merged_events, "target-newer WP02 event must survive the union"
-    assert "WP01" in merged_events, "coord-side WP01 event must survive the union"
-
-    assert merged_events == merge_event_log_texts(coord_events_text, target_events_text)
-    assert target_status.read_text(encoding="utf-8") == materialize_to_json(materialize_snapshot(primary_dir))
-
-
-def test_project_status_bookkeeping_restores_primary_on_projection_failure(
-    coord_branch_mission: dict,
-) -> None:
-    """Projection failure must not leave split-brain primary bookkeeping."""
-    repo_root = coord_branch_mission["repo_root"]
-    primary_dir = coord_branch_mission["primary_dir"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    primary_events = primary_dir / "status.events.jsonl"
-    primary_status = primary_dir / "status.json"
-    primary_events.write_text("old-event\n", encoding="utf-8")
-    primary_status.write_text('{"WP01": "approved"}\n', encoding="utf-8")
-    (coord_specs / "status.events.jsonl").write_text("new-done-event\n", encoding="utf-8")
-    (coord_specs / "status.json").mkdir()
-
-    with pytest.raises(IsADirectoryError):
-        _project_status_bookkeeping_to_target(
-            main_repo=repo_root,
-            mission_slug=_COORD_SLUG,
-            status_feature_dir=coord_specs,
-        )
-
-    assert primary_events.read_text(encoding="utf-8") == "old-event\n"
-    assert primary_status.read_text(encoding="utf-8") == '{"WP01": "approved"}\n'
-
-
-def test_project_status_bookkeeping_rejects_paths_outside_primary_surface(
-    tmp_path: Path,
-) -> None:
-    """Projected bookkeeping must stay under kitty-specs/<slug>/ in primary checkout."""
-    repo_root = tmp_path
-    mission_slug = "outside-surface"
-    escaped_coord_specs = tmp_path / ".worktrees" / "outside-surface-coord" / "kitty-specs" / ".." / ".." / ".."
-
-    # The claimed topology (``.worktrees`` segment) does not match the resolved
-    # location (escapes above the worktrees root), so the topology guard rejects
-    # it before containment delegation.
-    with pytest.raises(ValueError, match="Untrusted status surface path"):
-        _project_status_bookkeeping_to_target(
-            main_repo=repo_root,
-            mission_slug=mission_slug,
-            status_feature_dir=escaped_coord_specs,
-        )
-
-
-def test_project_status_bookkeeping_rejects_wrong_primary_mission_surface(
-    tmp_path: Path,
-) -> None:
-    """Primary bookkeeping paths under kitty-specs must still match the mission slug."""
-    with pytest.raises(ValueError, match="outside trusted roots"):
-        _project_status_bookkeeping_to_target(
-            main_repo=tmp_path,
-            mission_slug="expected-mission",
-            status_feature_dir=tmp_path / "kitty-specs" / "other-mission",
-        )
-
-
-def test_project_status_bookkeeping_rejects_tainted_status_file_symlink(
-    coord_branch_mission: dict,
-) -> None:
-    """Coord status reads must stay pinned to the exact two trusted filenames."""
-    repo_root = coord_branch_mission["repo_root"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    outside = repo_root / "outside.json"
-    outside.write_text('{"WP01": "stolen"}\n', encoding="utf-8")
-    (coord_specs / "status.events.jsonl").write_text("new-done-event\n", encoding="utf-8")
-    status_path = coord_specs / "status.json"
-    if status_path.exists() or status_path.is_symlink():
-        status_path.unlink()
-    status_path.symlink_to(outside)
-
-    with pytest.raises(ValueError, match="symlinked status surface path"):
-        _project_status_bookkeeping_to_target(
-            main_repo=repo_root,
-            mission_slug=_COORD_SLUG,
-            status_feature_dir=coord_specs,
-        )
+    _assert_merged_wps_reached_done(coord_branch_mission["repo_root"], _COORD_SLUG, ["WP01"])
 
 
 def test_final_bookkeeping_rollback_restores_status_meta_and_state(tmp_path: Path) -> None:

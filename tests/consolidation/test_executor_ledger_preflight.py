@@ -175,7 +175,6 @@ def test_porcelain_invariant_names_accept_for_ledger_dirt(tmp_path: Path, capsys
 
     with (
         patch.object(phase_bookkeeping, "_raw_porcelain_status", return_value=(0, (porcelain_entry,))),
-        patch_executor_family("_restore_and_guard_coord_coherence"),
         pytest.raises(typer.Exit) as excinfo,
     ):
         ex._phase_porcelain_invariant(run)
@@ -195,7 +194,6 @@ def test_porcelain_invariant_control_no_decisions_dirt_omits_remedy(tmp_path: Pa
 
     with (
         patch.object(phase_bookkeeping, "_raw_porcelain_status", return_value=(0, (StatusEntry(xy=" M", path=GitPath.parse("some/random/file.json")),))),
-        patch_executor_family("_restore_and_guard_coord_coherence"),
         pytest.raises(typer.Exit) as excinfo,
     ):
         ex._phase_porcelain_invariant(run)

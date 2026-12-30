@@ -26,7 +26,6 @@ Verifies that:
 - T015: dry-run/abort with malformed slug emits "single safe path segment" diagnostic
 - T016: _assert_status_path_within_target_surface delegates to ensure_within_any
 - T017: _assert_bookkeeping_snapshot_path_is_trusted trusted-set pin (3 dirs + file)
-- T018: _assert_status_surface_path_is_trusted XOR preserved (kitty-specs-under-worktrees rejected)
 """
 
 from __future__ import annotations
@@ -42,8 +41,6 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.consolidate import (
     _assert_status_path_within_target_surface,
-    _assert_status_surface_path_is_trusted,
-    _target_bookkeeping_status_paths,
     _validate_mission_slug_path_segment,
 )
 from specify_cli.cli.commands.consolidate import (
@@ -58,7 +55,7 @@ from specify_cli.cli.commands.consolidate import (
 from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done, _mark_wp_merged_done
 from specify_cli.consolidation.run_state import _capture_merge_snapshots
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.fast, pytest.mark.non_sandbox]  # non_sandbox: subprocess CLI invocation
 # ---------------------------------------------------------------------------
@@ -111,69 +108,6 @@ def _append_done_event(feature_dir: Path, wp_id: str) -> None:
         execution_mode="direct_repo",
     )
     seed_status_event(feature_dir, event)
-
-
-# ---------------------------------------------------------------------------
-# #1956: final target bookkeeping must not stage coordination-worktree paths
-# ---------------------------------------------------------------------------
-
-
-def test_target_bookkeeping_paths_use_primary_checkout_for_coord_surface(
-    tmp_path: Path,
-) -> None:
-    """Regression: final target commit stages primary paths, never .worktrees paths."""
-    mission_slug = "coord-bookkeeping-01KV1956"
-    coord_feature_dir = tmp_path / ".worktrees" / f"{mission_slug}-coord" / "kitty-specs" / mission_slug
-
-    events_path, status_path = _target_bookkeeping_status_paths(
-        main_repo=tmp_path,
-        mission_slug=mission_slug,
-        status_feature_dir=coord_feature_dir,
-    )
-
-    assert events_path == tmp_path / "kitty-specs" / mission_slug / "status.events.jsonl"
-    assert status_path == tmp_path / "kitty-specs" / mission_slug / "status.json"
-    assert ".worktrees" not in events_path.parts
-    assert ".worktrees" not in status_path.parts
-
-
-def test_target_bookkeeping_paths_keep_primary_surface(tmp_path: Path) -> None:
-    """Primary status surfaces already match the target commit surface."""
-    mission_slug = "primary-bookkeeping"
-    primary_feature_dir = tmp_path / "kitty-specs" / mission_slug
-
-    events_path, status_path = _target_bookkeeping_status_paths(
-        main_repo=tmp_path,
-        mission_slug=mission_slug,
-        status_feature_dir=primary_feature_dir,
-    )
-
-    assert events_path == primary_feature_dir / "status.events.jsonl"
-    assert status_path == primary_feature_dir / "status.json"
-
-
-def test_target_bookkeeping_paths_reject_path_traversal(tmp_path: Path) -> None:
-    """Mission slugs must not project bookkeeping writes outside the repo root."""
-    with pytest.raises(ValueError, match="safe path segment"):
-        _target_bookkeeping_status_paths(
-            main_repo=tmp_path,
-            mission_slug="../../escape",
-            status_feature_dir=tmp_path / "kitty-specs" / "../../escape",
-        )
-
-
-@pytest.mark.parametrize("mission_slug", ["feature/with-slash", r"feature\\with-backslash", "naïve"])
-def test_target_bookkeeping_paths_reject_unsafe_mission_slug(
-    tmp_path: Path,
-    mission_slug: str,
-) -> None:
-    """Unsafe mission slugs are rejected before path composition."""
-    with pytest.raises(ValueError, match="safe path segment"):
-        _target_bookkeeping_status_paths(
-            main_repo=tmp_path,
-            mission_slug=mission_slug,
-            status_feature_dir=tmp_path / "kitty-specs" / "safe-slug",
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -310,6 +244,27 @@ def test_assert_merged_wps_reached_done_includes_lane_value_in_error(tmp_path: P
 # ---------------------------------------------------------------------------
 
 
+def _seed_state(feature_dir: Path, state: str) -> None:
+    """Record WP01 as *state* in the Mission's ledger."""
+    seed_status_rows(
+        feature_dir,
+        [
+            {
+                "event_id": "01HTESTTESTTESTTEST000000",
+                "mission_slug": feature_dir.name,
+                "wp_id": "WP01",
+                "from_lane": "planned",
+                "to_lane": state,
+                "at": "2026-04-03T10:00:00+00:00",
+                "actor": "reviewer-1",
+                "force": True,
+                "reason": "seeded",
+                "execution_mode": "worktree",
+            }
+        ],
+    )
+
+
 def test_mark_wp_merged_done_emits_done_when_lane_is_approved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """_mark_wp_merged_done emits done transition when WP is in approved lane."""
     mission_slug = "080-test-feature"
@@ -317,6 +272,7 @@ def test_mark_wp_merged_done_emits_done_when_lane_is_approved(tmp_path: Path, mo
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     _write_minimal_meta(feature_dir, mission_slug)
+    start_ledger(feature_dir)
     _write_wp(tasks_dir / "WP01-test.md", reviewed_by="reviewer-1")
 
     emit_calls: list[Any] = []
@@ -325,10 +281,7 @@ def test_mark_wp_merged_done_emits_done_when_lane_is_approved(tmp_path: Path, mo
         emit_calls.append(request)
 
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", fake_emit)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "approved",
-    )
+    _seed_state(feature_dir, "approved")
 
     _mark_wp_merged_done(tmp_path, mission_slug, "WP01", "main")
 
@@ -349,14 +302,12 @@ def test_mark_wp_merged_done_skips_when_already_done(tmp_path: Path, monkeypatch
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     _write_minimal_meta(feature_dir, mission_slug)
+    start_ledger(feature_dir)
     _write_wp(tasks_dir / "WP01-test.md")
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "done",
-    )
+    _seed_state(feature_dir, "done")
 
     _mark_wp_merged_done(tmp_path, mission_slug, "WP01", "main")
 
@@ -371,15 +322,13 @@ def test_mark_wp_merged_done_skips_when_no_approval_metadata_for_non_approved(tm
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     _write_minimal_meta(feature_dir, mission_slug)
+    start_ledger(feature_dir)
     # WP with no review metadata
     _write_wp(tasks_dir / "WP01-test.md", review_status="", reviewed_by="")
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.status.lane_reader.get_wp_lane",
-        lambda *_a, **_kw: "in_progress",
-    )
+    _seed_state(feature_dir, "in_progress")
 
     _mark_wp_merged_done(tmp_path, mission_slug, "WP01", "main")
 
@@ -468,14 +417,11 @@ def coord_branch_mission(tmp_path: Path) -> dict[str, Any]:
     coord_dir_name = f"{_COORD_SLUG_M}-{mid8}"
     coord_specs = tmp_path / ".worktrees" / f"{coord_dir_name}-coord" / "kitty-specs" / coord_dir_name
     coord_specs.mkdir(parents=True)
-    coord_events = coord_specs / "status.events.jsonl"
-    coord_events.write_text("", encoding="utf-8")
 
     return {
         "repo_root": tmp_path,
         "primary_dir": primary_dir,
         "coord_specs": coord_specs,
-        "coord_events": coord_events,
     }
 
 
@@ -494,53 +440,19 @@ def _seed_done_event_m(feature_dir: Path, wp_id: str) -> None:
     seed_status_event(feature_dir, event)
 
 
-def test_planning_only_merge_with_coord_branch_reaches_done(
-    coord_branch_mission: dict[str, Any],
-) -> None:
-    """Planning-only WP: done event on coord surface → assertion passes.
-
-    Parity ratchet T015: proves _assert_merged_wps_reached_done reads the
-    coordination surface when coordination_branch is set.
-
-    Relates-to: #1726
-    """
-    from specify_cli.coordination.surface_resolver import resolve_status_surface
-
-    repo_root = coord_branch_mission["repo_root"]
-    coord_specs = coord_branch_mission["coord_specs"]
-
-    # Seed coord surface (simulates what _mark_wp_merged_done writes)
-    _seed_done_event_m(coord_specs, "WP01")
-
-    # Real _assert_merged_wps_reached_done — must not raise
-    _assert_merged_wps_reached_done(repo_root, _COORD_SLUG_M, ["WP01"])
-
-    # The done event is on the coordination surface
-    surface = resolve_status_surface(repo_root, _COORD_SLUG_M)
-    assert surface.exists()
-    assert '"done"' in surface.read_text(encoding="utf-8")
-
-    # Primary checkout does NOT have the done event
-    primary_events = coord_branch_mission["primary_dir"] / "status.events.jsonl"
-    assert not primary_events.exists() or '"done"' not in primary_events.read_text(encoding="utf-8")
-
-
 def test_code_change_merge_with_coord_branch_reaches_done(
     coord_branch_mission: dict[str, Any],
 ) -> None:
-    """Code-change WP variant: multi-WP done events on coord surface.
-
-    Parity ratchet T016: surface alignment is independent of WP execution mode.
+    """A coordination Mission's ``done`` work packages are found from the repository root.
 
     Relates-to: #1726
     """
     repo_root = coord_branch_mission["repo_root"]
-    coord_specs = coord_branch_mission["coord_specs"]
+    primary_dir = coord_branch_mission["primary_dir"]
 
-    _seed_done_event_m(coord_specs, "WP01")
-    _seed_done_event_m(coord_specs, "WP02")
+    _seed_done_event_m(primary_dir, "WP01")
+    _seed_done_event_m(primary_dir, "WP02")
 
-    # Both WPs must pass — coord surface has their done events
     _assert_merged_wps_reached_done(repo_root, _COORD_SLUG_M, ["WP01", "WP02"])
 
 
@@ -588,9 +500,7 @@ def test_fr003_assert_status_path_within_target_surface_rejects_malformed_slug(
 ) -> None:
     """FR-003 sibling-seam :828 — _assert_status_path_within_target_surface rejects ../escape.
 
-    This test calls the named sibling function DIRECTLY (not via _target_bookkeeping_status_paths)
-    to prove the guard reaches primary_feature_dir_for_mission at :828.
-    Un-fakeable: the assertion is NOT satisfiable via _target_bookkeeping_status_paths.
+    Called directly, to prove the guard reaches primary_feature_dir_for_mission.
     """
     candidate = tmp_path / "kitty-specs" / "some-mission" / "status.events.jsonl"
     with pytest.raises(ValueError, match="safe path segment"):
@@ -627,7 +537,6 @@ def test_fr003_validator_rejects_slug_that_would_reach_2382_path(tmp_path: Path)
     _run_lane_based_consolidation calls primary_feature_dir_for_mission(main_repo, mission_slug) at :2382.
     After T014, _validate_mission_slug_path_segment is the canonical guard that fires BEFORE
     any primary_feature_dir_for_mission composition — proven here by calling it directly.
-    This test is NOT satisfiable via _target_bookkeeping_status_paths.
     """
     # The :2382 guard is the same canonical validator — prove it rejects traversal slugs
     with pytest.raises(ValueError, match="safe path segment"):
@@ -839,122 +748,7 @@ def test_capture_bookkeeping_snapshots_rejects_symlink_escape(tmp_path: Path) ->
 
 
 # ---------------------------------------------------------------------------
-# WP04 / T018: _assert_status_surface_path_is_trusted XOR preserved (un-fakeable)
 # ---------------------------------------------------------------------------
-
-
-def test_status_surface_xor_rejects_kitty_specs_path_when_worktrees_is_active(
-    tmp_path: Path,
-) -> None:
-    """T018 XOR test (squad flag — un-fakeable).
-
-    A path that IS under the kitty-specs root but where is_under_worktrees_segment
-    returns True for status_feature_dir MUST be rejected.
-
-    Fixture: ``tmp_path / ".worktrees" / ".." / "kitty-specs" / "mission"``
-    - ``is_under_worktrees_segment`` sees ``.worktrees`` in the raw parts → True
-      (selects WORKTREES root as the trusted root, not kitty-specs)
-    - ``resolve(strict=False)`` collapses the ``..`` → path IS under kitty-specs
-      root but NOT under the worktrees root
-    - Result: REJECTED (correct XOR)
-
-    Under a ``roots=[worktrees, kitty-specs]`` UNION this path would be ACCEPTED
-    (it resolves under kitty-specs root).  It is REJECTED only under correct XOR.
-    """
-    from specify_cli.core.constants import KITTY_SPECS_DIR, WORKTREES_DIR
-
-    repo_resolved = tmp_path.resolve(strict=False)
-
-    # This path has .worktrees in its parts (so is_under_worktrees_segment → True)
-    # but resolves to kitty-specs (NOT under worktrees root).
-    # A union would accept it (it's under kitty-specs); XOR rejects it (wrong root).
-    xor_trap_path = repo_resolved / WORKTREES_DIR / ".." / KITTY_SPECS_DIR / "mission"
-    # Confirm the topology:
-    assert WORKTREES_DIR in xor_trap_path.parts, "fixture must have .worktrees in parts"
-    resolved_xor = xor_trap_path.resolve(strict=False)
-    assert not resolved_xor.is_relative_to(repo_resolved / WORKTREES_DIR), "resolved form must NOT be under worktrees root — XOR fixture misconfigured"
-
-    with pytest.raises(ValueError):
-        _assert_status_surface_path_is_trusted(
-            repo_root=tmp_path,
-            status_feature_dir=xor_trap_path,
-        )
-
-    # Verify the actual path that IS under the worktrees root IS accepted
-    worktrees_dir = repo_resolved / WORKTREES_DIR / "some-branch"
-    result = _assert_status_surface_path_is_trusted(
-        repo_root=tmp_path,
-        status_feature_dir=worktrees_dir,
-    )
-    assert result == worktrees_dir.resolve(strict=False)
-
-
-def test_status_surface_accepts_primary_checkout_kitty_specs(tmp_path: Path) -> None:
-    """T018: when is_under_worktrees_segment is False → trusted root is kitty-specs."""
-    from specify_cli.core.constants import KITTY_SPECS_DIR
-
-    repo_resolved = tmp_path.resolve(strict=False)
-    # status_feature_dir is under kitty-specs → is_under_worktrees_segment returns False
-    status_feature_dir = repo_resolved / KITTY_SPECS_DIR / "some-mission"
-    result = _assert_status_surface_path_is_trusted(
-        repo_root=tmp_path,
-        status_feature_dir=status_feature_dir,
-    )
-    assert result == status_feature_dir.resolve(strict=False)
-
-
-def test_status_surface_rejects_path_under_neither_trusted_root(tmp_path: Path) -> None:
-    """Topology-match: a non-worktrees path that resolves outside kitty-specs is rejected.
-
-    ``is_under_worktrees_segment`` is False (no ``.worktrees`` segment) and the
-    path resolves under neither the worktrees nor the kitty-specs root, so the
-    explicit topology guard rejects it before any containment delegation.
-    """
-    repo_resolved = tmp_path.resolve(strict=False)
-    stray_path = repo_resolved / "not-a-trusted-root" / "mission"
-
-    with pytest.raises(ValueError, match="Untrusted status surface path"):
-        _assert_status_surface_path_is_trusted(
-            repo_root=tmp_path,
-            status_feature_dir=stray_path,
-        )
-
-
-def test_status_surface_rejects_symlink_indirection_into_trusted_root(
-    tmp_path: Path,
-) -> None:
-    """A surface that LEXICALLY escapes the claimed root but RESOLVES into a
-    trusted root via a symlink is rejected by the pre-resolution guard (PR #2043).
-
-    This is the case ONLY the early ``relative_to(claimed_root)`` raise catches:
-    the resolved form IS under kitty-specs, so the post-resolution topology check
-    and the terminal ``ensure_within_any`` would ACCEPT it. The lexical-must-match
-    hardening is what rejects the symlink indirection — a status surface must be
-    addressed by its canonical path, not via an untrusted symlink redirection.
-
-    Mutation-verified: reverting the early ``relative_to`` raise makes this surface
-    pass (accepted), so this test genuinely guards that hardening — unlike a
-    ``kitty-specs/../outside`` vector, which the post-resolve "under neither root"
-    check already rejects on its own.
-    """
-    from specify_cli.core.constants import KITTY_SPECS_DIR
-
-    repo_resolved = tmp_path.resolve(strict=False)
-    (repo_resolved / KITTY_SPECS_DIR).mkdir()
-    # A neutrally-named symlink OUTSIDE kitty-specs that points INTO it.
-    decoy = repo_resolved / "decoy"
-    decoy.symlink_to(repo_resolved / KITTY_SPECS_DIR, target_is_directory=True)
-    surface = decoy / "mission"  # lexically under decoy; resolves under kitty-specs
-
-    # Only the lexical pre-resolution guard can reject this: the resolved form IS
-    # under the trusted kitty-specs root, and the segment claims neither root.
-    assert surface.resolve(strict=False).is_relative_to(repo_resolved / KITTY_SPECS_DIR)
-
-    with pytest.raises(ValueError, match="Untrusted status surface path"):
-        _assert_status_surface_path_is_trusted(
-            repo_root=tmp_path,
-            status_feature_dir=surface,
-        )
 
 
 # ---------------------------------------------------------------------------

@@ -10,11 +10,7 @@ ruling, mission ``dev-assist-retire-path-hardening-01KXAVR0``, #2565):
    sentinel and drives a relocated ``_ms_*`` phase helper (or
    ``_default_mark_status_ports`` construction) THROUGH the moved body,
    asserting the sentinel is hit — proving the lazy ``_tasks.<attr>`` seam
-   bridge preserves patch interception, not merely import resolution. The
-   C-001 divergence wiring (REFUSE-exit-1 through
-   ``_protected_branch_status_commit_error`` with NO
-   ``_skip_target_branch_commit`` pre-gate) is pinned explicitly and
-   positionally (``skip_mock.assert_not_called()``). This coverage is
+   bridge preserves patch interception, not merely import resolution. This coverage is
    UNIQUE — no observable-contract test (including the coreless
    ``test_tasks_coreless_orchestration.py`` T033 projections) proves a
    call-site is still routed through the patchable ``tasks.<attr>`` seam,
@@ -120,7 +116,6 @@ def test_c001_auto_commit_input_no_longer_consults_protected_branch(
             f"{_TASKS}._protected_branch_status_commit_error",
             return_value="protected: refuse",
         ) as protected_mock,
-        patch(f"{_TASKS}._skip_target_branch_commit") as skip_mock,
         patch(f"{_TASKS}._output_error") as error_mock,
     ):
         tasks_mark_status._ms_resolve_context(st)
@@ -129,7 +124,6 @@ def test_c001_auto_commit_input_no_longer_consults_protected_branch(
     slug_mock.assert_called_once()
     branch_mock.assert_called_once_with(tmp_path, "034-feature", True)
     protected_mock.assert_not_called()
-    skip_mock.assert_not_called()
     error_mock.assert_not_called()
 
 
@@ -150,12 +144,10 @@ def test_c001_protected_gate_not_consulted_when_auto_commit_resolves_false(
         ),
         patch(f"{_TASKS}.get_auto_commit_default", return_value=False) as auto_mock,
         patch(f"{_TASKS}._protected_branch_status_commit_error") as protected_mock,
-        patch(f"{_TASKS}._skip_target_branch_commit") as skip_mock,
     ):
         tasks_mark_status._ms_resolve_context(st)
     auto_mock.assert_called_once_with(tmp_path)
     protected_mock.assert_not_called()
-    skip_mock.assert_not_called()
     assert st.resolved_auto_commit is False
     assert st.target_branch == "main"
 

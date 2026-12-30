@@ -45,6 +45,7 @@ from specify_cli.cli.commands.agent.tasks import (
 )
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
@@ -53,7 +54,6 @@ from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeGitOps,
     FakeRender,
 )
-from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -121,7 +121,6 @@ def test_map_requirements_fold_routes_through_primary_anchor_dir(tmp_path: Path,
             refs="FR-001",
             batch=None,
             replace=False,
-            tracker_ref=None,
             mission=_MISSION,
             json_output=True,
             auto_commit=False,
@@ -160,7 +159,6 @@ def test_map_requirements_auto_commit_routes_via_commit_artifact(tmp_path: Path,
             refs="FR-001",
             batch=None,
             replace=False,
-            tracker_ref=None,
             mission=_MISSION,
             json_output=True,
             auto_commit=True,

@@ -31,6 +31,7 @@ import pytest
 
 from kernel.clock import now_utc_iso
 from specify_cli.lanes.branch_naming import lane_branch_name
+from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.consolidation import git_probes
 from specify_cli.consolidation.reconciliation import (
@@ -56,8 +57,9 @@ from specify_cli.consolidation.wp_attribution import (
     UnattributableReason,
 )
 from tests.terminus.conftest import record_evidence_prerequisites
+from tests.consolidation.approval_stamps import with_lane_head
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
-from tests._support.status_seed import replace_status_rows, seed_status_rows
+from tests._support.status_seed import replace_status_rows, seed_status_rows, status_rows
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -730,11 +732,21 @@ def _approve_events(seq_start: int, wp: str, *, day: int, claim_head: str, appro
 
 
 def _commit_status_log(repo: Path, feature_dir: Path, events: list[dict[str, object]], message: str) -> None:
-    """Write the status log and commit it on the target branch, AFTER the lane commits exist."""
-    log = feature_dir / "status.events.jsonl"
-    replace_status_rows(log.parent, events)
-    _git(repo, "add", str(log.relative_to(repo)))
-    _git(repo, "commit", "-qm", message)
+    """Record the status history AFTER the lane commits exist, with a commit on the target branch."""
+    replace_status_rows(feature_dir, events)
+    _commit_mission_dir(repo, feature_dir, message)
+
+
+def _commit_mission_dir(repo: Path, feature_dir: Path, message: str) -> None:
+    """Advance the target branch by a Mission-bookkeeping commit (empty when nothing in the directory changed)."""
+    _git(repo, "add", str(feature_dir.relative_to(repo)))
+    _git(repo, "commit", "-qm", message, "--allow-empty")
+
+
+def _record(repo: Path, feature_dir: Path, events: list[dict[str, object]], message: str) -> None:
+    """Record *events* after what the ledger holds, with a commit on the target branch."""
+    seed_status_rows(feature_dir, events)
+    _commit_mission_dir(repo, feature_dir, message)
 
 
 def _restamp_approvals(repo: Path) -> None:
@@ -744,7 +756,7 @@ def _restamp_approvals(repo: Path) -> None:
     smuggled second-parent commit, a superseded blob, a shared-file merge resolution) and
     that move a lane after the builder approved it. Rewrites the ``approved`` event of
     every work package that sits on an existing lane branch so its ``lane_head`` is that
-    branch's tip now, and commits the log on the target branch.
+    branch's tip now.
     """
     from specify_cli.lanes.persistence import read_lanes_json
 
@@ -757,12 +769,8 @@ def _restamp_approvals(repo: Path) -> None:
         branch = lane_branch_name(_MISSION_SLUG, lane.lane_id, target_branch=_TARGET)
         if _git(repo, "branch", "--list", branch):
             tips.update({wp: _rev(repo, branch) for wp in lane.wp_ids})
-    log = feature_dir / "status.events.jsonl"
-    original = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    events = json.loads(json.dumps(original))
-    for event in events:
-        if event["to_lane"] == "approved" and event["wp_id"] in tips:
-            event["policy_metadata"] = {**(event.get("policy_metadata") or {}), "lane_head": tips[event["wp_id"]]}
+    original = status_rows(feature_dir)
+    events = [with_lane_head(event, tips[event["wp_id"]]) if event.get("to_lane") == "approved" and event["wp_id"] in tips else event for event in original]
     if events == original:
         return
     _commit_status_log(repo, feature_dir, events, "restamp approvals at the lane tips")
@@ -2715,9 +2723,7 @@ def _build_mixed_lane_entered_mission(
             )
 
     _git(repo, "checkout", "-q", _TARGET)
-    seed_status_rows(feature_dir, events)
-    _git(repo, "add", str((feature_dir / "status.events.jsonl").relative_to(repo)))
-    _git(repo, "commit", "-qm", "record mixed-lane events")
+    _record(repo, feature_dir, events, "record mixed-lane events")
 
     return repo, feature_dir, manifest, coord_base, lane_branch
 
@@ -2811,25 +2817,22 @@ def test_claim_reads_the_event_log_exactly_once(tmp_path: Path, monkeypatch: pyt
     assert len(reads) == 1
 
 
-def test_mixed_lane_wiring_events_unreadable_refuses(tmp_path: Path) -> None:
-    """NFR-002: a mixed lane whose ``status.events.jsonl`` is corrupted ->
+def test_mixed_lane_wiring_events_unreadable_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """NFR-002: a mixed lane whose history the read service refuses to serve ->
     REFUSE naming the ``events_unreadable`` shape, not a raised exception.
 
-    Exercised at ``_resolve_mixed_lane_canceled_content`` directly (module-
-    private, same-package access — this file's established pattern), NOT
-    through ``build_approved_wp_set``: ``materialize_snapshot`` reads the SAME
-    file through the identically-strict ``read_event_stream`` parser BEFORE
-    this function is ever reached, so a fully-corrupted file already refuses
-    one step earlier via the pre-existing "coordination surface could not be
-    materialized" path (unrelated to #5046) — the file-corruption REFUSE this
-    test proves is the WIRING inside ``_resolve_mixed_lane_canceled_content``
-    itself, which is exactly what production reaches if ``read_events`` ever
-    raises for a reason ``materialize_snapshot``'s own read tolerated.
+    Exercised at ``_resolve_mixed_lane_canceled_content`` directly: ``build_approved_wp_set``
+    reads the status first and already refuses there when the ledger is unreadable, so this
+    is what production reaches when only the history read fails.
     """
     from specify_cli.consolidation.reconciliation import _resolve_mixed_lane_canceled_content
 
     repo, feature_dir, manifest, coord_base, _lane_branch = _build_mixed_lane_entered_mission(tmp_path, stamp_attribution=True)
-    (feature_dir / "status.events.jsonl").write_text("{not valid json\n", encoding="utf-8")
+
+    def _refused(_dir: Path) -> list[object]:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    monkeypatch.setattr("specify_cli.status.read_events", _refused)
 
     work_packages = {"WP01": {"lane": "approved"}, "WP02": {"lane": "canceled"}}
     canceled_content, attested, refusal = _resolve_mixed_lane_canceled_content(
@@ -2840,7 +2843,7 @@ def test_mixed_lane_wiring_events_unreadable_refuses(tmp_path: Path) -> None:
     assert refusal is not None
     assert "mixed lane lane-a" in refusal
     # The events_unreadable detail comes from the shared _DETAIL_TEMPLATES text.
-    assert "the mission's lifecycle event log could not be read" in refusal
+    assert "the Mission's recorded status could not be read" in refusal
     assert "WP02" in refusal
     assert "re-run spec-kitty consolidate" in refusal
     assert "cannot be overridden" in refusal
@@ -3084,24 +3087,18 @@ def _append_attestation(repo: Path, feature_dir: Path, wp_id: str = "WP02", *, s
         reason_source="operator",
         policy_metadata={ATTESTATION_KEY: CANCELED_SUPERSEDED, **({"lane_head": lane_head} if lane_head else {})},
     )
-    events_path = feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(event, sort_keys=True) + "\n")
-    _git(repo, "add", str(events_path.relative_to(repo)))
-    _git(repo, "commit", "-qm", "attest")
+    _record(repo, feature_dir, [event], "attest")
 
 
 def _reapprove_wp01(repo: Path, feature_dir: Path, lane_branch: str, *, lamport: int = 60) -> None:
     """Record that review approved WP01 again at the CURRENT lane tip (back to ``in_progress``, then the review chain)."""
     head = _rev(repo, lane_branch)
     steps = (("approved", "in_progress"), ("in_progress", "for_review"), ("for_review", "in_review"), ("in_review", "approved"))
-    events_path = feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as handle:
-        for offset, (frm, to) in enumerate(steps):
-            event = _event(900 + lamport + offset, "WP01", frm, to, at=f"2026-02-01T00:0{offset}:00+00:00", lamport=lamport + offset, lane_head=head)
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-    _git(repo, "add", str(events_path.relative_to(repo)))
-    _git(repo, "commit", "-qm", "re-approve WP01 at the lane tip")
+    events = [
+        _event(900 + lamport + offset, "WP01", frm, to, at=f"2026-02-01T00:0{offset}:00+00:00", lamport=lamport + offset, lane_head=head)
+        for offset, (frm, to) in enumerate(steps)
+    ]
+    _record(repo, feature_dir, events, "re-approve WP01 at the lane tip")
 
 
 def test_attested_unstamped_mixed_lane_lifts_the_missing_stamp_but_not_the_approval_bound(tmp_path: Path) -> None:
@@ -3369,12 +3366,9 @@ def test_a_mixed_lane_with_a_late_commit_needs_both_the_new_approval_and_the_att
 def test_every_canceled_work_package_that_refuses_is_named_in_the_one_text(tmp_path: Path) -> None:
     """Two canceled work packages on a mixed lane, neither with attribution evidence: both refusals, in WP order, and the bound after them."""
     repo, feature_dir, manifest, coord_base, _lane_branch = _build_mixed_lane_entered_mission(tmp_path, stamp_attribution=False)
-    events_path = feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as handle:
-        for seq, (frm, to) in enumerate((("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "canceled")), start=70):
-            handle.write(json.dumps(_event(seq, "WP03", frm, to, at=f"2026-01-04T00:0{seq - 70}:00+00:00", lamport=seq), sort_keys=True) + "\n")
-    _git(repo, "add", str(events_path.relative_to(repo)))
-    _git(repo, "commit", "-qm", "WP03 canceled without stamps")
+    moves = enumerate((("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "canceled")), start=70)
+    events = [_event(seq, "WP03", frm, to, at=f"2026-01-04T00:0{seq - 70}:00+00:00", lamport=seq) for seq, (frm, to) in moves]
+    _record(repo, feature_dir, events, "WP03 canceled without stamps")
     three_wp_lane = replace(manifest, lanes=[replace(lane, wp_ids=("WP01", "WP02", "WP03")) for lane in manifest.lanes])
 
     refusal = _claim_refusal(repo, feature_dir, three_wp_lane, coord_base, frozenset({"WP02", "WP03"}))
@@ -3424,11 +3418,7 @@ def _force_wp02(repo: Path, feature_dir: Path, lane_branch: str, frm: str, to: s
     """Append one forced operator move of WP02, stamped at the current lane tip as the status shells stamp it."""
     event = _event(200 + seq, "WP02", frm, to, at=f"2026-03-01T00:{seq:02d}:00+00:00", lamport=20 + seq, lane_head=_rev(repo, lane_branch))
     event.update(actor="operator", force=True, reason="forced", reason_source="operator")
-    events_path = feature_dir / "status.events.jsonl"
-    with events_path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(event, sort_keys=True) + "\n")
-    _git(repo, "add", str(events_path.relative_to(repo)))
-    _git(repo, "commit", "-qm", f"force WP02 {frm} -> {to}")
+    _record(repo, feature_dir, [event], f"force WP02 {frm} -> {to}")
 
 
 @pytest.mark.parametrize("shape", sorted(_LAUNDERING_SHAPES))
@@ -3505,14 +3495,10 @@ def test_two_canceled_work_packages_cannot_hide_a_commit_made_after_the_approval
     _force_wp02(repo, feature_dir, lane, "canceled", "in_progress", seq=0)
     first = write("payload\n")
     _force_wp02(repo, feature_dir, lane, "in_progress", "canceled", seq=1)
-    events_path = feature_dir / "status.events.jsonl"
 
     def wp03(seq: int, frm: str, to: str) -> None:
         event = _event(300 + seq, "WP03", frm, to, at=f"2026-03-02T00:{seq:02d}:00+00:00", lamport=40 + seq, lane_head=_rev(repo, lane))
-        with events_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-        _git(repo, "add", str(events_path.relative_to(repo)))
-        _git(repo, "commit", "-qm", f"WP03 {frm} -> {to}")
+        _record(repo, feature_dir, [event], f"WP03 {frm} -> {to}")
 
     wp03(0, "planned", "claimed")
     wp03(1, "claimed", "in_progress")

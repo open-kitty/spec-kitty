@@ -44,6 +44,7 @@ from specify_cli.lanes.branch_naming import mission_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree, predict_lane_worktree
+from tests._support.status_seed import start_ledger
 from tests.terminus import lanes_fixture
 from tests.terminus.canceled_dependency_support import (
     ACTOR,
@@ -54,7 +55,7 @@ from tests.terminus.canceled_dependency_support import (
     build_canceled_dependency_mission,
     strip_lane_head_stamps,
 )
-from tests.terminus.conftest import CoordMission, _git, _now_iso, pin_planning_commit, _STATUS_EVENTS_FILENAME
+from tests.terminus.conftest import CoordMission, _git, _now_iso, pin_planning_commit
 from tests.terminus.mixed_lane_support import transition
 
 Topology = Literal["lanes", "coord"]
@@ -68,7 +69,7 @@ REWORK_CONTENT = "REWORKED = True\n"
 
 _LANE_OF_WP = {"WP01": LANE_A, "WP02": LANE_B}
 _COORD_MID8 = "01M56680"
-_LANES_MID8 = "01M5668L"
+_LANES_MID8 = "01M5668Z"
 
 
 def _lane_manifest(slug: str, mission_id: str, mission_branch: str, target_branch: str) -> LanesManifest:
@@ -132,7 +133,7 @@ def build_post_approval_lanes_mission(tmp_path: Path, *, mid8: str = _LANES_MID8
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in ("WP01", "WP02"):
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _git(repo, "add", ".gitignore", f"kitty-specs/{slug}")
     _git(repo, "commit", "-qm", f"chore({slug}): bootstrap post-approval lanes mission")
     _git(repo, "branch", mission_branch)

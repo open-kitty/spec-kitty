@@ -141,13 +141,13 @@ def test_agent_tasks_status_json_ambiguous_mission_uses_stdout_envelope(
     assert payload["candidates"] == ["020-charter", "030-charter"]
 
 
-def test_agent_status_materialize_json_ambiguous_mission_uses_stdout_envelope(
+def test_agent_status_validate_json_ambiguous_mission_uses_stdout_envelope(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#241: ``agent status`` commands share the same
     ``status.py:_find_mission_slug`` read-path resolver as ``tasks_shared``'s
-    copy — the squad's second reproduction (`agent status materialize
+    copy — the squad's second reproduction (`agent status validate
     --mission charter --json`) must resolve to the same shared envelope.
     """
     _make_repo(tmp_path)
@@ -158,7 +158,7 @@ def test_agent_status_materialize_json_ambiguous_mission_uses_stdout_envelope(
 
     result = CliRunner().invoke(
         agent_app,
-        ["status", "materialize", "--mission", "charter", "--json"],
+        ["status", "validate", "--mission", "charter", "--json"],
     )
 
     assert result.exit_code == 1

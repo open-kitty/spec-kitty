@@ -18,7 +18,7 @@ from specify_cli.cli.commands.agent import app as agent_app
 from tests.integration.test_explicit_checkout_commands import SLUG
 from tests.integration.test_explicit_checkout_commands import checkouts as checkouts  # noqa: F401 -- pytest fixture
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 _ISSUE = "#6320"

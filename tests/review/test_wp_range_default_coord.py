@@ -2,8 +2,7 @@
 
 A Mission created without ``--topology`` that settles ``lanes_with_coord`` uses its topic branch as
 the coordination branch, and its PRIMARY partition (where the planning lane writes) stays on that
-topic branch until it lands. Its planning work package's status events and work therefore share a
-branch, so the review range is still derived from its status-event commits.
+topic branch until it lands. Its planning work package's moves are stamped on that branch.
 """
 
 from __future__ import annotations
@@ -24,22 +23,18 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     run_finalize,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.usefixtures("real_events")]
 
 # Confined to the Mission directory so the WP stays on lane-planning (a docs/ path is
 # normalised to code_change on a lane of its own, #7809).
 _PLANNING_FILE = "plan.md"
 
 
-def _transition(write_dir: Path, slug: str, to_lane: str) -> str:
-    """Record one WP01 transition in the status write checkout and commit it alone; returns the commit."""
+def _transition(write_dir: Path, slug: str, to_lane: str) -> None:
+    """Record one WP01 transition from the status write checkout."""
     submission = to_lane == "for_review"
     reason = "planning submission" if submission else None
     emit_status_transition(mission_dir=write_dir, mission_slug=slug, wp_id="WP01", to_lane=to_lane, actor="claude", force=submission, reason=reason)
-    checkout = write_dir.parents[1]
-    git(checkout, "add", "-A", "kitty-specs")
-    git(checkout, "commit", "-qm", f"chore: WP01 {to_lane}")
-    return git(checkout, "rev-parse", "HEAD")
 
 
 def test_default_settled_coord_planning_wp_gets_the_recorded_range(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

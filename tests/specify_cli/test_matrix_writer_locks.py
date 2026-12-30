@@ -24,7 +24,8 @@ import specify_cli.tasks.issue_matrix as issue_matrix
 from specify_cli.acceptance import matrix as acceptance_matrix
 from specify_cli.coordination.write_seam import WriteSeamResult
 from specify_cli.status import FeatureStatusLockTimeoutError, mission_lock_key
-from specify_cli.status.locking import feature_status_lock_path, holds_status_lock
+from specify_cli.status.locking import feature_status_lock_path
+from tests._support.status_lock import holds_status_lock
 from specify_cli.tasks.issue_matrix import ISSUE_MATRIX_JSON_FILENAME, IssueMatrixEntry
 from specify_cli.workspace.root_resolver import resolve_status_lock_root
 from tests._meta_overlap import run_overlap

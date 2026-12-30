@@ -37,8 +37,8 @@ from rich.console import Console
 
 from specify_cli.cli.commands.review._dead_code import (
     _COMPLETE_ANCHOR_EVIDENCE,
-    _unreferenced_symbols,
     DeadCodeOutcome,
+    _unreferenced_symbols,
     scan_dead_code,
 )
 from specify_cli.cli.commands.review._diagnostics import MissionReviewDiagnostic

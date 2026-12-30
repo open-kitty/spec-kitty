@@ -31,11 +31,10 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.compute import lane_fully_canceled
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status.models import StatusEvent
-from specify_cli.status.store import read_events_from_text
+from specify_cli.status.store import read_events
 from tests.consolidation import characterization_support as cs
 from tests.consolidation.resume_frozen_anchors_support import (
     build_canceled_lane_on_approved_dependency,
-    committed_event_log,
     fixture_phase,
     require,
 )
@@ -64,8 +63,8 @@ def _reapprove_wp01(mission: cs.ShapeMission) -> None:
 
 
 def _wp01_events(mission: cs.ShapeMission) -> list[StatusEvent]:
-    """WP01's lane transitions as committed on the coordination branch (the status surface)."""
-    return [e for e in read_events_from_text(mission.feature_dir, committed_event_log(mission)) if e.wp_id == "WP01"]
+    """WP01's recorded lane transitions."""
+    return [e for e in read_events(mission.feature_dir) if e.wp_id == "WP01"]
 
 
 def _is_approval(event: object) -> bool:
@@ -362,6 +361,9 @@ def test_a_lane_that_never_merged_c_is_not_its_carrier(refresh: RefreshShape) ->
 def _recut_canceled_lane_after_a_refresh_merge(mission: cs.ShapeMission) -> None:
     """lane-a gains a refresh merge of the Mission branch and a later commit, is re-approved, and canceled lane-b is re-cut from it."""
     with fixture_phase():
+        mission_tree = f"{mission.mission_branch}^{{tree}}"
+        moved = cs._git(mission.repo, "commit-tree", mission_tree, "-p", mission.mission_branch, "-m", "chore: Mission bookkeeping").strip()
+        cs._git(mission.repo, "update-ref", f"refs/heads/{mission.mission_branch}", moved)
         with cs.lane_checkout(mission, mission.lane_branches["WP01"]) as lane_a:
             cs._git(lane_a, "merge", "-q", "--no-ff", "--no-edit", mission.mission_branch)
             (lane_a / "src" / "pkg" / "wp01_more.py").write_text("def more() -> int:\n    return 3\n", encoding="utf-8")

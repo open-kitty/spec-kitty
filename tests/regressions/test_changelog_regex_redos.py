@@ -66,6 +66,7 @@ from specify_cli.release.changelog import (
     build_changelog_block,
 )
 from tests._perf_helpers import assert_timing_budget
+from tests.lane_test_utils import derive_mission_id
 
 
 # ---------------------------------------------------------------------------
@@ -382,7 +383,7 @@ def test_build_changelog_block_correctness_on_realistic_input(
     import json
 
     (mission_dir / "meta.json").write_text(
-        json.dumps({"friendly_name": "My Feature", "created_at": "2026-01-01T00:00:00+00:00"}),
+        json.dumps({"friendly_name": "My Feature", "mission_id": derive_mission_id("010-my-feature"), "created_at": "2026-01-01T00:00:00+00:00"}),
         encoding="utf-8",
     )
     (mission_dir / "spec.md").write_text("# My Feature\n\nDesc.\n", encoding="utf-8")

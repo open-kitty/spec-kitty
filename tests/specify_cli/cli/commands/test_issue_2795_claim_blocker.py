@@ -54,18 +54,17 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from mission_runtime import MissionArtifactKind, placement_seam
 
 from kernel.meta_decode import MetaDecodeError, decode_meta
 from kernel.vcs_lock import is_vcs_lock_only_change
-
-from tests.residue_predicate import residue_when
+from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.coordination.coherence import is_toolchain_generated_churn
 from specify_cli.git.ref_advance import (
     RefAdvanceDirtyWorktreeError,
     advance_branch_ref,
 )
 from specify_cli.mission_metadata import load_meta, set_vcs_lock
+from tests.residue_predicate import residue_when
 
 # This suite shells out to real git via subprocess fixtures; register it with the
 # gate-coverage system (C-006) so test_no_new_orphan_surfaces recognises it.

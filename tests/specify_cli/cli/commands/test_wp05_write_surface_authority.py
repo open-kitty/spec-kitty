@@ -44,7 +44,6 @@ from mission_runtime import MissionArtifactKind
 from specify_cli.coordination.commit_router import commit_for_mission
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     build_protected_target_repo,

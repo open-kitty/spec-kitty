@@ -7,7 +7,7 @@ fixed — this is now a permanent regression guard for the false-force
 provenance bug, not a red-first pin.
 
 Drives the **real** ``move-task`` entry point (Typer ``CliRunner``) and reads the
-**persisted** ``StatusEvent.force`` off ``status.events.jsonl`` — never the plan
+**persisted** ``StatusEvent.force`` from the Mission's ledger — never the plan
 object — asserting the false-force provenance bug (found during #2736 / PR #2810)
 is fixed for the CLI-reachable evidence-gated backward edges, without
 over-suppressing genuine force.
@@ -109,11 +109,8 @@ def _persisted_force(feature_dir: Path, wp_id: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# #3307: the review-rejection family (`* -> planned`) force-promotes to conform
-# to the shared spec-kitty-events wire contract (the SaaS ingestion authority),
-# which declares these edges force=True-required regardless of local evidence.
-# Emitting force=False here produced contract-invalid events the SaaS silently
-# dropped at sync. The structured rewind rationale still travels on the wire.
+# The review-rejection family (`* -> planned`) carries its feedback, so the edge is
+# legal without force and no false force is recorded.
 # ---------------------------------------------------------------------------
 
 
@@ -125,7 +122,7 @@ def _persisted_force(feature_dir: Path, wp_id: str) -> bool:
         ("in_review", "planned"),  # review-rejection family
     ],
 )
-def test_review_rejection_family_persists_force_true(tmp_path: Path, starting_lane: str, target: str) -> None:
+def test_review_rejection_family_persists_no_false_force(tmp_path: Path, starting_lane: str, target: str) -> None:
     mission_slug = f"prov-{starting_lane}-{target}"
     wp_id = "WP05"
     feature_dir = _seed_wp_in_lane(tmp_path, mission_slug=mission_slug, wp_id=wp_id, lane=starting_lane)
@@ -146,16 +143,14 @@ def test_review_rejection_family_persists_force_true(tmp_path: Path, starting_la
     result = _invoke(tmp_path, mission_slug, args)
 
     assert result.exit_code == 0, f"move-task failed:\n{result.output}"
-    assert _persisted_force(feature_dir, wp_id) is True, (
-        f"{starting_lane} -> {target}: review-rejection family must persist force=True to conform to the shared spec-kitty-events wire contract"
+    assert _persisted_force(feature_dir, wp_id) is False, (
+        f"{starting_lane} -> {target}: the rejection carries its feedback, so recording force would be a false provenance"
     )
 
 
 # ---------------------------------------------------------------------------
-# #3307: `in_review -> in_progress` is NOT in the mandatory-force `* -> planned`
-# family, so the shared contract permits it force-free — but ONLY with a
-# `review_ref` (which WP06 threads from the structured review_result). It stays
-# force-free and carries that reference on the wire.
+# `in_review -> in_progress` is legal without force WITH a `review_ref` (threaded from
+# the structured review_result); it stays force-free and carries that reference.
 # ---------------------------------------------------------------------------
 
 

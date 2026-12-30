@@ -17,17 +17,10 @@ original coord-aware resolver (C-001 mixed-read discipline).
 
 Fixture layout (from ``coord_topology_mission``):
 
-* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, DECOY events
-* ``coord_feature_dir/``        — status.events.jsonl ONLY (coord marker)
-* ``status_events_path``        — coord husk authoritative events file
-* ``decoy_events_path``         — primary DECOY events file (distinct content)
+* ``primary_feature_dir/``      — meta.json, tasks/WP01.md, lanes.json, a stored status log
+* ``coord_feature_dir/``        — a stored status log only
 
-**Note on event parseability:** The fixture's ``status.events.jsonl`` events use a
-string ``evidence`` field (a marker string), which causes ``StatusEvent.from_dict``
-to raise ``TypeError`` when parsed by the real reducer.  CLI tests that need the
-reducer to produce a non-default lane replace the coord events file with valid,
-parseable events (``evidence=null``).  This is intentional: the fixture is designed
-for resolver-level smoke tests, not for full reducer round-trips.
+Tests that need a status record it in the Mission's ledger with ``record_fixture_status``.
 
 See ``tests/integration/coord_topology_fixture.py`` for fixture details.
 """
@@ -44,6 +37,7 @@ import pytest
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     coord_topology_mission,
+    record_fixture_status,
 )
 from tests.mocked_env import setup_mocked_env
 
@@ -53,68 +47,8 @@ __all__ = ["coord_topology_mission"]
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 # ---------------------------------------------------------------------------
-# ULIDs for test events — real Crockford base32 format (26 chars)
-# ---------------------------------------------------------------------------
-
-# Two status-transition events put WP01 at in_progress on the COORD husk.
-# The primary DECOY file retains unparseable events (string evidence) from the
-# fixture, so a wrong-leg STATUS read yields lane=planned (reducer fallback),
-# while the correct coord read produces in_progress.
-_COORD_EVENT_ID_1 = "01KW2E7AFC0000000000000001"  # planned → claimed
-_COORD_EVENT_ID_2 = "01KW2E7AFC0000000000000002"  # claimed → in_progress
-
-
-# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _set_coord_in_progress_events(ctx: CoordTopologyContext) -> None:
-    """Replace coord husk events with valid parseable events for CLI tests.
-
-    After this call:
-    - Coord husk: WP01 at ``in_progress`` (planned→claimed + claimed→in_progress).
-    - Primary DECOY: unparseable (string evidence → StoreError → reducer fallback
-      ``planned``).  Wrong-leg STATUS reads produce lane=``planned``, correct coord
-      reads produce lane=``in_progress`` — a clear per-leg distinction.
-
-    The fixture's original event IDs use non-Crockford characters; the new events
-    here use real-format ULID event_ids (per the testing-principles styleguide
-    for tests that feed events through the real reducer).
-    """
-    events = [
-        {
-            "actor": "coord-fixture",
-            "at": "2026-06-26T00:00:00+00:00",
-            "event_id": _COORD_EVENT_ID_1,
-            "evidence": None,
-            "execution_mode": "code_change",
-            "feature_slug": ctx.slug,
-            "force": False,
-            "from_lane": "planned",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "claimed",
-            "wp_id": "WP01",
-        },
-        {
-            "actor": "coord-fixture",
-            "at": "2026-06-26T01:00:00+00:00",
-            "event_id": _COORD_EVENT_ID_2,
-            "evidence": None,
-            "execution_mode": "code_change",
-            "feature_slug": ctx.slug,
-            "force": False,
-            "from_lane": "claimed",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "in_progress",
-            "wp_id": "WP01",
-        },
-    ]
-    with ctx.status_events_path.open("w", encoding="utf-8") as fh:
-        for event in events:
-            fh.write(json.dumps(event) + "\n")
 
 
 def _write_tasks_md(feature_dir: Path) -> None:
@@ -202,12 +136,6 @@ class TestListTasksRoutesToPrimary:
         un-stubbed git fixture routes them apart on its own, and the per-leg
         split is proven purely by the returned domain values below (WP01 from
         the PRIMARY ``tasks/``; lane ``in_progress`` from the COORD events).
-
-        Coord events are replaced with valid parseable events (see
-        ``_set_coord_in_progress_events``) so the reducer produces WP01 at
-        ``in_progress`` from the COORD surface.  The primary DECOY events remain
-        unparseable (string evidence) — a wrong-leg read produces lane=``planned``
-        (reducer fallback), making the per-leg distinction observable in output.
         """
         from typer.testing import CliRunner
 
@@ -215,8 +143,7 @@ class TestListTasksRoutesToPrimary:
 
         ctx = coord_topology_mission
 
-        # Replace coord events with valid parseable events: WP01 → in_progress.
-        _set_coord_in_progress_events(ctx)
+        record_fixture_status(ctx, "claimed", "in_progress")
 
         # read-surface-ssot-closeout WP08 / FR-001: BOTH the tasks/ leg and the
         # STATUS leg now route through the SAME kind-aware
@@ -289,6 +216,7 @@ class TestFinalizeTasksRoutesToPrimary:
         from specify_cli.cli.commands.agent.tasks import app
 
         ctx = coord_topology_mission
+        record_fixture_status(ctx, "planned")
 
         # Provide tasks.md on PRIMARY so finalize_tasks can parse dependencies.
         # validate_wp_coverage requires every tasks/WP*.md file to appear as a
@@ -375,10 +303,6 @@ class TestTasksStatusRoutesToPrimary:
         the ``MissingLanesError`` handler and exits 1.  The stale-check routing is
         not in scope for WP03 (C-009: do not touch coord_topology, stale_detection
         indirectly affected by the same coord-routing class).
-
-        Coord events are replaced with valid parseable events (see
-        ``_set_coord_in_progress_events``) so the reducer produces WP01 at
-        ``in_progress`` from the COORD surface.
         """
         from typer.testing import CliRunner
 
@@ -386,8 +310,7 @@ class TestTasksStatusRoutesToPrimary:
 
         ctx = coord_topology_mission
 
-        # Replace coord events with valid parseable events: WP01 → in_progress.
-        _set_coord_in_progress_events(ctx)
+        record_fixture_status(ctx, "claimed", "in_progress")
 
         runner = CliRunner()
         with (
@@ -454,6 +377,7 @@ class TestListDependentsRoutesToPrimary:
         from specify_cli.cli.commands.agent.tasks import app
 
         ctx = coord_topology_mission
+        record_fixture_status(ctx, "planned")
 
         # Add WP02.md to PRIMARY tasks/ declaring WP01 as a dependency.
         # Without this, WP01 has no dependents and the pre/post-fix output is

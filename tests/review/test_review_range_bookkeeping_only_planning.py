@@ -1,10 +1,9 @@
 """A planning-lane review range made only of status bookkeeping is withheld (#7759, FR-013, C-003).
 
-On a default-settled ``lanes_with_coord`` Mission the planning lane's status events and its work
-share the topic branch, so the review range is derived from the status-event commits (operator
-ruling Q10). When the work package's own commits are not on that branch (#7759: the planning work
-was committed on the target), the derived range holds nothing but status-bookkeeping commits. It
-must then read as unavailable with a named reason, never as a range that seems to hold the work.
+On a default-settled ``lanes_with_coord`` Mission the planning lane's work and the Mission's
+bookkeeping commits share the topic branch. When the work package's own commits are not on that
+branch (#7759: the planning work was committed on the target), its range holds nothing but
+bookkeeping commits. It must then read as unavailable with a named reason, never as a range that seems to hold the work.
 The positive control keeps the range when a non-bookkeeping commit lies inside it.
 """
 
@@ -30,7 +29,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     run_finalize,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.usefixtures("real_events")]
 
 # A planning WP confined to its Mission directory stays on lane-planning; a docs/ path would be
 # normalised to code_change on a lane of its own (#7809).
@@ -39,13 +38,10 @@ _GAP = "planning_range_bookkeeping_only"
 
 
 def _transition(write_dir: Path, slug: str, to_lane: str) -> None:
-    """Record one WP01 transition in the status write checkout and commit it alone."""
+    """Record one WP01 transition from the status write checkout."""
     submission = to_lane == "for_review"
     reason = "planning submission" if submission else None
     emit_status_transition(mission_dir=write_dir, mission_slug=slug, wp_id="WP01", to_lane=to_lane, actor="claude", force=submission, reason=reason)
-    checkout = write_dir.parents[1]
-    git(checkout, "add", "-A", "kitty-specs")
-    git(checkout, "commit", "-qm", f"chore: WP01 {to_lane}")
 
 
 def _planning_path(slug: str) -> str:
@@ -70,6 +66,10 @@ def _planning_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, with_w
         (checkout / planning_path).write_text("# plan\n", encoding="utf-8")
         git(checkout, "add", planning_path)
         git(checkout, "commit", "-qm", "docs: WP01 plan")
+    tasks_index = checkout / "kitty-specs" / mission.slug / "tasks.md"
+    tasks_index.write_text((tasks_index.read_text(encoding="utf-8") if tasks_index.exists() else "") + "\n- [x] T001\n", encoding="utf-8")
+    git(checkout, "add", str(tasks_index))
+    git(checkout, "commit", "-qm", "chore: tick WP01's subtask")
     _transition(write_dir, mission.slug, "in_progress")
     _transition(write_dir, mission.slug, "for_review")
     return mission.root, mission.slug

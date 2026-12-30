@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli import app as root_app
+from tests._support.status_seed import status_rows
 from tests.specify_cli.cli.commands.agent.test_issue_4905_coord_staging import (
     _build_two_lane_coord_mission,
     _commit_wp01_implementation,
@@ -56,9 +57,9 @@ def test_rejection_commits_a_repository_relative_feedback_path(tmp_path: Path, m
     feedback.write_text("**Issue**: rework the value.\n", encoding="utf-8")
     _cli("agent", "tasks", "move-task", "WP01", "--to", "planned", "--review-feedback-file", str(feedback), "--mission", mission, "--agent", REVIEWER)
 
-    events_path = f"kitty-specs/{mission}/status.events.jsonl"
-    events = _committed(repo_root, coord_branch, events_path)
-    recorded = [json.loads(line)["review_result"]["feedback_path"] for line in events.splitlines() if '"feedback_path"' in line]
+    feature_dir = repo_root / "kitty-specs" / mission
+    events = json.dumps(status_rows(feature_dir))
+    recorded = [row["review_result"]["feedback_path"] for row in status_rows(feature_dir) if (row.get("review_result") or {}).get("feedback_path")]
     assert recorded == [f"kitty-specs/{mission}/tasks/WP01/review-cycle-1.md"], events
     # The recorded path names the artifact the rejection committed.
     assert "rework the value" in _committed(repo_root, coord_branch, recorded[0])
@@ -86,5 +87,4 @@ def test_rejection_commits_a_repository_relative_feedback_path(tmp_path: Path, m
     )
     _cli("agent", "tasks", "move-task", "WP01", "--to", "approved", "--mission", mission, "--agent", REVIEWER)
 
-    for committed in (events_path, f"kitty-specs/{mission}/status.json"):
-        assert str(tmp_path) not in _committed(repo_root, coord_branch, committed), committed
+    assert str(tmp_path) not in json.dumps(status_rows(feature_dir))

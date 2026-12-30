@@ -16,9 +16,9 @@ import typer
 
 from specify_cli.cli.commands import implement_claim
 from specify_cli.cli.console import console
-from specify_cli.git.commit_helpers import SafeCommitHeadMismatch, SafeCommitPathPolicyError
+from specify_cli.git.commit_helpers import SafeCommitHeadMismatch
 from specify_cli.git.protection_policy import ProtectionPolicy
-from specify_cli.status import Lane, StatusEvent, actor_identity_str
+from specify_cli.status import Lane, StatusEvent, actor_identity_str, materialize_snapshot
 from specify_cli.status.store import read_events
 from tests._support.git_cli import git_out
 from tests._support.status_seed import seed_status_event
@@ -39,33 +39,25 @@ def _bundle_inputs(tmp_path: Path, *, coord: bool) -> tuple[Path, Path, Path, li
     wp_file.write_text("wp\n", encoding="utf-8")
     status_dir = (repo / ".worktrees" / f"{_SLUG}-coord" / "kitty-specs" / _SLUG) if coord else primary_dir
     status_dir.mkdir(parents=True, exist_ok=True)
-    artifacts = [status_dir / "status.events.jsonl", status_dir / "status.json", status_dir / "tasks.md"]
+    artifacts = [status_dir / "tasks.md"]
     for artifact in artifacts:
         artifact.write_text("x\n", encoding="utf-8")
     return repo, primary_dir, wp_file, artifacts
 
 
-_PAIR = ["status.events.jsonl", "status.json"]
-
-
 @_FAST
 @pytest.mark.parametrize("wp_stamped", [False, True], ids=["wp-unstamped", "wp-stamped"])
 @pytest.mark.parametrize("meta_written", [False, True], ids=["meta-unwritten", "meta-written"])
-@pytest.mark.parametrize("coord", [False, True], ids=["flat", "coord"])
-def test_claim_commit_paths_is_exactly_what_the_claim_wrote(tmp_path: Path, coord: bool, meta_written: bool, wp_stamped: bool) -> None:
-    """#5673 truth table: the status pair (flat only; coord already committed it), then ``meta.json`` iff the claim wrote
-    it, then the claimed WP prompt iff allocation stamped it. Never ``tasks.md``, another file of ``tasks/`` or config,
-    and the two flags are decided by the caller, never by the files existing (all of them exist here)."""
-    _repo, feature_dir, wp_file, artifacts = _bundle_inputs(tmp_path, coord=coord)
+def test_claim_commit_paths_is_exactly_what_the_claim_wrote(tmp_path: Path, meta_written: bool, wp_stamped: bool) -> None:
+    """#5673 truth table: ``meta.json`` iff the claim wrote it, then the claimed WP prompt iff allocation stamped it.
+    Never ``tasks.md``, another file of ``tasks/`` or config, and the two flags are decided by the caller, never by the
+    files existing (all of them exist here). The claim itself is a ledger row: no status file is ever named."""
+    _repo, feature_dir, wp_file, _artifacts = _bundle_inputs(tmp_path, coord=False)
     (feature_dir / "meta.json").write_text("{}", encoding="utf-8")
 
-    paths = implement_claim.claim_commit_paths(
-        feature_dir=feature_dir, status_artifacts=artifacts, routes_through_coord=coord, meta_written=meta_written, wp_file=wp_file, wp_stamped=wp_stamped
-    )
+    paths = implement_claim.claim_commit_paths(feature_dir=feature_dir, meta_written=meta_written, wp_file=wp_file, wp_stamped=wp_stamped)
 
-    expected = ([] if coord else list(_PAIR)) + (["meta.json"] if meta_written else []) + ([wp_file.name] if wp_stamped else [])
-    assert [path.name for path in paths] == expected
-    assert implement_claim.claim_commit_paths(feature_dir=feature_dir, status_artifacts=[], routes_through_coord=coord, meta_written=False) == []
+    assert [path.name for path in paths] == (["meta.json"] if meta_written else []) + ([wp_file.name] if wp_stamped else [])
 
 
 class _Policy:
@@ -211,12 +203,17 @@ def claim_repo(tmp_path: Path) -> SimpleNamespace:
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     wp_file = feature_dir / "tasks" / "WP01-demo.md"
     wp_file.write_text("---\nwork_package_id: WP01\n---\nbody\n", encoding="utf-8")
-    (feature_dir / "status.events.jsonl").write_text('{"event":"claimed"}\n', encoding="utf-8")
     return SimpleNamespace(repo=repo, feature_dir=feature_dir, wp_file=wp_file)
 
 
 def _claim(
-    env: SimpleNamespace, *, auto_commit: bool | None = True, status_result: object | None = None, meta_written: bool = False, meta_dirty_before: bool = False
+    env: SimpleNamespace,
+    *,
+    auto_commit: bool | None = True,
+    status_result: object | None = None,
+    meta_written: bool = False,
+    meta_dirty_before: bool = False,
+    wp_stamped: bool = False,
 ) -> None:
     implement_claim._commit_wp_claim_status(
         repo_root=env.repo,
@@ -227,6 +224,8 @@ def _claim(
         status_result=SimpleNamespace(status_changed=True) if status_result is None else status_result,
         meta_written=meta_written,
         meta_dirty_before=meta_dirty_before,
+        wp_file=env.wp_file,
+        wp_stamped=wp_stamped,
     )
 
 
@@ -268,7 +267,7 @@ def test_claim_commit_without_auto_commit_stages_the_claim_writes_and_commits_no
 
     assert git_out(claim_repo.repo, "rev-parse", "HEAD") == head_before
     staged = set(git_out(claim_repo.repo, "diff", "--cached", "--name-only").split())
-    assert staged == {f"kitty-specs/{_SLUG}/meta.json", f"kitty-specs/{_SLUG}/status.events.jsonl"}
+    assert staged == {f"kitty-specs/{_SLUG}/meta.json"}
     assert "auto-commit disabled, changes staged only" in capsys.readouterr().out
 
 
@@ -282,57 +281,40 @@ def test_claim_commit_commits_exactly_the_claim_written_paths_on_the_target_bran
     _claim(claim_repo, meta_written=True)
 
     assert git_out(claim_repo.repo, "log", "-1", "--format=%s") == "chore: WP01 claimed for implementation"
-    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/meta.json", f"kitty-specs/{_SLUG}/status.events.jsonl"}
-    assert "WP01 moved to 'doing'" in capsys.readouterr().out
+    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/meta.json"}
+    assert "WP01 moved to 'in_progress'" in capsys.readouterr().out
 
 
-@_GIT
 def test_claim_commit_leaves_meta_out_when_the_claim_did_not_write_it(claim_repo: SimpleNamespace) -> None:
     """``meta.json`` exists but the claim did not touch it: the commit does not infer inclusion from ``exists()``."""
-    _claim(claim_repo, meta_written=False)
+    _claim(claim_repo, meta_written=False, wp_stamped=True)
 
-    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/status.events.jsonl"}
+    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/tasks/WP01-demo.md"}
 
 
-@_GIT
-def test_claim_commit_skips_the_commit_when_nothing_is_left_to_commit(
-    claim_repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Coord topology: the status pair already went to the coordination branch, so the primary list is empty.
+def test_claim_commit_makes_no_commit_when_the_claim_wrote_no_file(claim_repo: SimpleNamespace, capsys: pytest.CaptureFixture[str]) -> None:
+    """The claim is a row in the Mission's ledger, so a claim that wrote no file has nothing to commit.
 
     Kills a mutant that calls ``safe_commit`` with no paths and prints a spurious "Could not auto-commit" warning.
     """
-    monkeypatch.setattr(implement_claim, "routes_through_coordination", lambda _topology: True)
     head_before = git_out(claim_repo.repo, "rev-parse", "HEAD")
 
     _claim(claim_repo)
 
     assert git_out(claim_repo.repo, "rev-parse", "HEAD") == head_before
     out = capsys.readouterr().out
-    assert "WP01 moved to 'doing'" in out
+    assert "WP01 moved to 'in_progress'" in out
     assert "Could not auto-commit" not in out
 
 
 @_GIT
 def test_claim_commit_warns_and_leaves_a_meta_json_that_was_dirty_before_the_claim(claim_repo: SimpleNamespace, capsys: pytest.CaptureFixture[str]) -> None:
-    _claim(claim_repo, meta_written=True, meta_dirty_before=True)
+    _claim(claim_repo, meta_written=True, meta_dirty_before=True, wp_stamped=True)
 
-    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/status.events.jsonl"}
+    assert _head_files(claim_repo.repo) == {f"kitty-specs/{_SLUG}/tasks/WP01-demo.md"}
     out = " ".join(capsys.readouterr().out.split())
     assert f"kitty-specs/{_SLUG}/meta.json had uncommitted changes before the claim" in out
     assert "left uncommitted" in out
-
-
-@_GIT
-def test_claim_commit_reraises_path_policy_error(claim_repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A ``.worktrees/``-nested artifact leaking into the primary bundle trips the real guard."""
-    leaked = claim_repo.repo / ".worktrees" / "coord" / "kitty-specs" / _SLUG / "status.json"
-    leaked.parent.mkdir(parents=True)
-    leaked.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr("specify_cli.cli.commands.agent.tasks._collect_status_artifacts", lambda feature_dir: [leaked])
-
-    with pytest.raises(SafeCommitPathPolicyError):
-        _claim(claim_repo)
 
 
 @_GIT
@@ -340,25 +322,23 @@ def test_claim_commit_reraises_head_mismatch(claim_repo: SimpleNamespace) -> Non
     git_out(claim_repo.repo, "checkout", "-qb", "feat/elsewhere")
 
     with pytest.raises(SafeCommitHeadMismatch):
-        _claim(claim_repo)
+        _claim(claim_repo, meta_written=True)
 
 
 @_GIT
 def test_claim_commit_softens_any_other_failure(claim_repo: SimpleNamespace, capsys: pytest.CaptureFixture[str]) -> None:
     """Re-claiming identical content is an empty commit, which ``safe_commit`` rejects: soft warning."""
-    _claim(claim_repo)
+    _claim(claim_repo, meta_written=True)
     capsys.readouterr()
 
-    _claim(claim_repo)
+    _claim(claim_repo, meta_written=True)
 
     out = capsys.readouterr().out
     assert "Warning: Could not auto-commit lane change:" in out
-    assert "moved to 'doing'" not in out
+    assert "moved to 'in_progress'" not in out
 
 
 def _seed_lane(feature_dir: Path, lane: Lane, actor: str) -> None:
-    # The fixture's placeholder log is not a valid event stream; start from a real one.
-    (feature_dir / "status.events.jsonl").unlink(missing_ok=True)
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -400,8 +380,7 @@ def test_start_status_records_the_claim(claim_repo: SimpleNamespace) -> None:
         (Lane.PLANNED, Lane.CLAIMED, "worktree"),
         (Lane.CLAIMED, Lane.IN_PROGRESS, "worktree"),
     ]
-    assert claim[0].policy_metadata is not None
-    assert claim[0].policy_metadata["agent"] == "alice"
+    assert materialize_snapshot(claim_repo.feature_dir).work_packages["WP01"]["agent"] == "alice"
 
 
 @_GIT
@@ -456,12 +435,12 @@ def test_a_non_git_failure_to_gather_the_claim_bundle_is_reported_as_unstaged(tm
     """
 
     def _unreadable_bundle() -> list[Path]:
-        raise OSError("status.json: permission denied")
+        raise OSError("meta.json: permission denied")
 
     with console.capture() as capture:
         implement_claim._stage_claim_writes(tmp_path, "WP01", _unreadable_bundle)
 
     text = " ".join(capture.get().split())
-    assert "Warning: Could not stage the claim's changes: status.json: permission denied" in text
-    assert "→ WP01 moved to 'doing' (auto-commit disabled, changes left unstaged)" in text
+    assert "Warning: Could not stage the claim's changes: meta.json: permission denied" in text
+    assert "→ WP01 moved to 'in_progress' (auto-commit disabled, changes left unstaged)" in text
     assert "Could not update WP status" not in text

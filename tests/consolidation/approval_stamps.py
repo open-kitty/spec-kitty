@@ -11,13 +11,12 @@ rule is unchanged, only the fixture states what was reviewed.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch
 from specify_cli.lanes.persistence import read_lanes_json
-from tests._support.status_seed import replace_status_rows
+from tests._support.status_seed import edit_status_rows
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -48,22 +47,15 @@ def approved_lane_tips(repo: Path, feature_dir: Path) -> dict[str, str]:
 
 
 def restamp_log_at_lane_tips(repo: Path, feature_dir: Path, *, coord_branch: str | None = None) -> None:
-    """Stamp every ``approved`` event of *feature_dir*'s log with its lane's CURRENT tip, and commit it.
+    """Record the Mission's history again with every ``approved`` move stamped with its lane's CURRENT tip.
 
-    Call it once the lane commits exist, with the target branch checked out and the log
-    tracked there. When *coord_branch* is given it is then fast-forwarded to the target, as
-    the production fixtures do after writing their status log.
+    Call it once the lane commits exist, with the target branch checked out. When *coord_branch*
+    is given it is then fast-forwarded to the target.
     """
     tips = approved_lane_tips(repo, feature_dir)
-    log = feature_dir / "status.events.jsonl"
-    original = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    events = [
-        with_lane_head(event, tips[str(event["wp_id"])]) if event.get("to_lane") == "approved" and event.get("wp_id") in tips else event for event in original
-    ]
-    if events == original:
-        return
-    replace_status_rows(log.parent, events)
-    _git(repo, "add", str(log.relative_to(repo)))
-    _git(repo, "commit", "-qm", "test: record that review approved the lane tips")
+    edit_status_rows(
+        feature_dir,
+        lambda event: with_lane_head(event, tips[str(event["wp_id"])]) if event.get("to_lane") == "approved" and event.get("wp_id") in tips else None,
+    )
     if coord_branch is not None:
         _git(repo, "branch", "-f", coord_branch, _git(repo, "rev-parse", "HEAD"))

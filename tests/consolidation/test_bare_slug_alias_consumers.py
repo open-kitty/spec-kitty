@@ -6,8 +6,7 @@ A coordination Mission whose primary directory is the bare slug
 target. Every coordination-kind file of the composed directory (the status pair,
 traces, matrices, the decision log, review cycles) rides the squash onto the
 target; ``_fold_alias_directory`` removes exactly those, after proving each one
-redundant (the status log: every event is in the unioned primary log; any other
-file: its bytes equal the primary directory's copy now or at the run's
+redundant (its bytes equal the primary directory's copy now or at the run's
 pre-mutation target tip), and returns them so the existing bookkeeping commit
 records the removal. Any file it cannot prove redundant refuses the whole fold
 before anything is deleted.
@@ -19,9 +18,8 @@ fold and the commit door directly.
 
 Mutation notes: reverting ``_fold_alias_directory`` (or its call in
 ``_phase_commit_and_assert``) turns the reproduction and
-``test_fold_removes_only_the_status_pair_after_proving_the_events`` red;
-reverting the event-preservation assert turns
-``test_fold_refuses_and_deletes_nothing_when_an_event_is_missing`` red; reverting
+``test_fold_removes_a_stored_status_pair_the_primary_directory_holds`` red;
+reverting
 the per-file proof turns ``test_fold_refuses_a_coordination_file_the_primary_directory_lacks``
 red.
 """
@@ -39,7 +37,7 @@ import pytest
 import typer
 
 from specify_cli.consolidation import phase_bookkeeping as pb
-from specify_cli.consolidation.bookkeeping_projection import AliasFileNotPreserved, AliasFoldRefusal, AliasStatusEventsNotPreserved
+from specify_cli.consolidation.bookkeeping_projection import AliasFileNotPreserved
 from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping
 
@@ -108,7 +106,6 @@ def _write_tracked_mission(
         feature_dir=repo / ".worktrees" / f"{_ALIAS}-coord" / "kitty-specs" / _ALIAS,
         target_events_path=primary / _EVENTS,
         final_bookkeeping_snapshots={},
-        done_marked_before_target=False,
         lanes_manifest=SimpleNamespace(target_branch="main"),
         state=state,
     )
@@ -120,10 +117,10 @@ def _fold(run: SimpleNamespace) -> list[Path]:
     return result
 
 
-def test_fold_removes_only_the_status_pair_after_proving_the_events(tmp_path: Path) -> None:
+def test_fold_removes_a_stored_status_pair_the_primary_directory_holds(tmp_path: Path) -> None:
     run = _write_tracked_mission(
         tmp_path,
-        primary_events=[_event("A"), _event("B", "claimed")],
+        primary_events=[_event("A")],
         alias_events=[_event("A")],
     )
     alias = tmp_path / "kitty-specs" / _ALIAS
@@ -139,7 +136,7 @@ def test_fold_removes_only_the_status_pair_after_proving_the_events(tmp_path: Pa
     assert set(run.final_bookkeeping_snapshots) == {alias / _EVENTS, alias / _STATUS}, "the removal is enrolled for rollback"
 
 
-def test_fold_refuses_and_deletes_nothing_when_an_event_is_missing(tmp_path: Path) -> None:
+def test_fold_refuses_and_deletes_nothing_when_a_stored_log_differs(tmp_path: Path) -> None:
     run = _write_tracked_mission(
         tmp_path,
         primary_events=[_event("A")],
@@ -147,22 +144,14 @@ def test_fold_refuses_and_deletes_nothing_when_an_event_is_missing(tmp_path: Pat
     )
     alias = tmp_path / "kitty-specs" / _ALIAS
 
-    with pytest.raises(AliasStatusEventsNotPreserved, match="ONLY-IN-ALIAS"):
+    with pytest.raises(AliasFileNotPreserved) as raised:
         _fold(run)
 
+    assert raised.value.relpaths == (_EVENTS,)
     assert (alias / _EVENTS).exists()
     assert (alias / _STATUS).exists()
     # The recorder saves run state under ``.kittify/``; only tracked files matter here.
     assert _git(tmp_path, "status", "--porcelain", "--untracked-files=no") == ""
-
-
-def test_fold_refuses_on_an_unreadable_alias_log_line(tmp_path: Path) -> None:
-    run = _write_tracked_mission(tmp_path, primary_events=[_event("A")], alias_events=["{not json"])
-
-    with pytest.raises(AliasStatusEventsNotPreserved, match="not an event"):
-        _fold(run)
-
-    assert (tmp_path / "kitty-specs" / _ALIAS / _EVENTS).exists()
 
 
 def test_fold_is_a_no_op_for_a_mission_whose_status_directory_is_its_primary_directory(tmp_path: Path) -> None:
@@ -326,19 +315,6 @@ def test_fold_does_not_confuse_a_nested_status_named_file_with_the_status_pair(t
     assert raised.value.relpaths == ("traces/status.json",)
 
 
-def test_fold_events_refusal_comes_first_and_is_still_the_events_refusal(tmp_path: Path) -> None:
-    run = _write_tracked_mission(tmp_path, primary_events=[_event("A")], alias_events=[_event("A"), _event("LOST")], alias_files={_TRACE: "unproven\n"})
-
-    with pytest.raises(AliasStatusEventsNotPreserved, match="LOST"):
-        _fold(run)
-
-
-def test_both_refusals_are_alias_fold_refusals_with_their_own_codes() -> None:
-    assert issubclass(AliasStatusEventsNotPreserved, AliasFoldRefusal)
-    assert issubclass(AliasFileNotPreserved, AliasFoldRefusal)
-    assert AliasStatusEventsNotPreserved.error_code != AliasFileNotPreserved.error_code
-
-
 def test_file_refusal_text_names_the_mission_the_directory_every_file_and_the_code(tmp_path: Path) -> None:
     run = _write_tracked_mission(tmp_path, primary_events=[_event("A")], alias_events=[_event("A")], alias_files={_TRACE: "t1\n", _DEEP: "t2\n"})
 
@@ -443,7 +419,6 @@ def _invariant_run(repo: Path, base: SimpleNamespace) -> SimpleNamespace:
         mission_number_meta_path=None,
         gate_artifact_restored_paths=[],
         final_bookkeeping_snapshots={},
-        done_marked_before_target=False,
         state=base.state,
     )
 

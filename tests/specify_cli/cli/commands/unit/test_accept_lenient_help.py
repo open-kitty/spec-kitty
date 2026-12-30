@@ -13,10 +13,9 @@ wording is caught here, independent of the failure-text test.
 
 from __future__ import annotations
 
+import pytest
 import typer
 from typer.testing import CliRunner
-
-import pytest
 
 from specify_cli.cli.commands.accept import accept
 

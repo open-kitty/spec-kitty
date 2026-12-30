@@ -458,7 +458,7 @@ _RUNS_PYTEST = re.compile(r"(?:^|[\s;&|(\"])pytest(?=\s|$)")
 
 
 def nightly_jobs_running_pytest_unsynced(workflow: Path) -> tuple[list[str], list[str]]:
-    """``(pytest jobs, those that run pytest before syncing the service extras)`` of *workflow*.
+    """``(pytest jobs, those that run pytest before syncing the services)`` of *workflow*.
 
     The nightly runs whole test trees, so any of its pytest jobs can collect a test that reads the pinned extras
     (``tests/pinned_service_assets.py`` fails closed with ``SERVICE_BINARY_MISSING`` without them). The repo-wide
@@ -488,7 +488,7 @@ def test_every_nightly_pytest_job_syncs_the_service_extras_first() -> None:
     assert {"performance", "stress", "integration-next-shard-1", "integration-next-shard-4"} <= set(running), (
         f"the scan must see the nightly's pytest jobs, saw {running}"
     )
-    assert unsynced == [], f"ci-nightly.yml jobs run pytest before {_ACTION_REF} (extras-only): {unsynced}"
+    assert unsynced == [], f"ci-nightly.yml jobs run pytest before {_ACTION_REF}: {unsynced}"
 
 
 @pytest.mark.parametrize(

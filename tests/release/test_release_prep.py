@@ -29,6 +29,8 @@ from specify_cli.release.changelog import (
 from specify_cli.release.payload import ReleasePrepPayload, build_release_prep_payload
 from specify_cli.release.version import propose_version
 from tests._perf_helpers import assert_timing_budget
+from tests._support.status_seed import seed_status_rows
+from tests.lane_test_utils import derive_mission_id
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -66,6 +68,7 @@ def _write_mission(
 
     meta = {
         "friendly_name": friendly_name,
+        "mission_id": derive_mission_id(mission_slug),
         "mission_number": mission_slug.split("-")[0],
         "created_at": "2026-01-01T00:00:00+00:00",
     }
@@ -482,10 +485,7 @@ def test_runs_within_5s_for_16_wps(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# #6612 — WP acceptance must follow the canonical reducer over the resolved
-# status surface (gap G-13). Red-first: these failed before the fix because
-# _wp_lane_from_event_log took the last ``to_lane`` in file order off the
-# primary mission dir and silently skipped corrupt lines.
+# #6612 — WP acceptance follows the status every other reader sees (gap G-13).
 # ---------------------------------------------------------------------------
 
 
@@ -515,105 +515,64 @@ def _status_event_row(
 
 
 def _write_event_log(mission_dir: Path, rows: list[dict[str, object]]) -> None:
-    """Write ``status.events.jsonl`` into a mission dir."""
+    """Write the status log an earlier release committed; nothing reads it for status any more."""
     mission_dir.joinpath("status.events.jsonl").write_text(
         "\n".join(json.dumps(row) for row in rows) + "\n",
         encoding="utf-8",
     )
 
 
-def test_changelog_classifies_wp_by_reduced_lane_not_file_order(tmp_path: Path) -> None:
-    """File order is not lane order after a union merge / out-of-order append.
-
-    The log below is a continuous chain in REDUCER order (by ``at``):
-    ``planned -> in_review`` (05-01) then ``in_review -> approved`` (05-02),
-    but is written to disk with the approval FIRST. The last ``to_lane`` in
-    file order is ``in_review``; the reduced lane is ``approved``.
-    """
-    _write_mission(tmp_path, "010-out-of-order", "Out Of Order", {"WP01": "in_progress"})
-    _write_event_log(
-        tmp_path / "kitty-specs" / "010-out-of-order",
+def test_changelog_classifies_wp_by_recorded_order_not_by_clock(tmp_path: Path) -> None:
+    """The last recorded move decides, also when its writer's clock runs behind: the WP is approved."""
+    slug = "010-out-of-order"
+    _write_mission(tmp_path, slug, "Out Of Order", {"WP01": "in_progress"})
+    seed_status_rows(
+        tmp_path / "kitty-specs" / slug,
         [
-            _status_event_row(
-                "010-out-of-order",
-                "WP01",
-                "in_review",
-                "approved",
-                "2026-05-02T10:00:00Z",
-                "e-approve",
-            ),
-            _status_event_row(
-                "010-out-of-order",
-                "WP01",
-                "planned",
-                "in_review",
-                "2026-05-01T09:00:00Z",
-                "e-review",
-            ),
+            _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-02T09:00:00Z", "e-review"),
+            _status_event_row(slug, "WP01", "in_review", "approved", "2026-05-01T10:00:00Z", "e-approve"),
         ],
     )
 
     changelog, slugs = build_changelog_block(tmp_path, since_tag=None)
 
-    assert "010-out-of-order" in slugs
+    assert slug in slugs
     assert "WP01" in changelog
 
 
-def test_changelog_excludes_wp_when_reducer_order_leaves_it_unaccepted(tmp_path: Path) -> None:
-    """The mirror image: file order ends accepted, reducer order does not."""
-    _write_mission(tmp_path, "011-out-of-order", "Mirror Case", {"WP01": "in_progress"})
-    _write_event_log(
-        tmp_path / "kitty-specs" / "011-out-of-order",
+def test_changelog_excludes_wp_reopened_after_its_approval(tmp_path: Path) -> None:
+    """The mirror image: by the writers' clocks the approval is last, in the ledger the reopening is."""
+    slug = "011-out-of-order"
+    _write_mission(tmp_path, slug, "Mirror Case", {"WP01": "in_progress"})
+    seed_status_rows(
+        tmp_path / "kitty-specs" / slug,
         [
-            # Later ``at`` (reducer-final): departure to in_review.
-            _status_event_row(
-                "011-out-of-order",
-                "WP01",
-                "approved",
-                "in_review",
-                "2026-05-02T10:00:00Z",
-                "e-reopen",
-            ),
-            _status_event_row(
-                "011-out-of-order",
-                "WP01",
-                "in_review",
-                "approved",
-                "2026-05-01T09:00:00Z",
-                "e-approve",
-            ),
+            _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-01T08:00:00Z", "e-review"),
+            _status_event_row(slug, "WP01", "in_review", "approved", "2026-05-02T10:00:00Z", "e-approve"),
+            _status_event_row(slug, "WP01", "approved", "in_review", "2026-05-01T09:00:00Z", "e-reopen"),
         ],
     )
 
-    changelog, slugs = build_changelog_block(tmp_path, since_tag=None)
+    _changelog, slugs = build_changelog_block(tmp_path, since_tag=None)
 
-    assert "011-out-of-order" not in slugs
+    assert slug not in slugs
 
 
-def test_changelog_fails_loudly_on_corrupt_status_log(tmp_path: Path) -> None:
-    """A corrupt log line must fail the build the way every other reader fails."""
+def test_changelog_fails_loudly_when_the_status_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unreadable status must fail the build the way every other reader fails, never count as "not accepted"."""
     from specify_cli.status import StoreError
+    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
-    _write_mission(tmp_path, "012-corrupt-log", "Corrupt Log", {"WP01": "in_progress"})
-    mission_dir = tmp_path / "kitty-specs" / "012-corrupt-log"
-    mission_dir.joinpath("status.events.jsonl").write_text(
-        json.dumps(
-            _status_event_row(
-                "012-corrupt-log",
-                "WP01",
-                "planned",
-                "in_review",
-                "2026-05-01T09:00:00Z",
-                "e-review",
-            )
-        )
-        + "\nthis line is not json\n",
-        encoding="utf-8",
-    )
+    _write_mission(tmp_path, "012-unreadable", "Unreadable Status", {"WP01": "in_progress"})
 
-    # The failure must be loud AND diagnosable: name the mission, not just
-    # the line number, when hundreds of missions are scanned (#6612 review).
-    with pytest.raises(StoreError, match=r"012-corrupt-log: .*line 2"):
+    def _refuse(_feature_dir: Path) -> None:
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
+
+    monkeypatch.setattr("specify_cli.status.reducer.materialize_snapshot", _refuse)
+
+    # The failure must be loud AND diagnosable: name the mission when hundreds of
+    # missions are scanned (#6612 review).
+    with pytest.raises(StoreError, match=r"012-unreadable: .*could not be read"):
         build_changelog_block(tmp_path, since_tag=None)
 
 
@@ -626,13 +585,12 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
-def test_changelog_reads_coordination_surface_not_stale_primary_copy(tmp_path: Path) -> None:
-    """Under coordination topology the authoritative log is the coord branch's.
+def test_changelog_reads_the_recorded_status_not_a_stale_committed_copy(tmp_path: Path) -> None:
+    """Under coordination topology the changelog classifies from the Mission's ledger.
 
-    The primary mission dir carries a stale ``in_review`` copy; the
-    coordination worktree carries the authoritative ``approved`` log. The
-    changelog must classify from the coordination surface (the #1735
-    split-brain class, closed for the changelog by #6612).
+    The primary mission dir carries the stale ``in_review`` log an earlier
+    release committed; the ledger says ``approved`` (the #1735 split-brain
+    class, closed for the changelog by #6612).
     """
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -645,7 +603,7 @@ def test_changelog_reads_coordination_surface_not_stale_primary_copy(tmp_path: P
     _git(repo, "commit", "-m", "init")
 
     slug = "coord-m"
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     primary_dir = repo / "kitty-specs" / slug
@@ -678,19 +636,12 @@ def test_changelog_reads_coordination_surface_not_stale_primary_copy(tmp_path: P
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "primary stale copy")
 
-    # Authoritative log on the coordination branch.
     _git(repo, "checkout", "-b", coord_branch)
     coord_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
     coord_dir.mkdir(parents=True)
-    _write_event_log(
-        coord_dir,
-        [
-            _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-01T09:00:00Z", "e-review"),
-            _status_event_row(slug, "WP01", "in_review", "approved", "2026-05-02T10:00:00Z", "e-approve"),
-        ],
-    )
+    (coord_dir / "notes.md").write_text("coordination notes\n", encoding="utf-8")
     _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "coord approved")
+    _git(repo, "commit", "-m", "coordination branch")
     _git(repo, "checkout", "main")
     # Materialize the coordination worktree at the registered location.
     _git(
@@ -699,6 +650,14 @@ def test_changelog_reads_coordination_surface_not_stale_primary_copy(tmp_path: P
         "add",
         str(repo / ".worktrees" / f"{slug}-{mid8}-coord"),
         coord_branch,
+    )
+
+    seed_status_rows(
+        primary_dir,
+        [
+            _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-01T09:00:00Z", "e-review"),
+            _status_event_row(slug, "WP01", "in_review", "approved", "2026-05-02T10:00:00Z", "e-approve"),
+        ],
     )
 
     changelog, slugs = build_changelog_block(repo, since_tag=None)
@@ -711,8 +670,7 @@ def _make_coord_branch_repo(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
     """Git fixture for a coordination-topology mission (#6612 review findings).
 
     Creates a repo whose primary mission dir carries a stale ``in_review``
-    copy of ``status.events.jsonl`` and whose coordination branch carries
-    the authoritative ``approved`` log. The caller decides whether the
+    copy of ``status.events.jsonl`` and which has a coordination branch. The caller decides whether the
     coordination worktree is materialized and whether the branch survives.
     """
     repo = tmp_path / "repo"
@@ -726,7 +684,7 @@ def _make_coord_branch_repo(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
     _git(repo, "commit", "-m", "init")
 
     slug = "coord-edge"
-    mission_id = "01ABCDEF1234567890123456"
+    mission_id = "01ABCDEF123456789012345678"
     mid8 = mission_id[:8]
     coord_branch = f"kitty/mission-{slug}-{mid8}"
     primary_dir = repo / "kitty-specs" / slug
@@ -759,36 +717,20 @@ def _make_coord_branch_repo(tmp_path: Path) -> tuple[Path, Path, str, str, str]:
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "primary stale copy")
 
-    # Authoritative log on the coordination branch.
     _git(repo, "checkout", "-b", coord_branch)
     coord_dir = repo / "kitty-specs" / f"{slug}-{mid8}"
     coord_dir.mkdir(parents=True)
-    _write_event_log(
-        coord_dir,
-        [
-            _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-01T09:00:00Z", "e-review"),
-            _status_event_row(slug, "WP01", "in_review", "approved", "2026-05-02T10:00:00Z", "e-approve"),
-        ],
-    )
+    (coord_dir / "notes.md").write_text("coordination notes\n", encoding="utf-8")
     _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "coord approved")
+    _git(repo, "commit", "-m", "coordination branch")
     _git(repo, "checkout", "main")
     return repo, primary_dir, slug, mid8, coord_branch
 
 
-def test_changelog_unmaterialized_coord_surface_never_reads_stale_primary(tmp_path: Path) -> None:
-    """Unmaterialized coordination worktree: frontmatter fallback, not the stale primary.
-
-    The coordination branch exists but its worktree is not materialized
-    (fresh-clone window, #4959), so no authoritative log is readable. The
-    changelog must fall back to the WP frontmatter (``in_progress`` → not
-    accepted) and must NOT classify from the stale primary copy — which
-    here says ``approved``, so a regression to the primary surface would
-    wrongly include the mission.
-    """
-    repo, primary_dir, slug, _mid8, _coord_branch = _make_coord_branch_repo(tmp_path)
-    # Discriminating stale copy: a continuous chain ending approved.
-    _write_event_log(
+def test_changelog_reads_the_ledger_when_the_coordination_worktree_is_absent(tmp_path: Path) -> None:
+    """A fresh clone has no coordination worktree (#4959): the served status decides, not the archived log beside the plan."""
+    repo, primary_dir, slug, _mid8, _coord_branch = _make_coord_branch_repo(tmp_path)  # the archive ends at in_review
+    seed_status_rows(
         primary_dir,
         [
             _status_event_row(slug, "WP01", "planned", "in_review", "2026-05-01T09:00:00Z", "e-review"),
@@ -798,8 +740,8 @@ def test_changelog_unmaterialized_coord_surface_never_reads_stale_primary(tmp_pa
 
     changelog, slugs = build_changelog_block(repo, since_tag=None)
 
-    assert slug not in slugs
-    assert "WP01" not in changelog
+    assert slug in slugs
+    assert "WP01" in changelog
 
 
 def test_changelog_raises_when_coordination_branch_deleted(tmp_path: Path) -> None:

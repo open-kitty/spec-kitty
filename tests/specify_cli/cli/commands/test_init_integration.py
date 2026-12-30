@@ -317,7 +317,7 @@ def test_init_fails_for_tracked_worktrees_content_without_mutating_index(
     # FR-003: init defines no Mission Type; the project supplies its own.
     assert not project.joinpath(".kittify", "mission-types").exists()
     assert project.joinpath(".kittify", "metadata.yaml").exists()
-    assert "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log" in project.joinpath(".gitattributes").read_text(encoding="utf-8")
+    assert "kitty-specs/**/issue-matrix.json merge=spec-kitty-issue-matrix" in project.joinpath(".gitattributes").read_text(encoding="utf-8")
     assert (
         subprocess.run(
             ["git", "check-ignore", "--quiet", ".worktrees/demo/file.txt"],

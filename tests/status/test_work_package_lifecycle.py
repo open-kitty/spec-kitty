@@ -9,12 +9,8 @@ import pytest
 
 from kernel.clock import now_utc, now_utc_iso, timedelta
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-from specify_cli.status.reducer import materialize_snapshot, reduce
-from specify_cli.status.store import (
-    append_annotations_atomic_verified,
-    read_event_stream,
-    read_events,
-)
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_event_stream, read_events
 from specify_cli.status.work_package_lifecycle import (
     GENERIC_IMPLEMENTATION_ACTORS,
     WorkPackageClaimConflict,
@@ -25,7 +21,7 @@ from specify_cli.status.work_package_lifecycle import (
     start_implementation_status,
     start_review_status,
 )
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events, start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -42,6 +38,7 @@ def _disable_status_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
 def _feature_dir(tmp_path: Path) -> Path:
     feature_dir = tmp_path / "kitty-specs" / "099-lifecycle-test"
     feature_dir.mkdir(parents=True)
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -60,7 +57,7 @@ def _event(
         wp_id=wp_id,
         from_lane=from_lane,
         to_lane=to_lane,
-        at=at or f"2026-04-26T10:00:0{event_id[-1]}+00:00",
+        at=at or f"2026-04-26T10:00:{int(event_id[-1], 36):02d}+00:00",
         actor=actor,
         force=False,
         execution_mode="worktree",
@@ -77,7 +74,7 @@ def _seed_reviewer_role_annotation(feature_dir: Path, *, actor: str, event_id: s
     fire; a binding-less holder (no such annotation) leaves ``role=None`` and
     degrades to ALLOW (best-effort collision).
     """
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -183,7 +180,7 @@ def test_start_implementation_batches_planned_to_in_progress(tmp_path: Path, see
         (Lane.PLANNED, Lane.CLAIMED),
         (Lane.CLAIMED, Lane.IN_PROGRESS),
     ]
-    snapshot = reduce(events)
+    snapshot = materialize_snapshot(feature_dir)
     assert snapshot.work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
 
 
@@ -206,7 +203,7 @@ def test_backgrounded_implementation_start_does_not_strand_claimed(tmp_path: Pat
     events = read_events(feature_dir)
     # genesis->planned seed, then the claimed + in_progress batch.
     assert [event.to_lane for event in events] == [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS]
-    assert reduce(events).work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
 
 
 def test_start_implementation_resumes_claimed_same_actor(tmp_path: Path) -> None:
@@ -264,23 +261,6 @@ def test_real_implement_and_review_claims_persist_structured_latest_binding(
     assert len(stream.annotations) == 1  # one atomic binding annotation
     assert stream.annotations[0].delta.agent_profile == "python-pedro"
 
-    # #3157: this event must sort strictly BETWEEN the real `now()` timestamp
-    # `start_implementation_status` (above) already recorded and the real
-    # `now()` timestamp `start_review_status` (below) is about to record, in
-    # `reduce()`'s `(e.at, e.event_id)` sort order -- forever, regardless of
-    # what wall-clock date the suite happens to run on. A second
-    # absolute-literal `at` (e.g. bumped to some later fixed year) would only
-    # buy a longer fuse on the same defect (spec.md's Revision History calls
-    # this out explicitly as the wrong fix). Capturing `datetime.now(UTC)`
-    # HERE, between the two calls, relies only on wall-clock time being
-    # monotonically non-decreasing during a single test run -- not on any
-    # absolute date -- so it is strictly later than every timestamp
-    # `start_implementation_status` already wrote (that call already
-    # returned) and strictly earlier than every timestamp `start_review_
-    # status` is about to write (that call has not started yet). This
-    # ordering property holds at ANY future run date, including the system
-    # clock advanced by ten years: it is derived relative to the call's own
-    # execution moment, never a second fixed literal.
     seed_status_event(
         feature_dir,
         _event(
@@ -288,20 +268,6 @@ def test_real_implement_and_review_claims_persist_structured_latest_binding(
             from_lane=Lane.IN_PROGRESS,
             to_lane=Lane.FOR_REVIEW,
             actor="claude",
-            # Stale-test fix (2026-08-05): this event's ``at`` must sort after
-            # the real ``datetime.now(UTC)`` timestamps that
-            # ``start_implementation_status`` just wrote above -- the
-            # reducer's transition fold is chronological (sorted by
-            # ``(at, event_id)``), so whichever event has the later
-            # timestamp wins as the WP's current lane. Originally hardcoded
-            # to a fixed "2026-08-01T10:00:00+00:00" (added 2026-07-21,
-            # #2816), which relied on the wall clock never reaching that
-            # date; once it did, this literal sorted *before* the
-            # just-recorded "now" events, resurrecting in_progress as the
-            # current lane and rejecting the subsequent
-            # ``start_review_status`` call. Anchoring to real "now" removes
-            # the wall-clock time bomb while preserving the test's intent
-            # (a later, real transition into for_review).
             at=now_utc_iso(),
         ),
     )
@@ -354,7 +320,7 @@ def test_interrupted_implementation_claim_recovers_with_progress_event(tmp_path:
     assert result.from_lane == Lane.CLAIMED
     assert events[-1].from_lane == Lane.CLAIMED
     assert events[-1].to_lane == Lane.IN_PROGRESS
-    assert reduce(events).work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.IN_PROGRESS
 
 
 def test_start_implementation_rejects_claimed_different_actor(tmp_path: Path) -> None:
@@ -376,7 +342,7 @@ def test_start_implementation_rejects_claimed_different_actor(tmp_path: Path) ->
         )
 
     assert exc_info.value.claimed_by == "other-agent"
-    assert len(read_events(feature_dir)) == 1
+    assert len(read_events(feature_dir)) == 2  # the seeded moves, from the first one
 
 
 def test_interrupted_claim_by_different_actor_returns_claim_diagnostic(tmp_path: Path) -> None:
@@ -399,7 +365,7 @@ def test_interrupted_claim_by_different_actor_returns_claim_diagnostic(tmp_path:
 
     assert exc_info.value.claimed_by == "other-agent"
     assert exc_info.value.requesting_actor == "claude"
-    assert reduce(read_events(feature_dir)).work_packages["WP01"]["lane"] == Lane.CLAIMED
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.CLAIMED
 
 
 def test_start_implementation_noops_in_progress_same_actor(tmp_path: Path) -> None:
@@ -418,7 +384,7 @@ def test_start_implementation_noops_in_progress_same_actor(tmp_path: Path) -> No
     )
 
     assert result.no_op is True
-    assert len(read_events(feature_dir)) == 2
+    assert len(read_events(feature_dir)) == 3  # the seeded moves, from the first one
 
 
 def test_start_implementation_rejects_in_progress_different_actor(tmp_path: Path) -> None:
@@ -470,7 +436,7 @@ def test_start_implementation_resumes_in_progress_user_actor_noop(tmp_path: Path
     )
 
     assert result.no_op is True
-    assert len(read_events(feature_dir)) == 2
+    assert len(read_events(feature_dir)) == 3  # the seeded moves, from the first one
 
 
 def _start_wp(
@@ -745,7 +711,7 @@ def test_slow_review_claim_uses_in_review_not_claimed(tmp_path: Path) -> None:
     assert result.to_lane == Lane.IN_REVIEW
     assert events[-1].from_lane == Lane.FOR_REVIEW
     assert events[-1].to_lane == Lane.IN_REVIEW
-    assert reduce(events).work_packages["WP01"]["lane"] == Lane.IN_REVIEW
+    assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == Lane.IN_REVIEW
 
 
 def test_start_review_noops_same_reviewer(tmp_path: Path) -> None:
@@ -772,7 +738,7 @@ def test_start_review_noops_same_reviewer(tmp_path: Path) -> None:
     )
 
     assert result.no_op is True
-    assert len(read_events(feature_dir)) == 1
+    assert len(read_events(feature_dir)) == 2  # the seeded moves, from the first one
 
 
 def test_start_review_rejects_second_reviewer(tmp_path: Path) -> None:
@@ -841,7 +807,7 @@ def test_start_review_allows_second_reviewer_when_holder_binding_less(tmp_path: 
     )
 
     assert result.no_op is True
-    assert len(read_events(feature_dir)) == 1
+    assert len(read_events(feature_dir)) == 2  # the seeded moves, from the first one
 
 
 def test_start_review_rejects_non_review_lane(tmp_path: Path) -> None:
@@ -941,7 +907,7 @@ def test_start_implementation_resume_is_not_regated_when_dependency_regresses(tm
 
     assert result.no_op is True
     assert result.events == ()
-    assert reduce(read_events(feature_dir)).work_packages["WP02"]["lane"] == Lane.IN_PROGRESS
+    assert materialize_snapshot(feature_dir).work_packages["WP02"]["lane"] == Lane.IN_PROGRESS
 
 
 def _rel_event(
@@ -1094,51 +1060,6 @@ def test_review_lane_hint_names_the_route(lane: str, expected: str | None, capsy
 
 
 _SEED_ACTOR = "migration:backfill_runtime_state"
-
-
-def _append_backfill_seed(feature_dir: Path) -> None:
-    """The corpus seed shape: a ``planned -> claimed`` event by the backfill migration, appended last."""
-    seed_status_event(feature_dir, _event("01AAAA0000000000000000009A", from_lane=Lane.PLANNED, to_lane=Lane.CLAIMED, actor=_SEED_ACTOR))
-
-
-@pytest.mark.regression
-def test_review_lane_resume_admits_the_real_implementer_past_an_appended_seed(tmp_path: Path) -> None:
-    """#6257: a backfill seed appended after the real claim does not displace the implementer of record."""
-    feature_dir = _feature_dir(tmp_path)
-    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
-    _append_backfill_seed(feature_dir)
-
-    result = _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
-
-    assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
-
-
-@pytest.mark.regression
-def test_review_lane_resume_refusal_names_the_real_implementer_not_the_seed(tmp_path: Path) -> None:
-    """#6257: another tool is refused, and the conflict names the real implementer (control: test_start_implementation_refuses_other_actor_on_for_review)."""
-    feature_dir = _feature_dir(tmp_path)
-    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
-    _append_backfill_seed(feature_dir)
-
-    with pytest.raises(WorkPackageClaimConflict) as exc_info:
-        _start_wp(feature_dir, tmp_path, actor="gemini", review_lane_exit=True)
-
-    assert exc_info.value.claimed_by == "claude"
-    assert _SEED_ACTOR not in str(exc_info.value)
-
-
-@pytest.mark.regression
-def test_seeds_only_work_package_has_no_implementer_of_record_on_for_review(tmp_path: Path) -> None:
-    """#6257 (user decision): seeds never qualify, so a generic-plus-seed WP fails closed (control: test_generic_only_implementer_is_refused_on_for_review)."""
-    feature_dir = _feature_dir(tmp_path)
-    _seed_review_lane(feature_dir, Lane.FOR_REVIEW, implementer="user")
-    _append_backfill_seed(feature_dir)
-
-    with pytest.raises(WorkPackageClaimConflict) as exc_info:
-        _start_wp(feature_dir, tmp_path, actor="claude", review_lane_exit=True)
-
-    assert exc_info.value.claimed_by == "unknown"
-    assert "implementer of record (none on record)" in str(exc_info.value)
 
 
 def _seed_for_review_with_implementer(feature_dir: Path, implementer: str | dict[str, str | None]) -> None:

@@ -18,6 +18,7 @@ from tests.utils import REPO_ROOT
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA, SCHEMA_CAPABILITIES
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.git_repo
 
@@ -61,8 +62,8 @@ def _write_valid_meta(feature_dir: Path, slug: str, target_branch: str) -> None:
     ensure_recorded_lifecycle(feature_dir)
 
 
-def _seed_status_event_log(feature_dir: Path, slug: str, wp_id: str) -> None:
-    """Seed status.events.jsonl with a genesis->planned bootstrap event.
+def _seed_bootstrap_move(feature_dir: Path, slug: str, wp_id: str) -> None:
+    """Record the genesis->planned bootstrap move.
 
     The FSM genesis gate (added by the WP-lane-state-machine mission) rejects
     ``implement`` for any WP whose event log has no entry.  Test fixtures that
@@ -87,10 +88,7 @@ def _seed_status_event_log(feature_dir: Path, slug: str, wp_id: str) -> None:
         "to_lane": "planned",
         "wp_id": wp_id,
     }
-    (feature_dir / "status.events.jsonl").write_text(
-        json.dumps(seed_event, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [seed_event])
 
 
 def _run_checkout_cli(project_dir: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -185,7 +183,7 @@ dependencies: []
     # Seed the status event log so the FSM genesis gate sees WP01 as finalized.
     # The gate (added by the WP-lane-state-machine mission) rejects implement
     # for WPs with no events; seeding genesis->planned mirrors finalize-tasks.
-    _seed_status_event_log(feature_dir, "001-test-feature", "WP01")
+    _seed_bootstrap_move(feature_dir, "001-test-feature", "WP01")
 
     # Create initial .gitignore if it exists
     gitignore_path = tmp_path / ".gitignore"
@@ -300,7 +298,7 @@ dependencies: []
     # Seed the status event log so the FSM genesis gate sees WP01 as finalized.
     # The gate (added by the WP-lane-state-machine mission) rejects implement
     # for WPs with no events; seeding genesis->planned mirrors finalize-tasks.
-    _seed_status_event_log(feature_dir, "001-test-feature", "WP01")
+    _seed_bootstrap_move(feature_dir, "001-test-feature", "WP01")
 
     # Create initial .gitignore
     gitignore_path = tmp_path / ".gitignore"
@@ -431,7 +429,7 @@ dependencies: []
     # Seed the status event log so the FSM genesis gate sees WP01 as finalized.
     # The gate (added by the WP-lane-state-machine mission) rejects implement
     # for WPs with no events; seeding genesis->planned mirrors finalize-tasks.
-    _seed_status_event_log(feature_dir, "001-test-feature", "WP01")
+    _seed_bootstrap_move(feature_dir, "001-test-feature", "WP01")
 
     # Commit initial state
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)

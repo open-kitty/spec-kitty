@@ -22,7 +22,6 @@ import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.coordination import status_transition
-from specify_cli.retrospective import summary as retrospective_summary
 from specify_cli.review import cycle as review_cycle
 from specify_cli.status import aggregate as status_aggregate
 
@@ -92,17 +91,6 @@ def test_aggregate_find_meta_path_tolerates_deleted_coord(tmp_path: Path) -> Non
 
     assert meta_path == mission_dir / "meta.json"
     assert primary_dir.resolve() == mission_dir.resolve()
-
-
-def test_retrospective_summary_proposal_counts_tolerate_deleted_coord(
-    tmp_path: Path,
-) -> None:
-    """Summary statistics reader returns zeros rather than raising on deleted coord."""
-    _seed_repo(tmp_path, deleted_coord=True)
-
-    counts = retrospective_summary._read_proposal_events(tmp_path, MISSION_DIR_NAME)
-
-    assert counts == (0, 0, 0)
 
 
 # ---------------------------------------------------------------------------

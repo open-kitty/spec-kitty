@@ -19,7 +19,7 @@ from specify_cli.core.worktree_topology import FeatureTopology, WPTopologyEntry,
 from specify_cli.policy.config import MergeGateConfig
 from specify_cli.policy.merge_gates import evaluate_merge_gates
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.verify_enhanced import run_enhanced_verify
 from tests._support.status_seed import seed_status_event
 
@@ -87,7 +87,7 @@ def test_status_snapshot_emits_canonical_mission_fields(tmp_path: Path) -> None:
     _repo_root, mission_dir = _make_mission(tmp_path)
     _append_lane_event(mission_dir)
 
-    payload = materialize(mission_dir).to_dict()
+    payload = materialize_snapshot(mission_dir).to_dict()
 
     assert payload["mission_slug"] == mission_dir.name
     # Post-083: mission_number is display-only (FR-044). Pipelines that route
@@ -236,7 +236,7 @@ def test_agent_status_payload_emits_canonical_mission_fields(tmp_path: Path) -> 
 
     with (
         patch("specify_cli.agent_utils.status.locate_project_root", return_value=repo_root),
-        patch("specify_cli.agent_utils.status.get_main_repo_root", return_value=repo_root),
+        patch("specify_cli.agent_utils.status.get_status_read_root", return_value=repo_root),
     ):
         payload = show_kanban_status(mission_dir.name)
 

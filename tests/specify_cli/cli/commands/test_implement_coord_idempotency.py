@@ -26,8 +26,8 @@ import pytest
 import typer
 
 from mission_runtime.context import CommitTarget
-from specify_cli.coordination.planning_commit import PlanningPlacement
 from specify_cli.cli.commands.implement_cores import PlanningArtifactStagingPlan, resolve_planning_artifact_staging
+from specify_cli.coordination.planning_commit import PlanningPlacement
 
 # Real-git-repo + real BookkeepingTransaction integration test (mirrors the
 # sibling test_tasks_move_task_cwd.py markers so a CI gate selects it and the

@@ -2,12 +2,12 @@
 
 ``specify_cli.consolidation.drivers._load_json_object`` routes its decode through the public L2 reader
 ``parse_meta_file`` (``on_malformed="raise"``) so a corrupt merge-blob
-``meta.json`` fails LOUD and NAMED — an ``EventLogMergeError`` carrying the path —
+``meta.json`` fails LOUD and NAMED — an ``_MetaMergeError`` carrying the path —
 instead of the pre-routing bare, unnamed ``json.JSONDecodeError`` (mission
 ``meta-json-fail-closed-routing-01KZPJ1F`` / site E / FR-005 / C-010). The benign
 contracts are preserved: an empty/whitespace-only blob yields ``{}`` and a valid
 object round-trips unchanged; a non-object top level stays an
-``EventLogMergeError``.
+``_MetaMergeError``.
 
 Site E is a plain on-disk ``Path`` (git materializes the ``%O``/``%A``/``%B``
 merge inputs as sibling temp files), so these are pure on-disk unit assertions —
@@ -23,31 +23,31 @@ from pathlib import Path
 import pytest
 
 from specify_cli.consolidation.drivers import _load_json_object
-from specify_cli.status import EventLogMergeError
+from specify_cli.consolidation.drivers import _MetaMergeError
 
 pytestmark = pytest.mark.fast
 
 
 def test_corrupt_meta_blob_fails_loud_and_names_path(tmp_path: Path) -> None:
-    """A malformed blob raises a NAMED ``EventLogMergeError`` that names the path.
+    """A malformed blob raises a NAMED ``_MetaMergeError`` that names the path.
 
     Red-first proof: pre-routing, ``_load_json_object`` let a bare
-    ``json.JSONDecodeError`` escape here (unnamed, NOT an ``EventLogMergeError``);
+    ``json.JSONDecodeError`` escape here (unnamed, NOT an ``_MetaMergeError``);
     routing site E through ``parse_meta_file(on_malformed="raise")`` and
-    translating the failure to ``EventLogMergeError(path)`` is what turns this
+    translating the failure to ``_MetaMergeError(path)`` is what turns this
     green.
     """
     blob = tmp_path / "meta.json"
     blob.write_text("{ not valid json", encoding="utf-8")
-    with pytest.raises(EventLogMergeError, match=re.escape(str(blob))):
+    with pytest.raises(_MetaMergeError, match=re.escape(str(blob))):
         _load_json_object(blob)
 
 
 def test_non_object_blob_raises_named_merge_error(tmp_path: Path) -> None:
-    """A JSON array (non-object) top level stays an ``EventLogMergeError`` (preserved)."""
+    """A JSON array (non-object) top level stays an ``_MetaMergeError`` (preserved)."""
     blob = tmp_path / "meta.json"
     blob.write_text("[1, 2, 3]", encoding="utf-8")
-    with pytest.raises(EventLogMergeError, match="not a JSON object"):
+    with pytest.raises(_MetaMergeError, match="not a JSON object"):
         _load_json_object(blob)
 
 

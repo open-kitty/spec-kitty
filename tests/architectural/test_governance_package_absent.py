@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -42,7 +41,7 @@ import typer
 import typer._click as click
 
 import specify_cli
-from tests.integration.cli_mission_fixture_7545 import CliMission, create_mission, init_repo, isolated_env
+from tests.integration.cli_mission_fixture_7545 import CliMission, create_mission, init_repo
 
 pytestmark = pytest.mark.architectural
 
@@ -182,9 +181,8 @@ _STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?
 _DURATION = re.compile(r"\b\d+(?:\.\d+)?\s?(?:ms|s)\b")
 
 
-def _normalise(text: str, roots: Iterable[Path]) -> str:
-    for root in roots:
-        text = text.replace(str(root), "<ROOT>")
+def _normalise(text: str, mission: CliMission) -> str:
+    text = text.replace(str(mission.repo.parent), "<ROOT>").replace(mission.slug, "<MISSION>").replace(mission.slug.rsplit("-", 1)[-1], "<MID8>")
     return _DURATION.sub("<T>", _STAMP.sub("<AT>", _ULID.sub("<ULID>", _HEX.sub("<SHA>", text))))
 
 
@@ -215,29 +213,26 @@ def plant_incumbent_material(repo: Path) -> None:
     subprocess.run(["git", "commit", "-qm", "incumbent governance material"], cwd=repo, check=True, capture_output=True)
 
 
-def _twin(source: Path, target: Path, slug: str) -> CliMission:
-    shutil.copytree(source, target, symlinks=True)
-    return CliMission(target / "repo", isolated_env(target), slug, "single_branch")
+def _mission(home: Path) -> CliMission:
+    """A Mission of its own: two copies of one Mission would share its ledger, so one run would change the other's status."""
+    repo, env = init_repo(home)
+    return create_mission(repo, env, "alpha", topology="single_branch")
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
 @pytest.mark.slow
 @pytest.mark.timeout(900)
+@pytest.mark.usefixtures("real_events")
 def test_incumbent_governance_material_changes_nothing_an_agent_sees(tmp_path: Path) -> None:
-    source = tmp_path / "source"
-    repo, env = init_repo(source)
-    slug = create_mission(repo, env, "alpha", topology="single_branch").slug
-
-    clean = _twin(source, tmp_path / "clean", slug)
-    planted = _twin(source, tmp_path / "planted", slug)
+    clean = _mission(tmp_path / "clean")
+    planted = _mission(tmp_path / "planted")
     plant_incumbent_material(planted.repo)
 
     seen_clean = _transcript(clean)
     seen_planted = _transcript(planted)
-    roots = (planted.repo.parent, clean.repo.parent, source)
     joined = "\n".join(seen_planted)
     assert "rc=0" in joined and "WP01" in joined, f"positive control: the commands ran against the Mission:\n{joined[:4000]}"
     assert any(step.startswith("--- ") for step in seen_clean), "positive control: the issued prompt files were read"
     assert _SENTINEL not in joined, f"an incumbent governance path still reaches an agent:\n{joined}"
-    assert [_normalise(step, roots) for step in seen_planted] == [_normalise(step, roots) for step in seen_clean]
+    assert [_normalise(step, planted) for step in seen_planted] == [_normalise(step, clean) for step in seen_clean]

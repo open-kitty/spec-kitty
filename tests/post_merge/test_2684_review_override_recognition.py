@@ -45,7 +45,7 @@ from specify_cli.post_merge.review_artifact_consistency import (
     review_artifact_finding_diagnostic,
 )
 from specify_cli.review.artifacts import ReviewCycleArtifact
-from specify_cli.status import materialize
+from specify_cli.status import materialize_snapshot
 from specify_cli.status.emit import emit_inner_state_changed
 from specify_cli.status.models import Lane, ReviewOverride, ReviewResult, StatusEvent, WPInnerStateDelta
 from tests._support.status_seed import seed_status_event
@@ -53,7 +53,7 @@ from tests._support.status_seed import seed_status_event
 pytestmark = [pytest.mark.integration]
 
 _MISSION_SLUG = "wp-runtime-state-eviction-01KXWN13"
-_MISSION_ID = "01KXWN13EVICTION00000000000"
+_MISSION_ID = "01KXWN13EV1CT10N0000000000"
 _WP_ID = "WP01"
 _WP_SLUG = "WP01-regression-harness"
 
@@ -157,7 +157,7 @@ def test_event_sourced_complete_override_does_not_block_merge(tmp_path: Path) ->
     assert ReviewCycleArtifact.from_file(artifact_path).override_actor is None, "Artifact frontmatter must carry no override — recognition is snapshot-only"
 
     # (b) The reduced ``review`` snapshot slot carries the override.
-    snapshot = materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     review_slot = snapshot.work_packages[_WP_ID].get("review")
     assert review_slot is not None, "review snapshot slot must carry the override"
     assert ReviewOverride.from_dict(review_slot).complete
@@ -230,7 +230,7 @@ def test_incomplete_event_sourced_override_still_blocks_merge(tmp_path: Path) ->
         repo_root=tmp_path,
     )
 
-    review_slot = materialize(feature_dir).work_packages[_WP_ID].get("review")
+    review_slot = materialize_snapshot(feature_dir).work_packages[_WP_ID].get("review")
     assert review_slot is not None
     assert not ReviewOverride.from_dict(review_slot).complete, "Override with a blank field must be incomplete"
 

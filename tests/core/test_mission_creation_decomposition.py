@@ -303,63 +303,26 @@ def test_create_writes_exactly_created_and_specify_started(repo: Path, predeterm
     assert not (result.feature_dir / "status.events.jsonl").exists(), "#5440: a coord create keeps no primary status log"
 
 
-def test_scaffold_commit_is_single_commit_excluding_spec_md(repo: Path) -> None:
-    """Re-pinned (coord-artifact-single-home-01M3V4BE WP06, D6/D4): a coord-topology
-    (the default, S9) create no longer scaffolds ``status.events.jsonl`` on the
-    target branch at all (#5440) -- it is seeded straight onto the coordination
-    branch instead and carries the D4 seed-marker trailer. ``meta.json`` /
-    ``tasks/*`` stay the positive controls (C-008: unchanged for every topology).
-    """
-    result = create_mission_core(repo, "scaffold-commit", **{"mission": "software-dev", **_summary("scaffold-commit")})
+@pytest.mark.parametrize("topology", [MissionTopology.COORD, MissionTopology.LANES, MissionTopology.SINGLE_BRANCH], ids=lambda t: t.value)
+def test_scaffold_commit_is_single_commit_excluding_spec_md_and_status(repo: Path, topology: MissionTopology) -> None:
+    """The scaffold commit is the one commit a create makes. Status is in the Mission's ledger, so no
+    branch carries a status log, the coordination branch of a coord create included (#5440)."""
+    result = create_mission_core(repo, "scaffold-commit", topology=topology, **{"mission": "software-dev", **_summary("scaffold-commit")})
     head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
-    parent_count = _git(repo, "rev-list", "--count", head).stdout.decode().strip()
-    assert parent_count == "2"  # init + scaffold commit
+    assert _git(repo, "rev-list", "--count", head).stdout.decode().strip() == "2"  # init + scaffold commit
     tree_files = _git(repo, "ls-tree", "-r", "--name-only", head).stdout.decode().splitlines()
-    slug = result.mission_slug
-    assert f"kitty-specs/{slug}/meta.json" in tree_files
-    assert f"kitty-specs/{slug}/status.events.jsonl" not in tree_files
-    assert f"kitty-specs/{slug}/tasks/README.md" in tree_files
-    assert f"kitty-specs/{slug}/tasks/.gitkeep" in tree_files
-    assert f"kitty-specs/{slug}/spec.md" not in tree_files
+    mission_rel = f"kitty-specs/{result.mission_slug}"
+    assert {f"{mission_rel}/meta.json", f"{mission_rel}/tasks/README.md", f"{mission_rel}/tasks/.gitkeep"} <= set(tree_files)
+    assert f"{mission_rel}/spec.md" not in tree_files
+    assert f"{mission_rel}/status.events.jsonl" not in tree_files
 
-    coordination_branch = result.meta["coordination_branch"]
-    coord_tree_files = _git(repo, "ls-tree", "-r", "--name-only", coordination_branch).stdout.decode().splitlines()
-    assert f"kitty-specs/{slug}/status.events.jsonl" in coord_tree_files, "the coordination branch must carry the seeded status log instead"
-    trailer = _git(repo, "log", "--format=%(trailers:key=Spec-Kitty-Coordination-Seed,valueonly)", coordination_branch).stdout.decode().splitlines()
-    assert result.meta["mission_id"] in {line.strip() for line in trailer if line.strip()}, "create's own commit must carry the D4 seed-marker trailer"
-
-
-def test_scaffold_commit_is_single_commit_excluding_spec_md_lanes_control(repo: Path) -> None:
-    """C-008 control: a ``lanes`` (non-coordination) create keeps the pre-WP06 tree byte-identical."""
-    result = create_mission_core(repo, "scaffold-commit-lanes", topology=MissionTopology.LANES, **{"mission": "software-dev", **_summary("scaffold-commit-lanes")})
-    head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
-    parent_count = _git(repo, "rev-list", "--count", head).stdout.decode().strip()
-    assert parent_count == "2"  # init + scaffold commit
-    tree_files = _git(repo, "ls-tree", "-r", "--name-only", head).stdout.decode().splitlines()
-    slug = result.mission_slug
-    assert f"kitty-specs/{slug}/meta.json" in tree_files
-    assert f"kitty-specs/{slug}/status.events.jsonl" in tree_files
-    assert f"kitty-specs/{slug}/tasks/README.md" in tree_files
-    assert f"kitty-specs/{slug}/tasks/.gitkeep" in tree_files
-    assert f"kitty-specs/{slug}/spec.md" not in tree_files
-    assert not result.meta.get("coordination_branch")
-
-
-def test_single_branch_scaffold_commit_keeps_the_status_log(repo: Path) -> None:
-    """Branch-flat topologies have no coordination surface: the log rides the scaffold."""
-    result = create_mission_core(
-        repo,
-        "flat-scaffold",
-        topology=MissionTopology.SINGLE_BRANCH,
-        **{"mission": "software-dev", **_summary("flat-scaffold")},
-    )
-    head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
-    tree_files = _git(repo, "ls-tree", "-r", "--name-only", head).stdout.decode().splitlines()
-    slug = result.mission_slug
-    assert f"kitty-specs/{slug}/meta.json" in tree_files
-    assert f"kitty-specs/{slug}/status.events.jsonl" in tree_files
-    assert f"kitty-specs/{slug}/tasks/README.md" in tree_files
-    assert not (repo / ".worktrees").exists()
+    coordination_branch = result.meta.get("coordination_branch")
+    assert bool(coordination_branch) is (topology is MissionTopology.COORD)
+    if coordination_branch:
+        base = _git(repo, "rev-parse", f"{head}~1").stdout.decode().strip()
+        assert _git(repo, "rev-parse", coordination_branch).stdout.decode().strip() == base, "create commits nothing on the coordination branch"
+    else:
+        assert not (repo / ".worktrees").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -594,21 +557,20 @@ def test_coord_create_scaffold_commit_keeps_status_off_target_branch(
 
 @pytest.mark.parametrize("via", ["core", "cli_topology", "cli_pr_bound"])
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
-def test_coord_create_seeds_coordination_branch_and_reads_materialized(
+def test_coord_create_reads_materialized_and_commits_no_status(
     tmp_path: Path,
     topology: MissionTopology,
     via: str,
 ) -> None:
-    """R1b: the coordination branch carries ``MissionCreated`` + ``SpecifyStarted``
-    from birth, the production read classifier reports the surface MATERIALIZED,
-    and the coordination Mission dir holds COORD records only -- never ``meta.json``,
-    ``spec.md`` or ``tasks/README.md`` (US1.3).
+    """R1b: the production read classifier reports the coordination surface MATERIALIZED from
+    birth; the coordination branch carries no status log (it is in the ledger), and the
+    coordination Mission dir never holds ``meta.json``, ``spec.md`` or ``tasks/README.md`` (US1.3).
     """
     coord = make_coord_mission(tmp_path, topology, via=via, slug="status-placement-materialized")
     mission_rel = f"kitty-specs/{coord.mission_dir_name}"
 
     coord_tree = _git(coord.repo_root, "ls-tree", "-r", "--name-only", coord.coordination_branch).stdout.decode().splitlines()
-    assert f"{mission_rel}/status.events.jsonl" in coord_tree, "the coordination branch must carry the seeded status log"
+    assert f"{mission_rel}/status.events.jsonl" not in coord_tree
 
     read_location = placement_seam(coord.repo_root, coord.mission_dir_name, owned=None).read_dir(MissionArtifactKind.STATUS_STATE)
     assert read_location.resolve() == coord.coord_mission_dir.resolve(), "the production read classifier must resolve inside the coordination worktree"
@@ -620,9 +582,9 @@ def test_coord_create_seeds_coordination_branch_and_reads_materialized(
     assert not (coord.coord_mission_dir / "tasks" / "README.md").exists()
 
 
-def test_coord_create_protected_primary_default_topology_still_seeds(tmp_path: Path) -> None:
+def test_coord_create_protected_primary_keeps_status_off_every_branch(tmp_path: Path) -> None:
     """``--pr-bound --start-branch <topic>`` on a protected primary (post-tasks squad
-    R-m4) still carries the R1 history-probe + R1b seed/materialize shape.
+    R-m4) still carries the R1 history-probe + R1b shape.
 
     S7 #7282 (ADR 2026-11-06-3): with no ``--topology`` the create is now a
     provisional ``single_branch``, so ``coord`` is requested explicitly here.
@@ -647,4 +609,4 @@ def test_coord_create_protected_primary_default_topology_still_seeds(tmp_path: P
     assert touching_commits.strip() == ""
 
     coord_tree = _git(coord.repo_root, "ls-tree", "-r", "--name-only", coord.coordination_branch).stdout.decode().splitlines()
-    assert f"{mission_rel}/status.events.jsonl" in coord_tree
+    assert f"{mission_rel}/status.events.jsonl" not in coord_tree

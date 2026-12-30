@@ -25,7 +25,7 @@ import pytest
 
 from tests.terminus.conftest import _SRC, CoordMission, blob_present_at, build_coord_mission, run_terminus
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 _LANE_TIP_PREFIX = "refs/spec-kitty/lane-tip/"
 _ON_LINUX = sys.platform.startswith("linux")
@@ -146,7 +146,7 @@ def _three_lane_mission(tmp_path: Path, mid8: str) -> CoordMission:
 
 
 @pytest.fixture(scope="module")
-def dirtied_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[CoordMission, subprocess.CompletedProcess[str]]:
+def dirtied_run(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> tuple[CoordMission, subprocess.CompletedProcess[str]]:
     """lane-a and lane-b have worktrees; lane-b gains an untracked file AFTER the preflight and the gate."""
     mission = _three_lane_mission(tmp_path_factory.mktemp("dirtied"), "01M7280A")
     add_lane_worktrees(mission, ("lane-a", "lane-b"))
@@ -181,7 +181,7 @@ def test_dirtied_lane_after_preflight_kept_exit_0_record_cleared(dirtied_run: tu
 
 
 @pytest.fixture(scope="module")
-def retained_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[CoordMission, subprocess.CompletedProcess[str]]:
+def retained_run(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> tuple[CoordMission, subprocess.CompletedProcess[str]]:
     mission = _three_lane_mission(tmp_path_factory.mktemp("retained"), "01M7280B")
     add_lane_worktrees(mission, ("lane-a",))
     return mission, run_terminus(mission, consolidate_args(mission, "--keep-worktree", "--keep-branch"))

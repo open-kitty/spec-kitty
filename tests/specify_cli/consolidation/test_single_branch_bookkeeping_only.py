@@ -28,7 +28,7 @@ from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_MISSION_ID = "01BOOKKEEPINGONLYMISSION01"
+_MISSION_ID = "01B00KKEEP1NG0N1YM1SS10N01"
 _SLUG = "single-branch-bookkeeping-only"
 
 
@@ -279,8 +279,10 @@ def test_skip_lanes_synthesized_manifest_is_unaffected_by_the_wp04_guards(repo_r
     from specify_cli.consolidation.executor import _synthesize_no_lane_manifest
     from specify_cli.status.emit import emit_status_transition
     from specify_cli.status.models import TransitionRequest
+    from tests._support.status_seed import start_ledger
 
     status_feature_dir = repo_root_repo / "kitty-specs" / _SLUG
+    start_ledger(status_feature_dir)
     # ``_synthesize_no_lane_manifest`` reads its WP ids off the REDUCED status
     # snapshot, never off ``lanes.json`` (there is none, by definition, under
     # ``--skip-lanes``) -- seed the one WP it must see.

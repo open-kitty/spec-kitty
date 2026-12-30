@@ -146,10 +146,11 @@ def test_map_requirements_auto_commit_uses_coord_placement_for_coord_files(tmp_p
     """Auto-commit must commit coord-owned WP files from the coord worktree."""
     import typer
 
+    from specify_cli.cli.commands.agent import tasks as tasks_mod
+
     # #2056 WP08: the planning-commit primitives relocated to commit_router and
     # tasks.py imports them from there, so patch the canonical home.
     from specify_cli.coordination import commit_router as commit_router_mod
-    from specify_cli.cli.commands.agent import tasks as tasks_mod
 
     primary_root = tmp_path / "primary"
     primary_mission_dir = primary_root / "kitty-specs" / MISSION_SLUG

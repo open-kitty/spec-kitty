@@ -2,8 +2,7 @@
 artifact, not just the operation.
 
 Before: every implicit commit (a ``BookkeepingTransaction`` whose caller never
-called ``commit()`` explicitly — the status-transition batch path
-``status_transition.py`` relies on) landed as
+called ``commit()`` explicitly) landed as
 ``chore(spec-kitty): <operation>``, which names nothing about WHAT was
 committed. On a coordination branch that subject is the only commit-level
 context an operator sees in ``git log``, so several different missions'
@@ -25,8 +24,6 @@ from pathlib import Path
 import pytest
 
 from specify_cli.coordination.transaction import BookkeepingTransaction
-from specify_cli.status.emit import build_status_event
-from specify_cli.status.models import StatusEvent
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -81,22 +78,10 @@ def _write_modern_meta(repo: Path) -> None:
     )
 
 
-def _make_event(wp_id: str = "WP01") -> StatusEvent:
-    return build_status_event(
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id=wp_id,
-        from_lane="planned",
-        to_lane="claimed",
-        actor="subject-test",
-    )
-
-
 def test_implicit_commit_subject_names_the_staged_artifact_area(repo: Path) -> None:
     """The implicit commit on the coordination branch names the staged
     ``kitty-specs/<slug>-<mid8>/`` area in its subject."""
     _write_modern_meta(repo)
-    event = _make_event()
 
     with BookkeepingTransaction.acquire(
         repo_root=repo,
@@ -106,7 +91,7 @@ def test_implicit_commit_subject_names_the_staged_artifact_area(repo: Path) -> N
         destination_ref=COORD_BRANCH,
         operation=OPERATION,
     ) as txn:
-        txn.append_event(event)
+        txn.write_artifact(txn.feature_dir / "trace.md", b"claimed\n")
         # No explicit commit() — __exit__ performs the implicit commit.
 
     subject = _git(repo, "log", "-1", "--format=%s", COORD_BRANCH)

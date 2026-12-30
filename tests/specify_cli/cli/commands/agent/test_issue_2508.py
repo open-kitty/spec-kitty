@@ -61,6 +61,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app as root_app
 from specify_cli.analysis_report import write_analysis_report
+from tests._support.status_seed import status_rows
 from tests.lane_test_utils import derive_mission_id, write_single_lane_manifest
 from tests.utils import write_wp
 
@@ -213,7 +214,7 @@ class TestIssue2508IdentityReadAnchorsOnPrimary:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        repo_root, mission_dirname, coord_branch, target_branch = _build_coord_mission_with_drifted_husk(
+        repo_root, mission_dirname, _coord_branch, target_branch = _build_coord_mission_with_drifted_husk(
             tmp_path,
             monkeypatch,
         )
@@ -234,7 +235,7 @@ class TestIssue2508IdentityReadAnchorsOnPrimary:
             ["agent", "action", "implement", "WP01", "--mission", mission_dirname, "--agent", "claude"],
         )
 
-        # THE FIX: the claim commit must succeed via the coordination
+        # THE FIX: the claim must succeed via the coordination
         # transaction -- not misfire into the legacy safe_commit fallback,
         # which tries (and, pre-fix, fails) to commit from the PRIMARY
         # worktree while targeting the coordination branch.
@@ -243,16 +244,11 @@ class TestIssue2508IdentityReadAnchorsOnPrimary:
         assert "[refused]" not in result.output
         assert "✓ Claimed WP01" in result.output
 
-        # The claim commit must land on the coordination branch (via
-        # BookkeepingTransaction), and the primary checkout's target
-        # branch must be untouched by this write.
-        coord_log = subprocess.run(
-            ["git", "-C", str(repo_root), "log", "--oneline", coord_branch],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        assert "Start WP01 implementation" in coord_log
+        # The claim reaches the Mission's ledger, addressed by the identity the
+        # PRIMARY checkout holds, and the primary checkout's target branch is
+        # untouched by this write.
+        lanes = [row["to_lane"] for row in status_rows(repo_root / "kitty-specs" / mission_dirname) if row.get("wp_id") == "WP01" and "to_lane" in row]
+        assert "claimed" in lanes, lanes
 
         target_log = subprocess.run(
             ["git", "-C", str(repo_root), "log", "--oneline", target_branch],

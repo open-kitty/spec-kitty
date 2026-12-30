@@ -32,8 +32,8 @@ still_defaults_to_coord`` in ``tests/specify_cli/cli/commands/agent/``.
 from __future__ import annotations
 
 import json
-from contextlib import chdir
 import subprocess
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 

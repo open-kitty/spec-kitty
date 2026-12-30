@@ -453,7 +453,7 @@ _DELETE_REFUSAL = "cannot lock ref 'refs/heads/kitty/mission-demo-01M7491B': Fil
 
 def _teardown_run(repo: _Repo, monkeypatch: pytest.MonkeyPatch) -> Any:
     run = _run(repo, is_resume=True, state=_state(repo, anchor=repo.landing, coord_tip=repo.projected))
-    for name in ("_refuse_unlanded_topic_primary", "_land_late_coordination_commits", "_fold_coord_status_before_flatten"):
+    for name in ("_refuse_unlanded_topic_primary", "_land_late_coordination_commits"):
         monkeypatch.setattr(phase_teardown, name, lambda _run: None)
     monkeypatch.setattr(phase_teardown, "_teardown_coord_worktree", lambda _run: None)
     monkeypatch.setattr(phase_teardown, "_refused_mission_branch_delete", lambda _run, _tip: _DELETE_REFUSAL)
@@ -506,7 +506,6 @@ def _stub_teardown_legs(monkeypatch: pytest.MonkeyPatch, *, delete_refusal: str 
     for leg in (
         "_refuse_unlanded_topic_primary",
         "_land_late_coordination_commits",
-        "_fold_coord_status_before_flatten",
         "_flatten_coordination_metadata_after_branch_delete",
     ):
         monkeypatch.setattr(phase_teardown, leg, lambda _run: None)

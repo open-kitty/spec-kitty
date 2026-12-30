@@ -11,8 +11,8 @@ harness; these add the missing focused branch coverage.
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest

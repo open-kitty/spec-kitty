@@ -1,8 +1,7 @@
-"""Integration tests for CLI status commands (emit & materialize)."""
+"""Integration tests for CLI status commands."""
 
 from __future__ import annotations
 
-import builtins
 import json
 from kernel.clock import now_utc_iso
 from pathlib import Path
@@ -79,7 +78,9 @@ def feature_dir(tmp_path: Path) -> Path:
 
 
 from tests.status.conftest import seed_wp_to_planned as _seed_wp_to_planned
+from specify_cli.status import CoreReadCode, StatusReadRefused
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, status_rows
 
 
 def _seed_planned(feature_dir: Path, wp_id: str = "WP01", slug: str = "034-test-feature") -> None:
@@ -89,7 +90,7 @@ def _seed_planned(feature_dir: Path, wp_id: str = "WP01", slug: str = "034-test-
 
 @pytest.fixture
 def feature_dir_with_events(feature_dir: Path) -> Path:
-    """Feature directory pre-populated with a valid events file."""
+    """Feature directory whose ledger holds a claim."""
     event = {
         "event_id": "01HXYZ0000000000000000TEST",
         "mission_slug": "034-test-feature",
@@ -104,11 +105,7 @@ def feature_dir_with_events(feature_dir: Path) -> Path:
         "review_ref": None,
         "evidence": None,
     }
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        json.dumps(event, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    seed_status_rows(feature_dir, [event])
     return feature_dir
 
 
@@ -196,9 +193,7 @@ class TestEmitCommand:
         assert "WP01" in result.output
         assert "claimed" in result.output
 
-        # Verify events file was created
-        events_path = feature_dir / "status.events.jsonl"
-        assert events_path.exists()
+        assert [row["to_lane"] for row in status_rows(feature_dir) if "to_lane" in row] == ["planned", "claimed"]
 
     def test_emit_invalid_transition_exits_1(self, tmp_path: Path, feature_dir: Path):
         """An illegal transition (planned -> done without evidence) should fail."""
@@ -415,261 +410,6 @@ class TestEmitCommand:
         assert result.exit_code == 0, f"stdout: {result.output}"
 
 
-# ---------------------------------------------------------------------------
-# Materialize tests
-# ---------------------------------------------------------------------------
-
-
-class TestMaterializeCommand:
-    """Tests for ``spec-kitty agent status materialize``."""
-
-    def test_materialize_command(self, tmp_path: Path, feature_dir_with_events: Path):
-        """Materialize should rebuild status.json from events."""
-        patches = _patch_detection(tmp_path)
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                ],
-            )
-
-        assert result.exit_code == 0, f"stdout: {result.output}"
-        assert "Materialized" in result.output
-        assert "034-test-feature" in result.output
-
-        # Verify status.json was created
-        status_json = feature_dir_with_events / "status.json"
-        assert status_json.exists()
-
-    def test_materialize_json_output(self, tmp_path: Path, feature_dir_with_events: Path):
-        """--json flag should produce the full snapshot as JSON."""
-        patches = _patch_detection(tmp_path)
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                    "--json",
-                ],
-            )
-
-        assert result.exit_code == 0, f"stdout: {result.output}"
-        data = _extract_json(result.output)
-        assert "mission_slug" in data
-        assert "event_count" in data
-        assert "work_packages" in data
-        assert "summary" in data
-        assert data["event_count"] == 1
-        assert "WP01" in data["work_packages"]
-
-    def test_materialize_ignores_legacy_bridge_import_error(self, tmp_path: Path, feature_dir_with_events: Path):
-        """Missing legacy bridge should not block materialize."""
-        patches = _patch_detection(tmp_path)
-        real_import = builtins.__import__
-
-        def raising_import(name: str, *args: object, **kwargs: object):
-            if name == "specify_cli.status.legacy_bridge":
-                raise ImportError("legacy bridge unavailable")
-            return real_import(name, *args, **kwargs)
-
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-            patch("builtins.__import__", side_effect=raising_import),
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                ],
-            )
-
-        assert result.exit_code == 0, f"stdout: {result.output}"
-        assert "Materialized" in result.output
-
-    def test_materialize_no_events(self, tmp_path: Path, feature_dir: Path):
-        """Missing event log should produce an error message."""
-        patches = _patch_detection(tmp_path)
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                ],
-            )
-
-        assert result.exit_code == 1, f"stdout: {result.output}"
-        assert "No event log" in result.output or "error" in result.output.lower()
-
-    def test_materialize_no_events_json(self, tmp_path: Path, feature_dir: Path):
-        """Missing event log with --json should produce JSON error."""
-        patches = _patch_detection(tmp_path)
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                    "--json",
-                ],
-            )
-
-        assert result.exit_code == 1
-        data = _extract_json(result.output)
-        assert "error" in data
-
-    def test_materialize_multiple_events(self, tmp_path: Path, feature_dir: Path):
-        """Materialize should handle multiple events correctly."""
-        events = [
-            {
-                "event_id": "01HXYZ0000000000000000AAA1",
-                "mission_slug": "034-test-feature",
-                "wp_id": "WP01",
-                "from_lane": "planned",
-                "to_lane": "claimed",
-                "at": "2026-02-08T12:00:00+00:00",
-                "actor": "agent-a",
-                "force": False,
-                "execution_mode": "worktree",
-                "reason": None,
-                "review_ref": None,
-                "evidence": None,
-            },
-            {
-                "event_id": "01HXYZ0000000000000000AAA2",
-                "mission_slug": "034-test-feature",
-                "wp_id": "WP01",
-                "from_lane": "claimed",
-                "to_lane": "in_progress",
-                "at": "2026-02-08T12:01:00+00:00",
-                "actor": "agent-a",
-                "force": False,
-                "execution_mode": "worktree",
-                "reason": None,
-                "review_ref": None,
-                "evidence": None,
-            },
-            {
-                "event_id": "01HXYZ0000000000000000AAA3",
-                "mission_slug": "034-test-feature",
-                "wp_id": "WP02",
-                "from_lane": "planned",
-                "to_lane": "claimed",
-                "at": "2026-02-08T12:02:00+00:00",
-                "actor": "agent-b",
-                "force": False,
-                "execution_mode": "worktree",
-                "reason": None,
-                "review_ref": None,
-                "evidence": None,
-            },
-        ]
-        events_path = feature_dir / "status.events.jsonl"
-        lines = [json.dumps(e, sort_keys=True) for e in events]
-        events_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-        patches = _patch_detection(tmp_path)
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                    "--json",
-                ],
-            )
-
-        assert result.exit_code == 0, f"stdout: {result.output}"
-        data = _extract_json(result.output)
-        assert data["event_count"] == 3
-        assert len(data["work_packages"]) == 2
-        assert "WP01" in data["work_packages"]
-        assert "WP02" in data["work_packages"]
-
-
-# ---------------------------------------------------------------------------
-# End-to-end (emit then materialize)
-# ---------------------------------------------------------------------------
-
-
-class TestEmitThenMaterialize:
-    """End-to-end tests: emit events, then materialize."""
-
-    def test_emit_then_materialize(self, tmp_path: Path, feature_dir: Path):
-        """Emit a transition, then materialize and verify the snapshot."""
-        _seed_planned(feature_dir)
-        patches = _patch_detection(tmp_path)
-
-        # Emit
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-            patches["status_fan_out"],
-        ):
-            emit_result = runner.invoke(
-                app,
-                [
-                    "emit",
-                    "WP01",
-                    "--to",
-                    "claimed",
-                    "--actor",
-                    "test-agent",
-                    "--mission",
-                    "034-test-feature",
-                    "--json",
-                ],
-            )
-        assert emit_result.exit_code == 0, f"stdout: {emit_result.output}"
-
-        # Materialize
-        with (
-            patches["locate_project_root"],
-            patches["get_main_repo_root"],
-        ):
-            mat_result = runner.invoke(
-                app,
-                [
-                    "materialize",
-                    "--mission",
-                    "034-test-feature",
-                    "--json",
-                ],
-            )
-        assert mat_result.exit_code == 0, f"stdout: {mat_result.output}"
-
-        snapshot = _extract_json(mat_result.output)
-        assert snapshot["event_count"] >= 1
-        assert "WP01" in snapshot["work_packages"]
-        assert snapshot["work_packages"]["WP01"]["lane"] == "claimed"
-
-
 class TestLifecycleCommand:
     """Tests for ``spec-kitty agent status lifecycle``."""
 
@@ -688,10 +428,7 @@ class TestLifecycleCommand:
             "review_ref": None,
             "evidence": None,
         }
-        (feature_dir / "status.events.jsonl").write_text(
-            json.dumps(event, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        seed_status_rows(feature_dir, [event])
 
     def test_lifecycle_command_human_output(self, tmp_path: Path, feature_dir: Path):
         self._recent_feature(feature_dir)
@@ -737,16 +474,18 @@ class TestLifecycleCommand:
         assert data["state"] == "active"
         assert data["surface_state"] == "active"
 
-    def test_lifecycle_json_reports_corrupt_event_log(
+    def test_lifecycle_json_reports_a_refused_status_read(
         self,
         tmp_path: Path,
         feature_dir: Path,
     ):
-        (feature_dir / "status.events.jsonl").write_text("not json\n", encoding="utf-8")
+        """A status the read service refuses is an error by name, never an empty Mission."""
+        refusal = StatusReadRefused(CoreReadCode.LEDGER_UNPARSEABLE, "1 line of the ledger cannot be read")
         patches = _patch_detection(tmp_path)
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
+            patch("specify_cli.status.materialize_snapshot", side_effect=refusal),
         ):
             result = runner.invoke(
                 app,
@@ -760,4 +499,4 @@ class TestLifecycleCommand:
 
         assert result.exit_code == 1
         data = _extract_json(result.output)
-        assert data["error"] == "Invalid JSON on line 1: Expecting value: line 1 column 1 (char 0)"
+        assert "STATUS_LEDGER_UNPARSEABLE" in data["error"]

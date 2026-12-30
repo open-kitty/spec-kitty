@@ -23,7 +23,7 @@ import pytest
 from specify_cli.status import wp_snapshot_state
 from tests.integration.cli_mission_fixture_7545 import create_mission, init_repo
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.timeout(1200)]
 
 
 def test_reclaim_after_rollback_to_planned_owns_the_claim_slots(tmp_path: Path) -> None:

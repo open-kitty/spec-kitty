@@ -1,9 +1,8 @@
 """End-to-end divergent-shape merges through the real ``spec-kitty consolidate`` entry
 point (#5108).
 
-SC-001: all four US1 divergent-naming shapes (backfilled legacy, mismatched
-mid8, invalid identity >= 8 characters, invalid identity < 8 characters) merge
-end to end through :func:`~specify_cli.consolidation.executor._run_lane_based_consolidation`
+SC-001: both US1 divergent-naming shapes with a valid identity (backfilled legacy,
+mismatched mid8) merge end to end through :func:`~specify_cli.consolidation.executor._run_lane_based_consolidation`
 (the same real entry point ``spec-kitty consolidate`` calls) with no traceback, no
 refusal, and every approved lane's commits reachable from the target.
 
@@ -36,10 +35,12 @@ from kernel.clock import now_utc_iso
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.state import ConsolidationState, save_state
+from specify_cli.status import StatusReadRefused
 from specify_cli.workspace.context import WorkspaceContext, load_context, save_context
 
 from ._divergent_shapes import (
     DIVERGENT_SHAPE_BUILDERS,
+    INVALID_IDENTITY_SHAPE_BUILDERS,
     DivergentMission,
     all_wp_ids,
     identity_injected_lane_branch,
@@ -114,26 +115,14 @@ def _write_wp_task_files(mission: DivergentMission) -> None:
                 )
 
 
-def _commit_seeded_status_history(mission: DivergentMission) -> None:
-    """Commit the fixture's seeded status log onto the current (target) branch.
-
-    :mod:`tests.consolidation._divergent_shapes` seeds each WP's status through the
-    real emit pipeline (:func:`~specify_cli.status.emit.emit_status_transition`)
-    AFTER its one ``"bootstrap divergent mission"`` commit, so
-    ``status.events.jsonl``/``status.json`` land on disk but are never
-    committed. The post-merge target-validation invariant reads this file
-    FROM the target branch's git history, not the working tree, so this
-    consumer-side commit (no change to the shared fixture) is required before
-    a real merge can succeed — mirroring the commit
-    ``tests/integration/test_merge_lane_planning_data_loss.py``'s own
-    real-merge fixtures make after seeding status.
-    """
+def _commit_mission_files(mission: DivergentMission) -> None:
+    """Commit the fixture's uncommitted Mission files onto the current (target) branch."""
     _write_wp_task_files(mission)
     status = _git(mission.repo_root, "status", "--porcelain").stdout
     if not status.strip():
         return
     _git(mission.repo_root, "add", "-A")
-    _git(mission.repo_root, "commit", "-qm", "chore: commit seeded status history")
+    _git(mission.repo_root, "commit", "-qm", "chore: commit the Mission files")
 
 
 def _ensure_mission_branch_ref(mission: DivergentMission) -> None:
@@ -146,10 +135,10 @@ def _ensure_mission_branch_ref(mission: DivergentMission) -> None:
     the same real-git precondition the mission-create workflow establishes.
     This consumer-side setup does not modify the shared fixture; it only
     creates the branch the fixture already RECORDED, at the target branch's
-    current tip (after the seeded status history is committed), exactly as
+    current tip (after the Mission files are committed), exactly as
     mission creation would branch off the target.
     """
-    _commit_seeded_status_history(mission)
+    _commit_mission_files(mission)
     if not _branch_exists(mission.repo_root, mission.manifest.mission_branch):
         _git(
             mission.repo_root,
@@ -335,7 +324,7 @@ def _assert_all_lane_commits_reachable(mission: DivergentMission, lane_blobs: di
 
 
 # --------------------------------------------------------------------------- #
-# SC-001: 4/4 divergent shapes merge end to end
+# SC-001: the divergent shapes with a ledger merge end to end
 # --------------------------------------------------------------------------- #
 
 
@@ -368,6 +357,19 @@ def test_divergent_shape_merge_orphans_and_retention_default(shape_name: str, tm
     _run_real_merge(mission)
 
     _assert_no_orphans(mission, workspace_names)
+
+
+@pytest.mark.parametrize("shape_name", sorted(INVALID_IDENTITY_SHAPE_BUILDERS))
+def test_an_invalid_identity_has_no_ledger_and_lands_nothing(shape_name: str, tmp_path: Path) -> None:
+    """A Mission whose ``mission_id`` is no ULID has no status to land on: the run refuses and moves no branch."""
+    mission = INVALID_IDENTITY_SHAPE_BUILDERS[shape_name](tmp_path)
+    _ensure_mission_branch_ref(mission)
+    refs = _git(mission.repo_root, "for-each-ref", "refs/heads").stdout
+
+    with pytest.raises((typer.Exit, StatusReadRefused)):
+        _run_real_merge(mission)
+
+    assert _git(mission.repo_root, "for-each-ref", "refs/heads").stdout == refs
 
 
 def test_backfilled_legacy_canceled_lane_survivor_still_merges(tmp_path: Path) -> None:

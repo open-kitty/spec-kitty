@@ -50,6 +50,7 @@ from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import status_rows
 from tests.lane_test_utils import derive_mission_id
 from tests.utils import _seed_canonical_wp_state, write_wp
 
@@ -154,29 +155,9 @@ def _build_two_lane_coord_mission(
     _git(repo_root, "checkout", "-q", "-b", coord_branch)
     coord_feature_dir = repo_root / "kitty-specs" / mission_dirname
     coord_feature_dir.mkdir(parents=True)
-    _seed_canonical_wp_state(
-        repo_root,
-        mission_dirname,
-        "WP01",
-        "planned",
-        actor="system",
-        assignee="Owner",
-        shell_pid="1234",
-        timestamp="2025-01-01T00:00:00Z",
-    )
-    _seed_canonical_wp_state(
-        repo_root,
-        mission_dirname,
-        "WP02",
-        "planned",
-        actor="system",
-        assignee="Owner",
-        shell_pid="1234",
-        timestamp="2025-01-01T00:00:01Z",
-    )
     _write_acceptance_matrix_for(coord_feature_dir, mission_dirname)
     _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "coord: bootstrap status + acceptance-matrix")
+    _git(repo_root, "commit", "-q", "-m", "coord: bootstrap acceptance-matrix")
 
     # --- TARGET/planning branch: PRIMARY-partition content only. ---
     _git(repo_root, "checkout", "-q", anchor_sha)
@@ -210,6 +191,26 @@ def _build_two_lane_coord_mission(
     }
     (target_feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     ensure_recorded_lifecycle(target_feature_dir)
+    _seed_canonical_wp_state(
+        repo_root,
+        mission_dirname,
+        "WP01",
+        "planned",
+        actor="system",
+        assignee="Owner",
+        shell_pid="1234",
+        timestamp="2025-01-01T00:00:00Z",
+    )
+    _seed_canonical_wp_state(
+        repo_root,
+        mission_dirname,
+        "WP02",
+        "planned",
+        actor="system",
+        assignee="Owner",
+        shell_pid="1234",
+        timestamp="2025-01-01T00:00:01Z",
+    )
 
     # WP files land on PRIMARY only -- seed_canonical=False so no *primary*
     # status.events.jsonl copy is written (canonical status lives on coord
@@ -520,8 +521,7 @@ def test_claim_preserves_split_mission_event_logs(
     assert event_log_rel not in primary_tree_paths
     assert event_log_rel not in coord_tree_paths
 
-    status_path = coord_worktree / "kitty-specs" / mission_dirname / "status.events.jsonl"
-    status_events = [json.loads(line) for line in status_path.read_text(encoding="utf-8").splitlines()]
+    status_events = status_rows(repo_root / "kitty-specs" / mission_dirname)
     assert any(event.get("wp_id") == "WP01" and event.get("to_lane") == "claimed" for event in status_events)
 
 

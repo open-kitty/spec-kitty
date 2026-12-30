@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -59,6 +61,7 @@ def _seed_mission(repo: Path) -> Path:
         ),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01\n- [ ] T001 First task\n",
@@ -73,6 +76,7 @@ def _seed_mission(repo: Path) -> Path:
         "work_package_id: WP01\n"
         "execution_mode: code_change\n"
         "agent: testbot\n"
+        "subtasks: [T001]\n"
         "owned_files:\n"
         "  - src/**\n"
         "authoritative_surface: src/\n"
@@ -83,6 +87,12 @@ def _seed_mission(repo: Path) -> Path:
         encoding="utf-8",
     )
     return feature_dir
+
+
+def _seed_claimed(feature_dir: Path) -> None:
+    row = {"actor": "testbot", "at": "2026-05-29T00:00:00+00:00", "execution_mode": "worktree", "force": False, "wp_id": "WP01", "mission_slug": feature_dir.name}
+    hops = pairwise(("genesis", "planned", "claimed"))
+    seed_status_rows(feature_dir, [{**row, "event_id": f"01KSRF{index:020d}", "from_lane": held, "to_lane": to} for index, (held, to) in enumerate(hops)])
 
 
 def _commit_seed(repo: Path) -> None:
@@ -100,34 +110,23 @@ def _status(repo: Path) -> str:
     ).stdout
 
 
-def test_move_task_refuses_protected_branch_before_mutation(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_move_task_on_protected_branch_records_the_move_and_commits_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A move is a ledger row, so a protected branch does not refuse it, and gets no commit (#1386)."""
     monkeypatch.delenv("SPEC_KITTY_TEST_MODE", raising=False)
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_repo(repo)
-    _seed_mission(repo)
+    feature_dir = _seed_mission(repo)
+    _seed_claimed(feature_dir)
     _commit_seed(repo)
     monkeypatch.chdir(repo)
+    head_before = _git(repo, "rev-parse", "HEAD").stdout
 
-    result = runner.invoke(
-        tasks_app,
-        [
-            "move-task",
-            "WP01",
-            "--to",
-            "for_review",
-            "--mission",
-            "issue1386-protected",
-            "--auto-commit",
-        ],
-    )
+    result = runner.invoke(tasks_app, ["move-task", "WP01", "--to", "in_progress", "--mission", "issue1386-protected", "--auto-commit"])
 
-    assert result.exit_code == 1
-    assert "Refusing to run `spec-kitty agent tasks move-task`" in result.output
-    assert "protected branch 'main'" in result.output
+    assert result.exit_code == 0, result.output
+    assert [row["to_lane"] for row in status_rows(feature_dir) if "to_lane" in row] == ["planned", "claimed", "in_progress"]
+    assert _git(repo, "rev-parse", "HEAD").stdout == head_before
     assert _status(repo) == ""
 
 

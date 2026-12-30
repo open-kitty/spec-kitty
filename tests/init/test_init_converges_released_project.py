@@ -57,6 +57,8 @@ _EDITED_PROFILE = ".claude/agents/python-pedro.md"
 #: (a fresh 3.2.7 ``init``, which made the fixture, does not write it). The driver merges
 #: ``issue-matrix.json`` only, and the merge attribute guard refuses the stale mapping.
 _RETIRED_ATTRIBUTE_LINE = "kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"
+#: What 3.2.7 wrote for the status and decision logs; the driver it names is gone.
+_RETIRED_EVENT_LOG_MAPPING = " merge=spec-kitty-event-log"
 #: Command files as releases before 3.1.2 wrote them into the project. The agent folder
 #: was git-ignored, so a clone that did not run the 3.1.2 step itself still holds them.
 _GENERATED_COMMAND = ".claude/commands/spec-kitty.implement.md"
@@ -201,10 +203,11 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert not (project / _CODEX_RETIRED_SKILL_3_2_7).exists()
 
     attributes_after = _lines(project / ".gitattributes")
-    # Every line that was there is kept, in order, except the retired mapping; the newer
+    # Every line that was there is kept, in order, except the retired mappings; the newer
     # driver lines are added once each.
-    kept_before = [line for line in attributes_before if line != _RETIRED_ATTRIBUTE_LINE]
-    assert len(kept_before) == len(attributes_before) - 1
+    retired = [line for line in attributes_before if line == _RETIRED_ATTRIBUTE_LINE or line.endswith(_RETIRED_EVENT_LOG_MAPPING)]
+    assert len(retired) > 1, "the 3.2.7 fixture maps no log to the retired event-log driver"
+    kept_before = [line for line in attributes_before if line not in retired]
     assert attributes_after[: len(kept_before)] == kept_before
     assert sorted(attributes_after[len(kept_before) :]) == sorted(newer_driver_lines)
 

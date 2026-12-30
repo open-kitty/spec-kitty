@@ -31,6 +31,7 @@ from runtime.next import runtime_bridge_guards as bridge_guards
 from runtime.next.lifecycle_definition import mission_work
 from runtime.next.mission_definition import load_mission_definition
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from tests._support.status_seed import start_ledger
 
 #: The pinned software-dev's step reading, for calls whose subject is anchoring, not the Mission's definition.
 _WORK = mission_work(load_mission_definition(PINNED_DEFINITIONS / "software-dev"))
@@ -252,6 +253,7 @@ class TestT012NoOpRegressionPins:
         this_repo_root = Path(__file__).resolve().parents[3]
         this_feature_dir = this_repo_root / "kitty-specs" / "runtime-advance-guard-topology-wp-completion-01M1W6VZ"
         assert (this_feature_dir / "tasks").is_dir()
+        start_ledger(this_feature_dir)
 
         # The dogfood Mission recorded no definition: the step reading is given, so only anchoring differs.
         unanchored = bridge_guards._should_advance_wp_step("implement", this_feature_dir, work=_WORK)

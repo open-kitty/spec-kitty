@@ -33,6 +33,7 @@ from runtime.next.decision import DecisionKind
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next.lifecycle_definition import mission_work
 from runtime.next.mission_definition import load_mission_definition
+from tests._support.status_seed import start_ledger
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 
 #: The pinned software-dev's step reading, read before ``Path.is_file`` is patched to fail every read.
@@ -184,6 +185,7 @@ class TestDecideNextViaRuntimeGuardFailureBlocked:
             encoding="utf-8",
         )
         record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
+        start_ledger(feature_dir)
         return feature_dir
 
     def test_guard_failure_on_non_wp_step_yields_blocked_with_prompt_error(self, tmp_path: Path) -> None:

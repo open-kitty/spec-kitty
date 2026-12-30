@@ -47,7 +47,6 @@ import json
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -60,18 +59,14 @@ from kernel.clock import now_utc_iso
 import specify_cli.status  # noqa: F401  # import-order guard (see comment above)
 
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    read_event_log,
-    wp_lane_actor_from_events,
-)
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.state import get_state_path
-from specify_cli.status import Lane, StatusEvent
+from specify_cli.status import Lane
+from tests.consolidation.served_lanes import wp_lane
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
@@ -295,7 +290,6 @@ def _merge_external_mocks() -> Iterator[dict[str, MagicMock]]:
         "bake": patch("specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch", return_value=None),
         "baseline_record": patch("specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit", return_value=None),
         "baseline_assert": patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        "done_on_target": patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         "safe_commit": patch_executor_family("commit_merge_bookkeeping"),
         "refresh_primary": patch_executor_family("_refresh_primary_checkout_after_merge"),
         "porcelain": patch("specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines", return_value=([], 0)),
@@ -336,20 +330,6 @@ def _run_merge(repo: Path, *, push: bool = False) -> BaseException | None:
     return None
 
 
-def _committed_coord_events(repo: Path, feature_dir: Path) -> list[StatusEvent]:
-    return cast(
-        "list[StatusEvent]",
-        read_event_log(
-            EventLogReadContract.coordination_branch_ref(
-                repo_root=repo,
-                destination_ref=COORD_BRANCH,
-                feature_dir=feature_dir,
-                parser_feature_dir=feature_dir,
-            )
-        ),
-    )
-
-
 # ---------------------------------------------------------------------------
 # #4764 core (US1-1, US1-2, NFR-003)
 # ---------------------------------------------------------------------------
@@ -382,11 +362,9 @@ def test_4764_unapproved_wp_refuses_before_any_mutation_under_warn_mode(tmp_path
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["mission_number"] is None, "mission_number must still be unassigned"
 
-    # -- the WP can still move to for_review: its lane in the committed log is
+    # -- the WP can still move to for_review: its lane in the ledger is
     #    still ``in_progress`` (not stranded at some half-terminated state) --
-    events = _committed_coord_events(repo, feature_dir)
-    wp_state = wp_lane_actor_from_events(events, WP_ID)
-    assert wp_state.lane == Lane.IN_PROGRESS, f"WP{WP_ID} must still be reviewable (in_progress), got lane={wp_state.lane!r}"
+    assert wp_lane(feature_dir, WP_ID) == Lane.IN_PROGRESS, f"{WP_ID} must still be reviewable"
 
 
 def test_4764_refusal_names_the_missing_wp_and_originates_from_precondition(tmp_path: Path) -> None:
@@ -440,9 +418,7 @@ def test_4764_resume_reevaluates_live_readiness_not_vacuous_on_stale_baseline(
     assert exc2 is not None, "resumed attempt must ALSO refuse — the WP is still unapproved"
     assert getattr(exc2, "exit_code", None) not in (0, None)
     assert _branch_tip(repo, COORD_BRANCH) == pre_coord_tip, "resume must not mutate the coordination ref either"
-    events = _committed_coord_events(repo, feature_dir)
-    wp_state = wp_lane_actor_from_events(events, WP_ID)
-    assert wp_state.lane == Lane.IN_PROGRESS
+    assert wp_lane(feature_dir, WP_ID) == Lane.IN_PROGRESS
 
 
 # ---------------------------------------------------------------------------

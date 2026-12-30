@@ -33,6 +33,7 @@ from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, read_status_events, resolve_status_read
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.ansi import strip_ansi
+from tests._support.status_seed import replace_status_rows, status_rows
 from tests.consolidation.characterization_support import _ensure_bootstrapped_home
 from tests.integration.single_branch_window_support import (
     TARGET,
@@ -65,16 +66,18 @@ _OPENING_LANES = frozenset({"claimed", "in_progress"})
 
 
 @pytest.fixture(scope="module")
-def ctt_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
-    """One commit-to-target ``single_branch`` Mission (WP01 owns src/m1, WP02 src/m2), built once and copied per cell."""
-    return build_template(tmp_path_factory.mktemp("ctt-char"), commit_to_target=True)
+def ctt_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str, tuple[dict[str, Any], ...]]:
+    """One commit-to-target ``single_branch`` Mission (WP01 owns src/m1, WP02 src/m2), built once, with its history; copied per cell."""
+    repo, slug = build_template(tmp_path_factory.mktemp("ctt-char"), commit_to_target=True)
+    return repo, slug, tuple(status_rows(repo / "kitty-specs" / slug))
 
 
 @pytest.fixture
-def mission(ctt_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
-    source, slug = ctt_template
+def mission(ctt_template: tuple[Path, str, tuple[dict[str, Any], ...]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mission:
+    source, slug, history = ctt_template
     repo = tmp_path / "repo"
     shutil.copytree(source, repo, symlinks=True)
+    replace_status_rows(repo / "kitty-specs" / slug, history)
     monkeypatch.chdir(repo)
     for key, value in cli_env(tmp_path).items():
         if key.startswith(("HOME", "XDG_", "SPEC_KITTY_")):

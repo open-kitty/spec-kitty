@@ -31,12 +31,9 @@ from typer.testing import CliRunner
 from kernel.clock import now_utc, timedelta
 from specify_cli.cli.commands.agent.tasks import (
     _VALID_VERDICTS,
-    _lane_targets_for_emit,
-    _wp_lane_from_status_events,
     app,
 )
-from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
-from tests._support.ledger_harness import PredeterminedLedger
+from specify_cli.status import has_event_log, read_events
 from specify_cli.status.models import (
     InnerStateChanged,
     Lane,
@@ -45,13 +42,16 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
     actor_identity_str,
 )
-from specify_cli.status.store import append_annotations_atomic_verified
 from tests import _click_universe as typer_click
-from tests._support.status_seed import seed_status_event
+from ulid import ULID
+from specify_cli.status.mission_rows import MissionRowType, mission_history
+from typing import Any
+from collections.abc import Callable
+from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
+from tests._support.status_seed import seed_status_event, seed_status_events, status_rows
+from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 from tests.mocked_env import setup_mocked_env
 from tests.utils import run
-from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
-from tests._support.mission_definition import ensure_recorded_lifecycle, record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -77,27 +77,6 @@ def test_move_task_help_surfaces_review_artifact_override_audit_path() -> None:
     assert "evidence" in skip_review_help
 
 
-def test_move_task_lane_chain_uses_canonical_status_events() -> None:
-    """Coord-backed current lane must not restart forward chains from planned."""
-    event = StatusEvent(
-        event_id="test-WP01-for-review",
-        mission_slug="test-mission",
-        wp_id="WP01",
-        from_lane=Lane.IN_PROGRESS,
-        to_lane=Lane.FOR_REVIEW,
-        at="2026-01-01T00:00:00+00:00",
-        actor="test",
-        force=False,
-        execution_mode="worktree",
-    )
-
-    current_lane = _wp_lane_from_status_events([event], "WP01")
-    targets = _lane_targets_for_emit(current_lane, Lane.APPROVED)
-
-    assert current_lane == Lane.FOR_REVIEW
-    assert targets == [Lane.IN_REVIEW, Lane.APPROVED]
-
-
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
 # ---------------------------------------------------------------------------
@@ -121,6 +100,12 @@ def _write_review_cycle(wp_dir: Path, cycle_n: int, verdict: str) -> Path:
     return artifact
 
 
+def _name_mission(feature_dir: Path) -> None:
+    """Give the Mission the identity its ledger is addressed by, as Mission create does."""
+    if not (feature_dir / "meta.json").exists():
+        (feature_dir / "meta.json").write_text(json.dumps({"mission_id": str(ULID())}), encoding="utf-8")
+
+
 def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path, Path]:
     """Create minimal WP + feature structure.
 
@@ -130,6 +115,7 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path,
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True, exist_ok=True)
     (tmp_path / ".kittify").mkdir(exist_ok=True)
+    _name_mission(feature_dir)
 
     wp_file = tasks_dir / f"{wp_id}-test.md"
     wp_file.write_text(
@@ -145,6 +131,12 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path,
         encoding="utf-8",
     )
     return feature_dir, wp_file
+
+
+def _recorded_lane(feature_dir: Path, wp_id: str) -> Lane:
+    """The lane the ledger holds for the work package (``planned`` before its first row)."""
+    recorded = [event for event in read_events(feature_dir) if event.wp_id == wp_id] if has_event_log(feature_dir) else []
+    return Lane(recorded[-1].to_lane) if recorded else Lane.PLANNED
 
 
 def _seed_wp_event(
@@ -167,7 +159,7 @@ def _seed_wp_event(
         event_id=f"test-{wp_id}-{to_lane}",
         mission_slug=feature_dir.name,
         wp_id=wp_id,
-        from_lane=Lane.PLANNED,
+        from_lane=_recorded_lane(feature_dir, wp_id),
         to_lane=Lane(to_lane),
         at="2026-01-01T00:00:00+00:00",
         actor="test",
@@ -185,7 +177,7 @@ def _seed_snapshot_agent(feature_dir: Path, wp_id: str, agent: str) -> None:
     snapshot, never from WP frontmatter — so prior-owner attribution used by the
     implementation-handoff hop must be seeded here, not in the WP file.
     """
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -208,6 +200,11 @@ def _assert_no_wp_activity_log(wp_file: Path) -> None:
     """
     activity_rows = [line for line in wp_file.read_text(encoding="utf-8").splitlines() if line.startswith("- ")]
     assert not activity_rows, f"expected no retired WP-file activity rows, found: {activity_rows}"
+
+
+def _written_by_the_move(rows: list[dict[str, Any]], seeded: int) -> list[dict[str, Any]]:
+    """The lane moves the command recorded after the *seeded* rows."""
+    return [row for row in rows[seeded:] if row.get("kind") != "annotation"]
 
 
 def test_move_task_for_review_without_agent_uses_assigned_actor(tmp_path: Path) -> None:
@@ -243,8 +240,7 @@ def test_move_task_for_review_without_agent_uses_assigned_actor(tmp_path: Path) 
         )
 
     assert result.exit_code == 0, result.output
-    events = list((feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines())
-    emitted = json.loads(events[-1])
+    emitted = [row for row in status_rows(feature_dir) if "to_lane" in row][-1]
     # #6400: the assigned implementer is the tool of the structured implementer actor.
     assert emitted["actor"] == {"tool": "testbot", "role": "implementer", "profile": "unknown", "model": None}
     assert emitted["to_lane"] == "for_review"
@@ -258,6 +254,7 @@ def test_move_task_approval_without_agent_does_not_use_assigned_actor(tmp_path: 
     _seed_wp_event(feature_dir, "WP01", "for_review")
     # Even with an assigned snapshot agent, reviewer hops must NOT impersonate it.
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
+    seeded = len(status_rows(feature_dir))
 
     with setup_mocked_env(
         tmp_path,
@@ -283,8 +280,8 @@ def test_move_task_approval_without_agent_does_not_use_assigned_actor(tmp_path: 
         )
 
     assert result.exit_code == 0, result.output
-    events = [json.loads(line) for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    emitted = [event for event in events if event.get("kind") != "annotation"][1:]
+    events = status_rows(feature_dir)
+    emitted = _written_by_the_move(events, seeded)
     assert [event["to_lane"] for event in emitted] == ["in_review"]
     # Reviewer hops fall back to the operator, never the assigned implementer.
     emitted_actors = [actor_identity_str(event["actor"]) for event in emitted]
@@ -303,6 +300,7 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
     feature_dir, wp_file = _build_wp_file(tmp_path, mission_slug, "WP01")
     _seed_wp_event(feature_dir, "WP01", "in_progress")
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
+    seeded = len(status_rows(feature_dir))
 
     with setup_mocked_env(
         tmp_path,
@@ -327,8 +325,8 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
         )
 
     assert result.exit_code == 0, result.output
-    events = [json.loads(line) for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    emitted = [event for event in events if event.get("kind") != "annotation"][1:]
+    events = status_rows(feature_dir)
+    emitted = _written_by_the_move(events, seeded)
     # The implementation handoff keeps the snapshot-assigned agent; the review
     # hops attribute to the operator — separate attribution per hop.
     assert [(event["to_lane"], actor_identity_str(event["actor"])) for event in emitted] == [
@@ -344,18 +342,19 @@ def test_move_task_direct_approval_without_agent_uses_hop_specific_actors(tmp_pa
 _SELF_REVIEW_MISSION_ID = "01J6XW9KQT7M0YB3N4R5CQZ2EX"
 
 
-def _approve_by_self_review(tmp_path: Path) -> tuple[Result, Path, Path]:
+def _approve_by_self_review(tmp_path: Path, *, before_the_move: Callable[[], None] = lambda: None) -> tuple[Result, Path, Path]:
     """Run ``move-task WP01 --to approved --self-review-fallback`` on a WP in ``in_review``: the result, the Mission dir, the WP file."""
     mission_slug = "test-move-task-self-review-actor"
     feature_dir, wp_file = _build_wp_file(tmp_path, mission_slug, "WP01")
+    # The self-approval row is addressed by the Mission's id and names its recorded definition.
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _SELF_REVIEW_MISSION_ID, "mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir)
     _seed_wp_event(feature_dir, "WP01", "in_review")
     # Even with an assigned snapshot agent, the self-review fallback records who
     # claimed the review ("test", the seeding actor), never the assigned implementer.
     _seed_snapshot_agent(feature_dir, "WP01", "testbot")
-    # The self-approval row is addressed by the Mission's id and names its recorded definition.
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _SELF_REVIEW_MISSION_ID, "mission_slug": mission_slug}), encoding="utf-8")
-    record_mission_type(feature_dir)
 
+    before_the_move()
     with setup_mocked_env(
         tmp_path,
         mission_slug=mission_slug,
@@ -387,44 +386,32 @@ def _approve_by_self_review(tmp_path: Path) -> tuple[Result, Path, Path]:
     return result, feature_dir, wp_file
 
 
-def test_move_task_self_review_fallback_without_agent_records_the_review_holder(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+def test_move_task_self_review_fallback_without_agent_records_the_review_holder(tmp_path: Path) -> None:
     """Self-review fallback payload must not impersonate the assigned implementer."""
-    predetermined_ledger.started(_SELF_REVIEW_MISSION_ID)
-
     result, _feature_dir, wp_file = _approve_by_self_review(tmp_path)
 
     assert result.exit_code == 0, result.output
-    sent = [row.actual_instance for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
-    self_approvals = [row for row in sent if str(row.event_type) == REVIEWER_SELF_APPROVAL]
-    assert len(self_approvals) == 1
-    assert self_approvals[0].payload.implementing_actor == "test"
+    history = mission_history(tmp_path, _SELF_REVIEW_MISSION_ID, [MissionRowType.REVIEWER_SELF_APPROVAL])
+    [self_approval] = [item.row.actual_instance for item in history.rows]
+    assert self_approval.payload.implementing_actor == "test"
     # WP-file activity log retired (#2816): attribution lives in the event log only.
     _assert_no_wp_activity_log(wp_file)
 
 
-def test_move_task_self_review_fallback_without_a_ledger_approves_nothing(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
-    """The self-approval goes to the ledger after the move, so a missing ledger refuses the move before anything is written."""
-    result, feature_dir, _wp_file = _approve_by_self_review(tmp_path)
-
-    assert result.exit_code == 1
-    assert "MISSION_LEDGER_NOT_FOUND" in result.output
-    assert '"approved"' not in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert predetermined_ledger.writes == []
-
-
-def test_move_task_self_review_fallback_with_an_unreadable_charter_pointer_approves_nothing(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+def test_move_task_self_review_fallback_with_an_unreadable_charter_pointer_approves_nothing(tmp_path: Path) -> None:
     """The self-approval's ledger row could not name the project, so the move is refused before anything is written."""
-    predetermined_ledger.started(_SELF_REVIEW_MISSION_ID)
-    pointer = tmp_path / ".kittify" / "charter" / "charter-service.json"
-    pointer.parent.mkdir(parents=True, exist_ok=True)
-    pointer.write_text("{not json", encoding="utf-8")
 
-    result, feature_dir, _wp_file = _approve_by_self_review(tmp_path)
+    def break_the_pointer() -> None:
+        pointer = tmp_path / ".kittify" / "charter" / "charter-service.json"
+        pointer.parent.mkdir(parents=True, exist_ok=True)
+        pointer.write_text("{not json", encoding="utf-8")
+
+    result, feature_dir, _wp_file = _approve_by_self_review(tmp_path, before_the_move=break_the_pointer)
 
     assert result.exit_code == 1
     assert "CHARTER_POINTER_UNREADABLE" in result.output
-    assert '"approved"' not in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
-    assert predetermined_ledger.writes == []
+    (tmp_path / ".kittify" / "charter" / "charter-service.json").unlink()
+    assert _recorded_lane(feature_dir, "WP01") == Lane.IN_REVIEW
 
 
 # ---------------------------------------------------------------------------
@@ -1046,9 +1033,9 @@ class TestSkipReviewArtifactCheck:
         assert not guard_triggered, f"Verdict guard fired despite --skip-review-artifact-check.\nOutput:\n{result.output}"
         # FR-009 (WP09): the override is event-sourced into the ``review`` snapshot
         # slot, not stamped onto the artifact frontmatter.
-        from specify_cli.status import materialize
+        from specify_cli.status import materialize_snapshot
 
-        review = materialize(feature_dir).work_packages["WP01"]["review"]
+        review = materialize_snapshot(feature_dir).work_packages["WP01"]["review"]
         assert review["actor"]
         assert review["reason"] == ("Arbiter override: latest rejection was superseded by manual release review")
         assert review["at"]
@@ -1161,9 +1148,9 @@ class TestSkipReviewArtifactCheck:
         # refusing guard), so the ``review`` snapshot slot carries the override even
         # though the operation exits 1. The transition emit (mock_emit) is still not
         # called — only the off-axis override annotation is persisted.
-        from specify_cli.status import materialize
+        from specify_cli.status import materialize_snapshot
 
-        review = materialize(feature_dir).work_packages["WP01"].get("review")
+        review = materialize_snapshot(feature_dir).work_packages["WP01"].get("review")
         assert review is not None, "Override evidence was NOT persisted before the later guard refused — partial-write-on-refusal timing broken."
         assert review["reason"] == ("Arbiter override: rejection superseded by manual release review")
         assert review["actor"]
@@ -1554,10 +1541,9 @@ def _init_real_git_mission_repo(tmp_path: Path, mission_slug: str) -> tuple[Path
     run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path)
     run(["git", "config", "user.name", "Test"], cwd=tmp_path)
     feature_dir, wp01_file = _build_wp_file(tmp_path, mission_slug, "WP01")
-    if not (feature_dir / "meta.json").exists():
-        # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
-        meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "lanes"}
-        (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
+    meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "lanes"}
+    (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     ensure_recorded_lifecycle(feature_dir)
     run(["git", "add", "."], cwd=tmp_path)
     run(["git", "commit", "-m", "init"], cwd=tmp_path)
@@ -1778,9 +1764,9 @@ def test_move_task_to_approved_ignores_other_wp_uncommitted_review_cycle_dir(
 
     assert result.exit_code == 0, result.output
     assert f"kitty-specs/{mission_slug}/tasks/WP03-other/review-cycle" not in result.output
-    events = [json.loads(line) for line in (feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()]
-    emitted = [event for event in events if event.get("kind") != "annotation"][1:]
-    assert [event["to_lane"] for event in emitted] == ["for_review", "in_review", "approved"]
+    events = status_rows(feature_dir)
+    emitted = [event for event in events if event.get("kind") != "annotation"]
+    assert [event["to_lane"] for event in emitted][-4:] == ["in_progress", "for_review", "in_review", "approved"]
 
 
 def test_move_task_refuses_real_git_rename_into_own_directory(tmp_path: Path) -> None:

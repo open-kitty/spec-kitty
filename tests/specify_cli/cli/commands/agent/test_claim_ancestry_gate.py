@@ -41,10 +41,10 @@ from specify_cli.lanes.implement_support import (
 )
 from specify_cli.lanes.worktree_allocator import ORPHANED_PIN_RECOVERY_HINT
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.reducer import reduce
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
-from tests._support.status_seed import seed_status_event
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -103,6 +103,7 @@ def _write_meta_and_lanes(repo: Path) -> None:
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     lanes_payload = {
         "version": 1,
         "mission_slug": _MISSION_SLUG,
@@ -160,6 +161,7 @@ def _write_meta_and_lanes_with_pin(repo: Path, planning_commit_sha: str | None) 
         ),
         encoding="utf-8",
     )
+    start_ledger(feature_dir)
     lanes_payload = {
         "version": 1,
         "mission_slug": _MISSION_SLUG,
@@ -187,19 +189,12 @@ def _write_meta_and_lanes_with_pin(repo: Path, planning_commit_sha: str | None) 
 
 
 def _seed_wp_lane(repo: Path, wp_id: str, lane: Lane) -> None:
-    """Append ONE raw StatusEvent moving *wp_id* straight to *lane*.
+    """Record ONE StatusEvent moving *wp_id* straight to *lane*.
 
-    Bypasses ``emit_status_transition``'s FSM validation (and its
-    sync-daemon side effects) deliberately -- ``reduce()`` is a pure fold
-    over the event log; this writes directly through the same
-    ``seed_status_event`` production entry point ``emit_status_transition`` itself
-    calls, exercising the REAL reader (``read_events`` + ``reduce``) the
-    predicate under test consumes.
+    Bypasses ``emit_status_transition``'s FSM validation deliberately: the predicate under test reads the lane only.
 
     ``from_lane`` is the lane the log currently holds for *wp_id* (``planned``
-    when it has no event yet). The shared reducer drops an event whose
-    ``from_lane`` contradicts the folded state, so a second seed that claims
-    ``planned`` after an ``approved`` one would be silently ignored (#6066).
+    when it has no event yet); the write service refuses a move from another lane.
     """
     current = Lane.PLANNED
     for prior in read_events(_feature_dir(repo)):
@@ -218,8 +213,7 @@ def _seed_wp_lane(repo: Path, wp_id: str, lane: Lane) -> None:
         mission_id=_MISSION_ID,
     )
     seed_status_event(_feature_dir(repo), event)
-    # Fail loudly if the reducer dropped the seed, instead of letting a test run on the wrong state (#6066).
-    seeded = reduce(read_events(_feature_dir(repo))).work_packages[wp_id]["lane"]
+    seeded = materialize_snapshot(_feature_dir(repo)).work_packages[wp_id]["lane"]
     assert seeded == lane, f"seed {wp_id} -> {lane} was not applied; the log folds to {seeded}"
 
 

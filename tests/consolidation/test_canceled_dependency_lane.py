@@ -46,7 +46,8 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.lane_tip import record_tip
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import LANE_HEAD_KEY, Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.default_ledger import use_empty_services, use_real_services
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -277,21 +278,21 @@ def _never_started(wp_id: str, prefix: str = "n") -> list[StatusEvent]:
 
 
 def _event_log(dep: Dep, events: list[StatusEvent] | None) -> _ClaimEventLog:
-    """A claim event-log reader over a feature dir holding *events* (``None``: no events file at all)."""
+    """A claim event-log reader over a Mission whose ledger holds exactly *events* (``None``: it has no ledger)."""
     feature_dir = dep.repo.parent / "feature"
     feature_dir.mkdir(exist_ok=True)
-    for event in events or []:
-        seed_status_event(feature_dir, event)
-    if events == []:
-        (feature_dir / "status.events.jsonl").write_text("", encoding="utf-8")
+    if events is not None:
+        use_real_services()
+        use_empty_services()
+        start_ledger(feature_dir)
+        for event in events:
+            seed_status_event(feature_dir, event)
     return _ClaimEventLog(feature_dir, None)
 
 
-def _corrupt_event_log(dep: Dep) -> _ClaimEventLog:
-    feature_dir = dep.repo.parent / "feature"
-    feature_dir.mkdir(exist_ok=True)
-    (feature_dir / "status.events.jsonl").write_text("{not json\n", encoding="utf-8")
-    return _ClaimEventLog(feature_dir, None)
+def _missing_ledger(dep: Dep) -> _ClaimEventLog:
+    """A reader over a Mission that has no ledger, so its history cannot be read."""
+    return _event_log(dep, None)
 
 
 def _unreadable(
@@ -384,29 +385,28 @@ def test_planned_blocked_canceled_dependency_lane_is_tolerated(dep: Dep) -> None
 def test_migration_seed_claim_keeps_the_missing_branch_refused(dep: Dep) -> None:
     """A backfill seed ``planned -> claimed`` is minted from real legacy claim state: the branch may have existed."""
     _git(dep.repo, "branch", "-D", _branch("lane-a"))
-    events = [_ev("m01", "WP01", Lane.PLANNED, Lane.CLAIMED, actor="migration:backfill_runtime_state"), *_never_started("WP01")]
+    events = [_ev("m01", "WP01", Lane.PLANNED, Lane.CLAIMED, actor="migration:backfill_runtime_state"), _ev("n01", "WP01", Lane.CLAIMED, Lane.CANCELED)]
 
     assert _unreadable(dep, events) == [_UnreadableCanceledLane("lane-a", _branch("lane-a"))]
 
 
-@pytest.mark.parametrize("events", [[], None], ids=["empty-events-file", "no-events-file"])
-def test_an_empty_or_missing_event_log_is_not_proof(dep: Dep, events: list[StatusEvent] | None) -> None:
+def test_an_empty_history_is_not_proof(dep: Dep) -> None:
     _git(dep.repo, "branch", "-D", _branch("lane-a"))
 
-    assert _unreadable(dep, events) == [_UnreadableCanceledLane("lane-a", _branch("lane-a"))]
+    assert _unreadable(dep, []) == [_UnreadableCanceledLane("lane-a", _branch("lane-a"))]
 
 
-def test_unreadable_event_log_refuses_naming_the_log_not_a_branch_restore(dep: Dep) -> None:
+def test_a_history_that_cannot_be_read_refuses_naming_it_not_a_branch_restore(dep: Dep) -> None:
     _git(dep.repo, "branch", "-D", _branch("lane-a"))
 
-    unreadable = _unreadable_canceled_dependency_lanes(dep.repo, dep.manifest, frozenset({"WP01"}), dep.base, _corrupt_event_log(dep))
+    unreadable = _unreadable_canceled_dependency_lanes(dep.repo, dep.manifest, frozenset({"WP01"}), dep.base, _missing_ledger(dep))
 
     assert [(entry.lane_id, entry.events_unreadable) for entry in unreadable] == [("lane-a", True)]
     text = _unreadable_canceled_dependency_refusal_text(unreadable)
-    assert "status event log could not be read" in text
+    assert "the Mission's recorded status could not be read" in text
     assert unreadable[0].log_detail is not None and unreadable[0].log_detail in text
-    assert "Invalid JSON" in text or "line 1" in text, f"the store error must be named:\n{text}"
-    assert "repair or restore the Mission's status.events.jsonl" in text
+    assert "has no ledger" in text, f"the read error must be named:\n{text}"
+    assert "`spec-kitty service status --service read-service` shows the service that answers it" in text
     assert f"restore '{_branch('lane-a')}'" not in text
     assert "refs/spec-kitty/lane-tip" not in text
 
@@ -446,8 +446,8 @@ def test_only_the_unprovable_canceled_dependency_is_named(dep: Dep) -> None:
 
 
 def test_event_log_is_not_read_while_every_canceled_dependency_branch_exists(dep: Dep) -> None:
-    """Laziness: lane-a's branch exists, so the corrupt log is never read and nothing is refused."""
-    log = _corrupt_event_log(dep)
+    """Laziness: lane-a's branch exists, so the missing ledger is never asked for and nothing is refused."""
+    log = _missing_ledger(dep)
 
     assert _unreadable_canceled_dependency_lanes(dep.repo, dep.manifest, frozenset({"WP01"}), dep.base, log) == []
     assert log._events is None and log._error is None

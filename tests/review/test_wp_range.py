@@ -3,9 +3,8 @@
 ``resolve_wp_review_range`` yields the range ``window open .. newest for_review submission`` with
 provenance, the owned-file commit list, numstat and out-of-map split, on every topology:
 
-* ``single_branch`` minted and commit-to-target, both stamped today (RECORDED); a commit-to-target
-  Mission whose events predate the stamps keeps a range DERIVED from the event commits / the
-  ``wp-base`` ref (pinned here by stripping the stamps);
+* ``single_branch`` minted and commit-to-target, both stamped (RECORDED); a work package whose moves
+  carry no stamp has no range (no commit introduces a status row, so none is looked up);
 * ``lanes`` and ``lanes_with_coord``, built through the production status shell
   (``tests/consolidation/characterization_support.build_two_wp_lane``).
 
@@ -15,7 +14,6 @@ Every Mission template is built once per module and copied for each test.
 from __future__ import annotations
 
 import json
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -23,20 +21,18 @@ from typing import Any
 import pytest
 
 from kernel.git import GitCommandError
-from specify_cli.lanes.claim_base import record_claim_base
 from specify_cli.lanes.for_review_gate import status_only_excluded_prefixes
 from specify_cli.review import wp_range
 from specify_cli.status import WindowGapReason
 from specify_cli.review.wp_range import FileChange, RangeSource, RangeStatus, WpReviewRange, resolve_wp_review_range
 from tests.consolidation import characterization_support as cs
 from tests.integration import single_branch_window_support as sb
-from tests._support.status_seed import replace_status_rows
+from tests._support.status_seed import status_rows
 from specify_cli.review.context_block import render_review_context
 from tests.integration.review.review_range_fixtures import run_printed_command, strip_single_branch_stamps, submitted_planning_lane_wp
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
-_EVENTS = "status.events.jsonl"
 _REJECTED = json.dumps({"reviewer": "bob", "verdict": "changes_requested", "reference": "PR#1-rejected"})
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE", "SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS")
 _IMPL_SUBJECT = "feat(WP01): implement m1 r1"
@@ -67,25 +63,26 @@ class _SingleBranchTemplates:
 
     def __init__(self, root: Path) -> None:
         self._root = root
-        self._built: dict[str, tuple[Path, str]] = {}
+        self._built: dict[str, sb.Template] = {}
 
-    def get(self, name: str) -> tuple[Path, str]:
+    def get(self, name: str) -> sb.Template:
         if name not in self._built:
-            self._built[name] = self._build(name)
+            repo, slug = self._build(name)
+            self._built[name] = sb.Template.of(repo, slug)
         return self._built[name]
 
     def _build(self, name: str) -> tuple[Path, str]:
         base, _, step = name.partition("+")
         if not step:
             return sb.build_template(self._root / name, commit_to_target=base == "ctt")
-        source, slug = self.get(base)
+        source = self.get(base)
         dest = self._root / name.replace("+", "_")
         repo = dest / "repo"
-        shutil.copytree(source, repo, symlinks=True)
+        source.copy(repo)
         with pytest.MonkeyPatch.context() as patch:
             _with_env(repo, dest, patch)
-            _submit_wp01(sb.Mission(repo, slug, dest))
-        return repo, slug
+            _submit_wp01(sb.Mission(repo, source.slug, dest))
+        return repo, source.slug
 
 
 @pytest.fixture(scope="module")
@@ -93,24 +90,20 @@ def sb_templates(tmp_path_factory: pytest.TempPathFactory) -> _SingleBranchTempl
     return _SingleBranchTemplates(tmp_path_factory.mktemp("wp-range-sb"))
 
 
-def _checkout(template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sb.Mission:
-    source, slug = template
+def _checkout(template: sb.Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sb.Mission:
     repo = tmp_path / "repo"
-    shutil.copytree(source, repo, symlinks=True)
+    template.copy(repo)
     _with_env(repo, tmp_path, monkeypatch)
-    return sb.Mission(repo, slug, tmp_path)
+    return sb.Mission(repo, template.slug, tmp_path)
 
 
 def _adapt_topology(mission: cs.ShapeMission, topology: str) -> None:
-    """Re-declare a two-WP coordination Mission as *topology* (``lanes`` reads the repository root log)."""
+    """Re-declare a two-WP coordination Mission as *topology*; its ledger is the same one."""
     meta_path = mission.feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["topology"] = topology
     if topology == "lanes":
         meta.pop("coordination_branch", None)
-        coord_log = next(log for log in cs._event_logs(mission.repo) if log.parent != mission.feature_dir)
-        coord_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        replace_status_rows(mission.feature_dir, coord_rows)
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     cs._git(mission.repo, "add", "-A", "kitty-specs")
     cs._git(mission.repo, "commit", "-qm", f"test: declare the Mission {topology}")
@@ -123,7 +116,7 @@ class _LaneTemplates:
 
     def copy(self, name: str, dest: Path) -> cs.ShapeMission:
         if name not in self._built:
-            self._built[name] = self._build(name)
+            self._built[name] = cs.as_template(self._build(name))
         return cs.copy_mission(self._built[name], dest / name)
 
     def _build(self, name: str) -> cs.ShapeMission:
@@ -150,9 +143,7 @@ def lane_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def _sb_events(m: sb.Mission, wp_id: str = "WP01") -> list[dict[str, Any]]:
-    log = m.repo / "kitty-specs" / m.slug / _EVENTS
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [row for row in rows if row.get("wp_id") == wp_id]
+    return [row for row in status_rows(m.repo / "kitty-specs" / m.slug) if row.get("wp_id") == wp_id]
 
 
 def _of(rows: list[dict[str, Any]], to_lane: str) -> list[dict[str, Any]]:
@@ -165,10 +156,6 @@ def _meta(row: dict[str, Any]) -> dict[str, Any]:
 
 def _open_sha(row: dict[str, Any]) -> str:
     return str(_meta(row)["wp_window"]["open_sha"])
-
-
-def _event_commit(m: sb.Mission, event_id: str) -> str:
-    return sb.git(m.repo, "log", "--format=%H", f"-S{event_id}", "HEAD", "--", f"kitty-specs/{m.slug}/{_EVENTS}")
 
 
 def _subjects(found: WpReviewRange) -> list[str]:
@@ -185,7 +172,7 @@ def _resolve_lane(mission: cs.ShapeMission, wp_id: str, owned: tuple[str, ...] =
 
 
 def _strip_stamps_sb(m: sb.Mission) -> None:
-    strip_single_branch_stamps(m.repo, m.repo / "kitty-specs" / m.slug, "WP01")
+    strip_single_branch_stamps(m.repo / "kitty-specs" / m.slug, "WP01")
 
 
 def _strip_stamps_lane(mission: cs.ShapeMission, wp_id: str) -> None:
@@ -195,7 +182,7 @@ def _strip_stamps_lane(mission: cs.ShapeMission, wp_id: str) -> None:
             return None
         return {**event, "policy_metadata": {k: v for k, v in metadata.items() if k not in ("lane_head", "wp_window")} or None}
 
-    cs.rewrite_events(mission, _edit, f"test: strip {wp_id}'s stamps")
+    cs.rewrite_events(mission, _edit)
 
 
 # --------------------------------------------------------------------------- value objects
@@ -319,41 +306,6 @@ def test_stamped_commit_to_target_range_is_recorded_from_window_open_to_submissi
     assert _subjects(found) == [_IMPL_SUBJECT]
 
 
-def test_pre_stamp_commit_to_target_range_is_derived_from_the_event_commits(
-    sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A commit-to-target Mission whose events predate the window stamps keeps the derived range."""
-    m = _checkout(sb_templates.get("ctt+submitted"), tmp_path, monkeypatch)
-    rows = _sb_events(m)
-    _strip_stamps_sb(m)
-
-    found = _resolve_sb(m)
-
-    assert found.status is RangeStatus.DERIVED
-    assert found.base == _event_commit(m, _of(rows, "claimed")[0]["event_id"])
-    assert found.base_source is RangeSource.EVENT_COMMIT
-    assert found.tip == _event_commit(m, _of(rows, "for_review")[-1]["event_id"])
-    assert found.tip_source is RangeSource.EVENT_COMMIT
-    assert found.gap == "not_recorded"
-    assert _subjects(found) == [_IMPL_SUBJECT]
-
-
-def test_pre_stamp_commit_to_target_range_prefers_the_claim_base_ref(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without window stamps, a commit-to-target Mission's claim-base ref beats the claim event's commit."""
-    m = _checkout(sb_templates.get("ctt"), tmp_path, monkeypatch)
-    claim_base = record_claim_base(m.repo, m.repo, m.slug, "WP01")
-    _submit_wp01(m)
-    _strip_stamps_sb(m)
-
-    found = _resolve_sb(m)
-
-    assert found.status is RangeStatus.DERIVED
-    assert found.base == claim_base
-    assert found.base_source is RangeSource.CLAIM_BASE_REF
-    assert found.tip_source is RangeSource.EVENT_COMMIT
-    assert _subjects(found) == [_IMPL_SUBJECT]
-
-
 def test_foreign_commit_on_the_target_touching_only_other_paths_is_excluded(
     sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -455,22 +407,19 @@ def test_recorded_open_off_the_lane_falls_back_and_names_the_gap(lane_templates:
     assert found.status is RangeStatus.DERIVED
 
 
-def test_single_branch_without_stamps_falls_back_to_event_commits(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    m = _checkout(sb_templates.get("minted+submitted"), tmp_path, monkeypatch)
-    rows = _sb_events(m)
+@pytest.mark.parametrize("template", ["minted+submitted", "ctt+submitted"])
+def test_single_branch_without_stamps_is_unavailable(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template: str) -> None:
+    """No commit introduces a status row, so nothing stands in for a missing stamp."""
+    m = _checkout(sb_templates.get(template), tmp_path, monkeypatch)
     _strip_stamps_sb(m)
 
     found = _resolve_sb(m)
 
-    assert found.status is RangeStatus.DERIVED
-    assert found.base == _event_commit(m, _of(rows, "claimed")[0]["event_id"])
-    assert found.base_source is RangeSource.EVENT_COMMIT
-    assert found.tip == _event_commit(m, _of(rows, "for_review")[-1]["event_id"])
-    assert found.tip_source is RangeSource.EVENT_COMMIT
-    assert _subjects(found) == [_IMPL_SUBJECT]
+    assert found.status is RangeStatus.UNAVAILABLE
+    assert (found.base, found.tip) == (None, None)
 
 
-def test_lane_mission_without_stamps_never_uses_event_commits(lane_templates: _LaneTemplates, tmp_path: Path, lane_env: None) -> None:
+def test_lane_mission_without_stamps_is_unavailable(lane_templates: _LaneTemplates, tmp_path: Path, lane_env: None) -> None:
     mission = lane_templates.copy("lanes_with_coord", tmp_path)
     _strip_stamps_lane(mission, "WP02")
 
@@ -497,10 +446,11 @@ def test_no_submission_is_unavailable_with_a_reason(sb_templates: _SingleBranchT
 
 def test_plain_submission_has_not_moved_past_its_tip(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = _checkout(sb_templates.get("minted+submitted"), tmp_path, monkeypatch)
+    sb.commit_file(m, ".kittify/bookkeeping.yaml", "written_by: spec-kitty\n", "chore: Mission bookkeeping after the submission")
 
     found = _resolve_sb(m)
 
-    assert sb.tip(m, "HEAD") != found.tip, "precondition: status commits follow the submission"
+    assert sb.tip(m, "HEAD") != found.tip, "precondition: a bookkeeping commit follows the submission"
     assert found.moved_past == 0
 
 
@@ -681,19 +631,16 @@ def test_a_failed_listing_keeps_the_range_and_names_the_failure(sb_templates: _S
 
 
 def _set_opener_lane_head(mission: cs.ShapeMission, wp_id: str, sha: str) -> None:
-    """Rewrite the ``lane_head`` stamp of *wp_id*'s first opening event (in every event-log copy)."""
-    seen: dict[Path, bool] = {}
+    """Rewrite the ``lane_head`` stamp of *wp_id*'s first opening event."""
+    seen: list[bool] = []
 
     def _edit(event: dict[str, Any]) -> dict[str, Any] | None:
-        if not cs._is_opening(event, wp_id) or seen.get(Path("first")):
+        if not cs._is_opening(event, wp_id) or seen:
             return None
-        seen[Path("first")] = True
+        seen.append(True)
         return {**event, "policy_metadata": {**(event.get("policy_metadata") or {}), "lane_head": sha}}
 
-    with cs.deterministic_commit_dates(mission.repo):
-        for log in cs._event_logs(mission.repo):
-            seen.clear()
-            cs._rewrite_one(log, _edit, f"test: {wp_id}'s opener lane_head off the lane")
+    cs.rewrite_events(mission, _edit)
 
 
 def test_opener_lane_head_off_the_lane_is_never_a_base(lane_templates: _LaneTemplates, tmp_path: Path, lane_env: None) -> None:
@@ -711,42 +658,6 @@ def test_opener_lane_head_off_the_lane_is_never_a_base(lane_templates: _LaneTemp
     assert found.gap == "not_recorded"
 
 
-def test_pre_stamp_commit_to_target_stale_claim_base_ref_off_the_tip_is_skipped(
-    sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Without window stamps, a claim-base ref that never landed on the target falls through to the event commit."""
-    m = _checkout(sb_templates.get("ctt"), tmp_path, monkeypatch)
-    stale = sb.git(m.repo, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "test: a commit that never lands on the target")
-    sb.git(m.repo, "update-ref", f"refs/spec-kitty/wp-base/{m.slug}/WP01", stale)
-    _submit_wp01(m)
-    rows = _sb_events(m)
-    _strip_stamps_sb(m)
-
-    found = _resolve_sb(m)
-
-    assert found.status is RangeStatus.DERIVED
-    assert found.base != stale
-    assert found.base_source is RangeSource.EVENT_COMMIT
-    assert found.base == _event_commit(m, _of(rows, "claimed")[0]["event_id"])
-    assert _subjects(found) == [_IMPL_SUBJECT]
-
-
-def test_claim_base_read_that_cannot_start_git_falls_through(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    m = _checkout(sb_templates.get("minted+submitted"), tmp_path, monkeypatch)
-    rows = _sb_events(m)
-    _strip_stamps_sb(m)
-
-    def _no_git(*_args: object, **_kwargs: object) -> object:
-        raise OSError("git cannot be started")
-
-    monkeypatch.setattr(wp_range, "read_claim_base", _no_git)
-
-    found = _resolve_sb(m)
-
-    assert found.base_source is RangeSource.EVENT_COMMIT
-    assert found.base == _event_commit(m, _of(rows, "claimed")[0]["event_id"])
-
-
 def test_bookkeeping_excludes_follow_the_mission_directory_not_the_handle(
     sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -762,19 +673,17 @@ def test_bookkeeping_excludes_follow_the_mission_directory_not_the_handle(
     assert by_handle == _resolve_sb(m)
 
 
-# --------------------------------------------------------------------------- planning lane (operator ruling Q10)
+# --------------------------------------------------------------------------- planning lane
 
 
-def test_planning_lane_wp_on_a_lanes_mission_gets_the_derived_event_commit_range(tmp_path: Path, lane_env: None) -> None:
-    """Operator ruling Q10 (spec edge case): a never-stamped planning-lane WP uses the derived range, not UNAVAILABLE."""
+def test_planning_lane_wp_on_a_lanes_mission_gets_its_recorded_range(tmp_path: Path, lane_env: None) -> None:
+    """A planning-lane work package's moves are stamped like a code lane's (#8630)."""
     submitted = submitted_planning_lane_wp(tmp_path)
 
     found = resolve_wp_review_range(submitted.repo, submitted.slug, submitted.wp_id, owned_files=submitted.owned_files)
 
-    assert found.status is RangeStatus.DERIVED
-    assert (found.base, found.base_source) == (submitted.claim, RangeSource.EVENT_COMMIT)
-    assert (found.tip, found.tip_source) == (submitted.tip, RangeSource.EVENT_COMMIT)
-    assert found.gap == "not_recorded"
+    assert found.status is RangeStatus.RECORDED
+    assert (found.base, found.tip) == (submitted.claim, submitted.tip)
     assert [commit.sha for commit in found.commits] == [submitted.work]
     assert [change.path for change in found.files] == [submitted.work_path]
 

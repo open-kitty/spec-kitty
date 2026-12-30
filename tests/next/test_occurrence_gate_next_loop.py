@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -115,6 +116,7 @@ def _scaffold_finalize_ready_feature(
         meta["change_mode"] = change_mode
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"

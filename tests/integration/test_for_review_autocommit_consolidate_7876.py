@@ -25,7 +25,7 @@ import yaml
 
 from tests._support.default_mission_journey import git, start_default_mission
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
 
 _SCRATCH = ".wp-scratch/notes.txt"
 _SHARED = "src/shared.py"

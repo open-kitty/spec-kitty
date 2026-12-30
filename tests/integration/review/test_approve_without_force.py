@@ -37,6 +37,7 @@ from specify_cli.cli.commands.agent.tasks import (
 )
 from specify_cli.review.lock import LOCK_DIR, LOCK_FILE, ReviewLock
 from specify_cli.status.models import Lane, StatusEvent
+from ulid import ULID
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 
@@ -78,14 +79,14 @@ def lane_worktree_repo(tmp_path: Path) -> tuple[Path, Path, str]:
         encoding="utf-8",
     )
 
-    for lane_val in ("planned", "in_progress", "for_review"):
+    for from_lane, lane_val in ((Lane.GENESIS, "planned"), (Lane.PLANNED, "in_progress"), (Lane.IN_PROGRESS, "for_review")):
         seed_status_event(
             feature_dir,
             StatusEvent(
-                event_id=f"seed-WP01-{lane_val}",
+                event_id=str(ULID()),
                 mission_slug=mission_slug,
                 wp_id="WP01",
-                from_lane=Lane.PLANNED,
+                from_lane=from_lane,
                 to_lane=Lane(lane_val),
                 at="2025-01-01T00:00:00+00:00",
                 actor="test-fixture",

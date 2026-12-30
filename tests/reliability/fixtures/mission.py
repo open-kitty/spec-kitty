@@ -9,14 +9,14 @@ from typing import Any
 
 from specify_cli.frontmatter import write_frontmatter
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent, StatusSnapshot
-from specify_cli.status.reducer import materialize
+from specify_cli.status.reducer import materialize_snapshot
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
 DEFAULT_CREATED_AT = "2026-05-02T08:31:36.083678+00:00"
 DEFAULT_EVENT_AT = "2026-05-02T08:45:00+00:00"
-DEFAULT_MISSION_ID = "01KQKV85RELIABILITY000000000"
+DEFAULT_MISSION_ID = "01KQKV85REXXABXXXTY0000000"
 
 
 @dataclass(frozen=True)
@@ -219,7 +219,7 @@ def append_status_event(
     reason: str | None = "fixture transition",
     review_result: ReviewResult | None = None,
 ) -> StatusEvent:
-    """Append a canonical status event using the production event store.
+    """Record a status event in the Mission's ledger.
 
     ``review_result`` (WP05, verdict-seam-write-unification-01KZ9Q35,
     additive/backward-compatible): every verdict reader now resolves the
@@ -249,9 +249,9 @@ def append_status_event(
 
 
 def materialize_status(mission: MissionFixture) -> StatusSnapshot:
-    """Materialize ``status.json`` through the production reducer."""
+    """The Mission's current status, as the read service serves it."""
 
-    return materialize(mission.mission_dir)
+    return materialize_snapshot(mission.mission_dir)
 
 
 def write_review_artifact(mission: MissionFixture, spec: ReviewArtifactSpec) -> Path:

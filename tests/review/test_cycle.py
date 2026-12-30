@@ -39,7 +39,7 @@ pytestmark = pytest.mark.git_repo
 def _record_mission(mission_dir: Path) -> None:
     """Give the Mission its ``meta.json``: placement refuses a planning write for a folder nothing records (#8176)."""
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_slug": mission_dir.name, "mission_id": "01KXCYCLE000000000000000000", "target_branch": "main", "topology": "single_branch"}
+    meta = {"mission_slug": mission_dir.name, "mission_id": "01KXCYCQE00000000000000000", "target_branch": "main", "topology": "single_branch"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 

@@ -53,7 +53,6 @@ from mission_runtime import (
     MissionArtifactKind,
     MissionTopology,
     ReadDegradeStrategy,
-    placement_seam,
     resolve_read_dir_or_degrade,
 )
 from specify_cli.agent_tasks_ports import MissionHandle, RealCoordCommitRouter
@@ -223,17 +222,14 @@ def test_agent_utils_status_build_kanban_fails_loud_sanely(tmp_path: Path, monke
     assert "materializ" in outcome["error"].lower()
 
 
-def test_lanes_recovery_scan_recovery_state_reads_the_committed_coordination_branch(
+def test_lanes_recovery_scan_reads_the_status_without_a_coordination_worktree(
     tmp_path: Path,
 ) -> None:
     """``lanes/recovery.py`` (``scan_recovery_state``) reads its STATUS leg through the one
-    status read door (ADR 2026-11-06-2, #7310). An UNMATERIALIZED coordination worktree no
-    longer fails the scan: the door reads the committed coordination branch, so
-    ``implement --recover`` works on a fresh clone. A DELETED coordination branch stays
+    status read door (ADR 2026-11-06-2, #7310). An UNMATERIALIZED coordination worktree does
+    not fail the scan: the status is the Mission's ledger, so ``implement --recover`` needs
+    no coordination checkout. A DELETED coordination branch stays
     loud (``test_recovery_scan_fails_loud_when_coordination_branch_was_deleted``).
-
-    Re-pinned from ``..._fails_loud_sanely`` (#7310): that pin recorded the seam raise
-    the read door removes for ref sources.
     """
     from specify_cli.lanes.recovery import scan_recovery_state
     from tests.runtime._next_mission_scaffold import seed_wp_lane, write_wp_task_files
@@ -244,9 +240,7 @@ def test_lanes_recovery_scan_recovery_state_reads_the_committed_coordination_bra
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-q", "--no-verify", "-m", "tasks: WP01"], check=True, capture_output=True)
     coord_root = CoordinationWorkspace.worktree_path(repo, result.mission_slug, str(result.meta["mid8"]))
-    seed_wp_lane(placement_seam(repo, result.mission_slug).read_dir(MissionArtifactKind.STATUS_STATE), result.mission_slug, "WP01", "done")
-    subprocess.run(["git", "-C", str(coord_root), "add", "-A"], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(coord_root), "commit", "-q", "--no-verify", "-m", "status: WP01 done"], check=True, capture_output=True)
+    seed_wp_lane(result.feature_dir, result.mission_slug, "WP01", "done")
     subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(coord_root)], check=True, capture_output=True)
 
     states = scan_recovery_state(repo, result.mission_slug)

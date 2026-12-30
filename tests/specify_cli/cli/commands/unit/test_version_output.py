@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from specify_cli import __version__, app as cli_app
+from specify_cli import __version__
+from specify_cli import app as cli_app
 from specify_cli.distribution.profile import DistributionProfile
 
 pytestmark = [pytest.mark.fast]

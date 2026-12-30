@@ -45,6 +45,7 @@ from tests.integration.coord_topology_fixture import (
     FlatTopologyContext,
     coord_topology_mission,
     flat_topology_mission,
+    record_fixture_status,
 )
 
 # Re-export the fixtures so pytest discovers them in this module.
@@ -107,6 +108,7 @@ def test_coord_dependency_gate_sees_real_graph_not_empty(
     """Dependency gate builds the graph from PRIMARY tasks/ → real edge honored."""
     ctx = coord_topology_mission
     _add_dependent_wp(ctx.primary_feature_dir, ctx.repo)
+    record_fixture_status(ctx)
 
     result = evaluate_merge_gates(
         ctx.coord_feature_dir,
@@ -141,6 +143,7 @@ def test_flat_topology_control_unchanged(
     """
     ctx = flat_topology_mission
     _add_dependent_wp(ctx.primary_feature_dir, ctx.repo)
+    record_fixture_status(ctx)
 
     result = evaluate_merge_gates(
         ctx.primary_feature_dir,

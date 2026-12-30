@@ -5,8 +5,6 @@ commit-bearing ``agent tasks`` commands DERIVE their commit-surface verdict from
 the single ``resolve_surface_authority`` rule instead of hardcoding divergent
 per-command logic:
 
-* ``move-task`` (lifecycle-kind) — ``_skip_target_branch_commit`` returns the
-  :class:`RouteToCoord` skip (exit 0) under coord + protected primary.
 * ``map-requirements`` (planning-kind) — ``_protected_branch_status_commit_error``
   returns the :class:`Refuse` (exit 1) with the SHARED remedy constant under a
   protected primary.
@@ -41,12 +39,12 @@ from specify_cli.coordination.surface_authority import (
     resolve_surface_authority,
 )
 from specify_cli.git.protection_policy import ProtectionPolicy
-
+from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger, status_rows
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
 )
-from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -57,57 +55,6 @@ _PRIMARY_BRANCH = "main"
 def _policy(*, protected: bool) -> ProtectionPolicy:
     branches = frozenset({_PRIMARY_BRANCH}) if protected else frozenset()
     return ProtectionPolicy(protected_branches=branches, operator_hatch_active=False)
-
-
-# ---------------------------------------------------------------------------
-# move-task (lifecycle-kind): _skip_target_branch_commit derives RouteToCoord.
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("coord_active", "protected", "expected_skip"),
-    [
-        (True, True, True),  # rule 1: coord + protected → RouteToCoord → skip (exit 0)
-        (True, False, False),  # rule 2: coord + unprotected → committable → no skip
-        (False, True, False),  # no coord route → not a RouteToCoord (short-circuit, no policy I/O)
-        (False, False, False),
-    ],
-)
-def test_skip_helper_derives_route_to_coord_via_shared_rule(tmp_path: Path, coord_active: bool, protected: bool, expected_skip: bool) -> None:
-    """``_skip_target_branch_commit`` mirrors the shared rule's RouteToCoord verdict.
-
-    The lifecycle-kind (STATUS_STATE) under a coord-routing topology with a
-    protected primary is exactly ``resolve_surface_authority``'s rule-1
-    RouteToCoord — and the helper's boolean tracks it. When no coord worktree
-    exists the protection resolve is short-circuited entirely (contract: no policy
-    I/O on flat missions).
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-    from specify_cli.cli.commands.agent.tasks_shared import _skip_target_branch_commit
-
-    with (
-        patch.object(_tasks, "_coord_topology_active", return_value=coord_active) as coord_mock,
-        patch.object(_tasks.ProtectionPolicy, "resolve", return_value=_policy(protected=protected)),
-    ):
-        skip = _skip_target_branch_commit(tmp_path, "001-my-mission", _PRIMARY_BRANCH)
-
-    assert skip is expected_skip
-    coord_mock.assert_called_once_with(tmp_path, "001-my-mission")
-
-    # The helper's verdict is the SAME one the shared rule produces for the
-    # lifecycle-kind under the equivalent {topology, protection}.
-    topology = MissionTopology.COORD if coord_active else MissionTopology.SINGLE_BRANCH
-    verdict = resolve_surface_authority(
-        topology=topology,
-        primary_target=_PRIMARY_BRANCH,
-        primary_protected=protected,
-        current_branch=_PRIMARY_BRANCH,
-        artifact_kind=MissionArtifactKind.STATUS_STATE,
-    )
-    assert isinstance(verdict.non_committable, RouteToCoord) is expected_skip
-    if expected_skip:
-        # RouteToCoord is an exit-0 outcome (the coord commit is authoritative).
-        assert _exit_code_for(verdict.non_committable) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +117,8 @@ def test_map_requirements_cli_refuses_exit1_on_protected(
     slug = "001-surface-authority"
     mission_dir = repo.repo_root / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01SURFACEAUTHORITYMISSION0"}), encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01SVRFACEAVTHXRJTYMJSSJXN0"}), encoding="utf-8")
+    start_ledger(mission_dir)
     (mission_dir / "spec.md").write_text("# Spec\n\n- FR-001: do a thing\n", encoding="utf-8")
     (mission_dir / "tasks" / "WP01-thing.md").write_text("---\nwork_package_id: WP01\n---\n# WP01\n", encoding="utf-8")
 
@@ -275,7 +223,8 @@ def test_mark_status_is_frozen_no_commit(
     slug = "001-frozen-no-commit"
     mission_dir = repo.repo_root / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01FROZENNOCOMMITMISSION000"}), encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01FRXZENNXCXMMJTMJSSJXN000"}), encoding="utf-8")
+    start_ledger(mission_dir)
     ensure_recorded_lifecycle(mission_dir)
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01\nSubtasks: T001\n", encoding="utf-8")
     (mission_dir / "tasks" / "WP01-thing.md").write_text("---\nwork_package_id: WP01\nsubtasks:\n- T001\n---\n# WP01\n", encoding="utf-8")
@@ -283,7 +232,6 @@ def test_mark_status_is_frozen_no_commit(
     from specify_cli.cli.commands.agent.tasks import app
 
     head_before = _head_sha(repo.repo_root)
-    events_file = mission_dir / "status.events.jsonl"
 
     runner = CliRunner()
     # Spy on BOTH the canonical entry point and the tasks-namespace re-export seam
@@ -320,5 +268,4 @@ def test_mark_status_is_frozen_no_commit(
     # (b) HEAD is byte-identical — no commit landed on the protected target.
     assert _head_sha(repo.repo_root) == head_before, "event-only mark-status landed a commit on the protected target"
     # (c) The event log WAS written — completion is event-sourced, not committed.
-    assert events_file.exists(), "mark-status did not append the canonical status event"
-    assert events_file.read_text(encoding="utf-8").strip(), "status event log is empty"
+    assert status_rows(mission_dir), "mark-status recorded nothing in the Mission's ledger"

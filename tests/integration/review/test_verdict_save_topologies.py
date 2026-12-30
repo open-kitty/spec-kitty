@@ -1,8 +1,8 @@
 """Real-command verdict durability across all governed Mission topologies.
 
-The command result is deliberately not the oracle.  Every automatic-save cell
-resolves STATUS_STATE and REVIEW_CYCLE placement independently, reads the exact
-event from the governed status ref, and ``git show``-reads the evidence bytes
+The command result is deliberately not the oracle.  Every cell reads the exact
+event from the Mission's ledger; an automatic-save cell resolves REVIEW_CYCLE
+placement independently and ``git show``-reads the evidence bytes
 from the governed review ref.  Local-only cells prove that neither the verdict
 queue nor the commit router is entered.
 """
@@ -10,16 +10,12 @@ queue nor the commit router is entered.
 from __future__ import annotations
 
 import json
-import multiprocessing
-import os
 import subprocess
-import tempfile
 from collections.abc import Iterator
-from contextlib import ExitStack, chdir, contextmanager
+from contextlib import chdir, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from queue import Empty
-from typing import Any, cast
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -43,10 +39,11 @@ from specify_cli.review.verdict_commit_queue import (
     acquire_verdict_save_queue,
     verdict_save_queue_is_held,
 )
-from specify_cli.status import StatusEvent, TransitionRequest
+from specify_cli.status import TransitionRequest
 from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.store import read_events
 from tests._factories import make_mission
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -249,6 +246,7 @@ def _build_fixture(tmp_path: Path, topology: MissionTopology) -> _Fixture:
         target_branch=_TARGET_BRANCH,
         lane_worktree=lane_worktree,
     )
+    start_ledger(created.feature_dir)
     _move(fixture, "planned", role="planner")
     _implement_and_claim_review(fixture, delivery="delivery.txt")
     return fixture
@@ -312,19 +310,6 @@ def _relative_evidence_path(fixture: _Fixture, payload: dict[str, Any]) -> str:
     return raw
 
 
-def _events_from_governed_ref(fixture: _Fixture) -> list[StatusEvent]:
-    status_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.STATUS_STATE).ref
-    relative = f"kitty-specs/{fixture.mission}/status.events.jsonl"
-    shown = _git_show_bytes(fixture.repo, status_ref, relative)
-    assert shown.returncode == 0, f"status event ref unreadable: topology={fixture.topology.value}, status_ref={status_ref}, stderr={shown.stderr!r}"
-    with tempfile.TemporaryDirectory(prefix="verdict-status-readback-") as temp_dir:
-        materialized = Path(temp_dir) / "kitty-specs" / fixture.mission
-        materialized.mkdir(parents=True)
-        (materialized / "status.events.jsonl").write_bytes(shown.stdout)
-        (materialized / "meta.json").write_bytes((fixture.feature_dir / "meta.json").read_bytes())
-        return cast(list[StatusEvent], read_events(materialized))
-
-
 def _worktree_for_ref(repo: Path, ref: str) -> Path | None:
     current_path: Path | None = None
     for line in _git(repo, "worktree", "list", "--porcelain").stdout.splitlines():
@@ -335,69 +320,20 @@ def _worktree_for_ref(repo: Path, ref: str) -> Path | None:
     return None
 
 
-def _assert_event_correlation(
-    fixture: _Fixture,
-    payload: dict[str, Any],
-    *,
-    reviewer: str,
-    expected_verdict: str,
-    committed: bool,
-) -> None:
+def _assert_event_correlation(fixture: _Fixture, payload: dict[str, Any], *, reviewer: str, expected_verdict: str) -> None:
+    """The verdict the command names is one move in the Mission's ledger, with its reviewer, verdict and evidence pointer."""
     event_id = payload.get("event_id")
     pointer = payload.get("review_feedback")
     assert isinstance(event_id, str) and isinstance(pointer, str), payload
-    if committed:
-        raw_events = _events_from_governed_ref(fixture)
-        matches = [event for event in raw_events if event.event_id == event_id]
-        assert len(matches) == 1, (
-            f"event correlation failed: topology={fixture.topology.value}, "
-            f"event_id={event_id}, status_ref="
-            f"{placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.STATUS_STATE).ref}, "
-            f"review_ref={placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.REVIEW_CYCLE).ref}"
-        )
-        status_event = matches[0]
-        review = status_event.review_result
-        assert status_event.event_id == event_id
-        assert status_event.mission_slug == fixture.mission
-        assert status_event.mission_id == fixture.mission_id
-        assert status_event.wp_id == _WP_ID
-        assert review is not None
-        assert review.reviewer == reviewer
-        assert review.verdict == expected_verdict
-        assert review.reference == pointer
-        return
-
-    status_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.STATUS_STATE).ref
-    governed_worktree = _worktree_for_ref(fixture.repo, status_ref)
-    event_dirs = {fixture.status_dir, fixture.feature_dir}
-    if governed_worktree is not None:
-        event_dirs.add(governed_worktree / "kitty-specs" / fixture.mission)
-    local_matches_by_id = {
-        status_event.event_id: status_event for event_dir in event_dirs for status_event in read_events(event_dir) if status_event.event_id == event_id
-    }
-    local_matches = list(local_matches_by_id.values())
-    assert len(local_matches) == 1
-    review_result = local_matches[0].review_result
-    assert local_matches[0].event_id == event_id
-    assert local_matches[0].mission_slug == fixture.mission
-    assert local_matches[0].mission_id == fixture.mission_id
-    assert local_matches[0].wp_id == _WP_ID
-    assert review_result is not None
-    assert review_result.reviewer == reviewer
-    assert review_result.verdict == expected_verdict
-    assert review_result.reference == pointer
-    governed_matches = [event for event in _events_from_governed_ref(fixture) if event.event_id == event_id]
-    assert len(governed_matches) <= 1
-    if governed_matches:
-        governed_event = governed_matches[0]
-        governed_review = governed_event.review_result
-        assert governed_event.mission_slug == fixture.mission
-        assert governed_event.mission_id == fixture.mission_id
-        assert governed_event.wp_id == _WP_ID
-        assert governed_review is not None
-        assert governed_review.reviewer == reviewer
-        assert governed_review.verdict == expected_verdict
-        assert governed_review.reference == pointer
+    (status_event,) = [event for event in read_events(fixture.feature_dir) if event.event_id == event_id]
+    review = status_event.review_result
+    assert status_event.mission_slug == fixture.mission
+    assert status_event.mission_id == fixture.mission_id
+    assert status_event.wp_id == _WP_ID
+    assert review is not None
+    assert review.reviewer == reviewer
+    assert review.verdict == expected_verdict
+    assert review.reference == pointer
 
 
 @contextmanager
@@ -455,7 +391,6 @@ def test_real_command_matrix_uses_governed_refs_and_explicit_commit_modes(
     assert payload is not None and payload.get("result") == "success", command.result.output
 
     review_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.REVIEW_CYCLE).ref
-    status_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.STATUS_STATE).ref
     relative = _relative_evidence_path(fixture, payload)
     # coord-artifact-single-home-01M3V4BE WP08 (re-pinned; file not owned by
     # WP08, deviation recorded in the WP08 final report): the review-cycle
@@ -483,7 +418,6 @@ def test_real_command_matrix_uses_governed_refs_and_explicit_commit_modes(
             payload,
             reviewer="reviewer-matrix",
             expected_verdict="changes_requested",
-            committed=True,
         )
     else:
         assert queue_hits == [] and commit_hits == []
@@ -498,13 +432,10 @@ def test_real_command_matrix_uses_governed_refs_and_explicit_commit_modes(
             payload,
             reviewer="reviewer-matrix",
             expected_verdict="changes_requested",
-            committed=False,
         )
 
-    diagnostic = (
-        f"topology={topology.value}, mode={'automatic' if auto_commit else 'local-only'}, status_ref={status_ref}, review_ref={review_ref}, payload={payload}"
-    )
-    assert status_ref and review_ref, diagnostic
+    diagnostic = f"topology={topology.value}, mode={'automatic' if auto_commit else 'local-only'}, review_ref={review_ref}, payload={payload}"
+    assert review_ref, diagnostic
 
 
 def test_coordination_cell_rejects_a_deliberately_wrong_primary_ref(
@@ -552,14 +483,12 @@ def test_exact_tuple_oracle_rejects_wrong_verdict_and_nonidentical_committed_byt
             payload,
             reviewer="reviewer-exact-control",
             expected_verdict="approved",
-            committed=True,
         )
     _assert_event_correlation(
         fixture,
         payload,
         reviewer="reviewer-exact-control",
         expected_verdict="changes_requested",
-        committed=True,
     )
 
     relative = _relative_evidence_path(fixture, payload)
@@ -594,7 +523,7 @@ def test_exact_tuple_oracle_rejects_wrong_verdict_and_nonidentical_committed_byt
 def test_a_verdict_straight_to_done_is_refused_and_records_nothing(tmp_path: Path) -> None:
     """The recorded lifecycle has no ``in_review -> done`` edge, forced or not, so no approval is written for it."""
     fixture = _build_fixture(tmp_path, MissionTopology.LANES)
-    events_before = _events_from_governed_ref(fixture)
+    events_before = read_events(fixture.feature_dir)
 
     refused = _invoke_verdict(fixture, reviewer="reviewer-done", auto_commit=True, target_lane="done")
 
@@ -602,7 +531,7 @@ def test_a_verdict_straight_to_done_is_refused_and_records_nothing(tmp_path: Pat
     assert refused.payload is not None and "in_review -> done is not an edge" in refused.payload["error"]
     assert refused.payload["code"] == "invalid_transition"
     assert refused.payload["verdict_durably_persisted"] is False and refused.payload["evidence_ref"] is None
-    assert _events_from_governed_ref(fixture) == events_before
+    assert read_events(fixture.feature_dir) == events_before
 
 
 def test_real_command_records_approval_after_a_rejection(tmp_path: Path) -> None:
@@ -632,7 +561,6 @@ def test_real_command_records_approval_after_a_rejection(tmp_path: Path) -> None
         payload,
         reviewer=reviewer,
         expected_verdict="approved",
-        committed=True,
     )
     relative = _relative_evidence_path(fixture, payload)
     review_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.REVIEW_CYCLE).ref
@@ -783,174 +711,3 @@ def test_compensation_failure_is_loud_and_leaves_only_noncurrent_history(
     review_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.REVIEW_CYCLE).ref
     assert _git_show(fixture.repo, review_ref, relative_path).returncode == 0
     assert not any(event.review_result is not None and event.review_result.reviewer == "reviewer-compensation-failed" for event in read_events(fixture.status_dir))
-
-
-@contextmanager
-def _unlocked(hits: list[str], label: str, *_args: Any, **_kwargs: Any) -> Iterator[None]:
-    hits.append(f"lock:{label}")
-    yield
-
-
-@dataclass(frozen=True)
-class _MutantResult:
-    reviewer: str
-    exit_code: int
-    payload: dict[str, Any] | None
-    output: str
-    seam_hits: tuple[str, ...]
-
-
-def _event_mutant_worker(
-    repo_text: str,
-    mission: str,
-    reviewer: str,
-    body: str,
-    captured_self: Any,
-    captured_peer: Any,
-    release_self: Any,
-    output: Any,
-) -> None:
-    repo = Path(repo_text)
-    feedback = repo.parent / f"{mission}-{reviewer}-mutant.md"
-    feedback.write_text(body, encoding="utf-8")
-    hits: list[str] = []
-    with ExitStack() as stack:
-        stack.enter_context(patch.dict(os.environ, {"SPECIFY_REPO_ROOT": str(repo)}))
-        stack.enter_context(patch("specify_cli.status.emit._status_fan_out"))
-        lock_targets = {
-            "tasks": "specify_cli.cli.commands.agent.tasks.feature_status_lock",
-            "emit": "specify_cli.status.emit.feature_status_lock",
-            "transaction": "specify_cli.coordination.transaction.feature_status_lock",
-        }
-        for label, target in lock_targets.items():
-            stack.enter_context(
-                patch(
-                    target,
-                    lambda *args, _label=label, **kwargs: _unlocked(hits, _label, *args, **kwargs),
-                )
-            )
-        from specify_cli.status import store as status_store
-
-        real_replace = status_store.os.replace
-        first_status_replace = True
-
-        def ordered_replace(source: Any, destination: Any) -> None:
-            nonlocal first_status_replace
-            if first_status_replace and Path(destination).name == "status.events.jsonl":
-                first_status_replace = False
-                hits.append("staged_event_replace")
-                captured_self.set()
-                if not captured_peer.wait(9):
-                    raise TimeoutError("peer did not stage its stale event replacement")
-                if release_self is not None and not release_self.wait(9):
-                    raise TimeoutError("stale event writer was not released")
-            real_replace(source, destination)
-
-        stack.enter_context(patch.object(status_store.os, "replace", ordered_replace))
-        old_cwd = Path.cwd()
-        try:
-            os.chdir(repo)
-            result = CliRunner().invoke(
-                agent_app,
-                [
-                    "tasks",
-                    "move-task",
-                    _WP_ID,
-                    "--to",
-                    "planned",
-                    "--mission",
-                    mission,
-                    "--agent",
-                    reviewer,
-                    "--reviewer",
-                    reviewer,
-                    "--review-feedback-file",
-                    str(feedback),
-                    "--auto-commit",
-                    "--json",
-                ],
-                catch_exceptions=True,
-            )
-        finally:
-            os.chdir(old_cwd)
-    output.put(
-        _MutantResult(
-            reviewer=reviewer,
-            exit_code=result.exit_code,
-            payload=_json_payload(result.output),
-            output=result.output,
-            seam_hits=tuple(hits),
-        )
-    )
-
-
-def _missing_event_classification(
-    fixture: _Fixture,
-    results: list[_MutantResult],
-) -> str:
-    if any(result.exit_code != 0 or result.payload is None for result in results):
-        return "command_failed"
-    payloads = [result.payload for result in results if result.payload is not None]
-    review_ref = placement_seam(fixture.repo, fixture.mission).write_target(MissionArtifactKind.REVIEW_CYCLE).ref
-    for payload in payloads:
-        relative = _relative_evidence_path(fixture, payload)
-        if _git_show(fixture.repo, review_ref, relative).returncode != 0:
-            return "missing_committed_evidence"
-    event_ids = {str(payload["event_id"]) for payload in payloads}
-    governed_ids = {event.event_id for event in _events_from_governed_ref(fixture)}
-    return "missing_authoritative_event" if event_ids - governed_ids else "mutant_survived"
-
-
-@pytest.mark.stress
-def test_without_the_transaction_lock_the_commit_door_refuses_the_stale_log_replace(
-    tmp_path: Path,
-) -> None:
-    fixture = _build_fixture(tmp_path, MissionTopology.LANES_WITH_COORD)
-    ctx = multiprocessing.get_context("spawn")
-    captured_a, captured_b, release_b = ctx.Event(), ctx.Event(), ctx.Event()
-    output = ctx.Queue()
-    processes = [
-        ctx.Process(
-            target=_event_mutant_worker,
-            args=(
-                str(fixture.repo),
-                fixture.mission,
-                reviewer,
-                f"{reviewer} coordination transaction mutant.\n",
-                captured,
-                peer,
-                release,
-                output,
-            ),
-        )
-        for reviewer, captured, peer, release in (
-            ("reviewer-a", captured_a, captured_b, None),
-            ("reviewer-b", captured_b, captured_a, release_b),
-        )
-    ]
-    for process in processes:
-        process.start()
-    try:
-        assert captured_a.wait(8) and captured_b.wait(8), "both stale event writes must stage"
-        first = output.get(timeout=30)
-        assert first.reviewer == "reviewer-a", first
-        release_b.set()
-        second = output.get(timeout=30)
-        results = [first, second]
-        assert all("staged_event_replace" in result.seam_hits for result in results)
-        # Re-pinned for #8096: without the transaction lock the second reviewer's stale log
-        # replace used to land and lose the first reviewer's committed event (the oracle then
-        # reported ``missing_authoritative_event``). The commit door now refuses that commit.
-        assert "lock:transaction" in first.seam_hits
-        assert first.exit_code == 0 and first.payload is not None, first
-        assert second.exit_code != 0, second
-        assert "STATUS_LOG_DROPS_COMMITTED_EVENTS" in second.output, second.output
-        assert _missing_event_classification(fixture, [first]) == "mutant_survived", "the first reviewer's event left the governed log"
-    except Empty as exc:
-        raise AssertionError("timed out waiting for mutated real-command results") from exc
-    finally:
-        release_b.set()
-        for process in processes:
-            process.join(timeout=15)
-            assert not process.is_alive(), f"spawn worker hung: pid={process.pid}"
-            assert process.exitcode == 0, f"spawn worker crashed: pid={process.pid}, exit={process.exitcode}"

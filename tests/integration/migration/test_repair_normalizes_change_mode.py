@@ -184,24 +184,17 @@ def test_error_after_meta_write_still_reports_normalized_action(tmp_path: Path, 
     ``normalized_change_mode`` action that actually occurred on disk — not drop
     it to an empty ``meta_actions``.
 
-    Reproduces the reviewer's non-blocking edge case by seeding an events file
-    (so the status branch runs) and forcing the row canonicalizer to raise
-    after the meta write has already persisted the normalization.
+    Forces the lanes phase, which follows the meta write, to raise after that
+    write has already persisted the normalization.
     """
     import specify_cli.migration.mission_state as ms
 
     primary, mission = _init_repo(tmp_path, change_mode="regular")
-    # Presence of an events file makes _repair_mission enter the status branch,
-    # where the injected failure fires — after the meta write above it. Commit
-    # it so repair_repo does not refuse a dirty relevant path.
-    (mission / "status.events.jsonl").write_text("", encoding="utf-8")
-    _git(primary, "add", ".")
-    _git(primary, "commit", "-q", "-m", "seed events file")
 
     def _boom(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("injected failure after meta write")
 
-    monkeypatch.setattr(ms, "_canonicalize_status_rows", _boom)
+    monkeypatch.setattr(ms, "_repair_lanes_phase", _boom)
 
     report = repair_repo(primary)
 

@@ -20,6 +20,7 @@ from typing import Literal
 
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from tests._support.status_seed import start_ledger
 from tests.terminus.canceled_dependency_support import ACTOR, WP02_PATH, _approve, _commit_in, _manifest, _wp_file
 from tests.terminus.conftest import (
     CoordMission,
@@ -30,7 +31,6 @@ from tests.terminus.conftest import (
     _git,
     _git_out,
     _init_fixture_repo,
-    _STATUS_EVENTS_FILENAME,
     _write_meta,
     build_coord_mission,
     run_terminus,
@@ -103,7 +103,7 @@ def build_dependent_edit_mission(
     pin_planning_commit(mission.repo, mission.feature_dir)
     (mission.feature_dir / "tasks" / "WP01-work.md").write_text(_wp_file("WP01", dependencies=()), encoding="utf-8")
     (mission.feature_dir / "tasks" / "WP02-work.md").write_text(_wp_file("WP02", dependencies=("WP01",)), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap dependent-edit mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)

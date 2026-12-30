@@ -41,29 +41,27 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from specify_cli.acceptance import AcceptanceResult, AcceptanceSummary
-
+from kernel.git import GitPath, StatusEntry
+from specify_cli.acceptance import AcceptanceResult, AcceptanceSummary, _filter_coordination_residue
 from specify_cli.acceptance.matrix import (
     AcceptanceMatrix,
     NegativeInvariant,
     read_acceptance_matrix,
     write_acceptance_matrix,
 )
-from kernel.git import GitPath, StatusEntry
-from specify_cli.acceptance import _filter_coordination_residue
 from specify_cli.cli.commands import accept as accept_module
 from specify_cli.cli.commands.accept import (
-    _coord_dirty_paths,
     _commit_residual_acceptance_artifacts,
+    _coord_dirty_paths,
     _nonartifact_residual_paths,
     _residual_commit_files,
     _run_residual_acceptance_commit,
     accept,
 )
-from specify_cli.task_utils import TaskCliError
 from specify_cli.coordination.commit_outcome import COORD_RECORD_IN_ROOT_CHECKOUT, commit_outcome_payload
 from specify_cli.coordination.commit_router import partition_for_mission_path
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from specify_cli.task_utils import TaskCliError
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
@@ -1029,9 +1027,8 @@ def test_deferred_residual_note_reports_the_keep_local_log(tmp_path: Path, monke
     coord_head_before = _head_sha(coord_root)
 
     monkeypatch.chdir(repo_root)
-    # The five orthogonal boundaries above, not the residual/reporting seams.
+    # The four orthogonal boundaries above, not the residual/reporting seams.
     monkeypatch.setattr(accept_module, "resolve_owned_or_adopt", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(accept_module, "run_origin_gate", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
         accept_module,
         "_collect_summary_or_exit",

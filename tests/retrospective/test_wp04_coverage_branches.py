@@ -8,6 +8,7 @@ Covers the uncovered branches in:
 
 from __future__ import annotations
 
+
 import json
 from pathlib import Path
 
@@ -17,6 +18,7 @@ pytestmark = [pytest.mark.unit]
 
 import ulid as _ulid_mod
 
+from specify_cli.status.read_client import History
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.mission_definition import record_mission_type
 from tests._support.retrospective_rows import written_rows
@@ -50,27 +52,6 @@ def _scaffold_minimal_mission(tmp_path: Path, mission_slug: str) -> tuple[Path, 
     tasks_dir.mkdir()
     (tasks_dir / "WP01.md").write_text(
         "---\nwork_package_id: WP01\nlane: done\ndependencies: []\nrequirement_refs: [FR-001]\ntitle: WP01\n---\n# WP01\n",
-        encoding="utf-8",
-    )
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.write_text(
-        json.dumps(
-            {
-                "actor": "test",
-                "at": "2026-01-01T00:00:00+00:00",
-                "event_id": str(_ulid_mod.ULID()),
-                "evidence": None,
-                "execution_mode": "worktree",
-                "feature_slug": mission_slug,
-                "force": False,
-                "from_lane": "planned",
-                "reason": None,
-                "review_ref": None,
-                "to_lane": "done",
-                "wp_id": "WP01",
-            }
-        )
-        + "\n",
         encoding="utf-8",
     )
     record_mission_type(feature_dir)
@@ -180,6 +161,7 @@ def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.Mo
     mission_slug = "record-exists-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
     predetermined_ledger.started(mission_id)
+    predetermined_ledger.serve("mission_history", mission_id, History((), ()))
 
     # Make write_gen_record raise RecordExistsError.
     def _raise_exists(*args, **kwargs):
@@ -214,6 +196,7 @@ def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch:
     mission_slug = "write-io-error-test-01KQ"
     feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
     predetermined_ledger.started(mission_id)
+    predetermined_ledger.serve("mission_history", mission_id, History((), ()))
 
     def _raise_io(*args, **kwargs):
         raise OSError("Simulated write I/O error")

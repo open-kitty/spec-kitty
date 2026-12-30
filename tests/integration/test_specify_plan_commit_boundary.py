@@ -30,7 +30,7 @@ from specify_cli.missions._substantive import is_committed, is_substantive
 from tests._factories import provision_test_charter
 from tests._support.mission_definition import record_mission_type
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 # ---------------------------------------------------------------------------

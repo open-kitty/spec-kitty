@@ -316,10 +316,14 @@ def test_reconcile_status_refuses_an_altered_record_by_name_and_emits_nothing(tm
     from specify_cli.lanes.recovery import RecoveryState
     from specify_cli.status.store import read_events
     from tests._support.mission_definition import record_mission_type
+    from tests._support.status_seed import start_ledger
+    from tests.lane_test_utils import write_mission_meta
 
     mission_slug = "080-test"
     feature_dir = tmp_path / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    write_mission_meta(feature_dir)
+    start_ledger(feature_dir)
     ensure_recorded_lifecycle(feature_dir)
     record_mission_type(feature_dir)
     recorded = next((feature_dir / "mission-type").rglob("*.mission-type.yaml"))

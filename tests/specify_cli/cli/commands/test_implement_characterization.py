@@ -35,8 +35,8 @@ from typing import Any
 
 import pytest
 import typer
-from typer.models import ArgumentInfo, OptionInfo
 from click.testing import Result
+from typer.models import ArgumentInfo, OptionInfo
 from typer.testing import CliRunner
 
 from runtime.next import runtime_bridge
@@ -47,9 +47,10 @@ from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status import TransitionError, WorkPackageClaimConflict, actor_identity_str
+from tests._support.status_seed import start_ledger, status_rows
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests.specify_cli.cli.commands._implement_dispatch import original, patch_collaborator
 from tests.utils import _seed_canonical_wp_state
-from tests._support.mission_definition import ensure_recorded_lifecycle
 
 TARGET = "trunk"
 FIXED_TIME = "2026-10-04T00:00:00Z"
@@ -95,16 +96,20 @@ class Mission:
     def meta_path(self) -> Path:
         return self.feature_dir / "meta.json"
 
-    @property
-    def events_path(self) -> Path:
-        return self.feature_dir / "status.events.jsonl"
-
     def meta(self) -> dict[str, object]:
         loaded: dict[str, object] = json.loads(self.meta_path.read_text(encoding="utf-8"))
         return loaded
 
+    def rows(self) -> list[dict[str, Any]]:
+        """The Mission's recorded transitions and annotations, as the read service serves them."""
+        return status_rows(self.feature_dir)
+
+    def moves_by(self, tool: str) -> list[tuple[str, str]]:
+        """The lane moves recorded for the actor *tool*, in ledger order."""
+        return [(row["from_lane"], row["to_lane"]) for row in self.rows() if "to_lane" in row and actor_identity_str(row["actor"]) == tool]
+
     def event_count(self) -> int:
-        return len(self.events_path.read_text(encoding="utf-8").splitlines()) if self.events_path.exists() else 0
+        return len(self.rows())
 
 
 def _wp_text(wp_id: str, *, kind: str, deps: list[str], body: str = "Body.") -> str:
@@ -194,7 +199,7 @@ def build_mission(
     """Seed one mission with real files and (by default) commit the seed.
 
     ``wps`` maps ``WP id -> (execution_mode, dependencies)``; ``states`` maps ``WP id -> lane`` for the
-    canonical status log (default ``planned``; ``"genesis"`` seeds nothing).  ``topology`` is the
+    Mission's ledger (default ``planned``; ``"genesis"`` seeds nothing).  ``topology`` is the
     ``meta.json`` topology; the lanes manifest is shaped to match.
     """
     wps = wps or {"WP01": ("code_change", [])}
@@ -215,6 +220,7 @@ def build_mission(
     meta.update(meta_extra or {})
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     ensure_recorded_lifecycle(feature_dir)
+    start_ledger(feature_dir)
     if spec_text is not None:
         (feature_dir / "spec.md").write_text(spec_text, encoding="utf-8")
     for wp_id, (kind, deps) in wps.items():
@@ -237,9 +243,9 @@ def build_mission(
 # ---------------------------------------------------------------------------
 
 SLUG = "demo-mission"
-MISSION_ID = "01DEMOMISSION00000000000A"
+MISSION_ID = "01DEMXMJSSJXN00000000000A0"
 OTHER_SLUG = "other-mission"
-OTHER_ID = "01OTHERMISSION0000000000B"
+OTHER_ID = "01XTHERMJSSJXN0000000000B0"
 LANE_BRANCH = "kitty/mission-demo-mission-lane-a"
 LANE_WORKTREE = ".worktrees/demo-mission-lane-a"
 ARGS = ["WP01", "--mission", SLUG, "--actor", "tester"]
@@ -394,7 +400,7 @@ def test_missing_lanes_manifest_is_refused(repo: Path) -> None:
         result,
         "lanes.json is required for",
         "Run 'spec-kitty agent mission finalize-tasks' to compute execution lanes",
-        "run 'spec-kitty doctor mission-state --fix --mission <slug>' to rebuild lanes.json from the event log.",
+        "run 'spec-kitty doctor mission-state --fix --mission <slug>' to rebuild lanes.json from the Mission's recorded status.",
     )
     assert snapshot(mission) == before
 
@@ -728,7 +734,7 @@ def test_lane_claim_allocates_the_worktree_and_commits_the_claim(repo: Path) -> 
         f"Resolve execution workspace (Lane lane-a: {LANE_WORKTREE})",
         "→ Mission branch: kitty/mission-demo-mission",
         f"→ Lane branch: {LANE_BRANCH}",
-        "→ WP01 moved to 'doing'",
+        "→ WP01 moved to 'in_progress'",
         "✓ Lane worktree ready",
         "CRITICAL: Change to the lane worktree before editing files",
         "export SPEC_KITTY_TEST_DB_NAME=test_demo_mission_lane_a",
@@ -737,9 +743,7 @@ def test_lane_claim_allocates_the_worktree_and_commits_the_claim(repo: Path) -> 
     assert (repo / LANE_WORKTREE).is_dir()
     assert git(repo, "log", "-1", "--format=%s") == "chore: WP01 claimed for implementation"
     assert mission.meta()["vcs"] == "git"
-    lanes_by_wp = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines() if '"kind"' not in line]
-    claimed_by_tester = [(e["from_lane"], e["to_lane"]) for e in lanes_by_wp if actor_identity_str(e["actor"]) == "tester"]
-    assert claimed_by_tester == [("planned", "claimed"), ("claimed", "in_progress")]
+    assert mission.moves_by("tester") == [("planned", "claimed"), ("claimed", "in_progress")]
 
 
 def test_no_auto_commit_leaves_the_claim_staged_only(repo: Path) -> None:
@@ -750,7 +754,7 @@ def test_no_auto_commit_leaves_the_claim_staged_only(repo: Path) -> None:
     result = implement_cli(*ARGS, "--no-auto-commit")
 
     assert result.exit_code == 0, result.output
-    assert "→ WP01 moved to 'doing' (auto-commit disabled, changes staged only)" in flat(result.output)
+    assert "→ WP01 moved to 'in_progress' (auto-commit disabled, changes staged only)" in flat(result.output)
     assert git(repo, "rev-parse", "HEAD") == head_before
 
 
@@ -862,12 +866,11 @@ def test_status_start_failure_after_the_workspace_exists_names_the_failure_point
     assert_refused(
         result,
         "Error: Workspace was created but starting the WP status failed: boom.",
-        "The WP status transition may have already landed on the lane branch.",
-        "Run `spec-kitty agent tasks status` to check the WP's actual lane before retrying.",
+        "The claim may already be recorded: run `spec-kitty agent tasks status` to check, then run this command again.",
     )
     assert "Workspace allocation failed" not in flat(result.output)
     assert (repo / LANE_WORKTREE).is_dir()
-    assert mission.event_count() == 2  # the two seeded planning lines only: no lifecycle event was recorded
+    assert mission.event_count() == 2  # the two seeded planning rows only: no lifecycle event was recorded
 
 
 def test_status_start_failure_with_a_landed_commit_names_the_sha(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -887,9 +890,8 @@ def test_status_start_failure_with_a_landed_commit_names_the_sha(repo: Path, mon
     assert_refused(
         result,
         "Error: Workspace was created but starting the WP status failed: recovery failed.",
-        "A status commit (sha=abc) may have already landed on the lane branch.",
+        "The claim's commit abc may have landed.",
     )
-    assert "The WP status transition may have already landed" not in flat(result.output)
 
 
 @pytest.mark.parametrize(
@@ -1120,7 +1122,7 @@ def test_programmatic_call_as_the_agent_action_makes_it_claims_the_wp(repo: Path
     assert returned is None
     assert (repo / LANE_WORKTREE).is_dir()
     assert "✓ Lane worktree ready" in flat(capsys.readouterr().out)
-    claimed = [json.loads(line) for line in mission.events_path.read_text(encoding="utf-8").splitlines() if '"to_lane"' in line]
+    claimed = [row for row in mission.rows() if "to_lane" in row]
     assert claimed[-1]["to_lane"] == "in_progress"
     assert claimed[-1]["actor"] == {"tool": "tester", "role": "implementer", "profile": "unknown", "model": None}
 

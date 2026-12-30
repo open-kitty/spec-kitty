@@ -62,6 +62,7 @@ from tests.terminus.conftest import CoordMission, git_rev, pin_planning_commit, 
 from tests.terminus.mixed_lane_support import transition
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger, status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -70,7 +71,6 @@ Shape = Literal["clean", "auto_resolved"]
 _TARGET = "develop"
 _SHARED = "src/pkg/shared.py"
 _PYPROJECT = "pyproject.toml"
-_STATUS_EVENTS = "status.events.jsonl"
 _AUTO_REBASE_PREFIX = "refs/spec-kitty/auto-rebase/"
 _LANE_OF_WP = {"WP01": "lane-a", "WP02": "lane-b"}
 _SHARED_SEED = "".join(f"LINE_{n:02d} = {n}\n" for n in range(1, 21))
@@ -166,8 +166,7 @@ def _write_meta(mission: CoordMission) -> None:
 
 def _approval_stamp(mission: CoordMission, wp: str) -> str | None:
     stamp: str | None = None
-    for line in (mission.feature_dir / _STATUS_EVENTS).read_text(encoding="utf-8").splitlines():
-        event = json.loads(line) if line.strip() else {}
+    for event in status_rows(mission.feature_dir):
         if event.get("wp_id") == wp and event.get("to_lane") == "approved":
             stamp = (event.get("policy_metadata") or {}).get("lane_head")
     return stamp
@@ -219,7 +218,7 @@ def _build_shared_file_mission(tmp_path: Path, *, shape: Shape = "clean", mid8: 
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in _LANE_OF_WP:
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _git(repo, "add", ".gitignore", f"kitty-specs/{slug}")
     _git(repo, "commit", "-qm", f"chore({slug}): bootstrap the shared-file lanes mission")
     _git(repo, "branch", mission_branch)
@@ -364,10 +363,10 @@ def test_the_next_run_is_not_harmed_by_the_run_s_own_merge(tmp_path: Path, monke
     """CLEAN shape only: the second, real run lands, and names no commit of the first run's recorded move."""
     mission = _build_shared_file_mission(tmp_path, shape="clean")
     pre = _pre_run(mission)
-    seen = _spy_rollback(monkeypatch)
-    assert _consolidate_in_process(mission, monkeypatch) != 0
+    with monkeypatch.context() as first_run:
+        seen = _spy_rollback(first_run)
+        assert _consolidate_in_process(mission, first_run) != 0
     merge = _assert_the_run_auto_rebased_lane_b(mission, seen, pre)
-    monkeypatch.undo()
 
     second = run_terminus(mission, ["consolidate", "--mission", mission.slug], env={"COLUMNS": "1000"})
     output = second.stdout + second.stderr

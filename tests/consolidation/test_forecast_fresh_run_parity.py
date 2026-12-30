@@ -5,11 +5,6 @@ tests run both on one unmutated Mission (two copies of one template) and compare
 verdicts through the entry point, not through the claim inputs (the field-level parity lives in
 ``test_claim_inputs_parity.py``).
 
-It also pins the one state where the forecast's claim inputs cannot equal the fresh run's without
-seeding: a pre-fix Mission whose coordination branch holds no status log yet (the read door's
-declared pre-seed fallback). That is a named legacy residual, see
-:func:`test_pre_seed_forecast_status_dir_and_coord_base_equal_fresh_run`.
-
 A fixture that cannot reach the state under test raises :class:`FixtureNotReached` (a
 ``RuntimeError``), never an ``AssertionError``.
 """
@@ -17,19 +12,13 @@ A fixture that cannot reach the state under test raises :class:`FixtureNotReache
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from specify_cli.consolidation import forecast as forecast_module
-from specify_cli.consolidation import phase_claim
-from specify_cli.consolidation.claim_inputs import ClaimInputs
-from specify_cli.status.read_surface import StatusReadSource, resolve_status_read
 from tests.consolidation import characterization_support as cs
-from tests.consolidation.test_claim_inputs_parity import _approved, _captured_inputs, _status_dir_identity
 from tests.terminus import rollback_harness
 from tests.terminus.canceled_dependency_support import WP01_PATH
 from tests.terminus.conftest import PlantedChange, build_coord_mission_mixed_lane_canceled
@@ -101,76 +90,3 @@ def test_forecast_reports_the_fresh_runs_claim_verdict_with_an_excluded_canceled
     assert CANCELED_REFUSAL in str(payload.get("error", "")), f"the forecast must report the fresh run's claim-time refusal: {payload}"
     assert set(cs.refusal_codes(str(payload.get("error", "")))) == set(fresh_result.codes), (payload, fresh_result.codes)
     assert after == before, "the dry run must move no branch, add no worktree and commit nothing to the coordination branch"
-
-
-# --------------------------------------------------------------------------- pre-seed: the coordination branch holds no log yet
-
-_STATUS_FILES = ("status.events.jsonl", "status.json")
-_PRE_SEED_RESIDUAL = (
-    "named legacy residual (WP17, recorded for the WP21 ADR text): before the first seed the fresh run's write accessor "
-    "seeds the coordination worktree and reads it there, measuring its claim from the seed commit; the read-only forecast "
-    "reads the same log bytes from the write checkout (the read door's declared pre-seed fallback) at the commit before the "
-    "seed. Equal paths and SHAs would need the forecast to seed. Pre-fix Missions only; the first real run removes the state"
-)
-
-
-@pytest.fixture(scope="module")
-def pre_seed_template(tmp_path_factory: pytest.TempPathFactory) -> cs.ShapeMission:
-    """The approved dependency chain, turned pre-fix: the primary dir holds the log, the coordination branch none.
-
-    The coordination branch drops the Mission dir in one commit (its worktree is then EMPTY) and the repository root
-    checkout's copy of the log is overwritten, uncommitted, with the coordination log it held, as a pre-fix Mission keeps it.
-    """
-    mission = _approved(tmp_path_factory.mktemp("pre_seed"), "dependency_chain")
-    coord_dir = resolve_status_read(mission.repo, mission.slug).path
-    if coord_dir is None:
-        raise FixtureNotReached("the chain's status must be read from the coordination worktree")
-    primary_dir = mission.repo / "kitty-specs" / coord_dir.name
-    for name in _STATUS_FILES:
-        shutil.copy2(coord_dir / name, primary_dir / name)
-    coord_worktree = coord_dir.parent.parent
-    _git(coord_worktree, "rm", "-r", "-q", f"kitty-specs/{coord_dir.name}")
-    _git(coord_worktree, "commit", "-q", "-m", "test: the coordination branch holds no status log yet (pre-fix)")
-    surface = resolve_status_read(mission.repo, mission.slug)
-    if surface.source is not StatusReadSource.WRITE_CHECKOUT or not surface.fallback_reason:
-        raise FixtureNotReached(f"the read door must take the pre-seed fallback, it resolved {surface}")
-    return mission
-
-
-def _pre_seed_inputs(template: cs.ShapeMission, scratch: Path) -> tuple[ClaimInputs, tuple[Path, str], ClaimInputs, tuple[Path, str], cs.ShapeMission]:
-    """Forecast and fresh-run claim inputs on two copies of *template*, each status identity read right after its own run."""
-    forecast = cs.copy_mission(template, scratch / "forecast")
-    fresh = cs.copy_mission(template, scratch / "fresh")
-    before = _observable_state(forecast)
-    live = _captured_inputs(forecast, "forecast", forecast_module)
-    live_identity = _status_dir_identity(live.status_dir)
-    if _observable_state(forecast) != before or (forecast.repo / ".worktrees" / f"{forecast.slug}-coord" / "kitty-specs" / live.status_dir.name).exists():
-        raise FixtureNotReached("the forecast seeded or moved something; the comparison below would be meaningless")
-    saved = _captured_inputs(fresh, "fresh", phase_claim)
-    return live, live_identity, saved, _status_dir_identity(saved.status_dir), fresh
-
-
-def test_pre_seed_forecast_reads_the_log_the_fresh_run_seeds(pre_seed_template: cs.ShapeMission, tmp_path: Path) -> None:
-    """Before the first seed the forecast reads the same log bytes and the same tips the fresh run claims from.
-
-    The fresh run measures from its own seed commit, which touches only the Mission's status files and sits directly on the
-    coordination tip the forecast measures from: no lane, target or content input differs.
-    """
-    live, live_identity, fresh, fresh_identity, fresh_mission = _pre_seed_inputs(pre_seed_template, tmp_path)
-    seeded = _git(fresh_mission.repo, "show", "--name-only", "--format=", fresh.coord_base).split()
-
-    assert live_identity[1] == fresh_identity[1], "the seed carries the write checkout's log byte for byte"
-    assert live.excluded_canceled_wp_ids == fresh.excluded_canceled_wp_ids
-    assert dict(live.dependency_anchors) == dict(fresh.dependency_anchors)
-    assert live.target_base == fresh.target_base
-    assert _git(fresh_mission.repo, "rev-parse", f"{fresh.coord_base}^") == live.coord_base, "the fresh run's base is the seed commit on the forecast's base"
-    assert sorted(seeded) == sorted(f"kitty-specs/{fresh.status_dir.name}/{name}" for name in _STATUS_FILES), seeded
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=_PRE_SEED_RESIDUAL)
-def test_pre_seed_forecast_status_dir_and_coord_base_equal_fresh_run(pre_seed_template: cs.ShapeMission, tmp_path: Path) -> None:
-    """Ideal FR-013 parity before the first seed: the same status directory and the same coordination SHA (never flipped here)."""
-    live, live_identity, fresh, fresh_identity, _ = _pre_seed_inputs(pre_seed_template, tmp_path)
-
-    assert live_identity == fresh_identity
-    assert live.coord_base == fresh.coord_base

@@ -11,10 +11,9 @@ One test per writer-table row of the Mission data model (section 2) and the cont
 
 from __future__ import annotations
 
-import subprocess
-
 import json
 import logging
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -36,9 +35,10 @@ from specify_cli.status.models import Lane, TransitionRequest
 from specify_cli.status.store import read_events
 from specify_cli.status.transition_pipeline import _stamped_policy_metadata, _wp_window_value, prepare_transition
 from tests._support.ansi import strip_ansi
+from tests._support.mission_definition import foundation_lifecycle
+from tests._support.served_rows import state_mission_ledger
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
 from tests.status.conftest import seed_wp_to_planned
-from tests._support.mission_definition import foundation_lifecycle
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -164,6 +164,7 @@ def _prepare(
 ) -> Any:
     feature_dir = tmp_path / "kitty-specs" / "m-01M6Y84D"
     feature_dir.mkdir(parents=True, exist_ok=True)
+    state_mission_ledger(feature_dir)
     request = TransitionRequest(
         feature_dir=feature_dir,
         mission_slug="m-01M6Y84D",
@@ -478,8 +479,6 @@ def test_non_qualifying_event_is_byte_identical_to_today(tmp_path: Path, monkeyp
 def test_move_task_claimed_before_implement_then_in_progress(flat_mission: FlatTopologyContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """US1-5: ``move-task --to claimed`` before the lane exists records the gap; the later ``in_progress`` records ``open_sha``."""
     seed_wp_to_planned(flat_mission.primary_feature_dir, "WP01", slug=flat_mission.slug)
-    _git(flat_mission.repo, "add", "-A")
-    _git(flat_mission.repo, "commit", "-qm", "test: seed WP01 planned")
     monkeypatch.chdir(flat_mission.repo)
     # A coordination-less ``lanes`` Mission targeting ``main`` records status on ``main``,
     # which is protected by default; the operator override lets the fixture record it.

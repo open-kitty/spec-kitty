@@ -64,7 +64,13 @@ def _set_wp_frontmatter(checkouts: OwnedCheckouts, *, owned_files: str, subtasks
     _git(checkouts.owned_root, "commit", "-qm", "set WP frontmatter", "--allow-empty")
 
 
-def _claim(checkouts: OwnedCheckouts, event_id: str = "01CLAIMAAAAAAAAAAAAAAAAAA1") -> str:
+def _stamp(checkouts: OwnedCheckouts, *, opens: bool = False) -> dict[str, Any]:
+    """What an emitting shell records with a move: the owned branch's head, and the work window a claim opens."""
+    head = _git(checkouts.owned_root, "rev-parse", "HEAD")
+    return {"lane_head": head, **({"wp_window": {"schema_version": 1, "open_sha": head}} if opens else {})}
+
+
+def _claim(checkouts: OwnedCheckouts, event_id: str = "01CLAMAAAAAAAAAAAAAAAAAAA1", *, stamped: bool = True) -> str:
     seed_status_event(
         checkouts.mission_dir,
         StatusEvent(
@@ -77,10 +83,9 @@ def _claim(checkouts: OwnedCheckouts, event_id: str = "01CLAIMAAAAAAAAAAAAAAAAAA
             actor="tester",
             force=True,
             execution_mode="direct_repo",
+            policy_metadata=_stamp(checkouts, opens=True) if stamped else None,
         ),
     )
-    _git(checkouts.owned_root, "add", "-A")
-    _git(checkouts.owned_root, "commit", "-qm", f"status {event_id}")
     return _git(checkouts.owned_root, "rev-parse", "HEAD")
 
 
@@ -100,8 +105,6 @@ def _seed(checkouts: OwnedCheckouts, event_id: str, from_lane: Lane, to_lane: La
             policy_metadata=policy_metadata,
         ),
     )
-    _git(checkouts.owned_root, "add", "-A")
-    _git(checkouts.owned_root, "commit", "-qm", f"status {event_id}")
     return _git(checkouts.owned_root, "rev-parse", "HEAD")
 
 
@@ -113,9 +116,9 @@ def _commit_work(checkouts: OwnedCheckouts, name: str) -> str:
 
 
 def _submit(checkouts: OwnedCheckouts) -> str:
-    """Start and submit the claimed WP (unstamped events); returns the submission event commit."""
-    _seed(checkouts, "01PROGAAAAAAAAAAAAAAAAAAA1", Lane.CLAIMED, Lane.IN_PROGRESS)
-    return _seed(checkouts, "01REVWAAAAAAAAAAAAAAAAAAA1", Lane.IN_PROGRESS, Lane.FOR_REVIEW)
+    """Start and submit the claimed WP; returns the submitted tip."""
+    _seed(checkouts, "01PRGAAAAAAAAAAAAAAAAAAAA1", Lane.CLAIMED, Lane.IN_PROGRESS, _stamp(checkouts, opens=True))
+    return _seed(checkouts, "01REVWAAAAAAAAAAAAAAAAAAA1", Lane.IN_PROGRESS, Lane.FOR_REVIEW, _stamp(checkouts))
 
 
 def _build(checkouts: OwnedCheckouts, action: str, **overrides: Any) -> tuple[str, Path]:
@@ -144,7 +147,7 @@ def test_owned_review_prompt_diffs_the_claim_commit_scoped_to_owned_files(owned_
 
     text, path = _build(owned_checkouts, "review")
 
-    assert f"REVIEW RANGE ({_WP}): {claim[:12]}..{tip[:12]}  [derived]" in text
+    assert f"REVIEW RANGE ({_WP}): {claim[:12]}..{tip[:12]}  [recorded]" in text
     assert f"  git log --oneline {claim}..{tip} -- wp01.py" in text
     diff_line = f"  git diff {claim}..{tip} -- wp01.py"
     assert diff_line in text
@@ -174,20 +177,15 @@ def test_owned_prompt_reads_no_resolver_and_no_repository_root_walk(owned_checko
         path.unlink()
 
 
-@pytest.mark.parametrize("reason", ["no_owned_files", "no_claim_event", "ambiguous"])
+@pytest.mark.parametrize("reason", ["no_owned_files", "no_claim_event", "no_stamps"])
 def test_owned_review_without_a_provable_base_raises_the_typed_refusal(owned_checkouts: OwnedCheckouts, reason: str) -> None:
     _set_wp_frontmatter(owned_checkouts, owned_files="[]" if reason == "no_owned_files" else "[wp01.py]")
     if reason == "no_owned_files":
         _claim(owned_checkouts)
-    if reason == "ambiguous":
-        _claim(owned_checkouts)
-        _submit(owned_checkouts)  # re-pin: only the ambiguous event commits leave the scoped range unavailable
-        events = owned_checkouts.mission_dir / "status.events.jsonl"
-        original = events.read_text(encoding="utf-8")
-        events.write_text("", encoding="utf-8")
-        _git(owned_checkouts.owned_root, "commit", "-qam", "remove the claim")
-        events.write_text(original, encoding="utf-8")
-        _git(owned_checkouts.owned_root, "commit", "-qam", "re-add the claim")
+    if reason == "no_stamps":
+        _claim(owned_checkouts, stamped=False)
+        _seed(owned_checkouts, "01PRGAAAAAAAAAAAAAAAAAAAA1", Lane.CLAIMED, Lane.IN_PROGRESS)
+        _seed(owned_checkouts, "01REVWAAAAAAAAAAAAAAAAAAA1", Lane.IN_PROGRESS, Lane.FOR_REVIEW)
 
     with pytest.raises(ActionContextError) as raised:
         _build(owned_checkouts, "review")
@@ -337,7 +335,7 @@ def test_a_recorded_lifecycle_owned_review_prompt_keeps_the_review_range(owned_c
 
     text, path = _build(owned_checkouts, "review")
 
-    assert f"REVIEW RANGE ({_WP}): {claim[:12]}..{tip[:12]}  [derived]" in text
+    assert f"REVIEW RANGE ({_WP}): {claim[:12]}..{tip[:12]}  [recorded]" in text
     assert f"  git diff {claim}..{tip} -- wp01.py" in text
     assert "APPROVE:" not in text  # the incumbent review commands are the definition's to carry
     path.unlink()

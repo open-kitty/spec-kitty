@@ -1,34 +1,17 @@
 """#8030 step windows: a foreign commit inside a pre-claim step is never folded into this process's own move (red first).
 
-The operator attestations (``executor._record_operator_attestations``) and the resume-start
-coordination heal (``executor._heal_pending_coord_reconcile``) move a run-movable branch before
-the claim, with no advance intent. Today ``executor._own_moves_after_step`` measures their move
-as "tip before the step -> tip after the step", so a commit another writer lands on top of the
-step's commit, still the tip at the claim, becomes this process's own move. When that move
-continues the record's effective post (squad S5: the harmful configuration, a re-run with a
-record; a first run is vacuous because its snapshot is taken after the step), ``begin_attempt``
-carries the foreign tip as this run's post and the rollback restores over it.
+The operator attestations (``executor._record_operator_attestations``) run before the claim. They
+are recorded in the Mission's ledger and move no branch, so a tip that moved while they ran is
+another writer's commit ``F``. The harmful configuration is a re-run with a record (squad S5): were
+``F`` folded in as this process's own move, ``begin_attempt`` would carry it as this run's post and
+the rollback would restore over it.
 
-One outcome is pinned per case (S5, S9): the claim refuses with ``UNEXPLAINED_BRANCH_MOVE``
-naming the branch, and ``F`` stays its tip. On the planning base (``02df9a69``) the claim
-accepts ``F`` as the run's own move (each test records that observation from ``begin_attempt``)
-and the gate FAIL forced here rolls the branch back over ``F``: RED by design (charter
-ATDD-first, Standing Order #4), turned green by WP04 of mission
-``rollback-never-overwrites-foreign-commit-01M9AFY1``.
+One outcome is pinned (S5, S9): the claim refuses with ``UNEXPLAINED_BRANCH_MOVE`` naming the
+branch, and ``F`` stays its tip.
 
 The earlier attempt that leaves the record is an in-process run whose rollback door is replaced
 by a no-op after ``_phase_merge_lanes`` raised: the record a hard kill at that point leaves
 behind (the coordination branch advanced and recorded as this run's post tip).
-
-The partial heal is a stand-in for ``repair_coord_strand``: it commits one revert-shaped commit
-on the coordination branch and keeps the marker, which is what the executor observes when the
-heal reverted one recorded strand SHA and failed on the next. Building a real two-SHA strand whose
-second revert fails is disproportionate here; the executor-level contract under test (S9) only
-reads the branch tips and the marker.
-
-The undoable-retarget attestation case (``OwnMove.undo``) is not built: its fixture
-(``tests/terminus/retarget_support.py``) needs a third consolidation per case, and the
-undo path shares the same own-move fold this file already pins.
 """
 
 from __future__ import annotations
@@ -44,8 +27,8 @@ import typer
 
 from specify_cli.consolidation import executor, rollback
 from specify_cli.consolidation.reconciliation import Divergence, MergeOutcomeVerifier, VerifyResult
-from specify_cli.consolidation.state import ConsolidationState, load_state, save_state
-from tests.terminus.conftest import CoordMission, blob_present_at, build_coord_mission
+from specify_cli.consolidation.state import ConsolidationState, load_state
+from tests.terminus.conftest import CoordMission, blob_present_at
 from tests.terminus.foreign_commit_injection import branch_tip, git, land_foreign_commit
 from tests.terminus.post_approval_support import WP01_PATH, build_post_approval_mission, strip_approval_stamps
 
@@ -152,7 +135,7 @@ def _attestation_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
 
 
 def _attestation_then(monkeypatch: pytest.MonkeyPatch, mission: CoordMission, *, land: bool) -> dict[str, str]:
-    """Wrap the attestation step: record the surface tip it left, then (``land``) land F on top of it."""
+    """Wrap the attestation step: record the branch tip it left in place, then (``land``) land F on it."""
     seen: dict[str, str] = {}
     original = executor._record_operator_attestations
 
@@ -160,7 +143,7 @@ def _attestation_then(monkeypatch: pytest.MonkeyPatch, mission: CoordMission, *,
         before = branch_tip(mission.repo, mission.coord_branch)
         recorded: tuple[str, ...] = original(*args, **kwargs)
         after = branch_tip(mission.repo, mission.coord_branch)
-        assert recorded and before is not None and after is not None and after != before, "fixture: the attestation must commit on the coordination branch"
+        assert recorded and before is not None and after == before, "fixture: the attestation is recorded and moves no branch"
         seen["step_tip"] = after
         if land:
             seen["foreign"] = land_foreign_commit(mission.repo, mission.coord_branch, after, "foreign-attestation-window")
@@ -182,8 +165,7 @@ def test_foreign_commit_inside_the_attestation_step_refuses_the_claim(tmp_path: 
 
     output = " ".join(capsys.readouterr().out.split())
     foreign = seen["foreign"]
-    assert git(mission.repo, "rev-parse", f"{foreign}^") == seen["step_tip"], "precondition: F sits on the attestation's own commit"
-    assert git(mission.repo, "rev-parse", f"{seen['step_tip']}^") == post, "precondition: the attestation continued the record's effective post"
+    assert git(mission.repo, "rev-parse", f"{foreign}^") == seen["step_tip"] == post, "precondition: F continues the record's effective post"
     _assert_refused_and_kept(mission, mission.coord_branch, foreign, observed, excinfo, output)
 
 
@@ -196,82 +178,6 @@ def test_attestation_step_positive_control_proceeds(tmp_path: Path, monkeypatch:
 
     output = " ".join(capsys.readouterr().out.split())
     assert _CODE_LINE not in output, output
-    expected = rollback.OwnMove(post, seen["step_tip"])
-    assert observed.own_moves.get(mission.coord_branch) == expected, f"the attestation is this process's own move: {observed.own_moves}"
+    assert seen["step_tip"] == post == observed.live_at_claim, f"the attestation left the branch at the record's effective post: {seen}"
+    assert observed.own_moves == {}, f"a recorded attestation is no branch move: {observed.own_moves}"
     assert blob_present_at(mission.repo, mission.target_branch, WP01_PATH), "the resumed run consolidates as today"
-
-
-# --------------------------------------------------------------- coordination heal step
-
-
-def _heal_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mid8: str) -> tuple[CoordMission, str]:
-    """A record with run content on the coordination branch and a pending coord-reconcile marker for it."""
-    mission = build_coord_mission(tmp_path, wps=("WP01", "WP02"), mid8=mid8)
-    post = _first_attempt_leaves_a_record(mission, monkeypatch)
-    state = load_state(mission.repo, mission.mission_id)
-    assert state is not None
-    worktree = mission.repo / ".worktrees" / f"{mission.slug}-coord"
-    state.pending_coord_reconcile = {
-        "coord_ref": mission.coord_branch,
-        "coord_worktree": str(worktree),
-        "captured_sha": post,
-        "stranded_wp_ids": ["WP01"],
-    }
-    save_state(state, mission.repo)
-    return mission, post
-
-
-def _heal_stand_in(monkeypatch: pytest.MonkeyPatch, mission: CoordMission, *, clears_marker: bool, land: bool) -> dict[str, str]:
-    """Replace the heal: one revert-shaped commit on the coordination branch; ``clears_marker`` False is a partial heal."""
-    seen: dict[str, str] = {}
-
-    def heal(run: executor._MergeRunState) -> None:
-        tip = branch_tip(mission.repo, mission.coord_branch)
-        assert tip is not None
-        tree = git(mission.repo, "rev-parse", f"{tip}^{{tree}}")
-        healed = git(mission.repo, "commit-tree", tree, "-p", tip, "-m", "Revert stranded done (heal stand-in)")
-        git(mission.repo, "update-ref", f"refs/heads/{mission.coord_branch}", healed, tip)
-        seen["step_tip"] = healed
-        if clears_marker:
-            run.state.pending_coord_reconcile = None
-            save_state(run.state, run.main_repo)
-        if land:
-            seen["foreign"] = land_foreign_commit(mission.repo, mission.coord_branch, healed, "foreign-heal-window")
-
-    monkeypatch.setattr(executor, "_heal_pending_coord_reconcile", heal)
-    return seen
-
-
-def test_foreign_commit_inside_a_partial_heal_refuses_the_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    mission, post = _heal_mission(tmp_path, monkeypatch, "01M8030Z")
-    capsys.readouterr()
-    seen = _heal_stand_in(monkeypatch, mission, clears_marker=False, land=True)
-    observed = _observe_claim(monkeypatch, mission.coord_branch, mission.repo)
-    _force_gate_fail(monkeypatch)
-
-    with pytest.raises(typer.Exit) as excinfo:
-        _consolidate(mission, monkeypatch)
-
-    output = " ".join(capsys.readouterr().out.split())
-    foreign = seen["foreign"]
-    assert git(mission.repo, "rev-parse", f"{seen['step_tip']}^") == post, "precondition: the heal started at the record's effective post"
-    _assert_refused_and_kept(mission, mission.coord_branch, foreign, observed, excinfo, output)
-
-
-def test_completed_heal_positive_control_re_anchors_the_coordination_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A heal that cleared its marker settles the branch (unchanged): the rollback leaves it at the healed tip."""
-    mission, _post = _heal_mission(tmp_path, monkeypatch, "01M8031A")
-    capsys.readouterr()
-    seen = _heal_stand_in(monkeypatch, mission, clears_marker=True, land=False)
-    observed = _observe_claim(monkeypatch, mission.coord_branch, mission.repo)
-    _force_gate_fail(monkeypatch)
-
-    with pytest.raises(typer.Exit):
-        _consolidate(mission, monkeypatch)
-
-    output = " ".join(capsys.readouterr().out.split())
-    assert _CODE_LINE not in output and "Reconciliation FAILED" in output, output
-    assert mission.coord_branch not in observed.own_moves, f"a completed heal is settled, never an own move: {observed.own_moves}"
-    assert branch_tip(mission.repo, mission.coord_branch) == seen["step_tip"], f"the healed tip is the new restore target. output={output}"

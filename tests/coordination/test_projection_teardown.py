@@ -7,7 +7,7 @@ Two coupled guarantees, proven with REAL git fixtures (no git-layer mocking):
 1. **Projection (T032/T033)** — a NON-status commit appended to the coordination
    ref *after* the bookkeeping checkpoint is projected onto the target before
    teardown, so a concurrent status-emit / acceptance-verdict committed during
-   the merge is not lost. Today ``_project_status_bookkeeping_to_target`` copies
+   the merge is not lost. Today ``project_post_checkpoint_commits_to_target`` copies
    only ``status.events.jsonl`` / ``status.json``; the concurrent verdict dies in
    teardown (#4981). The projection preserves append-only semantics (content is
    brought forward, never range-reverted — WP08 owns the SHA-scoped heal).
@@ -167,8 +167,8 @@ def test_post_checkpoint_verdict_commit_is_projected_onto_target(tmp_path: Path)
     assert shown == verdict_body
 
 
-def test_projection_excludes_status_files_from_general_projection(tmp_path: Path) -> None:
-    """Status byte-sets stay owned by the union path — the general projection skips them."""
+def test_a_stored_status_log_is_projected_like_any_coordination_record(tmp_path: Path) -> None:
+    """Core gives a stored status log no treatment of its own: its bytes land as committed."""
     from specify_cli.consolidation.bookkeeping_projection import (
         project_post_checkpoint_commits_to_target,
     )
@@ -194,10 +194,7 @@ def test_projection_excludes_status_files_from_general_projection(tmp_path: Path
         checkpoint_sha=checkpoint,
     )
 
-    # The general projection must NOT touch the status files (the union /
-    # rematerialize path in _project_status_bookkeeping_to_target owns them);
-    # blindly overwriting would drop a target-newer event (FR-005).
-    assert status_rel not in result.projected_paths
+    assert result.projected_paths == (status_rel,)
 
 
 def test_projection_is_a_noop_when_nothing_changed_since_checkpoint(tmp_path: Path) -> None:
@@ -220,22 +217,6 @@ def test_projection_is_a_noop_when_nothing_changed_since_checkpoint(tmp_path: Pa
     assert result.projected_paths == ()
     assert result.projected_commits == ()
     assert result.coord_tip_sha == checkpoint
-
-
-def test_status_projection_call_site_signature_is_backward_compatible(tmp_path: Path) -> None:
-    """The existing 3-arg call (no checkpoint/coord kwargs) keeps its behavior + return."""
-    from specify_cli.consolidation.bookkeeping_projection import (
-        _project_status_bookkeeping_to_target,
-    )
-
-    repo = _init_repo(tmp_path)
-    events_path, status_path = _project_status_bookkeeping_to_target(
-        main_repo=repo,
-        mission_slug=SLUG,
-        status_feature_dir=_mission_dir(repo),
-    )
-    assert events_path.name == "status.events.jsonl"
-    assert status_path.name == "status.json"
 
 
 # ---------------------------------------------------------------------------
@@ -654,7 +635,7 @@ def _materialise_coord_worktree(repo: Path, coord_branch: str) -> tuple[Path, st
     """A REAL coordination worktree on *coord_branch*, with its status directory committed.
 
     The general late-window projection only runs when the STATUS surface is a coordination checkout
-    (``_project_status_bookkeeping_to_target`` short-circuits for a primary one), so a faithful
+    (``project_post_checkpoint_commits_to_target`` short-circuits for a primary one), so a faithful
     first-run fixture needs the worktree a coordination Mission really has. The canonical path is
     what the teardown's destroy leg removes, so the branch is releasable afterwards.
     """
@@ -765,11 +746,7 @@ def test_first_run_does_not_approve_a_tip_that_moved_during_the_projection(tmp_p
     A concurrent commit landing WHILE the projection runs must leave the anchor at the pre-window tip.
     The teardown then refuses at the projection teardown gate's compare-and-swap (the anchor no longer
     matches the live ref) and keeps the branch, so a tip nobody proved can never become "what teardown
-    approved". The injected commit touches ``status.json``, the DERIVED snapshot: the late-window
-    assertion excludes it by rule (#7198 -- the projection rematerializes it from the proved event log,
-    so its own bytes are never an independent record) and the projection never carries it -- so the
-    refusal under test is the gate's, not the assertion's. A ``meta.json`` injection would now refuse at
-    the assertion instead, which is the #7198 behaviour and not what this case is pinning.
+    approved".
     """
     from specify_cli.coordination.teardown import ProjectionTeardownAbort
 
@@ -951,11 +928,11 @@ def test_the_window_is_read_at_the_tip_it_was_opened_on(tmp_path: Path, is_resum
 
     run, worktree, tip = (_resume_with_coord_worktree if is_resume else _first_run_with_coord_worktree)(tmp_path)
     _commit_in_coord_worktree(worktree, f"kitty-specs/{SLUG}/traces/late.md", "late\n", "late verdict")
-    real_projection = phase_teardown._project_status_bookkeeping_to_target
+    real_projection = phase_teardown.project_post_checkpoint_commits_to_target
     foreign_rel = f"kitty-specs/{SLUG}/traces/foreign.md"
     foreign_landed: list[bool] = []
 
-    def land_a_foreign_commit_then_project(**kwargs: Any) -> tuple[Path, Path]:
+    def land_a_foreign_commit_then_project(**kwargs: Any) -> Any:
         if not foreign_landed:
             meta = worktree / "kitty-specs" / SLUG / "meta.json"
             meta.write_text(json.dumps({**json.loads(meta.read_text(encoding="utf-8")), "concurrent": "emit"}) + "\n", encoding="utf-8")
@@ -964,7 +941,7 @@ def test_the_window_is_read_at_the_tip_it_was_opened_on(tmp_path: Path, is_resum
         return real_projection(**kwargs)
 
     with (
-        patch.object(phase_teardown, "_project_status_bookkeeping_to_target", land_a_foreign_commit_then_project),
+        patch.object(phase_teardown, "project_post_checkpoint_commits_to_target", land_a_foreign_commit_then_project),
         pytest.raises(ProjectionTeardownAbort) as caught,
     ):
         phase_teardown._teardown_coordination_triple(run)
@@ -1017,44 +994,6 @@ def test_a_composed_directory_change_already_on_the_target_tears_down(tmp_path: 
 
     assert run.coord_tip_after_projection == late
     assert not _branch_exists(run.main_repo, run.lanes_manifest.mission_branch)
-
-
-@pytest.mark.parametrize("form", ["materialized", "transitions_only"])
-def test_a_composed_status_snapshot_is_judged_against_the_targets_own_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: str) -> None:
-    """A ``status.json`` under the composed name is derived while the target's OWN log reduces to its copy (#7271).
-
-    Both forms consolidation has committed count: the full materialization, and the
-    transitions-only reduction it wrote before #8025.
-    """
-    from specify_cli.consolidation.bookkeeping_projection import _rematerialize_status_snapshot, _transitions_only_snapshot
-
-    composed = f"{SLUG}-composed"
-    monkeypatch.setattr(phase_teardown, "mission_dir_aliases", lambda _repo, slug: frozenset({slug, composed}))
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    target_dir = run.main_repo / "kitty-specs" / SLUG
-    log = (target_dir / "status.events.jsonl").read_bytes()
-    snapshot = _rematerialize_status_snapshot(log, target_dir, existing_snapshot=None) if form == "materialized" else _transitions_only_snapshot(log, target_dir)
-    (target_dir / "status.json").write_bytes(snapshot)
-    _git(run.main_repo, "add", "-A")
-    _git(run.main_repo, "commit", "-qm", "the target's derived snapshot")
-    late = _commit_in_coord_worktree(worktree, f"kitty-specs/{composed}/status.json", '{"stale": true}\n', "a stale composed snapshot")
-
-    phase_teardown._teardown_coordination_triple(run)
-
-    assert run.coord_tip_after_projection == late
-
-
-def test_an_event_log_the_union_cannot_read_is_refused_with_its_remedy(tmp_path: Path) -> None:
-    """A malformed line committed in the worktree is a refusal the operator can act on, not a traceback."""
-    from specify_cli.consolidation.run_state import CoordinationTeardownError
-
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    late = _commit_in_coord_worktree(worktree, f"kitty-specs/{SLUG}/status.events.jsonl", "{not json\n", "torn event log")
-
-    with pytest.raises(CoordinationTeardownError, match="cannot be merged"):
-        phase_teardown._teardown_coordination_triple(run)
-
-    assert _rev(run.main_repo, run.lanes_manifest.mission_branch) == late
 
 
 def test_a_short_circuited_resume_approves_the_tip_its_window_proved(tmp_path: Path) -> None:
@@ -1356,179 +1295,6 @@ def test_moved_tip_refusal_names_the_mission_branch_without_coordination_topolog
 # ---------------------------------------------------------------------------
 
 
-def _late_event(event_id: str, to_lane: str, from_lane: str = "in_progress") -> dict[str, object]:
-    """A parseable status event for the coverage fixture (the canonical field set)."""
-    return {
-        "event_id": event_id,
-        "mission_slug": SLUG,
-        "mission_id": MISSION_ID,
-        "wp_id": "WP01",
-        "from_lane": from_lane,
-        "to_lane": to_lane,
-        "at": "2026-11-05T00:00:00+00:00",
-        "actor": "tester",
-        "force": False,
-        "execution_mode": "worktree",
-    }
-
-
-def _advance_branch_from_another_checkout(repo: Path, branch: str, rel_path: str, content: str, msg: str) -> str:
-    """Commit onto *branch* from a checkout that is NOT the coordination worktree (#7198).
-
-    The coordination worktree holds ``branch`` checked out, so a second worktree cannot check it out and
-    ``git branch -f`` refuses a checked-out branch. Committing detached and moving the ref with
-    ``git update-ref`` is exactly the shape the issue describes: the branch moved, the coordination
-    worktree's working tree did not -- and the union stage reads the working tree.
-    """
-    wt = repo.parent / f"_detachedwt_{rel_path.replace('/', '_')}"
-    _git(repo, "worktree", "add", "-q", "--detach", str(wt), branch)
-    try:
-        target = wt / rel_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-        _git(wt, "add", "-A")
-        _git(wt, "commit", "-q", "-m", msg)
-        sha = _rev(wt, "HEAD")
-    finally:
-        _git(repo, "worktree", "remove", "--force", str(wt))
-    subprocess.run(["git", "-C", str(repo), "update-ref", f"refs/heads/{branch}", sha], check=True, capture_output=True)
-    return sha
-
-
-def _status_log(worktree: Path) -> str:
-    return (worktree / "kitty-specs" / SLUG / "status.events.jsonl").read_text(encoding="utf-8")
-
-
-def test_first_run_refuses_a_status_event_the_union_could_not_see(tmp_path: Path) -> None:
-    """#7198 shape 1: an event committed OUTSIDE the coordination worktree is never unioned.
-
-    The union stage merges the coordination worktree's WORKING-TREE event log, not the branch's commits,
-    so a branch-only append is not in the target's log. Before this change the assertion exempted the
-    status byte-sets, the approved tip advanced to the late commit and the branch was deleted at exit 0,
-    dropping the event.
-    """
-    run, worktree, tip = _first_run_with_coord_worktree(tmp_path)
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    event = _late_event("01M380R6EVENTWP01000000000042", "done")
-    base_log = _git(run.main_repo, "show", f"{branch}:{rel}").stdout
-    # The target's committed log parses and matches the worktree baseline, so the only thing missing is
-    # the branch-only append (not an unreadable-target artifact of the fixture).
-    _commit_path_on_main(run.main_repo, rel, _status_log(worktree), "target log matches the worktree baseline")
-    late = _advance_branch_from_another_checkout(run.main_repo, branch, rel, base_log + json.dumps(event) + "\n", "late status emit from another checkout")
-
-    with pytest.raises(run_state.CoordinationTeardownError) as caught:
-        phase_teardown._teardown_coordination_triple(run)
-
-    message = " ".join(str(caught.value).split())
-    assert branch in message, "the refusal names the coordination branch it kept"
-    assert "status.events.jsonl" in message, "the refusal names the record it could not prove landed"
-    assert "01M380R6EVENTWP01000000000042" in message, "the refusal names the missing event id"
-    assert "coordination worktree" in message, "the remedy names the copy the union stage actually reads"
-    assert "spec-kitty consolidate --resume" in message
-    assert _branch_exists(run.main_repo, branch), "the branch was NOT deleted over an unlanded event"
-    assert _rev(run.main_repo, branch) == late, "the late commit is still the branch tip"
-    assert run.coord_tip_after_projection == tip, "an unproven tip is never stamped approved"
-    meta = json.loads((_mission_dir(run.main_repo) / "meta.json").read_text(encoding="utf-8"))
-    assert meta.get("coordination_branch") == branch, "the marker must not be flattened while the branch survives"
-
-
-def test_the_status_event_repair_clears_its_own_refusal(tmp_path: Path) -> None:
-    """#7198 review: the remedy must actually clear the refusal, not repeat it.
-
-    The printed repair for a missing event is to ADD the branch's missing events to the COORDINATION
-    WORKTREE's working-tree copy (that is what the union folds), keeping every line it already holds.
-    Doing exactly that and re-running must land the event and finish the teardown -- proving the instruction and the machinery agree.
-    """
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    event = _late_event("01M380R6EVENTWP01000000000045", "done")
-    base_log = _git(run.main_repo, "show", f"{branch}:{rel}").stdout
-    _commit_path_on_main(run.main_repo, rel, _status_log(worktree), "target log matches the worktree baseline")
-    _advance_branch_from_another_checkout(run.main_repo, branch, rel, base_log + json.dumps(event) + "\n", "late status emit from another checkout")
-    with pytest.raises(run_state.CoordinationTeardownError):
-        phase_teardown._teardown_coordination_triple(run)
-
-    # The printed repair: APPEND the branch's missing lines to the working-tree log, keeping every line it
-    # holds -- including one nobody committed yet, which a checkout of the branch file would have dropped.
-    working_log = worktree / rel
-    uncommitted = _late_event("01M380R6EVENTWP01000000000046", "for_review")
-    working_log.write_text(working_log.read_text(encoding="utf-8") + json.dumps(uncommitted) + "\n", encoding="utf-8")
-    held = working_log.read_text(encoding="utf-8").splitlines()
-    held_ids = {json.loads(line)["event_id"] for line in held if line.strip()}
-    missing = [line for line in _git(run.main_repo, "show", f"{branch}:{rel}").stdout.splitlines() if line.strip() and json.loads(line)["event_id"] not in held_ids]
-    working_log.write_text("\n".join([*held, *missing]) + "\n", encoding="utf-8")
-    phase_teardown._teardown_coordination_triple(run)
-
-    assert not _branch_exists(run.main_repo, branch), "the repaired window lands and tears down"
-    assert "01M380R6EVENTWP01000000000045" in _git(run.main_repo, "show", f"main:{rel}").stdout
-    assert "01M380R6EVENTWP01000000000046" in _git(run.main_repo, "show", f"main:{rel}").stdout, "the uncommitted event survives the repair"
-
-
-def test_first_run_lands_when_the_target_log_is_a_superset(tmp_path: Path) -> None:
-    """#7198 positive control: byte equality is the special case; id containment is the proof.
-
-    The target's committed log carries a late event the coordination branch does not (a concurrent target
-    writer) AND the branch's late event. The window is proven landed, the target-only event survives, and
-    teardown completes.
-    """
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    target_only = _late_event("01M380R6EVENTWP01000000000046", "for_review")
-    late = _late_event("01M380R6EVENTWP01000000000043", "done")
-    base_log = _git(run.main_repo, "show", f"{branch}:{rel}").stdout
-    _commit_path_on_main(run.main_repo, rel, base_log + json.dumps(target_only) + "\n" + json.dumps(late) + "\n", "the target also wrote its own event")
-    _advance_branch_from_another_checkout(run.main_repo, branch, rel, base_log + json.dumps(late) + "\n", "late status emit from another checkout")
-
-    phase_teardown._teardown_coordination_triple(run)
-
-    assert not _branch_exists(run.main_repo, branch), "a proven window tears down"
-    landed_log = _git(run.main_repo, "show", f"main:{rel}").stdout
-    assert "01M380R6EVENTWP01000000000043" in landed_log, "the branch's late event landed"
-    assert "01M380R6EVENTWP01000000000046" in landed_log, "the target-only event was not erased by the union"
-
-
-def test_a_status_log_that_does_not_parse_refuses_as_not_reconcilable(tmp_path: Path) -> None:
-    """#7198 review: an unreadable log is NOT the missing-event case, and its repair is not a checkout."""
-    run, worktree, tip = _first_run_with_coord_worktree(tmp_path)
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    _commit_path_on_main(run.main_repo, rel, _status_log(worktree), "target log matches the worktree baseline")
-    _advance_branch_from_another_checkout(run.main_repo, branch, rel, "this is not jsonl\n", "late status emit from another checkout")
-
-    with pytest.raises(run_state.CoordinationTeardownError) as caught:
-        phase_teardown._teardown_coordination_triple(run)
-
-    message = " ".join(str(caught.value).split())
-    assert "cannot be reconciled" in message
-    assert "repair the coordination branch's status.events.jsonl" in message
-    assert "coordination worktree" not in message, "checking out a corrupt log would hand the union the same bytes"
-    assert _branch_exists(run.main_repo, branch)
-    assert run.coord_tip_after_projection == tip
-
-
-def test_two_payloads_for_one_event_id_refuse_through_the_canonical_union(tmp_path: Path) -> None:
-    """#7198 review: id containment alone would trust whichever side sorts last; the union refuses the pair."""
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    shared = _late_event("01M380R6EVENTWP01000000000047", "for_review")
-    _commit_path_on_main(run.main_repo, rel, _status_log(worktree) + json.dumps(shared) + "\n", "the target recorded the event")
-    conflicting = {**shared, "to_lane": "approved"}
-    conflicting_log = _status_log(worktree) + json.dumps(conflicting) + "\n"
-    _advance_branch_from_another_checkout(run.main_repo, branch, rel, conflicting_log, "late status emit from another checkout")
-
-    with pytest.raises(run_state.CoordinationTeardownError) as caught:
-        phase_teardown._teardown_coordination_triple(run)
-
-    message = " ".join(str(caught.value).split())
-    assert "Conflicting payloads" in message, "the canonical union's refusal is the one that surfaces"
-    assert "cannot be reconciled" in message
-    assert _branch_exists(run.main_repo, branch)
-
-
 def test_first_run_refuses_a_meta_json_change_the_target_does_not_carry(tmp_path: Path) -> None:
     """#7198 shape 2: a late primary-artifact change is judged, not exempted.
 
@@ -1630,12 +1396,8 @@ def test_first_run_refuses_a_rename_whose_source_the_target_still_holds(tmp_path
     assert _branch_exists(run.main_repo, branch)
 
 
-def test_first_run_refuses_a_status_snapshot_outside_the_derived_surface(tmp_path: Path) -> None:
-    """#7198 review (MAJOR): the derived exclusion is for the MISSION's snapshot, not any basename.
-
-    ``research/status.json`` is a research artifact. Classifying by basename alone exempted it, so its
-    branch-only bytes were approved with no target copy at all.
-    """
+def test_first_run_refuses_a_research_artifact_named_status_json(tmp_path: Path) -> None:
+    """#7198 review (MAJOR): ``research/status.json`` is a research artifact, never exempt for its basename."""
     run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
     branch = run.lanes_manifest.mission_branch
     rel = f"kitty-specs/{SLUG}/research/status.json"
@@ -1647,49 +1409,6 @@ def test_first_run_refuses_a_status_snapshot_outside_the_derived_surface(tmp_pat
     message = " ".join(str(caught.value).split())
     assert rel in message
     assert _branch_exists(run.main_repo, branch)
-
-
-def test_resume_refuses_a_status_event_the_target_log_does_not_carry(tmp_path: Path) -> None:
-    """#7198: the same verdict on a --resume, over the REAL coordination worktree.
-
-    The resume base is the persisted pre-mutation snapshot (here the run's own captured tip), the union
-    still reads the worktree, and the assertion refuses on the branch-only event -- so the rule does not
-    depend on the window base or on the status surface being the primary checkout.
-    """
-    run, worktree, tip = _first_run_with_coord_worktree(tmp_path)
-    run.is_resume = True
-    run.state.pre_mutation_coord_sha = tip
-    branch = run.lanes_manifest.mission_branch
-    rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    event = _late_event("01M380R6EVENTWP01000000000044", "done")
-    base_log = _git(run.main_repo, "show", f"{branch}:{rel}").stdout
-    _commit_path_on_main(run.main_repo, rel, _status_log(worktree), "target log matches the worktree baseline")
-    _advance_branch_from_another_checkout(run.main_repo, branch, rel, base_log + json.dumps(event) + "\n", "late status emit from another checkout")
-
-    with pytest.raises(run_state.CoordinationTeardownError) as caught:
-        phase_teardown._land_late_coordination_commits(run)
-
-    message = " ".join(str(caught.value).split())
-    assert "status.events.jsonl" in message
-    assert "01M380R6EVENTWP01000000000044" in message, "the fixture is a MISSING-event case, not an unreadable one"
-    assert "coordination worktree" in message, "the remedy names the copy the union stage actually reads"
-    assert _branch_exists(run.main_repo, branch)
-    assert run.coord_tip_after_projection == tip
-
-
-def test_a_status_json_only_window_tears_down(tmp_path: Path) -> None:
-    """#7198: ``status.json`` stays excluded -- by RULE, because the target's copy IS the log's reduction.
-
-    The derived file is rematerialized from the unioned events by the projection itself, so its own bytes
-    are not an independent record. This is the path the gate-CAS fixture injects, so the exclusion has to
-    be real and checkable rather than accidental.
-    """
-    run, worktree, _tip = _first_run_with_coord_worktree(tmp_path)
-    _commit_in_coord_worktree(worktree, f"kitty-specs/{SLUG}/status.json", '{"work_packages": {"WP01": "approved"}}\n', "derived snapshot")
-
-    phase_teardown._teardown_coordination_triple(run)
-
-    assert not _branch_exists(run.main_repo, run.lanes_manifest.mission_branch), "a derived snapshot is not a record to prove"
 
 
 # ---------------------------------------------------------------------------
@@ -1785,34 +1504,6 @@ def test_a_fully_landed_rename_passes(tmp_path: Path) -> None:
     _append_coord_commit(repo, coord, new_rel, body, "the coordination branch renamed the record")
 
     _assert_window(repo, coord, base)  # no refusal: both halves match
-
-
-def test_a_snapshot_that_is_not_the_logs_reduction_is_not_exempt(tmp_path: Path) -> None:
-    """#7198 review: ``status.json`` is exempt only while it IS the reduction of the committed log.
-
-    The target's log is VALID and reduces successfully, but the target's committed snapshot disagrees with
-    that reduction -- so the snapshot is not derived, and the coordination-side copy is a record the target
-    does not carry. (An unreadable log would prove the same thing for a different reason; this fixture
-    keeps the reduction path exercised.)
-    """
-    from specify_cli.consolidation.bookkeeping_projection import LateProjectionRefused
-
-    repo = _init_repo(tmp_path)
-    log_rel = f"kitty-specs/{SLUG}/status.events.jsonl"
-    snapshot_rel = f"kitty-specs/{SLUG}/status.json"
-    approved = _late_event("01M380R6EVENTWP01000000000048", "approved")
-    _commit_path_on_main(repo, log_rel, json.dumps(approved) + "\n", "a VALID committed log")
-    from specify_cli.status import materialize_to_json, read_events_from_text, reduce
-
-    target_snapshot = json.loads((_mission_dir(repo) / "status.json").read_text(encoding="utf-8"))
-    reduction = materialize_to_json(reduce(read_events_from_text(_mission_dir(repo), json.dumps(approved) + "\n")))
-    assert json.loads(reduction) != target_snapshot, "fixture invalid: the target snapshot is the reduction after all"
-    coord = _make_coord_branch(repo)
-    base = _rev(repo, coord)
-    _append_coord_commit(repo, coord, snapshot_rel, '{"work_packages": {"WP01": "approved"}}\n', "a snapshot the target does not hold")
-
-    with pytest.raises(LateProjectionRefused, match="status.json"):
-        _assert_window(repo, coord, base)
 
 
 def test_a_failed_blob_read_is_never_a_verdict(tmp_path: Path) -> None:

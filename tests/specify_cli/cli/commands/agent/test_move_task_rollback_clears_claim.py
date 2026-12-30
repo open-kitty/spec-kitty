@@ -35,13 +35,13 @@ import pytest
 from click.testing import Result
 from typer.testing import CliRunner
 
-from tests._support.hasher import hash_content
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
-from specify_cli.status.reducer import reduce as reduce_snapshot
+from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_event_stream
+from tests._support.hasher import hash_content
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -145,9 +145,7 @@ def _build_flag_on_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, w
 
 
 def _snapshot_wp_state(feature_dir: Path) -> dict[str, object]:
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce_snapshot(stream.transitions, stream.annotations)
-    return snapshot.work_packages.get("WP01") or {}
+    return materialize_snapshot(feature_dir).work_packages.get("WP01") or {}
 
 
 def _move(args: list[str]) -> Result:

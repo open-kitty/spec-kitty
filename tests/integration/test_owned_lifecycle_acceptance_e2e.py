@@ -458,7 +458,7 @@ def _drive(site: _Site, *, stale: bool, where: str, monkeypatch: pytest.MonkeyPa
     check("for_review", _step_move(walk, "for_review"))
     review = _step_next_review(walk)
     # re-pin (IC-05, DIRECTIVE_041): the former claim..HEAD text is the WP review range, scoped to demo.py.
-    base, tip = recorded_window_ends(_mission_dir(walk) / "status.events.jsonl", "WP01")
+    base, tip = recorded_window_ends(_mission_dir(walk), "WP01")
     prompt = Path(review["prompt_file"]).read_text(encoding="utf-8")
     diff_line = f"  git diff {base}..{tip} -- demo.py"
     assert diff_line in prompt.splitlines(), f"the review prompt is not WP01's recorded range {base}..{tip}"
@@ -491,6 +491,7 @@ def _matrix() -> list[Any]:
 
 
 @pytest.mark.parametrize(("where", "stale"), _matrix())
+@pytest.mark.usefixtures("real_events")
 def test_quickstart_walk_from_every_cwd(site: _Site, where: str, stale: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     """SC-001: create -> ... -> review prompt -> context resolve, 0 errors, 0 R differences, all paths under P."""
     walk = _drive(site, stale=stale, where=where, monkeypatch=monkeypatch)
@@ -522,6 +523,7 @@ def test_walk_detects_seam_ignoring_owned(site: _Site, monkeypatch: pytest.Monke
         _drive(site, stale=False, where="P", monkeypatch=monkeypatch)
 
 
+@pytest.mark.usefixtures("real_events")
 def test_action_commands_refuse_owned_checkout_without_touching_r(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
     """Tail of the quickstart: ``agent action implement|review --owned-checkout`` is a typed refusal."""
     walk = _drive(site, stale=False, where="R", monkeypatch=monkeypatch)
@@ -539,6 +541,7 @@ def test_action_commands_refuse_owned_checkout_without_touching_r(site: _Site, m
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("real_events")
 def test_walk_validates_ownership_exactly_once_per_command(site: _Site, claim_probe: _ClaimProbe, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every owned command of the quickstart walk validates ownership exactly once (FR-003)."""
     _drive(site, stale=False, where="P", monkeypatch=monkeypatch)

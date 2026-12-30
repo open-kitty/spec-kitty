@@ -229,7 +229,6 @@ def test_issue_matrix_facts_reads_spec_dir_regardless_of_coord_state(tmp_path: P
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,

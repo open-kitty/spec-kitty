@@ -97,7 +97,6 @@ def _collect(repo: Path, monkeypatch: pytest.MonkeyPatch, wp: WorkPackage | None
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,

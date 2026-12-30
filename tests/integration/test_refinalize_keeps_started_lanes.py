@@ -21,19 +21,18 @@ forces an overlap and re-runs finalize-tasks.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from tests._support.status_seed import status_rows
 from tests.integration.refinalize_frozen_lanes_support import (
     add_wp03 as _add_wp03,
     amend_overlap as _amend_overlap,
     assert_saw_overlap as _assert_saw_overlap,
     commit_amendment as _commit_amendment,
-    EVENTS as _EVENTS,
     finalize as _finalize,
     FinalizeResult as _FinalizeResult,
     git as _git,
@@ -46,7 +45,7 @@ from tests.integration.refinalize_frozen_lanes_support import (
     Started as _Started,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 
 def _assert_started_wp02_kept_lane_b(mission: _Mission, started: _Started, result: _FinalizeResult) -> None:
@@ -121,7 +120,7 @@ def test_new_wp_without_collision_is_seeded_positive_control(tmp_path: Path, mon
     # The spies are live: the same writers do record this run's writes.
     assert spy.status_writes_to(mission.feature_dir), "the status-writer spy must see WP03's seed event"
     assert spy.lanes_writes_to(mission.feature_dir), "the lanes-writer spy must see the lanes.json write"
-    events = [json.loads(line) for line in (mission.feature_dir / _EVENTS).read_text(encoding="utf-8").splitlines() if line.strip()]
+    events = status_rows(mission.feature_dir)
     assert any(event.get("wp_id") == "WP03" for event in events), "the positive control must seed WP03"
     after = read_lanes_json(mission.feature_dir)
     assert after is not None

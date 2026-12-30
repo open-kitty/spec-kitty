@@ -14,6 +14,7 @@ Four families, each asserted through the production function that builds the wri
 from __future__ import annotations
 
 import json
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -22,8 +23,8 @@ import pytest
 
 from specify_cli.consolidation.done_bookkeeping import MERGE_ACTOR, _mark_wp_merged_done, _resolve_merge_actor
 from specify_cli.consolidation.preflight import _record_review_artifact_skip_evidence
-from specify_cli.status import InnerStateChanged, ReviewOverride, WPInnerStateDelta
-from specify_cli.status._unsafe import append_annotations_atomic_verified
+from specify_cli.status import InnerStateChanged, Lane, ReviewOverride, StatusEvent, WPInnerStateDelta
+from tests._support.status_seed import seed_status_events
 from specify_cli.status.actor import build_system_actor
 
 pytestmark = pytest.mark.fast
@@ -57,16 +58,33 @@ def _write_wp(path: Path) -> None:
 
 
 def _seed_runtime(feature_dir: Path, *, review_actor: str = "reviewer-1") -> None:
-    append_annotations_atomic_verified(
+    """WP01 approved, with *review_actor*'s review recorded."""
+    path = pairwise((Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED))
+    seed_status_events(
         feature_dir,
         [
+            *(
+                StatusEvent(
+                    event_id=f"01H1111111111111111111{index:04d}",
+                    mission_slug="021-test",
+                    wp_id="WP01",
+                    from_lane=held,
+                    to_lane=to,
+                    at=f"2026-07-20T00:00:0{index}+00:00",
+                    actor=review_actor,
+                    force=True,
+                    reason="seeded",
+                    execution_mode="worktree",
+                )
+                for index, (held, to) in enumerate(path)
+            ),
             InnerStateChanged(
                 event_id="01H11111111111111111111111",
                 wp_id="WP01",
                 at="2026-07-21T00:00:00+00:00",
                 actor=review_actor,
                 delta=WPInnerStateDelta(review=ReviewOverride(at="2026-07-21T00:00:00+00:00", actor=review_actor, wp_id="WP01", reason="approved")),
-            )
+            ),
         ],
     )
 
@@ -98,7 +116,6 @@ def test_done_mark_changes_only_the_actor(tmp_path: Path, monkeypatch: pytest.Mo
 
     emit_mock = Mock()
     monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr("specify_cli.status.lane_reader.get_wp_lane", lambda *_a, **_kw: "approved")
 
     _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
 

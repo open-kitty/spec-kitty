@@ -903,19 +903,11 @@ def test_spec_commit_names_every_argument_fate(tmp_path: Path, predetermined_led
     trace.parent.mkdir(parents=True, exist_ok=True)
     trace.write_text("investigated the fate taxonomy\n", encoding="utf-8")
 
-    # ``open_decision``'s own emit already appended the DecisionPointOpened row
-    # to the MATERIALIZED coordination copy of status.events.jsonl -- the
-    # status-log change this R5 scenario needs is already dirty there.
-    coord_status_log = coord.coord_mission_dir / "status.events.jsonl"
-    assert coord_status_log.exists(), "precondition: open_decision must dirty the coordination status log"
-    root_status_arg = coord.root_mission_dir / "status.events.jsonl"
-
     mission_rel = f"kitty-specs/{coord.mission_dir_name}"
     rel_spec = f"{mission_rel}/spec.md"
     rel_index = f"{mission_rel}/decisions/index.json"
     rel_dm = f"{mission_rel}/decisions/{dm_file.name}"
     rel_trace = f"{mission_rel}/traces/approach.md"
-    rel_status = f"{mission_rel}/status.events.jsonl"
 
     app = _make_app()
     runner = CliRunner()
@@ -927,7 +919,6 @@ def test_spec_commit_names_every_argument_fate(tmp_path: Path, predetermined_led
                 str(index_json),
                 str(dm_file),
                 str(trace),
-                str(root_status_arg),
                 "--message",
                 "spec batch",
                 "--mission",
@@ -950,27 +941,24 @@ def test_spec_commit_names_every_argument_fate(tmp_path: Path, predetermined_led
     assert coord_surface["branch"] == coord.coordination_branch
     assert _any_committed_ending_with(primary_surface["committed"], rel_spec)
     assert _any_committed_ending_with(coord_surface["committed"], rel_trace)
-    assert _any_committed_ending_with(coord_surface["committed"], rel_status)
     ledger_surface_payload = coord_surface if expected_ledger_surface == "coordination" else primary_surface
     assert _any_committed_ending_with(ledger_surface_payload["committed"], rel_index), payload["surfaces"]
     assert _any_committed_ending_with(ledger_surface_payload["committed"], rel_dm), payload["surfaces"]
 
     arguments_by_path = {entry["path"]: entry for entry in payload["arguments"]}
-    assert set(arguments_by_path) == {rel_spec, rel_index, rel_dm, rel_trace, rel_status}, payload["arguments"]
+    assert set(arguments_by_path) == {rel_spec, rel_index, rel_dm, rel_trace}, payload["arguments"]
     assert arguments_by_path[rel_spec] == {"path": rel_spec, "fate": "committed", "surface": "primary"}
     assert arguments_by_path[rel_trace] == {"path": rel_trace, "fate": "committed", "surface": "coordination"}
-    assert arguments_by_path[rel_status] == {"path": rel_status, "fate": "committed", "surface": "coordination"}
     assert arguments_by_path[rel_index] == {"path": rel_index, "fate": "committed", "surface": expected_ledger_surface}
     assert arguments_by_path[rel_dm] == {"path": rel_dm, "fate": "committed", "surface": expected_ledger_surface}
 
     # Branch contents (step 5): the target tip holds spec.md (+ the ledger iff
-    # PRIMARY), the coordination tip holds the trace + the status row (+ the
+    # PRIMARY), the coordination tip holds the trace (+ the
     # ledger iff COORD).
     target_tree = _branch_tree_paths(coord.repo_root, coord.target_branch)
     coord_tree = _branch_tree_paths(coord.repo_root, coord.coordination_branch)
     assert rel_spec in target_tree
     assert rel_trace in coord_tree
-    assert rel_status in coord_tree
     ledger_tree = coord_tree if expected_ledger_surface == "coordination" else target_tree
     assert rel_index in ledger_tree
     assert rel_dm in ledger_tree
@@ -1014,75 +1002,46 @@ def test_spec_commit_names_every_argument_fate_text_output(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 
 
-def _run_spec_commit_under_held_lock(
+def _run_spec_commit_with_refused_coordination_surface(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     *,
     slug: str,
     json_output: bool,
 ) -> tuple[CoordMission, Result]:
-    """Shared T073/B2 fixture: hold the Mission status lock on a background thread
-    (never a sleep-poll, testing-flakiness policy) while spec-commit commits
-    spec.md (PRIMARY, lands for real) plus the coord-resident status log
-    (REFUSED: STATUS_LOCK_HELD). Returns ``(coord, CliRunner result)``.
+    """Shared T073/B2 fixture: spec-commit commits spec.md (PRIMARY, lands for real) plus a
+    coordination-partition trace, which is refused because git cannot write
+    the coordination worktree's index (another git process holds its lock). Returns ``(coord, CliRunner result)``.
     """
-    import threading
-
     from mission_runtime import MissionTopology
-    from specify_cli.coordination import status_transition as st
-    from specify_cli.status.locking import feature_status_lock
     from tests._factories.coord_mission import make_coord_mission
 
     coord = make_coord_mission(tmp_path, MissionTopology.COORD, materialized=True, slug=slug)
-    monkeypatch.setattr(st, "BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS", 0.2)
+    git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=coord.coord_worktree_path, check=True, capture_output=True, text=True).stdout.strip()
+    (Path(git_dir) / "index.lock").touch()
 
     spec = coord.root_mission_dir / "spec.md"
-    spec.write_text("# Spec\n\nlocked batch\n", encoding="utf-8")
+    spec.write_text("# Spec\n\nmixed batch\n", encoding="utf-8")
+    trace = coord.root_mission_dir / "traces" / "approach.md"
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    trace.write_text("no coordination worktree holds the branch\n", encoding="utf-8")
 
-    coord_status_log = coord.coord_mission_dir / "status.events.jsonl"
-    coord_status_log.write_text(
-        coord_status_log.read_text(encoding="utf-8") + '{"row": "locked"}\n',
-        encoding="utf-8",
-    )
-    root_status_arg = coord.root_mission_dir / "status.events.jsonl"
-
-    ready = threading.Event()
-    release = threading.Event()
-
-    def _hold_lock() -> None:
-        with feature_status_lock(coord.repo_root, coord.mission_dir_name, timeout=5):
-            ready.set()
-            release.wait(timeout=10)
-
-    holder = threading.Thread(target=_hold_lock, name="wp13-lock-holder")
-    holder.start()
-    try:
-        assert ready.wait(timeout=5), "the holder thread never took the status lock"
-
-        app = _make_app()
-        runner = CliRunner()
-        args = [str(spec), str(root_status_arg), "--message", "locked batch", "--mission", coord.mission_dir_name]
-        if json_output:
-            args.append("--json")
-        with patch("specify_cli.cli.commands.spec_commit_cmd._current_repo_root", return_value=coord.repo_root):
-            result = runner.invoke(app, args)
-    finally:
-        release.set()
-        holder.join(timeout=10)
-
-    assert not holder.is_alive()
+    args = [str(spec), str(trace), "--message", "mixed batch", "--mission", coord.mission_dir_name]
+    if json_output:
+        args.append("--json")
+    with patch("specify_cli.cli.commands.spec_commit_cmd._current_repo_root", return_value=coord.repo_root):
+        result = CliRunner().invoke(_make_app(), args)
     return coord, result
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_spec_commit_reports_refused_coordination_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_spec_commit_reports_refused_coordination_surface(tmp_path: Path) -> None:
     """T073: a mixed batch where only the coordination surface is refused must be visible.
 
     The batch must report success=false and a non-zero exit code even
     though the primary surface genuinely committed.
     """
-    coord, result = _run_spec_commit_under_held_lock(tmp_path, monkeypatch, slug="wp13-lock-held", json_output=True)
+    coord, result = _run_spec_commit_with_refused_coordination_surface(tmp_path, slug="wp13-refused", json_output=True)
 
     assert result.exit_code != 0, result.output
     payload = json.loads(result.output)
@@ -1090,47 +1049,48 @@ def test_spec_commit_reports_refused_coordination_surface(tmp_path: Path, monkey
 
     surfaces_by_name = {entry["surface"]: entry for entry in payload["surfaces"]}
     assert surfaces_by_name["primary"]["status"] == "committed", payload["surfaces"]
-    # The lock-timeout-during-commit path reports the surface as ``error``
+    # A commit git itself fails reports the surface as ``error``
     # (the staging-time ``_OwningSurfaceRefused`` translator uses ``refused``
     # instead -- both are legitimate per-surface statuses this gate names);
     # the named reason is what R5/C-003 actually cares about.
     assert surfaces_by_name["coordination"]["status"] in ("refused", "error"), payload["surfaces"]
     named_reasons = {fate["reason"] for fate in (*surfaces_by_name["coordination"]["refused"], *surfaces_by_name["coordination"]["skipped"])}
-    assert "STATUS_LOCK_HELD" in named_reasons, payload["surfaces"]
+    assert named_reasons == {"error"}, payload["surfaces"]
+    assert "index.lock" in surfaces_by_name["coordination"]["diagnostic"], payload["surfaces"]
 
     arguments_by_path = {entry["path"]: entry for entry in payload["arguments"]}
     rel_spec = f"kitty-specs/{coord.mission_dir_name}/spec.md"
-    rel_status = f"kitty-specs/{coord.mission_dir_name}/status.events.jsonl"
+    rel_trace = f"kitty-specs/{coord.mission_dir_name}/traces/approach.md"
     assert arguments_by_path[rel_spec] == {"path": rel_spec, "fate": "committed", "surface": "primary"}
-    assert arguments_by_path[rel_status]["fate"] == "refused", payload["arguments"]
-    assert arguments_by_path[rel_status]["reason"] == "STATUS_LOCK_HELD", payload["arguments"]
+    assert arguments_by_path[rel_trace]["fate"] == "refused", payload["arguments"]
+    assert arguments_by_path[rel_trace]["reason"] == "error", payload["arguments"]
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_spec_commit_reports_refused_coordination_surface_text_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """B2 (review cycle 2, reviewer-renata finding): the SAME mixed lock-held batch, in text mode.
+def test_spec_commit_reports_refused_coordination_surface_text_output(tmp_path: Path) -> None:
+    """B2 (review cycle 2, reviewer-renata finding): the SAME mixed batch, in text mode.
 
     Before the fix, the legacy ``error`` status printed ONLY the single-line
     ``Error: <lock diagnostic>`` -- an operator would never learn that
     spec.md WAS committed on the target branch (FR-007 masking, now in text
     instead of JSON). Asserts a ``primary (...)`` committed line, a
-    ``coordination (...)`` line naming ``STATUS_LOCK_HELD``, AND the
+    ``coordination (...)`` line naming the refusal, AND the
     existing actionable ``Error:`` line, all present together.
     """
-    coord, result = _run_spec_commit_under_held_lock(tmp_path, monkeypatch, slug="wp13-lock-held-text", json_output=False)
+    coord, result = _run_spec_commit_with_refused_coordination_surface(tmp_path, slug="wp13-refused-text", json_output=False)
 
     assert result.exit_code != 0, result.output
     out = result.output
     assert f"primary ({coord.target_branch})" in out, out
     assert f"coordination ({coord.coordination_branch})" in out, out
-    assert "STATUS_LOCK_HELD" in out, out
+    assert "refused (error)" in out and "index.lock" in out, out
     assert "Error:" in out, out
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_spec_commit_clean_status_log_reports_unchanged(tmp_path: Path) -> None:
+def test_spec_commit_clean_coordination_file_reports_unchanged(tmp_path: Path) -> None:
     """T073 positive control: a clean coordination copy yields fate 'unchanged', never a refusal.
 
     N2 (review cycle 2): pinned to ``REASON_NO_CHANGES`` -- the real router
@@ -1145,16 +1105,19 @@ def test_spec_commit_clean_status_log_reports_unchanged(tmp_path: Path) -> None:
     from tests._factories.coord_mission import make_coord_mission
 
     coord = make_coord_mission(tmp_path, MissionTopology.COORD, materialized=True, slug="wp13-clean")
-    # ``_materialize_coord_surface`` already committed the coord copy of
-    # status.events.jsonl -- nothing further to dirty.
-    status_log_arg = coord.root_mission_dir / "status.events.jsonl"
+    trace = coord.root_mission_dir / "traces" / "approach.md"
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    trace.write_text("committed once\n", encoding="utf-8")
 
     app = _make_app()
     runner = CliRunner()
     with patch("specify_cli.cli.commands.spec_commit_cmd._current_repo_root", return_value=coord.repo_root):
+        first = runner.invoke(app, [str(trace), "--message", "trace", "--mission", coord.mission_dir_name, "--json"])
+        assert json.loads(first.output)["committed"] is True, first.output
+        committed = coord.coord_mission_dir / "traces" / "approach.md"
         result = runner.invoke(
             app,
-            [str(status_log_arg), "--message", "no-op", "--mission", coord.mission_dir_name, "--json"],
+            [str(committed), "--message", "no-op", "--mission", coord.mission_dir_name, "--json"],
         )
 
     assert result.exit_code == 0, result.output
@@ -1163,10 +1126,10 @@ def test_spec_commit_clean_status_log_reports_unchanged(tmp_path: Path) -> None:
     assert payload["success"] is True
     assert payload["reason"] == REASON_NO_CHANGES, payload
 
-    rel_status = f"kitty-specs/{coord.mission_dir_name}/status.events.jsonl"
-    arguments_by_path = {entry["path"]: entry for entry in payload["arguments"]}
-    assert arguments_by_path[rel_status]["fate"] == "unchanged", payload["arguments"]
-    assert arguments_by_path[rel_status]["reason"] == REASON_NO_CHANGES, payload["arguments"]
+    [argument] = payload["arguments"]
+    assert argument["path"].endswith(f"kitty-specs/{coord.mission_dir_name}/traces/approach.md")
+    assert argument["fate"] == "unchanged", payload["arguments"]
+    assert argument["reason"] == REASON_NO_CHANGES, payload["arguments"]
 
 
 @pytest.mark.integration
@@ -1227,9 +1190,9 @@ def test_spec_commit_legacy_mission_coord_dir_name_mismatch_is_refused(tmp_path:
     (``kitty-specs/<slug>-<mid8>/``) while the root checkout's dir does not
     (``kitty-specs/<slug>/``) -- the exact "coordination dir name differs"
     shape the reviewer named. The real router happily commits BOTH surfaces
-    (the status-log argument lands on the coordination branch), but under
+    (the trace argument lands on the coordination branch), but under
     its OWN worktree-nested path, which never matches the caller's
-    ``kitty-specs/<slug>/status.events.jsonl`` argument by suffix either
+    ``kitty-specs/<slug>/decisions.events.jsonl`` argument by suffix either
     (the suffix differs: ``<slug>-<mid8>`` vs ``<slug>``). The argument is
     PATH_UNROUTABLE even though nothing was actually lost -- and B3 requires
     that to still fail the batch rather than report success.
@@ -1254,40 +1217,27 @@ def test_spec_commit_legacy_mission_coord_dir_name_mismatch_is_refused(tmp_path:
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
-    status_row = {
-        "event_id": f"{mid8}AAAAAAAAAAAAAAAAAA",
-        "mission_slug": slug,
-        "wp_id": "WP01",
-        "from_lane": "planned",
-        "to_lane": "claimed",
-        "at": "2026-01-01T00:00:00+00:00",
-        "actor": "tester",
-        "force": False,
-        "execution_mode": "direct_repo",
-    }
-    (feature_dir / "status.events.jsonl").write_text(json.dumps(status_row) + "\n", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=repo.repo_root, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-m", f"chore: seed {slug}"], cwd=repo.repo_root, check=True, capture_output=True)
     subprocess.run(["git", "branch", str(meta["coordination_branch"])], cwd=repo.repo_root, check=True, capture_output=True)
 
     spec = feature_dir / "spec.md"
     spec.write_text("# Spec\n\nFR-002\n", encoding="utf-8")
-    events = feature_dir / "status.events.jsonl"
-    status_row2 = dict(status_row, event_id=f"{mid8}BBBBBBBBBBBBBBBBBB", from_lane="claimed", to_lane="in_progress")
-    events.write_text(events.read_text(encoding="utf-8") + json.dumps(status_row2) + "\n", encoding="utf-8")
+    trace = feature_dir / "decisions.events.jsonl"
+    trace.write_text("{}\n", encoding="utf-8")
 
     app = _make_app()
     runner = CliRunner()
     with patch("specify_cli.cli.commands.spec_commit_cmd._current_repo_root", return_value=repo.repo_root):
-        result = runner.invoke(app, [str(spec), str(events), "--message", "mixed", "--mission", slug, "--json"])
+        result = runner.invoke(app, [str(spec), str(trace), "--message", "mixed", "--mission", slug, "--json"])
 
     assert result.exit_code != 0, result.output
     payload = json.loads(result.output)
     assert payload["success"] is False, payload
 
     rel_spec = f"kitty-specs/{slug}/spec.md"
-    rel_status = f"kitty-specs/{slug}/status.events.jsonl"
+    rel_trace = f"kitty-specs/{slug}/decisions.events.jsonl"
     arguments_by_path = {entry["path"]: entry for entry in payload["arguments"]}
     assert arguments_by_path[rel_spec]["fate"] == "committed", payload["arguments"]
-    assert arguments_by_path[rel_status]["fate"] == "refused", payload["arguments"]
-    assert arguments_by_path[rel_status]["reason"] == "PATH_UNROUTABLE", payload["arguments"]
+    assert arguments_by_path[rel_trace]["fate"] == "refused", payload["arguments"]
+    assert arguments_by_path[rel_trace]["reason"] == "PATH_UNROUTABLE", payload["arguments"]

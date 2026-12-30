@@ -15,6 +15,7 @@ from specify_cli.core.worktree_topology import (
 )
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -99,7 +100,7 @@ class TestRenderTopologyJson:
                     lane_wp_ids=["WP01", "WP02"],
                     branch_name="kitty/mission-002-feature-lane-a",
                     base_branch="kitty/mission-002-feature",
-                    lane="doing",
+                    lane="in_progress",
                     worktree_exists=True,
                     commits_ahead_of_base=3,
                 ),
@@ -151,6 +152,7 @@ class TestMaterializeWorktreeTopology:
         (tasks_dir / "WP02-api.md").write_text("---\nwork_package_id: WP02\ndependencies: [WP01]\n---\n")
         (tasks_dir / "WP03-docs.md").write_text("---\nwork_package_id: WP03\ndependencies: [WP02]\n---\n")
         write_lanes_json(feature_dir, _manifest(mission_slug))
+        start_ledger(feature_dir)
 
         worktree = repo_root / ".worktrees" / f"{mission_slug}-lane-a"
         worktree.mkdir(parents=True)

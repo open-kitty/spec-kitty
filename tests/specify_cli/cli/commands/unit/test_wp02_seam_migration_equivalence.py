@@ -25,6 +25,8 @@ from specify_cli.cli.commands.agent.context import (
 )
 from specify_cli.cli.commands.agent.mission import (
     _find_feature_directory as mission_find_feature_directory,
+)
+from specify_cli.cli.commands.agent.mission import (
     _resolve_mission_dir_name_primary_anchored,
 )
 from specify_cli.cli.commands.decision import cmd_verify

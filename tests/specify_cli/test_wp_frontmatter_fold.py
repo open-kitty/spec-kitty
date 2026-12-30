@@ -20,9 +20,12 @@ divergent reader or a silent-success import.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.unit]
 
@@ -51,6 +54,8 @@ def _make_mission(tmp_path: Path, files: dict[str, str]) -> Path:
     tasks.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
         (tasks / name).write_text(content, encoding="utf-8")
+    (tmp_path / "meta.json").write_text(json.dumps({"mission_id": derive_mission_id("wp-fold")}), encoding="utf-8")
+    start_ledger(tmp_path)
     return tmp_path
 
 

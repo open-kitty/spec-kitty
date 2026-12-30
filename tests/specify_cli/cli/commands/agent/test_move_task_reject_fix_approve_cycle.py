@@ -24,12 +24,12 @@ from __future__ import annotations
 
 import json
 import subprocess
-from kernel.clock import now_utc, timedelta
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from kernel.clock import now_utc, timedelta
 from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane

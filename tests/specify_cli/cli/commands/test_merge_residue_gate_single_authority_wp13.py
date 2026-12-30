@@ -45,8 +45,6 @@ import pytest
 # Import status first to mirror production import order and avoid the known
 # coordination<->status import-order cycle when a test imports merge directly.
 import specify_cli.status  # noqa: F401  # import-order guard
-
-from tests.residue_predicate import residue_when
 from specify_cli.coordination.coherence import is_toolchain_generated_churn
 from specify_cli.git.ref_advance import (
     RefAdvanceDirtyWorktreeError,
@@ -54,6 +52,7 @@ from specify_cli.git.ref_advance import (
 )
 from specify_cli.lanes.auto_rebase import AutoRebaseReport, attempt_auto_rebase
 from specify_cli.lanes.models import ExecutionLane
+from tests.residue_predicate import residue_when
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 

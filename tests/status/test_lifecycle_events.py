@@ -30,24 +30,24 @@ def _git_init(path: Path) -> None:
 import specify_cli.status.lifecycle_events as lifecycle
 from specify_cli.status.lifecycle_events import (
     LIFECYCLE_EVENT_TYPES,
-    LifecycleFact,
     MISSION_CREATED,
     REVIEWER_SELF_APPROVAL,
     SPECIFY_COMPLETED,
     TASKS_COMPLETED,
     WP_CREATED,
+    LifecycleFact,
     artifact_phase_fact,
     emit_mission_created,
     emit_reviewer_self_approval,
     has_non_bootstrap_status_history,
-    mission_event_log_path,
     record_lifecycle_facts_once,
     wp_created_fact,
 )
 from specify_cli.status.mission_rows import MissionRowRefused
+from specify_cli.status.read_client import StatusReadRefused
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 
 @pytest.fixture()
@@ -263,26 +263,6 @@ def test_reviewer_self_approval_is_sent_and_an_empty_reason_is_refused_first(mis
 # ---------------------------------------------------------------------------
 
 
-#: A ``MissionCreated`` row as earlier releases wrote it to ``status.events.jsonl``.
-_OLD_MISSION_CREATED_ROW: dict[str, Any] = {"event_id": "01H0", "event_type": MISSION_CREATED, "payload": {"mission_slug": "demo-mission"}}
-
-
-def _lifecycle_rows(path: Path) -> list[dict[str, Any]]:
-    """The rows with an ``event_type`` in a local JSONL log (the ``ProjectInitialized`` log, or an old mission log)."""
-    if not path.exists():
-        return []
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [row for row in rows if isinstance(row, dict) and isinstance(row.get("event_type"), str)]
-
-
-def _write_jsonl(path: Path, entries: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "\n".join(json.dumps(e, sort_keys=True) for e in entries) + "\n",
-        encoding="utf-8",
-    )
-
-
 def test_has_non_bootstrap_status_history_false_when_only_bootstrap(
     feature_dir: Path,
 ) -> None:
@@ -296,7 +276,7 @@ def test_has_non_bootstrap_status_history_false_when_only_bootstrap(
                 "to_lane": "planned",
                 "force": True,
                 "actor": "finalize-tasks",
-                "at": "2026-01-01T00:00:00Z",
+                "at": "2026-01-01T00:00:00+00:00",
                 "mission_slug": "demo-mission",
             },
             {
@@ -306,7 +286,7 @@ def test_has_non_bootstrap_status_history_false_when_only_bootstrap(
                 "to_lane": "planned",
                 "force": True,
                 "actor": "finalize-tasks",
-                "at": "2026-01-01T00:00:01Z",
+                "at": "2026-01-01T00:00:01+00:00",
                 "mission_slug": "demo-mission",
             },
         ],
@@ -331,7 +311,7 @@ def test_has_non_bootstrap_status_history_false_for_genesis_seed(
                 "to_lane": "planned",
                 "force": False,
                 "actor": "finalize-tasks",
-                "at": "2026-01-01T00:00:00Z",
+                "at": "2026-01-01T00:00:00+00:00",
                 "mission_slug": "demo-mission",
             },
         ],
@@ -366,73 +346,27 @@ def test_has_non_bootstrap_status_history_true_for_real_transition(
     assert has_non_bootstrap_status_history(feature_dir) is True
 
 
-def test_has_non_bootstrap_status_history_false_when_lifecycle_event_present_without_real_transition(
-    feature_dir: Path,
-) -> None:
-    _write_jsonl(mission_event_log_path(feature_dir), [_OLD_MISSION_CREATED_ROW])
+def test_has_non_bootstrap_status_history_false_for_a_ledger_without_work_packages(feature_dir: Path) -> None:
+    start_ledger(feature_dir)
     assert has_non_bootstrap_status_history(feature_dir) is False
 
 
-def test_has_non_bootstrap_status_history_false_for_lifecycle_plus_bootstrap(
-    feature_dir: Path,
-) -> None:
-    _write_jsonl(mission_event_log_path(feature_dir), [_OLD_MISSION_CREATED_ROW])
+def test_has_non_bootstrap_status_history_true_for_a_work_package_back_in_planned(feature_dir: Path) -> None:
     seed_status_rows(
         feature_dir,
         [
-            {
-                "event_id": "01H1",
-                "wp_id": "WP01",
-                "from_lane": "planned",
-                "to_lane": "planned",
-                "force": True,
-                "actor": "finalize-tasks",
-            },
+            {"wp_id": "WP01", "from_lane": "planned", "to_lane": "in_progress", "actor": "claude"},
+            {"wp_id": "WP01", "from_lane": "in_progress", "to_lane": "planned", "force": True, "actor": "claude"},
         ],
     )
-    assert has_non_bootstrap_status_history(feature_dir) is False
-
-
-def test_has_non_bootstrap_status_history_false_when_log_absent(
-    tmp_path: Path,
-) -> None:
-    assert has_non_bootstrap_status_history(tmp_path / "absent") is False
-
-
-def test_has_non_bootstrap_status_history_tolerates_noise_and_detects_planned_repair(
-    feature_dir: Path,
-) -> None:
-    log = mission_event_log_path(feature_dir)
-    log.write_text(
-        "\n"
-        "not-json\n"
-        '["not", "an", "event"]\n'
-        + json.dumps(
-            {
-                "event_id": "01H3",
-                "wp_id": "WP01",
-                "from_lane": "approved",
-                "to_lane": "planned",
-                "force": False,
-                "actor": "repair",
-            },
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
     assert has_non_bootstrap_status_history(feature_dir) is True
 
 
-def test_has_non_bootstrap_status_history_false_when_log_read_fails(feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    mission_event_log_path(feature_dir).write_text("{}", encoding="utf-8")
-
-    def _raise(*args, **kwargs):  # noqa: ANN002, ANN003
-        raise OSError("boom")
-
-    monkeypatch.setattr(Path, "read_text", _raise)
-    assert has_non_bootstrap_status_history(feature_dir) is False
+def test_has_non_bootstrap_status_history_is_no_answer_when_the_history_cannot_be_read(feature_dir: Path) -> None:
+    """A Mission without a ledger is refused, never read as "no work package advanced"."""
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": "demo-mission"}), encoding="utf-8")
+    with pytest.raises(StatusReadRefused, match="MISSION_LEDGER_NOT_FOUND"):
+        has_non_bootstrap_status_history(feature_dir)
 
 
 # ---------------------------------------------------------------------------

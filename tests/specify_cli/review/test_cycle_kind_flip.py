@@ -37,7 +37,7 @@ from pathlib import Path
 
 import pytest
 
-from mission_runtime import MissionArtifactKind, placement_seam
+from mission_runtime import MissionArtifactKind
 
 from tests.integration.coord_topology_fixture import _build_coord_topology
 
@@ -136,55 +136,6 @@ def test_review_cycle_persists_under_review_cycle_kind_and_now_physically_lands_
     primary_show = _git(ctx.repo, "show", f"main:{primary_rel}")
     assert primary_show.returncode != 0, (
         f"{_ISSUE}: review-cycle-1.md must NEVER exist as a PRIMARY copy (single-home, no transient staging):\n{primary_show.stdout}"
-    )
-
-
-def test_verdict_reader_authority_is_decoupled_from_write_side_kind(
-    tmp_path: Path,
-) -> None:
-    """T037 (read-tolerance, verification only; re-pinned WP08): the
-    event-authority verdict reader is UNAFFECTED by the review-cycle
-    write-side directory kind, even though BOTH now resolve under the
-    coordination worktree.
-
-    ``resolve_review_verdict_facts`` reads the verdict via
-    ``_resolve_verdict_read_feature_dir`` (the ``STATUS_STATE`` authority — the
-    COORD status husk under a coordination topology), which is a DIFFERENT
-    ``MissionArtifactKind`` from ``_resolve_verdict_wp_dir`` (the write-side
-    ``REVIEW_CYCLE`` ``tasks/<wp>/`` home — WP08 flipped this reader's default
-    from ``WORK_PACKAGE_TASK`` to ``REVIEW_CYCLE`` along with every other
-    review-cycle consumer). The two kinds resolve to DIFFERENT directories
-    (the STATUS_STATE husk has no ``tasks/<wp>`` suffix) even though both are
-    now COORD-partition — so the write-side kind still cannot disturb verdict
-    resolution (no reader migration is needed for THIS reader; it was already
-    repointed onto the event authority by
-    ``verdict-seam-write-unification-01KZ9Q35``).
-    """
-    from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
-        _resolve_verdict_read_feature_dir,
-        _resolve_verdict_wp_dir,
-    )
-
-    ctx = _build_coord_topology(tmp_path, write_husk_meta=False)
-    wp_path = ctx.primary_feature_dir / "tasks" / "WP01.md"
-
-    reader_authority = _resolve_verdict_read_feature_dir(wp_path)
-    write_side_dir = _resolve_verdict_wp_dir(wp_path)
-
-    # The reader's authority is the COORD status husk (STATUS_STATE) — exactly
-    # where ``emit_status_transition`` writes the ``review_result`` slot.
-    status_state_dir = placement_seam(ctx.repo, ctx.slug).read_dir(MissionArtifactKind.STATUS_STATE)
-    assert reader_authority == status_state_dir == ctx.coord_feature_dir, (
-        f"{_ISSUE}: the verdict reader must resolve the STATUS_STATE (coord husk) authority, got {reader_authority}"
-    )
-
-    # WP08: the write-side ``tasks/<wp>/`` home now also resolves under the
-    # coordination worktree (REVIEW_CYCLE, not WORK_PACKAGE_TASK) — but it is
-    # STILL a DIFFERENT directory from the STATUS_STATE authority above (a
-    # kind-level decoupling, not a topology-level one).
-    assert write_side_dir == ctx.coord_feature_dir / "tasks" / "WP01", write_side_dir
-    assert reader_authority != write_side_dir, (
-        f"{_ISSUE}: reader authority and write-side home must be decoupled so the write-side kind cannot disturb verdict resolution"
     )
 
 

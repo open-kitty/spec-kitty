@@ -27,7 +27,7 @@ Classification:
   to also refuse here, but **re-pinned deliberately**
   (coord-artifact-single-home-01M3V4BE WP03, research D22): the gate is now a
   thin delegate to the single write authority
-  (``specify_cli.coordination.coord_seed.establish_coord_write_location``),
+  (``specify_cli.coordination.coord_write_location.establish_coord_write_location``),
   which self-materializes a local head regardless of committed content
   instead of refusing it. See
   ``test_write_target_degrade_local_head_self_materializes`` below (NOT in

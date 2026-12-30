@@ -3,7 +3,7 @@
 
 Root cause (docs/triage-TEST-M2-02-recent-ticket-decision-moment.md, Finding
 1, root-caused): ``spec-kitty init`` (``cli/commands/init.py``) writes
-``.gitattributes`` entries mapping ``kitty-specs/**/status.events.jsonl`` (and
+``.gitattributes`` entries mapping ``kitty-specs/**/traces/*.md`` (and
 siblings) to custom git merge drivers, but never registers the matching
 ``git config --local merge.<key>.driver`` entries. The only self-heal path
 (:func:`specify_cli.lanes.consolidation._ensure_merge_driver_git_config`) was wired
@@ -15,7 +15,7 @@ actually runs when allocating a lane worktree.
 
 On any fresh mission, the recorded planning commit (target/primary branch)
 and the coordination branch each independently *add*
-``kitty-specs/<slug>/status.events.jsonl`` with different content -- an
+``kitty-specs/<slug>/traces/notes.md`` with different content -- an
 add/add divergence, the exact case the union driver exists to reconcile.
 Without the driver's git-config definition, git falls back to a plain 3-way
 merge and conflicts on that add/add divergence, so
@@ -29,14 +29,13 @@ explicit precondition below, so a regression that silently drops the
 self-heal call is caught here, not just believed fixed). It drives the real
 production entry point, :func:`allocate_lane_worktree`. Pre-fix this raises
 ``PlanningCommitMergeConflictError``; post-fix the union driver reconciles
-both sides and the merge succeeds, with BOTH sides' events surviving in the
-merged log -- proving the driver actually fired, not merely that no
+both sides and the merge succeeds, with BOTH sides' entries surviving in the
+merged trace -- proving the driver actually fired, not merely that no
 exception was raised.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -60,8 +59,8 @@ MISSION_SLUG = "fix-m2-01-selfheal"
 MISSION_ID = "01KYHQ9FTN3W7C5J4K2M6R8QDS"
 WP_ID = "WP01"
 
-_EVENT_LOG_GITATTRIBUTES_ENTRY = "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log"
-_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-event-log %O %A %B"
+_TRACES_GITATTRIBUTES_ENTRY = "kitty-specs/**/traces/*.md merge=spec-kitty-traces"
+_EXPECTED_DRIVER_COMMAND = "spec-kitty merge-driver-traces %O %A %B"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -85,17 +84,16 @@ def _init_repo(repo: Path) -> None:
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
-    (repo / ".gitattributes").write_text(_EVENT_LOG_GITATTRIBUTES_ENTRY + "\n", encoding="utf-8")
+    (repo / ".gitattributes").write_text(_TRACES_GITATTRIBUTES_ENTRY + "\n", encoding="utf-8")
     (repo / "seed.txt").write_text("seed\n", encoding="utf-8")
     _git(repo, "add", ".gitattributes", "seed.txt")
     _git(repo, "commit", "-q", "-m", "seed (spec-kitty init shape)")
 
 
-def _write_status_event(feature_dir: Path, *, event_id: str, at: str) -> None:
-    events_path = feature_dir / "status.events.jsonl"
-    events_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"event_id": event_id, "at": at, "kind": "wp_status_transition"}
-    events_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+def _write_trace_entry(feature_dir: Path, *, entry: str, at: str) -> None:
+    trace_path = feature_dir / "traces" / "notes.md"
+    trace_path.parent.mkdir(parents=True, exist_ok=True)
+    trace_path.write_text(f"- {at} {entry}\n", encoding="utf-8")
 
 
 def _assert_driver_unregistered(repo: Path) -> None:
@@ -107,7 +105,7 @@ def _assert_driver_unregistered(repo: Path) -> None:
     green-after rather than merely "no exception raised".
     """
     result = subprocess.run(
-        ["git", "-C", str(repo), "config", "--get", "merge.spec-kitty-event-log.driver"],
+        ["git", "-C", str(repo), "config", "--get", "merge.spec-kitty-traces.driver"],
         capture_output=True,
         text=True,
     )
@@ -156,7 +154,7 @@ def _make_manifest(coordination_branch: str, *, planning_commit_sha: str) -> Lan
 
 
 class TestPlanningCommitMergeSelfHeals:
-    def test_fresh_project_implement_no_longer_conflicts_on_divergent_event_log(
+    def test_fresh_project_implement_no_longer_conflicts_on_divergent_trace(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -170,13 +168,13 @@ class TestPlanningCommitMergeSelfHeals:
 
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
 
-        # Coordination branch independently ADDS status.events.jsonl -- a
-        # real WP lifecycle event (e.g. the "claimed" transition, written
+        # Coordination branch independently ADDS traces/notes.md -- a
+        # entry written while planning (written
         # before implement allocates the worktree).
         _git(repo, "checkout", "-q", coord_branch)
-        _write_status_event(feature_dir, event_id="evt-coord-claimed", at="2026-08-22T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-coord-claimed", at="2026-08-22T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: WP01 claimed")
+        _git(repo, "commit", "-q", "-m", "trace: WP01 claimed")
 
         # Target/primary branch independently ADDS the SAME path with
         # DIFFERENT content (the MissionCreated lineage) -- the add/add
@@ -185,9 +183,9 @@ class TestPlanningCommitMergeSelfHeals:
         feature_dir.mkdir(parents=True, exist_ok=True)
         (feature_dir / "spec.md").write_text("# Fix M2-01\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("## WP01\n- [ ] T001\n", encoding="utf-8")
-        _write_status_event(feature_dir, event_id="evt-mission-created", at="2026-08-22T08:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-mission-created", at="2026-08-22T08:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+mission-created event")
+        _git(repo, "commit", "-q", "-m", "docs: spec+tasks+planning trace")
         planning_commit_sha = _git(repo, "rev-parse", "HEAD")
 
         manifest = _make_manifest(coord_branch, planning_commit_sha=planning_commit_sha)
@@ -205,30 +203,30 @@ class TestPlanningCommitMergeSelfHeals:
         )
 
         # The git-config half must now be registered (the self-heal ran).
-        post_check = _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver")
+        post_check = _git(repo, "config", "--get", "merge.spec-kitty-traces.driver")
         assert post_check == _EXPECTED_DRIVER_COMMAND
 
         # And the union driver actually FIRED (not just "no exception"):
-        # both sides' events must survive in the merged lane branch. Read via
+        # both sides' entries must survive in the merged lane branch. Read via
         # git plumbing (not the worktree filesystem) since a coord-topology
-        # lane worktree sparse-excludes status.events.jsonl from disk by
+        # lane worktree sparse-excludes traces/notes.md from disk by
         # design (FR-024/FR-025/FR-029) -- the object store is unaffected.
-        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/status.events.jsonl")
-        assert "evt-coord-claimed" in merged_text, f"coordination-branch event lost from the merged log: {merged_text!r}"
-        assert "evt-mission-created" in merged_text, f"planning-commit event lost from the merged log: {merged_text!r}"
+        merged_text = _git(repo, "show", f"{lane_branch}:kitty-specs/{MISSION_SLUG}/traces/notes.md")
+        assert "trace-coord-claimed" in merged_text, f"coordination-branch entry lost from the merged trace: {merged_text!r}"
+        assert "trace-mission-created" in merged_text, f"planning-commit entry lost from the merged trace: {merged_text!r}"
 
 
 class TestDependencyLaneTipsMergeSelfHeals:
     """Same defect, second call site: ``_merge_dependency_lane_tips``.
 
     A dependent lane's worktree base independently added
-    ``status.events.jsonl`` before a sibling dependency lane's tip (with its
+    ``traces/notes.md`` before a sibling dependency lane's tip (with its
     own independent add of the same path) is merged in -- the same add/add
     shape :func:`_merge_recorded_planning_commit` reproduces above, at the
     other call site the fix packet names.
     """
 
-    def test_dependency_tip_merge_no_longer_conflicts_on_divergent_event_log(
+    def test_dependency_tip_merge_no_longer_conflicts_on_divergent_trace(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -241,12 +239,12 @@ class TestDependencyLaneTipsMergeSelfHeals:
         dep_branch = code_lane_branch_name(MISSION_SLUG, "lane-dep")
 
         # Dependency lane branches off main and independently ADDS
-        # status.events.jsonl (its own lifecycle event).
+        # traces/notes.md (its own entry).
         _git(repo, "branch", dep_branch)
         _git(repo, "checkout", "-q", dep_branch)
-        _write_status_event(feature_dir, event_id="evt-dep-lane", at="2026-08-22T09:00:00Z")
+        _write_trace_entry(feature_dir, entry="trace-dep-lane", at="2026-08-22T09:00:00Z")
         _git(repo, "add", "kitty-specs")
-        _git(repo, "commit", "-q", "-m", "status: dep lane event")
+        _git(repo, "commit", "-q", "-m", "trace: dep lane event")
         _git(repo, "checkout", "-q", "main")
 
         # The dependent lane's own worktree, branched off main, independently
@@ -256,13 +254,13 @@ class TestDependencyLaneTipsMergeSelfHeals:
         dependent_wt = repo / ".worktrees" / f"{MISSION_SLUG}-lane-c"
         dependent_wt.parent.mkdir(parents=True, exist_ok=True)
         _git(repo, "worktree", "add", "-b", dependent_branch, str(dependent_wt), "main")
-        _write_status_event(
+        _write_trace_entry(
             dependent_wt / "kitty-specs" / MISSION_SLUG,
-            event_id="evt-dependent-lane",
+            entry="trace-dependent-lane",
             at="2026-08-22T08:00:00Z",
         )
         _git(dependent_wt, "add", "kitty-specs")
-        _git(dependent_wt, "commit", "-q", "-m", "status: dependent lane event")
+        _git(dependent_wt, "commit", "-q", "-m", "trace: dependent lane event")
 
         dep_lane = ExecutionLane(
             lane_id="lane-dep",
@@ -296,9 +294,9 @@ class TestDependencyLaneTipsMergeSelfHeals:
         # DependencyLaneMergeConflictError on the add/add divergence.
         _merge_dependency_lane_tips(repo, dependent_wt, MISSION_SLUG, dependent_lane, manifest)
 
-        post_check = _git(repo, "config", "--get", "merge.spec-kitty-event-log.driver")
+        post_check = _git(repo, "config", "--get", "merge.spec-kitty-traces.driver")
         assert post_check == _EXPECTED_DRIVER_COMMAND
 
-        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "status.events.jsonl").read_text(encoding="utf-8")
-        assert "evt-dep-lane" in merged_text, f"dep-lane event lost: {merged_text!r}"
-        assert "evt-dependent-lane" in merged_text, f"dependent-lane event lost: {merged_text!r}"
+        merged_text = (dependent_wt / "kitty-specs" / MISSION_SLUG / "traces" / "notes.md").read_text(encoding="utf-8")
+        assert "trace-dep-lane" in merged_text, f"dep-lane entry lost: {merged_text!r}"
+        assert "trace-dependent-lane" in merged_text, f"dependent-lane entry lost: {merged_text!r}"

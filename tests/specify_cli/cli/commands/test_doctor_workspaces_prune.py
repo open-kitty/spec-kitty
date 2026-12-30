@@ -19,8 +19,8 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands import doctor as doctor_module
-from specify_cli.git.destructive_guard import DestructiveOpRefused
 from specify_cli.git import destructive_guard
+from specify_cli.git.destructive_guard import DestructiveOpRefused
 from specify_cli.workspace import landed_worktrees, process_probe
 from specify_cli.workspace.process_probe import ProcessProbeResult
 

@@ -29,6 +29,8 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 from tests.runtime._next_mission_scaffold import direct_on_main_meta
 
 from specify_cli.invocation.writer import EVENTS_DIR
@@ -91,6 +93,9 @@ def _init_min_repo(repo_root: Path) -> None:
     )
 
 
+_MISSION_ID = derive_mission_id("demo-research-walk")
+
+
 def _scaffold_research_feature(repo_root: Path, mission_slug: str) -> Path:
     """Create kitty-specs/<slug>/ with mission_type=research meta."""
     feature_dir = repo_root / "kitty-specs" / mission_slug
@@ -98,10 +103,11 @@ def _scaffold_research_feature(repo_root: Path, mission_slug: str) -> Path:
     # Recorded on main as a real Mission on its target is (single_branch, --commit-to-target),
     # so its committed progression record is admitted on protected main (#8519).
     (feature_dir / "meta.json").write_text(
-        json.dumps(direct_on_main_meta("research")),
+        json.dumps(direct_on_main_meta("research", mission_id=derive_mission_id(mission_slug))),
         encoding="utf-8",
     )
     record_mission_type(feature_dir, "research")  # recorded at create (FR-003)
+    start_ledger(feature_dir)
     return feature_dir
 
 
@@ -148,12 +154,11 @@ def test_get_or_start_run_succeeds_for_research(isolated_repo: Path) -> None:
     )
 
     # The feature-runs index records the entry under the research key.
-    # WP05 / FR-016: keyed by mission_id, or ``legacy-<slug>`` for a mission
-    # without one (this scaffold's meta.json); the bare slug is never a key.
+    # WP05 / FR-016: keyed by mission_id; the bare slug is never a key.
     feature_runs = isolated_repo / ".kittify" / "runtime" / "feature-runs.json"
     assert feature_runs.is_file()
     index = json.loads(feature_runs.read_text(encoding="utf-8"))
-    entry = index["legacy-demo-research-walk"]
+    entry = index[_MISSION_ID]
     assert entry["mission_type"] == "research"
     assert entry["mission_slug"] == "demo-research-walk"
 

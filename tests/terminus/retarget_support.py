@@ -8,11 +8,9 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
-from specify_cli.status.reducer import reduce
-from specify_cli.status.store import read_event_stream
+from specify_cli.status import materialize_snapshot
 from tests.terminus.conftest import CoordMission, _cli_env, blob_present_at, run_terminus
 from tests.terminus.conftest import _git as git
 from tests.terminus.rollback_harness import flat, state_path
@@ -28,7 +26,7 @@ RETARGET_RECORD_UNWRITABLE = "RETARGET_RECORD_UNWRITABLE"
 
 # The commit subjects the run writes (the sources' message templates).
 RETARGET_SUBJECT = "chore({slug}): retarget main -> develop"
-DONE_SUBJECT = "chore({slug}): record done transitions for merged WPs"
+LANDING_SUBJECT = "chore({slug}): record the landing"
 RETRO_SUBJECT = "chore({slug}): capture mission retrospective"
 FLATTEN_SUBJECT = "chore({slug}): flatten coordination metadata after branch deletion (#3086)"
 
@@ -78,19 +76,9 @@ def retarget_commits(mission: CoordMission, rev_range: str) -> int:
     return log_subjects(mission, rev_range).count(RETARGET_SUBJECT.format(slug=mission.slug))
 
 
-def events_at(mission: CoordMission, ref: str) -> list[dict[str, Any]]:
-    out = git(mission.repo, "show", f"{ref}:kitty-specs/{mission.slug}/status.events.jsonl").stdout
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
-
-
-def lanes_at(mission: CoordMission, ref: str, scratch: Path) -> dict[str, str]:
-    """Each WP's lane reduced from *ref*'s event log (the CLI's own reducer)."""
-    feature_dir = scratch / ref.replace("/", "_")
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    blob = git(mission.repo, "show", f"{ref}:kitty-specs/{mission.slug}/status.events.jsonl").stdout
-    (feature_dir / "status.events.jsonl").write_text(blob, encoding="utf-8")
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+def lanes_of(mission: CoordMission) -> dict[str, str]:
+    """Each WP's lane as the Mission's ledger serves it."""
+    snapshot = materialize_snapshot(mission.feature_dir)
     return {wp: str(state.get("lane")) for wp, state in snapshot.work_packages.items()}
 
 

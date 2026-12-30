@@ -33,15 +33,15 @@ def checkout(tmp_path: Path) -> Path:
     _git(repo, "config", "user.email", "guard@example.com")
     _git(repo, "config", "user.name", "Guard")
     _git(repo, "config", "commit.gpgsign", "false")
-    (repo / "kitty-specs" / "m" / "status.events.jsonl").write_text("", encoding="utf-8")
+    (repo / "kitty-specs" / "m" / "acceptance-matrix.json").write_text("", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
     return repo
 
 
 def _seed(repo: Path, message: str) -> None:
-    """One status commit, shaped like the writer's: an appended event in the Mission's event log."""
-    events = repo / "kitty-specs" / "m" / "status.events.jsonl"
+    """One status commit, shaped like the run's: the acceptance-matrix scaffold."""
+    events = repo / "kitty-specs" / "m" / "acceptance-matrix.json"
     events.write_text(events.read_text(encoding="utf-8") + f'{{"event":"{message}"}}\n', encoding="utf-8")
     _git(repo, "commit", "-q", "-am", message)
 

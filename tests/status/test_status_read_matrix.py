@@ -7,17 +7,15 @@ cell, on real git fixtures (no resolver is patched). The entry points are
 ``committed_authority.primary_surface_dir``, plus the one read door
 ``resolve_status_read`` (WP05).
 
-Each Mission carries a registered lane worktree (for ``lanes`` / ``lanes_with_coord``) whose
-``kitty-specs/<mission>/`` copy is the fork-time shadow (``planned``) while the authority has
-moved on (``in_progress``):
+Status itself is one ledger per Mission, the same from every checkout (``planned -> claimed ->
+in_progress`` here), so what the matrix pins is which checkout's Mission directory supplies Core's own
+files. Each Mission carries a registered lane worktree (for ``lanes`` / ``lanes_with_coord``):
 
-* ``single_branch`` / ``lanes``: the authority is the repository root checkout's working tree
-  (the write checkout);
-* ``lanes_with_coord``: the authority is the coordination branch, and the repository root
-  checkout carries a stale decoy log:
-  - ``materialized``: the coordination worktree is checked out and holds the log;
-  - ``empty``: the coordination worktree is checked out with no Mission directory;
-  - ``unmaterialized``: the coordination branch holds the log, no worktree is checked out.
+* ``single_branch`` / ``lanes``: the repository root checkout (the write checkout);
+* ``lanes_with_coord``: the coordination worktree:
+  - ``materialized``: checked out, with the Mission directory;
+  - ``empty``: checked out with no Mission directory;
+  - ``unmaterialized``: no worktree is checked out.
 
 No lane-checkout cell resolves the lane copy (``LANE``) since WP04 (FR-002).
 
@@ -37,13 +35,10 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.coordination.status_service import (
-    EventLogWriteContract,
-    append_event_stream_log,
-)
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.status_seed import seed_status_events
 
 MID8 = "01KXMATR"
 MISSION_ID = f"{MID8}000000000000000001"
@@ -116,14 +111,6 @@ CLAIMED = _event("01KXMATR0SEED00000000000002", Lane.PLANNED, Lane.CLAIMED, "202
 IN_PROGRESS = _event("01KXMATR0SEED00000000000003", Lane.CLAIMED, Lane.IN_PROGRESS, "2026-11-06T00:02:00+00:00")
 
 
-def _append_root(mission_dir: Path, events: list[StatusEvent]) -> None:
-    append_event_stream_log(EventLogWriteContract.primary_checkout_append(mission_dir), list(events))
-
-
-def _append_coord(mission_dir: Path, events: list[StatusEvent]) -> None:
-    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(mission_dir), list(events))
-
-
 def _init_repo(repo: Path) -> None:
     repo.mkdir(parents=True)
     git(repo, "init", "-q", "-b", "main")
@@ -136,11 +123,11 @@ def _init_repo(repo: Path) -> None:
     git(repo, "commit", "-q", "-m", "root commit")
 
 
-def _write_planning(repo: Path, topology: str) -> Path:
+def _write_planning(repo: Path, topology: str, mission_id: str) -> Path:
     mission_dir = repo / KITTY_SPECS / SLUG
     (mission_dir / "tasks").mkdir(parents=True)
     meta: dict[str, object] = {
-        "mission_id": MISSION_ID,
+        "mission_id": mission_id,
         "mission_slug": SLUG,
         "slug": SLUG,
         "mid8": MID8,
@@ -159,7 +146,7 @@ def _write_planning(repo: Path, topology: str) -> Path:
         LanesManifest(
             version=1,
             mission_slug=SLUG,
-            mission_id=MISSION_ID,
+            mission_id=mission_id,
             mission_branch=MISSION_BRANCH,
             target_branch="main",
             lanes=[
@@ -185,41 +172,38 @@ def _add_lane_worktree(repo: Path) -> Path:
     return lane
 
 
-def _build_coord_branch(repo: Path, *, with_log: bool) -> None:
-    """Create the coordination branch (from the root commit) and commit the log on it."""
+def _build_coord_branch(repo: Path, *, with_mission_dir: bool) -> None:
+    """Create the coordination branch (from the root commit) and commit a Mission directory on it."""
     root_commit = git(repo, "rev-list", "--max-parents=0", "main")
     git(repo, "branch", COORD_BRANCH, root_commit)
-    if not with_log:
+    if not with_mission_dir:
         return
     scratch = repo / ".worktrees" / "matrix-coord-seed"
     git(repo, "worktree", "add", "-q", str(scratch), COORD_BRANCH)
-    _append_coord(scratch / KITTY_SPECS / SLUG, [PLANNED, CLAIMED, IN_PROGRESS])
+    notes = scratch / KITTY_SPECS / SLUG / "notes.md"
+    notes.parent.mkdir(parents=True)
+    notes.write_text("coordination notes\n", encoding="utf-8")
     git(scratch, "add", "-A")
-    git(scratch, "commit", "-q", "-m", "coordination log")
+    git(scratch, "commit", "-q", "-m", "coordination files")
     git(repo, "worktree", "remove", "-f", str(scratch))
 
 
-def build_matrix_mission(base: Path, topology: str, coord_state: str = NOT_APPLICABLE) -> MatrixMission:
-    """Materialize one matrix Mission under ``base``."""
+def build_matrix_mission(base: Path, topology: str, coord_state: str = NOT_APPLICABLE, *, mission_id: str = MISSION_ID) -> MatrixMission:
+    """Materialize one matrix Mission under ``base``. Missions built in one test need a *mission_id* each: it names the ledger."""
     repo = base / "repo"
     _init_repo(repo)
-    mission_dir = _write_planning(repo, topology)
-    # The repository root checkout's log: the authority for single_branch/lanes, a stale
-    # decoy for lanes_with_coord. Either way the lane worktree forks from ``planned``.
-    _append_root(mission_dir, [PLANNED])
+    mission_dir = _write_planning(repo, topology, mission_id)
+    seed_status_events(mission_dir, [PLANNED, CLAIMED, IN_PROGRESS])
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "planning")
 
     lane_worktree = None if topology == SINGLE_BRANCH else _add_lane_worktree(repo)
     coord_worktree: Path | None = None
     if topology == LANES_WITH_COORD:
-        _build_coord_branch(repo, with_log=coord_state != EMPTY)
+        _build_coord_branch(repo, with_mission_dir=coord_state != EMPTY)
         if coord_state in (MATERIALIZED, EMPTY):
             coord_worktree = repo / ".worktrees" / f"{SLUG}-coord"
             git(repo, "worktree", "add", "-q", str(coord_worktree), COORD_BRANCH)
-    else:
-        # The write checkout moves on after the lane worktree forked.
-        _append_root(mission_dir, [CLAIMED, IN_PROGRESS])
     return MatrixMission(
         repo=repo,
         topology=topology,
@@ -247,7 +231,7 @@ TYPED = "resolve_surface_dir_or_typed_error"
 COMMITTED = "primary_surface_dir"
 DOOR = "resolve_status_read"
 REF = "REF"
-"""The door's label for a ref-sourced surface (``COORD_BRANCH_REF``): no path, the committed branch."""
+"""The door's label when no checkout holds the coordination branch's Mission directory (``COORD_BRANCH_REF``)."""
 
 
 def _anchor(root: Path) -> Path:
@@ -344,6 +328,9 @@ def _cell(door: str, **others: str) -> dict[str, str]:
     return {**others, DOOR: door}
 
 
+#: No checkout holds the coordination branch's Mission directory: what the legacy entry points compose.
+_NO_COORD_DIR = {ANCHOR: COORD_MISSING, CANDIDATE: ROOT, LOAD: ROOT, TYPED: COORD_MISSING, COMMITTED: ROOT}
+
 # The DOOR column is the one read door (WP05, FR-001/FR-003): one declared source per
 # (topology, coordination state), the same from every cwd. The five legacy entry points keep
 # their characterized values until WP06/WP07 move their callers onto the door.
@@ -362,26 +349,12 @@ MATRIX: dict[tuple[str, str, str], dict[str, str]] = {
         COORD,
         **{ANCHOR: COORD, CANDIDATE: COORD, LOAD: COORD, TYPED: COORD, COMMITTED: ROOT},
     ),
-    # Empty coordination worktree whose branch holds no log yet: the declared pre-seed
-    # WRITE_CHECKOUT fallback (WP05, FR-003; the surface carries ``fallback_reason``).
-    (LANES_WITH_COORD, EMPTY, CWD_ROOT): _all(ROOT),
-    (LANES_WITH_COORD, EMPTY, CWD_LANE): _all(ROOT),
-    # changes in WP06 (cross-cwd parity) for the legacy entry points
-    (LANES_WITH_COORD, EMPTY, CWD_COORD): _cell(
-        ROOT,
-        **{ANCHOR: ROOT, CANDIDATE: COORD_MISSING, LOAD: ROOT, TYPED: ROOT, COMMITTED: ROOT},
-    ),
-    # Unmaterialized coordination worktree: the door reads the committed branch (WP05, FR-003);
-    # the legacy entry points still compose a missing path or read the root's stale copy
-    # until WP06/WP07 migrate their callers.
-    (LANES_WITH_COORD, UNMATERIALIZED, CWD_ROOT): _cell(
-        REF,
-        **{ANCHOR: COORD_MISSING, CANDIDATE: ROOT, LOAD: ROOT, TYPED: COORD_MISSING, COMMITTED: ROOT},
-    ),
-    (LANES_WITH_COORD, UNMATERIALIZED, CWD_LANE): _cell(
-        REF,
-        **{ANCHOR: COORD_MISSING, CANDIDATE: ROOT, LOAD: ROOT, TYPED: COORD_MISSING, COMMITTED: ROOT},
-    ),
+    # Empty coordination worktree: the door names the branch, as it does with no worktree.
+    (LANES_WITH_COORD, EMPTY, CWD_ROOT): _cell(REF, **_NO_COORD_DIR),
+    (LANES_WITH_COORD, EMPTY, CWD_LANE): _cell(REF, **_NO_COORD_DIR),
+    (LANES_WITH_COORD, EMPTY, CWD_COORD): _cell(REF, **{**_NO_COORD_DIR, CANDIDATE: COORD_MISSING}),
+    (LANES_WITH_COORD, UNMATERIALIZED, CWD_ROOT): _cell(REF, **_NO_COORD_DIR),
+    (LANES_WITH_COORD, UNMATERIALIZED, CWD_LANE): _cell(REF, **_NO_COORD_DIR),
 }
 
 _MISSIONS: dict[tuple[str, str], MatrixMission] = {}
@@ -439,8 +412,8 @@ def test_status_read_matrix_cell(
 def test_owned_single_branch_reads_the_owned_mission_dir(tmp_path: Path) -> None:
     """Owned cell: a validated owned checkout's committed-authority anchor is the fact's own dir."""
     from mission_runtime import OwnedCheckout
-    from runtime.next.committed_authority import primary_surface_dir
     from mission_runtime.context import MissionTopology
+    from runtime.next.committed_authority import primary_surface_dir
 
     mission = build_matrix_mission(tmp_path, SINGLE_BRANCH)
     owned_root = tmp_path / "owned-checkout"
@@ -483,13 +456,12 @@ def test_lane_root_reads_write_checkout_state(
 ) -> None:
     """User Story 1, scenario 2: from inside a lane checkout every entry point reads the authority.
 
-    The lane copy says ``planned``; the authority (the write checkout, or the coordination worktree
-    on a coordination Mission) says ``in_progress``.
+    The one ledger answers ``in_progress`` from the lane's own copy of the Mission directory too.
     """
     mission = build_matrix_mission(tmp_path, topology, coord_state)
     assert mission.lane_worktree is not None
     assert mission.lane_mission_dir is not None
-    assert _wp01_lane(mission.lane_mission_dir) == "planned"
+    assert _wp01_lane(mission.lane_mission_dir) == "in_progress"
     monkeypatch.chdir(mission.lane_worktree)
 
     for entry in (ANCHOR, CANDIDATE, LOAD, TYPED):

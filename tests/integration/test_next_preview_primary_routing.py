@@ -34,7 +34,6 @@ fixture file); no resolver is patched — real git + filesystem state.
 
 from __future__ import annotations
 
-import json
 
 import pytest
 
@@ -45,6 +44,7 @@ from runtime.next.runtime_bridge import query_current_state
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
     coord_topology_mission,
+    record_fixture_status,
 )
 from tests.runtime._next_mission_scaffold import advance_to_step
 
@@ -58,40 +58,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 # WP id is therefore the value-exact expectation for the routed preview.
 _EXPECTED_PRIMARY_WP_ID = "WP01"
 
-# A real-format (Crockford base32, 26-char) ULID for the seeded PLANNED event.
-_COORD_PLANNED_EVENT_ID = "01KW2E7AFC0000000000000010"
-
-
-def _seed_coord_planned_event(ctx: CoordTopologyContext) -> None:
-    """Put WP01 at lane ``planned`` on the COORD husk via a parseable event.
-
-    The fixture's default coord events use a string ``evidence`` field
-    (unparseable → reducer fallback → WP01 GENESIS → not claimable).  This
-    replaces them with a single valid, parseable ``genesis → planned`` event so
-    the reducer yields WP01 at ``planned`` from the AUTHORITATIVE coord husk.
-    WP01 has no dependencies (fixture frontmatter), so a planned WP01 is
-    claimable — making the routed preview value-exact (``wp_id == "WP01"``).
-
-    Writing through ``ctx.status_events_path`` (the coord husk events file the
-    fixture exposes) mirrors the sibling ``test_coord_loop_tasks`` helpers; the
-    fixture module itself is left untouched (WP04 owns it).
-    """
-    event = {
-        "actor": "coord-fixture",
-        "at": "2026-06-26T00:00:00+00:00",
-        "event_id": _COORD_PLANNED_EVENT_ID,
-        "evidence": None,
-        "execution_mode": "code_change",
-        "feature_slug": ctx.slug,
-        "force": False,
-        "from_lane": "genesis",
-        "reason": None,
-        "review_ref": None,
-        "to_lane": "planned",
-        "wp_id": _EXPECTED_PRIMARY_WP_ID,
-    }
-    ctx.status_events_path.write_text(json.dumps(event) + "\n", encoding="utf-8")
-
 
 def _query_at_implement(ctx: CoordTopologyContext) -> Decision:
     """Query the finalized Mission while its run stands at ``implement``."""
@@ -101,11 +67,7 @@ def _query_at_implement(ctx: CoordTopologyContext) -> Decision:
 
 def _stand_at_implement(ctx: CoordTopologyContext) -> None:
     _mark_primary_task_board_finalized(ctx)
-    _seed_coord_planned_event(ctx)
-    # Recording a position opens the coordination surface, whose seed refuses a root status
-    # log that forks from the coordination copy. The fixture's DECOY primary log is such a
-    # fork, so drop it: tasks/ still exist only on PRIMARY and the planned event only on COORD.
-    ctx.decoy_events_path.unlink()
+    record_fixture_status(ctx, "planned")
     advance_to_step(ctx.repo, ctx.slug, "software-dev", "implement")
 
 

@@ -37,6 +37,7 @@ from pathlib import Path
 import pytest
 import typer
 
+from tests._support.status_seed import start_ledger
 from specify_cli.frontmatter import write_frontmatter
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.mission_definition import record_mission_type
@@ -45,7 +46,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 # Production-shaped identity: a real 26-char ULID, mid8 = first 8 chars
 # (Mission Identity Model 083+), matching the on-disk composed dir name.
-_MISSION_ID = "01KW7COORDDELETED3012LAND0"[:26]
+_MISSION_ID = "01KW7C00RDDE1ETED3012ANDX0"[:26]
 _MID8 = _MISSION_ID[:8]
 _MISSION_SLUG = "coord-deleted-degrade-mission"
 _SLUG_WITH_MID8 = f"{_MISSION_SLUG}-{_MID8}"
@@ -119,6 +120,7 @@ def _build_coord_deleted_mission(repo_root: Path) -> Path:
     _write_wp(tasks_dir, "WP01", [])
     _write_wp(tasks_dir, "WP02", ["WP01"])
 
+    start_ledger(feature_dir)
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init mission declaring a nonexistent coord branch")
     return feature_dir

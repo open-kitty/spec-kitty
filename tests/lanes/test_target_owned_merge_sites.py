@@ -367,7 +367,7 @@ def test_squash_of_only_target_owned_conflicts_is_an_honest_noop(tmp_path: Path)
 
 # ---------------------------------------------------------------------------
 # FR-007 "whatever other derived paths conflict": the MERGE branch reconciles a
-# derived status.json snapshot left after the target-owned resolution, in the
+# stored status.json snapshot left after the target-owned resolution, in the
 # same order as the squash and dependency-lane sites.
 # ---------------------------------------------------------------------------
 
@@ -378,7 +378,7 @@ STATUS_EVENTS = f"{STATUS_DIR}/status.events.jsonl"
 
 
 def _current_metadata(side: str) -> str:
-    """A ``metadata.yaml`` the CLI's migration gate accepts (the event-log driver shells out to it)."""
+    """A ``metadata.yaml`` the CLI's migration gate accepts."""
     return (
         "spec_kitty:\n"
         f"  version: {CURRENT_CLI_VERSION}\n"
@@ -411,8 +411,8 @@ def _status_event_line(event_id: str, wp_id: str, at: str) -> str:
 
 
 def _status_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, source_conflict: bool = False) -> Path:
-    """Both branches diverge on metadata.yaml AND add a divergent status.json + a union-able event log."""
-    # The event-log merge driver shells out to this interpreter's spec-kitty.
+    """Both branches diverge on metadata.yaml AND add divergent stored status files."""
+    # A merge driver shells out to this interpreter's spec-kitty.
     monkeypatch.setenv("PATH", str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""))
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
@@ -443,15 +443,15 @@ def _status_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, source_conf
     return repo
 
 
-def _assert_status_regenerated(repo: Path, ref: str) -> None:
-    snapshot = _git(repo, "show", f"{ref}:{STATUS_JSON}").stdout
-    assert "stale_side" not in snapshot, "status.json must be regenerated, not either side's stale copy"
-    assert "<<<<<<<" not in snapshot
-    assert "WP01" in snapshot and "WP02" in snapshot, "regenerated from the union-merged event log"
+def _assert_stored_status_reconciled(repo: Path, ref: str, *, receiving: str) -> None:
+    """The receiving branch keeps its stored status files; the two sides are never united."""
+    assert json.loads(_git(repo, "show", f"{ref}:{STATUS_JSON}").stdout) == {"stale_side": receiving}
+    log = _git(repo, "show", f"{ref}:{STATUS_EVENTS}").stdout
+    assert [json.loads(line)["wp_id"] for line in log.splitlines()] == [{"target": "WP02", "mission": "WP01"}[receiving]]
 
 
-def test_merge_strategy_mission_to_target_reconciles_derived_status_after_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-007, ``--strategy merge``: metadata keeps the target copy, status.json is regenerated."""
+def test_merge_strategy_mission_to_target_reconciles_stored_status_after_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-007, ``--strategy merge``: metadata and the stored status.json keep the target copy."""
     repo = _status_repo(tmp_path, monkeypatch)
     before = _tip(repo, TARGET)
 
@@ -459,19 +459,19 @@ def test_merge_strategy_mission_to_target_reconciles_derived_status_after_metada
 
     assert _git(repo, "show", f"{TARGET}:{METADATA}").stdout == _current_metadata("target")
     assert _git(repo, "show", f"{TARGET}:{LANE_CODE}").returncode == 0
-    _assert_status_regenerated(repo, TARGET)
+    _assert_stored_status_reconciled(repo, TARGET, receiving="target")
     parents = _git(repo, "rev-list", "--parents", "-n", "1", TARGET).stdout.split()
     assert parents[1:] == [before, _tip(repo, MISSION)]
 
 
-def test_merge_strategy_lane_to_mission_reconciles_derived_status_after_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-012 + FR-007: the lane -> mission merge keeps the mission's metadata and regenerates status.json."""
+def test_merge_strategy_lane_to_mission_reconciles_stored_status_after_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-012 + FR-007: the lane -> mission merge keeps the mission's metadata and stored status.json."""
     repo = _status_repo(tmp_path, monkeypatch)
 
     assert _merge_branch_into(repo, TARGET, MISSION) is True
 
     assert _git(repo, "show", f"{MISSION}:{METADATA}").stdout == _current_metadata("mission")
-    _assert_status_regenerated(repo, MISSION)
+    _assert_stored_status_reconciled(repo, MISSION, receiving="mission")
 
 
 def test_merge_strategy_source_conflict_beside_metadata_and_status_still_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -45,7 +45,6 @@ import json
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -58,11 +57,6 @@ from kernel.clock import now_utc_iso
 import specify_cli.status  # noqa: F401  # import-order guard (see comment above)
 
 from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    read_event_log,
-    wp_lane_actor_from_events,
-)
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
@@ -70,7 +64,8 @@ from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.policy.config import MergeGateConfig
 from specify_cli.policy.merge_gates import GateVerdict, evaluate_merge_gates
-from specify_cli.status import Lane, StatusEvent
+from specify_cli.status import Lane
+from tests.consolidation.served_lanes import moves_into, wp_lane
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
@@ -259,7 +254,7 @@ def _canceled_operator_event(wp_id: str) -> dict[str, object]:
         "execution_mode": "worktree",
         "feature_slug": MISSION_SLUG,
         "force": False,
-        "from_lane": "in_progress",
+        "from_lane": "planned",
         "reason": _OPERATOR_CANCEL_NOTE,
         "reason_source": "operator",
         "review_ref": None,
@@ -353,7 +348,6 @@ def _merge_external_mocks() -> Iterator[dict[str, MagicMock]]:
             return_value=None,
         ),
         "baseline_assert": patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        "done_on_target": patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         "safe_commit": patch_executor_family("commit_merge_bookkeeping"),
         "refresh_primary": patch_executor_family("_refresh_primary_checkout_after_merge"),
         "porcelain": patch(
@@ -377,21 +371,6 @@ def _merge_external_mocks() -> Iterator[dict[str, MagicMock]]:
         stale_report.findings = []
         mocks["run_check"].return_value = stale_report
         yield mocks
-
-
-def _committed_coord_events(repo: Path, feature_dir: Path) -> list[StatusEvent]:
-    """Reduce the events COMMITTED to the coordination branch (contract-routed)."""
-    return cast(
-        "list[StatusEvent]",
-        read_event_log(
-            EventLogReadContract.coordination_branch_ref(
-                repo_root=repo,
-                destination_ref=COORD_BRANCH,
-                feature_dir=feature_dir,
-                parser_feature_dir=feature_dir,
-            )
-        ),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -434,24 +413,20 @@ def test_merge_excludes_canceled_wps_and_lands_survivor(tmp_path: Path) -> None:
         "#2945 regression: the surviving approved WP's code did not reach the target branch — a canceled WP in the same lane must not drop the survivor."
     )
 
-    committed = _committed_coord_events(repo, feature_dir)
-
     # --- The survivor reached ``done``; NEITHER canceled WP was driven
     # ``canceled -> done`` (the honest-ending record is intact). ---
-    assert wp_lane_actor_from_events(committed, WP_SURVIVOR).lane == Lane.DONE, "the surviving approved WP must reach done in the committed coordination log"
+    assert wp_lane(feature_dir, WP_SURVIVOR) == Lane.DONE, "the surviving approved WP must reach done"
     for canceled_wp in (WP_CANCELED_MIXED, WP_CANCELED_LANE):
-        done_events = [e for e in committed if e.wp_id == canceled_wp and str(e.to_lane) == "done"]
-        assert not done_events, (
+        assert not moves_into(feature_dir, canceled_wp, Lane.DONE), (
             f"#2945 regression: {canceled_wp} was driven through an invalid "
             "``canceled -> done`` transition — the done-bookkeeping per-lane loop "
             "did not exclude the canceled WP, corrupting the honest-ending record."
         )
-        assert wp_lane_actor_from_events(committed, canceled_wp).lane == Lane.CANCELED, f"{canceled_wp} must remain canceled after the merge"
+        assert wp_lane(feature_dir, canceled_wp) == Lane.CANCELED, f"{canceled_wp} must remain canceled after the merge"
 
     # --- The cancellation audit records are RETAINED (not rewritten away). ---
     for canceled_wp in (WP_CANCELED_MIXED, WP_CANCELED_LANE):
-        canceled_events = [e for e in committed if e.wp_id == canceled_wp and str(e.to_lane) == "canceled"]
-        assert canceled_events, (
+        assert moves_into(feature_dir, canceled_wp, Lane.CANCELED), (
             f"#2945 regression: the cancellation audit record for {canceled_wp} was lost — the merge must retain it, not erase the honest ending."
         )
 
@@ -491,7 +466,7 @@ def _seed_flat_mission_with_canceled_dep(tmp_path: Path, *, reason_source: str) 
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01M2945F0000000000000000FL",
+                "mission_id": "01M2945F0000000000000000FA",
                 "mission_slug": slug,
                 "slug": slug,
                 "mission_type": "software-dev",

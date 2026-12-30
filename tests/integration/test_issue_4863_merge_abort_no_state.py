@@ -23,6 +23,7 @@ from unittest.mock import patch
 
 import pytest
 
+from specify_cli.status.mission_rows import MissionRowType, mission_history
 from tests._support.mission_definition import supply_mission_types
 import typer
 from typer.testing import CliRunner
@@ -32,7 +33,7 @@ from specify_cli.cli.commands.consolidate import consolidate as merge
 from specify_cli.coordination import CoordinationWorkspace
 from specify_cli.consolidation.state import ConsolidationState, load_state, save_state
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
 _CORE_MODULE = "specify_cli.core.mission_creation"
 _MISSION_SLUG_REQUEST = "issue-4863-abort-no-state"
@@ -146,21 +147,9 @@ def _invoke_abort(repo: Path, mission_slug: str) -> Any:
         return CliRunner().invoke(app, ["--abort", "--mission", mission_slug])
 
 
-def _read_coord_ledger_via_git_show(repo: Path, mission_slug: str) -> bytes:
-    """Read ``status.events.jsonl`` from the coordination branch's git history.
-
-    Re-pinned (coord-artifact-single-home-01M3V4BE T031): the ledger now lives
-    on the coordination surface from birth (#5440), never the primary
-    checkout. A REAL abort tears down the coordination WORKTREE (teardown's
-    own contract: it "does NOT delete the coordination branch" -- branch
-    deletion belongs to ``spec-kitty merge``), so reading via ``git show
-    <branch>:<path>`` -- the branch's own git history -- survives that
-    teardown, unlike a now-destroyed worktree-relative file path.
-    """
-    meta = json.loads((repo / "kitty-specs" / mission_slug / "meta.json").read_text(encoding="utf-8"))
-    coordination_branch = str(meta["coordination_branch"])
-    result = _git(repo, "show", f"{coordination_branch}:kitty-specs/{mission_slug}/status.events.jsonl")
-    return result.stdout.encode("utf-8")
+def _ledger_rows(repo: Path, mission_id: str) -> list[str]:
+    """Every row the Mission's ledger holds, in order (a completion terminus would add one)."""
+    return [item.event_id for item in mission_history(repo, mission_id, list(MissionRowType)).rows]
 
 
 def test_real_abort_tears_down_without_completion_provenance(
@@ -170,7 +159,7 @@ def test_real_abort_tears_down_without_completion_provenance(
     repo, mission_slug, mission_id, mid8 = cli_created_coord_mission
     mission_dir = repo / "kitty-specs" / mission_slug
     head_before = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    ledger_before = _read_coord_ledger_via_git_show(repo, mission_slug)
+    ledger_before = _ledger_rows(repo, mission_id)
     save_state(
         ConsolidationState(
             mission_id=mission_id,
@@ -187,7 +176,7 @@ def test_real_abort_tears_down_without_completion_provenance(
     assert f"Aborted merge for {mission_slug}" in result.output
     assert load_state(repo, mission_id) is None
     assert _git(repo, "rev-parse", "HEAD").stdout.strip() == head_before
-    assert _read_coord_ledger_via_git_show(repo, mission_slug) == ledger_before
+    assert _ledger_rows(repo, mission_id) == ledger_before
     # #5440 regression guard (B4, review cycle 2): a real abort's coordination
     # teardown must never resurrect a status.events.jsonl on the PRIMARY
     # (repository root) checkout either.

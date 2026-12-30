@@ -10,12 +10,14 @@ behaviour-preserving.
 
 from __future__ import annotations
 
+import pytest
+
 from specify_cli.cli.commands.agent.workflow_cores import (
     render_isolation_banner as _render_isolation_banner,
+)
+from specify_cli.cli.commands.agent.workflow_cores import (
     render_wp_prompt_wrapper as _render_wp_prompt_wrapper,
 )
-
-import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

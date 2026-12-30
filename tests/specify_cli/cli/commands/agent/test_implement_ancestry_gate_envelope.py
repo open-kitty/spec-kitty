@@ -24,13 +24,13 @@ from typer.testing import CliRunner, Result
 import specify_cli.lanes.implement_support as implement_support
 from specify_cli.cli.commands.agent import workflow
 from specify_cli.lanes.implement_support import AncestryCheckResult
+from tests.specify_cli.cli.commands.agent import (
+    test_agent_action_implement_base as _implement_base,
+)
 from tests.specify_cli.cli.commands.agent.test_agent_action_implement_base import (
     _MISSION_SLUG,
     _WP_ID,
     _capture_create_dispatch,
-)
-from tests.specify_cli.cli.commands.agent import (
-    test_agent_action_implement_base as _implement_base,
 )
 
 # pytest resolves the ``workflow_repo`` fixture through this module's

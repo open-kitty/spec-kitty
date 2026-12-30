@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -43,17 +44,14 @@ def test_reject_fix_next_retrospect_smoke(tmp_path: Path) -> None:
         "---\nwork_package_id: WP01\ndependencies: []\ntitle: Core\n---\n# WP01\n",
         encoding="utf-8",
     )
-    for idx, lane in enumerate(
-        [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW],
-        start=1,
-    ):
+    for idx, (held, lane) in enumerate(pairwise([Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW]), start=1):
         seed_status_event(
             feature_dir,
             StatusEvent(
                 event_id=f"seed-{idx}",
                 mission_slug=MISSION_SLUG,
                 wp_id="WP01",
-                from_lane=Lane.PLANNED,
+                from_lane=held,
                 to_lane=lane,
                 at=f"2026-01-01T00:00:0{idx}+00:00",
                 actor="fixture",

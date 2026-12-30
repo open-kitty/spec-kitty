@@ -9,8 +9,8 @@ the topology-blind ``primary_feature_dir_for_mission``.
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,10 +19,10 @@ from typer.testing import CliRunner
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-from tests._meta_write_support import write_meta_canonical
 from specify_cli.analysis_report import ANALYSIS_REPORT_FILENAME, write_analysis_report
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from specify_cli.cli.commands.agent.workflow import _require_current_analysis_report
+from tests._meta_write_support import write_meta_canonical
 
 _CARRIER_READY = (
     "---\n"
@@ -255,8 +255,9 @@ def test_record_analysis_materialise_then_retry_when_invoked_from_coord_worktree
     - commit_for_mission is called (the router was invoked).
     - The old PROTECTED_BRANCH_REFUSED error_code is NOT emitted.
     """
-    from mission_runtime import CommitTarget
     from unittest.mock import patch
+
+    from mission_runtime import CommitTarget
     from specify_cli.coordination.commit_router import CommitRouterResult
 
     slug = "sample-01KS"

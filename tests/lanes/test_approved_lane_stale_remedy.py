@@ -34,6 +34,7 @@ from specify_cli.lanes.incorporate import IncorporateRefused, SiblingStamp
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from tests._support.status_seed import start_ledger
 from tests.consolidation.stale_sibling_lane_support import (
     IMPLEMENTER,
     IMPLEMENTER_ACTOR,
@@ -48,7 +49,6 @@ from tests.consolidation.stale_sibling_lane_support import (
     commit_in,
 )
 from tests.terminus.conftest import (
-    _STATUS_EVENTS_FILENAME,
     CoordMission,
     _commit_planning_artifacts,
     _cut_coord_branch,
@@ -359,7 +359,7 @@ class _CanceledWindowLane:
         self.move(wp_id, "claimed", "in_progress")
 
     def resolve(self) -> SiblingStamp:
-        from specify_cli.lanes.incorporate import _resolve_sibling_stamp
+        from specify_cli.lanes.incorporate import _MissionStatus, _resolve_sibling_stamp
 
         lanes = [
             ExecutionLane(lane_id=lane_id, wp_ids=wps, write_scope=("src",), predicted_surfaces=("code",), depends_on_lanes=(), parallel_group=0)
@@ -375,7 +375,8 @@ class _CanceledWindowLane:
             computed_at="2026-11-25T00:00:00+00:00",
             computed_from="unit",
         )
-        return _resolve_sibling_stamp(self.repo, _MIXED_SLUG, manifest, own_lane_id="lane-own", sibling_lane_id="lane-a", events=self.events, wp_id="WP77")
+        status = _MissionStatus(self.events, {event.wp_id: {"lane": str(event.to_lane)} for event in self.events})
+        return _resolve_sibling_stamp(self.repo, _MIXED_SLUG, manifest, own_lane_id="lane-own", sibling_lane_id="lane-a", status=status, wp_id="WP77")
 
 
 def test_a_canceled_window_merge_under_an_unreviewed_union_refuses_with_the_attributes_code(tmp_path: Path) -> None:
@@ -455,7 +456,7 @@ def _build_route_mission(tmp_path: Path, *, mid8: str = "01M7WW07") -> tuple[Coo
     pin_planning_commit(mission.repo, mission.feature_dir)
     for wp in ("WP01", "WP02"):
         (mission.feature_dir / "tasks" / f"{wp}-work.md").write_text(_route_wp_file(wp), encoding="utf-8")
-    (mission.feature_dir / _STATUS_EVENTS_FILENAME).write_text("", encoding="utf-8")
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap approved-lane route mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)
@@ -571,8 +572,7 @@ def test_reopen_without_a_coordination_surface_never_commits_to_the_protected_ta
     reopened = _run_printed(mission, f"spec-kitty agent tasks move-task WP02 --to planned --review-feedback-file {feedback} --mission {mission.slug}")
 
     assert reopened.returncode == 1, _output(reopened)
-    # The existing named protected-primary refusal (``_protected_branch_status_commit_error``), before any write.
-    assert "Refusing to run `spec-kitty agent tasks move-task` with auto-commit on protected branch 'main'" in " ".join(_output(reopened).split())
+    assert f"Coordination branch '{mission.coord_branch}'" in " ".join(_output(reopened).split())
     assert git_rev(mission.repo, mission.target_branch) == target_before, "never a fallback commit on the protected target"
 
 

@@ -27,12 +27,11 @@ import yaml
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.missions.unfinished import earlier_release_mission_count
 from specify_cli.upgrade.in_flight_stop import UPGRADE_IN_FLIGHT_MISSIONS, stop_applies
 from specify_cli.version_utils import get_version
 from tests._support.mission_definition import PINNED_DEFINITIONS, write_definition
-from tests._support.status_seed import seed_status_events
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
@@ -48,7 +47,7 @@ _MISSION_ID = "01MABMDP0FCY4MN0NFN6MF6NQA"
 
 
 def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged: bool = False) -> Path:
-    """A Mission as an earlier release left it: ``meta.json``, a status log, no ``mission-type/``."""
+    """A Mission as an earlier release left it: ``meta.json``, a committed status log, no ``mission-type/`` and no ledger."""
     mission_dir = project / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
     meta: dict[str, object] = {"mission_id": _MISSION_ID, "mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}
@@ -56,22 +55,22 @@ def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged
         meta["merged_at"] = "2026-12-01T00:00:00+00:00"
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     (mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
-    events = [
-        StatusEvent(
-            event_id=f"seed-{wp}",
-            mission_slug=slug,
-            wp_id=wp,
-            from_lane=Lane.PLANNED,
-            to_lane=Lane(lane),
-            at="2026-01-01T00:00:00+00:00",
-            actor="fixture",
-            force=True,
-            execution_mode="worktree",
-        )
-        for wp, lane in lanes.items()
+    rows = [
+        {
+            "event_id": f"01KZ{number:022d}",
+            "mission_slug": slug,
+            "wp_id": wp,
+            "from_lane": "planned",
+            "to_lane": lane,
+            "at": "2026-01-01T00:00:00+00:00",
+            "actor": "fixture",
+            "force": True,
+            "execution_mode": "worktree",
+        }
+        for number, (wp, lane) in enumerate(lanes.items())
     ]
-    if events:
-        seed_status_events(mission_dir, events, record_definition=False)  # as an earlier release left it
+    if rows:
+        (mission_dir / "status.events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     return mission_dir
 
 
@@ -133,9 +132,6 @@ def test_the_notice_says_mission_types_are_no_longer_bundled(tmp_path: Path) -> 
 def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     _write_mission(project, "landed-mission", {"WP01": "in_progress"}, merged=True)
-    _write_mission(project, "all-terminal", {"WP01": "done", "WP02": "canceled"})
-    _write_mission(project, "all-approved", {"WP01": "approved", "WP02": "approved"})
-    _write_mission(project, "no-work-packages", {})
     _commit(project, env)
 
     result = run_upgrade(project, env)
@@ -180,6 +176,7 @@ def _legacy_mission(tmp_path: Path) -> tuple[Path, Path]:
     """A Mission that records no definition (as an earlier release created it), committed."""
     repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
     mission_dir = repo / "kitty-specs" / _SLUG
+    start_ledger(mission_dir)
     shutil.rmtree(mission_dir / "mission-type")
     commit_all(repo, "a Mission created by an earlier release: no recorded definition")
     return repo, mission_dir
@@ -223,6 +220,7 @@ def test_a_mission_created_with_a_definition_is_never_re_recorded(tmp_path: Path
 
 def test_a_definition_without_the_current_step_is_refused_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
+    start_ledger(repo / "kitty-specs" / _SLUG)
     code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _SLUG, "--result", "success", "--json")
     assert code == 0, output
     issued = json.loads(output)["step_id"]
@@ -303,11 +301,11 @@ _BRANCH_SLUG = "topic-mission-01MABS26"
 _BRANCH = f"kitty/mission-{_BRANCH_SLUG}"
 
 
-def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping[str, str], *, held_by_worktree: bool = False) -> None:
+def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping[str, str], *, held_by_worktree: bool = False, merged: bool = False) -> None:
     """A default (rc5+) Mission: its meta.json and status live only on ``kitty/mission-<slug>``; upgrade runs from main."""
     _commit(project, env)
     git(project, env, "checkout", "-q", "-b", _BRANCH)
-    mission_dir = _write_mission(project, _BRANCH_SLUG, lanes)
+    mission_dir = _write_mission(project, _BRANCH_SLUG, lanes, merged=merged)
     meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
     meta.update({"mission_branch": _BRANCH, "topology": "single_branch", "topology_source": "default", "mid8": "01MABS26"})
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -321,7 +319,7 @@ def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping
 
 def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
-    _mission_on_its_branch(project, env, {"WP01": "done", "WP02": "canceled"})
+    _mission_on_its_branch(project, env, {"WP01": "done", "WP02": "canceled"}, merged=True)
 
     result = run_upgrade(project, env)
 

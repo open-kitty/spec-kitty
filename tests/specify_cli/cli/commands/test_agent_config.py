@@ -28,7 +28,7 @@ from specify_cli.cli.commands.agent.surface_presence import (
     SurfacePresenceIndex,
     ToolSurfacePresence,
 )
-from specify_cli.core.agent_config import save_agent_config, load_agent_config
+from specify_cli.core.agent_config import load_agent_config, save_agent_config
 from specify_cli.core.config import AGENT_COMMAND_CONFIG
 
 pytestmark = pytest.mark.fast

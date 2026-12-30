@@ -19,7 +19,6 @@ from specify_cli import app as cli_app
 from specify_cli.consolidation.baseline import record_baseline_merge_commit
 from specify_cli.mission_metadata import load_meta, write_meta
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 runner = CliRunner()
@@ -456,8 +455,8 @@ def test_resolve_placement_only_rejects_pruned_target_branch_3033(
 import mission_runtime as _mission_runtime  # noqa: E402
 from mission_runtime import CommitTarget  # noqa: E402
 from specify_cli.cli.commands.safe_commit_cmd import (  # noqa: E402
-    MissionAwareCommitRefused,
     _CONSOLIDATED_CONTENT_ABSENT_CODE,
+    MissionAwareCommitRefused,
     _resolve_mission_aware_target,
 )
 

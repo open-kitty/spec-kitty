@@ -47,7 +47,7 @@ import typer
 
 from specify_cli.consolidation import executor
 from specify_cli.consolidation.state import get_state_path, load_state
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, status_rows
 from tests.terminus.conftest import _SRC, CoordMission, _bootstrapped_home_template, run_terminus
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests.terminus.rollback_harness import flat, ref_shas
@@ -271,7 +271,7 @@ def _unprovable_kill(tmp_path: Path, mid8: str, *, wps: Sequence[str] = ("WP01",
 
 
 def test_unprovable_kill_left_move_is_refused_idempotently_and_never_restored(tmp_path: Path) -> None:
-    mission = _unprovable_kill(tmp_path, "01M5686U")
+    mission = _unprovable_kill(tmp_path, "01M5686W")
     landed = _rev(mission.repo, mission.target_branch)
     refs = ref_shas(mission)
     record = _state_path(mission).read_bytes()
@@ -288,27 +288,14 @@ def test_unprovable_kill_left_move_is_refused_idempotently_and_never_restored(tm
 
 
 def _ordering_fixture(tmp_path: Path, mid8: str, *, provable: bool) -> CoordMission:
-    """A kill-left target landing (provable or not), a valid attestation request and a pending coord-reconcile marker."""
+    """A kill-left target landing (provable or not) and a valid attestation request."""
     mission = _lanes_mission(tmp_path, mid8)
     _cancel_wp_on_target(mission, "WP09")  # before the run: a target commit after the kill would itself be unexplained
     _killed_at_target_advance(mission, "after-advance")
     _remove_the_dead_runs_lock(mission)
     if not provable:
         _drop_intent_chain(mission, mission.target_branch)
-    state_path = _state_path(mission)
-    data = json.loads(state_path.read_text(encoding="utf-8"))
-    data["pending_coord_reconcile"] = {
-        "coord_ref": mission.coord_branch,  # LANES: the mission branch; the unexplained branch is the target
-        "captured_sha": data["pre_mutation_refs"][mission.coord_branch],
-        "coord_worktree": str(mission.repo),
-        "stranded_wp_ids": ["WP01"],
-    }
-    state_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return mission
-
-
-class _HealReached(Exception):
-    """Stops the positive control once the heal is reached (the ordering is all it proves)."""
 
 
 def _consolidate_with_attestation(mission: CoordMission, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -326,49 +313,47 @@ def _consolidate_with_attestation(mission: CoordMission, monkeypatch: pytest.Mon
     )
 
 
-def test_the_refusal_precedes_the_attestations_and_the_heal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """FR-005: nothing that can move a branch runs before the refusal (attestation status commits, the strand heal)."""
-    mission = _ordering_fixture(tmp_path, "01M5686O", provable=False)
+def test_the_refusal_precedes_the_attestations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """FR-005: no operator attestation is recorded before the refusal."""
+    mission = _ordering_fixture(tmp_path, "01M5686R", provable=False)
     state_path = _state_path(mission)
     record = state_path.read_bytes()
     refs = ref_shas(mission)
-    events = (mission.feature_dir / "status.events.jsonl").read_text(encoding="utf-8")
+    rows = status_rows(mission.feature_dir)
     called: list[str] = []
-    for name in ("_record_operator_attestations", "_heal_pending_coord_reconcile"):
-        real = getattr(executor, name)
-        monkeypatch.setattr(executor, name, _spy(called, name, real))
+    monkeypatch.setattr(executor, "_record_operator_attestations", _spy(called, "_record_operator_attestations", executor._record_operator_attestations))
 
     with pytest.raises(typer.Exit) as excinfo:
         _consolidate_with_attestation(mission, monkeypatch)
 
     output = " ".join(capsys.readouterr().out.split())
     assert excinfo.value.exit_code == 1 and _ERROR_CODE_LINE in output, output
-    assert called == [], f"neither the attestations nor the heal may run before the refusal: {called}"
+    assert called == [], f"the attestations may not run before the refusal: {called}"
     assert "Operator attestation recorded" not in output
-    assert (mission.feature_dir / "status.events.jsonl").read_text(encoding="utf-8") == events, "no status event appended"
-    assert ref_shas(mission) == refs, "no revert or status commit was created"
+    assert status_rows(mission.feature_dir) == rows, "no status event recorded"
+    assert ref_shas(mission) == refs, "no branch moved"
     assert state_path.read_bytes() == record, "the record is unchanged"
 
 
-def test_positive_control_the_attestations_and_the_heal_run_when_the_move_is_explained(
+class _AttestationReached(Exception):
+    """Stops the positive control once the attestations are reached (the ordering is all it proves)."""
+
+
+def test_positive_control_the_attestations_run_when_the_move_is_explained(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Same fixture with the intent chain kept: the move is provable, so both spies fire (the pin above is not vacuous)."""
+    """Same fixture with the intent chain kept: the move is provable, so the attestations run (the pin above is not vacuous)."""
     mission = _ordering_fixture(tmp_path, "01M5686P", provable=True)
-    called: list[str] = []
-    monkeypatch.setattr(executor, "_record_operator_attestations", _spy(called, "_record_operator_attestations", executor._record_operator_attestations))
 
-    def heal_reached(_run: Any) -> None:
-        called.append("_heal_pending_coord_reconcile")
-        raise _HealReached
+    def reached(*_args: Any, **_kwargs: Any) -> None:
+        raise _AttestationReached
 
-    monkeypatch.setattr(executor, "_heal_pending_coord_reconcile", heal_reached)
+    monkeypatch.setattr(executor, "_record_operator_attestations", reached)
 
-    with pytest.raises(_HealReached):
+    with pytest.raises(_AttestationReached):
         _consolidate_with_attestation(mission, monkeypatch)
 
     output = " ".join(capsys.readouterr().out.split())
-    assert called == ["_record_operator_attestations", "_heal_pending_coord_reconcile"], output
     assert _ERROR_CODE_LINE not in output, output
 
 
@@ -439,7 +424,7 @@ def test_an_orderly_fail_exit_does_not_settle_the_target(tmp_path: Path, monkeyp
 
 
 def test_a_foreign_commit_between_phases_survives_the_door(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    mission = _lanes_mission(tmp_path, "01M5686I")
+    mission = _lanes_mission(tmp_path, "01M5686J")
     real_phase = executor._phase_commit_and_assert
     foreign: list[str] = []
 
@@ -460,33 +445,6 @@ def test_a_foreign_commit_between_phases_survives_the_door(tmp_path: Path, monke
     assert _rev(mission.repo, target) != foreign[0], "precondition: the phase committed on top of the foreign commit"
     assert _is_ancestor(mission.repo, foreign[0], target), f"the foreign commit stays reachable from {target}. output={output}"
     assert re.search(rf"NOT restored {re.escape(target)} ", output), f"the door reports {target} NOT restored. output={output}"
-
-
-# ---------------------------------------------- ruling: a heal that cannot clear refuses
-
-
-def test_a_heal_that_cannot_clear_its_marker_leaves_the_coordination_branch_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from unittest.mock import patch
-
-    from tests.consolidation.test_issue_2711_merge_rollback_resume_coherence import COORD_BRANCH, MISSION_ID, _bootstrap_coord_mission, _init_git_repo
-    from tests.consolidation.test_issue_2786_revert_failure_split_brain import _run_merge_with_target_failing
-
-    repo = tmp_path / "repo"
-    _init_git_repo(repo)
-    _bootstrap_coord_mission(repo)
-    _run_merge_with_target_failing(repo, coord_moved_by_another_actor=True)
-    capsys.readouterr()
-    foreign_tip = _rev(repo, COORD_BRANCH)
-    record = get_state_path(repo, MISSION_ID).read_bytes()
-
-    with patch.object(executor, "_heal_pending_coord_reconcile", lambda _run: None):
-        exc = _run_merge_with_target_failing(repo, coord_moved_by_another_actor=False)
-
-    output = " ".join(capsys.readouterr().out.split())
-    assert isinstance(exc, typer.Exit) and exc.exit_code == 1, f"the claim must refuse; got {exc!r}. output={output}"
-    assert _ERROR_CODE_LINE in output and COORD_BRANCH in output, output
-    assert get_state_path(repo, MISSION_ID).read_bytes() == record, "the refusal keeps the record unchanged"
-    assert _rev(repo, COORD_BRANCH) == foreign_tip, "the coordination branch is untouched"
 
 
 # --------------------------------------------- residual: an in-span move with no intent

@@ -13,9 +13,6 @@ side-effects match the pre-rewire behaviour:
 * an auto-commit move records the transition on ``commit_status`` AND routes the
   ``WORK_PACKAGE_TASK`` primary commit (with the WP file in the bundle) through
   ``commit_artifact``, and writes the WP file to disk;
-* the coord skip-exit-0 arm (``skip_primary``) suppresses the ``commit_artifact``
-  call entirely and reports ``wp_file_update="skipped"`` while the transition is
-  still emitted on the coord ``commit_status`` seam.
 
 These are the Fake-port projections of the golden coord-topology cases (T004/T007);
 they pin the routing without a real git worktree.
@@ -39,6 +36,7 @@ from specify_cli.missions._read_path_resolver import (
     resolve_feature_dir_for_mission,
     resolve_planning_read_dir,
 )
+from specify_cli.status import has_event_log, read_events
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
@@ -76,6 +74,12 @@ def _build_wp_file(tmp_path: Path, mission_slug: str, wp_id: str) -> tuple[Path,
     return feature_dir, wp_file
 
 
+def _recorded_lane(feature_dir: Path, wp_id: str) -> Lane:
+    """The lane the ledger holds for the work package (``planned`` before its first row)."""
+    recorded = [event for event in read_events(feature_dir) if event.wp_id == wp_id] if has_event_log(feature_dir) else []
+    return Lane(recorded[-1].to_lane) if recorded else Lane.PLANNED
+
+
 def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str) -> None:
     """Seed a WP event so the canonical event log knows the WP exists."""
     seed_status_event(
@@ -84,7 +88,7 @@ def _seed_wp_event(feature_dir: Path, wp_id: str, to_lane: str) -> None:
             event_id=f"test-{wp_id}-{to_lane}",
             mission_slug=feature_dir.name,
             wp_id=wp_id,
-            from_lane=Lane.PLANNED,
+            from_lane=_recorded_lane(feature_dir, wp_id),
             to_lane=Lane(to_lane),
             at="2026-01-01T00:00:00+00:00",
             actor="test",
@@ -193,7 +197,6 @@ def _run_move(
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=auto_commit,
                 json_output=json_output,
@@ -272,37 +275,6 @@ def test_fr010_move_task_coord_status_dir_stays_on_coord_husk(tmp_path: Path) ->
     assert resolve_planning_read_dir(tmp_path, _MISSION, kind=MissionArtifactKind.STATUS_STATE) == coord_husk
 
 
-def test_coord_skip_arm_suppresses_commit_artifact(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The coord skip-exit-0 arm (``skip_primary``) emits the hop on ``commit_status``
-    but suppresses the primary ``commit_artifact`` call and reports the skip envelope
-    — the fall-through control shape, NOT an early exit."""
-    feature_dir, wp_file = _build_wp_file(tmp_path, _MISSION, "WP01")
-    _seed_wp_event(feature_dir, "WP01", "in_progress")
-    ports, coord = _fake_ports(feature_dir)
-    pre_commit_body = wp_file.read_text(encoding="utf-8")
-
-    _run_move(
-        tmp_path,
-        to="for_review",
-        ports=ports,
-        auto_commit=True,
-        # Force the coord skip decision (protected-primary + coord topology proxy).
-        extra_patches={"_skip_target_branch_commit": True},
-    )
-
-    # The transition is still emitted on the coord status seam ...
-    assert len(coord.status_calls) == 1
-    # ... but the primary commit is suppressed (skip arm) and the WP file is not
-    # rewritten on the primary partition.
-    assert coord.artifact_calls == []
-    assert wp_file.read_text(encoding="utf-8") == pre_commit_body
-
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["result"] == "success"
-    assert payload["wp_file_update"] == "skipped"
-    assert "coordination branch" in payload["wp_file_update_reason"]
-
-
 _TASKS_MD_WITH_CHECKED_WP01 = """\
 ## WP01 — Build widget
 
@@ -335,10 +307,10 @@ def test_wp06_t028_rollback_to_planned_is_fully_reimplementable(tmp_path: Path) 
     reader is cut over (flag ON) — hence the flag-ON frame. The #2512 claim
     release on rollback is covered by ``test_move_task_rollback_clears_claim``.
     """
-    from tests._support.hasher import hash_content
-    from specify_cli.status import materialize
+    from specify_cli.status import materialize_snapshot
     from specify_cli.status.emit import emit_inner_state_changed
     from specify_cli.status.models import WPInnerStateDelta
+    from tests._support.hasher import hash_content
     from tests.lane_test_utils import write_mission_meta
 
     feature_dir, wp_file = _build_wp_file(tmp_path, _MISSION, "WP01")
@@ -362,7 +334,7 @@ def test_wp06_t028_rollback_to_planned_is_fully_reimplementable(tmp_path: Path) 
         mission_slug=_MISSION,
         at="2026-01-01T00:00:05+00:00",
     )
-    before = materialize(feature_dir).work_packages.get("WP01", {}).get("subtasks") or {}
+    before = materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("subtasks") or {}
     assert before and all(str(s) == str(Lane.DONE) for s in before.values()), f"positive control: roster must be fully done before the rollback; got {before!r}"
 
     tasks_md = feature_dir / "tasks.md"
@@ -391,7 +363,7 @@ def test_wp06_t028_rollback_to_planned_is_fully_reimplementable(tmp_path: Path) 
     )
 
     # The gate-source snapshot roster is RESET to planned -> re-blockable.
-    after = materialize(feature_dir).work_packages.get("WP01", {}).get("subtasks") or {}
+    after = materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("subtasks") or {}
     assert after, "rollback did not emit a subtasks reset"
     assert set(after) == {"T001", "T002", "T003"}, f"reset roster mismatch: {after!r}"
     assert all(str(s) == str(Lane.PLANNED) for s in after.values()), f"rollback must reset every WP01 subtask to planned; got {after!r}"
@@ -457,7 +429,6 @@ def test_agent_ownership_generic_placeholder_claim_allows_real_agent_no_force(tm
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=True,
@@ -509,7 +480,6 @@ def test_agent_ownership_real_owner_mismatch_still_refuses_at_orchestrator_level
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=False,
                 json_output=True,

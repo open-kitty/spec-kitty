@@ -35,7 +35,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     make_default_mission,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.usefixtures("real_events")]
 
 _ANALYSIS_REPORT = "# Analysis\n\nNo critical issues.\n"
 _HATCH = "SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS"

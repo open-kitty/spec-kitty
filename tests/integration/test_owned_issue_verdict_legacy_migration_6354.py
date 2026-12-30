@@ -29,7 +29,7 @@ from tests.integration.test_explicit_checkout_commands import SLUG, git
 # pytest discovers it here without a suppressed re-export import.
 checkouts = _explicit.checkouts
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 

@@ -28,6 +28,7 @@ from specify_cli.lanes.worktree_allocator import (
     adopt_lane_ancestry,
 )
 from specify_cli.status.models import Lane
+from tests._support.status_seed import start_ledger
 from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import (
     _MISSION_ID,
     _MISSION_SLUG,
@@ -215,6 +216,7 @@ def test_seam_merges_the_planning_commit_before_the_dependency_tip(tmp_path: Pat
     """
     repo, base, planning_sha = _seamed_repo(tmp_path)
     lane_a_tip = _create_lane_a_branch(repo)
+    start_ledger(_feature_dir(repo))
     _seed_wp_lane(repo, _WP_DEP, Lane.APPROVED)
     worktree = _lane_b_worktree(repo, base)
     (worktree / "lane_b_work.py").write_text("lane-b in progress\n", encoding="utf-8")

@@ -1,4 +1,4 @@
-"""Tests for the 20 fixture directories in tests/audit/fixtures/.
+"""Tests for the fixture directories in tests/audit/fixtures/.
 
 Each test asserts that the fixture triggers exactly the expected finding
 code(s) and no others from the relevant classifier(s).
@@ -8,8 +8,8 @@ T025: legacy_feature_slug, legacy_work_package_id, legacy_aggregate_id
 T026: legacy_mission_key, legacy_feature_number
 T027: forbidden_event_type, forbidden_event_name
 T028: identity_missing, identity_invalid
-T029: corrupt_jsonl, snapshot_drift
-T030: actor_drift, missing_evidence
+T029: corrupt_jsonl
+T030: actor_drift
 T031: duplicate_mission_id, duplicate_prefix, ambiguous_selector
 T032: wp_frontmatter_class_a, wp_frontmatter_class_b
 """
@@ -176,19 +176,13 @@ def test_corrupt_jsonl() -> None:
     assert "CORRUPT_JSONL" in _codes(findings)
 
 
-def test_snapshot_drift() -> None:
-    """snapshot_drift: persisted status.json has wrong event_count → SNAPSHOT_DRIFT."""
-    findings = classify_status_json(FX / "snapshot_drift")
-    assert "SNAPSHOT_DRIFT" in _codes(findings)
-
-
-def test_snapshot_drift_not_on_clean(tmp_path: Path) -> None:
+def test_absent_status_json_is_clean() -> None:
     """clean_modern has no status.json → classify_status_json returns []."""
     assert classify_status_json(FX / "clean_modern") == []
 
 
 # ---------------------------------------------------------------------------
-# T030 — Actor Drift and Missing Evidence
+# T030 — Actor Drift
 # ---------------------------------------------------------------------------
 
 
@@ -196,12 +190,6 @@ def test_actor_drift() -> None:
     """actor_drift: 'CLAUDE_BOT_v2' actor fails ^[a-z] regex → ACTOR_DRIFT."""
     findings, _ = classify_status_events_jsonl(FX / "actor_drift")
     assert "ACTOR_DRIFT" in _codes(findings)
-
-
-def test_missing_evidence() -> None:
-    """missing_evidence: WP01.md has terminal lane 'done' but evidence null → MISSING_EVIDENCE."""
-    findings = classify_wp_files(FX / "missing_evidence")
-    assert "MISSING_EVIDENCE" in _codes(findings)
 
 
 # ---------------------------------------------------------------------------

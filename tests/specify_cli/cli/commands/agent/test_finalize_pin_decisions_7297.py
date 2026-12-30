@@ -17,6 +17,9 @@ import typer
 from specify_cli.cli.commands.agent import mission_finalize_pin_window as pin_window
 from specify_cli.cli.commands.agent import mission_finalize_planning_pin as pin
 from specify_cli.lanes.planning_commit_classify import PinClass
+from specify_cli.status.read_client import StatusReadRefused
+from tests._support.default_ledger import use_empty_services
+from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.git_repo
 
@@ -339,6 +342,7 @@ def test_resolve_pin_line_reads_the_stored_topology(repo: Path) -> None:
     meta = {"mission_slug": SLUG, "topology": "single_branch", "mission_branch": "kitty/mission-demo-01ABCDEF", "target_branch": "main"}
     _planning_dir(repo).mkdir(parents=True)
     (_planning_dir(repo) / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    start_ledger(_planning_dir(repo))
 
     line = pin_window.resolve_pin_line(repo, SLUG, "main")
 
@@ -350,7 +354,6 @@ def test_resolve_pin_line_reads_the_stored_topology(repo: Path) -> None:
 
 def _surface(mission_dir: Path) -> object:
     from mission_runtime import MissionTopology
-
     from specify_cli.status.read_surface import StatusReadSource, StatusReadSurface
 
     return StatusReadSurface(
@@ -389,22 +392,26 @@ def _event(event_id: str, from_lane: str, to_lane: str, actor: str = "claude") -
 )
 def test_a_work_package_rejected_back_to_planned_still_counts_as_begun(tmp_path: Path, events: list[tuple[str, ...]], begun: bool) -> None:
     """#7793: a rejected work package has committed work; finalize must not treat it as never run."""
-    from tests._support.status_seed import seed_status_events
+    from tests._support.status_seed import seed_status_events, start_ledger
 
     mission_dir = tmp_path / "kitty-specs" / SLUG
     mission_dir.mkdir(parents=True)
+    start_ledger(mission_dir)
     seed_status_events(mission_dir, [_event(*row) for row in events])
 
     assert pin._any_work_package_left_planned(_surface(mission_dir)) is begun
 
 
-def test_a_non_surface_or_unreadable_log_is_not_begun(tmp_path: Path) -> None:
+def test_a_non_surface_is_not_begun_and_a_mission_without_a_ledger_is_refused(tmp_path: Path) -> None:
+    """No ledger is not an empty status: the pin decision never reads it as "nothing begun"."""
     mission_dir = tmp_path / "kitty-specs" / SLUG
     mission_dir.mkdir(parents=True)
-    (mission_dir / "status.events.jsonl").write_text("{not json\n", encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01KABCDEFGHJKMNPQRSTVWXYZ0"}), encoding="utf-8")
+    use_empty_services()
 
     assert pin._any_work_package_left_planned(object()) is False
-    assert pin._any_work_package_left_planned(_surface(mission_dir)) is False
+    with pytest.raises(StatusReadRefused, match="MISSION_LEDGER_NOT_FOUND"):
+        pin._any_work_package_left_planned(_surface(mission_dir))
 
 
 def test_repin_refuses_a_match_that_is_only_on_the_upstream(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -447,6 +454,7 @@ def _commit_to_target_mission(repo: Path) -> str:
     meta = {"mission_slug": SLUG, "topology": "single_branch", "mission_branch": "topic", "target_branch": "topic"}
     _planning_dir(repo).mkdir(parents=True, exist_ok=True)
     (_planning_dir(repo) / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    start_ledger(_planning_dir(repo))
     planning = _commit(repo, f"kitty-specs/{SLUG}/tasks/WP01-m1.md", WP01, "planning")
     _commit(repo, "src/m1/a.py", "X = 1\n", "WP01 implementation")
     return planning
@@ -699,14 +707,14 @@ def test_a_lanes_mission_with_a_rejected_work_package_keeps_its_pin(repo: Path) 
     Before #7793 a ``lanes`` Mission whose only WP was rejected back to planned read as not begun,
     so a plain finalize re-captured the target tip; now it classifies and preserves the pin.
     """
-    from tests._support.status_seed import seed_status_events
-
     from specify_cli.lanes.models import LanesManifest
     from specify_cli.lanes.persistence import write_lanes_json
+    from tests._support.status_seed import seed_status_events
 
     mission_dir = _planning_dir(repo)
     mission_dir.mkdir(parents=True)
     (mission_dir / "meta.json").write_text(json.dumps({"mission_slug": SLUG, "topology": "lanes", "target_branch": "main"}), encoding="utf-8")
+    start_ledger(mission_dir)
     pin_sha = _commit(repo, f"kitty-specs/{SLUG}/tasks/WP01-m1.md", WP01, "planning")
     write_lanes_json(
         mission_dir,

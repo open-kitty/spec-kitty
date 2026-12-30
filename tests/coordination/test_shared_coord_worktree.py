@@ -1,13 +1,12 @@
-"""#7860 (WP03, FR-013): a status commit in the shared coordination worktree carries only status paths.
+"""#7860 (WP03, FR-013): a status move in the shared coordination worktree leaves planning edits alone.
 
-Before a default Mission lands, its planning work packages are worked in the coordination worktree,
-the same checkout the CLI commits status into. A planning agent's uncommitted work there (a new file,
-a modified tracked file, a staged change) must survive another work package's status transition
-untouched: not committed with it, not unstaged, not reverted.
+Before a default Mission lands, its planning work packages are worked in the coordination worktree, the
+checkout the CLI records the Mission's status from. A planning agent's uncommitted work there (a new file,
+a modified tracked file, a staged change) must survive another work package's move untouched: not
+committed with it, not unstaged, not reverted.
 
-Ratchet through the production path: :func:`emit_status_transition_transactional`, the transactional
-door ``move-task`` reaches, which commits through ``BookkeepingTransaction``.
-Real git, no mocks.
+Through the production path: :func:`emit_status_transition_transactional`, the transactional door
+``move-task`` reaches. Real git, no mocks.
 """
 
 from __future__ import annotations
@@ -26,8 +25,6 @@ from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_STATUS_PREFIXES = (f"kitty-specs/{SLUG}/status.",)
-
 
 @pytest.fixture(autouse=True)
 def _reset_caches() -> Iterator[None]:
@@ -40,12 +37,10 @@ def _porcelain(checkout: Path) -> set[str]:
     return set(git_out(checkout, "status", "--porcelain", "--untracked-files=all").splitlines())
 
 
-def test_a_status_commit_in_the_coordination_worktree_leaves_planning_edits_alone(tmp_path: Path) -> None:
+def test_a_status_move_in_the_coordination_worktree_leaves_planning_edits_alone(tmp_path: Path) -> None:
     mission = settled_default_mission(tmp_path)
     holder = mission.holder
     seed_wp_to_planned(mission.mission_dir, SIBLING_WP, slug=SLUG)
-    git_out(holder, "add", "-A")
-    git_out(holder, "commit", "-q", "-m", "finalize: seed WP02 planned")
 
     # WP01's planning agent, mid-work in the shared checkout: an untracked new file, a modified
     # tracked file and a staged change to a third file.
@@ -71,11 +66,7 @@ def test_a_status_commit_in_the_coordination_worktree_leaves_planning_edits_alon
     )
 
     assert str(event.to_lane) == "claimed"
-    new_commits = git_out(holder, "rev-list", f"{before_head}..HEAD").splitlines()
-    assert new_commits, "the transition committed nothing in the coordination worktree"
-    committed = {path for sha in new_commits for path in git_out(holder, "show", "--name-only", "--format=", sha).splitlines() if path}
-    assert committed, new_commits
-    assert all(path.startswith(_STATUS_PREFIXES) for path in committed), committed
+    assert git_out(holder, "rev-parse", "HEAD") == before_head, "a status move commits nothing"
     # The three edits are still there, uncommitted, and the staged one is still staged.
     assert untracked.read_text(encoding="utf-8") == "new research\n"
     assert "edited, not staged" in (mission.mission_dir / "spec.md").read_text(encoding="utf-8")

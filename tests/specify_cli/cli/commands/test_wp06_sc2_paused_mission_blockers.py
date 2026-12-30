@@ -30,6 +30,7 @@ import typer
 from click.testing import Result
 
 from mission_runtime import CommitTarget, MissionTopology
+from tests._support.status_seed import start_ledger
 from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -61,15 +62,10 @@ def _patch_implement_topology(monkeypatch: pytest.MonkeyPatch, *, coord: bool) -
     (``coordination/planning_commit``) -- that module holds its own
     ``resolve_topology`` import and is the one a directly-invoked
     ``placement_coord_filter`` actually reads at call time.
-    ``implement_claim.py`` still calls ``resolve_topology`` inline too (the WP
-    claim-status commit), so both module namespaces are patched to keep every
-    call path -- direct-core and through-implement -- stubbed consistently.
     """
-    from specify_cli.cli.commands import implement_claim as _implement_mod
     from specify_cli.coordination import planning_commit as _planning_commit_mod
 
     topology = MissionTopology.COORD if coord else MissionTopology.SINGLE_BRANCH
-    monkeypatch.setattr(_implement_mod, "resolve_topology", lambda _root, _slug: topology)
     monkeypatch.setattr(_planning_commit_mod, "resolve_topology", lambda _root, _slug: topology)
 
 
@@ -308,7 +304,7 @@ class TestImplementClaimNoPlanningArtifactSplit:
 # retired onto the owner in WP13; now the ``STATUS_STATE`` kind, still exactly
 # ``status.events.jsonl`` / ``status.json``).
 
-_RESIDUE_MISSION_ID = "01T009RESIDUEFREE000000001"
+_RESIDUE_MISSION_ID = "01T009RESJDVEFREE000000001"
 _RESIDUE_MID8 = _RESIDUE_MISSION_ID[:8]
 # write-surface-coherence WP01-04: planning artifacts (spec/plan/tasks/WP*) are
 # PRIMARY-partition kinds that commit to ``target_branch`` for every topology.
@@ -343,6 +339,7 @@ def _scaffold_residue_mission(repo: Path) -> str:
     import json as _json
 
     (feature_dir / "meta.json").write_text(_json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
     # Real spec-kitty projects gitignore the worktree root and local sync
     # state; without this, fixture-environment noise (not stager residue)
@@ -479,7 +476,6 @@ class TestFinalizeLeavesNoPrimaryResidue:
             resolve_topology,
             routes_through_coordination,
         )
-
         from specify_cli.cli.commands.agent.mission import (
             _enforce_analysis_report_write_preflight,
         )

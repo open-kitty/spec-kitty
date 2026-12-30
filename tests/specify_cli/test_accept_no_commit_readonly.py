@@ -122,10 +122,6 @@ def _create_minimal_feature_with_lanes(tmp_path: Path) -> tuple[Path, Path]:
     )
     seed_status_event(feature_dir, event)
 
-    from specify_cli.status.reducer import materialize
-
-    materialize(feature_dir)
-
     # Initial commit — clean tree before test
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-m", "init")

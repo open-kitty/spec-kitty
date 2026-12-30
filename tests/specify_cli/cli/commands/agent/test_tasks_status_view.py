@@ -38,6 +38,7 @@ from specify_cli.cli.commands.agent.tasks_status_view import (
 from specify_cli.core.dependency_graph import DependencyReadiness
 from specify_cli.core.stale_detection import StaleCheckResult
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
+from tests._support.status_seed import start_ledger
 from tests.mocked_env import setup_mocked_env
 
 pytestmark = pytest.mark.fast
@@ -297,6 +298,7 @@ def test_stale_fallback_uses_work_package_id_alias() -> None:
 def _status_mission(root: Path, slug: str) -> Path:
     feature_dir = root / "kitty-specs" / slug
     (feature_dir / "tasks").mkdir(parents=True)
+    start_ledger(feature_dir)
     (root / ".kittify").mkdir(exist_ok=True)
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
         "---\nwork_package_id: WP01\ntitle: Fixture WP01\nexecution_mode: code_change\nagent: testbot\n---\n\n# WP01\n\n## Activity Log\n",

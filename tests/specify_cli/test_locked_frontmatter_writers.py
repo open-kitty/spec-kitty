@@ -31,14 +31,16 @@ from specify_cli.cli.commands.agent import mission_finalize_bootstrap as bootstr
 from specify_cli.cli.commands.agent import mission_finalize_commit as finalize_commit
 from specify_cli.cli.commands.agent.tasks import map_requirements
 from specify_cli.frontmatter import read_frontmatter, write_frontmatter
-from specify_cli.status.locking import feature_status_lock_path, holds_status_lock
+from specify_cli.status.locking import feature_status_lock_path
+from tests._support.status_lock import holds_status_lock
+from tests._support.status_seed import start_ledger
 from tests._meta_overlap import run_overlap
 from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit]
 
 SLUG = "060-test"
-MID8 = "01COORD0"
+MID8 = "01C00RD0"
 COORD_NAME = f"{SLUG}-{MID8}"
 WP_ID = "WP01"
 BODY = "\n# WP01\n\n  indented line  \n\ttabbed\n\nUnicode: éè ✓\n\nlast line, no trailing newline"
@@ -92,6 +94,7 @@ def mission(tmp_path: Path) -> tuple[Path, Path, Path]:
         f"---\n{BODY}",
         encoding="utf-8",
     )
+    start_ledger(primary)
     return repo, primary, wp_file
 
 
@@ -126,7 +129,7 @@ def test_locked_update_frontmatter_writes_nothing_when_mutate_returns_false(miss
 
 
 def test_locked_update_frontmatter_holds_the_canonical_mission_lock_while_it_mutates(mission: tuple[Path, Path, Path]) -> None:
-    """The primary directory ``060-test`` keys the lock the coordination directory ``060-test-01COORD0`` uses (A1)."""
+    """The primary directory ``060-test`` keys the lock the coordination directory ``060-test-01C00RD0`` uses (A1)."""
     from specify_cli.frontmatter import locked_update_frontmatter
 
     repo, primary, wp_file = mission
@@ -520,33 +523,6 @@ def test_the_ledger_records_the_meta_text_inside_the_writing_hold(mission: tuple
     assert text is not None
     assert json.loads(text)["target_branch"] == "develop"
     assert text == (primary / "meta.json").read_text(encoding="utf-8")
-
-
-def test_a_status_append_is_recorded_in_the_ledger_with_the_bytes_of_the_appending_hold(mission: tuple[Path, Path, Path]) -> None:
-    from specify_cli.status import StatusEvent
-    from specify_cli.status.store import append_events_atomic
-
-    _repo, primary, _wp = mission
-    event = StatusEvent.from_dict(
-        {
-            "actor": "t",
-            "at": "2026-01-01T00:00:00+00:00",
-            "event_id": "01JTEST00000000000000000009",
-            "evidence": None,
-            "execution_mode": "direct_repo",
-            "mission_slug": SLUG,
-            "force": False,
-            "from_lane": "planned",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "claimed",
-            "wp_id": "WP01",
-        }
-    )
-    append_events_atomic(primary, [event])  # outside a run: nothing is recorded and nothing raises
-    with _finalize_run() as ledger:
-        append_events_atomic(primary, [event])
-    assert ledger.written == {(primary / "status.events.jsonl").resolve(): (primary / "status.events.jsonl").read_bytes()}
 
 
 def test_the_flush_fallback_for_a_vanished_work_package_is_atomic_and_recorded(mission: tuple[Path, Path, Path]) -> None:

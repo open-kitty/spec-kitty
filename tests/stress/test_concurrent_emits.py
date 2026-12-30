@@ -1,27 +1,12 @@
-"""Stress test (T040, SC-12): N concurrent emitters serialize cleanly.
+"""Stress test (T040, SC-12): moves recorded by N processes at once all reach the ledger.
 
-Verifies that the per-feature status lock (FR-026) actually serializes
-concurrent emitters and produces a valid event log with no interleaved
-partial writes.
+Each worker is a real OS process (``spawn``) that records one move through a
+``BookkeepingTransaction``, as separate shells do. Every move must be recorded
+exactly once: none lost, none doubled.
 
-The contract being stressed:
-
-* Every concurrent ``BookkeepingTransaction.acquire(...) → append_event
-  → commit`` round trip lands a single well-formed JSONL line in
-  ``status.events.jsonl``.
-* No event is dropped, no event_id is duplicated, every line parses as
-  valid JSON, and ``status.json`` after the burst matches the materialise
-  of the event log.
-
-We use real OS processes (via ``multiprocessing`` with the ``spawn``
-start method) so the file-based locking under
-``specify_cli.status.locking.feature_status_lock`` is exercised the way
-it would be in a multi-shell production scenario.
-
-The default emitter count is **20** per SC-12. If a CI runner cannot
-sustain 20 parallel git operations in <60s, set
-``SPEC_KITTY_STRESS_EMITTER_COUNT`` env var to a lower number (the test
-asserts the count it actually ran).
+The default is **20** emitters per SC-12. If a CI runner cannot sustain 20
+parallel processes in <60s, set ``SPEC_KITTY_STRESS_EMITTER_COUNT`` to a lower
+number (the test asserts the count it actually ran).
 """
 
 from __future__ import annotations
@@ -38,8 +23,10 @@ from typing import Any
 import pytest
 
 from tests._perf_helpers import assert_timing_budget
+from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger, status_rows
 
-pytestmark = [pytest.mark.stress, pytest.mark.slow, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.stress, pytest.mark.slow, pytest.mark.git_repo]
 
 
 # ---------------------------------------------------------------------------
@@ -116,7 +103,7 @@ def _emit_one(args: tuple[str, str]) -> dict[str, Any]:
     repo = Path(repo_str)
 
     # Late imports: child processes need a clean import boundary so the
-    # status-locking thread cache is empty.
+    # client seams start unbound.
     from specify_cli.coordination.transaction import (  # noqa: PLC0415
         BookkeepingCommitFailed,
         BookkeepingTransaction,
@@ -127,8 +114,8 @@ def _emit_one(args: tuple[str, str]) -> dict[str, Any]:
         mission_slug=MISSION_SLUG,
         mission_id=MISSION_ID,
         wp_id=wp_id,
-        from_lane="planned",
-        to_lane="claimed",
+        from_lane="genesis",
+        to_lane="planned",
         actor="stress-worker",
     )
 
@@ -144,7 +131,7 @@ def _emit_one(args: tuple[str, str]) -> dict[str, Any]:
             timeout=120.0,  # CI may sequence behind 19 other procs
         ) as txn:
             handle = txn.append_event(event)
-            receipt = txn.commit(f"status: {wp_id} → claimed")
+            receipt = txn.commit(f"status: {wp_id} → planned")
     except BookkeepingCommitFailed as exc:
         return {
             "wp_id": wp_id,
@@ -189,6 +176,8 @@ def stress_repo(tmp_path: Path) -> Path:
     from specify_cli.coordination.workspace import CoordinationWorkspace  # noqa: PLC0415
 
     CoordinationWorkspace.resolve(repo, MISSION_SLUG, MID8)
+    record_mission_type(repo / "kitty-specs" / FEATURE_DIRNAME, "software-dev")
+    start_ledger(repo / "kitty-specs" / FEATURE_DIRNAME)
     return repo
 
 
@@ -216,16 +205,14 @@ class _EmitRun:
     duration: float
     n: int
     wp_ids: list[str]
-    events_path: Path
+    feature_dir: Path
 
 
 def _run_concurrent_emits(stress_repo: Path) -> _EmitRun:
     """Fan N emitters out concurrently and time the whole burst.
 
-    Holds the pool map and the timing only — every functional assertion
-    over the resulting event log stays in
-    ``test_concurrent_emits_produce_valid_event_log``, so this
-    helper's only job is producing the raw materials both tests need.
+    Every emitter must succeed; what the ledger then holds is asserted by
+    ``test_concurrent_emits_are_each_recorded_once``.
     """
     n = _emitter_count()
     wp_ids = [f"WP{i:02d}" for i in range(1, n + 1)]
@@ -239,73 +226,25 @@ def _run_concurrent_emits(stress_repo: Path) -> _EmitRun:
         results = pool.map(_emit_one, args)
     duration = time.monotonic() - started
 
-    # Inspect the event log — it lives on the coord worktree, not the
-    # repo_root. CoordinationWorkspace.resolve created it under
-    # .worktrees/<slug>-<mid8>-coord/kitty-specs/<slug>-<mid8>/.
-    coord_worktree = stress_repo / ".worktrees" / f"{FEATURE_DIRNAME}-coord"
-    feature_dir = coord_worktree / "kitty-specs" / FEATURE_DIRNAME
-    events_path = feature_dir / "status.events.jsonl"
+    failures = [(r["wp_id"], r.get("error")) for r in results if not r["ok"]]
+    assert not failures, f"{len(failures)} of {n} concurrent emitters failed: {failures}"
 
-    return _EmitRun(results=results, duration=duration, n=n, wp_ids=wp_ids, events_path=events_path)
+    feature_dir = stress_repo / "kitty-specs" / FEATURE_DIRNAME
+    return _EmitRun(results=results, duration=duration, n=n, wp_ids=wp_ids, feature_dir=feature_dir)
 
 
 @pytest.mark.timeout(120)
-def test_concurrent_emits_produce_valid_event_log(stress_repo: Path) -> None:
-    """N concurrent emitters → N events, all valid, all unique, ordered.
-
-    "Ordered" here means: the snapshot reduced from the event log matches
-    the per-WP terminal lane each worker emitted. We do NOT assert a
-    specific interleaving — the lock only guarantees serialization of
-    each transaction, not a deterministic ordering across processes.
+def test_concurrent_emits_are_each_recorded_once(stress_repo: Path) -> None:
+    """N concurrent emitters: N recorded moves, one per work package.
 
     Correctness only (RK-3): the SC-12 wall-clock budget is asserted
-    separately by ``test_concurrent_emits_meet_sc12_budget`` below, so a
-    slow runner can never turn this test's functional coverage into a
-    wall-clock flake.
+    separately by ``test_concurrent_emits_meet_sc12_budget`` below.
     """
     run = _run_concurrent_emits(stress_repo)
-    n = run.n
-    wp_ids = run.wp_ids
-    events_path = run.events_path
 
-    # 1. Every worker reported success.
-    failures = [r for r in run.results if not r["ok"]]
-    assert not failures, f"{len(failures)} of {n} concurrent emitters failed: {[(r['wp_id'], r.get('error')) for r in failures]}"
-
-    # 2. The event log must exist.
-    coord_worktree = events_path.parent.parent.parent
-    assert events_path.exists(), (
-        f"status.events.jsonl missing at {events_path}. Coord worktree contents: {list(coord_worktree.rglob('*')) if coord_worktree.exists() else 'no worktree'}"
-    )
-
-    lines = [ln for ln in events_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-
-    # 3. Exactly N lines.
-    assert len(lines) == n, f"expected {n} events; found {len(lines)} in {events_path}"
-
-    # 4. Each line is valid JSON and has the expected envelope.
-    events: list[dict[str, Any]] = []
-    event_ids: set[str] = set()
-    seen_wps: set[str] = set()
-    for i, line in enumerate(lines):
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            pytest.fail(f"line {i} is not valid JSON: {exc!r}; line={line!r}")
-        events.append(obj)
-        eid = obj.get("event_id")
-        wp_id = obj.get("wp_id")
-        assert eid, f"line {i} missing event_id: {line!r}"
-        assert wp_id, f"line {i} missing wp_id: {line!r}"
-        assert eid not in event_ids, f"duplicate event_id {eid} at line {i} — lock did not serialize"
-        event_ids.add(eid)
-        seen_wps.add(wp_id)
-        # Every line is a planned → claimed transition for some WP.
-        assert obj.get("from_lane") == "planned"
-        assert obj.get("to_lane") == "claimed"
-
-    # 5. Every WP shows up exactly once.
-    assert seen_wps == set(wp_ids), f"wp coverage mismatch: missing={set(wp_ids) - seen_wps} unexpected={seen_wps - set(wp_ids)}"
+    rows = [row for row in status_rows(run.feature_dir) if "to_lane" in row]
+    assert sorted((row["wp_id"], row["from_lane"], row["to_lane"]) for row in rows) == [(wp_id, "genesis", "planned") for wp_id in run.wp_ids]
+    assert len({row["event_id"] for row in rows}) == run.n
 
 
 @pytest.mark.timing

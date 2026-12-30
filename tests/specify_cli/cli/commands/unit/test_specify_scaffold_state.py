@@ -7,10 +7,9 @@ import typer
 from typer.testing import CliRunner
 
 import specify_cli.cli.commands.lifecycle as lifecycle
+from mission_runtime import MissionTopology
 from specify_cli.cli.commands.lifecycle import specify
 from specify_cli.workspace.assert_initialized import SpecKittyNotInitialized
-from mission_runtime import MissionTopology
-
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 

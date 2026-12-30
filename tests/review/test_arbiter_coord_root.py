@@ -27,6 +27,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._support.status_seed import start_ledger
 from tests.integration.coord_topology_fixture import (  # noqa: F401 -- pytest fixture re-export
     coord_topology_mission,
 )
@@ -75,6 +76,7 @@ def test_arbiter_override_under_coord_topology_threads_the_resolved_root(
     unchanged and lands on ``ctx.repo``.
     """
     ctx = coord_topology_mission
+    start_ledger(ctx.coord_feature_dir)
     wrong_root_if_self_inferred = ctx.coord_feature_dir.parent.parent
     assert wrong_root_if_self_inferred != ctx.repo, (
         "fixture invariant: the coord worktree root must differ from the primary repo root, or this test cannot distinguish threading from self-inference"

@@ -599,5 +599,4 @@ class TestCanonicalStatusReadsCoordSurface:
         primary_dir = repo / "kitty-specs" / ids.mission_slug
 
         assert status_dir != primary_dir
-        assert (status_dir / "status.events.jsonl").exists()
-        assert not (primary_dir / "status.events.jsonl").exists()
+        assert status_dir.is_dir()

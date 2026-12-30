@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.wp_ownership import work_package_owning
 from tests.specify_cli.cli.commands.agent.test_mt_lane_coord_residue_2549 import (
     _DELIVERABLE_REL,
     _LANE_BRANCH,
@@ -19,8 +20,6 @@ from tests.specify_cli.cli.commands.agent.test_mt_lane_coord_residue_2549 import
     _git,
     _make_lane_worktree,
 )
-
-from tests._support.wp_ownership import work_package_owning
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -64,7 +63,6 @@ def test_lane_auto_commit_keeps_code_and_leaves_lane_specs_write_on_disk(tmp_pat
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=True,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,

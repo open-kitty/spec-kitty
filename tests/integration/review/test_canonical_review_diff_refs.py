@@ -12,7 +12,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.review.wp_range import RangeStatus, WpReviewRange
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, Lane, StatusEvent
-from specify_cli.status.store import append_events_atomic
+from tests._support.status_seed import seed_status_events
 
 pytestmark = pytest.mark.git_repo
 
@@ -104,11 +104,13 @@ def test_review_diff_refs_use_canonical_manifest_for_mission_prefixed_slug(tmp_p
     window_open = _rev_parse(repo, mission_branch)
     submitted_tip = _rev_parse(repo, lane_branch)
     opened = {LANE_HEAD_KEY: window_open, WP_WINDOW_KEY: {"schema_version": 1, "open_sha": window_open}}
-    append_events_atomic(
+    seed_status_events(
         feature_dir,
         [
-            _event("01KQKV85CANON0000000000001", Lane.PLANNED, Lane.CLAIMED, opened),
-            _event("01KQKV85CANON0000000000002", Lane.IN_PROGRESS, Lane.FOR_REVIEW, {LANE_HEAD_KEY: submitted_tip}),
+            _event("01KQKV85CAN0N0000000000000", Lane.GENESIS, Lane.PLANNED, {}),
+            _event("01KQKV85CAN0N0000000000001", Lane.PLANNED, Lane.CLAIMED, opened),
+            _event("01KQKV85CAN0N0000000000002", Lane.CLAIMED, Lane.IN_PROGRESS, {}),
+            _event("01KQKV85CAN0N0000000000003", Lane.IN_PROGRESS, Lane.FOR_REVIEW, {LANE_HEAD_KEY: submitted_tip}),
         ],
     )
     _git(repo, "add", ".")

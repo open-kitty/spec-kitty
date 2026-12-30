@@ -27,12 +27,12 @@ from mission_runtime import MissionTopology
 from specify_cli.status import read_event_stream
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission,
-    _unprotect_main,
     _init_git_repo,
+    _unprotect_main,
     _write_wp_and_lanes,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 NOTE = "IMPLEMENTED-THE-THING"
 
@@ -72,20 +72,12 @@ def test_add_history_records_note_in_the_event_log_and_leaves_the_wp_body_untouc
     assert wp_file.read_bytes() == before, "add-history must not mutate the WP prompt body at all"
 
 
-def test_add_history_on_a_coord_mission_records_to_the_coord_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The note lands on the authoritative COORD status surface, not the primary.
-
-    add-history resolves its STATUS write surface through ``write_dir`` (the
-    single write-location accessor, materialized/seeded as needed), never the
-    read resolver -- so on a coordination-routed mission the annotation is
-    recorded on the coordination ``status.events.jsonl``, under the coord lock
-    key, exactly like move-task's own note deltas. A read-resolver fallback would
-    land the note on the primary surface in the create-window (the read-as-write
-    gap this asserts against).
-    """
-    from tests.integration.coord_topology_fixture import _build_coord_topology
+def test_add_history_on_a_coord_mission_is_recorded_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A coordination Mission has one ledger: the note is recorded in it, once, whichever checkout is open."""
+    from tests.integration.coord_topology_fixture import _build_coord_topology, record_fixture_status
 
     ctx = _build_coord_topology(tmp_path, write_husk_meta=False)
+    record_fixture_status(ctx)
     wp_path = ctx.primary_feature_dir / "tasks" / "WP01.md"
     monkeypatch.setattr(tasks_module, "locate_project_root", lambda: ctx.repo)
     monkeypatch.setattr(tasks_module, "_emit_sparse_session_warning", lambda *_a, **_k: None)
@@ -95,7 +87,5 @@ def test_add_history_on_a_coord_mission_records_to_the_coord_surface(tmp_path: P
 
     tasks_module.add_history(task_id="WP01", note="COORD-NOTE", mission=ctx.slug, agent="a", shell_pid=None, json_output=True)
 
-    coord_notes = [annotation.delta.note or "" for annotation in read_event_stream(ctx.coord_feature_dir).annotations if annotation.wp_id == "WP01"]
-    assert any("COORD-NOTE" in note for note in coord_notes), f"note not recorded on the coord surface; coord_notes={coord_notes!r}"
-    primary_notes = [annotation.delta.note or "" for annotation in read_event_stream(ctx.primary_feature_dir).annotations if annotation.wp_id == "WP01"]
-    assert all("COORD-NOTE" not in note for note in primary_notes), "note leaked onto the primary status surface"
+    notes = [annotation.delta.note or "" for annotation in read_event_stream(ctx.primary_feature_dir).annotations if annotation.wp_id == "WP01"]
+    assert len([note for note in notes if "COORD-NOTE" in note]) == 1, notes

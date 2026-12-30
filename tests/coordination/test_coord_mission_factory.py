@@ -1,26 +1,7 @@
-"""Self-tests for the shared coordination-Mission fixture harness (WP02, FR-016).
-
-Pins that each builder in ``tests._factories.coord_mission`` keeps producing
-its documented shape at the current base. This WP ships no reproduction --
-every assertion here is GREEN by design (analyze C2: red-evidence exempt,
-harness only).
-
-L2: markers are applied per-test (not as a module-level ``pytestmark``) so
-the pure probe tests (``fast``/``unit``) stay in ``make test-fast``'s
-``(fast or unit)`` selection -- a module-level ``integration`` mark would
-exclude them (``FAST_TIER_MARKERS`` deselects ``not integration``).
-
-How later WPs use this (research red-first list):
-    R1/R1b/R6/R20 (WP06) -- ``make_prefix_coord_mission``.
-    R2 (WP05)            -- ``make_coord_mission``.
-    R3/R14/R15/R16 (WP17) -- ``make_fork_fixture`` (shapes b/c/d).
-    R4 (WP09)            -- ``make_prefix_coord_mission`` + ``commits_touching``.
-    R22/R23/R24 (WP18)   -- ``make_coord_mission`` / ``event_ids``.
-"""
+"""Self-tests for the shared coordination-Mission fixtures: each builder keeps producing its documented shape."""
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
@@ -42,7 +23,6 @@ from tests._factories.coord_mission import (
     make_coord_mission,
     make_fork_fixture,
     make_prefix_coord_mission,
-    _rewrite_into_prefix_shape,
 )
 
 
@@ -60,14 +40,8 @@ def _is_ancestor(repo: Path, ancestor_sha: str, descendant_ref: str) -> bool:
     return result.returncode == 0
 
 
-def _first_event_type(path: Path) -> str:
-    first_line = path.read_text(encoding="utf-8").splitlines()[0]
-    event_type = json.loads(first_line)["event_type"]
-    return str(event_type)
-
-
 # ---------------------------------------------------------------------------
-# T008 -- make_coord_mission, every via x topology
+# make_coord_mission, every via x topology
 # ---------------------------------------------------------------------------
 
 
@@ -100,17 +74,6 @@ def test_make_coord_mission_materialized_true_reaches_materialized(tmp_path: Pat
     )
     assert state is CoordState.MATERIALIZED
     assert coord.coord_mission_dir.exists()
-    # Re-pinned (coord-artifact-single-home-01M3V4BE WP06, D4/D6): a default
-    # (``via="core"``) coordination-routed create now seeds the surface
-    # itself, so `_materialize_coord_surface`'s own fixture write is a no-op
-    # here (`coord_mission_dir` already exists) and the MATERIALIZED state is
-    # reached by create's own post-fix (trailer-bearing) seed commit, not by
-    # the factory's pre-fix-shaped fallback write. The trailer presence is
-    # exactly what D4 requires for a freshly created Mission -- the stale
-    # "no trailer" assertion described the pre-WP06 shape this factory's own
-    # docstring flagged as changing once WP06 landed.
-    log = _git(coord.coord_worktree_path, "log", "-1", "--format=%B")
-    assert "Spec-Kitty-Coordination-Seed" in log
 
 
 @pytest.mark.integration
@@ -158,19 +121,8 @@ def test_make_coord_mission_default_writes_no_protection_config(tmp_path: Path) 
 
 
 # ---------------------------------------------------------------------------
-# T009 -- make_prefix_coord_mission, every variant
+# make_prefix_coord_mission, every variant
 # ---------------------------------------------------------------------------
-
-
-def _assert_root_log_has_creation_events(coord: CoordMission) -> None:
-    ids = event_ids(coord.root_mission_dir / "status.events.jsonl")
-    assert ids, "root checkout status log must contain the creation events"
-    # L3: assert the documented event type, not merely non-empty ids.
-    assert _first_event_type(coord.root_mission_dir / "status.events.jsonl") == "MissionCreated"
-    # L3: assert the log is actually committed on the target branch, as the
-    # docstring claims -- not merely present on disk.
-    rel = f"kitty-specs/{coord.mission_dir_name}/status.events.jsonl"
-    assert coord_tree_has(coord.repo_root, coord.target_branch, rel)
 
 
 @pytest.mark.integration
@@ -187,8 +139,8 @@ def test_make_prefix_coord_mission_worktree_variants(tmp_path: Path, worktree: L
         coordination_branch=coord.coordination_branch,
     )
     assert state is expected
-    _assert_root_log_has_creation_events(coord)
     mission_dir_path = f"kitty-specs/{coord.mission_dir_name}"
+    assert coord_tree_has(coord.repo_root, coord.target_branch, f"{mission_dir_path}/meta.json")
     assert not coord_tree_has(coord.repo_root, coord.coordination_branch, mission_dir_path)
 
 
@@ -225,18 +177,6 @@ def test_make_prefix_coord_mission_branch_deleted(tmp_path: Path) -> None:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_make_prefix_coord_mission_extra_events_are_uncommitted(tmp_path: Path) -> None:
-    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, extra_events=2)
-
-    ids = event_ids(coord.root_mission_dir / "status.events.jsonl")
-    assert len(ids) == 4  # MissionCreated + SpecifyStarted + 2 extras
-    status = _git(coord.repo_root, "status", "--porcelain")
-    rel = f"kitty-specs/{coord.mission_dir_name}/status.events.jsonl"
-    assert rel in status
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES, ids=lambda t: t.value)
 def test_make_prefix_coord_mission_both_topologies(tmp_path: Path, topology: MissionTopology) -> None:
     coord = make_prefix_coord_mission(tmp_path, topology)
@@ -244,139 +184,22 @@ def test_make_prefix_coord_mission_both_topologies(tmp_path: Path, topology: Mis
 
 
 # ---------------------------------------------------------------------------
-# H1 -- the pre-fix builder is built explicitly, independent of create's placement
+# Decision records on the coordination branch
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_rewrite_into_prefix_shape_handles_real_post_fix_create_output(tmp_path: Path) -> None:
-    """Re-pinned (coord-artifact-single-home-01M3V4BE WP06 landed): this test used
-    to SIMULATE "WP06's FUTURE create output" (coordination branch seeded with the
-    Mission dir + status log, root checkout never gets it) via
-    ``_simulate_post_fix_seeded_coordination``, to prove (H1) the rewrite step does
-    not depend on today's then-current pre-fix create placement. WP06 has now
-    landed: a real ``via="core"`` create already produces exactly that shape, so
-    the simulation helper is retired and this test drives the rewrite step against
-    create's REAL output directly.
-    """
-    coord = make_coord_mission(tmp_path, MissionTopology.COORD, via="core", slug="simfuture")
+def test_fork_fixture_both_committed(tmp_path: Path) -> None:
+    fixture = make_fork_fixture(tmp_path, "both_committed", MissionTopology.COORD)
 
-    mission_dir_path = f"kitty-specs/{coord.mission_dir_name}"
-    # Sanity: create's real output already carries the Mission dir on the
-    # coordination branch and nothing at the root checkout (#5440).
-    assert not (coord.root_mission_dir / "status.events.jsonl").exists()
-    assert coord_tree_has(coord.repo_root, coord.coordination_branch, mission_dir_path)
-
-    _rewrite_into_prefix_shape(coord)
-
-    # Now it must match the documented pre-fix shape, built explicitly.
-    assert not coord_tree_has(coord.repo_root, coord.coordination_branch, mission_dir_path)
-    assert not coord.coord_worktree_path.exists()
-    _assert_root_log_has_creation_events(coord)
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-def test_rewrite_into_prefix_shape_is_a_no_op_on_already_prefix_shaped_output(
-    tmp_path: Path,
-) -> None:
-    """The rewrite step is idempotent once a Mission is ALREADY in the pre-fix
-    shape.
-
-    Re-pinned (coord-artifact-single-home-01M3V4BE WP06 landed): a real
-    ``via="core"`` create no longer produces the pre-fix shape directly (D6) --
-    ``make_prefix_coord_mission`` reaches it by calling
-    :func:`_rewrite_into_prefix_shape` once already; this test calls it a SECOND
-    time on that already-rewritten output to prove idempotency.
-    """
-    coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD)
-    base_tip = _git(coord.repo_root, "rev-parse", coord.coordination_branch)
-
-    _rewrite_into_prefix_shape(coord)
-
-    assert _git(coord.repo_root, "rev-parse", coord.coordination_branch) == base_tip
-
-
-# ---------------------------------------------------------------------------
-# H2/H3 -- NFR-002 fork fixtures, per-stream, self-checked at construction
-# ---------------------------------------------------------------------------
-
-
-def _stream_filename(stream: Literal["status_log", "decision_log"]) -> str:
-    return "status.events.jsonl" if stream == "status_log" else "decisions.events.jsonl"
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-@pytest.mark.parametrize("stream", ["status_log", "decision_log", "both"])
-def test_fork_fixture_root_uncommitted_coord_untracked_per_stream(tmp_path: Path, stream: Literal["status_log", "decision_log", "both"]) -> None:
-    fixture = make_fork_fixture(tmp_path, "root_uncommitted_coord_untracked", MissionTopology.COORD, stream=stream)
-
-    streams: tuple[Literal["status_log", "decision_log"], ...] = ("status_log", "decision_log") if stream == "both" else (stream,)
-    for one_stream in streams:
-        filename = _stream_filename(one_stream)
-        root_ids = event_ids(fixture.root_mission_dir / filename)
-        coord_ids = event_ids(fixture.coord_mission_dir / filename)
-        assert root_ids and coord_ids
-        root_set, coord_set = set(root_ids), set(coord_ids)
-        assert not root_set.issubset(coord_set)
-        assert not coord_set.issubset(root_set)
-    assert fixture.decision_ids_root != fixture.decision_ids_coord
-
-    # The OTHER stream is untouched by this fixture's injection (H2: "absent
-    # or single-home"). `status.events.jsonl` is single-home on the root
-    # (the normal, un-diverged creation copy) when `decision_log` is the
-    # selected stream; `decisions.events.jsonl` is brand new and so fully
-    # absent on both surfaces when `status_log` is selected.
-    if stream != "both":
-        other: Literal["status_log", "decision_log"] = "decision_log" if stream == "status_log" else "status_log"
-        other_filename = _stream_filename(other)
-        if other == "status_log":
-            assert (fixture.root_mission_dir / other_filename).exists()
-        else:
-            assert not (fixture.root_mission_dir / other_filename).exists()
-        assert not (fixture.coord_mission_dir / other_filename).exists()
-
-    root_status = _git(fixture.repo_root, "status", "--porcelain")
-    coord_status = _git(fixture.coord_worktree_path, "status", "--porcelain")
-    assert "kitty-specs/" in root_status  # uncommitted in the root checkout
-    assert "kitty-specs/" in coord_status  # untracked in the coord worktree
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-@pytest.mark.parametrize("stream", ["status_log", "decision_log", "both"])
-def test_fork_fixture_both_committed_per_stream(tmp_path: Path, stream: Literal["status_log", "decision_log", "both"]) -> None:
-    fixture = make_fork_fixture(tmp_path, "both_committed", MissionTopology.COORD, stream=stream)
-
-    # Both event logs are committed on their respective branches -- neither
-    # appears as a pending (untracked/modified) path, regardless of other
-    # unrelated scaffold files (.kittify/, spec.md, ...) the create path
-    # leaves uncommitted in the root checkout.
-    root_status = _git(fixture.repo_root, "status", "--porcelain")
-    coord_status = _git(fixture.coord_worktree_path, "status", "--porcelain")
-    streams: tuple[Literal["status_log", "decision_log"], ...] = ("status_log", "decision_log") if stream == "both" else (stream,)
-    for one_stream in streams:
-        filename = _stream_filename(one_stream)
-        rel = f"kitty-specs/{fixture.mission_dir_name}/{filename}"
-        assert rel not in root_status
-        assert rel not in coord_status
-        assert coord_tree_has(fixture.repo_root, fixture.coordination_branch, rel)
-        assert coord_tree_has(fixture.repo_root, fixture.target_branch, rel)
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-@pytest.mark.parametrize("stream", ["status_log", "decision_log"])
-def test_fork_fixture_fresh_clone_per_stream(tmp_path: Path, stream: Literal["status_log", "decision_log"]) -> None:
-    fixture = make_fork_fixture(tmp_path, "fresh_clone", MissionTopology.COORD, stream=stream)
-
-    assert fixture.clone_root is not None
-    assert not (fixture.clone_root / ".worktrees").exists()
-    relpath = f"kitty-specs/{fixture.mission_dir_name}/{_stream_filename(stream)}"
-    ids = event_ids((fixture.clone_root, fixture.coordination_branch, relpath))
-    assert ids
+    relpath = f"kitty-specs/{fixture.mission_dir_name}/decisions.events.jsonl"
+    root_ids = event_ids((fixture.repo_root, fixture.target_branch, relpath))
+    coord_ids = event_ids((fixture.repo_root, fixture.coordination_branch, relpath))
+    assert root_ids and coord_ids
+    assert not set(root_ids) & set(coord_ids)
+    assert relpath not in _git(fixture.repo_root, "status", "--porcelain")
+    assert relpath not in _git(fixture.coord_worktree_path, "status", "--porcelain")
 
 
 @pytest.mark.integration
@@ -516,15 +339,3 @@ def test_prefix_coord_mission_fixture_indirect_override(
 def test_fork_fixture_indirect_shape(fork_fixture: ForkFixture) -> None:
     assert fork_fixture.decision_ids_root
     assert fork_fixture.decision_ids_coord
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
-@pytest.mark.parametrize(
-    "fork_fixture",
-    [{"shape": "both_committed", "stream": "decision_log"}],
-    indirect=True,
-)
-def test_fork_fixture_indirect_shape_and_stream(fork_fixture: ForkFixture) -> None:
-    relpath = f"kitty-specs/{fork_fixture.mission_dir_name}/decisions.events.jsonl"
-    assert coord_tree_has(fork_fixture.repo_root, fork_fixture.coordination_branch, relpath)

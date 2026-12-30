@@ -24,7 +24,7 @@ import pytest
 from tests._meta_write_support import record_fixture_acceptance
 from tests.integration import test_consolidate_planning_lane as shape
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
 
 _DROPPED = "WP04"
 

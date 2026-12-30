@@ -70,8 +70,6 @@ from pathlib import Path
 import pytest
 
 from specify_cli.status import verdict_vocab
-from specify_cli.status.models import ReviewOverride, WPInnerStateDelta
-from spec_kitty_events.diary import _apply_annotation_delta
 
 # 2026-08-07 (landing fix, verdict-seam-write-unification #3245): this module
 # shipped with no module-level pytestmark, making it invisible to every
@@ -481,30 +479,3 @@ def test_emission_event_verdict_refuses_override_values(override_verdict: str) -
 )
 def test_emission_event_verdict_accepts_the_two_scoped_values(artifact_verdict: str, expected_event_verdict: str) -> None:
     assert verdict_vocab.emission_event_verdict(artifact_verdict) == expected_event_verdict
-
-
-def test_arbiter_override_does_not_synthesize_an_approved_review_result_event() -> None:
-    """End-to-end negative test (T019): an arbiter override recorded via a
-    :class:`ReviewOverride` annotation delta must never be reflected as a
-    synthesized ``approved`` ``review_result`` event by the reducer --
-    ``reducer.py``'s ``_apply_annotation_delta`` keeps the ``review``
-    (override) slot and the ``review_result`` (reviewer verdict) slot
-    strictly separate; only the former is written here, and the latter is
-    never derived from it via this bridge or otherwise."""
-    override = ReviewOverride(
-        at="2026-01-01T00:00:00+00:00",
-        actor="arbiter",
-        wp_id="WP01",
-        reason="stale rejection superseded",
-    )
-    state: dict[str, object] = {}
-    delta = WPInnerStateDelta(review=override)
-
-    _apply_annotation_delta(state, delta)
-
-    assert state.get("review") == override.to_dict()
-    assert "review_result" not in state, (
-        "an arbiter override must be recorded via the 'review' slot only -- "
-        "the reducer must never fabricate a 'review_result' verdict "
-        "(approved or otherwise) from an override annotation"
-    )

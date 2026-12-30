@@ -37,7 +37,7 @@ from specify_cli.review.arbiter import (
 from specify_cli.status import ReviewOverride, WPInnerStateDelta, emit_inner_state_changed
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.arbiter_overrides import get_arbiter_overrides_for_wp
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -68,6 +68,14 @@ def _make_event(
         execution_mode="worktree",
         review_ref=review_ref,
     )
+
+
+def _mission(tmp_path: Path) -> Path:
+    """A Mission directory whose ledger is started: it has no work package yet."""
+    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir.mkdir(parents=True)
+    start_ledger(feature_dir)
+    return feature_dir
 
 
 def _write_event(feature_dir: Path, event: StatusEvent) -> None:
@@ -184,8 +192,7 @@ def test_derive_category_custom() -> None:
 
 def test_is_arbiter_override_after_rejection(tmp_path: Path) -> None:
     """Rejection event + forced rework to for_review → False (#5196: rework is not an override)."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
 
     # Simulate: WP01 claimed -> for_review -> planned (rejection with review_ref)
     _write_event(
@@ -213,8 +220,7 @@ def test_is_arbiter_override_after_rejection(tmp_path: Path) -> None:
 
 def test_is_arbiter_override_after_rejection_forced_approve(tmp_path: Path) -> None:
     """Rejection event + forced approve → True (#5196: decision target)."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
     _write_event(
         feature_dir,
         _make_event(
@@ -236,8 +242,7 @@ def test_is_arbiter_override_after_rejection_forced_approve(tmp_path: Path) -> N
 
 def test_is_arbiter_override_normal_claim(tmp_path: Path) -> None:
     """No rejection event in history + force → False (normal claim, not override)."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
 
     # Only a planned -> claimed event, no rejection
     _write_event(
@@ -257,8 +262,7 @@ def test_is_arbiter_override_normal_claim(tmp_path: Path) -> None:
 
 def test_is_arbiter_override_no_force(tmp_path: Path) -> None:
     """Rejection event present but force=False → False (not an override)."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
 
     _write_event(
         feature_dir,
@@ -310,7 +314,8 @@ def test_persist_decision_resolves_via_slug_and_emits_override(tmp_path: Path) -
     decision as a durable ``ReviewOverride`` on the reduced ``review``
     snapshot slot -- the successor of the old frontmatter-stamp assertion.
     """
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir = _mission(tmp_path)
+    _write_event(feature_dir, _make_event(from_lane=Lane.GENESIS, to_lane=Lane.PLANNED))
     _make_wp_with_slug(feature_dir, "WP01", "WP01-real-slug")
     wp_subdir = feature_dir / "tasks" / "WP01-real-slug"
     wp_subdir.mkdir(parents=True, exist_ok=True)
@@ -347,9 +352,9 @@ def test_persist_decision_resolves_via_slug_and_emits_override(tmp_path: Path) -
 
     assert result_path.parent == wp_subdir, "must resolve under the SLUG directory, not a bare wp_id one"
 
-    from specify_cli.status import materialize
+    from specify_cli.status import materialize_snapshot
 
-    override = materialize(feature_dir).work_packages.get("WP01", {}).get("review") or {}
+    override = materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("review") or {}
     assert override.get("actor") == "robert"
     assert override.get("wp_id") == "WP01"
     assert "pre_existing_failure" in override.get("reason", "")
@@ -362,7 +367,8 @@ def test_persist_decision_emits_override_without_a_pre_existing_artifact(tmp_pat
     sidecar here; the successor has no branch at all and still durably
     records the override.
     """
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir = _mission(tmp_path)
+    _write_event(feature_dir, _make_event(from_lane=Lane.GENESIS, to_lane=Lane.PLANNED))
     # Deliberately do NOT create any tasks/ entry for WP01 at all.
 
     checklist = _make_checklist(is_environmental=True)
@@ -381,9 +387,9 @@ def test_persist_decision_emits_override_without_a_pre_existing_artifact(tmp_pat
         repo_root=tmp_path,
     )
 
-    from specify_cli.status import materialize
+    from specify_cli.status import materialize_snapshot
 
-    override = materialize(feature_dir).work_packages.get("WP01", {}).get("review") or {}
+    override = materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("review") or {}
     assert override.get("actor") == "operator"
     assert "infra_environmental" in override.get("reason", "")
     assert "CI server was down" in override.get("reason", "")
@@ -405,7 +411,8 @@ def test_persist_decision_survives_conflict_marked_review_cycle_artifact(
     body via ``from_file``) blows up with:
         ValueError: Review artifact file has no YAML frontmatter: ...
     """
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir = _mission(tmp_path)
+    _write_event(feature_dir, _make_event(from_lane=Lane.GENESIS, to_lane=Lane.PLANNED))
     _make_wp_with_slug(feature_dir, "WP01", "WP01-real-slug")
     wp_subdir = feature_dir / "tasks" / "WP01-real-slug"
     wp_subdir.mkdir(parents=True, exist_ok=True)
@@ -434,9 +441,9 @@ def test_persist_decision_survives_conflict_marked_review_cycle_artifact(
 
     assert result_path.parent == wp_subdir
 
-    from specify_cli.status import materialize
+    from specify_cli.status import materialize_snapshot
 
-    override = materialize(feature_dir).work_packages.get("WP01", {}).get("review") or {}
+    override = materialize_snapshot(feature_dir).work_packages.get("WP01", {}).get("review") or {}
     assert override.get("actor") == "robert"
     assert override.get("wp_id") == "WP01"
     assert "pre_existing_failure" in override.get("reason", "")
@@ -559,10 +566,9 @@ def test_create_arbiter_decision_empty_explanation_uses_default() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_get_arbiter_overrides_empty_when_no_event_log(tmp_path: Path) -> None:
-    """Returns empty list when the feature has no status event log at all."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+def test_get_arbiter_overrides_empty_when_the_wp_was_never_recorded(tmp_path: Path) -> None:
+    """Returns empty list when the Mission's ledger holds no work package."""
+    feature_dir = _mission(tmp_path)
     result = get_arbiter_overrides_for_wp(feature_dir, "WP01")
     assert result == []
 
@@ -570,8 +576,7 @@ def test_get_arbiter_overrides_empty_when_no_event_log(tmp_path: Path) -> None:
 def test_get_arbiter_overrides_empty_when_no_override_recorded(tmp_path: Path) -> None:
     """Returns empty list when the WP has ordinary lifecycle events but no
     arbiter override was ever recorded against it."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
     _write_event(feature_dir, _make_event(from_lane=Lane.PLANNED, to_lane=Lane.CLAIMED))
     result = get_arbiter_overrides_for_wp(feature_dir, "WP01")
     assert result == []
@@ -583,7 +588,8 @@ def test_get_arbiter_overrides_reads_the_event_sourced_override(tmp_path: Path) 
     review-cycle-frontmatter representations. Exercises the real
     persist_arbiter_decision -> get_arbiter_overrides_for_wp round trip.
     """
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir = _mission(tmp_path)
+    _write_event(feature_dir, _make_event(from_lane=Lane.GENESIS, to_lane=Lane.PLANNED))
     checklist = _make_checklist(is_pre_existing=True)
     decision = ArbiterDecision(
         arbiter="robert",
@@ -615,8 +621,7 @@ def test_get_arbiter_overrides_reads_the_event_sourced_override(tmp_path: Path) 
 
 def test_is_arbiter_override_wrong_old_lane(tmp_path: Path) -> None:
     """old_lane != 'planned' returns False even with force and rejection event."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
 
     result = _is_arbiter_override(
         feature_dir=feature_dir,
@@ -630,8 +635,7 @@ def test_is_arbiter_override_wrong_old_lane(tmp_path: Path) -> None:
 
 def test_is_arbiter_override_non_forward_target_lane(tmp_path: Path) -> None:
     """target_lane not in (approved, done) returns False."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
 
     result = _is_arbiter_override(
         feature_dir=feature_dir,
@@ -645,8 +649,7 @@ def test_is_arbiter_override_non_forward_target_lane(tmp_path: Path) -> None:
 
 def test_is_arbiter_override_no_events_for_wp(tmp_path: Path) -> None:
     """No events for this WP returns False."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
-    feature_dir.mkdir(parents=True)
+    feature_dir = _mission(tmp_path)
     # Write an event for a *different* WP
     _write_event(
         feature_dir,
@@ -729,7 +732,8 @@ def test_create_arbiter_decision_custom_empty_explanation_uses_fallback() -> Non
 def test_get_arbiter_overrides_skips_an_incomplete_override(tmp_path: Path) -> None:
     """An incomplete ``ReviewOverride`` (an empty ``reason``) is silently
     skipped, never surfaced as a usable override entry."""
-    feature_dir = tmp_path / "kitty-specs" / "066-test"
+    feature_dir = _mission(tmp_path)
+    _write_event(feature_dir, _make_event(from_lane=Lane.GENESIS, to_lane=Lane.PLANNED))
     incomplete = ReviewOverride(at="2026-04-06T14:00:00+00:00", actor="operator", wp_id="WP01", reason="")
     emit_inner_state_changed(
         feature_dir,

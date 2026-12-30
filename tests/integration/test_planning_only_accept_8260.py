@@ -30,7 +30,7 @@ import pytest
 from tests._support.mission_definition import pinned_with_outputs
 
 # Each case drives a dozen real CLI calls on a fresh repository (pytest.ini: mark, never raise the default).
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _OWNED = "docs/design/note.md"

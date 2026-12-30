@@ -56,19 +56,19 @@ from mission_runtime import (
     routes_through_coordination,
 )
 from specify_cli.cli.commands.agent.mission import app
-
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 runner = CliRunner()
 
 # A 26-char Crockford ULID; mid8 is its first 8 chars.
-_MISSION_ID = "01SC6PLACEMENT000000000001"
+_MISSION_ID = "01SC6PKACEMENT000000000001"
 _MID8 = _MISSION_ID[:8]
 
 
@@ -232,6 +232,7 @@ def _scaffold_mission(repo: Path, topology: _Topology) -> tuple[str, Path, str]:
     if topology.coordination_branch is not None:
         meta["coordination_branch"] = topology.coordination_branch
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     _write_wp(tasks_dir, "WP01")
@@ -426,6 +427,7 @@ def test_pr_bound_finalize_preserves_planning_branch_and_protected_merge_target(
         }
     )
     meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     _git(repo.repo_root, "add", meta_path.relative_to(repo.repo_root).as_posix())
     _git(repo.repo_root, "commit", "-q", "-m", "mark mission PR-bound")
 
@@ -490,12 +492,14 @@ def test_pr_bound_recovery_refuses_foreign_meta_delta_before_any_mutation(
         }
     )
     meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     _git(repo.repo_root, "add", meta_path.relative_to(repo.repo_root).as_posix())
     _git(repo.repo_root, "commit", "-q", "-m", "mark mission PR-bound")
 
     meta["vcs"] = "git"
     meta["vcs_locked_at"] = "2026-08-22T00:00:00+00:00"
     meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     monkeypatch.chdir(repo.repo_root)
     before = _repo_snapshot(repo.repo_root)
 
@@ -519,6 +523,7 @@ def test_pr_bound_recovery_refuses_linked_worktree_metadata_write(
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["pr_bound"] = True
     meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    start_ledger(feature_dir)
     _git(repo.repo_root, "add", meta_path.relative_to(repo.repo_root).as_posix())
     _git(repo.repo_root, "commit", "-q", "-m", "mark mission PR-bound")
 

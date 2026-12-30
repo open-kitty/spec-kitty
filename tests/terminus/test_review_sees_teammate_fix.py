@@ -25,7 +25,7 @@ import pytest
 
 from specify_cli.review.lock import ReviewLock
 from tests.terminus import conftest as harness
-from tests._support.status_seed import replace_status_rows, seed_status_rows
+from tests._support.status_seed import replace_status_rows, seed_status_rows, status_rows
 from tests.terminus.conftest import CoordMission, git_rev, run_terminus
 from tests.terminus.lanes_fixture import build_lanes_mission
 from tests._support.two_clone import attach_and_push, clone_from, isolated_git_env, make_bare_remote
@@ -80,7 +80,7 @@ def _make_for_review(m: CoordMission) -> None:
     replace_status_rows(m.feature_dir, events)
     (m.repo / ".gitignore").write_text(".worktrees/\n")
     harness._git(m.repo, "add", ".")
-    harness._git(m.repo, "commit", "-qm", "chore: WP01 for_review")
+    harness._git(m.repo, "commit", "-qm", "chore: ignore worktrees")
     harness._git(m.repo, "branch", "-f", m.coord_branch, m.target_branch)
 
 
@@ -140,8 +140,6 @@ def test_consolidate_lands_the_reviewed_fix(two_clone: TwoClone) -> None:
     ReviewLock.release(two_clone.lane_worktree)  # approval releases the reviewer's lock
     approved = harness._event(m, "WP01", "in_review", "approved", policy_metadata={"lane_head": git_rev(m.repo, two_clone.lane)})
     seed_status_rows(m.feature_dir, [approved])
-    harness._git(m.repo, "add", "-A", "kitty-specs")
-    harness._git(m.repo, "commit", "-qm", "chore: WP01 approved at the reviewed tip")
 
     result = run_terminus(m, ["consolidate", "--mission", m.slug, "--yes"])
 
@@ -160,14 +158,13 @@ def test_refused_review_leaves_status_and_lock_untouched(two_clone: TwoClone) ->
     two_clone.push_fix_from_b()
     (two_clone.lane_worktree / _CODE).write_text("def wp01() -> int:\n    return 99\n")
     harness._git(two_clone.lane_worktree, "commit", "-qam", "local only")
-    log = m.feature_dir / "status.events.jsonl"
-    events_before = log.read_text()
+    rows_before = status_rows(m.feature_dir)
     local_tip = git_rev(m.repo, two_clone.lane)
 
     code, out = two_clone.review()
 
     assert code == 1
     assert "ORIGIN_LANE_DIVERGED" in " ".join(out.split())
-    assert log.read_text() == events_before
+    assert status_rows(m.feature_dir) == rows_before
     assert git_rev(m.repo, two_clone.lane) == local_tip
     assert not (two_clone.lane_worktree / ".spec-kitty" / "review-lock.json").exists()

@@ -1,20 +1,11 @@
 """#4955: the mission→target squash seam must reconcile a both-sides-divergent
-derived ``status.json`` (regenerate from the union-merged event log) instead of
-failing closed.
+stored status files (the target keeps its copies) instead of failing closed.
 
 Once #4892 dropped ``-X theirs``, the squash correctly fails closed on genuine
-conflicts — but ``status.json`` (a derived reduced snapshot with no merge driver)
-began BLOCKING legitimate integrations whenever it diverged on both sides, even
-though the event log union-merges cleanly. The fix regenerates the snapshot from
-the merged log at the seam. A genuine (non-derived) both-sides conflict still
-fails closed.
-
-Scope note: this mission fixes the ``status.json`` reconciliation on the squash
-seam. Union drivers for the OTHER driver-less append-only logs
-(``mission-events.jsonl``, ``kitty-ops/lifecycle.jsonl``) and the
-``decisions/index.json`` re-fold — which require new governed MissionArtifactKind
-classification and a C-006 completeness-guard decision — are deferred to the
-dedicated design pass #4955 itself calls for.
+conflicts — but the status files an earlier release committed began BLOCKING
+legitimate integrations whenever they diverged on both sides. At the seam the
+target keeps its own copies. A genuine both-sides conflict on any other file
+still fails closed.
 """
 
 from __future__ import annotations
@@ -33,7 +24,6 @@ from specify_cli.consolidation.config import MergeStrategy
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 MISSION_SLUG = "squash-seam-4955"
-_EVENT_LOG_GITATTRIBUTES_ENTRY = "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -46,9 +36,8 @@ def _init_repo(repo: Path) -> None:
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
-    (repo / ".gitattributes").write_text(_EVENT_LOG_GITATTRIBUTES_ENTRY + "\n", encoding="utf-8")
     (repo / "seed.txt").write_text("seed\n", encoding="utf-8")
-    _git(repo, "add", ".gitattributes", "seed.txt")
+    _git(repo, "add", "seed.txt")
     _git(repo, "commit", "-q", "-m", "seed")
 
 
@@ -85,8 +74,8 @@ def _use_venv_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _setup(tmp_path: Path, *, human_conflict: bool) -> Path:
-    """Target (main) and a source branch both ADD divergent status.json +
-    union-able status.events.jsonl (add/add from a common seed). Returns repo."""
+    """Target (main) and a source branch both ADD a divergent status.json and
+    status.events.jsonl (add/add from a common seed). Returns repo."""
     repo = tmp_path / "repo"
     _init_repo(repo)
     feature_dir = repo / "kitty-specs" / MISSION_SLUG
@@ -115,14 +104,13 @@ def _setup(tmp_path: Path, *, human_conflict: bool) -> Path:
     return repo
 
 
-def test_divergent_status_json_does_not_block_squash_integration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_divergent_stored_status_does_not_block_squash_integration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _setup(tmp_path, human_conflict=False)
     _use_venv_on_path(monkeypatch)
 
     preview = preview_mission_target_integration(repo, f"kitty/mission-{MISSION_SLUG}", "main", strategy=MergeStrategy.SQUASH)
 
-    # Pre-fix: status.json appears in conflicting_paths. Post-fix: reconciled, so
-    # the preview reports no blocking conflict.
+    # Both stored status files keep the target's copy, so the preview reports no blocking conflict.
     assert preview.conflicting_paths == ()
 
 
@@ -133,7 +121,7 @@ def test_human_authored_conflict_still_blocks_squash_integration(tmp_path: Path,
     preview = preview_mission_target_integration(repo, f"kitty/mission-{MISSION_SLUG}", "main", strategy=MergeStrategy.SQUASH)
 
     # A genuine both-sides conflict on a non-derived file must still block —
-    # the derived-snapshot regeneration must not green-wash it. When a real
+    # keeping a stored snapshot must not green-wash it. When a real
     # conflict coexists, the reconciler refuses to partially resolve (all-or-
     # nothing), so the whole merge fails closed with the genuine conflict named.
     assert any("src/app.py" in p for p in preview.conflicting_paths)

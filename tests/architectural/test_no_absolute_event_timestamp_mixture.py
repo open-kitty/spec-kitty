@@ -351,7 +351,6 @@ def _derive_mixtures(root: Path) -> frozenset[MixturePair]:
 
 _MIXTURE_FUNCTION_PAIRS: frozenset[MixturePair] = frozenset(
     {
-        ("tests/status/test_emit.py", "TestBatchEmit.test_batch_all_alias_collapses_returns_empty"),
         ("tests/status/test_work_package_lifecycle.py", "test_start_implementation_resumes_claimed_same_actor"),
         (
             "tests/status/test_work_package_lifecycle.py",

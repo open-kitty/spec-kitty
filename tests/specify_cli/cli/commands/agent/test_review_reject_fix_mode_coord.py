@@ -38,7 +38,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status import TransitionRequest
 from tests._factories import make_mission
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 _WP_ID = "WP01"
 _WP_SLUG = "WP01-fix-mode-coord"

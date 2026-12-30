@@ -32,12 +32,13 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.actor import compose_status_actor, role_for_hop
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
+from tests._support.status_seed import replace_status_rows, status_rows
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import claim_window, commit_lane_implementation
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests._support.mission_definition import record_mission_type
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 MISSION_SLUG = "001-rejection-only-feature"
 WP_SLUG = "WP01-test-task"
@@ -91,11 +92,10 @@ def _actor_for(from_lane: Lane, to_lane: Lane, *, records_review_verdict: bool) 
 
 def _record_claim_window(feature_dir: Path) -> None:
     """Give the seeded first claim the work window a real claim records; the rework after a rejection keeps it."""
-    log = feature_dir / "status.events.jsonl"
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = status_rows(feature_dir)
     claim = next(row for row in rows if row.get("to_lane") == Lane.CLAIMED.value)
     claim["policy_metadata"] = claim_window(feature_dir, Lane.CLAIMED)
-    log.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    replace_status_rows(feature_dir, rows)
 
 
 def _write_cli_wp(wp_path: Path) -> None:

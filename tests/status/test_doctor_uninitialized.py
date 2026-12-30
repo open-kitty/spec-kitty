@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.status.doctor import Category, run_doctor
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit]
 
@@ -35,7 +36,7 @@ def _feature_with_wps(tmp_path: Path, deps: dict[str, list[str]]) -> Path:
     tasks_dir.mkdir(parents=True)
     for wp_id, d in deps.items():
         _wp(tasks_dir, wp_id, d)
-    # No status.json, no status.events.jsonl → uninitialized canonical status.
+    start_ledger(feature_dir)  # created, never finalized: a ledger without work packages
     return feature_dir
 
 

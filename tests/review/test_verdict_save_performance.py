@@ -47,6 +47,7 @@ from specify_cli.review.cycle import (
 )
 from specify_cli.status import TransitionRequest, read_events
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
+from tests._support.default_ledger import use_empty_services
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
 
@@ -133,6 +134,7 @@ def _seed_lane_event(
     feature_dir: Path,
     *,
     sequence: int,
+    from_lane: Lane,
     to_lane: Lane,
     review_result: ReviewResult | None = None,
 ) -> None:
@@ -142,7 +144,7 @@ def _seed_lane_event(
             event_id=f"benchmark-{sequence}-{to_lane.value}",
             mission_slug=_MISSION,
             wp_id=_WP_ID,
-            from_lane=Lane.PLANNED,
+            from_lane=from_lane,
             to_lane=to_lane,
             at=_at(sequence),
             actor="benchmark-fixture",
@@ -155,7 +157,7 @@ def _seed_lane_event(
 
 def _prepare_review_state(repo: Path, feature_dir: Path) -> None:
     """Seed a prior rejection, then reopen the WP for a genuine approval."""
-    _seed_lane_event(feature_dir, sequence=0, to_lane=Lane.IN_REVIEW)
+    _seed_lane_event(feature_dir, sequence=0, from_lane=Lane.PLANNED, to_lane=Lane.IN_REVIEW)
     rejected = create_rejected_review_cycle(
         main_repo_root=repo,
         mission_slug=_MISSION,
@@ -169,10 +171,11 @@ def _prepare_review_state(repo: Path, feature_dir: Path) -> None:
     _seed_lane_event(
         feature_dir,
         sequence=1,
+        from_lane=Lane.IN_REVIEW,
         to_lane=Lane.PLANNED,
         review_result=rejected.review_result,
     )
-    _seed_lane_event(feature_dir, sequence=2, to_lane=Lane.IN_REVIEW)
+    _seed_lane_event(feature_dir, sequence=2, from_lane=Lane.PLANNED, to_lane=Lane.IN_REVIEW)
     # The command starts from a normal clean checkout.  This final fixture
     # commit is setup work and is never part of a measured interval.
     _git(repo, "add", "-A")
@@ -241,7 +244,6 @@ def _command_args() -> _MoveTaskArgs:
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
@@ -368,6 +370,8 @@ def test_uncontended_real_verdict_save_median_is_below_two_seconds(
     def _setup() -> tuple[tuple[_MoveTaskArgs, TasksPorts], dict[str, object]]:
         sample = len(prepared)
         repo = tmp_path / f"sample-{sample}"
+        if sample:
+            use_empty_services()  # every round is the same Mission from its first move
         _init_repo(repo)
         feature_dir = _seed_wp(repo)
         _prepare_review_state(repo, feature_dir)

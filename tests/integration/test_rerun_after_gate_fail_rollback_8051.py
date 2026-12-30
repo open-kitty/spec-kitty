@@ -36,7 +36,7 @@ from tests.integration.test_other_mission_status_recovery_7887 import (
     _setup,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 
 @pytest.fixture(autouse=True)

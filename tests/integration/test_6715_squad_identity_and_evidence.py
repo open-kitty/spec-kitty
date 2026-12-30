@@ -16,13 +16,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests.integration.test_6715_consolidate_lane_evidence import (
     _Mission,
     _commit_owned,
@@ -34,7 +34,7 @@ from tests.integration.test_6715_consolidate_lane_evidence import (
     setup_mission,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 _OTHER_WPS = ("WP01", "WP02", "WP03", "WP04")
 _IVAN = "claude:claude-opus:implementer-ivan"
@@ -63,15 +63,8 @@ def _accept(mission: _Mission, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 def _approval_actors(mission: _Mission, wp: str) -> list[object]:
-    """Every recorded actor of *wp*'s transitions into ``approved``, on any status log of the Mission."""
-    relpath = f"kitty-specs/{mission.slug}/status.events.jsonl"
-    actors: list[object] = []
-    for log in [*mission.repo.glob(relpath), *mission.repo.glob(f".worktrees/*/{relpath}")]:
-        for line in log.read_text(encoding="utf-8").splitlines():
-            event = json.loads(line)
-            if event.get("wp_id") == wp and event.get("to_lane") == "approved":
-                actors.append(event.get("actor"))
-    return actors
+    """Every recorded actor of *wp*'s transitions into ``approved``."""
+    return [row.get("actor") for row in status_rows(mission.feature_dir) if row.get("wp_id") == wp and row.get("to_lane") == "approved"]
 
 
 def _implement(mission: _Mission, implementer: str) -> None:

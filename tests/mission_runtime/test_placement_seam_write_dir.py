@@ -4,7 +4,7 @@ coord-artifact-single-home-01M3V4BE, WP04, T018-T020).
 See ``contracts/write-location-accessor.md`` and research D1/D22/D23.
 Fixtures come from the shared WP02 harness (``tests/_factories/coord_mission.py``)
 and the owned-fact minting helper (``tests/_owned_fixtures.py``), matching
-WP03's own ``tests/coordination/test_coord_seed.py``.
+``tests/coordination/test_coord_write_location.py``.
 
 Red at the base (before this WP's implementation commit): every test in this
 file fails with ``AttributeError: 'PlacementSeam' object has no attribute
@@ -127,7 +127,7 @@ def _mint_owned_coord_fact(coord: CoordMission, owned_root: Path) -> OwnedChecko
 
 def test_write_dir_coord_kind_on_prefix_empty_mission_is_coordination_surface(tmp_path: Path) -> None:
     """A pre-fix EMPTY coordination Mission's ``write_dir(STATUS_STATE)``
-    seeds and resolves the COORDINATION surface -- the write side's EMPTY
+    opens and resolves the COORDINATION surface -- the write side's EMPTY
     handling diverges from today's read-side PRIMARY fallback (the C-002
     control test below pins that the read side is unaffected)."""
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="empty")
@@ -138,11 +138,7 @@ def test_write_dir_coord_kind_on_prefix_empty_mission_is_coordination_surface(tm
     assert location.surface == TopologySurface.COORD
     assert location.path == coord.coord_mission_dir
     assert location.path.exists()
-    assert location.establishment == Establishment.SEEDED
-    assert location.seed is not None
-    assert location.seed.coord_commit is not None
-    assert location.seed.commit_refused is None
-    assert location.seed.uncommitted_paths == ()
+    assert list(location.path.iterdir()) == []
 
 
 def test_read_dir_keeps_root_fallback_on_empty(tmp_path: Path) -> None:
@@ -307,10 +303,10 @@ def test_write_dir_owned_coordination_materialized_lands_in_owned_coordination_w
 
 def test_write_dir_owned_coordination_workspace_unavailable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Mirrors WP03's own ``test_owned_arm_translates_workspace_failure``
-    (``tests/coordination/test_coord_seed.py``), through the seam instead of
+    (``tests/coordination/test_coord_write_location.py``), through the seam instead of
     calling ``establish_coord_write_location`` directly -- T019's point is
     that the SEAM passes ``owned`` through unmolested."""
-    from specify_cli.coordination import coord_seed as cs
+    from specify_cli.coordination import coord_write_location as cwl
 
     coord = make_prefix_coord_mission(tmp_path, MissionTopology.COORD, worktree="absent")
     owned = _mint_owned_coord_fact(coord, tmp_path / "owned-checkout")
@@ -318,7 +314,7 @@ def test_write_dir_owned_coordination_workspace_unavailable(tmp_path: Path, monk
     def _boom(owned_arg: object, mission_slug: str, mid8: str) -> None:
         raise RuntimeError("workspace unavailable")
 
-    monkeypatch.setattr(cs, "_establish_owned_coord_workspace", _boom)
+    monkeypatch.setattr(cwl, "_establish_owned_coord_workspace", _boom)
 
     with pytest.raises(ActionContextError) as excinfo:
         placement_seam(coord.repo_root, coord.mission_dir_name, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
@@ -327,7 +323,7 @@ def test_write_dir_owned_coordination_workspace_unavailable(tmp_path: Path, monk
 
 # ---------------------------------------------------------------------------
 # T020 -- property tests: agreement (write_dir <-> write_target) and purity
-# (resolve_placement_only / write_target / read_dir never materialize, seed
+# (resolve_placement_only / write_target / read_dir never materialize
 # or move a ref -- write_dir is the ONE sanctioned side-effecting accessor).
 # ---------------------------------------------------------------------------
 
@@ -357,7 +353,7 @@ def test_write_dir_agrees_with_write_target_on_materialized(tmp_path: Path, topo
 
 @pytest.mark.parametrize("topology", _COORD_TOPOLOGIES)
 @pytest.mark.parametrize("worktree", ("absent", "empty"))
-def test_read_side_seams_never_materialize_seed_or_move_a_ref(tmp_path: Path, topology: MissionTopology, worktree: Literal["absent", "empty"]) -> None:
+def test_read_side_seams_never_materialize_or_move_a_ref(tmp_path: Path, topology: MissionTopology, worktree: Literal["absent", "empty"]) -> None:
     """Purity control (contract postconditions): on an UNMATERIALIZED / EMPTY
     fixture, ``resolve_placement_only`` / ``write_target`` / ``read_dir``
     make ZERO git writes for ANY :class:`MissionArtifactKind` -- only

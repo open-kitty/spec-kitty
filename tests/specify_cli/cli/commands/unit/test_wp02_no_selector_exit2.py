@@ -8,10 +8,13 @@ mission_resolve_command, accept), verifies that:
 """
 
 from __future__ import annotations
+
 import pathlib
+
 import pytest
 import typer
 from typer.testing import CliRunner
+
 from specify_cli import app as main_app
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]

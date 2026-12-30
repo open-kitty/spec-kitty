@@ -21,7 +21,6 @@ from specify_cli.cli.commands.agent import (
     tasks_mark_status,
     tasks_move_task,
     tasks_move_task_gates,
-    workflow,
     workflow_executor,
 )
 from specify_cli.cli.commands.agent.mission_finalize import (
@@ -341,18 +340,6 @@ def test_baseline_artifact_needs_commit_degrades_to_true_when_git_fails(tmp_path
     assert workflow_executor._baseline_artifact_needs_commit(plain, plain / "x.md") is True
 
 
-def test_legacy_paths_already_committed_with_quoted_path(repo: Path, tmp_path: Path) -> None:
-    target = repo / _SPACED
-    _write(repo, _SPACED)
-    assert workflow._legacy_paths_already_committed(repo, [target]) is False
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-q", "-m", "add")
-    assert workflow._legacy_paths_already_committed(repo, [target]) is True
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    assert workflow._legacy_paths_already_committed(plain, [plain / "x"]) is False
-
-
 def test_refresh_worktree_status_returns_typed_entries_or_a_diagnostic(repo: Path, tmp_path: Path) -> None:
     _write(repo, _ACCENTED)
     entries, error = _read_refresh_worktree_status(repo)
@@ -449,7 +436,6 @@ def test_owned_failure_envelope_reports_dirty_unknown_when_the_probe_fails(
         raise GitCommandError(argv=("status",), cwd=tmp_path, returncode=128, stderr="fatal: not a git repository")
 
     monkeypatch.setattr(tasks_mark_status, "status_entries", _boom)
-    monkeypatch.setattr(tasks_mark_status, "_reconstruct_applied_events", lambda *_a, **_k: [])
 
     with pytest.raises(typer.Exit):
         tasks_mark_status._ms_report_owned_failure(st, owned, RuntimeError("boom"))

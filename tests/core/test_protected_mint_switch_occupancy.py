@@ -31,8 +31,8 @@ from tests.utils import write_wp
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_OCCUPANT = "occupant-01OCCUPA"
-_OCCUPANT_ID = "01OCCUPANT0000000000000000"
+_OCCUPANT = "occupant-01K20CCP"
+_OCCUPANT_ID = "01K20CCP000000000000000000"
 
 
 def _git(repo: Path, *args: str) -> str:

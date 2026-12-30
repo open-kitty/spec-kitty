@@ -14,7 +14,7 @@ import pytest
 
 if TYPE_CHECKING:
     from tests._support.events_stub import StubbedEvents
-    from tests._support.ledger_harness import PredeterminedLedger, ProjectServices, _TrackingLauncher
+    from tests._support.ledger_harness import AddressedServices, PredeterminedLedger, ProjectServices, _TrackingLauncher
 
 
 @pytest.fixture
@@ -43,6 +43,16 @@ def worker_launcher(request: pytest.FixtureRequest) -> _TrackingLauncher:
     return start_worker_launcher(request)
 
 
+@pytest.fixture(scope="session")
+def addressed_services(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Iterator[AddressedServices]:
+    """Real services for one test after another, each pair its own ledger, reached by address."""
+    from tests._support.ledger_harness import AddressedServices, start_worker_launcher
+
+    services = AddressedServices(start_worker_launcher(request), tmp_path_factory.mktemp("addressed-events"))
+    yield services
+    services.close()
+
+
 @pytest.fixture
 def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[ProjectServices]:
     """The real pinned services, bound for this test's own project."""
@@ -50,3 +60,22 @@ def project_services(worker_launcher: _TrackingLauncher, tmp_path: Path, request
 
     with bound_project_services(worker_launcher, tmp_path, request) as services:
         yield services
+
+
+@pytest.fixture
+def real_events() -> None:
+    """Give the test real services of its own from the start (the default ledger reads this name)."""
+
+
+@pytest.fixture(scope="module")
+def module_real_events(request: pytest.FixtureRequest, addressed_services: AddressedServices) -> Iterator[None]:
+    """One pair of real services a module shares, for a module-scoped fixture that builds a Mission."""
+    from tests._support.default_ledger import renewable_services
+    from tests._support.ledger_harness import real_services_by_address
+
+    with (
+        pytest.MonkeyPatch.context() as environment,
+        real_services_by_address(addressed_services, environment),
+        renewable_services(request, environment),
+    ):
+        yield

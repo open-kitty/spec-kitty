@@ -25,8 +25,9 @@ from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.status import claim_policy_metadata, start_implementation_status
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.ansi import strip_ansi
-from tests.status.conftest import seed_wp_to_planned
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_without_land
+from tests._support.status_seed import status_rows
+from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = pytest.mark.fast
 
@@ -195,7 +196,7 @@ def test_emit_help_documents_review_result_json_not_evidence_verdict() -> None:
 
 _GATE_MISSION_SLUG = "gate-emit"
 _GATE_MID8 = "01KGATE00"
-_GATE_MISSION_ID = "01KGATE00000000000000000000"
+_GATE_MISSION_ID = "01KGATE0000000000000000000"
 _GATE_MISSION_DIRNAME = f"{_GATE_MISSION_SLUG}-{_GATE_MID8}"
 _GATE_COORD_BRANCH = f"kitty/mission-{_GATE_MISSION_DIRNAME}"
 
@@ -229,10 +230,7 @@ def _gate_manifest() -> LanesManifest:
 
 
 def _gate_seed_planned_on_coord(repo: Path) -> None:
-    from specify_cli.coordination.status_service import (
-        EventLogWriteContract,
-        append_event_stream_log,
-    )
+    from tests._support.status_seed import seed_status_events
 
     seed = StatusEvent(
         event_id="01SEEDGENESIS0000000000002",
@@ -249,12 +247,7 @@ def _gate_seed_planned_on_coord(repo: Path) -> None:
     )
     worktree = repo / ".worktrees" / "seed-coord"
     _gate_git(repo, "worktree", "add", "-q", str(worktree), _GATE_COORD_BRANCH)
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _GATE_MISSION_DIRNAME),
-        [seed],
-    )
-    _gate_git(worktree, "add", "-A")
-    _gate_git(worktree, "commit", "-q", "-m", "seed genesis->planned")
+    seed_status_events(worktree / "kitty-specs" / _GATE_MISSION_DIRNAME, [seed])
     _gate_git(repo, "worktree", "remove", "-f", str(worktree))
 
 
@@ -452,6 +445,6 @@ def test_emit_rejection_records_the_reviewer_role(tmp_path: Path, feature_dir: P
     rejected = _emit(tmp_path, "--to", "planned", "--force", "--reason", "rework", "--review-ref", "review:WP01", "--review-result-json", verdict)
 
     assert rejected.exit_code == 0, rejected.output
-    last = json.loads((feature_dir / "status.events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    last = [row for row in status_rows(feature_dir) if "to_lane" in row][-1]
     assert (last["from_lane"], last["to_lane"]) == ("in_review", "planned")
     assert last["actor"]["role"] == "reviewer", last["actor"]

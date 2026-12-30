@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.lane_test_utils import derive_mission_id
 from specify_cli.lanes.claim_base import (
     _claim_base_ref,
     _clear_claim_base,
@@ -22,8 +23,9 @@ from specify_cli.lanes.claim_base import (
 )
 from tests._support.landing import LANDED
 from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.status_seed import start_ledger
 
-pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.fast, pytest.mark.git_repo]
 
 _MISSION_SLUG = "claim-base-01KZZTEST"
 _WP_ID = "WP01"
@@ -300,8 +302,8 @@ def _coord_repo_for_transaction(tmp_path: Path) -> Path:
     return repo
 
 
-def _seed_genesis_to_planned_on_coord(repo: Path) -> None:
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+def _seed_genesis_to_planned(repo: Path) -> None:
+    from tests._support.status_seed import seed_status_events
     from specify_cli.status.models import Lane, StatusEvent
 
     seed_event = StatusEvent(
@@ -317,16 +319,7 @@ def _seed_genesis_to_planned_on_coord(repo: Path) -> None:
         reason="seed",
         execution_mode="worktree",
     )
-    worktree = repo / ".worktrees" / "seed-genesis"
-    _git(repo, "worktree", "add", "-q", str(worktree), _TXN_COORD_BRANCH)
-    coord_feature_dir = worktree / "kitty-specs" / _TXN_MISSION_DIRNAME
-    append_event_stream_log(
-        EventLogWriteContract.coordination_transaction_append(coord_feature_dir),
-        [seed_event],
-    )
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
+    seed_status_events(repo / "kitty-specs" / _TXN_MISSION_DIRNAME, [seed_event])
 
 
 def _approval_evidence() -> dict[str, dict[str, str]]:
@@ -359,7 +352,7 @@ def test_transactional_arm_done_transition_clears_claim_base(tmp_path: Path) -> 
     """(c) the transactional arm's terminal hook clears the ref on ``done``;
     a non-terminal transition (``blocked``) along the way leaves it."""
     repo = _coord_repo_for_transaction(tmp_path)
-    _seed_genesis_to_planned_on_coord(repo)
+    _seed_genesis_to_planned(repo)
     record_claim_base(repo, repo, _TXN_MISSION_SLUG, _TXN_WP_ID)
     assert read_claim_base(repo, _TXN_MISSION_SLUG, _TXN_WP_ID) is not None
 
@@ -382,7 +375,7 @@ def test_transactional_arm_canceled_transition_clears_claim_base(tmp_path: Path)
     """(c) the transactional arm's terminal hook also clears the ref on
     ``canceled``."""
     repo = _coord_repo_for_transaction(tmp_path)
-    _seed_genesis_to_planned_on_coord(repo)
+    _seed_genesis_to_planned(repo)
     record_claim_base(repo, repo, _TXN_MISSION_SLUG, _TXN_WP_ID)
 
     _txn_transition(repo, "claimed")
@@ -433,6 +426,7 @@ def test_primary_fallback_arm_done_transition_clears_claim_base(tmp_path: Path) 
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "seed WP01 task file")
     feature_dir = _feature_dir(repo)
+    start_ledger(feature_dir)
 
     record_claim_base(repo, repo, _ANCESTRY_MISSION_SLUG, _WP_DEP)
 
@@ -472,6 +466,7 @@ def test_primary_fallback_arm_canceled_transition_clears_claim_base(tmp_path: Pa
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "seed WP01 task file")
     feature_dir = _feature_dir(repo)
+    start_ledger(feature_dir)
 
     record_claim_base(repo, repo, _ANCESTRY_MISSION_SLUG, _WP_DEP)
 
@@ -560,7 +555,7 @@ def test_coord_fallback_arm_done_transition_clears_claim_base(tmp_path: Path) ->
     arm's terminal hook (``_fallback_emit_single._coord``, ~577) also clears
     the ref on ``done``."""
     repo = _coord_repo_for_transaction(tmp_path)
-    _seed_genesis_to_planned_on_coord(repo)
+    _seed_genesis_to_planned(repo)
     record_claim_base(repo, repo, _TXN_MISSION_SLUG, _TXN_WP_ID)
 
     _coord_fallback_transition(repo, "claimed")
@@ -578,7 +573,7 @@ def test_coord_fallback_arm_canceled_transition_clears_claim_base(tmp_path: Path
     """(c) review-feedback-2.md Nit 2: the coord-fallback arm's terminal
     hook also clears the ref on ``canceled``."""
     repo = _coord_repo_for_transaction(tmp_path)
-    _seed_genesis_to_planned_on_coord(repo)
+    _seed_genesis_to_planned(repo)
     record_claim_base(repo, repo, _TXN_MISSION_SLUG, _TXN_WP_ID)
 
     _coord_fallback_transition(repo, "claimed")
@@ -676,14 +671,14 @@ def _build_lanes_fixture_for_tip_clear(repo: Path, mission_slug: str, wp_ids: tu
     feature_dir = repo / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        f'{{"mission_id": "{mission_slug}", "mission_slug": "{mission_slug}", "topology": "lanes", "target_branch": "main"}}\n',
+        f'{{"mission_id": "{derive_mission_id(mission_slug)}", "mission_slug": "{mission_slug}", "topology": "lanes", "target_branch": "main"}}\n',
         encoding="utf-8",
     )
     ensure_recorded_lifecycle(feature_dir)
     manifest = LanesManifest(
         version=1,
         mission_slug=mission_slug,
-        mission_id=mission_slug,
+        mission_id=derive_mission_id(mission_slug),
         mission_branch=f"kitty/mission-{mission_slug}",
         target_branch="main",
         lanes=[

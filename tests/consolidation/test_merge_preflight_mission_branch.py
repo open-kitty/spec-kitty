@@ -11,6 +11,7 @@ import pytest
 import typer
 
 import specify_cli.cli.commands.consolidate as merge_mod
+from tests._support.status_seed import start_ledger
 from specify_cli.cli.commands.consolidate import (
     _check_mission_branch,
     _load_merge_state_for_mission,
@@ -134,6 +135,7 @@ def _write_accepted_meta(repo_root: Path) -> None:
     feature_dir = repo_root / "kitty-specs" / MISSION_SLUG
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(json.dumps(ACCEPTED_META_FIELDS), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir)
 
 

@@ -23,9 +23,8 @@ from specify_cli.cli.commands.agent.tasks_status_cmd import _st_load_work_packag
 from specify_cli.core.stale_detection import LIVE_CLAIM_PROCESS_REASON, check_doing_wps_for_staleness
 from specify_cli.frontmatter import SHELL_PID_BASELINE_FIELD
 from specify_cli.status.models import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta
-from specify_cli.status.store import append_annotations_atomic_verified
 from specify_cli.workspace.context import ResolvedWorkspace
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events
 
 pytestmark = pytest.mark.fast
 
@@ -68,7 +67,7 @@ def _seed_snapshot_runtime(feature_dir: Path, wp_id: str, *, shell_pid: str, bas
         ),
     )
     delta = WPInnerStateDelta(shell_pid=int(shell_pid), shell_pid_created_at=baseline) if baseline is not None else WPInnerStateDelta(shell_pid=int(shell_pid))
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(

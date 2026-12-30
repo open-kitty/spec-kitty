@@ -160,7 +160,7 @@ def test_execution_has_begun_reads_any_lane_past_planned() -> None:
     from runtime.next.board_status import BoardStatus
 
     def board(*lanes: Lane) -> BoardStatus:
-        return BoardStatus(lanes={f"WP0{i}": lane for i, lane in enumerate(lanes)}, wp_states={}, has_log=True, weighted_percentage=None, source="path")
+        return BoardStatus(lanes={f"WP0{i}": lane for i, lane in enumerate(lanes)}, wp_states={}, weighted_percentage=None, source="path")
 
     assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.PLANNED)) is False
     assert bridge._board_execution_has_begun(board()) is False
@@ -179,12 +179,10 @@ def test_a_rejected_board_still_points_at_doctor(tmp_path: Path) -> None:
 
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
     assert bridge._history_execution_has_begun(slug, repo, None) is False
-    emit_status_transition(feature_dir, wp_id="WP01", to_lane="claimed", actor="claude", mission_slug=slug, repo_root=repo, fan_out=False)
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="claimed", actor="claude", mission_slug=slug, repo_root=repo)
     # The recorded lifecycle resets from in_progress (event reset); force bridges guards along declared edges only (FR-009).
-    emit_status_transition(feature_dir, wp_id="WP01", to_lane="in_progress", actor="claude", mission_slug=slug, repo_root=repo, fan_out=False)
-    emit_status_transition(
-        feature_dir, wp_id="WP01", to_lane="planned", actor="reviewer", mission_slug=slug, repo_root=repo, fan_out=False, force=True, reason="rejected"
-    )
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="in_progress", actor="claude", mission_slug=slug, repo_root=repo)
+    emit_status_transition(feature_dir, wp_id="WP01", to_lane="planned", actor="reviewer", mission_slug=slug, repo_root=repo, force=True, reason="rejected")
 
     assert bridge._history_execution_has_begun(slug, repo, None) is True
     assert bridge._history_execution_has_begun("no-such-mission", repo, None) is False

@@ -17,6 +17,8 @@ base, never a typed ``OwnedRefusalCode``).
 
 from __future__ import annotations
 
+import json
+
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -202,6 +204,7 @@ class TestFr007StaleRootCopyBoard:
     driven through ``decide_next`` (review cycle 1 finding 8), asserted
     unconditionally, and the WP set is P's (two WPs), not R's stale five."""
 
+    @pytest.mark.usefixtures("real_events")
     def test_stale_root_copy_never_consulted(
         self,
         owned_checkouts,
@@ -482,6 +485,7 @@ class TestFr008NoWedge:
     without a ``ValueError`` / wedge, and the WP-iteration step resolves the
     workspace to P (never R, never a fold-to-R crash)."""
 
+    @pytest.mark.usefixtures("real_events")
     def test_owned_single_branch_board_resolves_implement_at_p(
         self,
         make_owned_checkouts,
@@ -606,6 +610,7 @@ class TestFr008RuntimeWalk:
     run sits at ``analyze`` (the step WP07 put between ``tasks`` and ``implement``)
     advances to ``implement WP01`` in P with no ``ValueError`` / wedge."""
 
+    @pytest.mark.usefixtures("real_events")
     def test_decide_next_from_analyze_issues_implement_wp01_in_p(
         self,
         make_owned_checkouts,
@@ -794,6 +799,14 @@ class TestOwnedGuardFailurePaths:
         assert not looked_for.is_relative_to(checkouts.repository_root / "kitty-specs")
 
 
+def _mark_landed(mission_dir: Path) -> None:
+    meta_path = mission_dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["mission_number"] = 7
+    meta["merged_at"] = "2026-01-02T00:00:00+00:00"
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+
+
 def _merge_stale_copy_in_r(copy_dir: Path, mission_slug: str) -> None:
     """Make R's stale copy of M look MERGED: a ``merged_at`` landing marker (with the
     ``mission_number`` consolidation assigns) and every WP at an acceptable ending on its
@@ -803,16 +816,10 @@ def _merge_stale_copy_in_r(copy_dir: Path, mission_slug: str) -> None:
     ``mission_number`` alone is no evidence of a landing (#5471), so it no longer makes a
     copy look merged.
     """
-    import json
-
     from specify_cli.status.models import Lane, StatusEvent
     from tests._support.status_seed import seed_status_event
 
-    meta_path = copy_dir / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["mission_number"] = 7
-    meta["merged_at"] = "2026-01-02T00:00:00+00:00"
-    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    _mark_landed(copy_dir)
     for wp_id in ("WP01", "WP02", "WP03", "WP04", "WP05"):
         seed_status_event(
             copy_dir,
@@ -874,6 +881,7 @@ class TestOwnedMergedShortCircuit:
 
         assert decision.kind == "terminal"
 
+    @pytest.mark.usefixtures("real_events")
     def test_non_owned_control_still_short_circuits(self, tmp_path: Path) -> None:
         """Same entry, no ``owned=``: a merged plain mission is terminal."""
         from runtime.next import decision as decision_mod
@@ -881,8 +889,8 @@ class TestOwnedMergedShortCircuit:
 
         repo = tmp_path / "control"
         slug = "042-merged-control"
-        scaffold_software_dev(repo, slug, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"})
-        _merge_stale_copy_in_r(repo / "kitty-specs" / slug, slug)
+        scaffold_software_dev(repo, slug, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "approved"})
+        _mark_landed(repo / "kitty-specs" / slug)
 
         decision = decision_mod.decide_next("claude", slug, "success", repo)
 

@@ -11,7 +11,6 @@ raise ``DependencyLaneMergeConflictError`` (FR-009).
 from __future__ import annotations
 
 import dataclasses
-import json
 import subprocess
 from pathlib import Path
 
@@ -26,8 +25,7 @@ from specify_cli.lanes.worktree_allocator import (
     PlanningCommitMergeConflictError,
     allocate_lane_worktree,
 )
-from specify_cli.status.reducer import materialize
-from tests._support.status_seed import replace_status_rows
+from tests._support.status_seed import replace_status_rows, status_rows
 from tests.integration.target_owned_fixtures import (
     LanesProject,
     build_older_version_lanes_project,
@@ -66,18 +64,13 @@ def _dependent_lane_project(tmp_path: Path, *, status_json_divergence: bool = Fa
         with_analysis_report=True,
     )
     commit_broken_upgrade_state(project)
-    events_path = project.feature_dir / "status.events.jsonl"
     kept: list[dict[str, object]] = []
-    for line in events_path.read_text(encoding="utf-8").splitlines():
-        event = json.loads(line)
-        if event["wp_id"] != "WP02":
+    for event in status_rows(project.feature_dir):
+        if event.get("wp_id") != "WP02":
             kept.append(event)
         elif event["to_lane"] == "claimed":
-            event.update(from_lane="genesis", to_lane="planned")
-            kept.append(event)
+            kept.append({**event, "from_lane": "genesis", "to_lane": "planned"})
     replace_status_rows(project.feature_dir, kept)
-    materialize(project.feature_dir)
-    _git(project.repo, "commit", "-qm", "chore: WP02 planned", "--", str(project.feature_dir))
     return project
 
 
@@ -101,12 +94,11 @@ def test_implement_dependent_wp_keeps_its_own_metadata(tmp_path: Path) -> None:
 
 
 def test_implement_dependent_wp_resolves_mixed_metadata_and_status_conflict(tmp_path: Path) -> None:
-    """A MIXED dependency conflict (target-owned metadata + derived status.json) resolves and commits.
+    """A MIXED dependency conflict (target-owned metadata + stored status.json) resolves and commits.
 
     The target-owned resolver takes the metadata to stage 2 but leaves the
-    ``status.json`` conflict, so it declines to commit; the derived-snapshot
-    reconcile then regenerates ``status.json`` from the dependent lane's event
-    log and completes the dependency merge.
+    ``status.json`` conflict, so it declines to commit; the dependent lane then
+    keeps its own stored ``status.json`` and the dependency merge completes.
     """
     project = _dependent_lane_project(tmp_path, status_json_divergence=True)
     lane_b = project.lane_branches["lane-b"]
@@ -126,10 +118,9 @@ def test_implement_dependent_wp_resolves_mixed_metadata_and_status_conflict(tmp_
     merge_parents = _git(project.repo, "log", "--merges", "--format=%P", "-1", lane_b).split()
     assert lane_a_tip in merge_parents
     assert metadata_blob(project.repo, lane_b) == own_metadata
-    merged_status = json.loads(_git(project.repo, "show", f"{lane_b}:{status_path}"))
-    # Regenerated from the event log -- neither side's planted ``{"side": ...}`` snapshot.
-    assert "side" not in merged_status
+    assert _git(project.repo, "show", f"{lane_b}:{status_path}") == lane_b_status
     assert _git(project.lane_worktrees["lane-b"], "status", "--porcelain", "--untracked-files=no") == ""
+    assert not (project.lane_worktrees["lane-b"] / status_path).exists(), "a lane checkout carries no status file"
 
 
 def test_implement_dependent_wp_source_conflict_still_refused(tmp_path: Path) -> None:
@@ -247,7 +238,7 @@ def _raise_runtime_error(*_args: object, **_kwargs: object) -> bool:
 
 @pytest.mark.parametrize(
     "resolver",
-    ["_complete_merge_after_target_owned_resolution", "reconcile_derived_status_snapshot_conflicts"],
+    ["_complete_merge_after_target_owned_resolution", "keep_receiving_status_files"],
 )
 def test_resolver_failure_still_rolls_back_atomically(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolver: str) -> None:
     """A RuntimeError from a conflict resolver must not skip the #1915 abort + reset path."""

@@ -16,8 +16,7 @@ from ulid import ULID
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.cli.commands.agent.tasks_transition_core import Emit, _guard_subtasks, decide_transition
 from specify_cli.status import InnerStateChanged, Lane, StatusEvent, WPInnerStateDelta, wp_snapshot_state
-from specify_cli.status.store import append_annotations_atomic_verified
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, seed_status_events
 from tests._support.tasks_transition_request import base_request
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -44,7 +43,7 @@ def _write_shared_id_mission(repo: Path, slug: str) -> Path:
     """Two authored WPs with genuinely incomplete event-sourced T001/T002 slots."""
     mission_dir = repo / "kitty-specs" / slug
     (mission_dir / "tasks").mkdir(parents=True)
-    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTMISSION", "status_phase": "1"}), encoding="utf-8")
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": "01TESTM1SS10N0000000000000", "status_phase": "1"}), encoding="utf-8")
     (mission_dir / "tasks.md").write_text("# Tasks\n\n## WP01\nSubtasks: T001, T002\n\n## WP02\nSubtasks: T001, T002\n", encoding="utf-8")
     for wp_id in ("WP01", "WP02"):
         (mission_dir / "tasks" / f"{wp_id}-test.md").write_text(
@@ -65,7 +64,7 @@ def _write_shared_id_mission(repo: Path, slug: str) -> Path:
                 reason="incomplete shared-id fixture",
             ),
         )
-        append_annotations_atomic_verified(
+        seed_status_events(
             mission_dir,
             [
                 InnerStateChanged(

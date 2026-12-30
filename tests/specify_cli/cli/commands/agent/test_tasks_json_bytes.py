@@ -45,9 +45,9 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
-from tests._support.mission_definition import record_mission_type
 
 # In-process CliRunner over the ``app`` object — no subprocess, no git — so the
 # whole suite stays in the ``fast`` lane, matching the sibling

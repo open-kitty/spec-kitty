@@ -20,8 +20,9 @@ from specify_cli.status.lane_reader import (
     has_event_log,
 )
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.store import EVENTS_FILENAME
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.store import read_events
+from tests._support.status_seed import seed_status_event, start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -44,11 +45,12 @@ def _make_feature_dir(tmp_path: Path, slug: str = "099-test-feature") -> Path:
         "---\nwork_package_id: WP02\ntitle: Test WP02\n---\n# WP02\n",
         encoding="utf-8",
     )
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": derive_mission_id(slug), "mission_slug": slug}), encoding="utf-8")
     return feature_dir
 
 
 def _write_event(feature_dir: Path, wp_id: str, to_lane: str, from_lane: str = "planned") -> None:
-    """Append a single status event to the feature's event log."""
+    """Record a single move in the Mission's ledger."""
     event = StatusEvent(
         event_id=f"01TEST{wp_id}{to_lane.upper()[:4]}",
         mission_slug=feature_dir.name,
@@ -69,7 +71,7 @@ def _write_event(feature_dir: Path, wp_id: str, to_lane: str, from_lane: str = "
 
 
 class TestEventLogAbsent:
-    """When status.events.jsonl does not exist, all readers must hard-fail."""
+    """When the Mission has no ledger, all readers must hard-fail."""
 
     def test_has_event_log_returns_false(self, tmp_path: Path) -> None:
         feature_dir = _make_feature_dir(tmp_path)
@@ -77,12 +79,12 @@ class TestEventLogAbsent:
 
     def test_get_wp_lane_raises(self, tmp_path: Path) -> None:
         feature_dir = _make_feature_dir(tmp_path)
-        with pytest.raises(CanonicalStatusNotFoundError, match="Canonical status not found"):
+        with pytest.raises(CanonicalStatusNotFoundError, match="MISSION_LEDGER_NOT_FOUND"):
             get_wp_lane(feature_dir, "WP01")
 
-    def test_get_wp_lane_error_mentions_finalize_tasks(self, tmp_path: Path) -> None:
+    def test_get_wp_lane_error_names_the_way_out(self, tmp_path: Path) -> None:
         feature_dir = _make_feature_dir(tmp_path)
-        with pytest.raises(CanonicalStatusNotFoundError, match="finalize-tasks"):
+        with pytest.raises(CanonicalStatusNotFoundError, match="spec-kitty agent mission create"):
             get_wp_lane(feature_dir, "WP01")
 
     def test_get_wp_lane_error_includes_mission_slug(self, tmp_path: Path) -> None:
@@ -92,7 +94,7 @@ class TestEventLogAbsent:
 
     def test_get_all_wp_lanes_raises(self, tmp_path: Path) -> None:
         feature_dir = _make_feature_dir(tmp_path)
-        with pytest.raises(CanonicalStatusNotFoundError, match="Canonical status not found"):
+        with pytest.raises(CanonicalStatusNotFoundError, match="MISSION_LEDGER_NOT_FOUND"):
             get_all_wp_lanes(feature_dir)
 
     def test_work_package_lane_property_raises(self, tmp_path: Path) -> None:
@@ -179,10 +181,10 @@ class TestEventLogExistsWPMissing:
         )
         assert wp.lane == "uninitialized"
 
-    def test_empty_event_log_returns_uninitialized(self, tmp_path: Path) -> None:
-        """An existing but empty event log file: all WPs are uninitialized."""
+    def test_a_ledger_with_no_work_packages_returns_uninitialized(self, tmp_path: Path) -> None:
+        """A created Mission whose work packages were not finalized: all WPs are uninitialized."""
         feature_dir = _make_feature_dir(tmp_path)
-        (feature_dir / EVENTS_FILENAME).write_text("", encoding="utf-8")
+        start_ledger(feature_dir)
         assert has_event_log(feature_dir)
         assert get_wp_lane(feature_dir, "WP01") == "uninitialized"
 
@@ -248,7 +250,7 @@ class TestEventLogExistsWPHasState:
         assert lanes["WP02"] == "for_review"
 
     def test_no_frontmatter_consulted(self, tmp_path: Path) -> None:
-        """Even if frontmatter says 'done', event log lane is authoritative."""
+        """Even if frontmatter says 'done', the recorded lane is authoritative."""
         feature_dir = _make_feature_dir(tmp_path)
         # Write frontmatter with lane: done
         wp_path = feature_dir / "tasks" / "WP01.md"
@@ -256,12 +258,12 @@ class TestEventLogExistsWPHasState:
             "---\nwork_package_id: WP01\ntitle: Test\nlane: done\n---\n# WP01\n",
             encoding="utf-8",
         )
-        # But event log says claimed
+        # But the ledger says claimed
         _write_event(feature_dir, "WP01", "claimed")
         assert get_wp_lane(feature_dir, "WP01") == "claimed"
 
     def test_get_lane_from_frontmatter_uses_event_log(self, tmp_path: Path) -> None:
-        """get_lane_from_frontmatter reads from event log, not frontmatter."""
+        """get_lane_from_frontmatter reads the recorded status, not frontmatter."""
         from specify_cli.task_utils import get_lane_from_frontmatter
 
         feature_dir = _make_feature_dir(tmp_path)
@@ -282,15 +284,16 @@ class TestEventLogExistsWPHasState:
 class TestMergePreflightHardFail:
     """merge.py _mark_wp_merged_done handles absent canonical state explicitly."""
 
-    def test_mark_wp_merged_done_skips_without_event_log(self, tmp_path: Path) -> None:
+    def test_mark_wp_merged_done_records_nothing_without_history(self, tmp_path: Path) -> None:
         """_mark_wp_merged_done should not invent done state without canonical history."""
         from specify_cli.consolidation.done_bookkeeping import _mark_wp_merged_done
 
         feature_dir = _make_feature_dir(tmp_path)
+        start_ledger(feature_dir)
         _mark_wp_merged_done(
             repo_root=tmp_path,
             mission_slug=feature_dir.name,
             wp_id="WP01",
             target_branch="main",
         )
-        assert not (feature_dir / EVENTS_FILENAME).exists()
+        assert read_events(feature_dir) == []

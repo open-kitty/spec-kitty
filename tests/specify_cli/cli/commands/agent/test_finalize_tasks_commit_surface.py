@@ -28,14 +28,13 @@ Uses git (a real coordination worktree is needed to reproduce the bug).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 import subprocess
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
-
-from tests._support.ledger_harness import PredeterminedLedger
 import typer
 
 from mission_runtime import MissionArtifactKind, MissionTopology, resolve_placement_only
@@ -44,6 +43,7 @@ from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.lanes.persistence import read_lanes_json
 from tests._factories.coord_mission import COORD_TOPOLOGIES, CoordMission, make_coord_mission
+from tests._support.ledger_harness import PredeterminedLedger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -341,17 +341,22 @@ def _errors(emitted: list[dict[str, object]]) -> list[str]:
 def test_finalize_names_the_rows_an_unavailable_service_did_not_record(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predetermined_ledger: PredeterminedLedger
 ) -> None:
-    """The tasks are committed, so finalize succeeds, and says which rows the ledger lacks and how to add them."""
+    """The tasks are committed and the status recorded, so finalize succeeds, and says which Mission rows the ledger lacks and how to add them."""
     from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
     from specify_cli.status.ledger_services import bound_seams
 
     coord = make_coord_mission(tmp_path, COORD_TOPOLOGIES[0], slug="unrecorded-rows")
     _write_coord_finalize_fixture(coord)
 
-    def unavailable(_root: Path) -> Any:
+    def unavailable(*_args: object, **_kwargs: object) -> Any:
         raise ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, "cannot fetch the write service", "run `spec-kitty service fetch`")
 
-    with bound_seams(unavailable, predetermined_ledger.read_seam):
+    def gone_after_the_status_moves(root: Path) -> Any:
+        writer = predetermined_ledger.write_seam(root)
+        monkeypatch.setattr(writer, "record_mission_rows", unavailable)
+        return writer
+
+    with bound_seams(gone_after_the_status_moves, predetermined_ledger.read_seam):
         success = _success_payload(_run_real_finalize(monkeypatch, coord))
 
     unrecorded = success["unrecorded_ledger_rows"]
@@ -362,66 +367,45 @@ def test_finalize_names_the_rows_an_unavailable_service_did_not_record(
 
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_finalize_lifecycle_events_share_the_move_task_log(
+def test_finalize_lifecycle_events_go_to_the_ledger_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, predetermined_ledger: PredeterminedLedger
 ) -> None:
     """US2.2: finalize's WPCreated/TasksCompleted go to the Mission's ledger (the write seam), never
-    to a local log: no row in the repository-root checkout, and the coordination log ``move-task``
-    appends to keeps only work-package rows.
+    to a local log in the repository-root checkout or the coordination worktree.
     """
     coord = make_coord_mission(tmp_path, topology, slug="wp15-us22")
     _write_coord_finalize_fixture(coord)
-
-    # Precondition: ``spec-kitty agent mission create`` (outside this WP's
-    # scope -- WP21's SC-001 probe owns sweeping this residue) may ALREADY
-    # have left a committed root-checkout copy of ``status.events.jsonl``
-    # (MissionCreated/SpecifyStarted). Capture it before finalize runs so the
-    # assertion below is "finalize added nothing new", not "no root copy can
-    # ever exist" -- a stricter claim than FR-003 makes.
-    root_log = coord.root_mission_dir / "status.events.jsonl"
-    root_rows_before = root_log.read_text(encoding="utf-8") if root_log.exists() else None
 
     emitted = _run_real_finalize(monkeypatch, coord)
     success = _success_payload(emitted)
     assert success["bootstrap"]["newly_seeded"] >= 1
 
-    sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in request.rows]
+    sent = [str(row.actual_instance.event_type) for _what, _mission, request, _key in predetermined_ledger.writes for row in getattr(request, "rows", [])]
     assert {"WPCreated", "TasksCompleted"} <= set(sent), sent
-    coord_log = coord.coord_mission_dir / "status.events.jsonl"
-    coord_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert not [row for row in coord_rows if row.get("event_type")], f"no lifecycle row is written to the coordination log; rows={coord_rows}"
+    for checkout_copy in (coord.root_mission_dir, coord.coord_mission_dir):
+        assert not (checkout_copy / "status.events.jsonl").exists(), f"finalize wrote a local status log in {checkout_copy}"
 
-    root_rows_after = root_log.read_text(encoding="utf-8") if root_log.exists() else None
-    assert root_rows_after == root_rows_before, (
-        f"finalize must add NO rows to the repository-root checkout's status log (FR-003 single home); before={root_rows_before!r} after={root_rows_after!r}"
-    )
-    if root_rows_after is not None:
-        root_event_types = {json.loads(line).get("event_type") for line in root_rows_after.splitlines() if line.strip()}
-        assert "WPCreated" not in root_event_types and "TasksCompleted" not in root_event_types and "TasksStarted" not in root_event_types, (
-            f"finalize's OWN lifecycle events must never land in the root checkout; root_event_types={root_event_types}"
-        )
 
-    # move-task's own event (claim WP01) lands in the SAME log, with an
-    # increasing lamport relative to the finalize-emitted rows.
-    _seed_execution_begun(coord, coord.mission_dir_name)
-    after_rows = [json.loads(line) for line in coord_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(after_rows) == len(coord_rows) + 1, "the claim event must append to the SAME coordination log finalize wrote"
+def _write_coord_only_matrix(coord: CoordMission) -> tuple[Path, Callable[[], str]]:
+    """Leave an uncommitted acceptance matrix in the coordination copy only; returns it and its ``git status``."""
+    matrix = coord.coord_mission_dir / "acceptance-matrix.json"
+    assert not (coord.root_mission_dir / matrix.name).exists()
+    matrix.write_text(json.dumps({"mission_slug": coord.mission_dir_name, "criteria": [], "negative_invariants": []}), encoding="utf-8")
+    relative = str(matrix.relative_to(coord.coord_worktree_path))
+    return matrix, lambda: _git_stdout(coord.coord_worktree_path, "status", "--porcelain", "--", relative)
 
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
-def test_finalize_sees_coord_only_lifecycle_dirt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
+def test_finalize_sees_coord_only_dirt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
     """R10: finalize's pre-commit dirtiness check must see COORD-only dirt.
 
-    Precondition built directly (post-tasks squad R-M4): after the first
-    finalize run establishes the coordination surface, append an EXTRA,
-    UNCOMMITTED status row directly to the coordination copy of the log — the
-    coordination copy is dirty, the repository-root checkout carries no
-    status log at all (this Mission's whole point).
+    Precondition built directly: after the first finalize run establishes the
+    coordination surface, an uncommitted acceptance matrix is written to the
+    coordination copy only.
 
     B4 (cycle 2): this END-TO-END scenario is a sanity check, not the
     authoritative regression pin -- a full real finalize run's OWN side
-    effects (bootstrap's ``materialize()`` writing a root ``status.json``; a
-    re-finalize potentially rewriting ``lanes.json``) can leave the ROOT
+    effects (a re-finalize potentially rewriting ``lanes.json``) can leave the ROOT
     porcelain genuinely dirty too, so this test alone cannot distinguish
     "coordination-only dirt is honored" from "root happens to be dirty
     anyway". The authoritative, mutation-sensitive FR-007b pin is
@@ -433,24 +417,8 @@ def test_finalize_sees_coord_only_lifecycle_dirt(tmp_path: Path, monkeypatch: py
     _write_coord_finalize_fixture(coord)
     _run_real_finalize(monkeypatch, coord)
 
-    coord_log = coord.coord_mission_dir / "status.events.jsonl"
-    assert coord_log.exists()
-    # Precondition assertion (R-M4): the coordination copy must be clean
-    # before we dirty it, so the red cannot come from a stale fixture.
-    status = _git_stdout(coord.coord_worktree_path, "status", "--porcelain", "--", str(coord_log.relative_to(coord.coord_worktree_path)))
-    assert status == "", f"precondition failed: coordination log must start clean; got {status!r}"
-
-    _seed_execution_begun(coord, coord.mission_dir_name)
-    status = _git_stdout(coord.coord_worktree_path, "status", "--porcelain", "--", str(coord_log.relative_to(coord.coord_worktree_path)))
-    assert status != "", "precondition failed: the coordination log must be dirty after the direct append"
-    # The root checkout's own status-log copy (if ``mission create`` left one
-    # -- WP21's SC-001 probe owns sweeping that residue, out of this WP's
-    # scope) must stay CLEAN: this WP's claim is that finalize sees the
-    # COORD-only dirt, not that no root copy can ever exist.
-    root_log = coord.root_mission_dir / "status.events.jsonl"
-    if root_log.exists():
-        root_status = _git_stdout(coord.repo_root, "status", "--porcelain", "--", str(root_log.relative_to(coord.repo_root)))
-        assert root_status == "", f"precondition failed: the root checkout's status log must stay clean; got {root_status!r}"
+    matrix, porcelain = _write_coord_only_matrix(coord)
+    assert porcelain() != "", "precondition failed: the coordination copy must be dirty"
 
     emitted = _run_real_finalize(monkeypatch, coord)
     success = _success_payload(emitted)
@@ -458,8 +426,8 @@ def test_finalize_sees_coord_only_lifecycle_dirt(tmp_path: Path, monkeypatch: py
         f"coordination-only dirt must not read as 'no changes'; success={success}"
     )
 
-    status_after = _git_stdout(coord.coord_worktree_path, "status", "--porcelain", "--", str(coord_log.relative_to(coord.coord_worktree_path)))
-    assert status_after == "", "the coordination-only dirt must have been committed to the coordination branch"
+    assert porcelain() == "", "the coordination-only dirt must have been committed to the coordination branch"
+    assert not (coord.root_mission_dir / matrix.name).exists()
 
 
 @pytest.mark.parametrize("topology", COORD_TOPOLOGIES)
@@ -746,9 +714,6 @@ def test_an_explicit_refresh_clears_the_derived_marker(tmp_path: Path, monkeypat
     _run_real_finalize(monkeypatch, coord)
     derived = read_lanes_json(coord.root_mission_dir)
     assert derived is not None and (derived.planning_commit_sha, derived.planning_commit_derived) == (original_pin, True)
-    # The fixture tracks the coordination worktree as a gitlink; record where the plain finalize moved it.
-    _git_stdout(coord.repo_root, "add", "-A")
-    _git_stdout(coord.repo_root, "commit", "-q", "-m", "fixture: settle the coordination gitlink")
 
     emitted = _run_real_finalize(monkeypatch, coord, refresh=True)
 
@@ -1051,28 +1016,10 @@ def test_finalize_fails_closed_on_remote_only_coordination_branch(tmp_path: Path
     assert remote_tip_after == remote_tip_before, "nothing may be written to the coordination branch on refusal"
 
 
-def test_finalize_fails_closed_on_coord_seed_fork_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A genuine fork (root and coordination status logs have diverged,
-    uncommitted content on both sides) refuses ``write_dir`` with
-    ``COORD_SEED_FORK_REFUSED`` -- must fail finalize closed, never swallow.
-    """
-    from tests._factories.coord_mission import make_fork_fixture
-
-    fork = make_fork_fixture(tmp_path, "root_uncommitted_coord_untracked", MissionTopology.COORD, stream="status_log")
-    _write_coord_finalize_fixture(fork)
-
-    emitted = _run_real_finalize(monkeypatch, fork)
-
-    assert not any(payload.get("result") == "success" for payload in emitted), f"a genuine fork must never report success; emitted={emitted}"
-    assert _errors(emitted), f"a genuine fork must emit a clean error, not a silent swallow; emitted={emitted}"
-    assert _LAST_FINALIZE_EXIT_CODE and _LAST_FINALIZE_EXIT_CODE[-1] != 0, "the refusal must exit non-zero"
-
-
 # ---------------------------------------------------------------------------
 # B4 (cycle 2, MEDIUM): R10 must be red for the right reason -- the root
 # porcelain check for a FULL finalize run is always dirty on a
-# coordination-routed Mission (bootstrap's own ``materialize()`` writes a
-# root ``status.json``; a re-finalize can rewrite ``lanes.json``), which
+# coordination-routed Mission (a re-finalize can rewrite ``lanes.json``), which
 # masks the ``has_relevant_changes = primary_dirty or coord_dirty`` mutation.
 # A DIRECT unit test of ``_resolve_finalize_commit_candidates``, with every
 # root PRIMARY candidate committed first, isolates the real FR-007b signal.
@@ -1096,19 +1043,16 @@ def test_resolve_finalize_commit_candidates_sees_coord_only_dirt_with_clean_root
     _run_real_finalize(monkeypatch, coord)
 
     # Commit every remaining root residue so the PRIMARY porcelain check is
-    # unambiguously clean (bootstrap's own materialize() can leave a root
-    # status.json; a re-finalize can rewrite lanes.json -- neither is this
-    # WP's concern, but both must not be allowed to mask the signal here).
+    # unambiguously clean (a re-finalize can rewrite lanes.json, which must
+    # not be allowed to mask the signal here).
     _git_stdout(coord.repo_root, "add", "-A")
     status = _git_stdout(coord.repo_root, "status", "--porcelain")
     if status:
         _git_stdout(coord.repo_root, "commit", "-q", "-m", "fixture: commit remaining root residue")
     assert _git_stdout(coord.repo_root, "status", "--porcelain") == "", "precondition failed: root checkout must be fully clean"
 
-    _seed_execution_begun(coord, coord.mission_dir_name)
-    coord_log = coord.coord_mission_dir / "status.events.jsonl"
-    coord_status = _git_stdout(coord.coord_worktree_path, "status", "--porcelain", "--", str(coord_log.relative_to(coord.coord_worktree_path)))
-    assert coord_status != "", "precondition failed: the coordination log must be dirty"
+    _matrix, porcelain = _write_coord_only_matrix(coord)
+    assert porcelain() != "", "precondition failed: the coordination copy must be dirty"
 
     planning_dir = coord.root_mission_dir
     tasks_dir = planning_dir / "tasks"

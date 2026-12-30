@@ -39,6 +39,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.status_seed import status_rows
 from tests.integration.test_default_mission_consolidate_lands_primary import (
     _ANALYSIS,
     _SHIM,
@@ -58,7 +59,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     run_finalize,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("module_real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _NEW = "develop"
 _REASON = "e2e-default"
@@ -148,23 +149,12 @@ def _assert_retargeted(run: Run, owned: tuple[str, ...]) -> None:
     assert history[-1]["from"] == _TARGET and history[-1]["to"] == _NEW, history
     assert meta["mission_number"] == 1, meta
     assert not meta.get("coordination_branch"), meta
-    events = git(built.root, "show", f"{_NEW}:{built.rel}/status.events.jsonl")
-    lanes = _done_wps(events)
-    assert lanes == {f"WP0{i}" for i in range(1, len(owned) + 1)}, events[-2000:]
+    rows = status_rows(built.root / built.rel)
+    last = {row["wp_id"]: row["to_lane"] for row in rows if "to_lane" in row}
+    assert last == {f"WP0{i}": "done" for i in range(1, len(owned) + 1)}, rows
     assert git(built.root, "rev-parse", _TARGET) == run.work_tip, "the old target moved"
     assert not git(built.root, "status", "--porcelain", "--", "kitty-specs"), git(built.root, "status", "--porcelain")
     assert not branch_exists(built, built.mission.topic)
-
-
-def _done_wps(events_text: str) -> set[str]:
-    """The WPs whose newest event (file order) moves them to ``done``."""
-    last: dict[str, str] = {}
-    for line in events_text.splitlines():
-        if line.strip():
-            event = json.loads(line)
-            if "to_lane" in event and "wp_id" in event:
-                last[event["wp_id"]] = event["to_lane"]
-    return {wp for wp, lane in last.items() if lane == "done"}
 
 
 @pytest.fixture(autouse=True)
@@ -173,7 +163,7 @@ def _quiet_status_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(scope="module")
-def coord_retarget(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Run]:
+def coord_retarget(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Run]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build(tmp_path_factory.mktemp("coord-retarget"))
@@ -182,7 +172,7 @@ def coord_retarget(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Run]:
 
 
 @pytest.fixture(scope="module")
-def single_retarget(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Run]:
+def single_retarget(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Run]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build_single_branch(tmp_path_factory.mktemp("single-retarget"))

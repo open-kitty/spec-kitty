@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from specify_cli.acceptance import AcceptanceDefinitionError, collect_feature_summary
 from specify_cli.cli.commands.accept import accept
+from tests._support.status_seed import start_ledger
 from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -62,6 +63,7 @@ def _repo(tmp_path: Path, *, recorded: bool, wp_file: bool = True) -> Path:
         )
     if recorded:
         record_mission_type(feature_dir)
+    start_ledger(feature_dir)
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root

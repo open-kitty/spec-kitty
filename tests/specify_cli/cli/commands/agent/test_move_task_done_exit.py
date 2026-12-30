@@ -132,7 +132,7 @@ def _assert_nothing_recorded(m: h.ReworkMission, before: tuple[Any, ...]) -> Non
     assert _last_lane_event(m)["to_lane"] == "done"
 
 
-@pytest.mark.parametrize("target", ["approved", "in_progress", "for_review", "in_review", "claimed", "doing"])
+@pytest.mark.parametrize("target", ["approved", "in_progress", "for_review", "in_review", "claimed"])
 def test_unforced_exit_from_done_is_refused_and_records_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
     m = _done_mission(tmp_path, monkeypatch)
     before = _snapshot(m)
@@ -150,8 +150,6 @@ def test_unforced_exit_from_done_is_refused_and_records_nothing(tmp_path: Path, 
 
 def test_unforced_planned_with_feedback_from_done_commits_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     m = _done_mission(tmp_path, monkeypatch)
-    _git(m, "add", "-A")
-    _git(m, "commit", "-qm", "fixture")
     head0 = _git(m, "rev-parse", "HEAD").strip()
     before = _snapshot(m)
 
@@ -221,10 +219,10 @@ def test_blocked_and_canceled_from_done_stay_refused(tmp_path: Path, monkeypatch
 
 
 def test_unforced_non_done_backward_move_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ratchet: a non-done backward move keeps today's forced rewind.
+    """Ratchet: a non-done backward move keeps its declared, unforced rewind.
 
     The move is one the recorded ``work-package`` lifecycle declares (``in_review ->
-    planned``, a rejection the wire contract records forced); the #5447 refusal of an
+    planned``, a review rejection); the #5447 refusal of an
     unforced exit from ``done`` must not reach it.
     """
     m = h.build_mission(tmp_path, monkeypatch)
@@ -238,5 +236,5 @@ def test_unforced_non_done_backward_move_is_unchanged(tmp_path: Path, monkeypatc
     assert result.exit_code == 0, result.output
     last = _last_lane_event(m)
     assert (last["from_lane"], last["to_lane"]) == ("in_review", "planned")
-    assert last["force"] is True
+    assert last["force"] is False
     assert str(last.get("reason") or "").startswith("backward rewind: in_review -> planned")

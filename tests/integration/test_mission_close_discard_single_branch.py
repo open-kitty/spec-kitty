@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 from specify_cli import app as root_app
 from tests.core.test_mission_create_protected_single_branch import _finalized_protected_mission
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
 runner = CliRunner()
 

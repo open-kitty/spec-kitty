@@ -23,15 +23,22 @@ import typer
 
 from mission_runtime import ActionContextError, OwnedCheckout, OwnedRefusalCode
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
-from specify_cli.cli.commands import _owned_checkout
-from specify_cli.cli.commands.agent import tasks, tasks_finalize_validation, tasks_mark_status, tasks_move_task, tasks_shared, tasks_verdict_persistence
-from specify_cli.cli.commands.agent import mission_check_prerequisites, tasks_parsing_validation
-from specify_cli.cli.commands import spec_commit_cmd
+from specify_cli.cli.commands import _owned_checkout, spec_commit_cmd
+from specify_cli.cli.commands.agent import (
+    mission_check_prerequisites,
+    tasks,
+    tasks_finalize_validation,
+    tasks_mark_status,
+    tasks_move_task,
+    tasks_parsing_validation,
+    tasks_shared,
+    tasks_verdict_persistence,
+)
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
 from specify_cli.status import Lane
+from tests._support.mission_definition import record_mission_type
 from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts, owned_checkouts
 from tests.integration.test_explicit_checkout_commands import checkouts, invoke
-from tests._support.mission_definition import record_mission_type
 
 __all__ = ["checkouts", "make_owned_checkouts", "owned_checkouts"]
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -179,7 +186,6 @@ def _move_state(**overrides: Any) -> Any:
         "assignee": None,
         "note": None,
         "shell_pid": None,
-        "tracker_ref": None,
         "mission_slug": "",
         "main_repo_root": Path(),
         "target_branch": "",
@@ -294,12 +300,11 @@ class TestSharedReadersTakeTheFact:
     def test_read_transactional_wp_lane_forwards_the_fact(self, fact: OwnedCheckout, monkeypatch: pytest.MonkeyPatch) -> None:
         seen: dict[str, Any] = {}
 
-        def _fake_read(**kwargs: Any) -> list[Any]:
+        def _fake_read(**kwargs: Any) -> Any:
             seen.update(kwargs)
-            return []
+            return SimpleNamespace(lane=Lane.PLANNED)
 
-        monkeypatch.setattr(tasks_finalize_validation, "read_events_transactional", _fake_read)
-        monkeypatch.setattr(tasks_finalize_validation, "_wp_lane_from_status_events", lambda _events, _wp: Lane.PLANNED)
+        monkeypatch.setattr(tasks_finalize_validation, "read_current_wp_state_transactional", _fake_read)
 
         lane = tasks_finalize_validation._read_transactional_wp_lane(
             feature_dir=fact.mission_dir,
@@ -344,8 +349,6 @@ class TestMarkStatusFailureEnvelope:
             "event_ids": [],
             "applied_wps": [],
             "destination_ref": None,
-            "status_events_path": None,
-            "status_snapshot_path": None,
             "dirty": None,
         }
 
@@ -354,15 +357,11 @@ class TestMarkStatusFailureEnvelope:
             event_ids=["E1"],
             applied_wps=["WP01"],
             destination_ref="codex/owned",
-            status_events_path=tmp_path / "status.events.jsonl",
-            status_snapshot_path=tmp_path / "status.json",
             dirty=False,
         )
         assert payload["state_applied"] is True
         assert payload["event_ids"] == ["E1"]
         assert payload["applied_wps"] == ["WP01"]
-        assert payload["status_events_path"] == str(tmp_path / "status.events.jsonl")
-        assert payload["status_snapshot_path"] == str(tmp_path / "status.json")
         assert payload["dirty"] is False
 
     @pytest.mark.parametrize("json_output", [True, False])
@@ -384,8 +383,6 @@ class TestMarkStatusFailureEnvelope:
             assert context["event_ids"] == ["E1"]
             assert context["applied_wps"] == ["WP01"]
             assert context["destination_ref"] == fact.write_branch
-            assert context["status_events_path"] == str(fact.mission_dir / "status.events.jsonl")
-            assert context["status_snapshot_path"] is None
             assert context["dirty"] is False
             assert captured.err == ""
         else:
@@ -403,7 +400,6 @@ class TestMarkStatusFailureEnvelope:
 
         payload = json.loads(capsys.readouterr().out)
         assert payload["error"]["code"] == "MARK_STATUS_FAILED"
-        assert payload["context"]["status_snapshot_path"] == str(fact.mission_dir / "status.json")
 
 
 # ---------------------------------------------------------------------------

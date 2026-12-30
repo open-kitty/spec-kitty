@@ -13,7 +13,7 @@ The seeded repo carries two missions:
   (a legacy value this codebase never writes). Fully repairable: ``--fix``
   normalizes the value away and the mission completes successfully.
 * ``audit-blocking-mission`` (b) — a genuinely audit-blocking shape (a corrupt,
-  non-JSON ``status.events.jsonl``). ``run_audit`` flags it ``CORRUPT_JSONL``,
+  non-JSON ``meta.json``). ``run_audit`` flags it ``CORRUPT_JSON``,
   which is a blocker; the repair cannot heal it, so it stays invalid.
 
 The suite asserts, against the real objects:
@@ -57,8 +57,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 LEGACY_SLUG = "legacy-change-mode-mission"
 BLOCKED_SLUG = "audit-blocking-mission"
 _LEGACY_MISSION_ID = "01KWNP7Q8R9TVWXY2Z3A4B5C00"
-_BLOCKED_MISSION_ID = "01KWNP7Q8R9TVWXY2Z3A4B5C11"
-_CORRUPT_STATUS_ROW = "this is not valid json{{{\n"
+_CORRUPT_META = "this is not valid json{{{\n"
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -96,16 +95,12 @@ def _seed_repo(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
 
-    # (b) genuinely audit-blocking — a corrupt, non-JSON status.events.jsonl that
-    # ``run_audit`` flags CORRUPT_JSONL (a blocker) and the repair
+    # (b) genuinely audit-blocking — a corrupt, non-JSON meta.json that
+    # ``run_audit`` flags CORRUPT_JSON (a blocker) and the repair
     # cannot heal, so the dry-run must keep refusing it.
     blocked = primary / "kitty-specs" / BLOCKED_SLUG
     blocked.mkdir(parents=True)
-    (blocked / "meta.json").write_text(
-        _meta(BLOCKED_SLUG, _BLOCKED_MISSION_ID),
-        encoding="utf-8",
-    )
-    (blocked / "status.events.jsonl").write_text(_CORRUPT_STATUS_ROW, encoding="utf-8")
+    (blocked / "meta.json").write_text(_CORRUPT_META, encoding="utf-8")
 
     _git(primary, "add", ".")
     _git(primary, "commit", "-q", "-m", "baseline")

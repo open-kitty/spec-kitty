@@ -333,6 +333,7 @@ def test_accept_command_normalizes_detached_head_before_matrix_gate(
         marker="DETACHED-HEAD-MUST-NOT-REACH-MATRIX",
     )
     assert ctf._git(ctx.repo, "branch", "--show-current") == ""
+    ctf.record_fixture_status(ctx)
     monkeypatch.chdir(ctx.repo)
 
     payload = _run_public_accept_diagnosis(ctx.slug)
@@ -757,6 +758,7 @@ def test_accept_command_forwards_normal_branch_to_matrix_gate(
         verdict="fail",
         marker="INVOCATION-BRANCH-FLOW-THROUGH",
     )
+    ctf.record_fixture_status(ctx)
     monkeypatch.chdir(ctx.repo)
 
     payload = _run_public_accept_diagnosis(ctx.slug)

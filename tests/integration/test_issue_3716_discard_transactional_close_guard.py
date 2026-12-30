@@ -37,6 +37,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from tests._support.status_seed import start_ledger
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands import mission_type
@@ -126,8 +127,7 @@ def coord_mission(tmp_path: Path) -> Path:
         ),
         encoding="utf-8",
     )
-    (fdir / "status.events.jsonl").write_text("", encoding="utf-8")
-    (fdir / "status.json").write_text("{}", encoding="utf-8")
+    start_ledger(fdir)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed primary mission surface")
 

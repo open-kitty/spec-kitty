@@ -9,7 +9,7 @@ import pytest
 from tests._support.mission_definition import record_mission_type
 from runtime.next.decision import DecisionKind
 from specify_cli.status.models import Lane, StatusEvent
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import advance_to_step, direct_on_main_meta
 
@@ -41,6 +41,7 @@ def _scaffold(
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
     write_single_lane_manifest(feature_dir, wp_ids=tuple(wps.keys()))
+    start_ledger(feature_dir)
     for wp_id, lane in wps.items():
         deps_literal = json.dumps((dependencies or {}).get(wp_id, []))
         (tasks_dir / f"{wp_id}.md").write_text(

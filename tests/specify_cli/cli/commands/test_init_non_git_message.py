@@ -24,7 +24,6 @@ from specify_cli.cli.commands import init as init_module
 from specify_cli.cli.commands.init import register_init_command
 from specify_cli.template.manager import TemplateCopyResult
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 NOT_A_GIT_REPO = re.compile(r"not\s+a\s+git\s+repository", re.IGNORECASE)

@@ -10,8 +10,7 @@ carries ``remediation = {"kind": "materialized_coordination_worktree", "path": <
 for an already materialized worktree, query mode (which never materializes), a deleted
 coordination branch, or a Mission without coordination topology.
 
-Fixture: the #7507 Mission (WP01 ``planned``, WP02 ``for_review`` committed on the coordination
-branch) from ``test_board_query_read_door_7507``.
+Fixture: the #7507 Mission (WP01 ``planned``, WP02 ``for_review``) from ``test_board_query_read_door_7507``.
 """
 
 from __future__ import annotations
@@ -48,7 +47,7 @@ def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, check=True, text=True).stdout
 
 
-def _coord_mission(tmp_path: Path, cell: str) -> tuple[Path, str, Path]:
+def _coord_mission(tmp_path: Path, cell: str, *, wps: dict[str, str] | None = None) -> tuple[Path, str, Path]:
     """The #7507 coordination Mission with its worktree in *cell*. Returns ``(repo, slug, coord_root)``."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -56,12 +55,15 @@ def _coord_mission(tmp_path: Path, cell: str) -> tuple[Path, str, Path]:
         repo,
         f"report-{cell}",
         MissionTopology.COORD,
-        wps={"WP01": "planned", "WP02": "for_review"},
+        wps={"WP01": "planned", "WP02": "for_review"} if wps is None else wps,
     )
     coord_root = coord_mission_dir.parent.parent
-    _git(coord_root, "add", "-A")
-    _git(coord_root, "commit", "-q", "-m", "seed coordination log")
     if cell == EMPTY:
+        # The branch holds a coordination artifact, so the emptied worktree has something to restore.
+        (coord_mission_dir / "traces").mkdir(exist_ok=True)
+        (coord_mission_dir / "traces" / "design-decisions.md").write_text("# Notes\n", encoding="utf-8")
+        _git(coord_root, "add", "-A")
+        _git(coord_root, "commit", "-q", "-m", "record tracer notes")
         shutil.rmtree(coord_mission_dir)
     elif cell in (UNMATERIALIZED, DELETED):
         coordination_branch = _git(coord_root, "rev-parse", "--abbrev-ref", "HEAD").strip()
@@ -204,22 +206,18 @@ COMPLETED_PRIMARY = "completed_primary_terminal"
 def _landed_coord_mission(tmp_path: Path, arm: str, cell: str) -> tuple[Path, str, Path, Path]:
     """A landed coordination Mission whose coordination branch was retained.
 
-    *arm* picks the early return: ``SHORT_CIRCUIT`` seeds every WP ``done`` on the PRIMARY log,
+    *arm* picks the early return: ``SHORT_CIRCUIT`` records every WP ``done``,
     so the committed-authority pre-check answers ``terminal``; ``COMPLETED_PRIMARY`` leaves the
-    PRIMARY log without WP events, so the bootstrap's completed-primary arm answers. *cell* is
+    ledger without work packages, so the bootstrap's completed-primary arm answers. *cell* is
     ``UNMATERIALIZED`` (worktree removed) or ``EMPTY`` (Mission directory gone from it).
     Returns ``(repo, slug, coord_root, coord_mission_dir)``.
     """
-    from tests.runtime._next_mission_scaffold import seed_wp_lane
-
-    repo, slug, coord_root = _coord_mission(tmp_path, cell)
+    wps = {"WP01": "done", "WP02": "done"} if arm == SHORT_CIRCUIT else {}
+    repo, slug, coord_root = _coord_mission(tmp_path, cell, wps=wps)
     primary_dir = repo / "kitty-specs" / slug
     meta = json.loads((primary_dir / "meta.json").read_text(encoding="utf-8"))
     meta["merged_at"] = "2026-01-02T00:00:00+00:00"
     (primary_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    if arm == SHORT_CIRCUIT:
-        for wp_id in ("WP01", "WP02"):
-            seed_wp_lane(primary_dir, slug, wp_id, "done")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "record the landing")
     return repo, slug, coord_root, coord_root / "kitty-specs" / slug

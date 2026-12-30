@@ -16,11 +16,10 @@ Fixtures (:data:`REVIEW_READY` lists the four review-ready ones):
 * ``lanes_with_coord``: WP01 and WP02 on one lane (the terminus builders); the review is opened
   from the repository root checkout. ``lanes``: the same Mission re-declared ``lanes``.
 * ``lanes_stamp_stripped``: ``lanes`` with every ``lane_head`` / ``wp_window`` key removed from
-  WP02's events, so its range is genuinely unavailable (a code-lane work package never uses event commits).
+  WP02's events, so its range is genuinely unavailable.
 
 :func:`make_owned_range_unavailable` is the owned-checkout variant for the operator ruling Q7
-cells: it strips an owned WP's stamps, drops its claim-base ref and makes its event commits
-unresolvable, so the owned checkout's scoped range is genuinely unavailable.
+cells: it drops an owned WP's stamps and its claim-base ref, so the owned checkout's scoped range is genuinely unavailable.
 
 Public helpers for both acceptance files: :func:`review_block`, :func:`run_printed_command`,
 :func:`assert_no_patch_text` (the C-001 detector) and :func:`snapshot_tree`.
@@ -46,9 +45,9 @@ import pytest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
-from specify_cli.status.models import Lane, StatusEvent
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import edit_status_rows, replace_status_rows, start_ledger, status_rows
+from tests._support.default_ledger import use_real_services
 from tests.consolidation import characterization_support as cs
 from tests.integration import single_branch_window_support as sb
 from tests.terminus.canceled_dependency_support import ACTOR, _approve, _commit_in
@@ -106,7 +105,6 @@ HARNESS_VARIABLES = (
     "SPECIFY_REPO_ROOT",
 )
 
-_EVENTS = "status.events.jsonl"
 _STAMP_KEYS = ("lane_head", "wp_window")
 _OUT_OF_MAP = "docs/wp02-notes.md"
 _PATCH_PREFIXES = ("diff --git", "@@ ", "+++ ", "--- a/")
@@ -156,6 +154,7 @@ class ReviewFixture:
     unavailable_reason: str | None = None
     env: Mapping[str, str] = field(default_factory=dict)
     lane_mission: cs.ShapeMission | None = None
+    history: tuple[dict[str, Any], ...] = ()
 
     @property
     def feature_dir(self) -> Path:
@@ -180,12 +179,20 @@ class ReviewFixture:
             yield patch
 
     def rebased(self, dest_root: Path) -> ReviewFixture:
-        """This fixture's facts on a copy of its whole root at *dest_root*."""
+        """This fixture's facts on a copy of its whole root at *dest_root*, its history in a new ledger."""
         if self.lane_mission is not None:
             copied = cs.copy_mission(self.lane_mission, dest_root)
             return replace(self, root=copied.root, repo=copied.repo, env=_lane_env(copied), lane_mission=copied)
         shutil.copytree(self.root, dest_root, symlinks=True)
-        return replace(self, root=dest_root, repo=dest_root / "repo", env=_sb_env(dest_root))
+        copied = replace(self, root=dest_root, repo=dest_root / "repo")
+        replace_status_rows(copied.feature_dir, self.history)
+        return replace(copied, env=_sb_env(dest_root))
+
+    def as_template(self) -> ReviewFixture:
+        """This fixture with its recorded history, so a later test, whose ledger is another one, can copy it."""
+        if self.lane_mission is not None:
+            return replace(self, lane_mission=cs.as_template(self.lane_mission))
+        return replace(self, history=tuple(status_rows(self.feature_dir)))
 
 
 def _sb_env(root: Path) -> dict[str, str]:
@@ -247,112 +254,55 @@ def snapshot_tree(path: Path) -> dict[str, bytes]:
     return snapshot
 
 
-def _strip_rows(rows: list[dict[str, Any]], wp_id: str) -> list[dict[str, Any]]:
-    stripped = []
-    for row in rows:
-        metadata = row.get("policy_metadata") or {}
-        if row.get("wp_id") == wp_id and metadata:
-            row = {**row, "policy_metadata": {key: value for key, value in metadata.items() if key not in _STAMP_KEYS} or None}
-        stripped.append(row)
-    return stripped
+def _drop_stamps_of(wp_id: str) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
+    def edit(event: dict[str, Any]) -> dict[str, Any] | None:
+        metadata = event.get("policy_metadata") or {}
+        if event.get("wp_id") != wp_id or not any(key in metadata for key in _STAMP_KEYS):
+            return None
+        return {**event, "policy_metadata": {key: value for key, value in metadata.items() if key not in _STAMP_KEYS} or None}
+
+    return edit
 
 
 def strip_stamps(fixture: ReviewFixture, wp_id: str = REVIEWED_WP) -> None:
-    """Remove every ``lane_head`` / ``wp_window`` key from *wp_id*'s events in every copy of the log, committed."""
-    if fixture.lane_mission is not None:
-
-        def _edit(event: dict[str, Any]) -> dict[str, Any] | None:
-            metadata = event.get("policy_metadata") or {}
-            if event.get("wp_id") != wp_id or not any(key in metadata for key in _STAMP_KEYS):
-                return None
-            return _strip_rows([event], wp_id)[0]
-
-        cs.rewrite_events(fixture.lane_mission, _edit, f"test: strip {wp_id}'s stamps")
-        return
-    strip_single_branch_stamps(fixture.repo, fixture.feature_dir, wp_id)
+    """Record the Mission's history again without *wp_id*'s ``lane_head`` / ``wp_window`` stamps."""
+    edit_status_rows(fixture.feature_dir, _drop_stamps_of(wp_id))
 
 
-def strip_single_branch_stamps(repo: Path, feature_dir: Path, wp_id: str) -> None:
-    """Remove every ``lane_head`` / ``wp_window`` key from *wp_id*'s events in a ``single_branch`` Mission's log, committed.
-
-    The result is a log as it was before the stamps existed, e.g. a commit-to-target Mission recorded before #7578.
-    """
-    log = feature_dir / _EVENTS
-    _write_rows(log, _strip_rows(_read_rows(log), wp_id))
-    sb.git(repo, "add", "-A", "kitty-specs")
-    sb.git(repo, "commit", "-qm", f"test: strip {wp_id}'s stamps")
+def strip_single_branch_stamps(feature_dir: Path, wp_id: str) -> None:
+    """Record a Mission's history again without *wp_id*'s stamps: a history recorded before the stamps existed."""
+    edit_status_rows(feature_dir, _drop_stamps_of(wp_id))
 
 
-def _read_rows(log: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def make_owned_range_unavailable(owned_root: Path, mission_dir: Path, mission_slug: str, wp_id: str, *, ambiguous: bool = False) -> None:
+def make_owned_range_unavailable(owned_root: Path, mission_dir: Path, mission_slug: str, wp_id: str) -> None:
     """Make an owned (``single_branch``) checkout's scoped review range for *wp_id* genuinely unavailable.
 
-    Strips *wp_id*'s ``lane_head`` / ``wp_window`` stamps (committed) and drops its ``wp-base``
-    claim-base ref, so neither end of the range has a recorded value or a claim-base ref; then its
-    ``claimed`` and ``for_review`` events lose their event commits:
-
-    * default: their lines are removed in a commit, then re-added with ids no commit introduced
-      (left uncommitted);
-    * ``ambiguous=True``: their lines are removed and re-added in two commits, so several commits
-      introduced each event.
-
-    The work package still reduces to ``for_review``.
+    Drops *wp_id*'s ``lane_head`` / ``wp_window`` stamps and its ``wp-base`` claim-base ref, so neither
+    end of the range has a recorded value. The work package still reduces to ``for_review``.
     """
-    log = mission_dir / _EVENTS
-    rows = _strip_rows(_read_rows(log), wp_id)
-    _write_rows(log, rows)
-    sb.git(owned_root, "add", "-A")
-    sb.git(owned_root, "commit", "-qm", f"test: strip {wp_id}'s stamps")
+    edit_status_rows(mission_dir, _drop_stamps_of(wp_id))
     subprocess.run(
         ["git", "update-ref", "-d", f"refs/spec-kitty/wp-base/{mission_slug}/{wp_id}"],
         cwd=owned_root,
         check=False,
         capture_output=True,
     )
-    ends = [row for row in rows if row.get("wp_id") == wp_id and row.get("to_lane") in ("claimed", "for_review")]
-    if ambiguous:
-        _write_rows(log, [row for row in rows if row not in ends])
-        sb.git(owned_root, "commit", "-qam", f"test: remove {wp_id}'s claim and submission lines")
-        _write_rows(log, rows)
-        sb.git(owned_root, "commit", "-qam", f"test: re-add {wp_id}'s claim and submission lines")
-        return
-    # The old ids leave committed history first (#8096: a working-tree log that merely lacks
-    # events HEAD has committed is refused by every status write and commit).
-    _write_rows(log, [row for row in rows if row not in ends])
-    sb.git(owned_root, "commit", "-qam", f"test: remove {wp_id}'s claim and submission lines")
-    fresh = iter(("01KW2E7B0NCMMTC1A1MZZZZZZ1", "01KW2E7B0NCMMTC1A1MZZZZZZ2"))
-    for row in ends:
-        row["event_id"] = next(fresh, row["event_id"])
-    # Deliberately NOT committed: the fresh ids live only in the working tree.
-    _write_rows(log, rows)
 
 
-def recorded_window_ends(events_log: Path, wp_id: str = REVIEWED_WP) -> tuple[str, str]:
-    """*wp_id*'s recorded window open (first ``claimed``) and submitted tip (last ``for_review`` ``lane_head``), read from *events_log*."""
-    return _window_ends(_read_rows(events_log), wp_id)
+def recorded_window_ends(mission_dir: Path, wp_id: str = REVIEWED_WP) -> tuple[str, str]:
+    """*wp_id*'s recorded window open (first ``claimed``) and submitted tip (last ``for_review`` ``lane_head``), as the read service serves them."""
+    return _window_ends(status_rows(mission_dir), wp_id)
 
 
-def _write_rows(log: Path, rows: list[dict[str, Any]]) -> None:
-    log.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
-
-
-# --------------------------------------------------------------------------- planning lane (operator ruling Q10)
+# --------------------------------------------------------------------------- planning lane
 
 
 _PLANNING_WP = "WP02"
-_PLANNING_AT = {
-    Lane.CLAIMED: "2026-11-12T00:00:01+00:00",
-    Lane.IN_PROGRESS: "2026-11-12T00:00:02+00:00",
-    Lane.FOR_REVIEW: "2026-11-12T00:00:03+00:00",
-}
 
 
 @dataclass(frozen=True)
 class PlanningLaneSubmission:
-    """A submitted planning-lane work package of a ``lanes`` Mission and the commits its derived range reads."""
+    """A submitted planning-lane work package and the commits its recorded range reads."""
 
     repo: Path
     slug: str
@@ -364,43 +314,22 @@ class PlanningLaneSubmission:
     tip: str
 
 
-def _seed_planning_event(repo: Path, feature_dir: Path, slug: str, from_lane: Lane, to_lane: Lane) -> str:
-    """Append one unstamped planning-WP transition to the repository root log and commit it alone (as ``move-task`` does)."""
-    seed_status_event(
-        feature_dir,
-        StatusEvent(
-            event_id=f"01M77Q10{to_lane.value.upper().replace('_', '')}".ljust(26, "A")[:26],
-            mission_slug=slug,
-            wp_id=_PLANNING_WP,
-            from_lane=from_lane,
-            to_lane=to_lane,
-            at=_PLANNING_AT[to_lane],
-            actor="tester",
-            force=True,
-            execution_mode="direct_repo",
-        ),
-    )
-    cs._git(repo, "add", "-A", "kitty-specs")
-    cs._git(repo, "commit", "-qm", f"chore(spec-kitty): {_PLANNING_WP} {to_lane.value}")
-    return cs._git(repo, "rev-parse", "HEAD")
-
-
 def submitted_planning_lane_wp(tmp_path: Path) -> PlanningLaneSubmission:
     """A ``lanes`` Mission whose planning-lane WP02 is claimed, commits its research on the target and is submitted.
 
-    The planning lane is never stamped (C-009), so none of WP02's events carries a stamp; each
-    transition is committed alone on the target branch, where the planning work lands too.
+    The moves go through the production status shell, so each carries the stamp it reads on the target branch.
     """
     mission = build_lanes_mission(tmp_path, wps=("WP01",), with_planning_lane_wp=True, approve_planning_wp=False, mid8="01M77Q10")
-    claim = _seed_planning_event(mission.repo, mission.feature_dir, mission.slug, Lane.PLANNED, Lane.CLAIMED)
+    claim = cs._git(mission.repo, "rev-parse", "HEAD")
+    for lane in ("planned", "claimed", "in_progress"):
+        transition(mission, _PLANNING_WP, lane, actor=ACTOR)
     work_path = f"kitty-specs/{mission.slug}/research/{_PLANNING_WP}.md"
     (mission.repo / work_path).parent.mkdir(parents=True, exist_ok=True)
     (mission.repo / work_path).write_text(f"# {_PLANNING_WP} research\n", encoding="utf-8")
     cs._git(mission.repo, "add", "-A", "kitty-specs")
     cs._git(mission.repo, "commit", "-qm", f"docs: {_PLANNING_WP} research")
     work = cs._git(mission.repo, "rev-parse", "HEAD")
-    _seed_planning_event(mission.repo, mission.feature_dir, mission.slug, Lane.CLAIMED, Lane.IN_PROGRESS)
-    tip = _seed_planning_event(mission.repo, mission.feature_dir, mission.slug, Lane.IN_PROGRESS, Lane.FOR_REVIEW)
+    transition(mission, _PLANNING_WP, "for_review", actor=ACTOR, force=True, reason="planning-lane submission")
     return PlanningLaneSubmission(
         repo=mission.repo,
         slug=mission.slug,
@@ -409,18 +338,8 @@ def submitted_planning_lane_wp(tmp_path: Path) -> PlanningLaneSubmission:
         claim=claim,
         work=work,
         work_path=work_path,
-        tip=tip,
+        tip=work,
     )
-
-
-def _drop_stamps_of(wp_id: str) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
-    def edit(event: dict[str, Any]) -> dict[str, Any] | None:
-        metadata = event.get("policy_metadata") or {}
-        if event.get("wp_id") != wp_id or not metadata:
-            return None
-        return {**event, "policy_metadata": {k: v for k, v in metadata.items() if k not in ("lane_head", "wp_window")} or None}
-
-    return edit
 
 
 def submitted_coord_planning_lane_wp(
@@ -428,8 +347,7 @@ def submitted_coord_planning_lane_wp(
 ) -> PlanningLaneSubmission:
     """Add a planning-lane WP03 to the ``lanes_with_coord`` *fixture* and submit it (H1, operator ruling Q10).
 
-    WP03's transitions go through the production coordination shell, so they are committed on the
-    coordination branch; its research is committed on the planning lane's write branch (the target,
+    WP03's transitions go through the production coordination shell; its research is committed on the planning lane's write branch (the target,
     checked out in the repository root checkout). Call it inside ``fixture.environment()``.
 
     ``stamped=False`` drops WP03's window stamps: the events a Mission recorded before #8630.
@@ -467,7 +385,7 @@ def submitted_coord_planning_lane_wp(
         before_submission(repo)
     transition(coord, "WP03", "for_review", actor=ACTOR, force=True, reason="planning-lane submission")
     if not stamped:
-        cs.rewrite_events(fixture.lane_mission, _drop_stamps_of("WP03"), "test: WP03 moved before planning lanes were stamped")
+        strip_stamps(fixture, "WP03")
     return PlanningLaneSubmission(repo=repo, slug=slug, wp_id="WP03", owned_files=(owned,), claim="", work=work, work_path=work_path, tip="")
 
 
@@ -504,6 +422,7 @@ def _numstat_line(added: int, path: str) -> str:
 
 
 def _build_single_branch(base: Path, *, commit_to_target: bool) -> ReviewFixture:
+    use_real_services()
     repo, slug = sb.build_template(base, commit_to_target=commit_to_target)
     m = sb.Mission(repo, slug, base)
     with pytest.MonkeyPatch.context() as patch:
@@ -542,8 +461,8 @@ def _build_single_branch(base: Path, *, commit_to_target: bool) -> ReviewFixture
         base_label=BASE_WINDOW_OPEN,
         tip_label=TIP_SUBMISSION,
         moved_past=len(later),
-        expected_base=_window_ends(_read_rows(m.repo / "kitty-specs" / slug / _EVENTS))[0],
-        expected_tip=_window_ends(_read_rows(m.repo / "kitty-specs" / slug / _EVENTS))[1],
+        expected_base=recorded_window_ends(m.repo / "kitty-specs" / slug)[0],
+        expected_tip=recorded_window_ends(m.repo / "kitty-specs" / slug)[1],
         env=_sb_env(base),
     )
 
@@ -587,8 +506,8 @@ def _bootstrap_lane(tmp_path: Path, *, mid8: str) -> tuple[Any, LanesManifest]:
     (tasks / "WP01-work.md").write_text(_lane_wp_file("WP01", _LANE_WP01_PATH, ("FR-001",)), encoding="utf-8")
     (tasks / "WP02-work.md").write_text(_lane_wp_file("WP02", _LANE_WP02_OWNED, CITED_REFS), encoding="utf-8")
     (mission.feature_dir / "spec.md").write_text(SPEC_TEXT, encoding="utf-8")
-    (mission.feature_dir / _EVENTS).write_text("", encoding="utf-8")
     record_mission_type(mission.feature_dir)
+    start_ledger(mission.feature_dir)
     _commit_planning_artifacts(mission, f"chore({slug}): bootstrap the review-range Mission")
     _cut_coord_branch(mission)
     _finish_coord_mission(mission)
@@ -630,26 +549,23 @@ def _build_lanes_with_coord(base: Path) -> ReviewFixture:
         base_label=BASE_WINDOW_OPEN,
         tip_label=TIP_SUBMISSION,
         moved_past=0,
-        expected_base=_window_ends(cs._events(shape))[0],
-        expected_tip=_window_ends(cs._events(shape))[1],
+        expected_base=_window_ends(status_rows(mission.feature_dir))[0],
+        expected_tip=_window_ends(status_rows(mission.feature_dir))[1],
         env=_lane_env(shape),
         lane_mission=shape,
     )
 
 
 def _adapt_to_lanes(fixture: ReviewFixture) -> ReviewFixture:
-    """Re-declare a coordination Mission ``lanes``: drop the coordination branch and read the repository root log.
+    """Re-declare a coordination Mission ``lanes``: drop the coordination branch (the ledger is the same).
 
-    A ``lanes`` Mission records its status on its target, so the target must be unprotected:
-    create refuses ``lanes`` on a protected target (#7632). The copy un-protects ``main`` in
+    Its target must be unprotected: create refuses ``lanes`` on a protected target (#7632). The copy un-protects ``main`` in
     ``.kittify/config.yaml``, the shape create admits, in the same commit.
     """
     meta_path = fixture.feature_dir / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     meta["topology"] = "lanes"
     meta.pop("coordination_branch", None)
-    coord_log = next(log for log in cs._event_logs(fixture.repo) if log.parent != fixture.feature_dir)
-    shutil.copyfile(coord_log, fixture.feature_dir / _EVENTS)
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     config = fixture.repo / ".kittify" / "config.yaml"
     config.parent.mkdir(parents=True, exist_ok=True)
@@ -677,7 +593,7 @@ class ReviewTemplates:
 
     def _template(self, name: str) -> ReviewFixture:
         if name not in self._built:
-            self._built[name] = self._build(name)
+            self._built[name] = self._build(name).as_template()
         return self._built[name]
 
     def _build(self, name: str) -> ReviewFixture:

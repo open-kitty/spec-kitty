@@ -31,7 +31,6 @@ from specify_cli.post_merge.stale_assertions import (
     StaleAssertionReport,
 )
 from specify_cli.consolidation import (
-    coord_strand,
     lane_cleanup,
     phase_advance,
     phase_bookkeeping,
@@ -41,7 +40,7 @@ from specify_cli.consolidation import (
     phase_teardown,
     run_state,
 )
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 from tests.consolidation.executor_family import patch_executor_family
 
 pytestmark = pytest.mark.fast
@@ -55,7 +54,6 @@ def _modified(path: str) -> StatusEntry:
 def _make_run(
     tmp_path: Path,
     *,
-    done_marked_before_target: bool = False,
     planning_artifact_only: bool = False,
     is_resume: bool = False,
     push: bool = False,
@@ -93,11 +91,7 @@ def _make_run(
         planning_artifact_only=planning_artifact_only,
         state=state,
         is_resume=is_resume,
-        done_marked_before_target=done_marked_before_target,
     )
-    run.canonical_events_path = tmp_path / "kitty-specs" / "m" / "status.events.jsonl"
-    run.canonical_status_path = tmp_path / "kitty-specs" / "m" / "status.json"
-    run.merge_state_path = tmp_path / "state.json"
     run.target_baseline_sha = "abc123"
     run.baseline_mission_id = "01ID"
     return run
@@ -108,6 +102,8 @@ def _make_run(
 
 def test_phase_gates_exits_when_gates_fail(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
+    run.feature_dir.mkdir(parents=True)
+    start_ledger(run.feature_dir)
     gate = SimpleNamespace(verdict="fail", blocking=True, gate_name="g", details="d")
     gate_eval = SimpleNamespace(gates=[gate], overall_pass=False)
     with (
@@ -247,78 +243,43 @@ def test_phase_merge_lanes_planning_lane_already_on_target(tmp_path: Path) -> No
     merge_mock.assert_not_called()
 
 
-# --- _phase_baseline_and_surface --------------------------------------------
+# --- _phase_target_baseline --------------------------------------------
 
 
-def test_phase_baseline_and_surface_resolves_paths(tmp_path: Path) -> None:
+def test_phase_target_baseline_captures_the_tip_and_identity(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
-    surface = tmp_path / ".worktrees" / "m-coord" / "kitty-specs" / "m" / "status.events.jsonl"
-    # The run's status dir is resolved ONCE through the write accessor in the unlocked pre-phase.
-    run.feature_dir = surface.parent
     with (
         # #5058: the target tip read routes through ``capture_branch_tip``
         # (``refs/heads/``-qualified), not a bare ``run_command`` rev-parse.
         patch_executor_family("capture_branch_tip", return_value="deadbeef"),
         patch_executor_family("resolve_mission_identity", return_value=SimpleNamespace(mission_id="01XID")),
-        patch_executor_family("is_under_worktrees_segment", return_value=True),
-        patch_executor_family("get_state_path", return_value=tmp_path / "state.json"),
     ):
-        ex._phase_baseline_and_surface(run)
+        ex._phase_target_baseline(run)
     assert run.target_baseline_sha == "deadbeef"
     assert run.baseline_mission_id == "01XID"
-    assert run.done_marked_before_target is True
-    assert run.canonical_events_path == surface
 
 
-def test_phase_baseline_and_surface_handles_missing_identity(tmp_path: Path) -> None:
+def test_phase_target_baseline_handles_missing_identity(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
     with (
         patch_executor_family("run_command", return_value=(1, "", "fatal")),
         patch_executor_family("resolve_mission_identity", side_effect=ValueError("no meta")),
-        patch_executor_family("is_under_worktrees_segment", return_value=False),
-        patch_executor_family("get_state_path", return_value=tmp_path / "state.json"),
     ):
-        ex._phase_baseline_and_surface(run)
+        ex._phase_target_baseline(run)
     # git rev-parse failed -> baseline falls back to HEAD~1.
     assert run.target_baseline_sha == "HEAD~1"
     assert run.baseline_mission_id is None
-    assert run.done_marked_before_target is False
 
 
-# --- _phase_bake_and_pre_target_done ----------------------------------------
+# --- _phase_bake_mission_number ----------------------------------------
 
 
 def test_phase_bake_planning_only_short_circuits(tmp_path: Path) -> None:
     run = _make_run(tmp_path, planning_artifact_only=True)
     with patch.object(phase_advance, "_bake_mission_number_into_mission_branch") as bake_mock:
-        ex._phase_bake_and_pre_target_done(run)
+        ex._phase_bake_mission_number(run)
     bake_mock.assert_not_called()
     assert run.mission_already_applied is True
-
-
-def test_phase_bake_pre_target_done_restores_on_record_failure(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)
-    restored: list[dict[Path, bytes | None]] = []
-    with (
-        patch.object(phase_advance, "_bake_mission_number_into_mission_branch", return_value=None),
-        patch_executor_family("_capture_merge_snapshots", return_value={tmp_path / "x": b"o"}),
-        patch_executor_family("_record_merged_wps_done_for_merge", side_effect=RuntimeError("boom")),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
-        pytest.raises(RuntimeError, match="boom"),
-    ):
-        ex._phase_bake_and_pre_target_done(run)
-    assert restored == [{tmp_path / "x": b"o"}]
-
-
-def test_phase_bake_pre_target_done_success_records(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)
-    with (
-        patch.object(phase_advance, "_bake_mission_number_into_mission_branch", return_value=None),
-        patch_executor_family("_capture_merge_snapshots", return_value={}),
-        patch_executor_family("_record_merged_wps_done_for_merge") as record_mock,
-    ):
-        ex._phase_bake_and_pre_target_done(run)
-    record_mock.assert_called_once()
 
 
 # --- _phase_mission_to_target / _handle_mission_merge_result ----------------
@@ -329,19 +290,6 @@ def test_phase_mission_to_target_planning_only_returns(tmp_path: Path) -> None:
     with patch("specify_cli.lanes.consolidation.integrate_mission_into_target") as merge_mock:
         ex._phase_mission_to_target(run)
     merge_mock.assert_not_called()
-
-
-def test_phase_mission_to_target_restores_on_exception(tmp_path: Path) -> None:
-    run = _make_run(tmp_path)
-    restored: list[object] = []
-    with (
-        patch.object(phase_advance, "_branch_trees_equal", return_value=False),
-        patch("specify_cli.lanes.consolidation.integrate_mission_into_target", side_effect=RuntimeError("merge died")),
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline", side_effect=lambda r: restored.append(r)),
-        pytest.raises(RuntimeError, match="merge died"),
-    ):
-        ex._phase_mission_to_target(run)
-    assert restored == [run]
 
 
 def test_phase_mission_to_target_success(tmp_path: Path) -> None:
@@ -359,13 +307,9 @@ def test_handle_result_rejects_zero_diff_noop_squash(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
     run.any_lane_had_unintegrated_code = True
     result = SimpleNamespace(success=True, errors=[], commit=None, already_applied=True)
-    with (
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline") as restore_mock,
-        pytest.raises(typer.Exit) as exc,
-    ):
+    with pytest.raises(typer.Exit) as exc:
         phase_advance._handle_mission_merge_result(run, result, mission_integrated_into_target=False)
     assert exc.value.exit_code == 1
-    restore_mock.assert_called_once_with(run)
 
 
 def _already_merged_mission_result() -> SimpleNamespace:
@@ -373,27 +317,18 @@ def _already_merged_mission_result() -> SimpleNamespace:
 
 
 def test_handle_result_resume_tolerates_already_merged(tmp_path: Path) -> None:
-    """On resume, equal trees + an "already" error continue without restoring the target."""
+    """On resume, equal trees + an "already" error continue."""
     run = _make_run(tmp_path, is_resume=True)
-    restored: list[object] = []
-    with patch.object(phase_advance, "_restore_pre_target_if_at_baseline", side_effect=restored.append):
-        phase_advance._handle_mission_merge_result(run, _already_merged_mission_result(), mission_integrated_into_target=True)
-
-    assert restored == []
+    phase_advance._handle_mission_merge_result(run, _already_merged_mission_result(), mission_integrated_into_target=True)  # must not raise
 
 
 def test_handle_result_fresh_run_fails_on_already_merged(tmp_path: Path) -> None:
-    """On a fresh run the same result is a failed integration: exit 1 and restore the target."""
+    """On a fresh run the same result is a failed integration: exit 1."""
     run = _make_run(tmp_path, is_resume=False)
-    restored: list[object] = []
-    with (
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline", side_effect=restored.append),
-        pytest.raises(typer.Exit) as exc,
-    ):
+    with pytest.raises(typer.Exit) as exc:
         phase_advance._handle_mission_merge_result(run, _already_merged_mission_result(), mission_integrated_into_target=True)
 
     assert exc.value.exit_code == 1
-    assert restored == [run]
 
 
 def test_handle_result_resume_never_tolerates_content_conflict(tmp_path: Path) -> None:
@@ -414,13 +349,9 @@ def test_handle_result_resume_never_tolerates_content_conflict(tmp_path: Path) -
         conflicting_paths=("tests/test_already_applied.py",),
         diagnostic_code="TARGET_BRANCH_CONTENT_CONFLICT",
     )
-    with (
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline") as restore_mock,
-        pytest.raises(typer.Exit) as exc,
-    ):
+    with pytest.raises(typer.Exit) as exc:
         phase_advance._handle_mission_merge_result(run, result, mission_integrated_into_target=False)
     assert exc.value.exit_code == 1
-    restore_mock.assert_called_once_with(run)
 
 
 def test_emit_mission_target_content_conflict_reports_shared_code(tmp_path: Path, capsys) -> None:
@@ -483,79 +414,34 @@ def test_handle_result_resume_tolerance_requires_equal_trees(tmp_path: Path) -> 
         conflicting_paths=(),
         diagnostic_code=None,
     )
-    with (
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline") as restore_mock,
-        pytest.raises(typer.Exit) as exc,
-    ):
+    with pytest.raises(typer.Exit) as exc:
         # trees NOT equal → tolerance must not fire despite "already" in the text
         phase_advance._handle_mission_merge_result(run, result, mission_integrated_into_target=False)
     assert exc.value.exit_code == 1
-    restore_mock.assert_called_once_with(run)
 
 
-def test_handle_result_hard_failure_restores_and_exits(tmp_path: Path) -> None:
+def test_handle_result_hard_failure_exits(tmp_path: Path) -> None:
     run = _make_run(tmp_path, is_resume=False)
     result = SimpleNamespace(success=False, errors=["real conflict"], commit=None, already_applied=False)
-    with (
-        patch.object(phase_advance, "_restore_pre_target_if_at_baseline") as restore_mock,
-        pytest.raises(typer.Exit) as exc,
-    ):
+    with pytest.raises(typer.Exit) as exc:
         phase_advance._handle_mission_merge_result(run, result, mission_integrated_into_target=False)
     assert exc.value.exit_code == 1
-    restore_mock.assert_called_once_with(run)
 
 
-# --- _restore_pre_target_if_at_baseline -------------------------------------
+# --- _phase_project_bookkeeping -----------------------------------------
 
 
-def test_restore_pre_target_restores_only_when_at_baseline(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)
-    run.pre_target_bookkeeping_snapshots = {tmp_path / "x": b"o"}
-    restored: list[object] = []
-    with (
-        patch.object(coord_strand, "_target_branch_still_at_baseline", return_value=True),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
-    ):
-        coord_strand._restore_pre_target_if_at_baseline(run)
-    assert restored == [{tmp_path / "x": b"o"}]
-
-
-def test_restore_pre_target_noop_when_target_advanced(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)
-    with (
-        patch.object(coord_strand, "_target_branch_still_at_baseline", return_value=False),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots") as restore_mock,
-    ):
-        coord_strand._restore_pre_target_if_at_baseline(run)
-    restore_mock.assert_not_called()
-
-
-# --- _phase_record_done_and_project -----------------------------------------
-
-
-def test_phase_record_done_restores_on_record_failure(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=False)
+def test_phase_project_bookkeeping_restores_on_failure(tmp_path: Path) -> None:
+    run = _make_run(tmp_path)
+    run.coord_checkpoint = run_state._CoordCheckpoint(ref="kitty/mission-demo", sha="a" * 40)
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"o"}
     restored: list[object] = []
     with (
-        patch_executor_family("_record_merged_wps_done_for_merge", side_effect=RuntimeError("boom")),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
-        pytest.raises(RuntimeError, match="boom"),
-    ):
-        ex._phase_record_done_and_project(run)
-    assert restored == [{tmp_path / "x": b"o"}]
-
-
-def test_phase_record_done_restores_on_project_failure(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)  # skip record path
-    run.final_bookkeeping_snapshots = {tmp_path / "x": b"o"}
-    restored: list[object] = []
-    with (
-        patch_executor_family("_project_status_bookkeeping_to_target", side_effect=RuntimeError("proj")),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
+        patch.object(phase_bookkeeping, "project_post_checkpoint_commits_to_target", side_effect=RuntimeError("proj")),
+        patch.object(phase_bookkeeping, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
         pytest.raises(RuntimeError, match="proj"),
     ):
-        ex._phase_record_done_and_project(run)
+        ex._phase_project_bookkeeping(run)
     assert restored == [{tmp_path / "x": b"o"}]
 
 
@@ -563,17 +449,18 @@ def _unreadable_window() -> GitCommandError:
     return GitCommandError(argv=("rev-list", "a..b"), cwd=Path("."), returncode=128, stderr="fatal: bad revision")
 
 
-def test_phase_record_done_refuses_when_projection_window_unreadable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_phase_project_bookkeeping_refuses_when_projection_window_unreadable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """FR-013: an unreadable coord window after the target advanced is a refusal, not a traceback."""
-    run = _make_run(tmp_path, done_marked_before_target=True)
+    run = _make_run(tmp_path)
+    run.coord_checkpoint = run_state._CoordCheckpoint(ref="kitty/mission-demo", sha="a" * 40)
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"o"}
     restored: list[object] = []
     with (
-        patch_executor_family("_project_status_bookkeeping_to_target", side_effect=_unreadable_window()),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
+        patch.object(phase_bookkeeping, "project_post_checkpoint_commits_to_target", side_effect=_unreadable_window()),
+        patch.object(phase_bookkeeping, "restore_generated_artifact_snapshots", side_effect=lambda s: restored.append(s)),
         pytest.raises(typer.Exit) as excinfo,
     ):
-        ex._phase_record_done_and_project(run)
+        ex._phase_project_bookkeeping(run)
     assert excinfo.value.exit_code == 1
     assert isinstance(excinfo.value.__cause__, GitCommandError)
     assert restored == [{tmp_path / "x": b"o"}]
@@ -603,43 +490,6 @@ def test_squash_projection_proof_refuses_when_projected_bookkeeping_did_not_land
     assert "Error code: SQUASH_PROJECTION_NOT_LANDED." in out
 
 
-# Landing reconciliation (#5444): ``_phase_record_done_and_project_or_roll_back``
-# (the phase-local rollback wrapper these two tests exercised) was removed when
-# #5385's single rollback door subsumed it — the done-and-project phase now runs
-# inside the ONE ``try``/``except`` spanning the whole post-mutation sequence in
-# ``_run_lane_based_consolidation_locked`` (``src/specify_cli/consolidation/executor.py``).
-# Both behaviors these tests pinned are covered, with the real (not mocked)
-# single-door mechanism, by existing tests elsewhere:
-#   - "a non-zero ``typer.Exit`` from ``_phase_record_done_and_project`` rolls
-#     back" -> tests/terminus/test_rollback_door.py::
-#     test_failure_in_a_post_mutation_phase_restores_every_movable_branch
-#     [record_done_and_project-exit1]
-#   - "``typer.Exit(0)`` never rolls back" -> tests/consolidation/
-#     test_executor_rollback_wiring.py::test_door_lets_a_zero_exit_through_without_rolling_back
-#   - a plain ``RuntimeError`` from that phase ALSO rolls back under the single
-#     door (the old narrow wrapper's "only a refusal" half of this test asserted
-#     the opposite and is no longer true) -> tests/terminus/test_rollback_door.py::
-#     test_failure_in_a_post_mutation_phase_restores_every_movable_branch
-#     [record_done_and_project-runtime] and tests/consolidation/
-#     test_executor_rollback_wiring.py::test_door_rolls_back_once_and_propagates_the_original[runtime]
-# Re-expressing either test here would mean calling
-# ``_run_lane_based_consolidation_locked`` directly, which needs a full on-disk
-# mission (main_repo, lanes manifest, feature dirs, ...) rather than a bare
-# ``run`` -- i.e. the same real-git harness the tests above already use. That
-# would be a pure duplicate, not a narrower unit test, so these two are deleted
-# instead of rewritten.
-
-
-def test_phase_record_done_success_sets_target_paths(tmp_path: Path) -> None:
-    run = _make_run(tmp_path, done_marked_before_target=True)
-    events_p = tmp_path / "e.jsonl"
-    status_p = tmp_path / "s.json"
-    with patch_executor_family("_project_status_bookkeeping_to_target", return_value=(events_p, status_p)):
-        ex._phase_record_done_and_project(run)
-    assert run.target_events_path == events_p
-    assert run.target_status_path == status_p
-
-
 # --- _phase_porcelain_invariant: git-status-failed refuses (fail closed) -----
 
 
@@ -650,7 +500,7 @@ def test_phase_porcelain_refuses_when_git_status_fails(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
     with (
         patch.object(phase_bookkeeping, "_raw_porcelain_status", return_value=(1, ())),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots") as restore_mock,
+        patch.object(phase_bookkeeping, "restore_generated_artifact_snapshots") as restore_mock,
         pytest.raises(typer.Exit) as exc,
     ):
         ex._phase_porcelain_invariant(run)
@@ -663,7 +513,7 @@ def test_phase_porcelain_clean_tree_passes(tmp_path: Path) -> None:
     with (
         patch.object(phase_bookkeeping, "_raw_porcelain_status", return_value=(0, ())),
         patch.object(phase_bookkeeping, "_classify_porcelain_lines", return_value=([], 0)),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots") as restore_mock,
+        patch.object(phase_bookkeeping, "restore_generated_artifact_snapshots") as restore_mock,
     ):
         ex._phase_porcelain_invariant(run)
     restore_mock.assert_not_called()
@@ -758,12 +608,9 @@ def test_phase_porcelain_flags_unrestored_unexpected_path(tmp_path: Path) -> Non
 
 def test_phase_commit_skips_when_no_bookkeeping_changes(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
-    run.target_events_path = tmp_path / "e.jsonl"
-    run.target_status_path = tmp_path / "s.json"
     with (
         patch_executor_family("_paths_have_status_changes", return_value=False),
         patch_executor_family("commit_merge_bookkeeping") as commit_mock,
-        patch.object(phase_bookkeeping, "_assert_merged_wps_done_on_target"),
         patch.object(phase_bookkeeping, "_assert_baseline_merge_commit_on_target"),
     ):
         ex._phase_commit_and_assert(run)
@@ -772,11 +619,8 @@ def test_phase_commit_skips_when_no_bookkeeping_changes(tmp_path: Path) -> None:
 
 def test_phase_commit_baseline_assert_failure_exits(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
-    run.target_events_path = tmp_path / "e.jsonl"
-    run.target_status_path = tmp_path / "s.json"
     with (
         patch_executor_family("_paths_have_status_changes", return_value=False),
-        patch.object(phase_bookkeeping, "_assert_merged_wps_done_on_target"),
         patch.object(
             phase_bookkeeping,
             "_assert_baseline_merge_commit_on_target",
@@ -790,15 +634,13 @@ def test_phase_commit_baseline_assert_failure_exits(tmp_path: Path) -> None:
 
 def test_phase_commit_recovered_safe_commit_does_not_restore(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
-    run.target_events_path = tmp_path / "e.jsonl"
-    run.target_status_path = tmp_path / "s.json"
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"o"}
     recovered = phase_bookkeeping.SafeCommitRecoveryFailed("recovered")
     recovered.commit_sha = "abc123"
     with (
         patch_executor_family("_paths_have_status_changes", return_value=True),
         patch_executor_family("commit_merge_bookkeeping", side_effect=recovered),
-        patch.object(coord_strand, "restore_generated_artifact_snapshots") as restore_mock,
+        patch.object(phase_bookkeeping, "restore_generated_artifact_snapshots") as restore_mock,
         pytest.raises(phase_bookkeeping.SafeCommitRecoveryFailed),
     ):
         ex._phase_commit_and_assert(run)

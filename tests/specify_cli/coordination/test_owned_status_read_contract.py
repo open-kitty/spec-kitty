@@ -21,16 +21,8 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app as mission_app
-from specify_cli.coordination.status_service import (
-    EventLogReadContract,
-    EventLogWriteContract,
-    StatusContractError,
-    append_event_stream_log,
-    read_event_log,
-    read_event_stream_log,
-)
+from specify_cli.coordination.status_service import EventLogReadContract, StatusContractError, read_event_log, read_event_stream_log
 from specify_cli.core.owned_mission import resolve_owned_mission
-from specify_cli.status.models import Lane, StatusEvent
 
 # ``tests/integration/conftest.py`` is not visible to
 # ``tests/specify_cli/coordination/`` (different subtree), so the WP02
@@ -38,6 +30,7 @@ from specify_cli.status.models import Lane, StatusEvent
 # (plan Test Layout: fixtures are never imported from *test* modules -- this
 # replaces the carried commit's import from the test module
 # ``tests.integration.test_explicit_checkout_commands``).
+from tests._support.status_seed import start_ledger
 from tests.integration.conftest import make_owned_checkouts, make_r_snapshot  # noqa: F401
 
 if TYPE_CHECKING:
@@ -54,6 +47,7 @@ _SLUG = "owned-01M1A900"
 runner = CliRunner()
 
 
+@pytest.mark.usefixtures("real_events")
 def test_finalize_and_read_owned_mission_below_worktrees(
     make_owned_checkouts: Callable[..., OwnedCheckouts],
     make_r_snapshot: Callable[[OwnedCheckouts], RSnapshotter],
@@ -66,6 +60,7 @@ def test_finalize_and_read_owned_mission_below_worktrees(
     # verbatim "<slug>-<mid8>" transaction-dir composer is idempotent when the
     # slug already embeds the mid8 (lanes/branch_naming.coord_mission_dir_name).
     checkouts = make_owned_checkouts(placement="under_worktrees", wp_ids=("WP01",))
+    start_ledger(checkouts.mission_dir)
     inside = checkouts.owned_root
     # finalize-tasks requires every WP file to match a tasks.md section
     # heading, and an owning_files-declaring code_change WP; the shared WP02
@@ -152,23 +147,6 @@ def test_registered_coordination_worktree_same_path_still_refused(
         read_event_log(EventLogReadContract.primary_checkout(coord_mission_dir))
     with pytest.raises(StatusContractError, match="primary_checkout reads must not target coordination worktree paths"):
         read_event_stream_log(EventLogReadContract.primary_checkout(coord_mission_dir))
-    with pytest.raises(StatusContractError, match="primary_checkout_append must not target coordination worktree paths"):
-        append_event_stream_log(
-            EventLogWriteContract.primary_checkout_append(coord_mission_dir),
-            [
-                StatusEvent(
-                    event_id="wp06-t027-registered-coord-refused",
-                    mission_slug=checkouts.mission_slug,
-                    wp_id="WP01",
-                    from_lane=Lane.PLANNED,
-                    to_lane=Lane.CLAIMED,
-                    at="2026-09-28T00:00:00+00:00",
-                    actor="wp06-test",
-                    force=False,
-                    execution_mode="worktree",
-                )
-            ],
-        )
 
 
 @pytest.mark.parametrize("reader", [read_event_log, read_event_stream_log])

@@ -28,6 +28,8 @@ from specify_cli.agent_utils.status import (
 )
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.wp_state import wp_state_for
+from tests._support.status_seed import seed_status_rows
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = pytest.mark.fast
 
@@ -151,15 +153,15 @@ def _create_wp_file(tasks_dir: Path, wp_id: str, title: str) -> None:
     (tasks_dir / f"{wp_id}-stub.md").write_text(content, encoding="utf-8")
 
 
-def _create_events_jsonl(feature_dir: Path, events: list) -> None:
-    """Write a status.events.jsonl file."""
-    lines = [json.dumps(e) for e in events]
-    (feature_dir / "status.events.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+def _record_moves(feature_dir: Path, moves: list) -> None:
+    """Record *moves* in the Mission's ledger."""
+    seed_status_rows(feature_dir, [{"mission_slug": move["feature_slug"], **move} for move in moves])
 
 
 def _create_meta_json(feature_dir: Path, mission_slug: str) -> None:
     """Write minimal meta.json."""
     meta = {
+        "mission_id": derive_mission_id(mission_slug),
         "mission_slug": mission_slug,
         "mission_number": "080",
         "mission_type": "software-dev",
@@ -202,7 +204,7 @@ def test_show_kanban_status_uses_lane_enum_grouping(mock_project: Path, monkeypa
     _create_wp_file(tasks_dir, "WP03", "Done Work")
     _create_wp_file(tasks_dir, "WP04", "For Review Work")
 
-    _create_events_jsonl(
+    _record_moves(
         feature_dir,
         [
             {
@@ -299,7 +301,7 @@ def test_show_kanban_status_separates_done_and_weighted_progress(
 
     _create_wp_file(tasks_dir, "WP01", "Approved Work 1")
     _create_wp_file(tasks_dir, "WP02", "Approved Work 2")
-    _create_events_jsonl(
+    _record_moves(
         feature_dir,
         [
             {
@@ -405,7 +407,7 @@ def test_show_kanban_status_all_9_lanes(mock_project: Path, monkeypatch: pytest.
         }
         for i, (wp_id, lane) in enumerate(lanes_to_test)
     ]
-    _create_events_jsonl(feature_dir, events)
+    _record_moves(feature_dir, events)
 
     monkeypatch.chdir(mock_project)
     monkeypatch.setattr(
@@ -535,7 +537,7 @@ def _make_project_with_in_review_wp(
             "execution_mode": "worktree",
         }
     ]
-    _create_events_jsonl(feature_dir, events)
+    _record_moves(feature_dir, events)
     return tmp_path
 
 
@@ -641,7 +643,7 @@ def test_stale_verdict_warning_shown_in_done_lane(monkeypatch: pytest.MonkeyPatc
             "at": "2026-01-01T00:00:00+00:00",
             "feature_slug": mission_slug,
             "wp_id": "WP01",
-            "from_lane": "approved",
+            "from_lane": "in_progress",
             "to_lane": "done",
             "actor": "test",
             "force": True,
@@ -651,7 +653,7 @@ def test_stale_verdict_warning_shown_in_done_lane(monkeypatch: pytest.MonkeyPatc
             "execution_mode": "worktree",
         },
     ]
-    _create_events_jsonl(feature_dir, events)
+    _record_moves(feature_dir, events)
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("specify_cli.agent_utils.status.locate_project_root", lambda cwd: tmp_path)
@@ -700,7 +702,7 @@ def test_stale_verdict_clean_no_warning(monkeypatch: pytest.MonkeyPatch, tmp_pat
             "execution_mode": "worktree",
         }
     ]
-    _create_events_jsonl(feature_dir, events)
+    _record_moves(feature_dir, events)
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("specify_cli.agent_utils.status.locate_project_root", lambda cwd: tmp_path)

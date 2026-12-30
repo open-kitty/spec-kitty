@@ -21,46 +21,27 @@ by the mission (an **arbiter override**) is handled in its OWN, separate,
 smaller matrix (see "Arbiter override" section below) because WP12 retired
 its durability mechanism onto the event-sourced ``commit_status`` seam, not
 the ``commit_artifact`` seam every other cell here exercises -- folding it
-into the same 12-cell parametrization would silently paper over that
+into the same 6-cell parametrization would silently paper over that
 structural difference (exactly the "assertion-specificity" risk the WP
 prompt names).
 
-    3 scenarios x 2 topologies x 2 auto-commit settings = 12 cells
+    3 scenarios x 2 auto-commit settings = 6 cells
 
 * **Scenarios** (:data:`_SCENARIOS`): ``rejected_planned`` (the rollback
   writer), ``approved_approved``, ``approved_done`` (the ordinary approval
   writer, target lane APPROVED or DONE).
-* **Topology** (:data:`_TOPOLOGIES`): ``single_branch`` (``skip_target_branch_
-  commit=False``) vs ``coord_protected`` (``skip_target_branch_commit=True``,
-  the protected-primary-under-coordination-topology shape T050 introduced). Be
-  precise about what this axis actually is: **every one of these 12 cells runs
-  against a plain, non-coord, single-branch git repo** (``_seed_fixture``'s
-  ``_init_repo``); ``"topology"`` here is a directly-patched
-  ``_skip_target_branch_commit`` boolean, not a real coord worktree. It
-  legitimately proves the ONE topology-mediated behaviour a ``FakeCoordCommit
-  Router`` cell can observe at all -- the skip-gate
-  (``VerdictDurabilitySignal``'s own docstring: "a protected-primary-
-  coord topology is a SECOND, structurally different cause") -- but it does
-  NOT exercise WP04's OTHER topology effect: which git REF the commit lands on
-  (PRIMARY vs COORD). That effect needed a genuinely separate, real coord
-  worktree, added below as its own section ("T069c -- the real coord-topology
-  cell") built on ``tests/integration/coord_topology_fixture.py``'s
-  ``_build_coord_topology`` -- not folded into this 12-cell parametrization,
-  and not skipped.
+* **Topology** is not an axis here: every cell runs on a plain single-branch
+  repo. Which git ref the evidence lands on is proven on a real coordination
+  worktree in its own section ("T069c -- the real coord-topology cell").
 * **Auto-commit**: ``True`` / ``False`` (``--no-auto-commit``, FR-013).
 
 **T068 -- the non-vacuity proof.** :func:`test_matrix_is_sensitive_to_commit_
-removal` re-drives the 6 cells where a commit is actually attempted
-(``auto_commit=True``, either topology) with ``commit_artifact``
-monkeypatched to the documented no-op (``CommitArtifactResult(status=
-"unchanged", ...)``) and asserts each one now raises. The other 6 cells
-(``auto_commit=False``) never call ``commit_artifact`` at all by design and
-return their local-only skip reason; the dedicated insulation test pins that.
-Since #7861 (operator ruling DM-01M89KDT5DZQ4DX6ZFX54HY3J3) the
-``coord_protected`` axis no longer skips the attempt: T050's gate keyed the
-REVIEW_CYCLE commit on the WP-file protected-primary flag, which refused every
-hand-back on a protected coordination target although the router commits that
-COORD-partition kind to the coordination branch.
+removal` re-drives the 3 cells where a commit is actually attempted
+(``auto_commit=True``) with ``commit_artifact`` monkeypatched to the documented
+no-op (``CommitArtifactResult(status="unchanged", ...)``) and asserts each one
+now raises. The other 3 cells (``auto_commit=False``) never call
+``commit_artifact`` at all by design and return their local-only skip reason;
+the dedicated insulation test pins that.
 
 **T069a/b -- real router, real git (single_branch), and the SIGKILL cell.**
 :func:`test_real_router_commit_lands_on_disk_and_git_history` and
@@ -68,7 +49,7 @@ COORD-partition kind to the coordination branch.
 REAL ``RealCoordCommitRouter``/``commit_for_mission`` against a real,
 git-initialised repo (reusing ``test_move_task_durability.py``'s established
 ``_FaultInjectableCoordRouter`` fixture rather than duplicating a second real-
-git harness) -- like the 12-cell matrix above, this pair is a SINGLE_BRANCH
+git harness) -- like the 6-cell matrix above, this pair is a SINGLE_BRANCH
 repo (``_init_repo``), not a coord worktree; it proves the commit is genuinely
 real and mutation-sensitive, not that topology is exercised.
 :func:`test_sigkill_between_write_and_commit_then_identical_retry_exits_zero`
@@ -111,11 +92,9 @@ governed ref.  The deterministic wait-in-line case holds writer A at the real
 commit seam, proves writer B has not entered it, then requires B to complete
 after A releases within ten seconds.
 
-The two named mutation controls are independent: one disables the actual
-fallback and coordination-transaction lock bindings and orders two stale
-``status.events.jsonl`` replacements; the other fabricates a committed evidence
-result without touching Git.  They require the exact classifications
-``missing_authoritative_event`` and ``missing_committed_evidence`` respectively.
+The mutation control fabricates a committed evidence result without touching Git and
+requires the exact classification ``missing_committed_evidence``. The serialization of
+two status moves is the Events write service's own guarantee, so no control here mutates it.
 The pre-existing direct writer/manual append probe was removed because it
 bypassed the command whose durability is under test.
 """
@@ -128,8 +107,8 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Iterator, Sequence
-from contextlib import ExitStack, contextmanager
+from collections.abc import Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty
@@ -155,7 +134,7 @@ from specify_cli.review.cycle import (
     _review_cycle_wp_dir,
     create_rejected_review_cycle,
 )
-from specify_cli.status import materialize as _materialize
+from specify_cli.status import materialize_snapshot
 from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from specify_cli.status.store import read_events
@@ -234,34 +213,28 @@ _SCENARIOS: tuple[_Scenario, ...] = (
     _Scenario("approved_approved", "approved", "approved"),
     _Scenario("approved_done", "approved", "done"),
 )
-_TOPOLOGIES: tuple[str, ...] = ("single_branch", "coord_protected")
 _AUTO_COMMIT_SETTINGS: tuple[bool, ...] = (True, False)
 
-_MatrixCell = tuple[_Scenario, str, bool]
+_MatrixCell = tuple[_Scenario, bool]
 
-_MATRIX_CELLS: tuple[_MatrixCell, ...] = tuple(
-    (scenario, topology, auto_commit) for scenario in _SCENARIOS for topology in _TOPOLOGIES for auto_commit in _AUTO_COMMIT_SETTINGS
-)
+_MATRIX_CELLS: tuple[_MatrixCell, ...] = tuple((scenario, auto_commit) for scenario in _SCENARIOS for auto_commit in _AUTO_COMMIT_SETTINGS)
 # Pinned per the T067 validation checklist: the count is the DOCUMENTED
-# product of the dimension sizes above, so an added scenario/topology/
+# product of the dimension sizes above, so an added scenario or
 # auto-commit value changes this number visibly rather than silently.
-assert len(_MATRIX_CELLS) == 3 * 2 * 2 == 12
+assert len(_MATRIX_CELLS) == 3 * 2 == 6
 
-# #7861 (operator ruling DM-01M89KDT5DZQ4DX6ZFX54HY3J3): ``skip_target_branch_commit`` (the
-# WP-file flag for a protected primary under coordination topology) no longer suppresses the
-# review-cycle commit. REVIEW_CYCLE is a COORD-partition kind, so the router commits it where the
-# placement seam puts it; only ``auto_commit=False`` stays local-only.
-_DURABLE_CELLS: tuple[_MatrixCell, ...] = tuple(cell for cell in _MATRIX_CELLS if cell[2] is True)
-assert len(_DURABLE_CELLS) == 6
+# Only ``auto_commit=False`` stays local-only.
+_DURABLE_CELLS: tuple[_MatrixCell, ...] = tuple(cell for cell in _MATRIX_CELLS if cell[1] is True)
+assert len(_DURABLE_CELLS) == 3
 
 _INSULATED_CELLS: tuple[_MatrixCell, ...] = tuple(cell for cell in _MATRIX_CELLS if cell not in _DURABLE_CELLS)
-assert len(_INSULATED_CELLS) == 6
+assert len(_INSULATED_CELLS) == 3
 
 
 def _cell_id(cell: _MatrixCell) -> str:
-    scenario, topology, auto_commit = cell
+    scenario, auto_commit = cell
     ac = "auto_commit" if auto_commit else "no_auto_commit"
-    return f"{scenario.scenario_id}-{topology}-{ac}"
+    return f"{scenario.scenario_id}-{ac}"
 
 
 # ---------------------------------------------------------------------------
@@ -413,7 +386,6 @@ def _run_cell(
     to: str,
     router: CoordCommitRouter,
     auto_commit: bool,
-    skip_target_branch_commit: bool,
     review_feedback_file: Path | None = None,
     note: str | None = None,
     done_override_reason: str | None = None,
@@ -431,7 +403,6 @@ def _run_cell(
         render=FakeRender(),
     )
     extra_patches = dict(_REVIEW_GATE_BYPASS)
-    extra_patches["_skip_target_branch_commit"] = skip_target_branch_commit
     with setup_mocked_env(
         repo,
         mission_slug=mission,
@@ -455,7 +426,6 @@ def _run_cell(
                 reviewer_failure_reason=None,
                 done_override_reason=done_override_reason,
                 force=force,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=auto_commit,
                 json_output=True,
@@ -515,7 +485,6 @@ def _drive_scenario(
     scenario: _Scenario,
     router: CoordCommitRouter,
     auto_commit: bool,
-    skip_target_branch_commit: bool,
 ) -> None:
     """Build the scenario-specific ``_run_cell`` call (the feedback file for a
     rollback, the done-override-reason for a DONE target)."""
@@ -529,17 +498,10 @@ def _drive_scenario(
             to="planned",
             router=router,
             auto_commit=auto_commit,
-            skip_target_branch_commit=skip_target_branch_commit,
             review_feedback_file=feedback,
         )
         return
     done_override = "matrix cell: bypass merge-ancestry check" if scenario.target_lane == "done" else None
-    # ``_guard_unsupported_skip_metadata`` refuses a coord-protected commit
-    # that ALSO carries a ``note`` (frontmatter activity-log write, which the
-    # skip arm cannot land) -- omit it under that topology and rely on
-    # ``_mt_approval_facts``'s own ``auto-approval:<wp>:<date>`` default
-    # reference instead of reproducing that guard's refusal here.
-    note = None if skip_target_branch_commit else "Review passed"
     _run_cell(
         repo,
         mission=mission,
@@ -547,24 +509,23 @@ def _drive_scenario(
         to=scenario.target_lane,
         router=router,
         auto_commit=auto_commit,
-        skip_target_branch_commit=skip_target_branch_commit,
-        note=note,
+        note="Review passed",
         done_override_reason=done_override,
     )
 
 
 # ---------------------------------------------------------------------------
-# T067 -- the 12-cell matrix through the real command surface
+# T067 -- the 6-cell matrix through the real command surface
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.fast
 @pytest.mark.parametrize("cell", _MATRIX_CELLS, ids=[_cell_id(c) for c in _MATRIX_CELLS])
 def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytest.CaptureFixture[str]) -> None:
-    """Every one of the 12 documented cells: durability behaves as specified,
+    """Every one of the 6 documented cells: durability behaves as specified,
     and every assertion is specific to what THAT cell's own dimensions imply
     (never a shared "no exception raised" catch-all)."""
-    scenario, topology, auto_commit = cell
+    scenario, auto_commit = cell
     repo = tmp_path
     seed_rejected = scenario.verdict == "approved"
     feature_dir = _seed_fixture(
@@ -576,8 +537,7 @@ def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytes
         declares_land=scenario.target_lane != "done",  # a declared ``land`` is consolidation's move, not move-task's
     )
     wp_dir = _wp_dir(repo, _MISSION, _WP_ID)
-    skip_target_branch_commit = topology == "coord_protected"
-    expected_durable = auto_commit  # #7861: the protected-primary flag no longer suppresses the review-cycle commit
+    expected_durable = auto_commit
     router: CoordCommitRouter = _FaultInjectableCoordRouter(write_dir=feature_dir) if expected_durable else FakeCoordCommitRouter(write_dir=feature_dir)
 
     _drive_scenario(
@@ -587,7 +547,6 @@ def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytes
         scenario=scenario,
         router=router,
         auto_commit=auto_commit,
-        skip_target_branch_commit=skip_target_branch_commit,
     )
 
     payload = _last_json_payload(capsys)
@@ -613,17 +572,10 @@ def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytes
     # proxy for "which scenario actually wrote this".
     _assert_body_matches_scenario_verdict(latest.body, scenario.verdict, cell=_cell_id(cell))
 
-    # The destination is asserted only for ``single_branch``: ``coord_protected`` here is a patched flag on a
-    # single-branch repo with no coordination branch, so these cells cannot say where the evidence lands
-    # (their durable payload above is the router's verified commit). That placement is pinned on a real,
-    # protected coordination topology by
-    # test_real_protected_coord_topology_review_cycle_lands_on_coord_ref_and_main_is_untouched, and end to
-    # end by tests/lanes/test_approved_lane_stale_remedy.py
-    # (test_main_reopen_line_runs_on_a_protected_coordination_target and T036).
-    if expected_durable and topology == "single_branch":
+    if expected_durable:
         evidence_ref = (wp_dir / f"review-cycle-{latest.cycle_number}.md").relative_to(repo).as_posix()
         _assert_exact_blob_at_ref(repo, "main", evidence_ref)
-    elif not expected_durable:
+    else:
         assert isinstance(router, FakeCoordCommitRouter)
         assert router.artifact_calls == [], (
             f"cell {_cell_id(cell)}: durability signal reported non-durable "
@@ -641,8 +593,8 @@ def test_durability_matrix_cell(tmp_path: Path, cell: _MatrixCell, capsys: pytes
 @pytest.mark.parametrize("cell", _DURABLE_CELLS, ids=[_cell_id(c) for c in _DURABLE_CELLS])
 def test_matrix_is_sensitive_to_commit_removal(tmp_path: Path, cell: _MatrixCell, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture) -> None:
     """A neutered automatic evidence router fails closed before emission."""
-    scenario, topology, auto_commit = cell
-    assert auto_commit is True  # documents the subset (both topologies since #7861)
+    scenario, auto_commit = cell
+    assert auto_commit is True  # documents the subset
 
     repo = tmp_path
     seed_rejected = scenario.verdict == "approved"
@@ -669,7 +621,6 @@ def test_matrix_is_sensitive_to_commit_removal(tmp_path: Path, cell: _MatrixCell
             scenario=scenario,
             router=router,
             auto_commit=True,
-            skip_target_branch_commit=topology == "coord_protected",
         )
 
     assert exc_info.value.exit_code == 1
@@ -698,14 +649,12 @@ def test_matrix_is_sensitive_to_commit_removal(tmp_path: Path, cell: _MatrixCell
 
 @pytest.mark.fast
 @pytest.mark.parametrize("cell", _INSULATED_CELLS, ids=[_cell_id(c) for c in _INSULATED_CELLS])
-def test_protected_and_no_auto_commit_cells_never_invoke_commit_artifact(tmp_path: Path, cell: _MatrixCell, capsys: pytest.CaptureFixture[str]) -> None:
-    """The other half of T068's edge case: for the 6 cells where
+def test_no_auto_commit_cells_never_invoke_commit_artifact(tmp_path: Path, cell: _MatrixCell, capsys: pytest.CaptureFixture[str]) -> None:
+    """The other half of T068's edge case: for the 3 cells where
     ``auto_commit=False``, ``_persist_review_cycle_with_queue`` must never call
     ``commit_artifact``; they return their stable local-only skip reason.
-    Mutating an unreachable commit method must not alter that outcome. (Since
-    #7861 the ``coord_protected`` axis no longer skips: REVIEW_CYCLE evidence is
-    committed through the router to its COORD-partition home.)"""
-    scenario, topology, auto_commit = cell
+    Mutating an unreachable commit method must not alter that outcome."""
+    scenario, auto_commit = cell
     repo = tmp_path
     seed_rejected = scenario.verdict == "approved"
     feature_dir = _seed_fixture(repo, _MISSION, _WP_ID, old_lane="in_review", seed_rejected_cycle=seed_rejected)
@@ -713,9 +662,8 @@ def test_protected_and_no_auto_commit_cells_never_invoke_commit_artifact(tmp_pat
     router.commit_artifact = (  # type: ignore[method-assign]
         lambda *args, **kwargs: CommitArtifactResult(status="unchanged", placement_ref="main")
     )
-    skip_target_branch_commit = topology == "coord_protected"
 
-    assert auto_commit is False  # #7861: only --no-auto-commit skips the attempt now
+    assert auto_commit is False
     _drive_scenario(
         repo,
         mission=_MISSION,
@@ -723,7 +671,6 @@ def test_protected_and_no_auto_commit_cells_never_invoke_commit_artifact(tmp_pat
         scenario=scenario,
         router=router,
         auto_commit=auto_commit,
-        skip_target_branch_commit=skip_target_branch_commit,
     )
     payload = _last_json_payload(capsys)
     assert payload["verdict_durably_persisted"] is False, payload
@@ -758,7 +705,6 @@ def test_uncommitted_rejection_is_visible_to_the_immediately_following_approval(
         to="planned",
         router=router1,
         auto_commit=False,
-        skip_target_branch_commit=False,
         review_feedback_file=feedback,
     )
     payload1 = _last_json_payload(capsys)
@@ -822,7 +768,6 @@ def test_uncommitted_rejection_is_visible_to_the_immediately_following_approval(
         to="approved",
         router=router2,
         auto_commit=True,
-        skip_target_branch_commit=False,
         note="Review passed",
     )
     payload2 = _last_json_payload(capsys)
@@ -837,7 +782,7 @@ def test_uncommitted_rejection_is_visible_to_the_immediately_following_approval(
 # ---------------------------------------------------------------------------
 # Arbiter override -- a SEPARATE, smaller matrix (event-sourced durability,
 # not commit_artifact-based; see the module docstring for why it is not
-# folded into the 12-cell parametrization above).
+# folded into the 6-cell parametrization above).
 # ---------------------------------------------------------------------------
 
 
@@ -925,7 +870,6 @@ def test_arbiter_override_cell_suppresses_fabricated_approval(tmp_path: Path, au
         to="approved",
         router=router,
         auto_commit=auto_commit,
-        skip_target_branch_commit=False,
         note="arbiter release: matrix override",
         force=True,
     )
@@ -937,7 +881,7 @@ def test_arbiter_override_cell_suppresses_fabricated_approval(tmp_path: Path, au
     cycle_artifacts = sorted(p.name for p in wp_dir.glob("review-cycle-*.md"))
     assert cycle_artifacts == ["review-cycle-1.md"], f"an arbiter override must not ALSO write a fresh approved review-cycle artifact; got {cycle_artifacts}"
 
-    snapshot = _materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     override = snapshot.work_packages.get(_WP_ID, {}).get("review") or {}
     assert override.get("wp_id") == _WP_ID
     assert override.get("actor"), "override must carry a non-empty actor"
@@ -982,12 +926,11 @@ def test_arbiter_override_is_sensitive_to_its_own_commit_removal(tmp_path: Path,
         to="approved",
         router=router,
         auto_commit=True,
-        skip_target_branch_commit=False,
         note="arbiter release: matrix override",
         force=True,
     )
 
-    snapshot = _materialize(feature_dir)
+    snapshot = materialize_snapshot(feature_dir)
     override = snapshot.work_packages.get(_WP_ID, {}).get("review") or {}
     assert override == {}, (
         f"expected the review-override slot to be EMPTY once the persist call is neutered (proving the assertion catches a deleted commit call); got {override!r}"
@@ -1018,7 +961,6 @@ def test_real_router_commit_lands_on_disk_and_git_history(tmp_path: Path, capsys
         render=FakeRender(),
     )
     extra_patches = dict(_REVIEW_GATE_BYPASS)
-    extra_patches["_skip_target_branch_commit"] = False
     with setup_mocked_env(repo, mission_slug=_MISSION, target_branch="main", extra_patches=extra_patches):
         _do_move_task(
             _MoveTaskArgs(
@@ -1037,7 +979,6 @@ def test_real_router_commit_lands_on_disk_and_git_history(tmp_path: Path, capsys
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=True,
                 json_output=True,
@@ -1081,7 +1022,6 @@ def test_real_router_cell_reds_when_commit_artifact_is_neutered(tmp_path: Path, 
         render=FakeRender(),
     )
     extra_patches = dict(_REVIEW_GATE_BYPASS)
-    extra_patches["_skip_target_branch_commit"] = False
     event_ids_before = {event.event_id for event in read_events(feature_dir)}
     with (
         setup_mocked_env(repo, mission_slug=_MISSION, target_branch="main", extra_patches=extra_patches),
@@ -1105,7 +1045,6 @@ def test_real_router_cell_reds_when_commit_artifact_is_neutered(tmp_path: Path, 
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=True,
                 json_output=True,
@@ -1128,16 +1067,10 @@ def test_real_router_cell_reds_when_commit_artifact_is_neutered(tmp_path: Path, 
 
 
 # ---------------------------------------------------------------------------
-# T069c -- the REAL coord-topology cell (adversarial-review finding: the
-# "topology" axis in the 12-cell matrix above is a directly-patched
-# ``_skip_target_branch_commit`` boolean, not a real coord worktree -- every
-# one of those 12 cells is a SINGLE_BRANCH repo under the hood. WP04's
-# ``REVIEW_CYCLE`` routing makes topology load-bearing for durability (it
-# changes which git REF the commit lands on, not merely whether a commit is
-# attempted), so that dimension needs its OWN genuine coverage, not a second
-# coat of the skip-gate proof above. Built on the canonical, un-stubbed
-# ``coord_topology_fixture.py`` (``_build_coord_topology``) -- NOT a
-# hand-rolled second coord fixture, per the reviewer's explicit instruction.
+# T069c -- the REAL coord-topology cell: which git REF the ``REVIEW_CYCLE``
+# commit lands on. Built on the canonical, un-stubbed
+# ``coord_topology_fixture.py`` (``_build_coord_topology``), never a hand-rolled
+# second coordination fixture.
 # ---------------------------------------------------------------------------
 
 
@@ -1166,59 +1099,10 @@ def _seed_claimed_and_implemented(ctx: CoordTopologyContext, wp_id: str) -> None
 
 
 def _seed_coord_wp_in_review(ctx: CoordTopologyContext, wp_id: str, *, implemented: bool = False) -> None:
-    """Replace the base fixture's own seed event (a resolver-smoke marker
-    event, not meant to be read by the real reducer -- see ``coord_topology_
-    fixture.py``'s module docstring) with a single, real, force-seeded
-    ``in_review`` event on the COORD husk -- the same single-event seed shape
-    every other cell in this file uses (``_seed_wp_event``), just written to
-    the coord husk's event log instead of a flat mission's.
-
-    **Re-pinned (coord-artifact-single-home-01M3V4BE WP08).** The base
-    ``_build_coord_topology`` fixture leaves the coord husk's ``kitty-specs/``
-    dir WHOLLY UNTRACKED (never ``git add``ed) with no seed trailer on the
-    coordination branch -- a deliberate pre-fix, decoy-vs-real DIVERGENCE
-    shape that exists for the OTHER (read-path) cells in this file, which
-    read the coord husk directly off disk and never touch ``write_dir``.
-    This helper's three callers (the review-cycle commit-to-coord-ref cell,
-    the neutered-commit red cell, and the revert cell) are different: they
-    drive ``create_rejected_review_cycle``, which now resolves its directory
-    through ``PlacementSeam.write_dir`` (WP08's single-home flip) -- and
-    ``write_dir`` runs a seed-time fork-safety check on this exact path for
-    the FIRST time (a pure ``read_dir`` resolution never ran it). Against the
-    base fixture's untracked, no-trailer, divergent-from-PRIMARY shape, that
-    check is RIGHT to see a genuine pre-fix fork and refuse
-    (``CoordSeedForkRefused`` is the ruled behaviour there -- a lockout that
-    only lifts for an already-materialized POST-FIX Mission).
-
-    So this helper now builds and COMMITS a POST-FIX (seed-trailer-bearing)
-    coordination surface instead of leaving the husk untracked: the whole
-    ``kitty-specs/<slug>/`` dir becomes tracked, so ``write_dir``'s
-    MATERIALIZED fast path (``_whole_dir_untracked_fast`` returns ``False``)
-    short-circuits before ever reaching the seed/fork check -- exactly the
-    steady state a real coordination-routed Mission reaches after its first
-    genuine write. The PRIMARY decoy (used by OTHER cells in this file) is
-    untouched; this leg never reads it, since the fast path never consults
-    PRIMARY at all.
-    """
-    from specify_cli.coordination.coord_seed import COORD_SEED_TRAILER
-
-    ctx.status_events_path.unlink()
+    """Record *wp_id* in review: a single forced hop in the Mission's ledger (see ``_seed_wp_event``)."""
     if implemented:
         _seed_claimed_and_implemented(ctx, wp_id)
     _seed_wp_event(ctx.coord_feature_dir, wp_id, "in_review", seq=0)
-    coord_worktree_root = ctx.coord_feature_dir.parents[1]
-    subprocess.run(["git", "add", "-A"], cwd=coord_worktree_root, check=True, capture_output=True)
-    subprocess.run(
-        [
-            "git",
-            "commit",
-            "-m",
-            f"chore({ctx.slug}): seed coordination surface\n\n{COORD_SEED_TRAILER}: {ctx.mission_id}",
-        ],
-        cwd=coord_worktree_root,
-        check=True,
-        capture_output=True,
-    )
 
 
 def _disable_branch_protection_for_coord_cell(repo: Path) -> None:
@@ -1250,10 +1134,7 @@ def _coord_cell_ports(ctx: CoordTopologyContext, router: _FaultInjectableCoordRo
 def _run_coord_cell_approval(ctx: CoordTopologyContext, *, wp_id: str, router: _FaultInjectableCoordRouter) -> None:
     """Drive the REAL ``_do_move_task`` against the real coord fixture.
 
-    Deliberately does NOT patch ``_skip_target_branch_commit`` (unlike every
-    other cell in this file) -- this cell's entire point is to let the REAL
-    resolver see the REAL coord worktree ``_build_coord_topology`` created, so
-    the topology dimension is genuine, not simulated.
+    The real resolver sees the real coordination worktree ``_build_coord_topology`` created.
     """
     with setup_mocked_env(
         ctx.repo,
@@ -1278,7 +1159,6 @@ def _run_coord_cell_approval(ctx: CoordTopologyContext, *, wp_id: str, router: _
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=True,
                 json_output=True,
@@ -1312,7 +1192,6 @@ def _run_coord_cell_rejection(ctx: CoordTopologyContext, *, wp_id: str, router: 
                 reviewer_failure_reason=None,
                 done_override_reason=None,
                 force=False,
-                tracker_ref=None,
                 skip_review_artifact_check=False,
                 auto_commit=True,
                 json_output=True,
@@ -1369,11 +1248,9 @@ def _git_show(repo: Path, ref: str, rel: str) -> subprocess.CompletedProcess[str
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_real_protected_coord_topology_review_cycle_lands_on_coord_ref_and_main_is_untouched(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """#7861: the matrix's ``coord_protected`` axis, on a REAL coordination topology with ``main`` protected.
+    """#7861: review evidence on a REAL coordination topology with ``main`` protected.
 
-    The real resolver sees the real coord worktree, so ``skip_target_branch_commit`` is genuinely true
-    here (the WP-file flag); the REVIEW_CYCLE evidence must still be committed, on the coordination
-    branch, and ``main`` must not move. A regression that sends the evidence to protected ``main``
+    The REVIEW_CYCLE evidence must be committed on the coordination branch, and ``main`` must not move. A regression that sends the evidence to protected ``main``
     (refused, or landed) fails this test.
     """
     ctx = _build_coord_topology(tmp_path, write_husk_meta=False)
@@ -1398,8 +1275,7 @@ def test_real_protected_coord_topology_review_cycle_lands_on_coord_ref_and_main_
 @pytest.mark.integration
 @pytest.mark.git_repo
 def test_real_coord_topology_review_cycle_commits_to_coord_ref_not_primary(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The genuine topology-dimension cell: a real coord worktree (not a
-    patched ``skip_target_branch_commit`` boolean), driven through the real
+    """The genuine topology-dimension cell: a real coord worktree, driven through the real
     ``_do_move_task`` orchestrator with the REAL ``CoordCommitRouter``.
     Asserts on committed git TREES (``git show <ref>:<path>``), mirroring
     ``tests/coordination/test_analysis_report_rehome.py``'s placement idiom --
@@ -1758,13 +1634,6 @@ def _sc004_json(output: str) -> dict[str, Any] | None:
     return None
 
 
-@contextmanager
-def _sc004_tracked_unlocked(hits: list[str], label: str, *_args: Any, **_kwargs: Any) -> Iterator[None]:
-    """Mutation seam: record use while deliberately providing no exclusion."""
-    hits.append(f"lock:{label}")
-    yield
-
-
 def _sc004_worker(  # noqa: C901 - one child-local fault-injection boundary
     repo_text: str,
     mission: str,
@@ -1773,12 +1642,8 @@ def _sc004_worker(  # noqa: C901 - one child-local fault-injection boundary
     results: multiprocessing.Queue[_Sc004Result],
     ready: multiprocessing.Queue[_Sc004Ready],
     mode: str,
-    captured_self: Any = None,
-    captured_peer: Any = None,
-    release_self: Any = None,
     at_commit: Any = None,
     release_commit: Any = None,
-    real_topology: bool = False,
 ) -> None:
     """Persistent, spawn-pickleable worker driving the literal Typer command.
 
@@ -1799,19 +1664,15 @@ def _sc004_worker(  # noqa: C901 - one child-local fault-injection boundary
         feedback.write_text(request.body, encoding="utf-8")
         start = time.monotonic()
         with ExitStack() as stack:
-            if real_topology:
-                os.chdir(repo)
-                stack.enter_context(patch.dict(os.environ, {"SPECIFY_REPO_ROOT": str(repo)}))
-            else:
-                stack.enter_context(
-                    setup_mocked_env(
-                        repo,
-                        mission_slug=mission,
-                        target_branch="main",
-                        auto_commit_default=True,
-                        extra_patches=dict(_REVIEW_GATE_BYPASS),
-                    )
+            stack.enter_context(
+                setup_mocked_env(
+                    repo,
+                    mission_slug=mission,
+                    target_branch="main",
+                    auto_commit_default=True,
+                    extra_patches=dict(_REVIEW_GATE_BYPASS),
                 )
+            )
             stack.enter_context(patch("specify_cli.status.emit._status_fan_out"))
 
             if mode == "commit_mutant":
@@ -1839,45 +1700,6 @@ def _sc004_worker(  # noqa: C901 - one child-local fault-injection boundary
                     return _original(router, *args, **kwargs)
 
                 stack.enter_context(patch.object(RealCoordCommitRouter, "commit_artifact", held_commit))
-            elif mode == "event_mutant":
-                lock_targets = (
-                    "specify_cli.cli.commands.agent.tasks.feature_status_lock",
-                    "specify_cli.status.emit.feature_status_lock",
-                    "specify_cli.coordination.transaction.feature_status_lock",
-                )
-                for target in lock_targets:
-                    label = target.rsplit(".", 2)[-2]
-                    stack.enter_context(
-                        patch(
-                            target,
-                            lambda *args, _label=label, _hits=hits, **kwargs: _sc004_tracked_unlocked(_hits, _label, *args, **kwargs),
-                        )
-                    )
-                from specify_cli.status import store as status_store
-
-                original_replace = status_store.os.replace
-                first_replace = True
-
-                def ordered_replace(
-                    source: Any,
-                    destination: Any,
-                    _original: Any = original_replace,
-                    _hits: list[str] = hits,
-                ) -> None:
-                    nonlocal first_replace
-                    destination_path = Path(destination)
-                    if first_replace and destination_path.name == "status.events.jsonl":
-                        first_replace = False
-                        _hits.append("staged_event_replace")
-                        captured_self.set()
-                        if not captured_peer.wait(9):
-                            raise TimeoutError("peer did not stage its stale event replacement")
-                        if release_self is not None and not release_self.wait(9):
-                            raise TimeoutError("stale writer was not released")
-                        _hits.append("released_replace")
-                    _original(source, destination)
-
-                stack.enter_context(patch.object(status_store.os, "replace", ordered_replace))
 
             result = runner.invoke(
                 agent_app,
@@ -1941,16 +1763,13 @@ def _sc004_start_workers(
     mission: str,
     *,
     mode: str,
-    sync: tuple[tuple[Any, Any, Any], tuple[Any, Any, Any]] | None = None,
     commit_sync: tuple[tuple[Any, Any], tuple[Any, Any]] | None = None,
-    real_topology: bool = False,
 ) -> tuple[list[Any], list[Any], Any]:
     inputs = [ctx.Queue(), ctx.Queue()]
     output = ctx.Queue()
     ready = ctx.Queue()
     processes = []
     for role, reviewer in enumerate(("reviewer-a", "reviewer-b")):
-        captured_self, captured_peer, release_self = sync[role] if sync else (None, None, None)
         at_commit, release_commit = commit_sync[role] if commit_sync else (None, None)
         process = ctx.Process(
             target=_sc004_worker,
@@ -1962,12 +1781,8 @@ def _sc004_start_workers(
                 output,
                 ready,
                 mode,
-                captured_self,
-                captured_peer,
-                release_self,
                 at_commit,
                 release_commit,
-                real_topology,
             ),
         )
         process.start()
@@ -2003,29 +1818,6 @@ def _sc004_get_pair(output: Any, round_id: int) -> list[_Sc004Result]:
         raise AssertionError(f"round {round_id}: timed out waiting for spawned workers; partial child results:\n{_sc004_pair_diagnostics(results)}") from exc
     assert {result.round_id for result in results} == {round_id}, f"round {round_id}: received mismatched child results:\n{_sc004_pair_diagnostics(results)}"
     return results
-
-
-def _sc004_event_mutant_first_result(
-    output: Any,
-    round_id: int,
-    processes: Sequence[Any],
-    captured_a: Any,
-    captured_b: Any,
-) -> _Sc004Result:
-    """Wait causally for writer A, then prove both stale preimages existed."""
-    try:
-        first = output.get(timeout=30)
-    except Empty as exc:
-        process_state = [{"pid": process.pid, "alive": process.is_alive(), "exit": process.exitcode} for process in processes]
-        raise AssertionError(f"round {round_id}: timed out waiting for the first event-mutant result; processes={process_state!r}") from exc
-
-    assert isinstance(first, _Sc004Result), repr(first)
-    process_state = [{"pid": process.pid, "alive": process.is_alive(), "exit": process.exitcode} for process in processes]
-    diagnostics = f"child result:\n{_sc004_pair_diagnostics([first])}\nprocesses={process_state!r}"
-    assert first.round_id == round_id, diagnostics
-    assert captured_a.is_set() and captured_b.is_set(), "writer A returned before both stale event preimages were captured; " + diagnostics
-    assert first.reviewer == "reviewer-a", diagnostics
-    return first
 
 
 def _sc004_bounded_output(output: str) -> str:
@@ -2922,115 +2714,6 @@ def test_sc004_two_concurrent_processes_never_clobber_a_verdict_over_50_iteratio
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_sc004_event_serialization_mutant_reports_missing_authoritative_event(
-    tmp_path: Path,
-) -> None:
-    repo = tmp_path
-    mission = "sc004-event-mutant"
-    wp_id = _sc004_seed(repo, mission, 1)[0]
-    ctx = multiprocessing.get_context("spawn")
-    captured_a, captured_b, release_b = ctx.Event(), ctx.Event(), ctx.Event()
-    processes, inputs, output = _sc004_start_workers(
-        ctx,
-        repo,
-        mission,
-        mode="event_mutant",
-        sync=((captured_a, captured_b, None), (captured_b, captured_a, release_b)),
-    )
-    expected = {
-        "reviewer-a": (wp_id, "Event mutant A.\n"),
-        "reviewer-b": (wp_id, "Event mutant B.\n"),
-    }
-    try:
-        inputs[0].put(_Sc004Request(0, wp_id, expected["reviewer-a"][1]))
-        inputs[1].put(_Sc004Request(0, wp_id, expected["reviewer-b"][1]))
-        first = _sc004_event_mutant_first_result(output, 0, processes, captured_a, captured_b)
-        release_b.set()
-        second = output.get(timeout=30)
-        pair = [first, second]
-        diagnostics = _sc004_pair_diagnostics(pair)
-        assert all(result.exit_code == 0 and result.payload for result in pair), diagnostics
-        assert all("staged_event_replace" in result.seam_hits for result in pair), diagnostics
-        assert all({"lock:tasks", "lock:emit"}.issubset(result.seam_hits) for result in pair), diagnostics
-        assert _sc004_complete_evidence_leg(repo, mission, expected, pair) == ("committed_evidence"), diagnostics
-        assert _sc004_oracle(repo, mission, expected, pair) == ("missing_authoritative_event"), diagnostics
-    finally:
-        release_b.set()
-        _sc004_stop(processes, inputs)
-
-    # Repeat through the canonical real coordination topology so mutation of
-    # only the fallback command/emit bindings cannot make this control green.
-    coord = _build_coord_topology(
-        tmp_path / "coordination-transaction-mutant",
-        write_husk_meta=False,
-    )
-    seed_status_event(
-        coord.coord_feature_dir,
-        StatusEvent(
-            event_id="01SC004COORDINREVIEW00001",
-            mission_slug=coord.slug,
-            wp_id="WP01",
-            from_lane=Lane.PLANNED,
-            to_lane=Lane.IN_REVIEW,
-            at="2026-08-23T18:00:00+00:00",
-            actor="seed",
-            force=True,
-            execution_mode="worktree",
-        ),
-    )
-    coord_root = coord.coord_feature_dir.parents[1]
-    subprocess.run(["git", "add", "-A"], cwd=coord_root, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "commit", "-m", "seed coord SC-004 review state"],
-        cwd=coord_root,
-        check=True,
-        capture_output=True,
-    )
-    _unprotect_main(coord.repo)
-    captured_a, captured_b, release_b = ctx.Event(), ctx.Event(), ctx.Event()
-    processes, inputs, output = _sc004_start_workers(
-        ctx,
-        coord.repo,
-        coord.slug,
-        mode="event_mutant",
-        sync=((captured_a, captured_b, None), (captured_b, captured_a, release_b)),
-        real_topology=True,
-    )
-    coord_expected = {
-        "reviewer-a": ("WP01", "Coord event mutant A.\n"),
-        "reviewer-b": ("WP01", "Coord event mutant B.\n"),
-    }
-    try:
-        inputs[0].put(_Sc004Request(1, "WP01", coord_expected["reviewer-a"][1]))
-        inputs[1].put(_Sc004Request(1, "WP01", coord_expected["reviewer-b"][1]))
-        first = _sc004_event_mutant_first_result(output, 1, processes, captured_a, captured_b)
-        release_b.set()
-        pair = [first, output.get(timeout=30)]
-        diagnostics = _sc004_pair_diagnostics(pair)
-        # Re-pinned for #8096: on the coordination topology the stale replace no longer
-        # lands. The second worker's log lacks the event the first one committed, so the
-        # commit door refuses it instead of the oracle finding the event missing afterwards.
-        assert all(result.payload for result in pair), diagnostics
-        assert sorted(result.exit_code for result in pair) == [0, 1], diagnostics
-        refused = next(result for result in pair if result.exit_code == 1)
-        assert "STATUS_LOG_DROPS_COMMITTED_EVENTS" in str(refused.payload.get("error")), diagnostics
-        landed = next(result for result in pair if result.exit_code == 0)
-        assert {"lock:tasks", "lock:transaction"}.issubset(landed.seam_hits), diagnostics
-        committed_log = subprocess.run(
-            ["git", "show", f"HEAD:kitty-specs/{coord.slug}/status.events.jsonl"],
-            cwd=coord_root,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        assert str(landed.payload["event_id"]) in committed_log, diagnostics
-    finally:
-        release_b.set()
-        _sc004_stop(processes, inputs)
-
-
-@pytest.mark.integration
-@pytest.mark.git_repo
 def test_sc004_evidence_commit_mutant_reports_missing_committed_evidence(
     tmp_path: Path,
 ) -> None:
@@ -3059,7 +2742,7 @@ def _assert_durable_event_records_at_least(repo: Path, mission: str, wp_id: str,
     """SC-003/NFR-004 (WP05, T028, D-PLAN-13) re-pointed anchor: assert AT
     LEAST ``minimum`` distinct, durably-committed ``review_result`` event
     records exist for *wp_id* -- the authoritative durability count
-    (``emit_status_transition``/``append_events_atomic_verified`` appends),
+    (``emit_status_transition``/``seed_status_events`` appends),
     never a count of best-effort ``review-cycle-N.md`` files or a clean git
     working tree (the property WP05's demote retires). Counts DISTINCT
     ``event_id``s carrying a ``review_result`` for this WP, read straight
@@ -3086,7 +2769,7 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
     naive re-point that always passes regardless of what actually landed
     would silently defeat SC-003; this proves it does not."""
     from specify_cli.status.models import ReviewResult
-    from specify_cli.status.store import append_events_atomic_verified
+    from tests._support.status_seed import seed_status_events
 
     repo = tmp_path
     mission = "sc003-negative-control"
@@ -3095,11 +2778,11 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
 
     # Only ONE durable event lands (the second write is simulated as
     # "dropped" -- e.g. a crash between write and event-append).
-    append_events_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             StatusEvent(
-                event_id="01SC003NEGATIVECONTROL001",
+                event_id="01SC0030000000000000000001",
                 mission_slug=mission,
                 wp_id=_WP_ID,
                 from_lane=Lane.IN_REVIEW,
@@ -3117,11 +2800,25 @@ def test_sc003_durability_negative_control_dropped_event_reds(tmp_path: Path) ->
         _assert_durable_event_records_at_least(repo, mission, _WP_ID, minimum=2)
 
     # Non-vacuity control: the SAME assertion is green when both records land.
-    append_events_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             StatusEvent(
-                event_id="01SC003NEGATIVECONTROL002",
+                event_id=f"01SC003000000000000000001{index}",
+                mission_slug=mission,
+                wp_id=_WP_ID,
+                from_lane=held,
+                to_lane=lane,
+                at=f"2026-01-01T00:00:1{index}Z",
+                actor="implementer",
+                force=False,
+                execution_mode="worktree",
+            )
+            for index, (held, lane) in enumerate([(Lane.IN_PROGRESS, Lane.FOR_REVIEW), (Lane.FOR_REVIEW, Lane.IN_REVIEW)])
+        ]
+        + [
+            StatusEvent(
+                event_id="01SC0030000000000000000002",
                 mission_slug=mission,
                 wp_id=_WP_ID,
                 from_lane=Lane.IN_REVIEW,

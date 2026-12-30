@@ -253,7 +253,7 @@ def test_a_batch_with_one_refused_edge_writes_nothing_at_the_flat_door(mission: 
     assert read_events(feature_dir) == before
 
 
-# -- the transactional doors: a Mission whose status surface is its coordination branch ----
+# -- the transactional doors: a Mission with a coordination branch ----
 
 _COORD_SLUG = "authority-coord"
 _COORD_MID8 = "01KT1357"
@@ -267,10 +267,10 @@ def _git(repo: Path, *args: str) -> str:
 
 @pytest.fixture
 def coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A Mission with a coordination branch (its status surface), recording the foundation software-dev whose
-    ``claimed -> in_progress`` edge declares ``authority: operator``; WP01 stands in ``planned`` on the coordination branch.
+    """A Mission with a coordination branch, recording the foundation software-dev whose
+    ``claimed -> in_progress`` edge declares ``authority: operator``; WP01 stands in ``planned``.
     """
-    from specify_cli.coordination.status_service import EventLogWriteContract, append_event_stream_log
+    from tests._support.status_seed import seed_status_events
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -303,12 +303,7 @@ def coord_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         reason="seed",
         execution_mode="worktree",
     )
-    worktree = repo / ".worktrees" / "seed-genesis"
-    _git(repo, "worktree", "add", "-q", str(worktree), _COORD_BRANCH)
-    append_event_stream_log(EventLogWriteContract.coordination_transaction_append(worktree / "kitty-specs" / _COORD_DIRNAME), [seed])
-    _git(worktree, "add", "kitty-specs")
-    _git(worktree, "commit", "-q", "-m", "seed genesis->planned")
-    _git(repo, "worktree", "remove", "-f", str(worktree))
+    seed_status_events(feature_dir, [seed])
     _govern(repo, monkeypatch, _SOURCE)
     return repo
 
@@ -319,9 +314,10 @@ def _coord_request(repo: Path, to_lane: str) -> TransitionRequest:
     )
 
 
-def _coord_log(repo: Path) -> str:
-    """The status log the coordination branch holds (the status surface of this Mission)."""
-    return _git(repo, "show", f"{_COORD_BRANCH}:kitty-specs/{_COORD_DIRNAME}/status.events.jsonl")
+def _coord_log(repo: Path) -> list[StatusEvent]:
+    """The moves the Mission's ledger holds."""
+    events: list[StatusEvent] = read_events(repo / "kitty-specs" / _COORD_DIRNAME)
+    return events
 
 
 def _route_to_flat_door(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -378,8 +374,8 @@ def test_the_transactional_batch_door_admits_a_held_authority_and_writes_both_ed
     assert [decision.record for decision in decided] == [{"kind": "operator", "basis": "verified", "source": _SOURCE}]
 
 
-def _hand_in(repo: Path, feature_dir: Path) -> None:
-    """Move the in-progress WP to ``for_review`` (seeded), committed, so ``agent action review`` can claim it."""
+def _hand_in(feature_dir: Path) -> None:
+    """Move the in-progress WP to ``for_review`` (seeded), so ``agent action review`` can claim it."""
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -388,14 +384,13 @@ def _hand_in(repo: Path, feature_dir: Path) -> None:
             wp_id="WP01",
             from_lane=Lane.IN_PROGRESS,
             to_lane=Lane.FOR_REVIEW,
-            at="2026-09-27T12:02:00Z",
+            at="2026-09-27T12:02:00+00:00",
             actor="claude",
             force=True,
             reason="handed in",
             execution_mode="worktree",
         ),
     )
-    subprocess.run(["git", "commit", "-qam", "hand in"], cwd=repo, check=True, capture_output=True)
 
 
 def _review(agent: str = "codex") -> Any:
@@ -407,7 +402,7 @@ def _review(agent: str = "codex") -> Any:
 def test_agent_action_review_decides_the_review_steps_role_with_its_claim(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     """``agent action review`` makes the move the ``review`` step declares, so that step's ``role`` (reviewer) decides it."""
     repo, feature_dir = mission
-    _hand_in(repo, feature_dir)
+    _hand_in(feature_dir)
     _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
     resolver = _Resolver(authority.Holding.DOES_NOT_HOLD)
     before = read_events(feature_dir)
@@ -443,7 +438,7 @@ def test_agent_action_review_decides_the_role_of_the_step_the_work_is_at(source:
     """Two steps answer to ``review``, also when both move work out of ``for_review``: the claim is the ``review`` step's move, so its role decides."""
     repo, feature_dir = mission
     record_mission_type(feature_dir, source=_with_a_step_before_review(repo.parent, source, to))
-    _hand_in(repo, feature_dir)
+    _hand_in(feature_dir)
     _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
     resolver = _Resolver(authority.Holding.DOES_NOT_HOLD)
 
@@ -458,7 +453,7 @@ def test_agent_action_review_decides_the_role_of_the_step_the_work_is_at(source:
 def test_a_resume_that_makes_no_move_decides_no_step_role(mission: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     """A step's role is decided by the step's move; re-entering a review the agent already holds moves nothing, so nothing is decided."""
     repo, feature_dir = mission
-    _hand_in(repo, feature_dir)
+    _hand_in(feature_dir)
     seed_status_event(
         feature_dir,
         StatusEvent(
@@ -473,7 +468,6 @@ def test_a_resume_that_makes_no_move_decides_no_step_role(mission: tuple[Path, P
             execution_mode="worktree",
         ),
     )
-    subprocess.run(["git", "commit", "-qam", "review claimed"], cwd=repo, check=True, capture_output=True)
     _govern(repo, monkeypatch, _SOURCE, on_unavailable="report")
     # The #4899 repository works on ``main``: the re-entry commits its claim annotation there.
     monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")

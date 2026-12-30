@@ -13,10 +13,8 @@ claim level too: one ``_ClaimEventLog`` read, and the unreadable-log refusal tex
 
 from __future__ import annotations
 
-import json
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -38,7 +36,7 @@ from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status import read_events
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, status_rows
 from tests.terminus.canceled_dependency_support import (
     LANE_A,
     LANE_B,
@@ -209,16 +207,10 @@ def test_attestation_lifts_the_unstamped_refusal_only_while_no_stamp_is_overrida
 
 
 def _add_unstamped_sibling(mission: CoordMission, wp_id: str, *, like: str) -> None:
-    """Append *wp_id* to the event log as a copy of *like*'s lifecycle without any ``lane_head`` stamp."""
-    log = _status_dir(mission) / "status.events.jsonl"
-    copies: list[dict[str, Any]] = []
-    for line in log.read_text(encoding="utf-8").splitlines():
-        event = json.loads(line)
-        if event.get("wp_id") != like:
-            continue
-        event.update(wp_id=wp_id, event_id=f"{event['event_id'][:-3]}ZZZ", policy_metadata=None)
-        copies.append(event)
-    seed_status_rows(log.parent, copies)
+    """Record *wp_id* with a copy of *like*'s lifecycle without any ``lane_head`` stamp."""
+    status_dir = _status_dir(mission)
+    copies = [{**row, "wp_id": wp_id, "policy_metadata": None} for row in status_rows(status_dir) if row["wp_id"] == like]
+    seed_status_rows(status_dir, copies)
 
 
 def test_attesting_an_unstamped_wp_never_lifts_a_stamped_sibling_of_the_same_canceled_lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -359,9 +351,9 @@ def test_never_started_dependency_with_an_unreadable_event_log_refuses_naming_th
     claim = _never_started_claim(tmp_path, "01M5937E")
 
     assert claim.refusal is not None
-    assert "status event log could not be read to prove the lane never started" in claim.refusal
+    assert "the Mission's recorded status could not be read to prove the lane never started" in claim.refusal
     assert "corrupt line 7" in claim.refusal
-    assert "repair or restore the Mission's status.events.jsonl" in claim.refusal
+    assert "`spec-kitty service status --service read-service` shows the service that answers it" in claim.refusal
     assert "refs/spec-kitty/lane-tip" not in claim.refusal
 
 

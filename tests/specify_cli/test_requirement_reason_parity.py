@@ -33,6 +33,8 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
+from tests.lane_test_utils import derive_mission_id
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -94,8 +96,9 @@ def _build_fixture(tmp_path: Path, *, wp01_refs: list[str], wp02_refs: list[str]
     _write_wp_frontmatter(tasks_dir, "WP01", wp01_refs)
     _write_wp_frontmatter(tasks_dir, "WP02", wp02_refs)
     (feature_dir / "tasks.md").write_text("# Tasks\n\n## WP01\n\n## WP02\n", encoding="utf-8")
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_id": derive_mission_id("001-test")}), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
+    start_ledger(feature_dir)
     return feature_dir
 
 

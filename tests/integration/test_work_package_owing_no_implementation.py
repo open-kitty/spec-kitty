@@ -16,7 +16,7 @@ import pytest
 from tests.integration.test_6715_consolidate_lane_evidence import _BANNER, _commit_specs, _sk, drive, lanes_of, on_target
 from tests.integration.test_accept_consolidate_canceled_lane_7881 import _setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
 
 def test_a_declared_empty_work_package_is_finalized_reviewed_and_landed(tmp_path: Path) -> None:

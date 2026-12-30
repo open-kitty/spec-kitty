@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -18,9 +17,7 @@ from specify_cli.status.models import (
     WPInnerStateDelta,
 )
 from specify_cli.status.reducer import materialize_snapshot
-from specify_cli.status.store import (
-    append_annotations_atomic_verified,
-)
+from tests._support.status_seed import seed_status_events
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -107,14 +104,14 @@ def test_rollback_to_planned_supersedes_stale_review_override_slot(
     a *fresh* real rejection lands (``move-task --to planned`` with a new
     ``--review-feedback-file``), that prior "superseded by approval" note is
     itself stale: the WP is back in ``planned`` with a brand-new rejection, not
-    an approved-override state. A reader of ``status.json`` must not see the
+    an approved-override state. A status reader must not see the
     withdrawn approval evidence survive onto the rolled-back WP.
     """
     repo, mission_slug, feature_dir = in_review_repo
 
     # Seed a stale "review override" annotation as if an earlier cycle's
     # rejection had been approved past via an operator override.
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -159,11 +156,8 @@ def test_rollback_to_planned_supersedes_stale_review_override_slot(
     )
     assert result.exit_code == 0, result.stdout
 
-    status_json_path = feature_dir / "status.json"
-    assert status_json_path.is_file()
-    status_payload = json.loads(status_json_path.read_text(encoding="utf-8"))
-    wp_state = status_payload["work_packages"]["WP01"]
+    wp_state = materialize_snapshot(feature_dir).work_packages["WP01"]
     assert wp_state.get("lane") == "planned"
     assert wp_state.get("review") is None, (
-        f"expected the stale approval-override 'review' slot to be superseded by the fresh rejection, but status.json still reports {wp_state.get('review')!r}"
+        f"expected the stale approval-override 'review' slot to be superseded by the fresh rejection, but the status still reports {wp_state.get('review')!r}"
     )

@@ -38,7 +38,6 @@ _GOLDENS_ROOT = Path(__file__).resolve().parent / "merge_driver_goldens"
 
 _SIX_COMMANDS = frozenset(
     {
-        "merge-driver-event-log",
         "merge-driver-meta",
         "merge-driver-traces",
         "merge-driver-issue-matrix",
@@ -183,15 +182,15 @@ def test_unknown_config_key_fails_closed_through_replay() -> None:
 
 @pytest.mark.unit
 def test_distinct_config_key_count_matches_six_registered_commands() -> None:
-    """An 8th driver added to ``_MERGE_DRIVERS`` without new goldens trips this
+    """A new driver added to ``_MERGE_DRIVERS`` without new goldens trips this
     test -- the message tells the implementer exactly what is missing.
 
     Re-pinned 6 -> 7 by coord-artifact-single-home-01M3V4BE WP11 (the
     decision-index driver, #5023), and 7 -> 8 by Crossroads II (the
-    mission-events driver)."""
+    mission-events driver); 8 -> 7 with the event-log driver retired."""
     commands_from_registry = {match.group(1) for spec in _MERGE_DRIVERS if (match := _DRIVER_COMMAND_PATTERN.match(spec.command))}
-    assert len(_DISTINCT_CONFIG_KEYS) == 8, (
-        f"expected exactly 8 distinct merge-driver config keys, found {len(_DISTINCT_CONFIG_KEYS)} "
+    assert len(_DISTINCT_CONFIG_KEYS) == 7, (
+        f"expected exactly 7 distinct merge-driver config keys, found {len(_DISTINCT_CONFIG_KEYS)} "
         f"({sorted(_DISTINCT_CONFIG_KEYS)!r}) -- add goldens for the new driver "
         "(tests/consolidation/merge_driver_goldens/<command>/) and extend this test's expectations"
     )

@@ -8,13 +8,11 @@ check that the option actually reached the CLI.
 
 from __future__ import annotations
 
+import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.workflow import app as agent_action_app
 from specify_cli.cli.commands.implement import implement as implement_fn
-
-
-import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -47,6 +45,7 @@ def test_implement_help_advertises_acknowledge_flag() -> None:
     # standalone Typer runner so this test does not depend on the full CLI
     # tree wiring being importable.
     import typer
+
     from specify_cli.cli.commands.implement import implement as implement_fn
 
     helper = typer.Typer()

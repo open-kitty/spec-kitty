@@ -28,8 +28,8 @@ from click.testing import CliRunner
 # The tests and helpers shared with this suite's always-on lift live once, in
 # ``tests/architectural/_lifted_cli_no_visible_feature_alias.py`` (#5015); importing a test is what makes pytest collect it here.
 from tests.architectural._lifted_cli_no_visible_feature_alias import (
-    cli,
     _walk_leaf_commands,
+    cli,
 )
 from tests.architectural._lifted_cli_no_visible_feature_alias import test_every_feature_flag_is_hidden as test_every_feature_flag_is_hidden
 from tests.architectural._lifted_cli_no_visible_feature_alias import test_zero_feature_flags_exist_cli_wide as test_zero_feature_flags_exist_cli_wide

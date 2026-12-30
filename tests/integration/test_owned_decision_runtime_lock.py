@@ -13,7 +13,7 @@ from specify_cli.cli.commands.decision import decision_app
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES, resolve_owned_mission
 from specify_cli.decisions.lock import lock_path as _decisions_lock_path
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 runner = CliRunner()
 
 

@@ -203,14 +203,14 @@ def test_resume_attestation_check_reads_the_frozen_dependency_tip(tmp_path: Path
     mission = rfa.build_attested_bound_lane_with_dependency(tmp_path)
     rfa.frozen_resume_state(mission, "WP01", *rfa.attest_args("WP02", "first: read every line of lane-b"))
     advanced = rfa.advance_dependency_lane(mission, "WP01", merge_into="WP02")
-    log_before = rfa.committed_event_log(mission)
+    log_before = rfa.recorded_history(mission)
     tips = rfa.branch_tips(mission)
 
     result = rfa.resume(mission, *rfa.attest_args("WP02", "again"))
 
     assert result.exit_code == 1, result.output
     assert "cannot be repeated for WP02" in result.output, f"the repeat attestation must be refused (D={advanced[:7]}):\n{result.output}"
-    assert rfa.committed_event_log(mission) == log_before, "a refused attestation records nothing"
+    assert rfa.recorded_history(mission) == log_before, "a refused attestation records nothing"
     assert rfa.branch_tips(mission) == tips
 
 

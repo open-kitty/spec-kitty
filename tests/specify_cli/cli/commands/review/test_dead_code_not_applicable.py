@@ -22,7 +22,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from specify_cli.cli.commands.review._dead_code import _Discovery, _discover_changed_symbols
+from specify_cli.cli.commands.review._dead_code import _discover_changed_symbols, _Discovery
 from tests.specify_cli.cli.commands._review_fixtures import (
     MISSION_SLUG,
     build_cli_app,

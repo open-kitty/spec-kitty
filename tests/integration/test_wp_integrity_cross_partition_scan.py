@@ -241,7 +241,6 @@ def test_sc002_no_coord_artifacts_on_lane_after_move_task(tmp_path: Path, monkey
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=True,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,

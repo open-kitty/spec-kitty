@@ -43,7 +43,6 @@ from specify_cli.coordination.atomic_write import (
 )
 from specify_cli.coordination.coherence import is_toolchain_generated_churn
 from specify_cli.coordination.transaction import BookkeepingTransaction
-from specify_cli.status.emit import build_status_event
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -332,29 +331,17 @@ def test_nfr002_enrolled_path_never_observes_a_third_state(
 def test_nfr002_commit_spanning_recovery_reaches_committed_state(coord_repo: Path) -> None:
     """Commit-spanning arm (recovery, not kill-atomicity; the Windows-safe path).
 
-    A committed transition is durable; re-invoking the same enrol+commit is an
+    A committed artifact is durable; re-invoking the same enrol+commit is an
     idempotent no-op that reaches the committed state with NO residue — the recovery
     property NFR-002 requires for commit-spanning paths.
     """
-    event = build_status_event(
-        mission_slug=MISSION_SLUG,
-        mission_id=MISSION_ID,
-        wp_id="WP01",
-        from_lane="planned",
-        to_lane="claimed",
-        actor="implementer-ivan",
-    )
     with _acquire(coord_repo, "commit_span") as txn:
-        txn.append_event(event)
-        first = txn.commit("status: WP01 → claimed")
+        txn.write_artifact(txn.feature_dir / "notes.md", b"claimed\n")
+        first = txn.commit("notes: WP01")
     assert first.commit_sha
 
-    # Recovery: a resume re-stages the SAME (already-committed, unchanged) status
-    # paths and commits idempotently. The tree is byte-identical to HEAD, so the
-    # follow-up reaches the committed state as a no-op — no partial residue.
     with _acquire(coord_repo, "commit_span_recovery") as txn2:
-        txn2.stage_path(txn2.feature_dir / "status.events.jsonl")
-        txn2.stage_path(txn2.feature_dir / "status.json")
-        receipt = txn2.commit_idempotent("status: WP01 → claimed")
+        txn2.stage_path(txn2.feature_dir / "notes.md")
+        receipt = txn2.commit_idempotent("notes: WP01")
     assert receipt.is_noop
     assert receipt.commit_sha == first.commit_sha

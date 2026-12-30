@@ -26,7 +26,7 @@ from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.status.bootstrap import BootstrapResult
 from tests._support.mission_definition import record_mission_type
-
+from tests._support.status_seed import start_ledger
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -70,6 +70,7 @@ def _setup_feature(tmp_path: Path, mission_slug: str = "060-test-feature") -> Pa
     # meta.json for event emission
     meta = feature_dir / "meta.json"
     meta.write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     return feature_dir
@@ -464,6 +465,7 @@ def _setup_feature_with_existing_deps(
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     for wp_id, refs in [("WP01", ["FR-001"]), ("WP02", ["FR-001"])]:
@@ -575,6 +577,7 @@ def _setup_lane_based_feature(tmp_path: Path, mission_slug: str = "061-lane-feat
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     src_dir = tmp_path / "src"
@@ -782,6 +785,7 @@ class TestFinalizeScaffoldsAcceptanceMatrix:
             encoding="utf-8",
         )
         (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+        start_ledger(feature_dir)
         record_mission_type(feature_dir, "software-dev")
 
         for wp_id, refs in [("WP01", ["FR-001"]), ("WP02", ["FR-001"])]:
@@ -897,8 +901,8 @@ class TestFinalizeScaffoldsAcceptanceMatrix:
                 continue
         pytest.fail("No JSON error payload found for incomplete WP coverage")
 
-    def test_finalize_commits_status_but_excludes_dossier_snapshot(self, tmp_path: Path) -> None:
-        """Commit set must include bootstrap status artifacts but NEVER the dossier snapshot.
+    def test_finalize_commit_excludes_dossier_snapshot(self, tmp_path: Path) -> None:
+        """Commit set must NEVER include the dossier snapshot.
 
         WP02 (T027): commits now route through ``commit_for_mission``.  The spy
         is attached to that boundary (capturing the ``files`` kwarg tuple) rather
@@ -936,8 +940,6 @@ class TestFinalizeScaffoldsAcceptanceMatrix:
             assert dry_run is False
             # Production finalize asserts STANDARD (PR #1850 fix).
             assert capability is GuardCapability.STANDARD
-            (feature_path / "status.events.jsonl").write_text('{"event":"seeded"}\n', encoding="utf-8")
-            (feature_path / "status.json").write_text("{}", encoding="utf-8")
             _write_snapshot(feature_path)
             return _make_bootstrap_result()
 
@@ -980,8 +982,7 @@ class TestFinalizeScaffoldsAcceptanceMatrix:
                 p.stop()
 
         committed_paths = {path.relative_to(tmp_path).as_posix() for path in captured_files}
-        assert "kitty-specs/060-test-feature/status.events.jsonl" in committed_paths
-        assert "kitty-specs/060-test-feature/status.json" in committed_paths
+        assert committed_paths, "sanity: finalize must commit its planning artifacts"
         # FIX-M2-05 / D1: the dossier snapshot must NEVER be a commit candidate.
         assert "kitty-specs/060-test-feature/.kittify/dossiers/060-test-feature/snapshot-latest.json" not in committed_paths
         # The snapshot write itself is unaffected — it still lands on disk,
@@ -1023,6 +1024,7 @@ class TestValidateOnlyUsesInMemoryOwnership:
 
         meta = feature_dir / "meta.json"
         meta.write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+        start_ledger(feature_dir)
         record_mission_type(feature_dir, "software-dev")
 
         return feature_dir
@@ -1327,6 +1329,7 @@ def _setup_feature_with_string_form_deps(tmp_path: Path, mission_slug: str = "06
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
 
     for wp_id, dep_line in [("WP01", 'dependencies: "[]"'), ("WP02", "dependencies: WP01")]:
@@ -1446,6 +1449,7 @@ def _write_overlap_feature(
     )
     (feature_dir / "tasks.md").write_text(tasks_md, encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    start_ledger(feature_dir)
     record_mission_type(feature_dir, "software-dev")
     for wp_id, owned, surface, deps, scope in wps:
         lines = [

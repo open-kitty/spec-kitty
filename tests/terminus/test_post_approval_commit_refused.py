@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.default_ledger import use_empty_services
 from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode
 from tests.terminus.conftest import CoordMission, blob_present_at, git_rev, run_terminus
 from tests.terminus.conftest import _git as git
@@ -70,6 +71,7 @@ def test_post_approval_commit_is_refused_before_any_branch_moves(tmp_path: Path,
     assert _BANNER in flat
     assert blob_present_at(control.repo, control.target_branch, WP01_PATH)
 
+    use_empty_services()  # the control built the same Mission id
     mission = build_post_approval_mission(tmp_path / "late", topology)
     late_sha = add_post_approval_commit(mission)
     pre = _branch_tips(mission)

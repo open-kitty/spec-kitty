@@ -72,12 +72,9 @@ from specify_cli.cli.commands.agent import tasks as tasks_module
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import Lane
 from specify_cli.status.models import InnerStateChanged, StatusEvent, WPInnerStateDelta
-from specify_cli.status.reducer import reduce as reduce_snapshot
-from specify_cli.status.store import (
-    append_annotations_atomic_verified,
-    read_event_stream,
-)
-from tests._support.status_seed import seed_status_event
+from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.store import read_event_stream
+from tests._support.status_seed import seed_status_event, seed_status_events
 from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
@@ -136,7 +133,7 @@ def _seed_claim_through_in_review(feature_dir: Path) -> None:
                 policy_metadata={**(policy_metadata or {}), **(claim_window(feature_dir, to) or {})} or None,
             ),
         )
-    append_annotations_atomic_verified(
+    seed_status_events(
         feature_dir,
         [
             InnerStateChanged(
@@ -191,11 +188,7 @@ def _build_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
 
 
 def _snapshot_wp_state(feature_dir: Path) -> dict[str, object]:
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce_snapshot(stream.transitions, stream.annotations)
-    return snapshot.work_packages.get("WP01") or {}
-
-    """The structured hop actor move-task records (#6400): bare ``--agent`` tool, role of the hop, placeholder profile ``unknown``."""
+    return materialize_snapshot(feature_dir).work_packages.get("WP01") or {}
 
 
 def _structured(tool: str, role: str) -> dict[str, str | None]:

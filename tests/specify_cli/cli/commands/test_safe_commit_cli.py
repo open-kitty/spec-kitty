@@ -21,7 +21,6 @@ from typer.testing import CliRunner
 from specify_cli import app as cli_app
 from specify_cli.cli.commands._commit_message import join_message_paragraphs
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
 # Newer click/typer ships separate stdout/stderr on Result by default; older

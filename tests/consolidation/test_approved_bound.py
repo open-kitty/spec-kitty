@@ -630,7 +630,7 @@ def test_claim_refuses_when_the_event_log_cannot_be_read(tmp_path: Path, monkeyp
 
     assert claim.refusal is not None
     assert "the approvals of lane lane-a cannot be bounded to what was reviewed" in claim.refusal
-    assert "repair or restore status.events.jsonl, then re-run" in claim.refusal
+    assert "`spec-kitty service status --service read-service` shows the service that answers it" in claim.refusal
 
 
 # ---------------------------------------------------------------------------

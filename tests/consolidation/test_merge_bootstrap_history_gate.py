@@ -1,33 +1,43 @@
 """Merge gate: refuse missions whose canonical status log is bootstrap-only.
 
 Regression coverage for issue #1069: a mission whose
-``status.events.jsonl`` contains nothing but forced ``planned -> planned``
-events cannot be merged, even when WP frontmatter or the dashboard
+recorded history contains nothing but the first placement of each work
+package in ``planned`` cannot be merged, even when WP frontmatter or the dashboard
 looks done, because TeamSpace replay would silently collapse every WP
 back to planned.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 pytestmark = [pytest.mark.integration]
 
 import typer
+from ulid import ULID
 
 from specify_cli.cli.commands.consolidate import _enforce_canonical_status_history
-from tests._support.status_seed import seed_status_rows
+from specify_cli.status import InnerStateChanged, WPInnerStateDelta
+from tests._support.status_seed import seed_status_event, seed_status_rows
 
 
-def _write_jsonl(path: Path, entries: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "\n".join(json.dumps(e, sort_keys=True) for e in entries) + "\n",
-        encoding="utf-8",
-    )
+def _placement(mission_slug: str) -> dict[str, Any]:
+    """What ``finalize-tasks`` records for WP01: its first placement in ``planned``."""
+    return {
+        "event_id": str(ULID()),
+        "at": "2026-05-01T00:00:00+00:00",
+        "wp_id": "WP01",
+        "from_lane": "genesis",
+        "to_lane": "planned",
+        "force": True,
+        "reason": "bootstrap",
+        "actor": "finalize-tasks",
+        "execution_mode": "worktree",
+        "mission_slug": mission_slug,
+    }
 
 
 def test_gate_blocks_bootstrap_only_history(tmp_path: Path) -> None:
@@ -35,17 +45,7 @@ def test_gate_blocks_bootstrap_only_history(tmp_path: Path) -> None:
     feature_dir.mkdir(parents=True)
     seed_status_rows(
         feature_dir,
-        [
-            {
-                "event_id": "01H1",
-                "wp_id": "WP01",
-                "from_lane": None,
-                "to_lane": "planned",
-                "force": True,
-                "actor": "finalize-tasks",
-                "mission_slug": "demo-mission",
-            },
-        ],
+        [_placement("demo-mission")],
     )
 
     with pytest.raises(typer.Exit):
@@ -62,18 +62,15 @@ def test_gate_allows_real_lane_transition(tmp_path: Path) -> None:
     seed_status_rows(
         feature_dir,
         [
+            _placement("demo-mission"),
             {
-                "wp_id": "WP01",
-                "from_lane": None,
-                "to_lane": "planned",
-                "force": True,
-                "actor": "finalize-tasks",
-            },
-            {
-                "wp_id": "WP01",
+                **_placement("demo-mission"),
+                "event_id": str(ULID()),
+                "at": "2026-05-01T00:01:00+00:00",
                 "from_lane": "planned",
                 "to_lane": "claimed",
                 "force": False,
+                "reason": None,
                 "actor": "claude",
             },
         ],
@@ -87,37 +84,19 @@ def test_gate_allows_real_lane_transition(tmp_path: Path) -> None:
     )
 
 
-def test_gate_blocks_lifecycle_events_plus_bootstrap_only_status(tmp_path: Path) -> None:
+def test_gate_blocks_annotations_plus_bootstrap_only_status(tmp_path: Path) -> None:
+    """A row that moves no work package (a subtask marked done) is no proof that one advanced."""
     feature_dir = tmp_path / "kitty-specs" / "demo-mission"
     feature_dir.mkdir(parents=True)
-    log = feature_dir / "status.events.jsonl"
-    _write_jsonl(
-        log,
-        [
-            {
-                "event_id": "lifecycle-1",
-                "event_type": "WPCreated",
-                "aggregate_id": "WP01",
-                "aggregate_type": "WorkPackage",
-                "payload": {
-                    "mission_slug": "demo-mission",
-                    "wp_id": "WP01",
-                    "wp_title": "Demo",
-                    "depends_on": [],
-                    "actor": "finalize-tasks",
-                },
-            },
-            {
-                "event_id": "status-1",
-                "wp_id": "WP01",
-                "from_lane": "planned",
-                "to_lane": "planned",
-                "force": True,
-                "actor": "finalize-tasks",
-                "mission_slug": "demo-mission",
-            },
-        ],
+    seed_status_rows(feature_dir, [_placement("demo-mission")])
+    subtask_done = InnerStateChanged(
+        wp_id="WP01",
+        actor="claude",
+        at="2026-05-01T00:01:00+00:00",
+        event_id=str(ULID()),
+        delta=WPInnerStateDelta(subtasks={"T001": "done"}),
     )
+    seed_status_event(feature_dir, subtask_done)
 
     with pytest.raises(typer.Exit):
         _enforce_canonical_status_history(
@@ -138,17 +117,7 @@ def test_gate_skips_when_no_wp_ids(tmp_path: Path) -> None:
     feature_dir.mkdir(parents=True)
     seed_status_rows(
         feature_dir,
-        [
-            {
-                "event_id": "01H1",
-                "wp_id": "WP01",
-                "from_lane": None,
-                "to_lane": "planned",
-                "force": True,
-                "actor": "finalize-tasks",
-                "mission_slug": "empty-mission",
-            },
-        ],
+        [_placement("empty-mission")],
     )
     _enforce_canonical_status_history(
         feature_dir=feature_dir,

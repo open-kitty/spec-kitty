@@ -1,7 +1,6 @@
 """Tests for migration 4.0.0rc5_decision_index_merge_driver (FR-009b / #5023).
 
-Mirrors ``tests/upgrade/migrations/test_m_3_2_6_decisions_event_log_merge_driver.py``:
-fresh repository gets the line + config added, an already-seeded repository is a
+A fresh repository gets the line + config added, an already-seeded repository is a
 no-op, and the migration carries its own distinct id (never folded into a
 sibling migration's recorded id, which would strand it for an already-upgraded
 consumer -- the #2709 re-inheritance risk the runner-level test below pins).

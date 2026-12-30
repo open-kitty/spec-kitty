@@ -96,12 +96,6 @@ def _create_minimal_feature(tmp_path: Path) -> tuple[Path, Path]:
     )
     seed_status_event(feature_dir, event)
 
-    # Pre-materialize status.json so it is part of the committed state and the
-    # second run does not see it as an unexpected dirty artifact.
-    from specify_cli.status.reducer import materialize
-
-    materialize(feature_dir)
-
     # Initial commit — clean tree
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-m", "init")

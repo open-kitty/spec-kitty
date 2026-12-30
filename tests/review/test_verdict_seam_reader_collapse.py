@@ -63,7 +63,7 @@ def _feature_dir(tmp_path: Path, slug: str = MISSION_SLUG) -> Path:
         json.dumps(
             {
                 "mission_slug": slug,
-                "mission_id": "01JRDRCOLLAPSE0000000000",
+                "mission_id": "01JRDRC0NNAPSE000000000000",
                 "mission_type": "software-dev",
             }
         ),

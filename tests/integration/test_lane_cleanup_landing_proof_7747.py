@@ -17,7 +17,6 @@ import json
 import re
 import subprocess
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 
@@ -32,13 +31,15 @@ from tests.integration.test_default_mission_consolidate_lands_primary import (
     git,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
+pytestmark = [pytest.mark.usefixtures("module_real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
 _LANES = ("lane-a", "lane-b", "lane-c")
+#: The Mission file that both lane-c and the coordination branch rewrite.
+_MATRIX = "acceptance-matrix.json"
 
 
 @pytest.fixture(scope="module")
-def landed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
+def landed(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build(tmp_path_factory.mktemp("landing-proof-7747"))
@@ -80,14 +81,6 @@ def _lane_branch(built: Built, index: int) -> str:
     return f"kitty/mission-{built.slug}-lane-{'abc'[index - 1]}"
 
 
-def _commit_blob(lane: Path, path: str, text: str, message: str) -> None:
-    """Commit *path* in a lane checkout, which keeps status files out of its worktree (skip-worktree)."""
-    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=lane, input=text, capture_output=True, text=True, check=True).stdout.strip()
-    git(lane, "update-index", "--cacheinfo", f"100644,{blob},{path}")
-    git(lane, "update-index", "--skip-worktree", path)
-    git(lane, "-c", "user.name=e", "-c", "user.email=e@x", "commit", "-qm", message)
-
-
 def _rework(built: Built, index: int) -> None:
     lane = _lane_worktree(built, index)
     if index == 2:
@@ -97,21 +90,25 @@ def _rework(built: Built, index: int) -> None:
         git(lane, "add", "src/one.py")
         git(lane, "-c", "user.name=e", "-c", "user.email=e@x", "commit", "-qm", "feat(WP02): rewrite WP01's line")
     if index == 3:
-        # C: lane-c's snapshot differs from the coordination branch's, so consolidate auto-rebases it.
-        snapshot = f"{built.rel}/status.json"
+        # C: lane-c's acceptance matrix differs from the coordination branch's, so consolidate auto-rebases it.
+        snapshot = f"{built.rel}/{_MATRIX}"
         rematerialized = json.dumps(json.loads(git(lane, "show", f"HEAD:{snapshot}")), indent=4) + "\n"
-        _commit_blob(lane, snapshot, rematerialized, "chore: rematerialized snapshot")
+        (lane / snapshot).write_text(rematerialized, encoding="utf-8")
+        git(lane, "add", snapshot)
+        git(lane, "-c", "user.name=e", "-c", "user.email=e@x", "commit", "-qm", "chore: rewritten matrix")
 
 
 def _planning_edit(built: Built) -> None:
     """B: a planning edit on the coordination branch after every lane's last sync."""
     spec = built.coord_worktree / built.rel / "spec.md"
     spec.write_text(spec.read_text(encoding="utf-8") + "\nEdited after the last sync.\n", encoding="utf-8")
+    matrix = built.coord_worktree / built.rel / _MATRIX
+    matrix.write_text(json.dumps(json.loads(matrix.read_text(encoding="utf-8")), indent=1) + "\n", encoding="utf-8")
     _commit_all(built.coord_worktree, "spec edit after the last sync")
 
 
 @pytest.fixture(scope="module")
-def reworked(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
+def reworked(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Built, subprocess.CompletedProcess[str]]]:
     with pytest.MonkeyPatch.context() as mp:
         _quiet(mp)
         built = build(tmp_path_factory.mktemp("landing-proof-7747-reworked"), after_lane_commit=_rework, after_approvals=_planning_edit)
@@ -136,11 +133,10 @@ def test_the_reworked_mission_reproduces_the_three_shapes(reworked: tuple[Built,
     tip = _lane_c_tip(_cleanup_block(proc.stdout))
     subject = git(built.root, "log", "-1", "--format=%s", tip)
     assert subject.startswith("auto-rebase(lane=lane-c)"), subject
-    # C's dogfood signature: the merge driver's status.json is neither parent's version.
-    snapshot = f"{built.rel}/status.json"
-    merged = git(built.root, "rev-parse", f"{tip}:{snapshot}")
-    parents = [git(built.root, "rev-parse", f"{tip}^{n}:{snapshot}") for n in (1, 2)]
-    assert merged not in parents, (merged, parents)
+    # The auto-rebase resolves a Mission file both sides rewrote to the coordination branch's copy, never lane-c's.
+    snapshot = f"{built.rel}/{_MATRIX}"
+    merged, lane_c, coordination = (git(built.root, "rev-parse", f"{rev}:{snapshot}") for rev in (tip, f"{tip}^1", f"{tip}^2"))
+    assert merged == coordination != lane_c
 
 
 def test_every_lane_of_the_reworked_mission_is_removed(reworked: tuple[Built, subprocess.CompletedProcess[str]]) -> None:

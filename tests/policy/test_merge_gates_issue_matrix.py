@@ -52,6 +52,7 @@ from specify_cli.mission_metadata import load_meta, write_meta
 from specify_cli.policy.config import MergeGateConfig, load_policy_config
 from specify_cli.policy.merge_gates import GateVerdict, evaluate_merge_gates
 from specify_cli.tasks.issue_reference_discovery import gating_issue_numbers
+from tests._support.status_seed import start_ledger
 from tests._factories.coord_mission import CoordMission, make_coord_mission
 from tests.mission_runtime.test_issue_matrix_ref_read import _open_consolidation_record
 
@@ -174,7 +175,7 @@ def _build_coord_mission(
     may diverge -- the caller controls each partition's matrix independently
     to exercise discovery (FR-003) and verdict-read (FR-004) separately.
     """
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug = f"widget-catalog-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
     coordination_branch = f"kitty/mission-{mission_slug}-coord"
@@ -227,12 +228,13 @@ def _build_coord_mission(
     # (CONSOLIDATING): the coordination ref is still the read source then (#8149).
     _open_consolidation_record(repo, mission_id)
 
+    start_ledger(feature_dir)
     return mission_slug, feature_dir
 
 
 def _build_lanes_mission(repo: Path, *, mid8: str, primary_matrix: dict[str, str] | None, spec_text: str | None = None) -> str:
     """Coord-less (``lanes``) mission -- the parity arm for FR-003."""
-    mission_id = f"{mid8}0000000000000000"
+    mission_id = f"{mid8}000000000000000000"
     mission_slug = f"lanes-catalog-{mid8}"
     target_branch = f"kitty/mission-{mission_slug}"
 
@@ -253,6 +255,7 @@ def _build_lanes_mission(repo: Path, *, mid8: str, primary_matrix: dict[str, str
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", f"chore({mission_slug}): mission scaffold")
 
+    start_ledger(feature_dir)
     return mission_slug
 
 
@@ -468,7 +471,7 @@ class TestZeroGatingReferencesNeverProbesCoordination:
 
         this_module = sys.modules[__name__]
         monkeypatch.setattr(this_module, "_GATING_SPEC_TEXT", "# Spec\n\nNo issue references here.\n")
-        mission_slug = _build_lanes_mission(repo, mid8="01KZR199b", primary_matrix=None)
+        mission_slug = _build_lanes_mission(repo, mid8="01KZR19B", primary_matrix=None)
 
         overall_pass, gates = _run_gates(repo, mission_slug, mode="block")
 
@@ -507,7 +510,7 @@ class TestLegacyMarkdownAtCoordRef:
         assert overall_pass is True
 
     def test_legacy_md_only_at_coord_ref_with_in_mission_verdict_fails(self, repo: Path) -> None:
-        mission_slug, feature_dir = _build_coord_mission(repo, mid8="01KZR198b", primary_matrix=None, coord_matrix=None)
+        mission_slug, feature_dir = _build_coord_mission(repo, mid8="01KZR18B", primary_matrix=None, coord_matrix=None)
         coordination_branch = f"kitty/mission-{mission_slug}-coord"
         target_branch = f"kitty/mission-{mission_slug}"
 

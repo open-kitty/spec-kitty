@@ -1,6 +1,6 @@
 """The one ledger harness for tests that reach Core's ledger seams (design agreed with S1b-α, 28 Dec 2026).
 
-Two fixtures, by what the test's guarantee is:
+Three routes, by what the test's guarantee is:
 
 * :func:`project_services` -- the guarantee *is* the write or read through the Events services. The real
   pinned services run, started by Core's own launcher for the test's own project root: one service pair
@@ -15,6 +15,9 @@ Two fixtures, by what the test's guarantee is:
   refused ``MISSION_LEDGER_NOT_FOUND``. A test that needs to read back what it wrote belongs with
   :func:`project_services`.
 
+* :func:`real_services_by_address` -- a test that seeds a status (:mod:`tests._support.status_seed`): a real pair of its
+  own over an empty root, reached by the production address variables, so its project need not be a repository.
+
 :func:`service_processes` names the service processes still running for a root (the leak check).
 """
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,17 +35,28 @@ import psutil
 import pytest
 from ulid import ULID
 
-from specify_cli.services.launch_protocol import ServiceEndpoint
+from specify_cli.services.addressed import ADDRESS_ENV
+from specify_cli.services.launch_protocol import API_PREFIX, ServiceEndpoint
 from specify_cli.services.launcher import ServiceLauncher
 from specify_cli.status import ledger_services
 from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
 from tests._support.events_services import _require_runnable, _resolve
 from tests._support.events_stub import EventsStub
 
-__all__ = ["PredeterminedLedger", "ProjectServices", "bound_predetermined_ledger", "bound_project_services", "service_processes", "start_worker_launcher"]
+__all__ = [
+    "AddressedServices",
+    "PredeterminedLedger",
+    "ProjectServices",
+    "bound_predetermined_ledger",
+    "bound_project_services",
+    "real_services_by_address",
+    "service_processes",
+    "start_worker_launcher",
+]
 
-#: A service the worker started outlives an idle test by this much at most if a finalizer never ran.
-_IDLE_TIMEOUT_S = 120
+#: A service the worker started outlives an idle test by this much at most if a finalizer never ran. A spare pair
+#: waits idle while a whole test runs, so this covers the longest per-test budget (``timeout(1200)``).
+_IDLE_TIMEOUT_S = 1200
 _START_TIMEOUT_S = 60.0
 _SERVICES = ("read-service", "write-service")
 
@@ -91,6 +106,68 @@ def _stop_and_prove_stopped(launcher: _TrackingLauncher, roots: set[Path]) -> No
     assert not leaked, f"service processes outlived the test that started them: {leaked}"
 
 
+class AddressedServices:
+    """The real pinned services for one test after another, each pair over its own empty repository, reached by address.
+
+    A test's Missions are addressed by ids that other tests reuse, so no two tests share a ledger. The next pair
+    is started in the background while a test runs, so a test that needs one seldom waits for it.
+    """
+
+    def __init__(self, launcher: _TrackingLauncher, directory: Path) -> None:
+        self._launcher = launcher
+        self._directory = directory
+        self._count = 0
+        self._starter = ThreadPoolExecutor(max_workers=1)
+        self._next: Future[tuple[Path, dict[str, str]]] = self._starter.submit(self._start)
+
+    def _start(self) -> tuple[Path, dict[str, str]]:
+        self._count += 1
+        root = self._directory / f"ledger-{self._count}"
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        environment: dict[str, str] = {}
+        for service, (url_variable, token_variable) in ADDRESS_ENV.items():
+            endpoint = self._launcher.ensure(service, root)
+            token_file = self._directory / f"{root.name}-{service}.token"
+            token_file.write_text(endpoint.token, encoding="utf-8")
+            environment |= {url_variable: endpoint.base_url.removesuffix(API_PREFIX), token_variable: str(token_file)}
+        return root, environment
+
+    def take(self) -> tuple[Path, dict[str, str]]:
+        """A pair nobody used, as ``(root, environment)``; :meth:`give_back` stops it.
+
+        A test that patches ``subprocess`` reaches the start running behind it, so a start that failed is made again
+        here, and a failure is the taking test's alone: the next test gets a start of its own.
+        """
+        if self._next.exception() is not None:
+            self._next = self._starter.submit(self._start)
+        try:
+            return self._next.result()
+        finally:
+            self._next = self._starter.submit(self._start)
+
+    def give_back(self, root: Path) -> None:
+        _stop_and_prove_stopped(self._launcher, {root.resolve()})
+
+    def close(self) -> None:
+        self._starter.shutdown(wait=True)
+        if self._next.exception() is None:
+            _stop_and_prove_stopped(self._launcher, {self._next.result()[0].resolve()})
+
+
+@contextmanager
+def real_services_by_address(services: AddressedServices, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Point the test, in process and in its CLI children, at a real pair of its own; stopped, and proven stopped, after."""
+    root, environment = services.take()
+    for variable, value in environment.items():
+        monkeypatch.setenv(variable, value)
+    stand_in, ledger_services._seams = ledger_services._seams, None
+    try:
+        yield
+    finally:
+        ledger_services._seams = stand_in
+        services.give_back(root)
+
+
 @dataclass(frozen=True)
 class ProjectServices:
     """The bound launcher of one test; ``root`` is a fresh git repository the test may use as its project."""
@@ -130,8 +207,9 @@ class PredeterminedLedger:
         self.served[(accessor, mission_id, *(() if wp_id is None else (wp_id,)))] = value
 
     def started(self, mission_id: str) -> None:
-        """Say the Mission's ledger exists (its overview is served), as it does once MissionCreated was recorded."""
-        self.serve("mission_overview", mission_id, {"missionId": mission_id, "ledger": "read", "missionLedger": "read"})
+        """Say the Mission's ledger exists and holds no work packages, as it does once MissionCreated was recorded."""
+        self.serve("mission_overview", mission_id, _overview_without_work_packages(mission_id))
+        self.serve("wp_history", mission_id, History(rows=(), anomalies=()))
         if self.shared is not None and not self.shared.has_ledger(mission_id):
             self.shared.serve_ledger(mission_id)
 
@@ -140,6 +218,30 @@ class PredeterminedLedger:
 
     def read_seam(self, _repo_root: Path) -> _StandInRead:
         return _StandInRead(self)
+
+
+def _overview_without_work_packages(mission_id: str) -> Any:
+    from openkitty_events_mission_status_client import MissionOverview
+
+    return MissionOverview.from_dict(
+        {
+            "missionId": mission_id,
+            "mid8": mission_id[:8],
+            "ledger": "read",
+            "missionLedger": "read",
+            "conflicts": [],
+            "lastTransition": None,
+            "missionLedgerUnparseableLines": None,
+            "missionPosition": None,
+            "missionPositionConflicts": [],
+            "stateCounts": {},
+            "streamCursor": "0" * 26,
+            "transitionCount": 0,
+            "unparseableLines": None,
+            "workPackages": [],
+            "wpTotal": 0,
+        }
+    )
 
 
 def _ids(count: int) -> tuple[str, ...]:

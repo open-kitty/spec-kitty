@@ -103,7 +103,7 @@ def _feature_with_divergent_frontmatter(tmp_path: Path) -> tuple[Path, Path]:
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
-                "mission_id": "01AUTHORITYINVARIANT00000",
+                "mission_id": "01KATHWRTY0NVAR0ANT0000000",
                 "mid8": "01AUTHOR",
                 "mission_slug": slug,
                 "mission_type": "software-dev",
@@ -279,7 +279,6 @@ _DYNAMIC_RUNTIME_FIELDS: frozenset[str] = frozenset(
         "assignee",
         "shell_pid",
         "shell_pid_created_at",
-        "tracker_refs",
         "reviewer",
         "reviewer_agent",
         "reviewer_shell_pid",

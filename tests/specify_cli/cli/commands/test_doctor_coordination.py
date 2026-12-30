@@ -491,7 +491,6 @@ def test_fix_clears_stale_coord_topology_so_backfill_flattens(
     unmodified code (the ``written.get("topology") != "coord"`` assertion fails).
     """
     from mission_runtime import routes_through_coordination
-
     from specify_cli.cli.commands import _coordination_doctor as cd
     from specify_cli.migration.backfill_topology import (
         backfill_topology_repo,
@@ -543,7 +542,6 @@ def test_fix_flatten_stamps_the_runtime_reading_never_single_branch(
     already behaved as.
     """
     from mission_runtime import MissionTopology
-
     from specify_cli.cli.commands import _coordination_doctor as cd
     from specify_cli.migration.backfill_topology import read_topology
 

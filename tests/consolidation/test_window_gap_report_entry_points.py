@@ -21,6 +21,7 @@ import pytest
 
 from specify_cli.lanes.persistence import read_lanes_json
 from tests._support.mission_definition import record_without_guards
+from tests._support.status_seed import replace_status_rows, status_rows
 from tests.consolidation import characterization_support as cs
 from tests.consolidation.resume_frozen_anchors_support import fixture_phase, require
 from tests.terminus.rollback_harness import ref_shas
@@ -62,7 +63,7 @@ class _Templates:
     def copy(self, name: str, dest: Path) -> cs.ShapeMission:
         if name not in self._built:
             with fixture_phase():
-                self._built[name] = _TEMPLATES[name](self._root / name)
+                self._built[name] = cs.as_template(_TEMPLATES[name](self._root / name))
         return cs.copy_mission(self._built[name], dest / name)
 
 
@@ -165,8 +166,11 @@ def test_resume_prints_gap_report_and_keeps_the_verdict(templates: _Templates, t
     """US3-3, NFR-010: an all-gap Mission (the pre-upgrade shape) resumed after a SIGKILL after the claim."""
     mission = templates.copy("plain", tmp_path / "resumed")
     _set_windows(mission, WP01="not_recorded", WP02="not_recorded")
+    history = status_rows(mission.feature_dir)
     twin = cs.copy_mission(mission, tmp_path / "twin")
+    replace_status_rows(twin.feature_dir, history)
     fresh = _fresh(twin)
+    replace_status_rows(mission.feature_dir, history)
 
     record = cs.interrupt_after_claim(mission)
     require(bool(record.get("pre_interrupt_lane_tips")), f"the record holds no pre_interrupt_lane_tips: {sorted(record)}")

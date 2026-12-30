@@ -381,8 +381,7 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "100%-done missions before ``spec-kitty next`` or ``spec-kitty consolidate``.",
         "With ``--check-staleness``, also reports Gap-1 coord-branch-vs-target",
         "staleness (FR-008) — non-blocking either way.",
-        "With ``--mission <handle>``, scopes every per-mission check, the",
-        "stranded-revert markers and every ``--fix`` repair to the single mission the",
+        "With ``--mission <handle>``, scopes every per-mission check and every ``--fix`` repair to the single mission the",
         "shared resolver maps the handle to (a Mission only its Mission branch carries",
         "is found too). An unresolvable / ambiguous handle fails closed with exit 1.",
         "``--fix`` repairs only the Missions you name: pass ``--mission <handle>``, or",
@@ -397,9 +396,8 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "spec-kitty doctor coordination --mission 083-my-mission",
         "Options",
         "--fix Repair coordination topology: materialize a missing coordination "
-        "worktree whose branch exists, remove stale `coordination_branch` "
-        "keys for never-created branches (then `migrate backfill-topology`), "
-        "and revert stranded coordination state.",
+        "worktree whose branch exists, and remove stale `coordination_branch` "
+        "keys for never-created branches (then `migrate backfill-topology`).",
         "--json Machine-readable JSON output",
         "--check-staleness Also report coord-branch-vs-target-branch staleness "
         "(Gap-1, FR-008): non-blocking, whether the coord branch is behind or has "

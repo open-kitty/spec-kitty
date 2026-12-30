@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -27,6 +28,7 @@ from specify_cli.cli.commands.agent.status import app as status_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import lane_head
 from tests._support.ansi import strip_ansi
+from tests._support.status_seed import replace_status_rows, status_rows
 from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -115,23 +117,32 @@ def _build_template(base: Path, *, commit_to_target: bool) -> tuple[Path, str]:
     return repo, slug
 
 
+#: A template checkout, its Mission slug and the history its ledger holds (a test's own ledger starts empty).
+_Template = tuple[Path, str, tuple[dict[str, Any], ...]]
+
+
+def _with_history(repo: Path, slug: str) -> _Template:
+    return repo, slug, tuple(status_rows(repo / "kitty-specs" / slug))
+
+
 @pytest.fixture(scope="module")
-def minted_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
+def minted_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> _Template:
     repo, slug = _build_template(tmp_path_factory.mktemp("minted"), commit_to_target=False)
     meta = json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8"))
     assert meta.get("mission_branch") not in (None, _TARGET), "fixture: create must mint a Mission branch on protected main"
-    return repo, slug
+    return _with_history(repo, slug)
 
 
 @pytest.fixture(scope="module")
-def commit_to_target_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
-    return _build_template(tmp_path_factory.mktemp("ctt"), commit_to_target=True)
+def commit_to_target_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> _Template:
+    return _with_history(*_build_template(tmp_path_factory.mktemp("ctt"), commit_to_target=True))
 
 
-def _checkout(template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
-    source, slug = template
+def _checkout(template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
+    source, slug, history = template
     repo = tmp_path / "repo"
     shutil.copytree(source, repo, symlinks=True)
+    replace_status_rows(repo / "kitty-specs" / slug, history)
     monkeypatch.chdir(repo)
     return repo, slug
 
@@ -185,7 +196,7 @@ def broken_stamp(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(lane_head, "_read_lane_head", lambda **_kwargs: lane_head.LaneHeadReading.not_applicable())
 
 
-def test_unstamped_single_branch_approval_warns(minted_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken_stamp: None) -> None:
+def test_unstamped_single_branch_approval_warns(minted_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken_stamp: None) -> None:
     """FR-075: an approval persisted with no stamp warns on both surfaces, ``agent status emit`` and ``move-task``."""
     repo, slug = _checkout(minted_template, tmp_path, monkeypatch)
 
@@ -205,7 +216,7 @@ def test_unstamped_single_branch_approval_warns(minted_template: tuple[Path, str
     assert _FORCED.format(wp="WP02") not in out
 
 
-def test_stamped_single_branch_approval_does_not_warn(minted_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stamped_single_branch_approval_does_not_warn(minted_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Control: with the stamp probe working, the same review approval is stamped and prints no warning."""
     repo, slug = _checkout(minted_template, tmp_path, monkeypatch)
 
@@ -217,7 +228,7 @@ def test_stamped_single_branch_approval_does_not_warn(minted_template: tuple[Pat
     assert "Warning:" not in out
 
 
-def test_forced_single_branch_approval_warns(minted_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_forced_single_branch_approval_warns(minted_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FR-075: a forced approval that records no review warns on ``move-task`` and on ``agent status emit``."""
     repo, slug = _checkout(minted_template, tmp_path, monkeypatch)
 
@@ -235,7 +246,7 @@ def test_forced_single_branch_approval_warns(minted_template: tuple[Path, str], 
 
 
 def test_commit_to_target_single_branch_approval_does_not_warn(
-    commit_to_target_template: tuple[Path, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken_stamp: None
+    commit_to_target_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken_stamp: None
 ) -> None:
     """FR-078: a commit-to-target Mission is outside the bound, so neither warning prints for it."""
     repo, slug = _checkout(commit_to_target_template, tmp_path, monkeypatch)

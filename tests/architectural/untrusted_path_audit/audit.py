@@ -386,7 +386,6 @@ KNOWN_CANDIDATE_FILES: tuple[str, ...] = (
     "missions/_read_path_resolver.py",
     "migration/mission_state.py",
     "review/cycle.py",
-    "status/store.py",
     # status/views.py, status/lifecycle.py — removed from tripwire: the derived
     # status views were retired (operator decision 2026-12-28), and with them
     # every ``derived_dir / mission_slug`` join in these modules.

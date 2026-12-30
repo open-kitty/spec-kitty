@@ -53,7 +53,6 @@ def _make_state(*, old_lane: Lane, target_lane: Lane, feature_dir: Path) -> _Mov
         reviewer_failure_reason=None,
         done_override_reason=None,
         force=False,
-        tracker_ref=None,
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,
