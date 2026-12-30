@@ -35,6 +35,7 @@ import tools.jackson.databind.JsonNode;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CustodyJourneysTest {
 
+  private static final int OVER_THE_CAP = 2 * 1024 * 1024 + 1;
   private static final String MAIN = "refs/heads/main";
 
   private Path temp;
@@ -425,9 +426,20 @@ class CustodyJourneysTest {
         git.commit(
             MAIN,
             null,
-            files("kitty-specs/eta/meta.json", meta(id, "eta", null, "main"), "kitty-specs/eta/spec.md", "committed\n", "kitty-specs/eta/plan.md", "plan\n", "kitty-specs/eta/gone.md", "gone\n"));
+            files(
+                "kitty-specs/eta/meta.json", meta(id, "eta", null, "main"),
+                "kitty-specs/eta/spec.md", "committed\n",
+                "kitty-specs/eta/plan.md", "plan\n",
+                "kitty-specs/eta/gone.md", "gone\n",
+                "kitty-specs/eta/big-kept.md", "k".repeat(OVER_THE_CAP),
+                "kitty-specs/eta/big-rewritten.md", "r".repeat(OVER_THE_CAP),
+                "kitty-specs/eta/grown.md", "small\n"));
     git.checkout();
     Path directory = git.root.resolve("kitty-specs/eta");
+    // Files over the read cap: one as committed, one rewritten to another size, one that grew past the cap, one new.
+    Files.writeString(directory.resolve("big-rewritten.md"), "R".repeat(OVER_THE_CAP + 7), StandardCharsets.UTF_8);
+    Files.writeString(directory.resolve("grown.md"), "g".repeat(OVER_THE_CAP), StandardCharsets.UTF_8);
+    Files.writeString(directory.resolve("big-new.md"), "n".repeat(OVER_THE_CAP), StandardCharsets.UTF_8);
     Files.writeString(directory.resolve("spec.md"), "a draft\n", StandardCharsets.UTF_8);
     Files.writeString(directory.resolve("notes.md"), "new notes\n", StandardCharsets.UTF_8);
     Files.writeString(directory.resolve("api-token.txt"), "t0ken\n", StandardCharsets.UTF_8);
@@ -444,14 +456,21 @@ class CustodyJourneysTest {
     assertThat(workspace.get("revision").asString()).isEqualTo(head);
     Map<String, String> drafts = new LinkedHashMap<>();
     workspace.get("drafts").forEach(draft -> drafts.put(draft.get("artefactId").asString(), draft.get("change").asString()));
-    assertThat(drafts).containsExactly(Map.entry("gone.md", "deleted"), Map.entry("notes.md", "added"), Map.entry("spec.md", "modified"));
+    assertThat(drafts)
+        .containsExactly(
+            Map.entry("big-new.md", "added"),
+            Map.entry("big-rewritten.md", "modified"),
+            Map.entry("gone.md", "deleted"),
+            Map.entry("grown.md", "modified"),
+            Map.entry("notes.md", "added"),
+            Map.entry("spec.md", "modified"));
     assertThat(workspaces.toString()).doesNotContain(temp.toString()).doesNotContain("kitty-specs");
 
     // The default answer stays the committed material.
     HttpResponse<String> committed = service.get(content(id, "spec.md", ""));
     assertThat(committed.body()).isEqualTo("committed\n");
     assertThat(committed.headers().firstValue("Custody-State")).hasValue("committed");
-    assertThat(artefactIds(service.json(root + "/artefacts"))).containsExactlyInAnyOrder("meta.json", "spec.md", "plan.md", "gone.md");
+    assertThat(artefactIds(service.json(root + "/artefacts"))).containsExactlyInAnyOrder("meta.json", "spec.md", "plan.md", "gone.md", "big-kept.md", "big-rewritten.md", "grown.md");
     assertThat(service.problem(404, root + "/artefacts/content?artefact=notes.md").get("code").asString()).isEqualTo("artefact_not_found");
 
     JsonNode working = service.json(root + "/artefacts?workspace=" + workspaceId);
@@ -459,7 +478,17 @@ class CustodyJourneysTest {
     assertThat(working.get("source").get("workspace").asString()).isEqualTo(workspaceId);
     assertThat(working.get("source").get("revision").asString()).isEqualTo(head);
     assertThat(working.get("source").get("selection").asString()).isEqualTo("requested");
-    assertThat(artefactIds(working)).containsExactlyInAnyOrder("meta.json", "spec.md", "plan.md", "notes.md");
+    assertThat(artefactIds(working)).containsExactlyInAnyOrder("meta.json", "spec.md", "plan.md", "notes.md", "big-kept.md", "big-rewritten.md", "grown.md", "big-new.md");
+    // A working file over the cap is not read: it is unreadable, has no content hash, and its change is told by its size.
+    for (String big : List.of("big-kept.md", "big-rewritten.md", "grown.md", "big-new.md")) {
+      assertThat(artefact(working, big).get("unreadableReason").asString()).as(big).isEqualTo("artefact_too_large");
+      assertThat(artefact(working, big).get("contentHash").isNull()).as(big).isTrue();
+      assertThat(service.problem(413, root + "/artefacts/content?artefact=" + big + "&workspace=" + workspaceId).get("code").asString()).as(big).isEqualTo("artefact_too_large");
+    }
+    assertThat(artefact(working, "big-kept.md").get("draft").isNull()).isTrue();
+    assertThat(artefact(working, "big-rewritten.md").get("draft").asString()).isEqualTo("modified");
+    assertThat(artefact(working, "grown.md").get("draft").asString()).isEqualTo("modified");
+    assertThat(artefact(working, "big-new.md").get("draft").asString()).isEqualTo("added");
     assertThat(artefact(working, "spec.md").get("draft").asString()).isEqualTo("modified");
     assertThat(artefact(working, "notes.md").get("draft").asString()).isEqualTo("added");
     assertThat(artefact(working, "plan.md").get("draft").isNull()).isTrue();

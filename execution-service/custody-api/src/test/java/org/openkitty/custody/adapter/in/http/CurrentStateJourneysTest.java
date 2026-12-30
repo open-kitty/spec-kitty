@@ -44,6 +44,7 @@ class CurrentStateJourneysTest {
   void stop() {
     if (service != null) {
       service.close();
+      service = null;
     }
     git.close();
   }
@@ -144,6 +145,160 @@ class CurrentStateJourneysTest {
     List<String> candidates = new ArrayList<>();
     refusal.get("candidates").forEach(candidate -> candidates.add(candidate.get("ref").asString()));
     assertThat(candidates).as("one candidate for each state").containsExactlyInAnyOrder(MAIN, target);
+  }
+
+  // Evidence that disagrees ----------------------------------------------------------------------------------------------
+
+  private List<String> candidatesOf(String id) throws Exception {
+    JsonNode refusal = service.problem(409, "/undertakings/" + id + "/artefacts");
+    assertThat(refusal.get("code").asString()).isEqualTo("undertaking_source_ambiguous");
+    List<String> candidates = new ArrayList<>();
+    refusal.get("candidates").forEach(candidate -> candidates.add(candidate.get("ref").asString()));
+    return candidates;
+  }
+
+  @Test
+  void aCrissCrossMergeIsRefusedHoweverDeepEitherSideIs() throws Exception {
+    // Main and the Mission branch each merged the other and kept its own material. There are two merge bases, one with
+    // each state. Which side has more commits must not decide it.
+    List<String> ids = new ArrayList<>();
+    for (int variant = 0; variant < 3; variant++) {
+      String id = ulid(710 + variant);
+      ids.add(id);
+      String dir = "kitty-specs/cross" + variant;
+      String feat = "refs/heads/feat-" + variant;
+      String start = git.commit(MAIN, null, Map.of(dir + "/meta.json", meta(id, "cross" + variant, "feat-" + variant, "main"), dir + "/spec.md", "M0\n"));
+      git.ref(feat, start);
+      if (variant == 1) {
+        git.commit(feat, null, Map.of("unrelated-f.txt", "one\n"));
+        git.commit(feat, null, Map.of("unrelated-f.txt", "two\n"));
+      }
+      if (variant == 2) {
+        git.commit(MAIN, null, Map.of("unrelated-m.txt", "one\n"));
+        git.commit(MAIN, null, Map.of("unrelated-m.txt", "two\n"));
+      }
+      String a = git.commit(MAIN, null, Map.of(dir + "/spec.md", "A\n"));
+      String b = git.commit(feat, null, Map.of(dir + "/spec.md", "B\n"));
+      git.merge(MAIN, b, Map.of());
+      git.merge(feat, a, Map.of());
+    }
+    start();
+
+    for (int variant = 0; variant < 3; variant++) {
+      assertThat(candidatesOf(ids.get(variant))).as("variant " + variant).containsExactlyInAnyOrder(MAIN, "refs/heads/feat-" + variant);
+    }
+  }
+
+  @Test
+  void theSameHistoryWithOtherCommitIdsHasTheSameAnswer() throws Exception {
+    // Main merged the Mission branch and then went back to what it had. The stale origin/main and the local main hold
+    // the same material at two commits: seen from the stale one the branch is ahead, seen from the local one it was
+    // merged and undone. Whichever commit id sorts first, the answer is the same refusal.
+    stop();
+    List<Boolean> staleSortsFirst = new ArrayList<>();
+    for (String salt : List.of("", " one", " two", " three", " four", " five")) {
+      Path directory = Files.createDirectory(temp.resolve("trial" + staleSortsFirst.size()));
+      git = GitFixture.init(Files.createDirectory(directory.resolve("repo")));
+      git.salt = salt;
+      String id = ulid(720);
+      String stale = git.commit(MAIN, null, Map.of("kitty-specs/undone/meta.json", meta(id, "undone", "feat", "main"), "kitty-specs/undone/spec.md", "M0\n"));
+      git.ref(ORIGIN_MAIN, stale);
+      git.symbolicRef("refs/remotes/origin/HEAD", ORIGIN_MAIN);
+      String feat = git.commit("refs/heads/feat", stale, Map.of("kitty-specs/undone/spec.md", "B\n"));
+      git.merge(MAIN, feat, Map.of("kitty-specs/undone/spec.md", "B\n"));
+      String local = git.commit(MAIN, null, Map.of("kitty-specs/undone/spec.md", "M0\n"));
+      staleSortsFirst.add(stale.compareTo(local) < 0);
+      service = RunningService.start(git.root, directory.resolve("state"));
+
+      assertThat(service.json("/undertakings/" + id).get("resolution").asString()).as("salt '" + salt + "'").isEqualTo("ambiguous");
+      assertThat(candidatesOf(id)).as("salt '" + salt + "'").containsExactlyInAnyOrder(MAIN, "refs/heads/feat");
+      stop();
+    }
+    service = null;
+    assertThat(staleSortsFirst).as("the trials cover both orders of the two commit ids").contains(true, false);
+  }
+
+  // Who is on the declared line -----------------------------------------------------------------------------------------
+
+  @Test
+  void aBranchThatNamesItselfInItsOwnCopyOfTheRecordIsNotOnTheLine() throws Exception {
+    String id = ulid(730);
+    String onMain = git.commit(MAIN, null, Map.of("kitty-specs/own/meta.json", meta(id, "own", null, "main"), "kitty-specs/own/spec.md", "main's\n"));
+    git.commit("refs/heads/evil", onMain, Map.of("kitty-specs/own/meta.json", meta(id, "own", null, "evil"), "kitty-specs/own/spec.md", "the branch's\n"));
+    start();
+
+    JsonNode detail = service.json("/undertakings/" + id);
+    assertThat(detail.get("resolution").asString()).isEqualTo("resolved");
+    assertThat(detail.get("source").get("ref").asString()).isEqualTo(MAIN);
+    assertThat(detail.get("source").get("selection").asString()).isEqualTo("default-branch");
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("main's\n");
+    // It is still a holder, and reads when it is named.
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md&ref=refs/heads/evil").body()).isEqualTo("the branch's\n");
+  }
+
+  @Test
+  void aBranchOfAnotherRemoteIsAHolderAndNeverCurrent() throws Exception {
+    String id = ulid(731);
+    String upstream = git.commit(MAIN, null, Map.of("kitty-specs/forked/meta.json", meta(id, "forked", null, "main"), "kitty-specs/forked/spec.md", "upstream\n"));
+    String fork = "refs/remotes/fork/main";
+    git.commit(fork, upstream, Map.of("kitty-specs/forked/spec.md", "FORK-CONTENT\n"));
+    start();
+
+    JsonNode detail = service.json("/undertakings/" + id);
+    assertThat(detail.get("source").get("ref").asString()).isEqualTo(MAIN);
+    assertThat(detail.get("source").get("selection").asString()).isEqualTo("default-branch");
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("upstream\n");
+    assertThat(detail.get("holders")).hasSize(3);
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md&ref=" + RunningService.q(fork)).body()).isEqualTo("FORK-CONTENT\n");
+  }
+
+  @Test
+  void theOnlyRemoteStandsForARecordedBranchAndWithTwoRemotesAndNoDefaultNoneDoes() throws Exception {
+    // No remote says which its default branch is. The record names main; the remote's main is ahead of the local one.
+    String id = ulid(732);
+    String local = git.commit(MAIN, null, Map.of("kitty-specs/remote/meta.json", meta(id, "remote", null, "main"), "kitty-specs/remote/spec.md", "local\n"));
+    String ahead = git.commit(ORIGIN_MAIN, local, Map.of("kitty-specs/remote/spec.md", "fetched\n"));
+    git.deleteRef("refs/remotes/origin/HEAD");
+    service = RunningService.start(git.root, temp.resolve("state"));
+
+    JsonNode one = service.json("/undertakings/" + id).get("source");
+    assertThat(one.get("ref").asString()).as("one remote: its main is the recorded main, and it is ahead").isEqualTo(ORIGIN_MAIN);
+    assertThat(one.get("revision").asString()).isEqualTo(ahead);
+    assertThat(one.get("selection").asString()).isEqualTo("recorded-branch");
+
+    // A second remote appears, with yet other content on its main. Refs are read on every request.
+    git.commit("refs/remotes/other/main", local, Map.of("kitty-specs/remote/spec.md", "someone else's\n"));
+    JsonNode two = service.json("/undertakings/" + id).get("source");
+    assertThat(two.get("ref").asString()).as("two remotes and no default: only the local branch is on the line").isEqualTo(MAIN);
+    assertThat(two.get("revision").asString()).isEqualTo(local);
+    assertThat(two.get("selection").asString()).isEqualTo("recorded-branch");
+  }
+
+  // A shallow repository ------------------------------------------------------------------------------------------------
+
+  @Test
+  void aShallowRepositoryIsAnsweredAgainFromItsWholeHistoryOnceItIsDeepened() throws Exception {
+    String id = ulid(740);
+    String start = git.commit(MAIN, null, Map.of("kitty-specs/deep/meta.json", meta(id, "deep", "feat", "main"), "kitty-specs/deep/spec.md", "M0\n"));
+    String feat = git.commit("refs/heads/feat", start, Map.of("kitty-specs/deep/spec.md", "B\n"));
+    git.commit(MAIN, null, Map.of("u.txt", "1\n"));
+    git.merge(MAIN, feat, Map.of("kitty-specs/deep/spec.md", "B\n"));
+    git.commit(MAIN, null, Map.of("kitty-specs/deep/spec.md", "C\n"));
+    String tip = git.commit(MAIN, null, Map.of("u.txt", "2\n"));
+    git.shallowAt(tip, feat);
+    start();
+
+    // Cut off at both tips, nothing orders main's material and the branch's.
+    assertThat(service.json("/undertakings/" + id).get("resolution").asString()).isEqualTo("ambiguous");
+    assertThat(candidatesOf(id)).containsExactlyInAnyOrder(MAIN, "refs/heads/feat");
+
+    git.unshallow();
+    // No ref moved. The history that arrived shows that main merged the branch and changed the material since.
+    JsonNode source = service.json("/undertakings/" + id).get("source");
+    assertThat(source.get("ref").asString()).isEqualTo(MAIN);
+    assertThat(source.get("selection").asString()).isEqualTo("default-branch");
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("C\n");
+    assertThat(service.json("/undertakings/" + id + "/artefacts/revisions?artefact=spec.md").get("items")).hasSize(3);
   }
 
   private static JsonNode specOf(JsonNode listing) {

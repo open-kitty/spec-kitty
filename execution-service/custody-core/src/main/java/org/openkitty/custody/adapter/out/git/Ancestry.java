@@ -4,13 +4,10 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.PriorityQueue;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
@@ -20,7 +17,8 @@ import org.eclipse.jgit.revwalk.RevWalk;
 /**
  * The parents of every commit it was asked about, kept in memory. A tip is read once, down to the commits already seen,
  * so reading the history of one branch is most of the cost of reading all of them; a question about two commits is then
- * answered without the object database. Commits never change, so nothing kept here can be stale.
+ * answered without the object database. A commit never changes. What can change is how much of the history a shallow
+ * repository holds: its owner discards this object when the repository is deepened.
  *
  * <p>Not safe for use by several threads; its owner serialises the calls.
  */
@@ -120,40 +118,40 @@ final class Ancestry {
   }
 
   /**
-   * A merge base of two commits: the common ancestor of the highest generation, which no other common ancestor
-   * descends from. Empty when the two share no history.
+   * Every merge base of two commits: the common ancestors that are no ancestor of another common ancestor. Empty when
+   * the two share no history.
    */
-  Optional<ObjectId> mergeBase(ObjectId one, ObjectId other) throws IOException {
-    int first = numberOf(one);
-    int second = numberOf(other);
-    BitSet ofFirst = new BitSet(ids.size());
+  List<ObjectId> mergeBases(ObjectId one, ObjectId other) throws IOException {
+    BitSet common = ancestors(numberOf(one));
+    common.and(ancestors(numberOf(other)));
+    // An ancestor of a common ancestor is itself common, so what rules a common ancestor out is being a parent of one.
+    BitSet bases = (BitSet) common.clone();
+    for (int commit = common.nextSetBit(0); commit >= 0; commit = common.nextSetBit(commit + 1)) {
+      for (int parent : parents.get(commit)) {
+        bases.clear(parent);
+      }
+    }
+    List<ObjectId> found = new ArrayList<>();
+    for (int commit = bases.nextSetBit(0); commit >= 0; commit = bases.nextSetBit(commit + 1)) {
+      found.add(ids.get(commit));
+    }
+    return found;
+  }
+
+  /** The commit and all its ancestors. */
+  private BitSet ancestors(int commit) {
+    BitSet reached = new BitSet(ids.size());
     Deque<Integer> pending = new ArrayDeque<>();
-    pending.push(first);
-    ofFirst.set(first);
+    pending.push(commit);
+    reached.set(commit);
     while (!pending.isEmpty()) {
       for (int parent : parents.get(pending.pop())) {
-        if (!ofFirst.get(parent)) {
-          ofFirst.set(parent);
+        if (!reached.get(parent)) {
+          reached.set(parent);
           pending.push(parent);
         }
       }
     }
-    BitSet queued = new BitSet(ids.size());
-    PriorityQueue<Integer> newestFirst = new PriorityQueue<>(Comparator.comparing((Integer commit) -> generations.get(commit)).reversed());
-    newestFirst.add(second);
-    queued.set(second);
-    while (!newestFirst.isEmpty()) {
-      int at = newestFirst.poll();
-      if (ofFirst.get(at)) {
-        return Optional.of(ids.get(at));
-      }
-      for (int parent : parents.get(at)) {
-        if (!queued.get(parent)) {
-          queued.set(parent);
-          newestFirst.add(parent);
-        }
-      }
-    }
-    return Optional.empty();
+    return reached;
   }
 }

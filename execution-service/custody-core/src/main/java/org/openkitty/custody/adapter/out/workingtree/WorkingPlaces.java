@@ -138,10 +138,15 @@ public final class WorkingPlaces implements WorkingTrees {
 
   private static DiskFile facts(Dir directory, String name, String artefactId, BasicFileAttributes attributes) {
     long modified = attributes.lastModifiedTime().toMillis();
+    // A file over the cap is neither opened nor hashed: its size is all that is known of it.
+    if (attributes.size() > Eligibility.MAX_BYTES) {
+      return new DiskFile(artefactId, attributes.size(), modified, Optional.empty(), Optional.empty(), Optional.of(Unreadable.TOO_LARGE));
+    }
     try (SeekableByteChannel channel = directory.open(name)) {
       long size = channel.size();
       if (size > Eligibility.MAX_BYTES) {
-        return new DiskFile(artefactId, size, modified, Optional.of(gitBlobId(channel, size)), Optional.empty(), Optional.of(Unreadable.TOO_LARGE));
+        // It grew between the listing and the opening.
+        return new DiskFile(artefactId, size, modified, Optional.empty(), Optional.empty(), Optional.of(Unreadable.TOO_LARGE));
       }
       byte[] bytes = readAll(channel, (int) size);
       MessageDigest blob = MessageDigest.getInstance("SHA-1");
@@ -259,23 +264,6 @@ public final class WorkingPlaces implements WorkingTrees {
       // read until the buffer is full or the file ends
     }
     return buffer.hasRemaining() ? Arrays.copyOf(buffer.array(), buffer.position()) : buffer.array();
-  }
-
-  /** The id Git gives the file's bytes as a blob, so a working file compares with a committed one without the index. */
-  private static String gitBlobId(SeekableByteChannel channel, long size) throws IOException {
-    try {
-      MessageDigest digest = MessageDigest.getInstance("SHA-1");
-      digest.update(("blob " + size + "\0").getBytes(StandardCharsets.US_ASCII));
-      ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
-      while (channel.read(buffer) >= 0) {
-        buffer.flip();
-        digest.update(buffer);
-        buffer.clear();
-      }
-      return HexFormat.of().formatHex(digest.digest());
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
   }
 
   private static String sha(String algorithm, byte[] bytes) {

@@ -53,19 +53,32 @@ public final class JGitMaterialStore implements MaterialStore {
   private final Repository repository;
   private final Path gitDir;
   private final Path mainWorkingTree;
-  private final Lru<String, Optional<String>> mergeBases = new Lru<>(50_000);
-  private final Lru<String, Optional<List<String>>> histories = new Lru<>(2_000);
-  /** The parents of the commits asked about, for merge bases; read once and kept, where a walk costs as much for every pair. */
-  private final Ancestry ancestry;
+  /**
+   * What was derived from walking history. A commit's parents never change, but in a shallow repository the history
+   * that can be read does, when it is deepened: everything here belongs to one extent of it and is dropped with it.
+   */
+  private static final class Derived {
+    final String extent;
+    final Lru<String, List<String>> mergeBases = new Lru<>(50_000);
+    final Lru<String, Optional<List<String>>> histories = new Lru<>(2_000);
+    /** The parents of the commits asked about, for merge bases; read once and kept, where a walk costs as much for every pair. */
+    final Ancestry ancestry;
+    /** By the directory whose children are followed: for Missions, one. */
+    final Map<String, DirectoryPast> pasts = new HashMap<>();
 
-  /** By the directory whose children are followed: for Missions, one. */
-  private final Map<String, DirectoryPast> pasts = new HashMap<>();
+    Derived(String extent, Repository repository) {
+      this.extent = extent;
+      this.ancestry = new Ancestry(repository, (reader, commit, number, parents) -> {});
+    }
+  }
+
+  private volatile Derived derived;
 
   private JGitMaterialStore(Repository repository, Path gitDir, Path mainWorkingTree) {
     this.repository = repository;
     this.gitDir = gitDir;
     this.mainWorkingTree = mainWorkingTree;
-    this.ancestry = new Ancestry(repository, (reader, commit, number, parents) -> {});
+    this.derived = new Derived(historyExtent(), repository);
   }
 
   /** The root is refused: it is no repository, or it is a linked working tree. The message carries no path. */
@@ -200,29 +213,64 @@ public final class JGitMaterialStore implements MaterialStore {
   public Refs refs() {
     try {
       List<RefTip> tips = new ArrayList<>();
-      Set<String> defaults = new LinkedHashSet<>();
+      Set<String> remotes = new LinkedHashSet<>();
+      Map<String, String> remoteHeads = new HashMap<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
+        String name = ref.getName();
+        int remoteEnd = name.startsWith(REMOTES) ? name.indexOf('/', REMOTES.length()) : -1;
+        if (remoteEnd > 0) {
+          remotes.add(name.substring(REMOTES.length(), remoteEnd));
+        }
         if (ref.isSymbolic()) {
-          String target = ref.getTarget().getName();
-          int remoteEnd = ref.getName().length() - "HEAD".length();
           // refs/remotes/<remote>/HEAD -> refs/remotes/<remote>/<branch>: the remote's default branch.
-          if (ref.getName().startsWith(REMOTES) && ref.getName().endsWith("/HEAD") && target.startsWith(ref.getName().substring(0, remoteEnd))) {
-            defaults.add(HEADS + target.substring(remoteEnd));
-            defaults.add(target);
+          String target = ref.getTarget().getName();
+          if (remoteEnd > 0 && name.substring(remoteEnd).equals("/HEAD") && target.startsWith(name.substring(0, remoteEnd + 1))) {
+            remoteHeads.put(name.substring(REMOTES.length(), remoteEnd), target);
           }
         } else if (ref.getObjectId() != null) {
-          tips.add(new RefTip(ref.getName(), ref.getObjectId().name()));
+          tips.add(new RefTip(name, ref.getObjectId().name()));
         }
       }
+      // One remote says where its default branch is, or there is only one remote: that one. Otherwise none can be told.
+      Optional<String> defaultRemote =
+          remoteHeads.size() == 1 ? Optional.of(remoteHeads.keySet().iterator().next()) : remoteHeads.isEmpty() && remotes.size() == 1 ? Optional.of(remotes.iterator().next()) : Optional.empty();
+      Set<String> defaults = new LinkedHashSet<>();
+      defaultRemote
+          .map(remoteHeads::get)
+          .ifPresent(
+              target -> {
+                defaults.add(HEADS + target.substring(REMOTES.length() + defaultRemote.get().length() + 1));
+                defaults.add(target);
+              });
       if (mainWorkingTree == null) {
         Ref head = repository.getRefDatabase().exactRef(Constants.HEAD);
         if (head != null && head.isSymbolic() && head.getTarget().getName().startsWith(HEADS)) {
           defaults.add(head.getTarget().getName());
         }
       }
-      return new Refs(tips, List.copyOf(defaults));
+      return new Refs(tips, List.copyOf(defaults), defaultRemote, derived().extent);
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
+    }
+  }
+
+  /** What is derived from history, for the history that can be read now. */
+  private Derived derived() {
+    String extent = historyExtent();
+    Derived current = derived;
+    if (!current.extent.equals(extent)) {
+      current = new Derived(extent, repository);
+      derived = current;
+    }
+    return current;
+  }
+
+  /** The content of the repository's {@code shallow} file, which lists the commits whose parents are cut off; empty when there is none. */
+  private String historyExtent() {
+    try {
+      return new String(Files.readAllBytes(gitDir.resolve("shallow")), StandardCharsets.ISO_8859_1);
+    } catch (IOException absent) {
+      return "";
     }
   }
 
@@ -312,17 +360,18 @@ public final class JGitMaterialStore implements MaterialStore {
   }
 
   @Override
-  public Optional<String> mergeBase(String commitA, String commitB) {
+  public List<String> mergeBases(String commitA, String commitB) {
     if (commitA.equals(commitB)) {
-      return Optional.of(commitA);
+      return List.of(commitA);
     }
+    Derived current = derived();
     String key = commitA.compareTo(commitB) < 0 ? commitA + commitB : commitB + commitA;
-    return mergeBases.get(
+    return current.mergeBases.get(
         key,
         k -> {
           try {
-            synchronized (ancestry) {
-              return ancestry.mergeBase(ObjectId.fromString(commitA), ObjectId.fromString(commitB)).map(ObjectId::name);
+            synchronized (current.ancestry) {
+              return current.ancestry.mergeBases(ObjectId.fromString(commitA), ObjectId.fromString(commitB)).stream().map(ObjectId::name).sorted().toList();
             }
           } catch (IOException | RuntimeException e) {
             throw new MaterialMissing("the history cannot be read", e);
@@ -356,7 +405,7 @@ public final class JGitMaterialStore implements MaterialStore {
   @Override
   public Optional<List<String>> history(String tipCommit, String path, Optional<String> after, int limit) {
     // The history below a commit never changes, so a page of it is kept by the commit it starts from.
-    return histories.get(tipCommit + "\0" + path + "\0" + after.orElse("") + "\0" + limit, key -> walkHistory(tipCommit, path, after, limit));
+    return derived().histories.get(tipCommit + "\0" + path + "\0" + after.orElse("") + "\0" + limit, key -> walkHistory(tipCommit, path, after, limit));
   }
 
   /** Empty when {@code after} is given and the walk never meets it. */
@@ -386,9 +435,10 @@ public final class JGitMaterialStore implements MaterialStore {
   public boolean heldInHistory(String tipCommit, String path, String treeId) {
     int slash = path.lastIndexOf('/');
     String directory = slash < 0 ? "" : path.substring(0, slash);
+    Derived current = derived();
     DirectoryPast past;
-    synchronized (pasts) {
-      past = pasts.computeIfAbsent(directory, key -> new DirectoryPast(repository, key));
+    synchronized (current.pasts) {
+      past = current.pasts.computeIfAbsent(directory, key -> new DirectoryPast(repository, key));
     }
     try {
       return past.held(ObjectId.fromString(tipCommit), path.substring(slash + 1), ObjectId.fromString(treeId));

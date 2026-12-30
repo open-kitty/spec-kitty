@@ -13,42 +13,39 @@ import java.util.TreeSet;
 import org.openkitty.custody.domain.Model.Selection;
 
 /**
- * Which state of an undertaking is current (D9). Holders with the same material are one state.
+ * Which state of an undertaking is current (D9). Holders with the same material are one state. The rule decides only
+ * what every piece of evidence it has agrees on; a contradiction, or a proof it could not complete, leaves the source
+ * ambiguous. Its outcome does not depend on the order of commit ids, of ref names or of the states given.
  *
  * <ol>
  *   <li>One state: it is current ({@code only}).
- *   <li>The <em>declared line</em> is the refs that hold the undertaking and are the default branch, the target branch
- *       the record of the state they hold names, or the Mission branch that record names; each as a local branch and as
- *       remote-tracking branches.
+ *   <li>The <em>declared line</em> is the default branch and the target and Mission branches a record names, each as a
+ *       local branch and as the default remote's branch; a ref of another remote is never on it. When the default branch
+ *       holds the undertaking, the names are read from the default branch's copy of the record only, so a branch cannot
+ *       put itself on the line by editing its own record. Otherwise each state's own record names them.
  *   <li>Among the states the declared line holds, every state another of them supersedes is dropped. One left: it is
  *       current, {@code default-branch} when the default branch holds it and {@code recorded-branch} otherwise. More than
- *       one left: the source is ambiguous between those. There is no further tie-break: a refusal is preferred over a
- *       plausible guess.
+ *       one left: the source is ambiguous between those.
  *   <li>No declared line: the same among all states; one left is current ({@code supersedes}), otherwise ambiguous.
  * </ol>
  *
- * <p>State A is <em>superseded</em> by state B when either holds:
+ * <p>State A is <em>superseded</em> by state B when at least one of these says so and neither says that B is superseded
+ * by A, over every pair of their witnesses (the commits at which the refs of the line hold them):
  *
  * <ul>
- *   <li>the material at the merge base of a holder of A and a holder of B equals A: A's branch did not change the
+ *   <li>the material at every merge base of a witness of A and a witness of B equals A: A's branch did not change the
  *       material since the fork, and B's did;
- *   <li>A's exact state appears in the history of the material on a holder of B: B's branch once held what A holds and
+ *   <li>A's exact state appears in the history of the material at a witness of B: B's branch once held what A holds and
  *       moved on. This is what a squash or rebase landing leaves, where no merge base orders the two.
  * </ul>
- *
- * <p>When every state is superseded by another (a revert), none is ruled out.
  */
 public final class CurrentResolver {
 
-  /**
-   * The most merge bases one resolution asks for. Holders of two states are tried as witnesses by distinct tip commit
-   * until a pair proves a supersession or all are tried; the budget bounds the cost when two states are each held by
-   * hundreds of refs.
-   */
-  static final int MERGE_BASE_BUDGET = 64;
+  /** The most pairs of witnesses one resolution compares by their merge bases, shared evenly between the pairs of states. */
+  static final int MERGE_BASE_BUDGET = 256;
 
-  /** The most histories of the material one resolution asks for; each is itself bounded by the one who walks it. */
-  static final int HISTORY_BUDGET = 16;
+  /** The most witnesses whose history of the material one resolution asks for, shared evenly between the pairs of states. */
+  static final int HISTORY_BUDGET = 64;
 
   private static final String HEADS = "refs/heads/";
   private static final String REMOTES = "refs/remotes/";
@@ -67,6 +64,24 @@ public final class CurrentResolver {
     }
   }
 
+  /**
+   * What the repository says of its branches.
+   *
+   * @param defaultBranchRefs the full names of the refs that are the default branch; empty when none is known
+   * @param defaultRemote the remote whose branches stand for the recorded ones; empty when none can be told
+   */
+  public record Standing(Collection<String> defaultBranchRefs, Optional<String> defaultRemote) {
+    public Standing {
+      defaultBranchRefs = List.copyOf(defaultBranchRefs);
+      Objects.requireNonNull(defaultRemote, "defaultRemote");
+    }
+
+    /** Whether the ref is the branch of that name: {@code refs/heads/<name>} or the default remote's {@code <name>}. */
+    boolean isBranch(String ref, String name) {
+      return ref.equals(HEADS + name) || defaultRemote.filter(remote -> ref.equals(REMOTES + remote + "/" + name)).isPresent();
+    }
+  }
+
   /** What the rule found: one current state, or the states it could not choose between. */
   public sealed interface Outcome permits Resolved, Ambiguous {}
 
@@ -79,22 +94,25 @@ public final class CurrentResolver {
     }
   }
 
-  /** The states left when no rule settles it, in the order they were given. */
+  /** The states left when the rule does not settle it, in the order they were given. */
   public record Ambiguous(List<State> candidates) implements Outcome {
     public Ambiguous {
       candidates = List.copyOf(candidates);
     }
   }
 
-  /** The undertaking's material at the merge base of two commits; empty when they share no history or the base does not hold it. */
+  /**
+   * The undertaking's material at each merge base of two commits: one entry for every merge base, empty where that
+   * commit does not hold the undertaking. No entry when the two share no history or it cannot be read.
+   */
   @FunctionalInterface
-  public interface ForkPoint {
-    Optional<Located> materialAt(String commitA, String commitB);
+  public interface Forks {
+    List<Optional<Located>> materialAt(String commitA, String commitB);
   }
 
   /**
    * Whether the history of the material at a commit holds a state: the same directory with the same tree, at that commit
-   * or at an earlier one that changed the material. A history too long to walk in full answers for the part walked.
+   * or at an ancestor of it.
    */
   @FunctionalInterface
   public interface Past {
@@ -109,141 +127,123 @@ public final class CurrentResolver {
 
   private static final Line ALL = (state, holder) -> true;
 
-  /**
-   * @param defaultBranchRefs the full names of the refs that are the repository's default branch; empty when none is known
-   */
-  public static Outcome resolve(List<State> states, Collection<String> defaultBranchRefs, ForkPoint forkPoint, Past past) {
+  public static Outcome resolve(List<State> states, Standing standing, Forks forks, Past past) {
     if (states.size() == 1) {
-      return new Resolved(states.get(0), Selection.ONLY, reported(states.get(0), defaultBranchRefs));
+      return new Resolved(states.get(0), Selection.ONLY, reported(states.get(0), standing));
     }
-    Line declared =
-        (state, holder) ->
-            defaultBranchRefs.contains(holder.ref())
-                || isBranch(holder.ref(), state.located().record().recordedTarget())
-                || isBranch(holder.ref(), state.located().record().recordedBranch());
+    Line declared = declaredLine(states, standing);
     List<State> onTheLine = states.stream().filter(state -> state.holders().stream().anyMatch(holder -> declared.has(state, holder))).toList();
     boolean noLine = onTheLine.isEmpty();
     List<State> candidates = noLine ? states : onTheLine;
-    Set<State> superseded = candidates.size() == 1 ? Set.of() : superseded(candidates, noLine ? ALL : declared, forkPoint, past);
+    Set<State> superseded = candidates.size() == 1 ? Set.of() : superseded(candidates, noLine ? ALL : declared, forks, past);
     List<State> remaining = candidates.stream().filter(state -> !superseded.contains(state)).toList();
     if (remaining.size() != 1) {
-      // Every state superseded by another is a contradiction in the history (a revert); none is ruled out then.
+      // Every state superseded by another is a contradiction in the history; none is ruled out then.
       return new Ambiguous(remaining.isEmpty() ? candidates : remaining);
     }
     State current = remaining.get(0);
-    Selection selection = noLine ? Selection.SUPERSEDES : onDefaultBranch(current, defaultBranchRefs).isPresent() ? Selection.DEFAULT_BRANCH : Selection.RECORDED_BRANCH;
-    return new Resolved(current, selection, reported(current, defaultBranchRefs));
+    Selection selection = noLine ? Selection.SUPERSEDES : onDefaultBranch(current, standing).isPresent() ? Selection.DEFAULT_BRANCH : Selection.RECORDED_BRANCH;
+    return new Resolved(current, selection, reported(current, standing));
   }
 
   /**
-   * The states another state supersedes. A pair of states is decided, in this order, by the merge base of their first
-   * witnesses, by the history of the material on each one's witnesses, and by the merge bases of their further
-   * witnesses. Both budgets are shared evenly between the pairs, so the order in which states are listed cannot starve
-   * one of them. A pair that runs out is not decided, which errs towards an ambiguous answer.
+   * The refs of the declared line. When the default branch holds the undertaking, the recorded names are those of its
+   * copy of the record (of each copy, when its local and remote branch differ), and they apply to every state. When it
+   * does not, each state's own record names the branches that put that state on the line.
    */
-  private static Set<State> superseded(List<State> states, Line line, ForkPoint forkPoint, Past past) {
+  private static Line declaredLine(List<State> states, Standing standing) {
+    List<UndertakingRecord> ofDefault =
+        states.stream().filter(state -> onDefaultBranch(state, standing).isPresent()).map(state -> state.located().record()).toList();
+    if (ofDefault.isEmpty()) {
+      return (state, holder) -> names(state.located().record(), holder.ref(), standing);
+    }
+    return (state, holder) -> standing.defaultBranchRefs().contains(holder.ref()) || ofDefault.stream().anyMatch(record -> names(record, holder.ref(), standing));
+  }
+
+  /** Whether the record names the ref as its target branch or its Mission branch. */
+  private static boolean names(UndertakingRecord record, String ref, Standing standing) {
+    return record.recordedTarget().filter(name -> standing.isBranch(ref, name)).isPresent() || record.recordedBranch().filter(name -> standing.isBranch(ref, name)).isPresent();
+  }
+
+  /**
+   * The states another state supersedes. For a pair of states every pair of their witnesses is asked, by both proofs and
+   * in both directions, before anything is concluded: one of the two is superseded only when some evidence says so and
+   * none says the opposite. A pair with more witnesses than its share of the budgets is not decided at all, because a
+   * conclusion from some of the witnesses could be contradicted by the others.
+   */
+  private static Set<State> superseded(List<State> states, Line line, Forks forks, Past past) {
     Set<State> superseded = Collections.newSetFromMap(new IdentityHashMap<>());
     int pairs = states.size() * (states.size() - 1) / 2;
-    int mergeBasesPerPair = Math.max(1, MERGE_BASE_BUDGET / pairs);
-    int historiesPerDirection = Math.max(1, HISTORY_BUDGET / (2 * pairs));
+    int witnessPairs = Math.max(1, MERGE_BASE_BUDGET / pairs);
+    int witnessesPerState = Math.max(1, HISTORY_BUDGET / (2 * pairs));
     for (int i = 0; i < states.size(); i++) {
       for (int j = i + 1; j < states.size(); j++) {
         State one = states.get(i);
         State other = states.get(j);
-        List<String> mine = tips(one, line);
-        List<String> theirs = tips(other, line);
-        // The first witnesses are asked once more below; the store keeps a merge base it has computed.
-        Optional<State> unchangedSinceFork = unchangedSinceFork(one, other, mine.subList(0, 1), theirs.subList(0, 1), 1, forkPoint);
-        if (unchangedSinceFork.isEmpty()) {
-          boolean oneIsPast = inThePastOf(one, theirs, historiesPerDirection, past);
-          boolean otherIsPast = inThePastOf(other, mine, historiesPerDirection, past);
-          if (oneIsPast) {
-            superseded.add(one);
-          }
-          if (otherIsPast) {
-            superseded.add(other);
-          }
-          if (!oneIsPast && !otherIsPast) {
-            unchangedSinceFork = unchangedSinceFork(one, other, mine, theirs, mergeBasesPerPair - 1, forkPoint);
+        Set<String> mine = witnesses(one, line);
+        Set<String> theirs = witnesses(other, line);
+        if ((long) mine.size() * theirs.size() > witnessPairs || mine.size() > witnessesPerState || theirs.size() > witnessesPerState) {
+          continue;
+        }
+        boolean oneIsEarlier = false;
+        boolean otherIsEarlier = false;
+        for (String myTip : mine) {
+          for (String theirTip : theirs) {
+            List<Optional<Located>> atForks = forks.materialAt(myTip, theirTip);
+            oneIsEarlier |= allAre(atForks, one.located());
+            otherIsEarlier |= allAre(atForks, other.located());
           }
         }
-        unchangedSinceFork.ifPresent(superseded::add);
+        for (String theirTip : theirs) {
+          oneIsEarlier |= past.held(theirTip, one.located());
+        }
+        for (String myTip : mine) {
+          otherIsEarlier |= past.held(myTip, other.located());
+        }
+        if (oneIsEarlier && !otherIsEarlier) {
+          superseded.add(one);
+        }
+        if (otherIsEarlier && !oneIsEarlier) {
+          superseded.add(other);
+        }
       }
     }
     return superseded;
   }
 
-  /** The one of two states that equals the material at a merge base of their witnesses: it did not change since the fork. */
-  private static Optional<State> unchangedSinceFork(State one, State other, List<String> mine, List<String> theirs, int budget, ForkPoint forkPoint) {
-    int left = budget;
-    for (String myTip : mine) {
-      for (String theirTip : theirs) {
-        if (left-- <= 0) {
-          return Optional.empty();
-        }
-        Optional<Located> atFork = forkPoint.materialAt(myTip, theirTip);
-        if (atFork.filter(one.located()::equals).isPresent()) {
-          return Optional.of(one);
-        }
-        if (atFork.filter(other.located()::equals).isPresent()) {
-          return Optional.of(other);
-        }
-      }
-    }
-    return Optional.empty();
+  /** Whether there is a merge base and the material at every one of them is this state. */
+  private static boolean allAre(List<Optional<Located>> atForks, Located state) {
+    return !atForks.isEmpty() && atForks.stream().allMatch(atFork -> atFork.filter(state::equals).isPresent());
   }
 
-  /** Whether the history of the material on one of the witnesses holds the state. */
-  private static boolean inThePastOf(State state, List<String> witnesses, int budget, Past past) {
-    return witnesses.stream().limit(budget).anyMatch(tip -> past.held(tip, state.located()));
+  /** The distinct commits at which the refs of the line hold the state. Their order decides nothing. */
+  private static Set<String> witnesses(State state, Line line) {
+    Set<String> tips = new TreeSet<>();
+    state.holders().stream().filter(holder -> line.has(state, holder)).forEach(holder -> tips.add(holder.commit()));
+    return new LinkedHashSet<>(tips);
   }
 
   /**
-   * The distinct tip commits of a state's holders: those of the refs of the line first, each group by commit id. No
-   * other property of a ref's name orders them.
+   * The ref an answer names when several hold a state: the default branch, the recorded target, the recorded branch of
+   * the undertaking, then a local branch before a remote-tracking one, by name; within one name, the local branch
+   * first. The material is the same on each; this only decides which name, and whose history, a consumer is shown. A
+   * candidate of an ambiguous answer is named the same way.
    */
-  private static List<String> tips(State state, Line line) {
-    Set<String> named = new TreeSet<>();
-    Set<String> others = new TreeSet<>();
-    state.holders().forEach(holder -> (line.has(state, holder) ? named : others).add(holder.commit()));
-    Set<String> ordered = new LinkedHashSet<>(named);
-    ordered.addAll(others);
-    return List.copyOf(ordered);
-  }
-
-  /**
-   * The ref an answer names when several hold the current state: the default branch, the recorded target, the recorded
-   * branch of the undertaking, then a local branch before a remote-tracking one, by name; within one name, the local
-   * branch first. The material is the same on each; this only decides which name, and whose history, a consumer is shown.
-   * A candidate of an ambiguous answer is named the same way.
-   */
-  public static RefTip reported(State state, Collection<String> defaultBranchRefs) {
-    return onDefaultBranch(state, defaultBranchRefs)
-        .or(() -> named(state, state.located().record().recordedTarget()))
-        .or(() -> named(state, state.located().record().recordedBranch()))
+  public static RefTip reported(State state, Standing standing) {
+    UndertakingRecord record = state.located().record();
+    return onDefaultBranch(state, standing)
+        .or(() -> record.recordedTarget().flatMap(name -> named(state, name, standing)))
+        .or(() -> record.recordedBranch().flatMap(name -> named(state, name, standing)))
         .orElse(state.holders().get(0));
   }
 
   /** The holder that is the default branch: the local one before a remote-tracking one (the holders are in that order). */
-  private static Optional<RefTip> onDefaultBranch(State state, Collection<String> defaultBranchRefs) {
-    return state.holders().stream().filter(holder -> defaultBranchRefs.contains(holder.ref())).findFirst();
+  private static Optional<RefTip> onDefaultBranch(State state, Standing standing) {
+    return state.holders().stream().filter(holder -> standing.defaultBranchRefs().contains(holder.ref())).findFirst();
   }
 
-  /** The holder that is the named branch: the local one before a remote-tracking one (the holders are in that order). */
-  private static Optional<RefTip> named(State state, Optional<String> branch) {
-    return state.holders().stream().filter(holder -> isBranch(holder.ref(), branch)).findFirst();
-  }
-
-  /** Whether the ref is the branch of that name: {@code refs/heads/<name>} or {@code refs/remotes/<remote>/<name>}. */
-  private static boolean isBranch(String ref, Optional<String> named) {
-    if (named.isEmpty()) {
-      return false;
-    }
-    String branch = named.get();
-    if (ref.startsWith(HEADS)) {
-      return ref.length() == HEADS.length() + branch.length() && ref.endsWith(branch);
-    }
-    int remoteEnd = ref.startsWith(REMOTES) ? ref.indexOf('/', REMOTES.length()) : -1;
-    return remoteEnd > 0 && ref.substring(remoteEnd + 1).equals(branch);
+  /** The holder that is the named branch: the local one before the default remote's. */
+  private static Optional<RefTip> named(State state, String branch, Standing standing) {
+    return state.holders().stream().filter(holder -> standing.isBranch(holder.ref(), branch)).findFirst();
   }
 }

@@ -30,6 +30,7 @@ import org.openkitty.custody.domain.Model.Change;
 import org.openkitty.custody.domain.Model.Unreadable;
 import org.openkitty.custody.domain.RefTip;
 import java.util.Objects;
+import org.openkitty.custody.domain.CurrentResolver.Standing;
 import org.openkitty.custody.domain.CurrentResolver.State;
 import org.openkitty.custody.domain.CustodyException.Code;
 import org.openkitty.custody.domain.Model.Artefact;
@@ -86,7 +87,7 @@ public final class Custody implements UndertakingCustody {
   /** What the refs held at one reading. Immutable but for the resolutions, which are derived from it lazily. */
   private static final class Snapshot {
     final List<RefTip> tips;
-    final List<String> defaultBranchRefs;
+    final Standing standing;
     final Map<String, List<State>> states;
     final List<String> newestFirst;
     final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
@@ -94,7 +95,7 @@ public final class Custody implements UndertakingCustody {
 
     Snapshot(Refs refs, Map<String, List<State>> states) {
       this.tips = refs.tips();
-      this.defaultBranchRefs = refs.defaultBranchRefs();
+      this.standing = new Standing(refs.defaultBranchRefs(), refs.defaultRemote());
       this.states = states;
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
     }
@@ -102,7 +103,7 @@ public final class Custody implements UndertakingCustody {
 
   private Snapshot snapshot() {
     Refs read = store.refs();
-    return snapshots.get(new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs()), this::assemble);
+    return snapshots.get(new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.historyExtent()), this::assemble);
   }
 
   private Snapshot assemble(Refs refs) {
@@ -131,7 +132,7 @@ public final class Custody implements UndertakingCustody {
     return snapshot.outcomes.computeIfAbsent(
         undertakingId,
         id ->
-            CurrentResolver.resolve(snapshot.states.get(id), snapshot.defaultBranchRefs, (a, b) -> materialAtFork(id, a, b), this::heldInThePast));
+            CurrentResolver.resolve(snapshot.states.get(id), snapshot.standing, (a, b) -> materialAtForks(id, a, b), this::heldInThePast));
   }
 
   /**
@@ -146,12 +147,12 @@ public final class Custody implements UndertakingCustody {
     }
   }
 
-  /** The undertaking's material at the merge base of two commits; a history that cannot be read proves nothing. */
-  private Optional<Located> materialAtFork(String undertakingId, String commitA, String commitB) {
+  /** The undertaking's material at every merge base of two commits; a history that cannot be read proves nothing. */
+  private List<Optional<Located>> materialAtForks(String undertakingId, String commitA, String commitB) {
     try {
-      return store.mergeBase(commitA, commitB).flatMap(base -> Optional.ofNullable(arrangement.undertakingsAt(base).get(undertakingId)));
+      return store.mergeBases(commitA, commitB).stream().map(base -> Optional.ofNullable(arrangement.undertakingsAt(base).get(undertakingId))).toList();
     } catch (MaterialMissing unreadable) {
-      return Optional.empty();
+      return List.of();
     }
   }
 
@@ -249,7 +250,7 @@ public final class Custody implements UndertakingCustody {
           new Origin(resolved.current().located(), committed(resolved.ref().commit(), Optional.of(resolved.ref().ref()), resolved.selection()));
       case Ambiguous ambiguous ->
           throw CustodyException.ambiguous(
-              undertakingId, ambiguous.candidates().stream().map(state -> CurrentResolver.reported(state, snapshot.defaultBranchRefs)).map(named -> new Holder(named.ref(), named.commit(), false)).toList());
+              undertakingId, ambiguous.candidates().stream().map(state -> CurrentResolver.reported(state, snapshot.standing)).map(named -> new Holder(named.ref(), named.commit(), false)).toList());
     };
   }
 
@@ -402,12 +403,19 @@ public final class Custody implements UndertakingCustody {
   }
 
   /** How a working file differs from the commit its working place has checked out; empty when it does not. */
-  private static Optional<Change> difference(DiskFile file, Optional<Entry> committed) {
+  private Optional<Change> difference(DiskFile file, Optional<Entry> committed) {
     if (committed.isEmpty()) {
       return Optional.of(Change.ADDED);
     }
-    // A file that could not be read cannot be shown to equal the committed one.
-    boolean same = committed.get().kind() == EntryKind.FILE && file.gitBlobId().filter(committed.get().id()::equals).isPresent();
+    if (committed.get().kind() != EntryKind.FILE) {
+      return Optional.of(Change.MODIFIED);
+    }
+    boolean same =
+        file.unreadable().filter(Unreadable.TOO_LARGE::equals).isPresent()
+            // A file over the cap is not read, so not compared: with the size of the committed one it is taken as unchanged.
+            ? store.blobSize(committed.get().id()) == file.size()
+            // A file that could not be read cannot be shown to equal the committed one.
+            : file.gitBlobId().filter(committed.get().id()::equals).isPresent();
     return same ? Optional.empty() : Optional.of(Change.MODIFIED);
   }
 

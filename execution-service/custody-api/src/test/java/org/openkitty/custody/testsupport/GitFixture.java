@@ -37,6 +37,9 @@ public final class GitFixture implements AutoCloseable {
   private final Git git;
   private long clock = Instant.parse("2026-12-01T10:00:00Z").getEpochSecond();
 
+  /** Text added to every commit message from now on: the same history with another salt has other commit ids. */
+  public String salt = "";
+
   private GitFixture(Path root, Git git) {
     this.root = root;
     this.git = git;
@@ -66,17 +69,35 @@ public final class GitFixture implements AutoCloseable {
    * commit); a null ref writes the commit and points nothing at it. A content is a String, a byte[] or a {@link Link}. Returns the commit id.
    */
   public String commit(String ref, String startPoint, Map<String, Object> changes) throws IOException {
-    return commitWith(git.getRepository(), ref, startPoint, changes);
+    return commitWith(git.getRepository(), ref, startPoint, null, changes);
+  }
+
+  /**
+   * A merge commit onto a ref: its parents are the ref's tip and {@code other}, its content is the ref's own with the
+   * changes applied (nothing of {@code other} is taken unless the changes say so, as {@code git merge -s ours} does).
+   */
+  public String merge(String ref, String other, Map<String, Object> changes) throws IOException {
+    return commitWith(git.getRepository(), ref, null, other, changes);
+  }
+
+  /** Makes the repository shallow at these commits: their parents are cut off, as after a clone with a depth. */
+  public void shallowAt(String... commits) throws IOException {
+    java.nio.file.Files.writeString(root.resolve(".git/shallow"), String.join("\n", commits) + "\n", StandardCharsets.UTF_8);
+  }
+
+  /** Gives the repository its whole history back, as {@code git fetch --unshallow} does. */
+  public void unshallow() throws IOException {
+    java.nio.file.Files.delete(root.resolve(".git/shallow"));
   }
 
   /** The same, through a second handle on the repository: what another process does while the service runs. */
   public String commitFromOutside(String ref, Map<String, Object> changes) throws IOException {
     try (Repository other = new FileRepositoryBuilder().setGitDir(root.resolve(".git").toFile()).build()) {
-      return commitWith(other, ref, null, changes);
+      return commitWith(other, ref, null, null, changes);
     }
   }
 
-  private String commitWith(Repository repository, String ref, String startPoint, Map<String, Object> changes) throws IOException {
+  private String commitWith(Repository repository, String ref, String startPoint, String secondParent, Map<String, Object> changes) throws IOException {
     ObjectId parent = ref == null ? null : repository.resolve(ref);
     if (parent == null && startPoint != null) {
       parent = repository.resolve(startPoint);
@@ -113,14 +134,16 @@ public final class GitFixture implements AutoCloseable {
       editor.finish();
       CommitBuilder commit = new CommitBuilder();
       commit.setTreeId(index.writeTree(inserter));
-      if (parent != null) {
+      if (parent != null && secondParent != null) {
+        commit.setParentIds(parent, ObjectId.fromString(secondParent));
+      } else if (parent != null) {
         commit.setParentId(parent);
       }
       clock += 60;
       PersonIdent author = new PersonIdent("Test Author", "author@example.invalid", Instant.ofEpochSecond(clock), ZoneOffset.UTC);
       commit.setAuthor(author);
       commit.setCommitter(author);
-      commit.setMessage("change " + String.join(", ", changes.keySet()) + "\n\nbody\n");
+      commit.setMessage("change " + String.join(", ", changes.keySet()) + salt + "\n\nbody\n");
       ObjectId id = inserter.insert(commit);
       inserter.flush();
       if (ref != null) {
@@ -157,6 +180,13 @@ public final class GitFixture implements AutoCloseable {
     update.setNewObjectId(ObjectId.fromString(commit));
     update.setForceUpdate(true);
     update.update();
+  }
+
+  /** Removes a ref, symbolic or not. */
+  public void deleteRef(String ref) throws IOException {
+    RefUpdate update = git.getRepository().getRefDatabase().newUpdate(ref, true);
+    update.setForceUpdate(true);
+    update.delete();
   }
 
   /** Writes the checked-out branch's files to the main working tree. */

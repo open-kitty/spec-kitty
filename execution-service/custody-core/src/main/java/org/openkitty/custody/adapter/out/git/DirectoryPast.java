@@ -20,9 +20,10 @@ import org.eclipse.jgit.treewalk.TreeWalk;
  * parents had there. A tree was held in the history of a tip exactly when one of those commits is the tip or an ancestor
  * of it.
  *
- * <p>Everything kept is derived from commits and trees, which never change, so nothing here can be stale. A tip is read
- * once, down to the commits already seen ({@link Ancestry}). One reading serves every child of the directory, where a
- * walk filtered to one path costs as much again for each.
+ * <p>Everything kept is derived from commits and trees, which never change; in a shallow repository the history that can
+ * be read does, and the owner discards this object when it is deepened. A tip is read once, down to the commits already
+ * seen ({@link Ancestry}). One reading serves every child of the directory, where a walk filtered to one path costs as
+ * much again for each.
  */
 final class DirectoryPast {
 

@@ -31,8 +31,11 @@ public interface MaterialStore extends AutoCloseable {
 
   byte[] blob(String blobId);
 
-  /** A merge base of two commits, or empty when their histories are unrelated. */
-  Optional<String> mergeBase(String commitA, String commitB);
+  /**
+   * Every merge base of two commits: the common ancestors that are no ancestor of another common ancestor. Empty when
+   * their histories are unrelated.
+   */
+  List<String> mergeBases(String commitA, String commitB);
 
   boolean reachableFromAny(String commitId, Collection<String> tipCommits);
 
@@ -56,11 +59,19 @@ public interface MaterialStore extends AutoCloseable {
 
 
   /**
-   * The tip of every local branch and remote-tracking branch (symbolic refs left out), and the full names of the refs
-   * that are the repository's default branch: the branch each remote's {@code HEAD} names, as the remote-tracking ref and
-   * as the local branch of that name; for a bare repository, the branch its own {@code HEAD} names. Empty when none is known.
+   * The tip of every local branch and remote-tracking branch (symbolic refs left out), and what the repository says of
+   * them.
+   *
+   * @param defaultRemote the remote whose branches stand for a branch named in a record: the one remote whose
+   *     {@code HEAD} names its default branch, or the only remote there is. Empty when there is no remote, or several and
+   *     not exactly one of them has a {@code HEAD}.
+   * @param defaultBranchRefs the full names of the refs that are the default branch: the branch the default remote's
+   *     {@code HEAD} names, as its remote-tracking ref and as the local branch of that name; for a bare repository, the
+   *     branch its own {@code HEAD} names. Empty when none is known.
+   * @param historyExtent what bounds the history the store can read, as an opaque token: it changes when a shallow
+   *     repository is deepened. Anything derived from walking history belongs to one extent.
    */
-  record Refs(List<RefTip> tips, List<String> defaultBranchRefs) {}
+  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, String historyExtent) {}
 
   enum EntryKind {
     FILE,
