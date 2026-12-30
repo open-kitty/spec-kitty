@@ -10,10 +10,32 @@
 //
 // Google's mirror of Maven Central comes first here and in build.gradle: Central rate-limits by address
 // (HTTP 429), and the CI runners share addresses. gradle/verification-metadata.xml still checks every
-// artifact. Gradle asks the next repository only when the mirror answers 404.
+// artifact.
+//
+// Gradle asks the next repository only when the mirror answers 404; any other error fails the build. So the
+// mirror is asked for one small file first, and a build it does not answer goes to Central without it.
 pluginManagement {
+    def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    def answers = {
+        try {
+            def connection = URI.create("${mirror}junit/junit/maven-metadata.xml").toURL().openConnection()
+            connection.requestMethod = 'HEAD'
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            return connection.responseCode == 200
+        } catch (IOException ignored) {
+            return false
+        }
+    }
+    // Offline, the cache holds what the mirror served, so the mirror stays.
+    gradle.ext.mavenCentralMirror = gradle.startParameter.offline || answers() ? mirror : null
+    if (gradle.ext.mavenCentralMirror == null) {
+        println "The Maven Central mirror does not answer: this build uses Maven Central itself."
+    }
     repositories {
-        maven { name = 'MavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        if (gradle.ext.mavenCentralMirror != null) {
+            maven { name = 'MavenCentralMirror'; url = gradle.ext.mavenCentralMirror }
+        }
         gradlePluginPortal()
     }
 }

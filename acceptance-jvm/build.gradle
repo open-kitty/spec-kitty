@@ -4,8 +4,10 @@ plugins {
 }
 
 repositories {
-    // The mirror first, then Central for an artifact it does not hold yet: see settings.gradle.
-    maven { name = 'MavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+    // The mirror first when it answers, then Central: see settings.gradle.
+    if (gradle.ext.mavenCentralMirror != null) {
+        maven { name = 'MavenCentralMirror'; url = gradle.ext.mavenCentralMirror }
+    }
     mavenCentral()
 }
 

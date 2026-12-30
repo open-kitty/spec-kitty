@@ -85,7 +85,7 @@ gradle --write-verification-metadata sha256 test --no-daemon
 ```
 
 Commit the regenerated file. Dependencies come from Google's mirror of Maven Central first, then Central itself
-(`settings.gradle`, `build.gradle`); the checksums apply whichever one answers. When you raise `cucumberVersion`, check
+(`settings.gradle`, `build.gradle`). When the mirror does not answer at the start, the build uses Central alone. The checksums apply whichever one answers. When you raise `cucumberVersion`, check
 `cucumberQueryVersion` too: it pins a library that Cucumber asks for as a version range. This build declares no Gradle version and no Gradle plugin.
 The nightly's pin-guard step runs `scripts/ci/acceptance_jvm_gradle_pin_check.py`, which calls
 `check_acceptance_jvm` of the pinned `gradle_pin_check.py` (the `contract-tools` extra); for this

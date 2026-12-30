@@ -1,1 +1,1 @@
-- **`acceptance-jvm` asks Google's mirror of Maven Central first, tries a refused download five times and pins Cucumber's `query` library** (#8144), so an HTTP 429 no longer reddens the nightly.
+- **`acceptance-jvm` asks Google's mirror of Maven Central first, tries a refused download five times and pins Cucumber's `query` library** (#8144), so an HTTP 429 no longer reddens the nightly. A build that finds the mirror down or throttling uses Maven Central itself.
