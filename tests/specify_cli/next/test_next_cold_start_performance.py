@@ -36,6 +36,7 @@ import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.performance, pytest.mark.integration]
 
@@ -56,6 +57,7 @@ def _fixture_project(tmp_path: Path) -> Path:
     project = tmp_path / "mission"
     shutil.copytree(_FIXTURE, project)
     record_mission_type(project / "kitty-specs" / _MISSION)
+    start_ledger(project / "kitty-specs" / _MISSION)
     subprocess.run(["git", "init", "-q"], cwd=project, check=True, capture_output=True)
     subprocess.run(["git", "add", "-A"], cwd=project, check=True, capture_output=True)
     subprocess.run(

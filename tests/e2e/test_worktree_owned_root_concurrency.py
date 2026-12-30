@@ -405,6 +405,7 @@ def _assert_runtime_isolated(
 # (tests/runtime/test_ensure_runtime_concurrency.py) stays on the per-PR
 # module-matrix path.
 @pytest.mark.performance
+@pytest.mark.usefixtures("real_events")
 @pytest.mark.parametrize("iteration", range(20))
 def test_installed_cli_keeps_two_owned_worktrees_isolated(
     immutable_spec_kitty: _InstalledCLI,

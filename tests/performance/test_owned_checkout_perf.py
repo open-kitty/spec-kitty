@@ -104,9 +104,10 @@ def _timed(args: list[str], *, cwd: Path, home: Path, plant: Path | None = None)
 
 
 @pytest.fixture(scope="module")
-def owned_mission(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_OwnedMission]:
+def owned_mission(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[_OwnedMission]:
     """R + P + a finalized one-WP owned mission (built once, module-scoped)."""
     from tests._factories import provision_test_charter
+    from tests._support.status_seed import start_ledger
     from tests.integration.conftest import _git, _init_repo, _write_mission, _write_single_lane_manifest
 
     root = tmp_path_factory.mktemp("owned-perf")
@@ -119,6 +120,7 @@ def owned_mission(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_OwnedMi
     mission_dir = owned_root / "kitty-specs" / _SLUG
     _write_mission(mission_dir, mission_id=_MISSION_ID, slug=_SLUG, topology="single_branch", target_branch=_TARGET, wp_ids=("WP01",))
     _write_single_lane_manifest(mission_dir, mission_slug=_SLUG, mission_id=_MISSION_ID, target_branch=_TARGET, wp_ids=("WP01",))
+    start_ledger(mission_dir)
     wp_file = mission_dir / "tasks" / "WP01-owned.md"
     wp_file.write_text(
         wp_file.read_text(encoding="utf-8").replace("owned_files: []", "owned_files: [wp01.py]").replace("app.py", "wp01.py"),

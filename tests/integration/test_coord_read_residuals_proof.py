@@ -323,15 +323,16 @@ def test_scan_recovery_state_returns_primary_lane_membership(
     Domain value: the recovery states' ``wp_id`` set (read from the PRIMARY
     ``lanes.json`` / ``tasks/``).
 
-    Revert→RED (executed below): with the PRIMARY leg reverted to coord-aware the
-    husk has no ``lanes.json`` → ``_find_wp_ids_for_lane`` returns ``[]`` → the WP
-    id falls back to ``'unknown'``, never the PRIMARY ``WP01``.
+    Revert→RED (executed below): with the PRIMARY leg reverted to coord-aware the scan
+    reads the husk's own identity, a Mission the ledger does not hold, and refuses.
     """
     from specify_cli.lanes import recovery
     from specify_cli.lanes.branch_naming import code_lane_branch_name
     from specify_cli.lanes.recovery import scan_recovery_state
+    from specify_cli.status.read_client import StatusReadRefused
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     _assert_divergence_triad(ctx)
 
     lane_branch = code_lane_branch_name(ctx.slug, "lane-a")
@@ -345,9 +346,8 @@ def test_scan_recovery_state_returns_primary_lane_membership(
 
     # --- Executed revert→RED demonstration on the recovery membership. ---
     _revert_resolver_to_coord_aware(monkeypatch)
-    reverted_states = recovery.scan_recovery_state(ctx.repo, ctx.slug)
-    reverted_wp_ids = {rs.wp_id for rs in reverted_states}
-    assert "WP01" not in reverted_wp_ids, f"REVERT GUARD FAILED: the coord-aware lanes read must NOT still resolve lane-a → WP01; got {reverted_wp_ids}"
+    with pytest.raises(StatusReadRefused, match=SENTINEL_HUSK_MISSION_ID):
+        recovery.scan_recovery_state(ctx.repo, ctx.slug)
 
 
 # ===========================================================================
@@ -394,6 +394,7 @@ def test_executor_status_feature_dir_stays_coord_aware(
 
     ctx = coord_topology_mission_sentinel_meta
     stamp_fixture_acceptance(ctx.repo, ctx.slug)  # #8241: consolidate refuses an unaccepted Mission
+    record_fixture_status(ctx)
     _assert_divergence_triad(ctx)
 
     captured: dict[Any, Path] = {}
@@ -532,6 +533,7 @@ def test_flat_topology_recovery_is_noop(tmp_path: Path) -> None:
     from specify_cli.lanes.recovery import scan_recovery_state
 
     ctx = build_flat_topology_mission(tmp_path, topology="lanes")
+    record_fixture_status(ctx)
     lane_branch = code_lane_branch_name(ctx.slug, "lane-a")
     _git_branch(ctx, lane_branch)
 

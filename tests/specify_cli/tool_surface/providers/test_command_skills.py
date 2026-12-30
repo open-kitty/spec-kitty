@@ -88,6 +88,7 @@ def test_wp04_dispatch_respects_disabled_selection(tmp_path: Path, monkeypatch: 
 def test_wp04_dispatch_config_observation_boundary(tmp_path: Path, config_kind: str) -> None:
     import os
     import sys
+    import threading
     from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
     from specify_cli.tool_surface.plan import SurfacePlanBuilder
     from specify_cli.tool_surface.registry import ToolSurfaceRegistry
@@ -120,8 +121,12 @@ def test_wp04_dispatch_config_observation_boundary(tmp_path: Path, config_kind: 
     before = snapshot({"project": tmp_path})
     events: list[str] = []
     active = True
+    # An audit hook sees every thread, and the test harness starts the next Events services from one of its own.
+    this_thread = threading.get_ident()
 
     def observe(event: str, args: tuple[object, ...]) -> None:
+        if threading.get_ident() != this_thread:
+            return
         write_open = event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)
         if active and (event in EVENTS or write_open):
             events.append(event)

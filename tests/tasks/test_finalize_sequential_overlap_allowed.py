@@ -28,7 +28,8 @@ pytestmark = pytest.mark.fast
 
 runner = CliRunner()
 
-_SLUG = "single-authority-topology-cleanup-01KVRJ6P"
+#: No Mission of this repository: the command also looks the name up in the checkout the tests run from.
+_SLUG = "sequential-overlap-fixture"
 _SHARED = "src/specify_cli/coordination/surface_resolver.py"
 
 

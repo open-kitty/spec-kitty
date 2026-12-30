@@ -16,8 +16,11 @@ baseline path (silently narrowing it to match head) fails loudly here first.
 from __future__ import annotations
 
 import inspect
+import subprocess
+import threading
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -121,7 +124,13 @@ def test_baseline_command_runs_whole_declared_command_without_narrowing(tmp_path
         result.stderr = ""
         return result
 
-    def fake_popen(command: Sequence[str], **_kwargs: object) -> _FakeLaunchedProcess:
+    real_popen = subprocess.Popen
+    this_thread = threading.get_ident()
+
+    def fake_popen(command: Sequence[str], **kwargs: Any) -> Any:
+        # The double is global, and the test harness starts the next Events services from a thread of its own.
+        if threading.get_ident() != this_thread:
+            return real_popen(command, **kwargs)
         return _FakeLaunchedProcess(command, seen_commands)
 
     with (
