@@ -221,13 +221,13 @@ def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> d
 
 
 def _mt_recorded_identity(st: _MoveTaskState, identity: str, role: str) -> tuple[str, ProfileSource]:
-    """*identity* as the work package's moves recorded it in *role* (:func:`~specify_cli.status.recorded_identity`)."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
+    """*identity* as the work package's newest row by it recorded it (:func:`~specify_cli.status.recorded_identity`)."""
+    from specify_cli.coordination.status_transition import read_event_stream_transactional
 
     if not st.mission_slug:
         return identity, ProfileSource.UNKNOWN
-    events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
-    recorded: tuple[str, ProfileSource] = recorded_identity(events, st.task_id, identity, role)
+    stream = read_event_stream_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
+    recorded: tuple[str, ProfileSource] = recorded_identity(stream, st.task_id, identity, role)
     return recorded
 
 

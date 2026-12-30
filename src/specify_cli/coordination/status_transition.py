@@ -1135,6 +1135,7 @@ def read_event_stream_transactional(
     feature_dir: Path,
     mission_slug: str,
     repo_root: Path | None = None,
+    owned: OwnedCheckout | None = None,
 ) -> EventStream:
     """Read the complete event stream from the transactional write target."""
     identity = _identity_for_request(
@@ -1145,6 +1146,7 @@ def read_event_stream_transactional(
             to_lane=Lane.PLANNED,
             actor="status-read",
             repo_root=repo_root,
+            owned=owned,
         ),
         for_read=True,
     )

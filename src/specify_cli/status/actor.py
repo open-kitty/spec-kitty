@@ -30,7 +30,7 @@ where the row is recorded and its work package known (:func:`with_planned_profil
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -51,7 +51,7 @@ from .transitions import resolve_lane_alias
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import MissionWork
-    from .models import ActorField, StatusEvent
+    from .models import ActorField, EventStream, InnerStateChanged, StatusEvent
 
 __all__ = [
     "ActorRole",
@@ -281,25 +281,29 @@ def actor_from_option(
     )
 
 
-def recorded_identity(events: Iterable[StatusEvent], wp_id: str, identity: str, role: str) -> tuple[str, ProfileSource]:
-    """*identity*, read back from the record, with the profile *wp_id*'s moves recorded for it and where that came from.
+def recorded_identity(stream: EventStream, wp_id: str, identity: str, role: str) -> tuple[str, ProfileSource]:
+    """*identity*, read back from the record, with the profile *wp_id*'s rows recorded for it and where that came from.
 
     A Mission's row serves the agent as its tool alone when ``--profile`` or a dispatch named the
-    profile. The newest move by that tool in *role* then says who it was; when that move named no
-    profile either, nobody described this actor and *identity* comes back as it was given.
+    profile. The newest row by that tool, move or note, then says who it was. It must name a profile
+    and be in *role*: a resume by somebody else, or by nobody named, is a note, and repeating an
+    older claim over it would record one agent's work as another's, who could then approve it.
+    Otherwise nobody described this actor and *identity* comes back as it was given.
     A recorded seed or a value that is no compact identity is returned whole.
     """
     if identity.startswith(MIGRATION_ACTOR_PREFIX) or len(identity.split(":")) > _COMPACT_AGENT_SEGMENTS:
         return identity, ProfileSource.UNKNOWN
-    actors = [event.actor for event in events if event.wp_id == wp_id and isinstance(event.actor, Mapping)]
-    actors.reverse()
+    # Record order is ``event_id`` order, across moves and notes.
+    rows: list[StatusEvent | InnerStateChanged] = [*stream.transitions, *stream.annotations]
+    rows.sort(key=lambda row: row.event_id, reverse=True)
+    actors = [row.actor for row in rows if row.wp_id == wp_id and isinstance(row.actor, Mapping)]
     wanted = actor_full_identity(identity) or ""
     tool, _, rest = wanted.partition(":")
     model, _, profile = rest.partition(":")
     if not profile:
-        newest = next((actor for actor in actors if actor.get("role") == role and actor.get("tool") == tool), None)
-        described = actor_full_identity(newest) or ""
-        if described.endswith(":") or (model and not described.startswith(f"{tool}:{model}:")) or not described:
+        newest = next((actor for actor in actors if actor.get("tool") == tool), {})
+        described = (actor_full_identity(newest) or "") if newest.get("role") == role else ""
+        if not described or described.endswith(":") or (model and not described.startswith(f"{tool}:{model}:")):
             return identity, ProfileSource.UNKNOWN
         identity = wanted = described
     source = next((actor.get("profile_source") for actor in actors if actor_full_identity(actor) == wanted), None)
