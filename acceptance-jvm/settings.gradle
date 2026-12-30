@@ -7,8 +7,13 @@
 // install_tools.py of the pinned contract-tools extra and acceptance-jvm/tools/pins.json). CI installs the
 // sha256-checked Gradle zip and calls the installed `gradle` binary directly, never
 // ./gradlew.
+//
+// Google's mirror of Maven Central comes first here and in build.gradle: Central rate-limits by address
+// (HTTP 429), and the CI runners share addresses. gradle/verification-metadata.xml still checks every
+// artifact. Gradle asks the next repository only when the mirror answers 404.
 pluginManagement {
     repositories {
+        maven { name = 'MavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         gradlePluginPortal()
     }
 }

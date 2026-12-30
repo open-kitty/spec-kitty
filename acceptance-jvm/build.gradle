@@ -4,6 +4,8 @@ plugins {
 }
 
 repositories {
+    // The mirror first, then Central for an artifact it does not hold yet: see settings.gradle.
+    maven { name = 'MavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     mavenCentral()
 }
 
@@ -22,6 +24,7 @@ java {
 // tools/pins.json and installed, sha256-checked, by install_tools.py of the pinned contract-tools
 // extra of spec-kitty-events (scripts/sync_services.py --extras-path read-service:contract_tools).
 def cucumberVersion = '7.20.1'
+def cucumberQueryVersion = '12.2.0'
 def junitBomVersion = '5.11.4'
 def assertjVersion = '3.27.7'
 
@@ -37,6 +40,15 @@ dependencies {
     testImplementation "io.cucumber:cucumber-junit-platform-engine:${cucumberVersion}"
     // Shares one ScenarioContext across the Arrange/Assume/Act/Assert step classes.
     testImplementation "io.cucumber:cucumber-picocontainer:${cucumberVersion}"
+
+    // Cucumber's JUnit and TestNG formatters ask for `query` as a range, [12.2.0,13.0.0). One strict version keeps
+    // Gradle from looking up the published versions, which is a download no checksum pins (#8144). Check it when
+    // cucumberVersion moves.
+    constraints {
+        testImplementation('io.cucumber:query') {
+            version { strictly cucumberQueryVersion }
+        }
+    }
 
     // Fluent assertions with readable failure messages.
     testImplementation "org.assertj:assertj-core:${assertjVersion}"
