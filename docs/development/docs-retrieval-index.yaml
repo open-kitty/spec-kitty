@@ -2908,6 +2908,7 @@ pages:
     - {slug: "amendment-2026-12-19-mission-core-consumes-only-01ma3p9w-fr-019-retiring-shipped-migrations-with-the-code-they-need", text: "Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019: retiring shipped migrations with the code they need)", level: 2}
     - {slug: "amendment-2026-12-23-operation-afterimage-r5-the-runs-first-structural-reselection-is-retired", text: "Amendment 2026-12-23 (Operation Afterimage R5: the `runs_first` structural reselection is retired)", level: 2}
     - {slug: "amendment-2026-12-29-operation-shattered-glass-iii-the-superseded-substitute-mechanism-is-retired", text: "Amendment 2026-12-29 (Operation Shattered Glass III: the superseded-substitute mechanism is retired)", level: 2}
+    - {slug: "amendment-2026-12-29-b-operation-shattered-glass-iii-project-mode-upgrade-no-longer-runs-the-chain", text: "Amendment 2026-12-29 b (Operation Shattered Glass III: project-mode `upgrade` no longer runs the chain)", level: 2}
   - path: "docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md"
     title: "ADR: command skills use spec-conformant spec-kitty-<command> names, and Antigravity gets its commands as skills"
     divio_type: "none"
@@ -4138,13 +4139,14 @@ pages:
   - path: "docs/api/upgrade-lifecycle.md"
     title: "spec-kitty upgrade lifecycle"
     divio_type: "reference"
-    abstract: "Reference for the spec-kitty upgrade command lifecycle. Understand the project schema check, CLI migrations, and agent command synchronization."
+    abstract: "Reference for the spec-kitty upgrade command. What project mode changes and commits, what it refuses, and how the options interact."
     anchors:
     - {slug: "two-upgrade-scopes", text: "Two upgrade scopes", level: 2}
     - {slug: "synopsis", text: "Synopsis", level: 2}
     - {slug: "what-gets-modified", text: "What gets modified", level: 2}
     - {slug: "generated-git-ignored-command-skills-agents-skills", text: "Generated, git-ignored command skills (`.agents/skills/`)", level: 3}
     - {slug: "project-local-command-files-stay-retired", text: "Project-local command files stay retired", level: 3}
+    - {slug: "what-is-committed", text: "What is committed", level: 2}
     - {slug: "what-does-not-get-modified", text: "What does **not** get modified", level: 2}
     - {slug: "lazy-compatibility-gate", text: "Lazy compatibility gate", level: 2}
     - {slug: "when-is-a-project-upgrade-required", text: "When is a project upgrade required?", level: 2}
@@ -4719,7 +4721,7 @@ pages:
     - {slug: "step-an-action-is-available", text: "`step` -- An action is available", level: 3}
     - {slug: "blocked-cannot-proceed", text: "`blocked` -- Cannot proceed", level: 3}
     - {slug: "terminal-mission-complete", text: "`terminal` -- Mission complete", level: 3}
-    - {slug: "a-finalized-board-is-never-rewound", text: "A Finalized Board Is Never Rewound", level: 2}
+    - {slug: "the-run-holds-the-position-the-board-holds-the-work", text: "The Run Holds the Position, the Board Holds the Work", level: 2}
     - {slug: "the-agent-loop-pattern", text: "The Agent Loop Pattern", level: 2}
     - {slug: "wp-iteration-within-a-single-step", text: "WP iteration within a single step", level: 3}
     - {slug: "reporting-results", text: "Reporting results", level: 3}
@@ -7517,7 +7519,7 @@ pages:
     - {slug: "two-upgrades-not-one", text: "Two upgrades, not one", level: 2}
     - {slug: "install-the-cli", text: "Install the CLI", level: 2}
     - {slug: "upgrade-the-cli", text: "Upgrade the CLI", level: 2}
-    - {slug: "migrate-the-current-project", text: "Migrate the current project", level: 2}
+    - {slug: "bring-the-current-project-to-this-release", text: "Bring the current project to this release", level: 2}
     - {slug: "opt-in-to-the-rc-pre-release-channel", text: "Opt in to the rc (pre-release) channel", level: 2}
     - {slug: "the-throttled-nag", text: "The throttled nag", level: 2}
     - {slug: "the-lazy-gate", text: "The lazy gate", level: 2}
@@ -7700,15 +7702,18 @@ pages:
   - path: "docs/guides/how-to/installation/upgrade-project.md"
     title: "Upgrade an existing Spec Kitty project"
     divio_type: "how-to"
-    abstract: "Upgrade an existing project to the Spec Kitty 3.2 schema after installing the current CLI, with validation and recovery steps."
+    abstract: "Bring an existing project to the installed Spec Kitty release with one command, and review what it changed."
     anchors:
     - {slug: "when-do-i-need-this", text: "When do I need this?", level: 2}
     - {slug: "the-upgrade-flow", text: "The upgrade flow", level: 2}
     - {slug: "what-spec-kitty-upgrade-does", text: "What `spec-kitty upgrade` does", level: 2}
+    - {slug: "what-it-commits", text: "What it commits", level: 2}
+    - {slug: "json-output", text: "JSON output", level: 2}
+    - {slug: "where-it-refuses", text: "Where it refuses", level: 2}
     - {slug: "common-follow-ups", text: "Common follow-ups", level: 2}
-    - {slug: "reviewing-the-changes", text: "Reviewing the changes", level: 2}
     - {slug: "if-a-mission-s-meta-json-is-missing", text: "If a Mission's `meta.json` is missing", level: 3}
     - {slug: "exit-codes", text: "Exit codes", level: 2}
+    - {slug: "options-that-are-gone", text: "Options that are gone", level: 2}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
     - {slug: "rollback", text: "Rollback", level: 2}
     - {slug: "next-steps", text: "Next steps", level: 2}
@@ -7725,8 +7730,9 @@ pages:
     - {slug: "when-supplying-refuses", text: "When supplying refuses", level: 3}
     - {slug: "limitations-of-supplied-mission-types", text: "Limitations of supplied Mission Types", level: 3}
     - {slug: "2-upgrade-a-project-that-has-unfinished-missions", text: "2. Upgrade a project that has unfinished Missions", level: 2}
-    - {slug: "option-a-finish-the-work-first-wait", text: "Option A: finish the work first (`wait`)", level: 3}
-    - {slug: "option-b-upgrade-then-start-the-missions-again-salvage", text: "Option B: upgrade, then start the Missions again (`salvage`)", level: 3}
+    - {slug: "option-a-finish-the-work-first", text: "Option A: finish the work first", level: 3}
+    - {slug: "option-b-upgrade-then-start-the-missions-again", text: "Option B: upgrade, then start the Missions again", level: 3}
+    - {slug: "the-steps-for-a-project-coming-from-3-2-7", text: "The steps for a project coming from 3.2.7", level: 3}
     - {slug: "a-mission-advanced-directly-on-a-protected-main", text: "A Mission advanced directly on a protected `main`", level: 3}
     - {slug: "what-else-the-upgrade-reports", text: "What else the upgrade reports", level: 3}
     - {slug: "3-re-author-governance-and-template-overrides", text: "3. Re-author governance and template overrides", level: 2}
