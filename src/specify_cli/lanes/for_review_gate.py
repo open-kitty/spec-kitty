@@ -35,7 +35,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from kernel.git import GitCommandError, log_paths
-from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 
 if TYPE_CHECKING:
     from .models import ExecutionLane, LanesManifest
@@ -188,10 +187,9 @@ def status_only_excluded_prefixes(mission_slug: str) -> tuple[str, ...]:
     (``consolidation.reconciliation._is_bookkeeping``: the repository-root ``kitty-specs/<slug>/``
     directory and the ``.kittify/`` files spec-kitty itself writes, #5723), which judges a different
     question (what a landing may carry unattributed), so author-written Mission content still counts
-    here, and no ``.kittify/`` file counts as implementation work. Nor does the Events services' storage
-    (``kitty-events/``, T089): the services write it, so a commit of the ledgers is never a work package's work.
+    here, and no ``.kittify/`` file counts as implementation work.
     """
-    return tuple(template.format(slug=mission_slug) for template in _STATUS_ONLY_PREFIX_TEMPLATES) + (_KITTIFY_PREFIX, STORAGE_PATH_PREFIX)
+    return tuple(template.format(slug=mission_slug) for template in _STATUS_ONLY_PREFIX_TEMPLATES) + (_KITTIFY_PREFIX,)
 
 
 def _has_qualifying_commit_since_claim_base(

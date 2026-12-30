@@ -227,7 +227,8 @@ class EventsWriteClient:
     was refused (both mean: read ``endpoint.json`` again); the default for the CLI is
     ``lambda: specify_cli.services.launcher.write_endpoint_for(repo_root)``. *activation* answers the
     project's Charter activation id, or raises :class:`StatusWriteRefused`; it has no default, because a
-    row written without its id can never be given one. *sleep* is injectable for tests.
+    row written without its id can never be given one. *recorded* is given the
+    endpoint that acknowledged a write, after each one. *sleep* is injectable for tests.
     """
 
     def __init__(
@@ -237,11 +238,13 @@ class EventsWriteClient:
         activation: ActivationProvider,
         sleep: Callable[[float], None] = time.sleep,
         sent_at: Callable[[], str] = sent_at_now,
+        recorded: Callable[[ServiceEndpoint], None] = lambda _endpoint: None,
     ) -> None:
         self._endpoint_provider = endpoint
         self._activation = activation
         self._sleep = sleep
         self._sent_at = sent_at
+        self._recorded = recorded
         self._api: Any = None
 
     # -- the routes ---------------------------------------------------------------------------------
@@ -325,7 +328,10 @@ class EventsWriteClient:
         token_reread = False
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                return call(self._apis(), self._sent_at())
+                apis = self._apis()
+                acknowledged = call(apis, self._sent_at())
+                self._recorded(apis.endpoint)
+                return acknowledged
             except client.ApiException as exc:
                 problem = _problem(exc)
                 # A refused token is answered by reading endpoint.json once; a second refusal is the outcome.
@@ -368,6 +374,7 @@ class _Apis:
     def __init__(self, endpoint: ServiceEndpoint) -> None:
         import openkitty_events_mission_write_client as client
 
+        self.endpoint = endpoint
         # proxy="": the client would otherwise send this loopback request, token included, to the environment's HTTP proxy.
         configuration = client.Configuration(host=endpoint.base_url, access_token=endpoint.token, retries=False, proxy="")
         api_client = client.ApiClient(configuration)

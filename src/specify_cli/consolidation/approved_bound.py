@@ -45,7 +45,6 @@ from .canceled_attestation import ATTESTATION_KEY
 from .git_probes import (
     GitProbeError,
     changed_paths_of,
-    content_paths_at,
     commit_in_clone,
     commit_parents,
     commits_in_range,
@@ -633,9 +632,9 @@ def content_commits(repo_root: Path, commits: Iterable[str], is_bookkeeping: Cal
     for sha in commits:
         if is_merge_commit(repo_root, sha):
             continue
-        paths = content_paths_at(repo_root, sha, changed_paths_of(repo_root, sha), is_bookkeeping)
-        if paths:
-            content.append((sha, paths[0]))
+        path = next((candidate for candidate in changed_paths_of(repo_root, sha) if not is_bookkeeping(candidate)), None)
+        if path is not None:
+            content.append((sha, path))
     return content
 
 
@@ -796,7 +795,7 @@ def unreviewed_resolution_merges(
     for sha in merges:
         canceled_wp = (canceled_window or {}).get(sha)
         recorded = is_recorded(sha) and _recorded_merge_attributes_hold(repo_root, sha, attributes_source)
-        own = content_paths_at(repo_root, sha, _own_paths(repo_root, sha, attributes_source, memo), is_bookkeeping)
+        own = [path for path in _own_paths(repo_root, sha, attributes_source, memo) if not is_bookkeeping(path)]
         if own and not (recorded and _recorded_resolution_attributable(repo_root, sha, own, attributes_source)):
             refusals.append(
                 BoundRefusal(

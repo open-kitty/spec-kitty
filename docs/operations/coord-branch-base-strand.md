@@ -63,7 +63,7 @@ the mission you care about, or restore unrelated missions with
 Safe when the divergence is a clean base-rebase (the working/planning branch
 moved to a newer base, nothing has published off the stale coord tip) and the
 discarded coord commits hold no work of their own. Work-package status is not
-on that branch: it is in the ledger under `kitty-events/`. Not safe if the
+on that branch: it is in the ledger, on the branch `kitty/ledgers`. Not safe if the
 coord branch carries commits that exist nowhere else.
 
 1. Clean the failed-claim residue on the working checkout:

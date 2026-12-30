@@ -4,7 +4,7 @@ The binding contract is spec-kitty-events ``contracts/service-launch/LAUNCHER.md
 both services, the write service (``mission-write``) and the read service (``mission-status``):
 
 * **start** -- ``<binary> serve --root <main working tree> --state-dir <gcd>/<service state dir>
-  --storage-dir <main working tree>/kitty-events [--idle-timeout <s>]``, detached, ``stdin`` from the
+  --storage-dir <gcd>/spec-kitty-ledgers/kitty-events [--idle-timeout <s>]``, detached, ``stdin`` from the
   null device, ``stdout``/``stderr`` appended to ``<state dir>/service.log``. The root is the first
   entry of ``git worktree list --porcelain``, so every checkout of the repository names the same root,
   state directories and storage; both services get the same ``--storage-dir``;
@@ -78,6 +78,7 @@ from specify_cli.services.launch_protocol import (
     read_endpoint_file,
     repository_id,
 )
+from specify_cli.services.ledger_worktree import ensure_ledger_worktree
 from specify_cli.services.policies import ServiceLayout, ServicePolicy, policy_for
 from specify_cli.services.resolution import ResolvedBinary, find_pin, load_pin, resolve_binary, verify_before_exec
 
@@ -558,6 +559,7 @@ class ServiceLauncher:
 
     def _start(self, target: _Target, contract_version: str) -> ServiceEndpoint:
         resolved = self._resolve(target.service)
+        ensure_ledger_worktree(target.layout.root, target.layout.git_common_dir)
         argv = [*resolved.argv_prefix, *target.policy.start_args(target.layout), *self._idle_args()]
         with self._prepared_log(target, resolved) as log:
             if resolved.warning:
@@ -631,7 +633,7 @@ class ServiceLauncher:
                 ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH,
                 f"the {target.service} refused its state directory {target.state_dir}: it is bound to the other service,"
                 f" another root or storage directory, or by an older build (exit {code}; its log is {_log_path(target.state_dir)})",
-                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, service=target.service, state_dir=target.state_dir),
+                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, service=target.service, state_dir=target.state_dir, storage_dir=target.layout.storage_dir),
             )
         if code not in (None, 0):
             raise self._unhealthy(target, f"exited with code {code} before it was ready")

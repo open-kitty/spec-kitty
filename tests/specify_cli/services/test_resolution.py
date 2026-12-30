@@ -147,7 +147,7 @@ def test_refusal_codes_are_stable(code: ServiceRefusalCode, value: str) -> None:
 
 
 def test_every_code_has_a_remedy() -> None:
-    fields = {"asset": "a", "path": "p", "targets": "t", "state_dir": "g", "storage_dir": "k", "service": "s", "env_var": "E"}
+    fields = {"asset": "a", "path": "p", "targets": "t", "state_dir": "g", "storage_dir": "k", "service": "s", "env_var": "E", "worktree": "w", "branch": "b"}
     for code in ServiceRefusalCode:
         assert remedy_for(code, **fields)
     assert "re-run `spec-kitty service vendor`" in remedy_for(ServiceRefusalCode.PIN_INVALID, variant="malformed", **fields)

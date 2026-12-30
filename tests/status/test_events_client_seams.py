@@ -574,12 +574,12 @@ def test_an_unparseable_ledger_line_is_named_on_read_and_on_write(services: Even
 
 
 @pytest.mark.integration
-def test_the_real_services_share_one_storage_under_the_main_working_tree(services: EventsServices) -> None:
-    assert services.write_endpoint.storage_dir == services.read_endpoint.storage_dir == (services.root / "kitty-events").as_posix()
+def test_the_real_services_share_one_storage_outside_every_checkout(services: EventsServices) -> None:
+    assert services.write_endpoint.storage_dir == services.read_endpoint.storage_dir == (services.root / ".git" / "spec-kitty-ledgers" / "kitty-events").as_posix()
     assert (services.write_endpoint.contract_name, services.read_endpoint.contract_name) == ("mission-write", "mission-status")
     assert services.write_endpoint.protocol_versions == (2,) and services.read_endpoint.protocol_versions == (1,)
     status = subprocess.run(["git", "-C", str(services.root), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout
-    assert Path(services.root / "kitty-events").is_dir() and "kitty-events/" in status, "the storage is a visible folder of the repository"
+    assert services.storage_dir.is_dir() and status == "", "no ledger is in the checkout"
 
 
 # -- the boundary: the seams are the only callers of the ledger clients ----------------------------

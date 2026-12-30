@@ -48,6 +48,8 @@ class ServiceRefusalCode(enum.StrEnum):
     STATE_DIR_ROOT_MISMATCH = "STATE_DIR_ROOT_MISMATCH"
     #: A running service serves another storage directory than the one Core starts both services on.
     STORAGE_MISMATCH = "SERVICE_STORAGE_MISMATCH"
+    #: Git could not make the worktree that holds the ledgers (:mod:`specify_cli.services.ledger_worktree`).
+    LEDGER_WORKTREE_UNAVAILABLE = "LEDGER_WORKTREE_UNAVAILABLE"
     #: A running service serves another ledger contract, or another release of it, than the pin names.
     CONTRACT_MISMATCH = "SERVICE_CONTRACT_MISMATCH"
 
@@ -80,9 +82,14 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
         (ServiceRefusalCode.VERSION_MISMATCH, None): f"upgrade spec-kitty or stop the running service ({_STOP_COMMAND})",
         (ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, None): (
             "remove the stale state directory {state_dir} (stop the service it names first with"
-            f" {_STOP_COMMAND}), then retry; a move of the storage folder is yours to make before that"
+            f" {_STOP_COMMAND}), then retry. Ledgers of an earlier build, in kitty-events/ of the repository root, are not moved:"
+            " to keep them, stop both services and move that folder's contents into {storage_dir} first"
         ),
         (ServiceRefusalCode.STORAGE_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so it is started on {{storage_dir}}",
+        (ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE, None): (
+            "check that no other worktree has {branch} checked out (`git worktree list`) and that {worktree} can be written and is not"
+            " already a folder of something else; then retry"
+        ),
         (ServiceRefusalCode.CONTRACT_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so the pinned build is started",
         (ServiceRefusalCode.PIN_INVALID, None): "this spec-kitty version has no pin for {service} yet",
         (ServiceRefusalCode.PIN_INVALID, "malformed"): "re-run `spec-kitty service vendor`",

@@ -362,7 +362,6 @@ def test_create_json_output_contains_coordination_branch(tmp_path: Path) -> None
     assert payload["coordination_branch"].startswith("kitty/mission-cli-json-test-")
     assert payload["coordination_branch_created"] is True
     assert payload["scaffold_only"] is True
-    assert "Commit kitty-events/" in payload["commit_note"]
     assert payload["requires_agent_authoring"] is True
     assert payload["plan_guard"] == "SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED"
     assert payload["mission_dir"] == payload["feature_dir"]

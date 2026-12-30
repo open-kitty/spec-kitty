@@ -76,7 +76,7 @@ code. Assertions use AssertJ.
 ADR 2026-10-15-1 decision 6 lists what an Arrange builder may write: the planning files
 an agent authors, the code a work package's implementer writes, a reviewer's feedback file
 outside the repository, and plain files a user edits in git. It never writes CLI-managed
-state, the Mission history under `kitty-events/` included.
+state, the Mission history on the ledger branch included.
 
 ### Builders name the topology they mean
 

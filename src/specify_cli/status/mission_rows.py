@@ -86,7 +86,7 @@ class MissionRowRefused(StructuredError, StoreError):
     #: The Mission recorded no definition, so no row can name the one it was made under (every 4.0 Mission records one).
     NO_DEFINITION = "MISSION_ROW_NO_DEFINITION"
     #: The Mission has no ledger and the write does not start one: only ``MissionCreated`` starts a ledger (FR-004).
-    #: The message names both cases: a Mission an earlier release made, and one whose kitty-events/ was not committed.
+    #: The message names both cases: a Mission an earlier release made, and one whose ledger branch this clone does not have.
     LEDGER_NOT_FOUND = "MISSION_LEDGER_NOT_FOUND"
 
     def __init__(self, code: str, message: str) -> None:

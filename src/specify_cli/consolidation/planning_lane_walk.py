@@ -73,7 +73,6 @@ from specify_cli.consolidation.git_probes import (
     GitProbeError,
     LineageChange,
     changed_paths_of,
-    content_paths_at,
     commits_on_ancestry_path,
     first_parent_commits_in_range,
     first_parent_lineage_changes,
@@ -357,8 +356,7 @@ def _scoped_commits(repo_root: Path, shas: Sequence[str], scope: _PlanningScope,
         if not any(credited):
             continue
         touching.append(sha)
-        uncredited = [path for path, owned in zip(paths, credited, strict=True) if not owned]
-        if not content_paths_at(repo_root, sha, uncredited, lambda path: _is_bookkeeping(path, mission_slug, None)):
+        if all(owned or _is_bookkeeping(path, mission_slug, None) for path, owned in zip(paths, credited, strict=True)):
             whole.add(sha)
     return _ScopedCommits(touching, frozenset(whole))
 

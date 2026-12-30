@@ -142,6 +142,7 @@ from specify_cli.git.destructive_guard import (
 from specify_cli.lanes.branch_naming import parse_mission_slug_from_branch, resolve_mid8
 from specify_cli.git.merge_tree_probe import MERGE_TREE_WRITE_TREE_MIN_VERSION, merge_tree_write_tree_available
 from specify_cli.lanes.landing_route import mission_lands_through_consolidation
+from specify_cli.services.ledger_worktree import LEDGER_BRANCH
 from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, is_absorbed_but_for_mission_bookkeeping, is_ancestor
 from specify_cli.workspace.process_probe import ProcessProbeResult, processes_with_cwd_under
 
@@ -207,6 +208,7 @@ class Reason(StrEnum):
     PROCESS_PROOF_UNAVAILABLE = "PROCESS_PROOF_UNAVAILABLE"
     ABSORPTION_UNSUPPORTED = "ABSORPTION_UNSUPPORTED"
     MAIN_WORKTREE = "MAIN_WORKTREE"
+    LEDGER_WORKTREE = "LEDGER_WORKTREE"
     CURRENT_WORKTREE = "CURRENT_WORKTREE"
     BRANCH_IN_OTHER_WORKTREE = "BRANCH_IN_OTHER_WORKTREE"
     OPERATION_IN_PROGRESS = "OPERATION_IN_PROGRESS"
@@ -448,6 +450,8 @@ def _structural(entry: WorktreeEntry, is_main: bool, ctx: _Context) -> WorktreeV
     """Steps 1-5: what the worktree list alone decides."""
     if is_main:
         return _verdict(entry, Verdict.EXCLUDED, Reason.MAIN_WORKTREE, "the main worktree is never removed")
+    if entry.branch == LEDGER_BRANCH:
+        return _verdict(entry, Verdict.EXCLUDED, Reason.LEDGER_WORKTREE, "it holds the ledgers of every Mission")
     if ctx.current is not None and _resolved(entry.path) == ctx.current:
         return _verdict(entry, Verdict.EXCLUDED, Reason.CURRENT_WORKTREE, "the command runs in this worktree")
     if entry.prunable:

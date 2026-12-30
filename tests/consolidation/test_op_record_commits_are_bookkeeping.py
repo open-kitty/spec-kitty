@@ -75,38 +75,6 @@ def test_a_real_file_after_approval_is_still_content(lane: tuple[Path, Path]) ->
     assert content_commits(lane_root, commits, _bookkeeping()) == [(commits[0], "app.py")]
 
 
-@pytest.mark.parametrize(
-    ("path", "bookkeeping"),
-    [
-        ("kitty-events/.gitignore", True),
-        (f"kitty-events/{MISSION_ID}/mission.events.jsonl", True),
-        (f"kitty-events/{MISSION_ID}/status.events.jsonl", True),
-        (f"kitty-events/{MISSION_ID}/tool.py", False),
-        (f"kitty-events/{MISSION_ID}/other.jsonl", False),
-        (f"kitty-events/{MISSION_ID}/deep/mission.events.jsonl", False),
-        (f"kitty-events/{MISSION_ID}/mission.events.jsonl\n", False),
-        ("kitty-events/payload/mission.events.jsonl", False),
-        ("kitty-events/notes.jsonl", False),
-        (f"src/kitty-events/{MISSION_ID}/mission.events.jsonl", False),
-    ],
-)
-def test_a_committed_ledger_is_bookkeeping_and_other_files_in_its_folder_are_content(path: str, bookkeeping: bool) -> None:
-    """Users commit the Events storage with their ordinary commits; code hidden in its folder is still judged (T089)."""
-    assert _bookkeeping()(path) is bookkeeping
-
-
-def test_a_symbolic_link_under_a_ledger_name_is_content(lane: tuple[Path, Path]) -> None:
-    """The service writes regular files only: a link under a ledger's name was put there by someone else."""
-    _, lane_root = lane
-    ledger = lane_root / "kitty-events" / MISSION_ID / "mission.events.jsonl"
-    ledger.parent.mkdir(parents=True)
-    ledger.write_text("{}\n", encoding="utf-8")
-    run_git(lane_root, "add", "kitty-events")
-    run_git(lane_root, "commit", "-m", "ledger")
-    regular = run_git(lane_root, "rev-parse", "HEAD")
-    ledger.unlink()
-    ledger.symlink_to("../../app.py")
-    run_git(lane_root, "commit", "-am", "link")
-    link = run_git(lane_root, "rev-parse", "HEAD")
-
-    assert content_commits(lane_root, [link, regular], _bookkeeping()) == [(link, ledger.relative_to(lane_root).as_posix())]
+def test_a_ledger_look_alike_in_a_checkout_is_content() -> None:
+    """The ledgers are on a branch of their own, so no commit of a Mission carries one: such a file needs a review."""
+    assert not _bookkeeping()(f"kitty-events/{MISSION_ID}/mission.events.jsonl")

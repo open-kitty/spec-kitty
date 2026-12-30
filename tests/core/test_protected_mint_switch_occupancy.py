@@ -124,38 +124,6 @@ def test_dirty_write_checkout_refuses_switch(tmp_path: Path) -> None:
     assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
 
 
-def test_switch_refuses_to_drop_committed_ledger_rows(tmp_path: Path) -> None:
-    """Create's switch would take rows out of the checkout; a destination that holds them all is no loss."""
-    repo = _repo(tmp_path)
-    path = "kitty-events/01M5Z6N54A59R5FVKJRAGZNTVK/mission.events.jsonl"
-    ledger = repo / path
-
-    def commit(text: str) -> None:
-        ledger.parent.mkdir(parents=True, exist_ok=True)
-        ledger.write_text(text, encoding="utf-8")
-        _git(repo, "add", "kitty-events")
-        _git(repo, "commit", "-qm", "ledger")
-
-    _git(repo, "switch", "-qc", "other-mission")
-    commit("1\n2\n")
-    _git(repo, "switch", "-q", "main")
-    commit("1\n3\n")  # each branch holds a row the other lacks
-    _git(repo, "switch", "-q", "other-mission")
-
-    with pytest.raises(MissionCreationError) as excinfo:
-        _switch(repo, "kitty/mission-new-01NEWNEW")
-
-    assert excinfo.value.error_code == "LEDGER_COMMITTED_ON_MISSION_BRANCH"
-    assert f"git show main:{path}" in str(excinfo.value)  # main's own rows must be brought over first
-    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "other-mission"
-
-    _git(repo, "switch", "-q", "main")
-    commit("1\n2\n3\n")
-    _git(repo, "switch", "-q", "other-mission")
-    _switch(repo, "kitty/mission-new-01NEWNEW")
-    assert ledger.read_text(encoding="utf-8") == "1\n2\n3\n"
-
-
 def test_switch_onto_an_existing_branch(tmp_path: Path) -> None:
     """With no start point the core checks out an existing branch (the settlement return path)."""
     from specify_cli.core.write_checkout_switch import switch_write_checkout

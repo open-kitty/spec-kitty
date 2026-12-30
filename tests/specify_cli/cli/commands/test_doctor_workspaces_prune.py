@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from specify_cli.services.launcher import service_layout
+from specify_cli.services.ledger_worktree import LEDGER_BRANCH, ensure_ledger_worktree
 from specify_cli.cli.commands import doctor as doctor_module
 from specify_cli.git import destructive_guard
 from specify_cli.git.destructive_guard import DestructiveOpRefused
@@ -160,6 +162,20 @@ def test_report_orders_groups_and_hides_excluded(repo: Path) -> None:
     assert "CONTENT_NOT_ON_PRIMARY" in out
     assert "MAIN_WORKTREE" not in out
     assert "1 landed, 1 kept" in out
+
+
+def test_the_ledger_worktree_is_never_offered_or_pruned(repo: Path) -> None:
+    layout = service_layout(repo)
+    ensure_ledger_worktree(layout.root, layout.git_common_dir)
+    _landed_worktree(repo)
+
+    code, out = _invoke("--prune", "--json")
+
+    assert code == 0, out
+    verdict = _verdict_of(json.loads(out), layout.ledger_worktree)
+    assert (verdict["verdict"], verdict["reason"]) == ("excluded", "LEDGER_WORKTREE")
+    assert _registered(repo, layout.ledger_worktree)
+    assert _has_branch(repo, LEDGER_BRANCH)
 
 
 def test_report_json_keeps_husk_keys_and_adds_worktrees(repo: Path) -> None:

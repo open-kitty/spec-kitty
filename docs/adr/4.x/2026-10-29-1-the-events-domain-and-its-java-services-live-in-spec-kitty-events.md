@@ -353,3 +353,35 @@ a pinned SHA to run them. That clause no longer holds:
 already retired there (spec-kitty-events#436, on the Operator's ruling), so nothing runs the peer any more.
 
 The rest of D-7 stands.
+
+## Amendment 2026-12-30: Core keeps the ledgers in git, on a branch of their own
+
+Operator rulings, 29 and 30 December 2026 (#8538; spec-kitty-events #465). This replaces "Committing the ledger is
+the user's" in Amendment 2026-12-29.
+
+**Who owns what.** Events owns the operational facts and their durable recording: the event model, the order of the
+rows, how they fold into a status, and the write to disk before a row is acknowledged. Core arranges git custody of
+the files Events writes. It never reads a ledger file, holds no second event model or ledger, and decides nothing
+from what git says about one.
+
+**Where.** Both services are started with `--storage-dir <git common dir>/spec-kitty-ledgers/kitty-events`. That
+directory is a worktree of the branch `kitty/ledgers`, which Core makes before it first starts a service. No switch,
+reset, stash or clean in a checkout anyone works in reaches it. A new branch starts at one root commit that is the
+same in every clone, so two ledger histories can always be merged. A clone that has the branch from a remote starts
+there instead.
+
+**Local commit.** As a command that recorded something ends, Core commits the ledgers on that branch. It is separate
+from the user's contribution: it happens whatever `auto_commit` says, and no Mission branch or target carries a
+ledger. Core does not commit for a service an operator addressed (`SPEC_KITTY_EVENTS_WRITE_URL`): that storage is
+the operator's.
+
+**Publication is a project's explicit choice.** `ledger.publish_to` in `.kittify/config.yaml` names one configured
+remote, and Core then pushes `kitty/ledgers` there after each commit. That a remote exists is no permission. The push
+never forces. A failure keeps every fact and the command's outcome, is reported on standard error, stays visible in
+`spec-kitty service status`, and is made good by the next command that records something. There is no background
+process and no publication tied to a Mission's milestones.
+
+**Durability is not coordination.** Git custody gives a repository a durable, portable copy of its history. It does
+not tell one performer what another did a minute ago, and Core does not fetch or merge ledgers to find out. That is
+answered by performers sharing one Events environment. Today the services listen on the local machine only, so sharing
+one across machines waits for Events.

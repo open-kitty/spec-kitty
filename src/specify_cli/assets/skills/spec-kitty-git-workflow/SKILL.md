@@ -31,7 +31,7 @@ conflict resolution.
 | `git worktree add` | Python | `spec-kitty implement WP##` |
 | `git commit` (planning artifacts) | Python | Before worktree creation |
 | `git commit` (the claim's own files) | Python | `spec-kitty implement WP##` |
-| `git commit` (`kitty-events/`, the status ledger) | **Agent** | With the Mission's other files, in the repository root |
+| `git commit` (the Mission ledgers, on their own branch `kitty/ledgers`) | Python | As each command that recorded something ends |
 | `git commit` (implementation code) | **Agent** | After writing code in worktree |
 | Auto-rebase (stale lane refresh) | Python | `spec-kitty consolidate`, and the lane sync point `spec-kitty agent action implement` runs |
 | Lane consolidation (lane → mission → target) | Python | `spec-kitty consolidate` (local only; no `--push`) |
@@ -89,16 +89,18 @@ Can be disabled per-command with `--no-auto-commit`.
 When `spec-kitty implement WP##` claims a work package, Python commits the
 claim's own changes, such as the workspace stamp in the work-package file. It
 uses the **safe-commit pattern**: only the named files are committed, and your
-own staged changes stay as they were. A later status move commits nothing.
+own staged changes stay as they were. A later status move commits nothing on your branch.
 
-### 4. Status (Recorded, Not Committed)
+### 4. Status (Recorded and Committed on Its Own Branch)
 
-Every status move is recorded in the Mission's ledger, under `kitty-events/` in
-the repository root. No command commits that folder. **Commit `kitty-events/`
-with the Mission's other files**: another clone gets the status only through
-git. Until it is committed, `git stash`, `git reset --hard` or switching
-branches can take the ledger back to an older state. Never edit a ledger by
-hand; read status with `spec-kitty agent tasks status --mission <slug>`.
+Every status move is recorded in the Mission's ledger. The ledgers have their
+own worktree, `spec-kitty-ledgers` in the git common directory, on their own
+branch, `kitty/ledgers`. Spec Kitty commits there as the command ends, so a
+status move never touches your branch or your checkout, and there is nothing
+for you to commit. It publishes that branch only when the project names a
+remote (`ledger.publish_to` in `.kittify/config.yaml`); `spec-kitty service
+status` shows what is not committed or not published. Never switch, merge or
+delete `kitty/ledgers` as part of a Mission, and never edit a ledger by hand; read status with `spec-kitty agent tasks status --mission <slug>`.
 
 ### 5. Consolidation
 
@@ -214,7 +216,7 @@ Per-command override: `--no-auto-commit` flag on `spec-kitty implement`.
 
 3. FOR REVIEW
    spec-kitty agent tasks move-task WP01 --to for_review
-   → status recorded in kitty-events/; nothing is committed
+   → status recorded and committed on kitty/ledgers; your branch is untouched
    → reviewer checks the diff
 
 4. CONSOLIDATED

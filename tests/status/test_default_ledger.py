@@ -57,7 +57,7 @@ def test_a_cli_child_write_to_a_mission_nobody_created_refuses_by_name(tmp_path:
     assert result.returncode == 1, result.stdout + result.stderr
     assert "MISSION_LEDGER_NOT_FOUND" in result.stdout + result.stderr
     assert _still_merged(tmp_path), "nothing was cleared"
-    assert not (tmp_path / "kitty-events").exists(), "the real services were launched"
+    assert not (tmp_path / ".git" / "spec-kitty-ledgers").exists(), "the real services were launched"
 
 
 def test_a_ledger_stated_in_process_is_there_for_a_cli_child(tmp_path: Path) -> None:
@@ -68,4 +68,4 @@ def test_a_ledger_stated_in_process_is_there_for_a_cli_child(tmp_path: Path) -> 
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert not _still_merged(tmp_path)
-    assert not (tmp_path / "kitty-events").exists(), "the real services were launched"
+    assert not (tmp_path / ".git" / "spec-kitty-ledgers").exists(), "the real services were launched"

@@ -28,6 +28,7 @@ from specify_cli.core.governance_provider import POINTER_PATH, NotEstablished, p
 from specify_cli.core.paths import WorkspaceRootNotFound, resolve_canonical_root
 from specify_cli.services.addressed import addressed_endpoint
 from specify_cli.services.launch_protocol import READ_SERVICE, WRITE_SERVICE, ServiceEndpoint
+from specify_cli.services.ledger_custody import note_recorded
 from specify_cli.services.launcher import ServiceLauncher, read_endpoint_for, write_endpoint_for
 from specify_cli.status.read_client import EventsReadClient
 from specify_cli.status.write_client import CoreWriteCode, EventsWriteClient, StatusWriteRefused
@@ -77,7 +78,11 @@ def write_seam(repo_root: Path) -> EventsWriteClient:
     """The write seam for the repository of *repo_root*; the endpoint is resolved (and the service started) on use."""
     if _seams is not None:
         return _seams[0](repo_root)
-    return EventsWriteClient(lambda: _write_endpoint(repo_root), activation=lambda: project_activation(repo_root))
+    return EventsWriteClient(
+        lambda: _write_endpoint(repo_root),
+        activation=lambda: project_activation(repo_root),
+        recorded=lambda endpoint: note_recorded(repo_root, endpoint.storage_dir),
+    )
 
 
 def project_activation(location: Path) -> str | None:

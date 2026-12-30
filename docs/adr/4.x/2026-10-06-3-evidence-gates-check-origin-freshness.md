@@ -155,6 +155,8 @@ nothing about it. The status-evidence half of this check is withdrawn:
 
 **What this takes away.** The refusal this record was written for (#5780) worked because a teammate's
 rejection reached origin on a branch. It does not any more. Whether one machine's ledger holds a move
-recorded on another is for the Events services to answer; Core neither checks it nor claims it. Until
-they answer it, two people who work on one Mission from two machines are not warned that the other
-rejected a work package. A lane fix a teammate pushed is still refused as `ORIGIN_LANE_STALE`.
+recorded on another is for the Events services to answer; Core neither checks it nor claims it. Performers
+who use one Events environment see each other's moves at once, without exchanging branches. The services
+listen on the local machine only for now, so two people who work on one Mission from two machines are not
+warned that the other rejected a work package. (The check withdrawn here gave that warning only once the
+rejection had been pushed.) A lane fix a teammate pushed is still refused as `ORIGIN_LANE_STALE`.

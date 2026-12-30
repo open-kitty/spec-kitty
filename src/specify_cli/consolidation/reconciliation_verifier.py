@@ -19,7 +19,6 @@ from specify_cli.consolidation.git_probes import (
     blob_id_at,
     changed_paths_in_range,
     changed_paths_of,
-    content_paths_at,
     commits_in_range,
     is_merge_commit,
     merge_own_changed_paths,
@@ -826,7 +825,7 @@ class MergeOutcomeVerifier:
             return None  # history below the Mission base the target lacks (#7560) — predates the Mission
         if is_merge_commit(self._repo, sha):
             own_paths = merge_own_changed_paths(self._repo, sha, attributes_source=claim.excluded_window_base)
-            if not self._content_paths(sha, own_paths, claim):
+            if all(self._is_bookkeeping_path(path, claim) for path in own_paths):
                 return None  # a clean merge, or one resolving only bookkeeping — no content of its own
             # ``patch_id_of`` comes from a mypy-skipped module (#7334): the typed
             # local keeps the return honest instead of leaking ``Any``.
@@ -984,7 +983,7 @@ class MergeOutcomeVerifier:
         un-authored Deleted — is.
         """
         for status, path in changed_paths_in_range(self._repo, window_base, target_ref):
-            if not self._content_paths(target_ref, [path], claim):
+            if self._is_bookkeeping_path(path, claim):
                 continue
             if status.startswith("D"):
                 if path in claim.authored_deletions or _inherited_deletion(path, claim):
@@ -1027,7 +1026,7 @@ class MergeOutcomeVerifier:
         unattributable_deletions: list[str] = []
         fold_cache: MergeFoldCache = {}  # one verification's merge folds: shared by its paths, gone with the call
         for status, path in changed_paths_in_range(self._repo, window_base, target_ref):
-            if not self._content_paths(target_ref, [path], claim):
+            if self._is_bookkeeping_path(path, claim):
                 continue  # status/meta/matrix/retrospective/planning churn — not content
             if status.startswith("D"):
                 if not _deletion_attributed(path, claim):
@@ -1060,12 +1059,7 @@ class MergeOutcomeVerifier:
         denylist) or lives under the mission's planning/status directory (``planning_prefix``: retrospective, tasks
         and plan artifacts). Any other changed path is content, subject to the closed-world attribution check above.
         """
-        return bool(self._content_paths(sha, changed_paths_of(self._repo, sha), claim))
-
-    def _content_paths(self, ref: str, paths: Sequence[str], claim: ApprovedWpCommitSet) -> list[str]:
-        """The *paths* that are content at *ref* (:func:`content_paths_at` over the claim's own bookkeeping rule)."""
-        content: list[str] = content_paths_at(self._repo, ref, paths, lambda path: self._is_bookkeeping_path(path, claim))
-        return content
+        return any(not self._is_bookkeeping_path(path, claim) for path in changed_paths_of(self._repo, sha))
 
     @staticmethod
     def _is_bookkeeping_path(path: str, claim: ApprovedWpCommitSet) -> bool:

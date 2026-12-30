@@ -110,7 +110,6 @@ def test_workspace_sparse_checkout_patterns_byte_identical() -> None:
         "/*",
         f"!kitty-specs/{mission_dir}/status.events.jsonl",
         f"!kitty-specs/{mission_dir}/status.json",
-        "!/kitty-events/",  # the Events services' storage (T089)
     ]
 
 

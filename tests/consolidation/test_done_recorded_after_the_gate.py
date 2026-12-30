@@ -6,7 +6,6 @@ a landing the gate undid. And a landing whose ``done`` could not be recorded sta
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -95,18 +94,8 @@ def test_work_withdrawn_while_consolidate_runs_does_not_land(topology: Any, with
     assert _done(mission) == []
 
 
-def _commit_ledger(mission: CoordMission, *also: str) -> None:
-    """Commit the ledger as it stands now under ``kitty-events/``; a test's services store it outside the repository."""
-    ledger = mission.repo / "kitty-events" / mission.mission_id / "status.events.jsonl"
-    ledger.parent.mkdir(parents=True, exist_ok=True)
-    ledger.write_text("".join(json.dumps(row) + "\n" for row in status_rows(mission.feature_dir)), encoding="utf-8")
-    _git(mission.repo, "add", "kitty-events", *also)
-    _git(mission.repo, "commit", "-qm", "the Mission's ledger")
-
-
 def _landed_without_its_push(mission: CoordMission, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Consolidate up to a failure right after ``done`` was recorded, as a rejected push is; the ledger folder is in git."""
-    _commit_ledger(mission)
+    """Consolidate up to a failure right after ``done`` was recorded, as a rejected push is."""
 
     def rejected(_run: Any) -> None:
         raise typer.Exit(1)
@@ -120,14 +109,12 @@ def _landed_without_its_push(mission: CoordMission, monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize("topology", ["lanes", "coord"])
-def test_resume_finishes_a_verified_landing_after_its_ledger_and_unrelated_work_are_committed(
-    topology: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Recording ``done`` changes the committed ledger, so the target moves before every such resume."""
+def test_resume_finishes_a_verified_landing_after_unrelated_work_is_committed(topology: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     mission = build_post_approval_mission(tmp_path, topology)
     landed = _landed_without_its_push(mission, monkeypatch)
     (mission.repo / "unrelated.md").write_text("other work\n", encoding="utf-8")
-    _commit_ledger(mission, "unrelated.md")
+    _git(mission.repo, "add", "unrelated.md")
+    _git(mission.repo, "commit", "-qm", "other work")
 
     _consolidate(mission, monkeypatch)
 
@@ -142,9 +129,8 @@ def test_a_landing_reverted_after_its_gate_is_not_taken_as_verified(tmp_path: Pa
 
     mission = build_post_approval_mission(tmp_path, "lanes")
     _landed_without_its_push(mission, monkeypatch)
-    _commit_ledger(mission)
     state = load_state(mission.repo, mission.mission_id)
-    assert state is not None and landing_verified_for_resume(mission.repo, state), "control: the ledger alone leaves the landing verified"
+    assert state is not None and landing_verified_for_resume(mission.repo, state), "control"
     _git(mission.repo, "rm", "-q", WP01_PATH)
     _git(mission.repo, "commit", "-qm", "take WP01 back out")
 

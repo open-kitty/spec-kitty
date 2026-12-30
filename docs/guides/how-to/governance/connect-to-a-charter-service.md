@@ -136,10 +136,10 @@ Create `.kittify/charter/charter-service.json` in the project and commit it:
 
 This file is what makes the project governed through Charter. Delete it to disconnect the project.
 
-Spec Kitty also writes the activation id on every row it records in the Mission ledgers (`kitty-events/`), so that a
+Spec Kitty also writes the activation id on every row it records in the Mission ledgers, so that a
 reader can tell which project a row belongs to. Rows recorded before you connected the project carry no id, and it
-cannot be added to them later. In a linked worktree Spec Kitty reads the id from the repository root checkout, where
-the ledgers are.
+cannot be added to them later. In a linked worktree Spec Kitty reads the id from the repository root checkout,
+which the services serve.
 
 ## 4. Check the connection
 

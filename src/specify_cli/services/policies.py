@@ -5,7 +5,7 @@ protocol majors; :class:`~specify_cli.services.launch_protocol.ServiceKind`) and
 its start command, exactly as spec-kitty-events ``contracts/service-launch/LAUNCHER.md`` gives them:
 
 ``<binary> serve --root <main working tree> --state-dir <git common dir>/<state directory>
---storage-dir <main working tree>/kitty-events [--idle-timeout <seconds>]``
+--storage-dir <git common dir>/spec-kitty-ledgers/kitty-events [--idle-timeout <seconds>]``
 
 Both Events services are launchable, bounded by the repository's main working tree (ADR
 2026-10-29-1 Amendment 2026-12-25 superseded D-6, which kept the read service unlaunched). Each has
@@ -24,6 +24,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from specify_cli.services.launch_protocol import READ_SERVICE, STORAGE_DIRECTORY, WRITE_SERVICE, ServiceKind
+from specify_cli.services.ledger_worktree import LEDGER_WORKTREE
 
 __all__ = ["ServiceLayout", "ServicePolicy", "is_launchable", "policy_for"]
 
@@ -38,9 +39,14 @@ class ServiceLayout:
     git_common_dir: Path
 
     @property
+    def ledger_worktree(self) -> Path:
+        """The worktree of the ledger branch (:mod:`specify_cli.services.ledger_worktree`)."""
+        return self.git_common_dir / LEDGER_WORKTREE
+
+    @property
     def storage_dir(self) -> Path:
-        """``<root>/kitty-events``: the one storage directory both services are started on."""
-        return self.root / STORAGE_DIRECTORY
+        """``kitty-events`` in the ledger worktree: the one storage directory both services are started on."""
+        return self.ledger_worktree / STORAGE_DIRECTORY
 
 
 @dataclass(frozen=True)

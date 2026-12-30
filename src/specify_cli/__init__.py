@@ -79,6 +79,8 @@ def main_callback(
     """Main callback for root CLI setup."""
     import sys
 
+    ctx.call_on_close(_settle_ledgers)
+
     if "upgrade_intent" in ctx.meta:
         # The actual upgrade tail performs validated, configured global repair.
         # Even apply intent must not bootstrap before target/schema admission.
@@ -116,6 +118,14 @@ def main_callback(
         # (#4703): check_schema_version's SystemExit on a stale project would
         # break the Claude Code SessionStart hook, so it skips the gates too.
         _run_startup_project_gates(ctx)
+
+
+def _settle_ledgers() -> None:
+    """Commit, and publish where configured, what this command recorded, whatever its outcome."""
+    # Only a command that wrote through the ledger seam loaded the module; no other command pays for the import.
+    custody = sys.modules.get("specify_cli.services.ledger_custody")
+    if custody is not None:
+        custody.settle_recorded()
 
 
 def _discard_legacy_user_dirs() -> None:

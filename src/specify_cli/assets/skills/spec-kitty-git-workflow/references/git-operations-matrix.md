@@ -31,7 +31,6 @@ command agents are expected to run.
 |---|---|---|
 | `git add <files>` | After writing implementation code | Stage deliverables |
 | `git commit -m "feat(WP##): ..."` | After implementation work | Record changes |
-| `git add kitty-events && git commit` | With the Mission's other files, in the repository root | The status ledger reaches another clone only through git |
 | `git rebase <mission-branch>` | When the lane is stale relative to the mission branch | Resync the lane before review or merge |
 | `git add -- <resolved files> && git rebase --continue` | During rebase conflict resolution | Complete rebase with only the files you resolved |
 | `git push origin <branch>` | When explicitly asked by user | Publish changes |

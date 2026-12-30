@@ -4081,8 +4081,8 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ fetch   Fetch and verify the pinned build of a service for this host into    │
 │         the cache.                                                           │
-│ status  Show the pin, the cache state and the running instance of a service  │
-│         (reads only: starts, writes and evicts nothing).                     │
+│ status  Show a service's pin, cache state and running instance, and which    │
+│         ledgers are not committed or published yet (reads only).             │
 │ stop    Stop this repository's running instance of a service.                │
 │ vendor  Bump (or --check) pins/<service>.source.yaml from the service's own  │
 │         release; the only way to change a pin.                               │
@@ -4114,8 +4114,8 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
 ```
  Usage: spec-kitty service status [OPTIONS]
 
- Show the pin, the cache state and the running instance of a service (reads
- only: starts, writes and evicts nothing).
+ Show a service's pin, cache state and running instance, and which ledgers are
+ not committed or published yet (reads only).
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --service          <str>  The service: one of charter-service, read-service, │

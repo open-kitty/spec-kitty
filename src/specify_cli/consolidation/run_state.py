@@ -627,9 +627,7 @@ def landing_verified_for_resume(main_repo: Path, state: ConsolidationState) -> b
     * the cleanup after that PASS had started (``state.cleanup_started``, S5 FR-035): cleanup's own
       commits sit on top of the verified landing, and the lane branches the gate would read may
       already be gone;
-    * the target's changes since leave the landing alone (:func:`_landing_untouched_since`). Recording
-      ``done`` appends to the ledgers under ``kitty-events/``, which the operator commits before the
-      resume, so the target moves in every ordinary recovery.
+    * the target's changes since leave the landing alone (:func:`_landing_untouched_since`).
     """
     tip = _resolve_ref_sha(main_repo, state.target_branch)
     if not tip:
@@ -646,17 +644,15 @@ def landing_verified_for_resume(main_repo: Path, state: ConsolidationState) -> b
 def _landing_untouched_since(main_repo: Path, state: ConsolidationState, anchor: str, tip: str) -> bool:
     """Whether the target's changes since the verified landing leave that landing alone.
 
-    The Events services' ledger files never count: they are appended to, on every branch. Any other change
-    is accepted only when it touches no path the landing changed and the coordination branch, when the
+    A change is accepted only when it touches no path the landing changed and the coordination branch, when the
     Mission has one, is still where the merge left it; a coordination branch that moved as well needs the
     operator (``UNEXPLAINED_BRANCH_MOVE``). ``False`` also when a tip is not recorded or git cannot answer.
     """
     from specify_cli.consolidation.git_probes import GitProbeError, changed_paths_in_range
-    from specify_cli.consolidation.reconciliation_kernel import is_service_storage_file
 
     base, coord_ref = state.pre_mutation_target_sha, state.pre_mutation_coord_ref
     try:
-        since = {path for _status, path in changed_paths_in_range(main_repo, anchor, tip) if not is_service_storage_file(path)}
+        since = {path for _status, path in changed_paths_in_range(main_repo, anchor, tip)}
         if not since:
             return True
         coord_moved = coord_ref not in (None, state.target_branch) and _resolve_ref_sha(main_repo, coord_ref) != state.coord_tip_after_projection

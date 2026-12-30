@@ -52,7 +52,6 @@ __all__ = [
     "SERVICE_KINDS",
     "SHUTDOWN_PATH",
     "STORAGE_DIRECTORY",
-    "STORAGE_PATH_PREFIX",
     "WRITE_PROTOCOL_HEADER",
     "WRITE_SERVICE",
     "EndpointFileError",
@@ -76,12 +75,9 @@ HEALTH_PATH = f"{API_PREFIX}/health"
 SHUTDOWN_PATH = f"{API_PREFIX}/shutdown"
 WRITE_PROTOCOL_HEADER = "Spec-Kitty-Write-Protocol"
 
-#: The storage directory both services serve, under the root: ``<main working tree>/kitty-events``
-#: (LAUNCHER.md requires ``--storage-dir`` and leaves the place to Core, which names this one to both services).
+#: The storage directory both services serve, in the ledger worktree (LAUNCHER.md requires ``--storage-dir``
+#: and leaves the place to Core: :mod:`specify_cli.services.ledger_worktree`).
 STORAGE_DIRECTORY = "kitty-events"
-#: The storage directory as a repository-relative path prefix: Core's guards (the ``implement`` dirty check,
-#: the evidence axis, the lane sparse exclusion, the consolidation preflight) name it, and never read it (T089).
-STORAGE_PATH_PREFIX = f"{STORAGE_DIRECTORY}/"
 ENDPOINT_FILE = "endpoint.json"
 ENDPOINT_SCHEMA_VERSION = 1
 ENDPOINT_HOST = "127.0.0.1"

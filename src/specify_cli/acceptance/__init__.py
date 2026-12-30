@@ -346,17 +346,11 @@ def _accept_dirty_gate(
        acceptance commit lands it on the target -- so it must not block the gate
        that precedes that commit (:func:`~.ledger_dirt.is_mission_decision_ledger_entry`).
        Another mission's ledger and every other path still block.
-    6. **Events services' storage (T089):** the write service appends the ledgers under
-       ``kitty-events/`` while Core runs, and the user commits that folder with their own
-       commits. Filtered here, not in filter 3's shared authority: that one also tells the
-       consolidation guards what may be discarded, and an acknowledged row never may.
 
     Non-accept-owned, non-backup, non-self-bookkeeping, non-residue, non-ledger
     dirt is preserved verbatim (fail-closed, NFR-003).
     """
     from specify_cli.coordination.coherence import is_self_bookkeeping_churn
-    from specify_cli.review.dirty_classifier import status_entry_paths
-    from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 
     from .ledger_dirt import is_mission_decision_ledger_entry
 
@@ -369,7 +363,6 @@ def _accept_dirty_gate(
         and not _is_own_encoding_backup_write(str(entry.path), feature_dir_prefix=encoding_backup_prefix)
         and not is_self_bookkeeping_churn(str(entry.path))
         and not is_mission_decision_ledger_entry(entry, repo_root=repo_root, mission_slug=feature)
-        and not all(path.startswith(STORAGE_PATH_PREFIX) for path in status_entry_paths(entry))
     ]
     remaining = _filter_coordination_residue(
         git_dirty,

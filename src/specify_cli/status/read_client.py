@@ -69,7 +69,8 @@ DISCONTINUOUS = "STATUS_LOG_DISCONTINUOUS"
 #: The ways on from ``MISSION_LEDGER_NOT_FOUND``, said wherever a read or write is refused for it.
 NO_LEDGER_REMEDY = (
     "If an earlier Spec Kitty release made this Mission, finish it with Spec Kitty 3.2.7, or start it again with `spec-kitty agent mission create`. "
-    "If this release made it, its history (kitty-events/) is not in this checkout: commit kitty-events/ where the Mission was made and bring it here."
+    "If this release made it, its history is not in this clone: bring over the branch kitty/ledgers "
+    "from where the Mission was made, or use the Events service it was made with."
 )
 
 T = TypeVar("T")

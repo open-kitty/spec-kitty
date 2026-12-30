@@ -54,7 +54,6 @@ from specify_cli.consolidation.git_probes import (
 )
 from specify_cli.lanes.compute import lane_created_branch as _created_lane_branch
 from specify_cli.lanes.single_branch_landing import worktree_lanes
-from specify_cli.services.launch_protocol import STORAGE_PATH_PREFIX
 
 from specify_cli.lanes.persistence import require_lanes_json
 from specify_cli.consolidation.canceled_attestation import AttestationError
@@ -175,30 +174,6 @@ def _refuse_unreadable_charter_pointer(main_repo: Path) -> None:
         raise typer.Exit(1) from refusal
 
 
-def _refuse_uncommitted_service_storage(main_repo: Path) -> None:
-    """Refuse a root checkout whose tracked Events service storage (``kitty-events/``) has uncommitted changes (T089).
-
-    The write service appends the ledgers there; the user commits the folder (spec-kitty-events
-    ``LAUNCHER.md``, "The storage folder in git"). Consolidation advances the repository root checkout
-    with ``reset --hard``, which would revert those rows: a row the service already acknowledged would be
-    lost. So this is not ordinary dirt to clean up nor residue to discard: it is refused by name, with the
-    one remedy that keeps every row, before anything is mutated. An untracked storage folder is never
-    touched by the reset and passes. Core never stages, commits or reads the storage itself.
-    """
-    changed = [entry.display() for entry in status_entries(main_repo, pathspecs=(STORAGE_PATH_PREFIX,), untracked="no", ignored=False)]
-    if not changed:
-        return
-    raise DestructiveOpRefused(
-        error_code=MERGE_UNSAFE_PRIMARY_DIRTY,
-        worktree_path=main_repo,
-        dirty_entries=changed,
-        remediation=(
-            f"commit the Events services' storage folder {STORAGE_PATH_PREFIX} (its ledgers hold rows the write service"
-            " already acknowledged, which advancing this checkout would revert), then retry."
-        ),
-    )
-
-
 def _pre_mutation_safety_preflight(
     main_repo: Path,
     mission_slug: str,
@@ -267,7 +242,6 @@ def _pre_mutation_safety_preflight(
     # global merge lock instead of refusing with the abort-and-restart guidance.
     _refuse_interrupted_alias_fold(main_repo, mission_slug=mission_slug)
     _refuse_unreadable_charter_pointer(main_repo)
-    _refuse_uncommitted_service_storage(main_repo)
     assert_worktree_clean(
         main_repo,
         context=base_context,

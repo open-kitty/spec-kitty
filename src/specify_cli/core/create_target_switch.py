@@ -14,7 +14,7 @@ switch cannot happen it refuses with a named code, before anything is written:
 * ``WRITE_CHECKOUT_DETACHED`` -- the write checkout is on no branch, so no switch could tell
   where the scaffold would be committed (a silent skip would bring back the #7979 shape);
 * ``TARGET_CHECKED_OUT_ELSEWHERE`` -- another worktree holds the target;
-* ``WRITE_CHECKOUT_OCCUPIED`` / ``WRITE_CHECKOUT_DIRTY`` / ``LEDGER_COMMITTED_ON_MISSION_BRANCH`` -- the one write-checkout switch
+* ``WRITE_CHECKOUT_OCCUPIED`` / ``WRITE_CHECKOUT_DIRTY`` -- the one write-checkout switch
   core's own refusals (:func:`~specify_cli.core.write_checkout_switch.switch_write_checkout`).
 
 Two shapes keep their own handling and are never switched: a protected-target
@@ -194,12 +194,11 @@ def preflight_target_switch(write_root: Path, repository_root: Path, target: str
     Runs before the ``--start-branch`` rollback wrapper is entered, so a refusal never runs
     its restore and leaves the index byte-identical (NFR-003).
     """
-    from specify_cli.core.write_checkout_switch import refuse_ledger_loss, refuse_unswitchable_write_checkout
+    from specify_cli.core.write_checkout_switch import refuse_unswitchable_write_checkout
 
     _refuse_missing_target(write_root, target)
     _refuse_target_checked_out_elsewhere(write_root, target)
     refuse_unswitchable_write_checkout(write_root, repository_root, owned_paths=_CREATE_OWNED_PATHS)
-    refuse_ledger_loss(write_root, target)
 
 
 def switch_to_target(write_root: Path, repository_root: Path, target: str) -> None:

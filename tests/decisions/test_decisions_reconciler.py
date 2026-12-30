@@ -597,5 +597,5 @@ def test_doctor_decisions_json_refuses_a_mission_without_a_ledger(tmp_path: Path
     error = json.loads(output)["error"]
     assert exit_code == 1
     assert error["code"] == "MISSION_LEDGER_NOT_FOUND"
-    assert "agent mission create" in error["message"] and "kitty-events/" in error["message"]
+    assert "agent mission create" in error["message"] and "kitty/ledgers" in error["message"]
     assert _store.index_path(_mission_dir(tmp_path)).read_bytes() == before

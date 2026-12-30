@@ -1279,7 +1279,7 @@ def test_a_decision_on_a_mission_without_a_ledger_is_refused_by_name(tmp_path: P
     assert "Traceback" not in result.output + result.stderr
     payload = json.loads(result.stderr)
     assert payload["code"] == "MISSION_LEDGER_NOT_FOUND"
-    assert "agent mission create" in payload["error"] and "3.2.7" in payload["error"] and "kitty-events/" in payload["error"]
+    assert "agent mission create" in payload["error"] and "3.2.7" in payload["error"] and "kitty/ledgers" in payload["error"]
     assert _events.write.writes("mission-rows") == []
     decisions_dir = tmp_path / "kitty-specs" / MISSION_SLUG / "decisions"
     assert not (decisions_dir / "index.json").exists(), "a refused open must not leave a local decision behind"

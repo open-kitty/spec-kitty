@@ -3,8 +3,6 @@
 #   target branch, and never commits or deletes files the user left untracked.
 # - Builders run the CLI and plain git only, plus the authored planning files and the work package's
 #   code (ADR 2026-10-15-1, decision 6). The Mission targets the topic branch "work".
-# - The user commits the Mission history the Events services write under kitty-events/ before consolidating
-#   (#8693, #8716); until then consolidate refuses.
 # - Absorbs tests/integration/test_post_merge_unrelated_untracked.py
 #   (test_merge_succeeds_with_untracked_worktrees_and_tmp).
 

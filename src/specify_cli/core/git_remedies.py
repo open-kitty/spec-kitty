@@ -130,12 +130,3 @@ def checkout_file_recipe(paths: Sequence[str]) -> str:
             directory (trailing ``/``).
     """
     return f"git checkout -- {_file_scoped_path_args(paths, renderer='checkout_file_recipe')}"
-
-
-def index_only_restore_recipe(paths: Sequence[str], *, source: str) -> str:
-    """Render ``git restore --source <source> --staged -- <paths>``: *paths* as *source* tracks them, every file on disk kept.
-
-    A path *source* does not hold stops being tracked. Unlike the other renderers it may name a
-    directory: without ``--worktree`` the command touches the index only.
-    """
-    return f"git restore --source {shlex.quote(source)} --staged -- {' '.join(shlex.quote(path) for path in paths)}"

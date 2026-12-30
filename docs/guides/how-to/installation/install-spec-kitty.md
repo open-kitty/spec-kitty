@@ -48,7 +48,8 @@ Spec Kitty keeps part of each Mission's history (its planning phases, decisions 
 - **Commands that start them:** those that create, plan, work on, review, accept, land or report on a Mission, for example `spec-kitty agent mission create`, `spec-kitty next`, `spec-kitty accept`, `spec-kitty consolidate` and `spec-kitty agent tasks status`. `spec-kitty upgrade` can start the read service. `spec-kitty init`, `spec-kitty mission-type add`, `spec-kitty mission list` and `spec-kitty dispatch` do not.
 - **Download ahead of time:** `spec-kitty service fetch --all` (just under 100 MB for each service on Linux x64).
 - **Without network access:** download the files your platform needs on another machine, put them in one directory and set `SPEC_KITTY_SERVICE_ASSET_DIR` to it. `spec-kitty service status --service write-service` and `--service read-service` list the file names: `linux-x64`, `linux-arm64`, `windows-x64`, or `jvm` (the `.jar`) for every other platform.
-- **Commit `kitty-events/`.** The services write that history to `kitty-events/<mission id>/` in your repository. Commit it with the Mission: another clone gets the history only through git. Without it, planning the Mission, recording its decisions and reopening it are refused with `MISSION_LEDGER_NOT_FOUND`.
+- **Where the history is kept.** On a branch of its own, `kitty/ledgers`, in a worktree inside your git directory. Spec Kitty commits it for you and leaves your branches and checkouts alone. It pushes that branch only when `ledger.publish_to` in `.kittify/config.yaml` names a remote; see [the ledger branch](../../../architecture/git-workflow.md#the-ledger-branch).
+- **In another clone.** A new clone continues from the published `kitty/ledgers`. Without that branch, planning the Mission, recording its decisions and reopening it are refused with `MISSION_LEDGER_NOT_FOUND`.
 
 ## Installation
 

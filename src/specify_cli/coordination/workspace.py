@@ -39,7 +39,6 @@ from specify_cli.coordination.worktree_branch import (
     probe_coord_branch,
 )
 from specify_cli.core.errors import StructuredError
-from specify_cli.services.launch_protocol import STORAGE_DIRECTORY
 from specify_cli.git.destructive_guard import guarded_worktree_prune, guarded_worktree_remove
 from specify_cli.lanes.branch_naming import (
     coord_dir_name as _seam_coord_dir_name,
@@ -399,8 +398,6 @@ def lane_status_exclusion_patterns(mission_dir_name: str) -> list[str]:
     * ``/*`` — include everything by default
     * ``!kitty-specs/<dir>/status.events.jsonl`` — exclude event log
     * ``!kitty-specs/<dir>/status.json`` — exclude derived snapshot
-    * ``!/kitty-events/`` — exclude the Events services' storage (T089): the services write it in the
-      main working tree only, so a lane checkout never carries the ledgers
 
     Cone mode does NOT support negation patterns, which is why callers
     MUST call ``git sparse-checkout init --no-cone`` before applying
@@ -414,7 +411,6 @@ def lane_status_exclusion_patterns(mission_dir_name: str) -> list[str]:
         "/*",
         f"!kitty-specs/{mission_dir_name}/status.events.jsonl",
         f"!kitty-specs/{mission_dir_name}/status.json",
-        f"!/{STORAGE_DIRECTORY}/",
     ]
 
 

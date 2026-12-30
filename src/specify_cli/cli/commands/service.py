@@ -42,6 +42,7 @@ from specify_cli.core.paths import locate_project_root
 from specify_cli.services import ServiceRefusal, find_pin, resolution
 from specify_cli.services.client import ServiceClient, ServiceUnreachable
 from specify_cli.services.launch_protocol import EndpointFileError, EndpointRefusalCode, endpoint_file_path, read_endpoint_file, repository_id
+from specify_cli.services.ledger_custody import CustodyState, custody_state
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome, service_layout
 from specify_cli.services.policies import is_launchable, policy_for
 from specify_cli.services.vendor import VENDOR_COMMIT_REQUIRED, VENDOR_USAGE, VendorError, check_pin, vendor_pin
@@ -257,9 +258,30 @@ def _print_status(entry: dict[str, Any]) -> None:
     typer.echo(f"  instance: {instance['state']}{detail}")
 
 
+def _ledgers(repo_root: Path) -> CustodyState | None:
+    try:
+        return custody_state(repo_root)
+    except (GitTopologyError, GitCommandError):
+        return None
+
+
+def _print_ledgers(state: CustodyState) -> None:
+    typer.echo(f"ledgers: {state.worktree} (branch {state.branch})")
+    if state.uncommitted:
+        typer.echo("  not committed: the next command that records something commits them")
+    if state.problem is not None:
+        typer.echo(f"  not published: {state.problem}")
+    elif state.unpublished is None:
+        typer.echo("  not published: this project keeps them local (ledger.publish_to is not set)")
+    elif state.unpublished:
+        typer.echo(f"  not published: {state.unpublished} commit(s) are not on {state.publish_to}")
+    else:
+        typer.echo(f"  published to {state.publish_to}")
+
+
 @app.command()
 def status(service: ServiceOption = DEFAULT_SERVICE, as_json: JsonOption = False) -> None:
-    """Show the pin, the cache state and the running instance of a service (reads only: starts, writes and evicts nothing)."""
+    """Show a service's pin, cache state and running instance, and which ledgers are not committed or published yet (reads only)."""
     _check_service(service)
     repo_root = _repo_root()
     pinned = _pinned([service])
@@ -272,11 +294,14 @@ def status(service: ServiceOption = DEFAULT_SERVICE, as_json: JsonOption = False
         # status exits 0 (it reports); an invalid pin is reported, not refused.
         _refuse(refusal, as_json=as_json)
         return
+    ledgers = _ledgers(repo_root)
     if as_json:
-        _emit_json({"services": entries})
+        _emit_json({"services": entries, "ledgers": ledgers.to_dict() if ledgers is not None else None})
         return
     for entry in entries:
         _print_status(entry)
+    if ledgers is not None:
+        _print_ledgers(ledgers)
 
 
 # --------------------------------------------------------------------------- #

@@ -40,6 +40,7 @@ from specify_cli.services.launcher import (
     SERVICE_LOG,
     START_TIMEOUT_ENV,
     ServiceLauncher,
+    service_layout,
     StopOutcome,
     start_timeout_from_env,
 )
@@ -52,6 +53,7 @@ from specify_cli.services.launch_protocol import (
     read_endpoint_file,
 )
 from specify_cli.services.launch_protocol import endpoint_file_path as state_endpoint_file
+from specify_cli.services.ledger_worktree import ensure_ledger_worktree
 from specify_cli.services.policies import ServiceLayout, is_launchable, policy_for
 from specify_cli.services.resolution import ResolvedBinary
 from tests._support.git_spawns import count_git_spawns
@@ -228,6 +230,8 @@ def test_a_repeated_ensure_rediscovers_nothing_but_still_verifies_the_live_insta
 ) -> None:
     """One command asks for the endpoint before every ledger read: the repository and the pin are looked up once,
     while an instance that died or was replaced in between is noticed on the very next call."""
+    layout = service_layout(repo)
+    ensure_ledger_worktree(layout.root, layout.git_common_dir)  # making it, once per repository, changes the list of checkouts
     launcher = make_launcher()
     with git_read_cache_scope():
         first = launcher.ensure("write-service", repo)
@@ -341,6 +345,10 @@ def test_a_state_dir_bound_to_another_root_is_refused_by_name(make_launcher: Cal
     assert not endpoint_file_path(gcd).exists()
 
 
+def _storage(repo: Path) -> str:
+    return (repo.resolve() / ".git" / "spec-kitty-ledgers" / "kitty-events").as_posix()
+
+
 def test_both_services_run_side_by_side_on_one_storage_directory(
     make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
@@ -348,7 +356,7 @@ def test_both_services_run_side_by_side_on_one_storage_directory(
     write = launcher_module.write_endpoint_for(repo, launcher=make_launcher())
     read = launcher_module.read_endpoint_for(repo, launcher=make_launcher())
 
-    storage = (repo.resolve() / "kitty-events").as_posix()
+    storage = _storage(repo)
     assert (write.contract_name, write.protocol_versions) == ("mission-write", WRITE_KIND.protocol_versions)
     assert (read.contract_name, read.protocol_versions) == ("mission-status", READ_KIND.protocol_versions)
     assert write.storage_dir == read.storage_dir == storage
@@ -380,7 +388,7 @@ def test_a_running_service_on_another_storage_directory_is_refused(
     with pytest.raises(ServiceRefusal) as excinfo:
         make_launcher().ensure("read-service", repo)
     assert excinfo.value.code is ServiceRefusalCode.STORAGE_MISMATCH
-    assert (repo.resolve() / "kitty-events").as_posix() in excinfo.value.remedy
+    assert _storage(repo) in excinfo.value.remedy
     assert len(spawned) == 1 and spawned[0].poll() is not None
 
 
@@ -396,7 +404,7 @@ def test_a_linked_worktree_reaches_the_main_working_tree_service(
     from_linked = make_launcher().ensure("write-service", linked)
 
     assert from_linked.instance_id == from_main.instance_id
-    assert from_main.storage_dir == (repo.resolve() / "kitty-events").as_posix()
+    assert from_main.storage_dir == _storage(repo)
     assert len(spawned) == 1
 
 
@@ -569,7 +577,7 @@ def test_no_token_reaches_logs_or_output(
 def test_both_policies_follow_the_launch_contract(gcd: Path) -> None:
     """``serve --root --state-dir --storage-dir`` with sibling state dirs and one storage directory for both (LAUNCHER.md, "Start")."""
     layout = _layout(gcd)
-    storage = str(layout.root / "kitty-events")
+    storage = str(gcd / "spec-kitty-ledgers" / "kitty-events")
     assert WRITE_SERVICE.start_args(layout) == [
         "serve", "--root", str(layout.root), "--state-dir", str(gcd / "spec-kitty-write-service"), "--storage-dir", storage,
     ]  # fmt: skip

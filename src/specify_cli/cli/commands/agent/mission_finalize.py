@@ -1824,7 +1824,7 @@ def _settle_or_refuse(
     json_output: bool,
 ) -> SettlementHandle:
     """Settle, or render the FR-056 refusal (``error_code``) and exit 1 with nothing changed."""
-    from specify_cli.core.mission_creation_errors import LedgerCommittedOnMissionBranchError, WriteCheckoutSwitchDirtyError, WriteCheckoutSwitchOccupiedError
+    from specify_cli.core.mission_creation_errors import WriteCheckoutSwitchDirtyError, WriteCheckoutSwitchOccupiedError
     from specify_cli.lanes.topology_settlement import TopologySettlementRefused
 
     try:
@@ -1840,7 +1840,7 @@ def _settle_or_refuse(
             wp_frontmatters=wp_frontmatters,
             lane_wp_bodies=lane_wp_bodies,
         )
-    except (TopologySettlementRefused, WriteCheckoutSwitchOccupiedError, WriteCheckoutSwitchDirtyError, LedgerCommittedOnMissionBranchError) as refusal:
+    except (TopologySettlementRefused, WriteCheckoutSwitchOccupiedError, WriteCheckoutSwitchDirtyError) as refusal:
         code = str(getattr(refusal, "error_code", "TOPOLOGY_SETTLEMENT_REFUSED"))
         if json_output:
             _emit_json({"result": "error", "error": str(refusal), "error_code": code})

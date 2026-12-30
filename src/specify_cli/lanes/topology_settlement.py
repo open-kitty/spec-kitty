@@ -555,11 +555,8 @@ def settle_topology(
 
     *write_lanes* writes ``lanes.json`` for the settled topology into the Mission
     directory it is given (the coordination worktree's copy). Raises
-    ``WriteCheckoutSwitchOccupiedError`` / ``WriteCheckoutSwitchDirtyError`` /
-    ``LedgerCommittedOnMissionBranchError`` or :class:`TopologySettlementRefused` with nothing changed.
+    ``WriteCheckoutSwitchOccupiedError`` / ``WriteCheckoutSwitchDirtyError`` or :class:`TopologySettlementRefused` with nothing changed.
     """
-    from specify_cli.core.write_checkout_switch import refuse_ledger_loss
-
     if decision.to_topology == _SINGLE_BRANCH:
         return _settle_single_branch(planning_dir, decision)
     ctx = _context_from(repo_root, planning_dir, meta)
@@ -567,7 +564,6 @@ def settle_topology(
     _check_coord_worktree_absent(ctx)
     _check_not_started(planning_dir)
     _check_write_checkout(ctx)
-    refuse_ledger_loss(ctx.repo_root, ctx.return_branch)
     plan = _CoordPlan(ctx=ctx, decision=decision, write_lanes=write_lanes)
     remedy = f"The Mission stays provisional and the repository root checkout is back on {ctx.topic!r}; fix the cause and re-run finalize-tasks."
     applied = run_settlement_plan(plan.steps(), remedy=remedy)

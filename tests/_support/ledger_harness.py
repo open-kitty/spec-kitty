@@ -37,6 +37,7 @@ from ulid import ULID
 
 from specify_cli.services.addressed import ADDRESS_ENV
 from specify_cli.services.launch_protocol import API_PREFIX, ServiceEndpoint
+from specify_cli.services.ledger_worktree import ensure_ledger_worktree
 from specify_cli.services.launcher import ServiceLauncher
 from specify_cli.status import ledger_services
 from specify_cli.status.read_client import CoreReadCode, History, StatusReadRefused
@@ -118,12 +119,17 @@ class AddressedServices:
         self._directory = directory
         self._count = 0
         self._starter = ThreadPoolExecutor(max_workers=1)
-        self._next: Future[tuple[Path, dict[str, str]]] = self._starter.submit(self._start)
+        self._next = self._submit()
 
-    def _start(self) -> tuple[Path, dict[str, str]]:
+    def _submit(self) -> Future[tuple[Path, dict[str, str]]]:
+        """Prepare a repository here and start its services in the background, where a git call would reach a running test's spy."""
         self._count += 1
         root = self._directory / f"ledger-{self._count}"
         subprocess.run(["git", "init", "-q", str(root)], check=True)
+        ensure_ledger_worktree(root, root.resolve() / ".git")
+        return self._starter.submit(self._start, root)
+
+    def _start(self, root: Path) -> tuple[Path, dict[str, str]]:
         environment: dict[str, str] = {}
         for service, (url_variable, token_variable) in ADDRESS_ENV.items():
             endpoint = self._launcher.ensure(service, root)
@@ -139,11 +145,11 @@ class AddressedServices:
         here, and a failure is the taking test's alone: the next test gets a start of its own.
         """
         if self._next.exception() is not None:
-            self._next = self._starter.submit(self._start)
+            self._next = self._submit()
         try:
             return self._next.result()
         finally:
-            self._next = self._starter.submit(self._start)
+            self._next = self._submit()
 
     def give_back(self, root: Path) -> None:
         _stop_and_prove_stopped(self._launcher, {root.resolve()})
