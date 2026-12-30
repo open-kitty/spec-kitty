@@ -23,6 +23,7 @@ from specify_cli.status.lane_head import LaneHeadReading, read_lane_head
 from tests._support.status_seed import start_ledger
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
 from tests.status.conftest import seed_wp_to_planned
+from tests._support.standing import foundation_work_states
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -89,7 +90,7 @@ def test_the_claim_opens_the_window_at_the_recorded_base_and_stamps_the_real_hea
     assert single.policy_metadata is not None and single.policy_metadata[WP_WINDOW_KEY]["open_sha"] == base
     assert batch[0].policy_metadata is not None and batch[0].policy_metadata[WP_WINDOW_KEY]["open_sha"] == head
     # The lane's own base (the authorship and closed-world anchor) follows the recorded window open.
-    assert first_governed_open_stamp([single, *batch], frozenset({_WP})) == base
+    assert first_governed_open_stamp([single, *batch], frozenset({_WP}), states=foundation_work_states()) == base
 
 
 def test_without_a_record_the_window_opens_at_the_lane_head(flat_mission: FlatTopologyContext, lane: tuple[Path, str, str]) -> None:
@@ -101,7 +102,7 @@ def test_without_a_record_the_window_opens_at_the_lane_head(flat_mission: FlatTo
 
     assert event.policy_metadata is not None
     assert event.policy_metadata[WP_WINDOW_KEY]["open_sha"] == head
-    assert first_governed_open_stamp([event], frozenset({_WP})) == head
+    assert first_governed_open_stamp([event], frozenset({_WP}), states=foundation_work_states()) == head
 
 
 def test_a_record_for_another_work_package_is_ignored(flat_mission: FlatTopologyContext, lane: tuple[Path, str, str]) -> None:

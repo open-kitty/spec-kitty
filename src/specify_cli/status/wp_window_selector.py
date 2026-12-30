@@ -18,10 +18,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from .lane_head import LANE_HEAD_KEY
 from .models import StatusEvent, is_migration_actor
-from .wp_window import WINDOW_OPENING_LANES, WP_WINDOW_KEY, ParsedWpWindow, RecordedGapReason, parse_wp_window
+from .wp_window import WP_WINDOW_KEY, ParsedWpWindow, RecordedGapReason, parse_wp_window
+
+if TYPE_CHECKING:
+    from .work_states import WorkStates
 
 __all__ = [
     "OpenerSelection",
@@ -33,10 +37,6 @@ __all__ = [
     "window_open_of",
     "window_opener_events",
 ]
-
-# A move into ``claimed`` / ``in_progress`` enters implementation; ``blocked`` never opens a
-# window (R-1(b)). Derived from the codec's constant, so it is not a second definition.
-_ENTERED_IMPLEMENTATION_LANES: frozenset[str] = WINDOW_OPENING_LANES
 
 
 def is_migration_event(event: StatusEvent) -> bool:
@@ -60,12 +60,6 @@ def stamp_of(event: StatusEvent) -> str | None:
 # data-model.md section 3 and contracts/status-event-wp-window.md R-1..R-5 (FR-004,
 # FR-021, FR-022). Pure: the caller passes the events in log order and two predicates
 # bound to the one lane tip the approved bound resolves; nothing here reads git.
-
-# A move to ``planned`` out of one of these lanes is review rework (a rejection), not a
-# rewind, so it does not start a new window cycle (spec Assumption "Returned to planned
-# excludes review rejections").
-_REWORK_FROM_LANES: frozenset[str] = frozenset({"for_review", "in_review", "approved", "done"})
-_PLANNED = "planned"
 
 
 class WindowGapReason(StrEnum):
@@ -145,18 +139,22 @@ def _branch_missing_detail(event: StatusEvent) -> str | None:
     return detail
 
 
-def _cycle_start_index(wp_events: Sequence[StatusEvent]) -> int:
-    """Index just after the last rewind to ``planned`` (R-1(a)); 0 when there is none (genesis)."""
+def _cycle_start_index(wp_events: Sequence[StatusEvent], states: WorkStates) -> int:
+    """Index just after the last rewind to the initial state (R-1(a)); 0 when there is none.
+
+    A move there out of review or settled work is rework (a rejection), not a rewind, so it starts no new cycle.
+    """
+    rework_from = states.review | states.settled
     start = 0
     for index, event in enumerate(wp_events):
-        if event.to_lane == _PLANNED and event.from_lane not in _REWORK_FROM_LANES:
+        if event.to_lane == states.initial and event.from_lane not in rework_from:
             start = index + 1
     return start
 
 
-def _candidates(wp_events: Sequence[StatusEvent]) -> tuple[StatusEvent, ...]:
-    """Moves into ``claimed`` / ``in_progress`` in log order; ``blocked`` is never one (R-1(b))."""
-    return tuple(event for event in wp_events if event.to_lane in _ENTERED_IMPLEMENTATION_LANES)
+def _candidates(wp_events: Sequence[StatusEvent], states: WorkStates) -> tuple[StatusEvent, ...]:
+    """Moves into an opening state, in log order (R-1(b))."""
+    return tuple(event for event in wp_events if event.to_lane in states.opening)
 
 
 def _skip_leading_branch_missing(candidates: tuple[StatusEvent, ...]) -> OpenerSelection:
@@ -167,20 +165,20 @@ def _skip_leading_branch_missing(candidates: tuple[StatusEvent, ...]) -> OpenerS
     return OpenerSelection(candidates=candidates[index:], skipped=candidates[:index])
 
 
-def window_opener_events(events: Sequence[StatusEvent], wp_id: str, *, cycle: bool) -> OpenerSelection:
+def window_opener_events(events: Sequence[StatusEvent], wp_id: str, *, cycle: bool, states: WorkStates) -> OpenerSelection:
     """The one window opener selector (FR-021, contract R-1(a)-(c)).
 
     *events* must be in event-log order (as ``read_events`` returns them); they are never
     re-sorted by ``at``. Migration events are ignored: they never open a window and never
-    start a cycle. ``cycle=True`` keeps only the events after the work package's last move
-    to ``planned`` out of a non-review lane (a rewind; a review rejection to ``planned`` is
-    rework and keeps the cycle) and skips leading ``lane_branch_missing`` openers.
+    start a cycle. *states* says which states open a window. ``cycle=True`` keeps only the events
+    after the work package's last rewind to the initial state (a review rejection to it is rework
+    and keeps the cycle) and skips leading ``lane_branch_missing`` openers.
     ``cycle=False`` is the first-claim rule over the whole history, with no skip.
     """
     wp_events = [event for event in events if event.wp_id == wp_id and not is_migration_event(event)]
     if not cycle:
-        return OpenerSelection(candidates=_candidates(wp_events))
-    return _skip_leading_branch_missing(_candidates(wp_events[_cycle_start_index(wp_events) :]))
+        return OpenerSelection(candidates=_candidates(wp_events, states))
+    return _skip_leading_branch_missing(_candidates(wp_events[_cycle_start_index(wp_events, states) :], states))
 
 
 def _topological_first(shas: Sequence[str], is_ancestor: Callable[[str, str], bool]) -> str:
@@ -221,6 +219,7 @@ def window_open_of(
     events: Sequence[StatusEvent],
     wp_id: str,
     *,
+    states: WorkStates,
     on_lane: Callable[[str], bool],
     is_ancestor: Callable[[str, str], bool],
 ) -> WindowOpen | WindowGap:
@@ -236,7 +235,7 @@ def window_open_of(
     clock cannot narrow the window; unrelated SHAs fall back to event-log order. This
     function performs no git read.
     """
-    selection = window_opener_events(events, wp_id, cycle=True)
+    selection = window_opener_events(events, wp_id, cycle=True, states=states)
     if selection.candidates:
         return _bind(selection.candidates, on_lane=on_lane, is_ancestor=is_ancestor)
     if selection.skipped:

@@ -25,6 +25,7 @@ from specify_cli.status import (
     window_open_of,
     window_opener_events,
 )
+from tests._support.standing import foundation_work_states
 
 pytestmark = [pytest.mark.fast]
 
@@ -107,7 +108,7 @@ def capture_failed(cause: str = "git_error", detail: str = "fatal: bad object") 
 
 
 def _open(events: Iterable[StatusEvent], wp_id: str = "WP01") -> WindowOpen | WindowGap:
-    return window_open_of(list(events), wp_id, on_lane=on_lane, is_ancestor=is_ancestor)
+    return window_open_of(list(events), wp_id, on_lane=on_lane, is_ancestor=is_ancestor, states=foundation_work_states())
 
 
 @pytest.fixture
@@ -167,7 +168,7 @@ def test_leading_lane_branch_missing_is_skipped_then_in_progress_sha_opens(ids: 
         _event(ids, "WP01", Lane.CLAIMED, Lane.IN_PROGRESS, window=opened(SHA_A)),
     ]
     assert _open(events) == WindowOpen(SHA_A)
-    selection = window_opener_events(events, "WP01", cycle=True)
+    selection = window_opener_events(events, "WP01", cycle=True, states=foundation_work_states())
     assert selection.skipped_branch_missing == 1
     assert [event.to_lane for event in selection.candidates] == [Lane.IN_PROGRESS]
 
@@ -293,7 +294,7 @@ def test_migration_events_never_open_or_reset(ids: _Counter) -> None:
         _event(ids, "WP01", Lane.PLANNED, Lane.CLAIMED, window=opened(SHA_C)),
     ]
     assert _open(events) == WindowOpen(SHA_A)
-    selection = window_opener_events(events, "WP01", cycle=True)
+    selection = window_opener_events(events, "WP01", cycle=True, states=foundation_work_states())
     assert all(event.actor == "claude" for event in selection.candidates)
 
 
@@ -398,7 +399,7 @@ def test_malformed_value_is_not_recorded_and_flagged(ids: _Counter, name: str) -
 
 def test_malformed_lane_branch_missing_is_not_skipped(ids: _Counter) -> None:
     events = [_event(ids, "WP01", Lane.PLANNED, Lane.CLAIMED, window=_MALFORMED["lane_branch_missing_with_cause"])]
-    assert window_opener_events(events, "WP01", cycle=True).skipped_branch_missing == 0
+    assert window_opener_events(events, "WP01", cycle=True, states=foundation_work_states()).skipped_branch_missing == 0
     assert _open(events) == WindowGap(WindowGapReason.NOT_RECORDED, malformed=True)
 
 
@@ -406,7 +407,7 @@ def test_sha256_open_sha_is_read(ids: _Counter) -> None:
     """A SHA-256 repository records 64-hex object names; the reader accepts both widths (contract R-5)."""
     sha256 = "a" * 64
     events = [_event(ids, "WP01", Lane.PLANNED, Lane.CLAIMED, window=opened(sha256))]
-    assert window_open_of(events, "WP01", on_lane=lambda sha: sha == sha256, is_ancestor=lambda a, b: a == b) == WindowOpen(sha256)
+    assert window_open_of(events, "WP01", on_lane=lambda sha: sha == sha256, is_ancestor=lambda a, b: a == b, states=foundation_work_states()) == WindowOpen(sha256)
 
 
 def test_detail_at_the_length_limit_is_accepted(ids: _Counter) -> None:
@@ -431,4 +432,4 @@ def test_forced_approval_without_opener_is_not_recorded(ids: _Counter) -> None:
         _event(ids, "WP01", Lane.PLANNED, Lane.APPROVED, force=True),
     ]
     assert _open(events) == WindowGap(WindowGapReason.NOT_RECORDED)
-    assert window_opener_events(events, "WP01", cycle=True) == OpenerSelection(candidates=(), skipped=())
+    assert window_opener_events(events, "WP01", cycle=True, states=foundation_work_states()) == OpenerSelection(candidates=(), skipped=())

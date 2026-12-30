@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.standing import served_row
+from tests._support.standing import foundation_work_states, served_row
 from specify_cli.consolidation import planning_lane_scope
 from specify_cli.consolidation import planning_lane_walk as planning_walk
 from specify_cli.consolidation import git_probes
@@ -220,7 +220,7 @@ def test_a_canceled_work_package_is_named_with_commands_that_run_as_printed(shap
     assert "WP03 is canceled" in note and _R1_NAMED in note
     assert f'`spec-kitty consolidate --mission {_SLUG} --attest-canceled-superseded WP03 --attest-reason "<why>"`' in note
     assert "move-task" not in note and "--force" not in note and "--attest-no-implementation" not in note
-    assert "operator transition recorded in the status log (canceled stays canceled)" in note
+    assert "an operator's act recorded in the Mission's ledger (the work package moves nowhere)" in note
     assert "credits nothing of its own" in note
     assert "<WP>" not in note
 
@@ -368,6 +368,7 @@ def _unreadable_raises(monkeypatch: pytest.MonkeyPatch) -> list[object]:
         raise GitProbeError("boom")
 
     with monkeypatch.context() as patch:
+        patch.setattr(wp_evidence, "_recorded_states", lambda *_args: foundation_work_states())
         patch.setattr(wp_evidence, "_work_window_open", _git_fails)
         with pytest.raises(wp_evidence.PlanningWindowUnresolved) as unreadable_git:
             wp_evidence._planning_window_start(Path(), _manifest(), "WP02", [_claim_event()], "kitty/mission-x")
@@ -400,10 +401,11 @@ def test_the_unreadable_raises_say_nothing_about_the_opener(monkeypatch: pytest.
         assert planning_window_restart("WP02", "m", opener_recorded=recorded) == planning_window_restart("WP02", "m")
 
 
-def test_an_unusable_recorded_window_records_its_opener() -> None:
+def test_an_unusable_recorded_window_records_its_opener(monkeypatch: pytest.MonkeyPatch) -> None:
     """Review 8 issue 3: only a recorded claim whose window is not usable sets ``opener_recorded`` True."""
     from specify_cli.consolidation import wp_evidence
 
+    monkeypatch.setattr(wp_evidence, "_recorded_states", lambda *_args: foundation_work_states())
     with pytest.raises(wp_evidence.PlanningWindowUnresolved) as unusable:
         wp_evidence._planning_window_start(Path(), _manifest(), "WP02", [_claim_event()], "kitty/mission-x")
 

@@ -90,7 +90,7 @@ def _wide_help_console(monkeypatch: pytest.MonkeyPatch) -> None:
     force_wide_help_console(monkeypatch)
 
 
-# The 10 frozen commands (CONTRACT-1). ``check-terminability`` (#3590, WP05)
+# The 11 frozen commands (CONTRACT-1). ``check-terminability`` (#3590, WP05)
 # joined the surface as the advisory post-integration authoring-warning scan.
 COMMANDS = (
     "move-task",
@@ -103,6 +103,7 @@ COMMANDS = (
     "status",
     "list-dependents",
     "check-terminability",
+    "discontinue",
 )
 
 # The documented flags per command (CONTRACT-2). The live command may expose
@@ -145,6 +146,7 @@ CONTRACT_FLAGS: dict[str, tuple[str, ...]] = {
         "--auto-commit",
     ),
     "validate-workflow": ("--mission", "--json"),
+    "discontinue": ("--reason", "--mission", "--actor", "--resume", "--json"),
     # owned-checkout-lifecycle-authority WP09 (2026-09-29, FR-004): status
     # gains --owned-checkout so an owned mission can be checked from P.
     "status": ("--mission", "--json", "--stale-threshold", "--owned-checkout"),
@@ -184,8 +186,8 @@ def _command_flags(name: str) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_top_level_help_lists_exactly_the_ten_commands() -> None:
-    """CONTRACT-1: the command group exposes exactly the 10 frozen commands."""
+def test_top_level_help_lists_exactly_the_frozen_commands() -> None:
+    """CONTRACT-1: the command group exposes exactly the 11 frozen commands."""
     assert set(_click_group().commands.keys()) == set(COMMANDS)
 
 

@@ -376,6 +376,7 @@ def _build_claim(
         coord_base_ref=coord_base_ref,
         events=event_log.read(),
         accepting=event_log.accepting(),
+        states=event_log.states(),
         mission_tip=mission_branch_tip,
         mission_base=pre_mission.base.sha,
     )

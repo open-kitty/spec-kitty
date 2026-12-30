@@ -24,6 +24,7 @@ import pytest
 from specify_cli.consolidation import wp_attribution as wpa
 from specify_cli.consolidation.git_probes import GitProbeError, is_merge_commit
 from specify_cli.status import LANE_HEAD_KEY, Lane, StatusEvent, window_opener_events
+from tests._support.standing import foundation_work_states
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -111,7 +112,7 @@ def test_claimed_and_in_progress_share_one_implementation_window() -> None:
         _event("e2", "WP02", Lane.CLAIMED, Lane.IN_PROGRESS, "2026-01-01T00:01:00Z", stamp="sha-mid"),
         _event("e3", "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "2026-01-01T00:02:00Z", stamp="sha-close"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     assert windows["WP02"] == [
         wpa.WorkWindow(
             wp_id="WP02",
@@ -138,7 +139,7 @@ def test_rework_round_opens_a_new_implementation_window() -> None:
         _event("e4", "WP02", Lane.IN_REVIEW, Lane.IN_PROGRESS, "t3", stamp="s2"),
         _event("e5", "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "t4", stamp="s3"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     impl_windows = [w for w in windows["WP02"] if w.kind is wpa.WindowKind.IMPLEMENTATION]
     assert impl_windows == [
         wpa.WorkWindow(wp_id="WP02", kind=wpa.WindowKind.IMPLEMENTATION, open_head="s0", close_head="s1", still_open=False),
@@ -153,7 +154,7 @@ def test_blocked_is_counted_as_implementation() -> None:
         _event("e3", "WP02", Lane.BLOCKED, Lane.IN_PROGRESS, "t2", stamp="s-unblocked"),
         _event("e4", "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "t3", stamp="s1"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     impl_windows = [w for w in windows["WP02"] if w.kind is wpa.WindowKind.IMPLEMENTATION]
     assert len(impl_windows) == 1
     assert impl_windows[0].open_head == "s0"
@@ -165,7 +166,7 @@ def test_window_with_missing_stamp_records_none_head() -> None:
         _event("e1", "WP02", Lane.PLANNED, Lane.CLAIMED, "t0", stamp=None),
         _event("e2", "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "t1", stamp="s1"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     impl = windows["WP02"][0]
     assert impl.open_head is None
     assert impl.close_head == "s1"
@@ -176,7 +177,7 @@ def test_window_with_no_closing_event_is_still_open() -> None:
     events = [
         _event("e1", "WP02", Lane.PLANNED, Lane.CLAIMED, "t0", stamp="s0"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     impl = windows["WP02"][0]
     assert impl.close_head is None
     assert impl.still_open is True
@@ -193,7 +194,7 @@ def test_windows_processes_events_in_append_order_not_sorted_by_at() -> None:
         _event("e1", "WP02", Lane.PLANNED, Lane.CLAIMED, "2026-01-02T00:00:00Z", stamp="A"),
         _event("e2", "WP02", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "2026-01-01T00:00:00Z", stamp="B"),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     impl = windows["WP02"][0]
     assert impl.open_head == "A"
     assert impl.close_head == "B"
@@ -225,6 +226,7 @@ def test_fork_point_open_stamp_of_first_wp_is_valid(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert outcome.commits == frozenset({c1})
@@ -257,6 +259,7 @@ def test_rewritten_history_stamp_is_invalid(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Unattributable(
         wpa.UnattributableReason.STAMP_NOT_ANCESTOR_OF_LANE_TIP,
@@ -302,6 +305,7 @@ def test_merge_commit_inside_window_is_not_attributed_and_does_not_supersede(tmp
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert outcome.commits == frozenset({m1})
@@ -348,6 +352,7 @@ def test_conflict_resolved_merge_listing_the_path_does_not_supersede(tmp_path: P
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert outcome.commits == frozenset({m1})
@@ -394,6 +399,7 @@ def test_sibling_missing_open_stamp_refuses_whole_resolution(tmp_path: Path) -> 
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Unattributable(
         wpa.UnattributableReason.NO_STAMP,
@@ -433,6 +439,7 @@ def test_sibling_rewritten_history_stamp_refuses_whole_resolution(tmp_path: Path
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Unattributable(
         wpa.UnattributableReason.STAMP_NOT_ANCESTOR_OF_LANE_TIP,
@@ -492,6 +499,7 @@ def test_sibling_only_reached_blocked_stamped_does_not_refuse(tmp_path: Path) ->
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed), outcome
     assert canceled_sha in outcome.commits
@@ -510,6 +518,7 @@ def test_sibling_only_reached_blocked_unstamped_does_not_refuse(tmp_path: Path) 
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed), outcome
     assert canceled_sha in outcome.commits
@@ -545,6 +554,7 @@ def test_overlapping_implementation_windows_are_contested(tmp_path: Path) -> Non
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Unattributable)
     assert outcome.reason is wpa.UnattributableReason.CONTESTED_COMMIT
@@ -583,6 +593,7 @@ def test_review_window_commit_contested_by_sibling_review_window(tmp_path: Path)
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Unattributable(
         wpa.UnattributableReason.CONTESTED_COMMIT,
@@ -613,6 +624,7 @@ def test_uncontested_review_fixup_is_attributed(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert c2 in outcome.commits
@@ -658,6 +670,7 @@ def test_add_modify_delete_unsuperseded(tmp_path: Path) -> None:
         # is pinned in its own tests below).
         closed_world_anchors=["lane-a"],
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     by_path = {c.path: c for c in outcome.canceled_content}
@@ -698,6 +711,7 @@ def test_superseded_by_later_survivor_commit_produces_no_entry(tmp_path: Path) -
         # is pinned in its own tests below).
         closed_world_anchors=["lane-a"],
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert not any(c.path == "src/pkg/shared.py" for c in outcome.canceled_content)
@@ -722,6 +736,7 @@ def test_self_revert_dropped(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert not any(c.path == "src/pkg/x.py" for c in outcome.canceled_content)
@@ -752,6 +767,7 @@ def test_survivor_v1_canceled_v0_is_survivor_undone(tmp_path: Path) -> None:
         # is pinned in its own tests below).
         closed_world_anchors=["lane-a"],
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     by_path = {c.path: c for c in outcome.canceled_content}
@@ -784,6 +800,7 @@ def test_bookkeeping_path_is_ignored(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=lambda p: p.startswith("kitty-specs/"),
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     paths = {c.path for c in outcome.canceled_content}
@@ -812,6 +829,7 @@ def test_never_entered_implementation_returns_empty_attributed(tmp_path: Path) -
         coord_base_ref="no-such-ref-xyz",
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Attributed(commits=frozenset(), canceled_content=frozenset())
 
@@ -839,6 +857,7 @@ def test_only_reaching_blocked_is_not_entered_implementation(tmp_path: Path) -> 
         coord_base_ref="no-such-ref-xyz",
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert outcome == wpa.Attributed(commits=frozenset(), canceled_content=frozenset())
 
@@ -859,6 +878,7 @@ def test_unreadable_spine_maps_to_spine_unreadable(tmp_path: Path) -> None:
         coord_base_ref="no-such-ref-xyz",
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Unattributable)
     assert outcome.reason is wpa.UnattributableReason.SPINE_UNREADABLE
@@ -884,6 +904,7 @@ def test_missing_stamp_reason(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Unattributable)
     assert outcome.reason is wpa.UnattributableReason.NO_STAMP
@@ -909,6 +930,7 @@ def test_open_window_reason(tmp_path: Path) -> None:
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Unattributable)
     assert outcome.reason is wpa.UnattributableReason.OPEN_WINDOW
@@ -929,7 +951,7 @@ def test_seed_event_after_cancel_does_not_reopen_a_window() -> None:
         _event("e2", "WP02", Lane.IN_PROGRESS, Lane.CANCELED, "t1", stamp="s-close"),
         _event("e3", "WP02", Lane.PLANNED, Lane.CLAIMED, "t2", actor=_BACKFILL_ACTOR),
     ]
-    windows = wpa.wp_windows(events, frozenset({"WP02"}))
+    windows = wpa.wp_windows(events, frozenset({"WP02"}), states=foundation_work_states())
     assert windows["WP02"] == [
         wpa.WorkWindow(wp_id="WP02", kind=wpa.WindowKind.IMPLEMENTATION, open_head="s-open", close_head="s-close", still_open=False),
     ]
@@ -942,8 +964,8 @@ def test_seed_event_for_wp_canceled_from_planned_is_not_entered_implementation()
         _event("e1", "WP02", Lane.PLANNED, Lane.CANCELED, "t0"),
         _event("e2", "WP02", Lane.PLANNED, Lane.CLAIMED, "t1", actor=_BACKFILL_ACTOR),
     ]
-    assert wpa._entered_implementation(events, "WP02") is False
-    assert wpa._entered_implementation([*events, _event("e3", "WP02", Lane.PLANNED, Lane.CLAIMED, "t2")], "WP02") is True
+    assert wpa._entered_implementation(events, "WP02", states=foundation_work_states()) is False
+    assert wpa._entered_implementation([*events, _event("e3", "WP02", Lane.PLANNED, Lane.CLAIMED, "t2")], "WP02", states=foundation_work_states()) is True
 
 
 # ---------------------------------------------------------------------------
@@ -956,20 +978,20 @@ def _canceled_from(wp_id: str, from_lane: Lane, event_id: str = "c1") -> StatusE
 
 
 def test_lane_never_started_planned_to_canceled_is_proof() -> None:
-    assert wpa.lane_never_started([_canceled_from("WP01", Lane.PLANNED)], ["WP01"]) is True
+    assert wpa.lane_never_started([_canceled_from("WP01", Lane.PLANNED)], ["WP01"], states=foundation_work_states()) is True
 
 
 def test_lane_never_started_planned_blocked_canceled_is_proof() -> None:
     events = [_event("b1", "WP01", Lane.PLANNED, Lane.BLOCKED, "t0"), _canceled_from("WP01", Lane.BLOCKED)]
-    assert wpa.lane_never_started(events, ["WP01"]) is True
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is True
 
 
 def test_lane_never_started_empty_log_is_not_proof() -> None:
-    assert wpa.lane_never_started([], ["WP01"]) is False
+    assert wpa.lane_never_started([], ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_no_wp_ids_is_not_proof() -> None:
-    assert wpa.lane_never_started([_canceled_from("WP01", Lane.PLANNED)], []) is False
+    assert wpa.lane_never_started([_canceled_from("WP01", Lane.PLANNED)], [], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_counts_a_migration_seed_claim() -> None:
@@ -978,7 +1000,7 @@ def test_lane_never_started_counts_a_migration_seed_claim() -> None:
         _event("s1", "WP01", Lane.PLANNED, Lane.CLAIMED, "t0", actor=_BACKFILL_ACTOR),
         _canceled_from("WP01", Lane.PLANNED),
     ]
-    assert wpa.lane_never_started(events, ["WP01"]) is False
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_claimed_then_canceled_is_not_proof() -> None:
@@ -988,7 +1010,7 @@ def test_lane_never_started_claimed_then_canceled_is_not_proof() -> None:
         _event("e3", "WP01", Lane.IN_PROGRESS, Lane.FOR_REVIEW, "t2"),
         _canceled_from("WP01", Lane.FOR_REVIEW),
     ]
-    assert wpa.lane_never_started(events, ["WP01"]) is False
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_reopened_to_planned_then_canceled_is_not_proof() -> None:
@@ -1001,7 +1023,7 @@ def test_lane_never_started_reopened_to_planned_then_canceled_is_not_proof() -> 
         _event("e5", "WP01", Lane.APPROVED, Lane.PLANNED, "t4"),
         _canceled_from("WP01", Lane.PLANNED),
     ]
-    assert wpa.lane_never_started(events, ["WP01"]) is False
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_forced_review_without_a_claim_is_not_proof() -> None:
@@ -1019,7 +1041,7 @@ def test_lane_never_started_forced_review_without_a_claim_is_not_proof() -> None
         _event("e4", "WP01", Lane.APPROVED, Lane.PLANNED, "t3"),
         _canceled_from("WP01", Lane.PLANNED),
     ]
-    assert wpa.lane_never_started(events, ["WP01"]) is False
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_attestation_restatement_keeps_the_proof() -> None:
@@ -1028,12 +1050,12 @@ def test_lane_never_started_attestation_restatement_keeps_the_proof() -> None:
         _canceled_from("WP01", Lane.PLANNED),
         _event("a1", "WP01", Lane.CANCELED, Lane.CANCELED, "t10"),
     ]
-    assert wpa.lane_never_started(events, ["WP01"]) is True
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is True
 
 
 def test_lane_never_started_cancel_from_a_later_lane_without_a_claim_is_not_proof() -> None:
     """A truncated log (canceled from ``approved``, its claim missing) does not prove anything."""
-    assert wpa.lane_never_started([_canceled_from("WP01", Lane.APPROVED)], ["WP01"]) is False
+    assert wpa.lane_never_started([_canceled_from("WP01", Lane.APPROVED)], ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_truncated_log_leaving_a_started_lane_is_not_proof() -> None:
@@ -1045,25 +1067,25 @@ def test_lane_never_started_truncated_log_leaving_a_started_lane_is_not_proof() 
     ``from_lane`` shows the WP was in review, so the lane may have had a branch.
     """
     events = [_event("e1", "WP01", Lane.IN_REVIEW, Lane.PLANNED, "t0"), _canceled_from("WP01", Lane.PLANNED)]
-    assert wpa.lane_never_started(events, ["WP01"]) is False
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is False
 
 
 def test_lane_never_started_leaving_genesis_keeps_the_proof() -> None:
     """``genesis`` (pre-finalize) is a never-started state a WP's first transition may leave."""
     events = [_event("g1", "WP01", Lane.GENESIS, Lane.PLANNED, "t0"), _canceled_from("WP01", Lane.PLANNED)]
-    assert wpa.lane_never_started(events, ["WP01"]) is True
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is True
 
 
 def test_lane_never_started_needs_every_wp_of_the_lane() -> None:
     one = [_canceled_from("WP01", Lane.PLANNED)]
-    assert wpa.lane_never_started(one, ["WP01", "WP03"]) is False
+    assert wpa.lane_never_started(one, ["WP01", "WP03"], states=foundation_work_states()) is False
     both = [*one, _canceled_from("WP03", Lane.PLANNED, event_id="c3")]
-    assert wpa.lane_never_started(both, ["WP01", "WP03"]) is True
+    assert wpa.lane_never_started(both, ["WP01", "WP03"], states=foundation_work_states()) is True
 
 
 def test_lane_never_started_ignores_other_wps() -> None:
     events = [_event("o1", "WP09", Lane.PLANNED, Lane.CLAIMED, "t0"), _canceled_from("WP01", Lane.PLANNED)]
-    assert wpa.lane_never_started(events, ["WP01"]) is True
+    assert wpa.lane_never_started(events, ["WP01"], states=foundation_work_states()) is True
 
 
 def test_seed_events_after_fail_keep_resolution_attributed(tmp_path: Path) -> None:
@@ -1089,6 +1111,7 @@ def test_seed_events_after_fail_keep_resolution_attributed(tmp_path: Path) -> No
         coord_base_ref=coord_base,
         is_bookkeeping=_NO_BOOKKEEPING,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(outcome, wpa.Attributed)
     assert {c.path for c in outcome.canceled_content} == {"src/pkg/leak.py"}
@@ -1152,6 +1175,7 @@ def _resolve(
         is_bookkeeping=bookkeeping,
         closed_world_anchors=anchors,
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
 
 
@@ -1325,6 +1349,7 @@ def test_dependency_tip_anchor_exempts_a_later_fast_forward(tmp_path: Path) -> N
         is_bookkeeping=_NO_BOOKKEEPING,
         closed_world_anchors=["dep", "no-such-anchor-ref"],  # an unreadable anchor is skipped
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(anchored, wpa.Attributed), anchored
 
@@ -1356,6 +1381,7 @@ def test_target_tip_anchor_exempts_fast_forwarded_target_commits(tmp_path: Path)
         is_bookkeeping=_NO_BOOKKEEPING,
         closed_world_anchors=["main"],
         never_exempt_commits=frozenset(),
+        states=foundation_work_states(),
     )
     assert isinstance(anchored, wpa.Attributed), anchored
 
@@ -1408,14 +1434,14 @@ def test_approval_window_open_stamp_unchanged_first_claim_rule() -> None:
         _stamped(ids, Lane.PLANNED, Lane.CLAIMED, _OPEN_SHA_C),
     ]
     # cycle=False: the first claim ever, even after a rewind, and no lane_branch_missing skip
-    assert wpa.approval_window_open_stamp(rewound, "WP01") == _OPEN_SHA_A
-    selection = window_opener_events(rewound, "WP01", cycle=False)
+    assert wpa.approval_window_open_stamp(rewound, "WP01", states=foundation_work_states()) == _OPEN_SHA_A
+    selection = window_opener_events(rewound, "WP01", cycle=False, states=foundation_work_states())
     assert selection.skipped_branch_missing == 0
     assert [event.to_lane for event in selection.candidates] == [Lane.CLAIMED, Lane.CLAIMED]
     # an unstamped first claim is never stood in for by a later stamped one
     unstamped_first = [_stamped(ids, Lane.PLANNED, Lane.CLAIMED, None), _stamped(ids, Lane.CLAIMED, Lane.IN_PROGRESS, _OPEN_SHA_B)]
-    assert wpa.approval_window_open_stamp(unstamped_first, "WP01") is None
+    assert wpa.approval_window_open_stamp(unstamped_first, "WP01", states=foundation_work_states()) is None
     # migration seeds and other work packages never count; no entry at all is None
     migrated = [_stamped(ids, Lane.PLANNED, Lane.CLAIMED, _OPEN_SHA_X, actor="migration:seed"), _stamped(ids, Lane.CLAIMED, Lane.IN_PROGRESS, _OPEN_SHA_B)]
-    assert wpa.approval_window_open_stamp(migrated, "WP01") == _OPEN_SHA_B
-    assert wpa.approval_window_open_stamp(migrated, "WP02") is None
+    assert wpa.approval_window_open_stamp(migrated, "WP01", states=foundation_work_states()) == _OPEN_SHA_B
+    assert wpa.approval_window_open_stamp(migrated, "WP02", states=foundation_work_states()) is None

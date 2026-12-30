@@ -232,8 +232,8 @@ def broken_stamp(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(lane_head, "_read_lane_head", real)
 
 
-def test_unstamped_approval_refuses_then_attest_lifts(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Scenario 5: an unstamped approval refuses APPROVAL_STAMP_MISSING; the per-WP attestation lifts it."""
+def test_unstamped_approval_refuses_until_approved_again(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario 5: an unstamped approval refuses APPROVAL_STAMP_MISSING; approving the work again lifts it."""
     build_and_approve(mission, "WP02")
     claim(mission, "WP01")
     implement(mission, "WP01")
@@ -247,9 +247,12 @@ def test_unstamped_approval_refuses_then_attest_lifts(mission: Mission, monkeypa
     rc, out = consolidate(mission)
 
     assert_refused(mission, rc, out, before, _MISSING)
-    assert "WP01" in out and "--attest-approved-reviewed WP01" in out, out
+    assert "WP01" in out, out
 
-    rc, out = consolidate(mission, "--attest-approved-reviewed", "WP01", "--attest-reason", "reviewed in PR #123")
+    send_back(mission, "WP01")
+    submit(mission, "WP01")
+    approve(mission, "WP01")
+    rc, out = consolidate(mission)
 
     assert_landed(mission, rc, out)
 

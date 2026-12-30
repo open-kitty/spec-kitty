@@ -175,6 +175,7 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "agent status validate": ((), 1, "outside"),
     "agent tasks add-history": (("missing", "--note", "missing"), 1, "outside"),
     "agent tasks check-terminability": ((), 1, "outside"),
+    "agent tasks discontinue": (("missing", "--reason", "missing"), 1, "outside"),
     "agent tasks finalize-tasks": ((), 1, "outside"),
     "agent tasks list-tasks": ((), 1, "outside"),
     "agent tasks map-requirements": ((), 1, "outside"),

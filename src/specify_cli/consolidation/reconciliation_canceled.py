@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from specify_cli.status import WorkStates
 from specify_cli.consolidation.canceled_attestation import OVERRIDABLE_REASONS
 from specify_cli.consolidation.git_probes import GitProbeError, commit_parents, commits_in_range, first_parent_commits_in_range
 from specify_cli.consolidation.reconciliation_claim_types import CanceledDependencyContent
@@ -209,6 +210,7 @@ def _resolve_mixed_lanes(
         repo_root=repo_root,
         lanes_manifest=lanes_manifest,
         events=events,
+        states=event_log.states(),
         stamps=stamps,
         excluded_canceled_wp_ids=excluded_canceled_wp_ids,
         coord_base_ref=coord_base_ref,
@@ -239,6 +241,7 @@ class _MixedLaneScope:
     repo_root: Path
     lanes_manifest: LanesManifest
     events: Sequence[Any]
+    states: WorkStates
     stamps: Mapping[str, str | None]
     excluded_canceled_wp_ids: frozenset[str]
     coord_base_ref: str
@@ -277,6 +280,7 @@ def _resolve_mixed_lane(scope: _MixedLaneScope, lane: ExecutionLane) -> tuple[se
         outcome: AttributionOutcome = resolve_canceled_wp(
             scope.repo_root,
             events=scope.events,
+            states=scope.states,
             lane_id=lane.lane_id,
             lane_wp_ids=lane.wp_ids,
             canceled_wp_id=wp_id,
@@ -549,7 +553,7 @@ def _unstamped_carried_refusal(
         _carried_unattributable_refusal(lane_id, wp_id, carrier_ids, Unattributable.for_reason(UnattributableReason.NO_STAMP, lane_id, wp_id))
         for lane_id, carrier_ids in carried.items()
         for wp_id in wps_by_lane[lane_id]
-        if wp_id not in liftable and lacks_lane_head_stamps(events, wp_id)
+        if wp_id not in liftable and lacks_lane_head_stamps(events, wp_id, event_log.states())
     ]
     return _join_refusals(refusals) if refusals else None
 
@@ -704,7 +708,7 @@ def _missing_canceled_branch_refusal(
     if events is None:
         detail = event_log.unreadable(lane.lane_id, lane.wp_ids[0]).detail
         return _UnreadableCanceledLane(lane.lane_id, branch, detail)
-    if not lane_never_started(events, lane.wp_ids):
+    if not lane_never_started(events, lane.wp_ids, event_log.states()):
         return _UnreadableCanceledLane(lane.lane_id, branch)
     if read_tip(repo_root, branch) is not None:
         return _UnreadableCanceledLane(lane.lane_id, branch)

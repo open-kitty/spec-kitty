@@ -35,7 +35,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from specify_cli.status import StatusEvent, WindowGap, WindowOpen, window_open_of
+from specify_cli.status import StatusEvent, WindowGap, WindowOpen, WorkStates, window_open_of
 
 from .approved_bound import (
     BoundRefusal,
@@ -86,6 +86,7 @@ def approval_windows(
     events: Sequence[StatusEvent],
     stamps: Mapping[str, str],
     *,
+    states: WorkStates,
     classes: Mapping[str, WindowOpen | WindowGap] | None = None,
 ) -> tuple[ApprovalWindow, ...]:
     """One :class:`ApprovalWindow` per work package of *stamps* (``{wp_id: approval stamp}``), in that order.
@@ -99,7 +100,7 @@ def approval_windows(
     windows: list[ApprovalWindow] = []
     for wp_id, stamp in stamps.items():
         recorded = (classes or {}).get(wp_id)
-        open_stamp = recorded.sha if isinstance(recorded, WindowOpen) else approval_window_open_stamp(events, wp_id)
+        open_stamp = recorded.sha if isinstance(recorded, WindowOpen) else approval_window_open_stamp(events, wp_id, states)
         window = ApprovalWindow(wp_id, open_stamp, stamp)
         if window.degraded:
             logger.info("%s has no stamped claim: its approval window opens at the claim base (A-8)", wp_id)
@@ -180,6 +181,7 @@ def check_write_branch(
     branch: str,
     approved_wp_ids: Iterable[str],
     accepting: Collection[str],
+    states: WorkStates,
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -223,14 +225,14 @@ def check_write_branch(
     stamps = dict(effective or {})
     if not stamps:
         return ()
-    opened = classes if classes is not None else _write_branch_classes(repo_root, events, approved, branch_tip)
+    opened = classes if classes is not None else _write_branch_classes(repo_root, events, approved, branch_tip, states)
     return _window_refusals(
         repo_root,
         lane_id=lane_id,
         branch=branch,
         tip=branch_tip,
         claim_base=claim_base,
-        windows=approval_windows(events, stamps, classes=opened),
+        windows=approval_windows(events, stamps, states=states, classes=opened),
         exempt=lane_exempt_commits(repo_root, claim_base, anchor_list),
         is_bookkeeping=is_bookkeeping,
     )
@@ -244,6 +246,7 @@ def check_write_branch_windows(
     branch: str,
     approved_wp_ids: Iterable[str],
     accepting: Collection[str],
+    states: WorkStates,
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -256,7 +259,7 @@ def check_write_branch_windows(
     is reported in the gaps, sorted by work package, whatever the verdict.
     """
     approved = tuple(sorted(approved_wp_ids))
-    classes = _write_branch_classes(repo_root, events, approved, tip)
+    classes = _write_branch_classes(repo_root, events, approved, tip, states)
     gaps = tuple(GapEntry.from_gap(wp_id, lane_id, opened) for wp_id, opened in classes.items() if isinstance(opened, WindowGap))
     refusals = check_write_branch(
         repo_root,
@@ -265,6 +268,7 @@ def check_write_branch_windows(
         branch=branch,
         approved_wp_ids=approved,
         accepting=accepting,
+        states=states,
         claim_base=claim_base,
         anchors=anchors,
         is_bookkeeping=is_bookkeeping,
@@ -280,6 +284,7 @@ def submission_refusals(
     events: Sequence[StatusEvent],
     lane_id: str,
     branch: str,
+    states: WorkStates,
     claimed_wp_ids: Iterable[str],
     claim_base: str,
     anchors: Iterable[str],
@@ -303,7 +308,8 @@ def submission_refusals(
     claimed = tuple(sorted(set(claimed_wp_ids)))
     if not claimed:
         return ()
-    windows = approval_windows(events, dict.fromkeys(claimed, tip), classes=_write_branch_classes(repo_root, events, claimed, tip))
+    classes = _write_branch_classes(repo_root, events, claimed, tip, states)
+    windows = approval_windows(events, dict.fromkeys(claimed, tip), states=states, classes=classes)
     if any(window.degraded for window in windows):
         return ()
     return _window_refusals(
@@ -344,9 +350,11 @@ def render_submission_refusals(refusals: Sequence[BoundRefusal], wp_id: str, tar
     return "\n".join(lines)
 
 
-def _write_branch_classes(repo_root: Path, events: Sequence[StatusEvent], approved: Sequence[str], tip: str) -> dict[str, WindowOpen | WindowGap]:
+def _write_branch_classes(
+    repo_root: Path, events: Sequence[StatusEvent], approved: Sequence[str], tip: str, states: WorkStates
+) -> dict[str, WindowOpen | WindowGap]:
     on_lane, is_ancestor = bind_lane_predicates(repo_root, tip)
-    return classify_windows(events, approved, on_lane=on_lane, is_ancestor=is_ancestor)
+    return classify_windows(events, approved, states=states, on_lane=on_lane, is_ancestor=is_ancestor)
 
 
 _LanePredicates = tuple[Callable[[str], bool], Callable[[str, str], bool]]
@@ -382,11 +390,12 @@ def classify_windows(
     events: Sequence[StatusEvent],
     wp_ids: Iterable[str],
     *,
+    states: WorkStates,
     on_lane: Callable[[str], bool],
     is_ancestor: Callable[[str, str], bool],
 ) -> dict[str, WindowOpen | WindowGap]:
     """``{wp_id: window open SHA or typed gap}`` for *wp_ids*, in that order (pure over the two predicates)."""
-    return {wp_id: window_open_of(events, wp_id, on_lane=on_lane, is_ancestor=is_ancestor) for wp_id in wp_ids}
+    return {wp_id: window_open_of(events, wp_id, states=states, on_lane=on_lane, is_ancestor=is_ancestor) for wp_id in wp_ids}
 
 
 def lane_windows(classes: Mapping[str, WindowOpen | WindowGap], stamps: Mapping[str, str | None]) -> tuple[ApprovalWindow, ...]:

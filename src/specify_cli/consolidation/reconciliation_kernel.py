@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.consolidation.git_probes import GitProbeError, commits_in_range, first_parent_commits_in_range
 from specify_cli.consolidation.wp_attribution import Unattributable, UnattributableReason
@@ -19,6 +19,9 @@ from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, WORKTREES_D
 from specify_cli.invocation.op_commit_policy import ROOT_KITTY_OPS_RECORD_RE
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
+
+if TYPE_CHECKING:
+    from specify_cli.status import WorkStates
 
 
 # A repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan (#2251) — anchored to the
@@ -191,6 +194,7 @@ class _ClaimEventLog:
         self._annotations: Sequence[Any] = ()
         self._error: Exception | None = None
         self._accepting: frozenset[str] | None = None
+        self._states: WorkStates | None = None
 
     def read(self) -> Sequence[Any] | None:
         """The events in append order, or ``None`` when the log cannot be read (then use :meth:`unreadable`)."""
@@ -231,6 +235,16 @@ class _ClaimEventLog:
         if self._accepting is None:
             self._accepting = accepted_states(resolve_work_package_lifecycle(self._feature_dir))
         return self._accepting
+
+    def states(self) -> WorkStates:
+        """What the states of the recorded lifecycle mean for work windows, and whose work an operator discontinued; read once."""
+        from specify_cli.status import act_head, discontinuations, recorded_work_states
+
+        if self._states is None:
+            self.read()
+            heads = {wp_id: act_head(act) for wp_id, act in discontinuations(self._annotations).items()}
+            self._states = recorded_work_states(self._feature_dir).with_discontinued(heads)
+        return self._states
 
     def unreadable(self, lane_id: str, wp_id: str) -> Unattributable:
         """The ``events_unreadable`` outcome naming *lane_id* / *wp_id* and the store error."""

@@ -383,13 +383,15 @@ def _base_is_spent(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedC
     was not consumed. A log that cannot be read counts as spent, so the window opens at the head.
     """
     from .read_surface import read_status_events, resolve_status_read
+    from .work_states import recorded_work_states
     from .wp_window import WP_WINDOW_KEY, parse_wp_window
     from .wp_window_selector import window_opener_events
 
     try:
         # The one status read door (ADR 2026-11-06-2), as every status reader uses.
-        events = read_status_events(resolve_status_read(repo_root, mission_slug, owned=owned))
-        if window_opener_events(events, wp_id, cycle=True).candidates:
+        surface = resolve_status_read(repo_root, mission_slug, owned=owned)
+        events = read_status_events(surface)
+        if window_opener_events(events, wp_id, cycle=True, states=recorded_work_states(surface.parser_dir)).candidates:
             return True
         for event in events:
             metadata = event.policy_metadata if event.wp_id == wp_id else None

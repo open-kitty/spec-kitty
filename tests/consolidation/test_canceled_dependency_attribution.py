@@ -49,6 +49,7 @@ from tests.terminus.canceled_dependency_support import (
 )
 from tests.terminus.conftest import CoordMission, PlantedChange, build_coord_mission_mixed_lane_canceled
 from tests.terminus.conftest import _git as git
+from tests._support.standing import foundation_work_states
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -223,7 +224,9 @@ def test_attesting_an_unstamped_wp_never_lifts_a_stamped_sibling_of_the_same_can
     assert manifest is not None
     two_wp_lane = replace(manifest, lanes=[replace(lane, wp_ids=("WP01", "WP03")) if lane.lane_id == LANE_A else lane for lane in manifest.lanes])
     events = read_events(_status_dir(mission))
-    assert wpa.lacks_lane_head_stamps(events, "WP03") and not wpa.lacks_lane_head_stamps(events, "WP01"), "fixture precondition: one stamped, one unstamped"
+    assert wpa.lacks_lane_head_stamps(events, "WP03", states=foundation_work_states()) and not wpa.lacks_lane_head_stamps(
+        events, "WP01", states=foundation_work_states()
+    ), "fixture precondition: one stamped, one unstamped"
     attest_superseded(_status_dir(built.mission), "WP03")
 
     claim = build_approved_wp_set(
@@ -272,13 +275,13 @@ def test_lacks_lane_head_stamps_is_event_only(tmp_path: Path) -> None:
     built = build_canceled_dependency_mission(tmp_path, mid8="01M5569X")
     mission = built.mission
 
-    assert wpa.lacks_lane_head_stamps(read_events(_status_dir(mission)), "WP01") is False
-    assert wpa.lacks_lane_head_stamps([], "WP01") is False, "a WP that never entered implementation has nothing to attribute"
+    assert wpa.lacks_lane_head_stamps(read_events(_status_dir(mission)), "WP01", states=foundation_work_states()) is False
+    assert wpa.lacks_lane_head_stamps([], "WP01", states=foundation_work_states()) is False, "a WP that never entered implementation has nothing to attribute"
 
     strip_lane_head_stamps(mission, "WP01")
     events = read_events(_status_dir(mission))
-    assert wpa.lacks_lane_head_stamps(events, "WP01") is True
-    assert wpa.lacks_lane_head_stamps(events, "WP02") is False
+    assert wpa.lacks_lane_head_stamps(events, "WP01", states=foundation_work_states()) is True
+    assert wpa.lacks_lane_head_stamps(events, "WP02", states=foundation_work_states()) is False
 
 
 # --------------------------------------------------------------------------- #

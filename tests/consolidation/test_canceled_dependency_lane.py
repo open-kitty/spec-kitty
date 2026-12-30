@@ -23,7 +23,9 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.standing import served_row
+from tests._support.standing import foundation_work_states
 from specify_cli.policy.lane_tip_recorder import install_lane_tip_recorder
 from specify_cli.consolidation.reconciliation import (
     _ClaimEventLog,
@@ -282,6 +284,7 @@ def _event_log(dep: Dep, events: list[StatusEvent] | None) -> _ClaimEventLog:
     """A claim event-log reader over a Mission whose ledger holds exactly *events* (``None``: it has no ledger)."""
     feature_dir = dep.repo.parent / "feature"
     feature_dir.mkdir(exist_ok=True)
+    ensure_recorded_lifecycle(feature_dir)
     if events is not None:
         use_real_services()
         use_empty_services()
@@ -540,6 +543,7 @@ def _resolve_in_lane_b(dep: Dep, *, never_exempt: frozenset[str]) -> Attributed 
         is_bookkeeping=lambda _path: False,
         closed_world_anchors=[_branch("lane-a")],
         never_exempt_commits=never_exempt,
+        states=foundation_work_states(),
     )
 
 

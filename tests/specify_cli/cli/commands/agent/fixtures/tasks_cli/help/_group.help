@@ -9,6 +9,7 @@ move-task Move task between lanes (planned → claimed → in_progress → for_r
 mark-status Record subtask status for one or more tasks.
 list-tasks List tasks with optional lane filtering.
 add-history Record a history note in the Mission's ledger.
+discontinue Stop a work package's work without moving it: an operator's decision, recorded with its reason.
 finalize-tasks Parse tasks.md and inject dependencies into WP frontmatter.
 map-requirements Register requirement-to-WP mappings with immediate validation.
 validate-workflow Validate task metadata structure and workflow consistency.

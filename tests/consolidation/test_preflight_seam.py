@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.standing import served_rows
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import serve_self_approvals
@@ -31,8 +32,7 @@ from specify_cli.consolidation._constants import HollowReviewWarnings
 from specify_cli.consolidation.state import ConsolidationState, get_state_path
 from specify_cli.consolidation import entry_preflight
 from mission_runtime import Establishment, TopologySurface, WriteLocation
-from specify_cli.status import emit_reviewer_self_approval
-from tests._support.status_seed import seed_status_rows, start_ledger, status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = pytest.mark.fast
 
@@ -65,302 +65,6 @@ def test_domain_preflight_has_no_push_preflight_module_import() -> None:
 # --- hollow-review split: force_count -------------------------------------
 
 
-def test_collect_force_count_warnings_threshold(tmp_path: Path) -> None:
-    _force_moves(tmp_path, "WP01", 2)
-    _force_moves(tmp_path, "WP02", 1)
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01", "WP02", "WP03"}, warnings)
-    assert warnings == {"WP01": ["force_count=2"]}
-
-
-def test_collect_force_count_warnings_no_work_package_status(tmp_path: Path) -> None:
-    start_ledger(tmp_path)
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-
-
-def _write_transition(
-    feature_dir: Path,
-    *,
-    wp_id: str,
-    to_lane: str,
-    actor: object,
-    at: str,
-    review_ref: str | None = None,
-) -> None:
-    """Record one move of *wp_id* by *actor*, from the state its last recorded move left it in."""
-    recorded = [row for row in status_rows(feature_dir) if row["wp_id"] == wp_id] if (feature_dir / "meta.json").exists() else []
-    from_lane = recorded[-1]["to_lane"] if recorded else "planned"
-    seed_status_rows(
-        feature_dir,
-        [
-            {
-                "event_id": str(ULID()),
-                "wp_id": wp_id,
-                "to_lane": to_lane,
-                "from_lane": from_lane,
-                "at": at,
-                "actor": actor,
-                "force": from_lane == to_lane,
-                "execution_mode": "worktree",
-                "review_ref": review_ref,
-            }
-        ],
-    )
-
-
-def _force_moves(feature_dir: Path, wp_id: str, count: int) -> None:
-    """Record *count* forced moves of *wp_id* that no review documents."""
-    seed_status_rows(
-        feature_dir,
-        [
-            {
-                "event_id": str(ULID()),
-                "wp_id": wp_id,
-                "from_lane": "planned",
-                "to_lane": "planned",
-                "at": "2026-07-20T00:00:00+00:00",
-                "actor": "operator",
-                "force": True,
-                "reason": "fixture",
-                "execution_mode": "worktree",
-            }
-            for _ in range(count)
-        ],
-    )
-
-
-# --- hollow-review: item #9 reviewer-identity disambiguation --------------
-
-
-def test_latest_actor_for_transition_picks_the_latest_in_append_order(tmp_path: Path) -> None:
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-a",
-        at="2026-07-21T00:00:00Z",
-    )
-    # Rework cycle: a second, later claim by a different implementer.
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-b",
-        at="2026-07-21T01:00:00Z",
-    )
-    # The full identity is ``tool:model:profile`` (#5340): a bare compact actor is its tool alone.
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "in_progress") == "implementer-b::"
-
-
-def test_latest_actor_for_transition_no_work_package_status(tmp_path: Path) -> None:
-    start_ledger(tmp_path)
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
-
-
-def test_latest_actor_for_transition_no_matching_wp_or_lane(tmp_path: Path) -> None:
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-a",
-        at="2026-07-21T00:00:00Z",
-    )
-    assert preflight._latest_actor_for_transition(tmp_path, "WP02", "in_progress") is None
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
-
-
-def test_independent_reviewer_confirmed_when_actors_differ(tmp_path: Path) -> None:
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-ivan",
-        at="2026-07-21T00:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="reviewer-renata",
-        at="2026-07-21T01:00:00Z",
-    )
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is True
-
-
-def test_independent_review_not_confirmed_after_a_forced_operator_reopen(tmp_path: Path) -> None:
-    """#6955: a forced reopen then self-approval is not an independent review.
-
-    The operator-rewind sentinel must not make the reopen look like a reviewer
-    verdict; if it did, the re-opener would drop out of the implementer
-    projection and their own approval would read as independent (found by the
-    independent review of this mission).
-    """
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-ivan",
-        at="2026-07-21T00:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="reviewer-renata",
-        at="2026-07-21T01:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="codex-operator",
-        at="2026-07-21T02:00:00Z",
-        review_ref="force-override",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="codex-operator",
-        at="2026-07-21T03:00:00Z",
-    )
-    # A different identity re-opened and then approved: not independent, even
-    # though the earlier implementer differs from the approver.
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-def test_independent_reviewer_not_confirmed_when_actors_match(tmp_path: Path) -> None:
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-ivan",
-        at="2026-07-21T00:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="implementer-ivan",
-        at="2026-07-21T01:00:00Z",
-    )
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-def test_independent_reviewer_not_confirmed_when_actor_unknown(tmp_path: Path) -> None:
-    # No in_progress transition at all -- absence of evidence must not
-    # suppress the warning.
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="reviewer-renata",
-        at="2026-07-21T01:00:00Z",
-    )
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-@pytest.mark.parametrize("placeholder", ["user", "unknown", "implement-command", '{"tool": "user", "role": "reviewer", "profile": null, "model": null}'])
-def test_a_placeholder_approver_is_not_an_independent_reviewer(tmp_path: Path, placeholder: str) -> None:
-    """#6715 review cycle 1: a generic placeholder approver is unknown, so the review is not confirmed independent."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
-    actor: object = json.loads(placeholder) if placeholder.startswith("{") else placeholder
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=actor, at="2026-07-21T01:00:00Z")
-
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-def test_a_placeholder_approval_after_a_real_one_is_unknown(tmp_path: Path) -> None:
-    """The latest approval decides: a later placeholder approval does not fall back to an earlier real reviewer."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="user", at="2026-07-21T02:00:00Z")
-
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-def test_a_blank_approval_after_a_real_one_is_unknown(tmp_path: Path) -> None:
-    """#6715 squad fold: a newer approval whose actor carries no identity leaves the approver unknown, never the older reviewer."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor="claude", at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="bob", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="   ", at="2026-07-21T02:00:00Z")
-
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") is None
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is False
-
-
-@pytest.mark.parametrize(
-    ("implementer", "approver", "independent"),
-    [
-        pytest.param("claude:claude-opus:implementer-ivan", "claude", False, id="approver-bare-same-tool"),
-        pytest.param("claude", "claude:x", False, id="implementer-bare-same-tool"),
-        pytest.param("claude:claude-opus:implementer-ivan", "claude:claude-opus:reviewer-renata", True, id="same-tool-different-profile"),
-        pytest.param("claude", "codex", True, id="different-tools"),
-    ],
-)
-def test_independence_is_segment_wise(tmp_path: Path, implementer: str, approver: str, independent: bool) -> None:
-    """#6715 squad fold, operator ruling R1: a segment recorded on only one side never proves independence."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="in_progress", actor=implementer, at="2026-07-21T00:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor=approver, at="2026-07-21T01:00:00Z")
-
-    assert preflight._independent_reviewer_confirmed(tmp_path, "WP01") is independent
-
-
-def test_collect_force_count_warnings_suppressed_when_reviewer_differs(tmp_path: Path) -> None:
-    """The field-reported false positive: force_count>=2 alone used to warn
-    regardless of whether the review was genuinely independent."""
-    _force_moves(tmp_path, "WP01", 3)
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-ivan",
-        at="2026-07-21T00:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="reviewer-renata",
-        at="2026-07-21T01:00:00Z",
-    )
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {}
-
-
-def test_collect_force_count_warnings_kept_when_same_actor(tmp_path: Path) -> None:
-    _force_moves(tmp_path, "WP01", 3)
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="in_progress",
-        actor="implementer-ivan",
-        at="2026-07-21T00:00:00Z",
-    )
-    _write_transition(
-        tmp_path,
-        wp_id="WP01",
-        to_lane="approved",
-        actor="implementer-ivan",
-        at="2026-07-21T01:00:00Z",
-    )
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {"WP01": ["force_count=3"]}
-
-
-def test_collect_force_count_warnings_kept_when_nobody_reviewed(tmp_path: Path) -> None:
-    """Fail-safe default: with no approval on record to judge, keep warning."""
-    _force_moves(tmp_path, "WP01", 3)
-    warnings: HollowReviewWarnings = {}
-    preflight._collect_force_count_warnings(tmp_path, {"WP01"}, warnings)
-    assert warnings == {"WP01": ["force_count=3"]}
-
-
 # --- hollow-review split: self-approval -----------------------------------
 
 
@@ -376,14 +80,6 @@ def test_collect_self_approval_warnings_from_events(tmp_path: Path, predetermine
     assert "WP01" in warnings
     assert "ReviewerSelfApproval" in warnings["WP01"][0]
     assert "reviewer-renata failed: timeout" in warnings["WP01"][0]
-
-
-def test_collect_hollow_review_warnings_merges_both_sources(tmp_path: Path) -> None:
-    _force_moves(tmp_path, "WP01", 3)
-    emit_reviewer_self_approval(tmp_path, tmp_path, mission_slug="m", wp_id="WP01", **_RENATA)
-    result = preflight._collect_hollow_review_warnings(tmp_path, ["WP01"])
-    assert result["WP01"][0] == "force_count=3"
-    assert "ReviewerSelfApproval" in result["WP01"][1]
 
 
 # --- review-artifact gate: both branches -----------------------------------
@@ -667,6 +363,7 @@ def test_warn_or_confirm_noop_without_warnings(tmp_path: Path) -> None:
     The terminal is forced interactive and the prompt would decline, so the
     empty-warnings early return is the only thing that keeps the merge going.
     """
+    ensure_recorded_lifecycle(tmp_path)
     start_ledger(tmp_path)
     with (
         patch.dict("os.environ", {"SPEC_KITTY_FORCE_INTERACTIVE": "1"}),
@@ -679,9 +376,10 @@ def test_warn_or_confirm_noop_without_warnings(tmp_path: Path) -> None:
 
 
 def test_warn_or_confirm_aborts_when_user_declines(tmp_path: Path) -> None:
+    ensure_recorded_lifecycle(tmp_path)
     start_ledger(tmp_path)
     with (
-        patch.object(preflight, "_collect_hollow_review_warnings", return_value={"WP01": ["force_count=2"]}),
+        patch.object(preflight, "_collect_hollow_review_warnings", return_value={"WP01": ["ReviewerSelfApproval"]}),
         # #2912: the gate now routes through is_interactive(); force the
         # interactive confirm path via the documented escape hatch.
         patch.dict("os.environ", {"SPEC_KITTY_FORCE_INTERACTIVE": "1"}),
@@ -1239,11 +937,3 @@ def test_pre_mutation_refusal_for_an_interrupted_fold_prints_the_fold_guidance_n
     assert "an earlier run was interrupted inside the one-directory fold" in out
     assert "spec-kitty consolidate --abort" in out
     assert "Merge aborted before any state change" not in out
-
-
-def test_latest_actor_for_transition_follows_append_order_not_the_timestamp(tmp_path: Path) -> None:
-    """#5340: both sides of the hollow-review check read the one lenient reader in append order."""
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-a", at="2026-07-21T01:00:00Z")
-    _write_transition(tmp_path, wp_id="WP01", to_lane="approved", actor="reviewer-b", at="2026-07-21T00:00:00Z")
-
-    assert preflight._latest_actor_for_transition(tmp_path, "WP01", "approved") == "reviewer-b::"

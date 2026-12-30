@@ -52,6 +52,7 @@ from specify_cli.status import InnerStateChanged, Lane, StatusEvent, will_not_la
 
 if TYPE_CHECKING:
     from specify_cli.consolidation.wp_attribution import Unattributable
+    from specify_cli.status import WorkStates
 
 __all__ = [
     "INCORPORATE_CONFLICT_EXIT",
@@ -286,7 +287,7 @@ def _refuse_attributed_commits(repo_root: Path, commits: frozenset[str], lane_id
         raise _refusal(lane_id, wp_id, stamp, f"reaches commits ({', '.join(_short(sha) for sha in under)})")
 
 
-def _canceled_window_merges(repo_root: Path, events: Sequence[StatusEvent], wp_id: str, stamp: str, base_ref: str) -> list[str]:
+def _canceled_window_merges(repo_root: Path, status: _MissionStatus, wp_id: str, stamp: str, base_ref: str) -> list[str]:
     """The merges the stamp reaches beyond *base_ref* (through any parent) that lie inside *wp_id*'s work windows.
 
     ``resolve_canceled_wp`` never attributes a merge to a work package, so content folded into a
@@ -299,7 +300,7 @@ def _canceled_window_merges(repo_root: Path, events: Sequence[StatusEvent], wp_i
     from specify_cli.consolidation.wp_attribution import merges_in_canceled_windows
 
     merges = merges_beyond(repo_root, stamp, [base_ref])
-    inside = merges_in_canceled_windows(repo_root, events, [wp_id], merges)
+    inside = merges_in_canceled_windows(repo_root, status.events, [wp_id], merges, status.states)
     return [sha for sha in merges if sha in inside]
 
 
@@ -325,14 +326,12 @@ def _merge_own_paths(repo_root: Path, merge: str, lane_id: str, attributes_sourc
         raise _attributes_refusal(f"{lane_id}: merge {_short(merge)} in a canceled work window", exc) from exc
 
 
-def _refuse_canceled_merges(
-    repo_root: Path, events: Sequence[StatusEvent], lane_id: str, wp_id: str, stamp: str, *, base_ref: str, attributes_source: str | None
-) -> None:
+def _refuse_canceled_merges(repo_root: Path, status: _MissionStatus, lane_id: str, wp_id: str, stamp: str, *, base_ref: str, attributes_source: str | None) -> None:
     """Refuse when the stamp reaches a merge in the canceled WP's window that adds content of its own, or cannot be judged."""
     from specify_cli.consolidation import git_probes
 
     try:
-        merges = _canceled_window_merges(repo_root, events, wp_id, stamp, base_ref)
+        merges = _canceled_window_merges(repo_root, status, wp_id, stamp, base_ref)
     except git_probes.GitProbeError as exc:
         raise _refusal(lane_id, wp_id, stamp, f"cannot be cleared: a merge in the window cannot be judged ({exc})") from exc
     for merge in merges:
@@ -372,6 +371,7 @@ def _refuse_canceled_content_under_stamp(
         outcome = resolve_canceled_wp(
             repo_root,
             events=events,
+            states=status.states,
             lane_id=sibling.lane_id,
             lane_wp_ids=sibling.wp_ids,
             canceled_wp_id=wp_id,
@@ -386,7 +386,7 @@ def _refuse_canceled_content_under_stamp(
                 continue
             raise _unattributable_refusal(sibling.lane_id, wp_id, outcome, overridable=outcome.reason in OVERRIDABLE_REASONS, route=route)
         _refuse_attributed_commits(repo_root, outcome.commits, sibling.lane_id, wp_id, stamp)
-        _refuse_canceled_merges(repo_root, events, sibling.lane_id, wp_id, stamp, base_ref=base_ref, attributes_source=attributes_source)
+        _refuse_canceled_merges(repo_root, status, sibling.lane_id, wp_id, stamp, base_ref=base_ref, attributes_source=attributes_source)
 
 
 def _resolve_sibling_stamp(
@@ -442,6 +442,8 @@ class _MissionStatus:
     work_packages: Mapping[str, Mapping[str, Any]]
     #: The states the recorded lifecycle lands work from: a move into one is an acceptance.
     accepting: frozenset[str]
+    #: What each state of that lifecycle means for a work window.
+    states: WorkStates
     annotations: Sequence[InnerStateChanged] = ()
 
 
@@ -451,8 +453,11 @@ def _read_status(repo_root: Path, mission_slug: str) -> _MissionStatus:
         StoreError,
         TransitionError,
         accepted_states,
+        act_head,
+        discontinuations,
         materialize_status,
         read_status_stream,
+        recorded_work_states,
         resolve_status_read,
         resolve_work_package_lifecycle,
     )
@@ -461,7 +466,9 @@ def _read_status(repo_root: Path, mission_slug: str) -> _MissionStatus:
         surface = resolve_status_read(repo_root, mission_slug)
         accepting = accepted_states(resolve_work_package_lifecycle(surface.parser_dir))
         stream = read_status_stream(surface)
-        return _MissionStatus(stream.transitions, materialize_status(surface).work_packages, accepting, stream.annotations)
+        heads = {wp_id: act_head(act) for wp_id, act in discontinuations(stream.annotations).items()}
+        states = recorded_work_states(surface.parser_dir).with_discontinued(heads)
+        return _MissionStatus(stream.transitions, materialize_status(surface).work_packages, accepting, states, stream.annotations)
     except (OSError, StoreError, TransitionError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable) as exc:
         raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"the status of {mission_slug} cannot be read: {exc}") from exc
 

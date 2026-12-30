@@ -212,12 +212,6 @@ def test_ownership_is_never_read_from_a_coordination_copy(tmp_path: Path) -> Non
     assert ev.read_wp_ownership(repo, _SLUG, coord_dir, ["WP01"])[0] == {}
 
 
-def test_constants_for_the_attestation_writers() -> None:
-    assert ev.NO_IMPLEMENTATION == "no_implementation"
-    assert ev.is_no_implementation_attestation({"attestation": "no_implementation"})
-    assert not ev.is_no_implementation_attestation({"attestation": "approved_reviewed"}) and not ev.is_no_implementation_attestation(None)
-
-
 # --------------------------------------------------------------------------- lanes / coord verdicts
 
 

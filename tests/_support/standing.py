@@ -11,7 +11,7 @@ import functools
 from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from specify_cli.status import INCORPORATION_KEY
+from specify_cli.status import INCORPORATION_KEY, WorkStates, work_states
 from specify_cli.status.standing import Standing, standing_of
 from tests._support.mission_definition import pinned_definitions
 
@@ -29,6 +29,15 @@ def pinned_lifecycle() -> RecordedLifecycle:
     lifecycle = work_package_lifecycle(load_mission_definition(pinned_definitions() / "software-dev"))
     assert lifecycle is not None
     return lifecycle
+
+
+@functools.cache
+def foundation_work_states() -> WorkStates:
+    """What each state of the pinned software-dev means for a work window."""
+    from runtime.next.lifecycle_definition import mission_work
+    from runtime.next.mission_definition import load_mission_definition
+
+    return work_states(mission_work(load_mission_definition(pinned_definitions() / "software-dev")))
 
 
 #: The states the foundation lifecycle lands work from: a move into one is an acceptance.

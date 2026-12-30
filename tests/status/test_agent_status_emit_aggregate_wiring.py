@@ -470,6 +470,7 @@ def test_emit_reaches_transition_when_coord_declared_before_worktree_materialize
             from_lane="planned",
             to_lane=request.to_lane,
             actor=request.actor,
+            policy_metadata=None,
         )
 
     with patch.object(aggregate_mod.MissionStatus, "transition", _fake_transition):
@@ -512,6 +513,7 @@ def test_emit_resolves_bare_modern_mission_slug_before_aggregate_load(
             from_lane="planned",
             to_lane=request.to_lane,
             actor=request.actor,
+            policy_metadata=None,
         )
 
     with patch.object(aggregate_mod.MissionStatus, "transition", _fake_transition):

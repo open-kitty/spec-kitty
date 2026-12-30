@@ -193,6 +193,11 @@ from .standing import (
 from .resolved_binding import (
     ResolvedBinding,
 )
+from .work_states import (
+    WorkStates,
+    recorded_work_states,
+    work_states,
+)
 from .wp_view import (
     AuthoredGroup,
     ResolvedGroup,
@@ -412,7 +417,6 @@ from .lane_head import (
 # consolidation-window-provenance-01M6Y84D pre-PR fold (M5): the one ``wp_window`` codec,
 # shared by the status writer and the consolidation reader, re-exported for SR-2.
 from .wp_window import (
-    WINDOW_OPENING_LANES,
     WP_WINDOW_KEY,
     ParsedWpWindow,
     RecordedGapReason,
@@ -657,7 +661,9 @@ __all__ = [
     "LANE_HEAD_KEY",
     "LANE_HEAD_PRESYNC_KEY",
     "WP_WINDOW_KEY",
-    "WINDOW_OPENING_LANES",
+    "WorkStates",
+    "recorded_work_states",
+    "work_states",
     "ParsedWpWindow",
     "RecordedGapReason",
     "parse_wp_window",

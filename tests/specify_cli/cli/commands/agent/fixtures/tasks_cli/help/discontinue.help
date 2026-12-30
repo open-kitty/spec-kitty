@@ -1,0 +1,16 @@
+Usage: tasks discontinue [OPTIONS] {task_id}
+Stop a work package's work without moving it: an operator's decision, recorded with its reason.
+The work package keeps its state. Nobody is handed it, it cannot be moved, and consolidate refuses
+work of it that is still live on a branch.
+Examples:
+spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --reason "Superseded by WP05"
+spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --resume --reason "WP05 was dropped"
+Arguments
+* task_id <str> Work package ID (e.g., WP01) [required]
+Options
+* --reason <str> Why its work stops, or goes on [required]
+--mission <str> Mission slug
+--actor <str> Who decides; defaults to the user [default: user]
+--resume Take the work of a discontinued work package up again
+--json Output JSON format
+--help -h Show this message and exit.

@@ -30,6 +30,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
 from specify_cli.status import read_events
 from tests._support.git_cli import git_out
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_rows, start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -189,6 +190,7 @@ def _build(
     for wp_id in (*code_wps, *planning_wps):
         (fx.feature_dir / "tasks" / f"{wp_id}-work.md").write_text(_wp_file(wp_id), encoding="utf-8")
     write_lanes_json(fx.feature_dir, _manifest(pin, planning_wps, code_wps))
+    ensure_recorded_lifecycle(fx.feature_dir)
     for relpath in before_claim:
         (repo / relpath).parent.mkdir(parents=True, exist_ok=True)
         (repo / relpath).write_text("planning-time draft\n", encoding="utf-8")
@@ -408,20 +410,18 @@ def test_a_code_lane_beside_the_planning_lane_has_no_planning_window(tmp_path: P
 # ---------------------------------------------------------------- planning_approval_end (#7860 review M1)
 
 
-def _force_approve(fx: _Fixture, wp_id: str, *, attestation: bool = False) -> str:
-    """Record a forced move into ``approved`` (no review), or a no-implementation attestation of it; returns the branch head."""
-    event = _event(fx, wp_id, "approved" if attestation else "in_progress", "approved", "operator")
+def _force_approve(fx: _Fixture, wp_id: str) -> str:
+    """Record a forced move into ``approved`` (no review); returns the branch head."""
+    event = _event(fx, wp_id, "in_progress", "approved", "operator")
     event["force"] = True
-    if attestation:
-        event["policy_metadata"] = {"attestation": wp_evidence.NO_IMPLEMENTATION}
     event["reason"] = "operator decision"
     _record(fx, [event])
     return _git(fx.repo, "rev-parse", "HEAD")
 
 
-@pytest.mark.parametrize("case", ["review_approval", "forced_move_skips_attestation", "no_approval", "not_on_mission_branch"])
+@pytest.mark.parametrize("case", ["review_approval", "forced_approval", "no_approval", "not_on_mission_branch"])
 def test_planning_approval_end_is_the_head_the_approval_recorded(tmp_path: Path, case: str) -> None:
-    """The window end is the Mission branch head the newest approval recorded; with no review approval, the newest forced move (never an attestation)."""
+    """The window end is the Mission branch head the newest approval recorded; a forced approval is one."""
     # ``not_on_mission_branch``: an explicit Mission's planning lane never writes to a Mission branch. Since
     # ADR 2026-11-06-3 Amendment 2026-12-03 an explicit ``lanes_with_coord`` Mission whose planning branch
     # (its target) no checkout holds refuses PLANNING_CHECKOUT_MISSING before this window is read, so the
@@ -433,10 +433,8 @@ def test_planning_approval_end_is_the_head_the_approval_recorded(tmp_path: Path,
     if case == "review_approval":
         _approve(fx, "WP02")
         expected = _git(fx.repo, "rev-parse", "HEAD")
-    elif case == "forced_move_skips_attestation":
+    elif case == "forced_approval":
         expected = _force_approve(fx, "WP02")
-        _commit_file(fx.repo, _OWNED["WP02"], "# later\n", "feat(WP02): after the approval")
-        _force_approve(fx, "WP02", attestation=True)
 
     _commit_file(fx.repo, _OWNED["WP02"], "# later still\n", "feat(WP02): later")
     events = read_events(fx.feature_dir)

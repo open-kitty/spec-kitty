@@ -82,15 +82,16 @@ from specify_cli.lanes.for_review_gate import mission_tasks_index_path, status_o
 from specify_cli.mission_metadata import load_meta_or_empty
 from specify_cli.ownership.matching import matches_owned, owned_patterns
 from specify_cli.status import (
-    Lane,
     OpenerSelection,
     StatusEvent,
     StatusReadSurface,
     WindowGapReason,
     WindowOpen,
+    WorkStates,
     is_migration_event,
     read_lane_head,
     read_status_events,
+    recorded_work_states,
     resolve_status_read,
     stamp_of,
     window_open_of,
@@ -330,6 +331,8 @@ class _Context:
     wp_id: str
     surface: StatusReadSurface
     events: list[StatusEvent]
+    #: What each state of the recorded lifecycle means for a work window.
+    states: WorkStates
     selection: OpenerSelection
     #: The write branch's live head (``status.read_lane_head``), ``None`` when it has none.
     live_head: str | None
@@ -366,12 +369,13 @@ class _Context:
 
 
 def _submission(ctx: _Context) -> StatusEvent | None:
-    """The newest non-migration ``for_review`` event of the work package after its window opener (P14)."""
+    """The newest non-migration move that handed the work package over after its window opener (P14)."""
     opener = ctx.first_opener
     if opener is None:
         return None
     start = ctx.events.index(opener)
-    submissions = [event for event in ctx.events[start + 1 :] if event.wp_id == ctx.wp_id and event.to_lane == Lane.FOR_REVIEW and not is_migration_event(event)]
+    own = [event for event in ctx.events[start + 1 :] if event.wp_id == ctx.wp_id and not is_migration_event(event)]
+    submissions = [event for event in own if event.to_lane in ctx.states.submitted]
     return submissions[-1] if submissions else None
 
 
@@ -386,7 +390,7 @@ def _select_tip(ctx: _Context) -> tuple[str | None, RangeSource, RangeGap | None
 
 
 def _select_base(ctx: _Context, tip: str) -> tuple[str | None, RangeSource, RangeGap | None]:
-    outcome = window_open_of(ctx.events, ctx.wp_id, on_lane=lambda sha: ctx.is_ancestor(sha, tip), is_ancestor=ctx.is_ancestor)
+    outcome = window_open_of(ctx.events, ctx.wp_id, states=ctx.states, on_lane=lambda sha: ctx.is_ancestor(sha, tip), is_ancestor=ctx.is_ancestor)
     if isinstance(outcome, WindowOpen):
         return outcome.sha, RangeSource.RECORDED_WINDOW, None
     gap = _WINDOW_GAPS[outcome.reason]
@@ -511,10 +515,11 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
         events = read_status_events(surface)
+        states = recorded_work_states(surface.parser_dir)
     except Exception:  # fail-soft (NFR-004): the door raises several types; any of them is an unavailable range, never a raise
         logger.debug("review range: status surface of %s unreadable", mission_slug, exc_info=True)
         return None
-    selection = window_opener_events(events, wp_id, cycle=True)
+    selection = window_opener_events(events, wp_id, cycle=True, states=states)
     reading = read_lane_head(repo_root=repo_root, mission_slug=surface.mission_dir_name, wp_id=wp_id, owned=owned)
     lane_stamped = bool(reading.on_own_branch)
     return _Context(
@@ -522,6 +527,7 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
         wp_id=wp_id,
         surface=surface,
         events=events,
+        states=states,
         selection=selection,
         live_head=reading.sha,
         lane_stamped=lane_stamped,

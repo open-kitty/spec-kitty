@@ -33,6 +33,7 @@ import pytest
 from kernel.git.listing import merge_tree
 from tests._support.operator_acts import attestation
 from tests._support.standing import FOUNDATION_ACCEPTING
+from tests._support.standing import foundation_work_states
 from tests._support.standing import served_row
 from specify_cli.consolidation.approved_bound import approval_stamp, move_back_command
 from specify_cli.lanes.incorporate import SiblingStamp, _MissionStatus, _read_status
@@ -722,7 +723,7 @@ _REVIEWER = "independent-reviewer"
 
 def _status_of(events: list[Any], annotations: list[InnerStateChanged]) -> _MissionStatus:
     """The status the read service serves for *events*: each work package stands where its last move put it."""
-    return _MissionStatus(events, {event.wp_id: served_row(str(event.to_lane)) for event in events}, FOUNDATION_ACCEPTING, annotations)
+    return _MissionStatus(events, {event.wp_id: served_row(str(event.to_lane)) for event in events}, FOUNDATION_ACCEPTING, foundation_work_states(), annotations)
 
 
 class _MixedLane:
@@ -1022,5 +1023,5 @@ def test_canceled_window_without_lane_heads_holds_every_merge(tmp_path: Path) ->
     lane.move("WP02", "planned", "claimed", policy_metadata=None)
     lane.move("WP02", "claimed", "canceled", policy_metadata=None)
 
-    assert merges_in_canceled_windows(lane.repo, lane.events, ["WP02"], ["m1", "m2"]) == {"m1": "WP02", "m2": "WP02"}
-    assert merges_in_canceled_windows(lane.repo, lane.events, [], ["m1"]) == {}
+    assert merges_in_canceled_windows(lane.repo, lane.events, ["WP02"], ["m1", "m2"], states=foundation_work_states()) == {"m1": "WP02", "m2": "WP02"}
+    assert merges_in_canceled_windows(lane.repo, lane.events, [], ["m1"], states=foundation_work_states()) == {}

@@ -31,16 +31,16 @@ from pathlib import Path
 from typing import NamedTuple
 
 from specify_cli.status import (
-    WINDOW_OPENING_LANES,
     WP_WINDOW_KEY,
+    Lane,
     StatusEvent,
     WindowGap,
+    WorkStates,
     is_migration_event,
     parse_wp_window,
     stamp_of,
     window_opener_events,
 )
-from specify_cli.status_lanes import NEVER_STARTED_FROM_LANES, NEVER_STARTED_LANES
 
 from .git_probes import (
     GitProbeError,
@@ -53,25 +53,6 @@ from .git_probes import (
     sha_reachable_from,
 )
 from .line_attribution import LineAttribution
-
-# Lane values a WP transition can carry (status/models.py::Lane is a StrEnum;
-# these plain-str sets compare/hash equal to its members).
-_IMPLEMENTATION_LANES: frozenset[str] = frozenset({"claimed", "in_progress", "blocked"})
-_REVIEW_LANES: frozenset[str] = frozenset({"for_review", "in_review"})
-# Narrower than _IMPLEMENTATION_LANES: plan.md D-3 step 2 defines "entered
-# implementation" as a transition into claimed/in_progress specifically —
-# blocked still counts INSIDE an already-open window (R6), but reaching
-# blocked without ever having been claimed/in_progress (planned -> blocked ->
-# canceled) is not, by itself, entering implementation (review cycle 1,
-# issue 4).
-_ENTERED_IMPLEMENTATION_LANES: frozenset[str] = WINDOW_OPENING_LANES
-# The lanes a WP may be canceled FROM and still have provably never started
-# (spec-kitty#5937).
-_NEVER_STARTED_CANCEL_FROM: frozenset[str] = frozenset({"planned", "blocked"})
-# The only lanes a WP of a never-started lane may ever have moved INTO
-# (spec-kitty#5937) are ``status_lanes.NEVER_STARTED_LANES``.
-# The only lanes it may ever have LEFT (spec-kitty#8309) are
-# ``status_lanes.NEVER_STARTED_FROM_LANES``.
 
 # ``MIGRATION_ACTOR_PREFIX`` (``specify_cli.status``): a migration-synthesized event reconstructs
 # state and never opens, closes or extends a work window (FR-011).
@@ -252,74 +233,51 @@ def _contested_detail(lane_id: str, wp_id: str, contested: frozenset[str]) -> st
     return _detail_for(UnattributableReason.CONTESTED_COMMIT, lane_id, wp_id, commits=sorted(contested))
 
 
-def _classify(lane: str) -> WindowKind | None:
-    if lane in _IMPLEMENTATION_LANES:
+def _classify(state: str, states: WorkStates) -> WindowKind | None:
+    if state in states.implementation:
         return WindowKind.IMPLEMENTATION
-    if lane in _REVIEW_LANES:
+    if state in states.review:
         return WindowKind.REVIEW
     return None
 
 
-def _entered_implementation(events: Sequence[StatusEvent], wp_id: str) -> bool:
-    """True iff *wp_id* has any transition INTO ``claimed``/``in_progress`` (T020, plan.md D-3 step 2).
+def _entered_implementation(events: Sequence[StatusEvent], wp_id: str, states: WorkStates) -> bool:
+    """True iff *wp_id* has any transition INTO an opening state (T020, plan.md D-3 step 2).
 
-    Uses :data:`_ENTERED_IMPLEMENTATION_LANES`, NOT :data:`_IMPLEMENTATION_LANES`
-    — the latter also covers ``blocked`` for window membership (R6), but a WP
-    that only ever reached ``blocked`` (e.g. ``planned`` -> ``blocked`` ->
-    ``canceled``, never ``claimed``/``in_progress``) has done no
-    implementation work to attribute, per the plan's own gate. A
-    migration-synthesized event (FR-011) never counts: a backfill seed
-    ``planned -> claimed`` for a WP canceled from ``planned`` is not work.
+    Not any implementation state: one the claiming step never moves a work package into (the
+    foundation's ``blocked``) counts inside an open window (R6), but a work package that only ever
+    reached that one has done no implementation work to attribute. A migration-synthesized event
+    (FR-011) never counts: a backfilled claim is not work.
     """
-    return any(event.wp_id == wp_id and event.to_lane in _ENTERED_IMPLEMENTATION_LANES and not is_migration_event(event) for event in events)
+    return any(event.wp_id == wp_id and event.to_lane in states.opening and not is_migration_event(event) for event in events)
 
 
-def lane_never_started(events: Sequence[StatusEvent], wp_ids: Iterable[str]) -> bool:
+def lane_never_started(events: Sequence[StatusEvent], wp_ids: Iterable[str], states: WorkStates) -> bool:
     """True iff the event log positively proves that no WP of a lane ever started (spec-kitty#5937).
 
-    The proof holds when *wp_ids* is non-empty, every id has a recorded
-    transition into ``canceled`` from ``planned`` or ``blocked``, and every
-    event of every id is a transition into ``planned``, ``blocked`` or
-    ``canceled`` (:data:`~specify_cli.status_lanes.NEVER_STARTED_LANES`). A lane branch is created only
-    when a WP of the lane moves past those lanes (a claim creates it, and so
-    does ``agent action review`` on a WP forced into ``for_review``), so such a
-    lane never had a branch and has no commits a dependent lane could have
-    inherited.
+    The proof holds when *wp_ids* is non-empty, every id has a recorded transition, and every
+    transition of every id enters an unstarted state (:attr:`~specify_cli.status.WorkStates.unstarted`)
+    and leaves one, or ``genesis``. A lane branch is created only when a WP of the lane moves past those
+    states (a claim creates it, and so does ``agent action review``), so such a lane never had a branch
+    and has no commits a dependent lane could have inherited. The caller asks it of work that is kept out.
 
-    Every such event must also LEAVE a never-started lane or ``genesis``
-    (:data:`~specify_cli.status_lanes.NEVER_STARTED_FROM_LANES`, spec-kitty#8309). A truncated log such as
-    ``in_review -> planned -> canceled`` enters only never-started lanes, but its
-    first ``from_lane`` shows the WP was in review, so it is no proof.
+    What a transition LEAVES matters too (spec-kitty#8309): a truncated log such as ``in_review ->
+    planned -> canceled`` enters only unstarted states, but its first ``from_lane`` shows the WP was in
+    review, so it is no proof. An empty, missing or partial log never is.
 
-    The proof must be positive: an empty, missing or partial log (a WP with no
-    events, or canceled from a later lane with its claim missing) is never
-    proof, so the caller keeps refusing.
-
-    Migration-synthesized events COUNT here, unlike in
-    :func:`_entered_implementation` and the :func:`resolve_canceled_wp` early
-    return. The retired runtime-state backfill minted a seed ``planned -> claimed`` only from
-    real legacy claim state,
-    so a seed is evidence that the WP did start and a branch may have existed.
-    Those two reconstruct work windows inside a branch that exists, where a
-    seed opens no window; this predicate decides whether a branch ever existed.
+    Migration-synthesized events COUNT here, unlike in :func:`_entered_implementation`: the retired
+    runtime-state backfill minted a claim only from real legacy claim state, so a seed is evidence that
+    the WP did start and a branch may have existed.
     """
     ids = frozenset(wp_ids)
-    if not ids:
+    moves = [event for event in events if event.wp_id in ids]
+    left = states.unstarted | {Lane.GENESIS.value}
+    if any(event.to_lane not in states.unstarted or event.from_lane not in left for event in moves):
         return False
-    canceled_unstarted: set[str] = set()
-    for event in events:
-        if event.wp_id not in ids:
-            continue
-        if event.to_lane not in NEVER_STARTED_LANES:
-            return False
-        if event.from_lane not in NEVER_STARTED_FROM_LANES:
-            return False
-        if event.to_lane == "canceled" and event.from_lane in _NEVER_STARTED_CANCEL_FROM:
-            canceled_unstarted.add(event.wp_id)
-    return canceled_unstarted == ids
+    return bool(ids) and {event.wp_id for event in moves} == ids
 
 
-def wp_windows(events: Sequence[StatusEvent], wp_ids: frozenset[str]) -> dict[str, list[WorkWindow]]:
+def wp_windows(events: Sequence[StatusEvent], wp_ids: frozenset[str], states: WorkStates) -> dict[str, list[WorkWindow]]:
     """Reconstruct each WP's :class:`WorkWindow` sequence from events in append order (T016).
 
     A transition among states of the SAME class (``claimed`` -> ``in_progress``,
@@ -330,6 +288,8 @@ def wp_windows(events: Sequence[StatusEvent], wp_ids: frozenset[str]) -> dict[st
     ``for_review`` -> ``in_progress`` rework re-enters implementation as a
     NEW window, not a resumption of the earlier one). Migration-synthesized
     events (FR-011, :func:`specify_cli.status.is_migration_actor`) are skipped entirely.
+    A discontinuation moves nothing, so it closes the window its work package left open, with its
+    own stamp: a commit made after it lies in no window.
     """
     open_state: dict[str, tuple[WindowKind, str | None]] = {}
     result: dict[str, list[WorkWindow]] = {wp_id: [] for wp_id in wp_ids}
@@ -337,7 +297,7 @@ def wp_windows(events: Sequence[StatusEvent], wp_ids: frozenset[str]) -> dict[st
         wp_id = event.wp_id
         if wp_id not in wp_ids or is_migration_event(event):
             continue
-        to_class = _classify(event.to_lane)
+        to_class = _classify(event.to_lane, states)
         stamp = stamp_of(event)
         current = open_state.get(wp_id)
         if current is not None:
@@ -357,7 +317,9 @@ def wp_windows(events: Sequence[StatusEvent], wp_ids: frozenset[str]) -> dict[st
         if to_class is not None:
             open_state[wp_id] = (to_class, stamp)
     for wp_id, (kind, open_head) in open_state.items():
-        result[wp_id].append(WorkWindow(wp_id=wp_id, kind=kind, open_head=open_head, close_head=None, still_open=True))
+        result[wp_id].append(
+            WorkWindow(wp_id=wp_id, kind=kind, open_head=open_head, close_head=states.discontinued.get(wp_id), still_open=wp_id not in states.discontinued)
+        )
     return result
 
 
@@ -378,6 +340,7 @@ def merges_in_canceled_windows(
     events: Sequence[StatusEvent],
     canceled_wp_ids: Iterable[str],
     merges: Sequence[str],
+    states: WorkStates,
 ) -> dict[str, str]:
     """``{merge: canceled work package}`` for each of *merges* inside a canceled work package's window.
 
@@ -394,7 +357,7 @@ def merges_in_canceled_windows(
         return {}
     pending = set(merges)
     inside: dict[str, str] = {}
-    for wp_id, windows in wp_windows(events, canceled).items():
+    for wp_id, windows in wp_windows(events, canceled, states).items():
         for window in windows:
             stamps = None if window.still_open else window_stamps(window)
             held = pending if stamps is None else pending.intersection(commits_in_range(repo_root, *stamps))
@@ -403,7 +366,9 @@ def merges_in_canceled_windows(
     return inside
 
 
-def canceled_window_commits(repo_root: Path, events: Sequence[StatusEvent], canceled_wp_ids: frozenset[str], other_wp_ids: frozenset[str]) -> frozenset[str]:
+def canceled_window_commits(
+    repo_root: Path, events: Sequence[StatusEvent], canceled_wp_ids: frozenset[str], other_wp_ids: frozenset[str], states: WorkStates
+) -> frozenset[str]:
     """The commits made in a canceled work package's windows and in none of *other_wp_ids*' windows.
 
     A window without both stamps, or whose range git cannot read, gives no commits: the caller then
@@ -414,7 +379,7 @@ def canceled_window_commits(repo_root: Path, events: Sequence[StatusEvent], canc
 
     def commits(wp_ids: frozenset[str]) -> set[str]:
         found: set[str] = set()
-        for window in itertools.chain.from_iterable(wp_windows(events, wp_ids).values()):
+        for window in itertools.chain.from_iterable(wp_windows(events, wp_ids, states).values()):
             stamps = window_stamps(window)
             if stamps is not None:
                 with contextlib.suppress(GitProbeError):
@@ -686,6 +651,7 @@ def _canceled_content_walk(
 def _resolve_sibling_windows(
     repo_root: Path,
     events: Sequence[StatusEvent],
+    states: WorkStates,
     windows_by_wp: dict[str, list[WorkWindow]],
     siblings: Iterable[str],
     lane_branch: str,
@@ -709,7 +675,7 @@ def _resolve_sibling_windows(
     impl: set[str] = set()
     review: set[str] = set()
     for wp_id in sorted(siblings):
-        if not _entered_implementation(events, wp_id):
+        if not _entered_implementation(events, wp_id, states):
             continue
         by_kind, reason = _resolve_wp_windows(repo_root, windows_by_wp.get(wp_id, []), lane_branch, spine_set, merge_cache)
         if reason is not None:
@@ -719,7 +685,7 @@ def _resolve_sibling_windows(
     return frozenset(impl), frozenset(review), None
 
 
-def first_governed_open_stamp(events: Sequence[StatusEvent], wp_ids: frozenset[str]) -> str | None:
+def first_governed_open_stamp(events: Sequence[StatusEvent], wp_ids: frozenset[str], states: WorkStates) -> str | None:
     """The lane head when the lane's FIRST governed work began (FR-013 anchor).
 
     The stamp on the first non-migration transition of any lane WP into an
@@ -736,7 +702,7 @@ def first_governed_open_stamp(events: Sequence[StatusEvent], wp_ids: frozenset[s
     instead of to the inherited history before it.
     """
     for event in events:
-        if event.wp_id in wp_ids and not is_migration_event(event) and _classify(event.to_lane) is WindowKind.IMPLEMENTATION:
+        if event.wp_id in wp_ids and not is_migration_event(event) and _classify(event.to_lane, states) is WindowKind.IMPLEMENTATION:
             stamp: str | None = _window_open_sha(event) or stamp_of(event)
             if stamp is not None:
                 return stamp
@@ -750,10 +716,10 @@ def _window_open_sha(event: StatusEvent) -> str | None:
     return parsed.open_sha if parsed is not None else None
 
 
-def approval_window_open_stamp(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def approval_window_open_stamp(events: Sequence[StatusEvent], wp_id: str, states: WorkStates) -> str | None:
     """The head when *wp_id* first entered implementation: ``O_k`` of a ``single_branch`` approval window.
 
-    The stamp on the WP's first non-migration transition into ``claimed`` or ``in_progress``,
+    The stamp on the WP's first non-migration transition into an opening state,
     or ``None`` when that first entry carries no stamp (a claim made before stamping began) or
     the WP never entered implementation. Later entries are never consulted: a stamped rework
     must not stand in for an unstamped first claim, or the WP's own earlier commits would fall
@@ -767,7 +733,7 @@ def approval_window_open_stamp(events: Sequence[StatusEvent], wp_id: str) -> str
     history, no skip), the selector :func:`window_open_of` shares, so the opener rule lives
     in one place.
     """
-    candidates = window_opener_events(events, wp_id, cycle=False).candidates
+    candidates = window_opener_events(events, wp_id, cycle=False, states=states).candidates
     return stamp_of(candidates[0]) if candidates else None
 
 
@@ -915,6 +881,7 @@ def resolve_canceled_wp(
     repo_root: Path,
     *,
     events: Sequence[StatusEvent],
+    states: WorkStates,
     lane_id: str,
     lane_wp_ids: Iterable[str],
     canceled_wp_id: str,
@@ -950,9 +917,9 @@ def resolve_canceled_wp(
     anchor may exempt them from the closed world (see :func:`_outside_after_anchors`).
     """
     wp_ids = frozenset(lane_wp_ids) | {canceled_wp_id}
-    entered = _entered_implementation(events, canceled_wp_id)
+    entered = _entered_implementation(events, canceled_wp_id, states)
     siblings = wp_ids - {canceled_wp_id}
-    if not entered and not any(_entered_implementation(events, wp) for wp in siblings):
+    if not entered and not any(_entered_implementation(events, wp, states) for wp in siblings):
         return Attributed(commits=frozenset(), canceled_content=frozenset())
 
     try:
@@ -963,7 +930,7 @@ def resolve_canceled_wp(
             _detail_for(UnattributableReason.SPINE_UNREADABLE, lane_id, canceled_wp_id),
         )
     spine_set = frozenset(spine)
-    windows_by_wp = wp_windows(events, wp_ids)
+    windows_by_wp = wp_windows(events, wp_ids, states)
     merge_cache: dict[str, bool] = {}
 
     canceled_by_kind: dict[WindowKind, frozenset[str]] = {WindowKind.IMPLEMENTATION: frozenset(), WindowKind.REVIEW: frozenset()}
@@ -972,7 +939,7 @@ def resolve_canceled_wp(
         if reason is not None:
             return Unattributable(reason, _detail_for(reason, lane_id, canceled_wp_id))
 
-    sibling_impl, sibling_review, failure = _resolve_sibling_windows(repo_root, events, windows_by_wp, siblings, lane_branch, spine_set, merge_cache)
+    sibling_impl, sibling_review, failure = _resolve_sibling_windows(repo_root, events, states, windows_by_wp, siblings, lane_branch, spine_set, merge_cache)
     if failure is not None:
         if not entered:
             # Not every window resolved: the closed world cannot be evaluated,
@@ -1002,7 +969,7 @@ def resolve_canceled_wp(
             _detail_for(UnattributableReason.SPINE_UNREADABLE, lane_id, canceled_wp_id),
         )
     if walk.outside_windows:
-        base_anchor = first_governed_open_stamp(events, wp_ids)
+        base_anchor = first_governed_open_stamp(events, wp_ids, states)
         anchors = [*([base_anchor] if base_anchor else []), *closed_world_anchors]
         outside = _outside_after_anchors(repo_root, coord_base_ref, walk.outside_windows, anchors, never_exempt=never_exempt_commits)
         if outside:
@@ -1011,7 +978,7 @@ def resolve_canceled_wp(
     return Attributed(commits=canceled_commits, canceled_content=walk.canceled_content)
 
 
-def lacks_lane_head_stamps(events: Sequence[StatusEvent], wp_id: str) -> bool:
+def lacks_lane_head_stamps(events: Sequence[StatusEvent], wp_id: str, states: WorkStates) -> bool:
     """True when *wp_id* did governed work but a closed work window carries no ``lane_head`` stamp (#5613).
 
     The event-only half of the ``no_stamp`` rule of :func:`_window_commits`
@@ -1021,9 +988,9 @@ def lacks_lane_head_stamps(events: Sequence[StatusEvent], wp_id: str) -> bool:
     has no work to attribute and is not "unstamped"; a window that never closed is
     a different reason (``open_window``) and is not reported here.
     """
-    if not _entered_implementation(events, wp_id):
+    if not _entered_implementation(events, wp_id, states):
         return False
-    windows = wp_windows(events, frozenset({wp_id}))[wp_id]
+    windows = wp_windows(events, frozenset({wp_id}), states)[wp_id]
     return any(not window.still_open and window_stamps(window) is None for window in windows)
 
 
