@@ -248,3 +248,13 @@ which also completes the step; the acceptance table lists Core's nine states at 
 still speaks of `spec.md`; the dry run lists a line without commits as "not recorded".
 
 Still not exercised: several code lanes, a coordination branch, two performers at once.
+
+### Again on `main` with #8734 landed (30 December 2026, evening)
+
+Slice D rebased on `372a50276e` (#8734 as landed). All fifteen gallery runs and both research-inquiry
+runs were repeated. The gallery transcripts are unchanged except for generated ids. In the inquiry runs:
+
+- The merge gate says "All 3 WPs reached an acceptable end" (#8734's wording).
+- `kitty-events/` is no longer part of the landing: `main` now keeps the ledgers in their own worktree (`f633626663`).
+- With one line out of scope, that line lands without a review record. The transcript of the afternoon was
+  taken before that fix reached this case.
