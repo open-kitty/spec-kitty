@@ -37,7 +37,7 @@ and `SHA256SUMS` all live in that repository.
 - `write-service.source.yaml`: the write service from the same release. The CLI
   downloads and starts both on first use, for the commands that work on a Mission.
 - `charter-service.source.yaml`: the Charter service from spec-kitty-charter
-  `v0.2.0`, a jar only (Java 25). It records and verifies the Charter release
+  `v0.3.0`, a jar only (Java 25). It records and verifies the Charter release
   core's Charter journey runs against (Operator ruling, 2026-12-20). The CLI never
   launches, fetches or requires it (`charter-service` is not launchable, so
   `spec-kitty service fetch --all` skips it); a governed project runs its own Charter service

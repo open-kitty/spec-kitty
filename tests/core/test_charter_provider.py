@@ -85,7 +85,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0"
+    contract: str = "0.3.0"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -189,7 +189,7 @@ def _guard_entry(source_kind: str = "mission_type") -> Any:
     )
 
 
-def _client_module(service: _Service, version: str = "0.2.0") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.3.0") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -268,7 +268,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.3.0") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
@@ -373,7 +373,7 @@ def test_a_defect_in_the_caller_is_neither_an_answer_nor_unavailability(establis
 
 
 def test_a_service_on_another_contract_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.3.0", context=AssertionError("read after a failed handshake")))
+    _install(monkeypatch, _Service(contract="0.2.0", context=AssertionError("read after a failed handshake")))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
@@ -381,10 +381,10 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
-@pytest.mark.parametrize("served", ["0.2.0-rc.13", "0.2.1-rc.1"])
+@pytest.mark.parametrize("served", ["0.3.0-rc.1", "0.3.1-rc.1"])
 def test_a_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
-    # A prerelease is outside Charter's promise that a 0.2.x never breaks the contract
-    # (0.2.0 added a lifecycle state's incorporation after rc.13).
+    # A prerelease is outside Charter's promise that a patch release never breaks the contract
+    # (0.2.0 added a lifecycle state's incorporation after 0.2.0-rc.13).
     _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
@@ -392,10 +392,10 @@ def test_a_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Est
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
     assert served in guidance.detail
-    assert "reads contract 0.2.0 " in guidance.detail
+    assert "reads contract 0.3.0 " in guidance.detail
 
 
-@pytest.mark.parametrize("served", ["0.2.0", "0.2.7"])
+@pytest.mark.parametrize("served", ["0.3.0", "0.3.7"])
 def test_every_final_release_of_the_clients_minor_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
     _install(monkeypatch, _Service(contract=served))
 
@@ -404,7 +404,7 @@ def test_every_final_release_of_the_clients_minor_is_read(established: gp.Establ
     assert not isinstance(guidance, gp.Unavailable)
 
 
-@pytest.mark.parametrize("served", ["0.1.0", "0.3.0", "1.0.0", "not-a-version"])
+@pytest.mark.parametrize("served", ["0.2.0", "0.4.0", "1.0.0", "not-a-version"])
 def test_another_minor_or_major_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
     _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
 

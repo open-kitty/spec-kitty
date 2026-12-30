@@ -326,8 +326,8 @@ def _contract_compatible(client_contract: str, served_contract: str) -> bool:
 
     The client is generated from one contract document and versioned after it, so its
     ``__version__`` names the contract this build knows. A final release of the same
-    major.minor is read: Charter promises that a ``0.2.x`` never breaks the contract and
-    that a breaking change needs ``0.3.0`` (Operator ruling 2026-12-30). A prerelease is
+    major.minor is read: Charter promises that a patch release never breaks the contract and
+    that a breaking change needs a new minor (Operator ruling 2026-12-30), as ``0.3.0`` was. A prerelease is
     outside that promise, so it is read only by the client of that very version: ``0.2.0``
     added a lifecycle state's ``incorporation`` after ``0.2.0-rc.13``, for example, and a
     client of the other version loses it without an error. An unreadable version is never
