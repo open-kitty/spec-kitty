@@ -26,7 +26,17 @@ from specify_cli.status._mission_home import mission_home
 from specify_cli.status.mission_rows import MissionRowRefused
 from specify_cli.status.operator_acts import discontinuations
 from specify_cli.status_lanes import has_operator_provenance
-from specify_cli.status.standing import DEPENDENCY_KEY, INCORPORATION_KEY, Standing, ends_unlanded, landing_needs_history, recorded_standing, standing_of
+from specify_cli.status.standing import (
+    DEPENDENCY_KEY,
+    INCORPORATION_KEY,
+    STAGE_KEY,
+    Standing,
+    ends_unlanded,
+    landing_needs_history,
+    recorded_standing,
+    stage_of,
+    standing_of,
+)
 from specify_cli.status.work_states import work_states
 from specify_cli.status.reducer import REVIEW_RESULT_EVENT, REVIEW_RESULT_SUPERSEDED
 from specify_cli.status.models import (
@@ -105,6 +115,7 @@ def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     _mark_standings(work, stream, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
     _mark_discontinued(stream, states)
     _mark_dependency_answers(work, states)
+    _mark_stages(work, states)
     held = Counter(str(state["lane"]) for state in states.values() if "lane" in state)
     return StatusSnapshot(
         mission_slug=identity.mission_slug,
@@ -225,6 +236,16 @@ def _mark_dependency_answers(work: MissionWork | None, states: Mapping[str, dict
     for row in states.values():
         reasoned = row.get("lane") in with_reason or recorded_standing(row) is Standing.DISCONTINUED
         row[DEPENDENCY_KEY] = row.get("lane") in satisfying or (reasoned and has_operator_provenance(row))
+
+
+def _mark_stages(work: MissionWork | None, states: Mapping[str, dict[str, Any]]) -> None:
+    """Record on each row how far its work package is, by the Mission's own steps (:func:`stage_of`)."""
+    if work is None:
+        return
+    for row in states.values():
+        standing = recorded_standing(row)
+        if standing is not None:
+            row[STAGE_KEY] = stage_of(work, str(row["lane"]), standing).value
 
 
 def served_stream(feature_dir: Path) -> EventStream:

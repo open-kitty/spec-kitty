@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from mission_runtime import OwnedCheckout
     from specify_cli.workspace.context import ResolvedWorkspace
 
@@ -63,11 +64,11 @@ from specify_cli.meta_keys import TOPOLOGY_SOURCE_KEY, TopologySource
 from specify_cli.review.dirty_classifier import status_entry_paths
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, frozen_definition, recorded_code_producing
 from specify_cli.status import (
-    Lane,
     ReviewResultLookup,
     StatusEvent,
     event_sourced_review_result,
     is_changes_requested,
+    resolve_mission_work,
     review_result_from_state,
     to_artifact_verdict,
 )
@@ -107,20 +108,18 @@ from specify_cli.tasks.issue_matrix_approval import (  # noqa: E402
 def _self_review_fallback_option_error(
     *,
     enabled: bool,
-    target_lane: str,
+    approving: bool,
     force: bool,
     intended_reviewer: str | None,
     failure_reason: str | None,
 ) -> str | None:
     """Validate explicit self-review fallback metadata before approval."""
-    from specify_cli.status import resolve_lane_alias
-
     if not enabled:
         if intended_reviewer or failure_reason:
             return "--intended-reviewer/--reviewer-failure-reason require --self-review-fallback."
         return None
 
-    if resolve_lane_alias(target_lane) not in (Lane.APPROVED, Lane.DONE):
+    if not approving:
         return "--self-review-fallback is only valid when approving or marking done."
     if not force:
         return "--self-review-fallback requires --force so force_count records the independence override."
@@ -231,6 +230,7 @@ def _apply_review_status_flags(
     *,
     events: list[StatusEvent],
     stall_threshold_minutes: int,
+    work: MissionWork | None,
     feature_dir: Path | None = None,
     wp_states: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
@@ -243,9 +243,14 @@ def _apply_review_status_flags(
     mission dir -- WP05 (verdict-seam-write-unification-01KZ9Q35) repointed this
     off a ``tasks_dir``-anchored ``review-cycle-N.md`` frontmatter glob
     (:func:`_apply_wp_review_verdict_flag`).
+
+    ``work`` says which states mean "approved" and "under review"; without it (the Mission's
+    recorded definition cannot be read) no row is marked.
     """
     stale_verdicts: list[dict[str, object]] = []
     stalled_wps: list[dict[str, object]] = []
+    if work is None:
+        return stale_verdicts, stalled_wps
     now = now_utc()
 
     for wp in work_packages:
@@ -254,10 +259,10 @@ def _apply_review_status_flags(
             continue
 
         lane = wp.get("lane")
-        if lane in (Lane.APPROVED, Lane.DONE):
+        if lane in work.approval_states():
             _apply_wp_review_verdict_flag(wp, wp_id=wp_id, feature_dir=feature_dir, wp_states=wp_states, stale_verdicts=stale_verdicts)
 
-        if lane == Lane.IN_REVIEW:
+        if lane in work.held_states():
             last_event_time = _latest_status_event_time(events, wp_id)
             if last_event_time is None:
                 continue
@@ -530,6 +535,7 @@ def _check_branch_currency(
     mission_slug: str,
     wp_id: str,
     target_lane: str,
+    work: MissionWork,
     behind_commits_touch_only_planning_artifacts: Callable[[Path, str, str], bool],
     lane_syncs_from_check_branch: Callable[[], bool] = lambda: False,
 ) -> list[str] | None:
@@ -572,7 +578,8 @@ def _check_branch_currency(
             f"({non_ledger_count} non-ledger commit(s) touching files outside "
             "kitty-specs/ and .kittify/)."
         )
-        guidance.extend(_lane_refresh_lines(worktree_path, check_branch, mission_slug, wp_id, target_lane, syncs_from_check_branch=lane_syncs_from_check_branch()))
+        syncs = lane_syncs_from_check_branch()
+        guidance.extend(_lane_refresh_lines(worktree_path, check_branch, mission_slug, wp_id, target_lane, work=work, syncs_from_check_branch=syncs))
         return guidance
     return None
 
@@ -1005,7 +1012,7 @@ def _validate_repo_root_workspace(
     main_repo_root: Path,
     mission_slug: str,
     wp_id: str,
-    target_lane: str,
+    hands_in: bool,
 ) -> tuple[bool, list[str]]:
     """Readiness verdict for a WP that runs in the repository-root checkout.
 
@@ -1015,7 +1022,7 @@ def _validate_repo_root_workspace(
     the shared claim-base ``for_review`` gate (:mod:`specify_cli.lanes.for_review_gate`,
     the same one ``agent status emit`` uses) decides.
     """
-    if workspace_override is not None or str(getattr(target_lane, "value", target_lane)) != "for_review" or getattr(workspace, "branch_name", None) is None:
+    if workspace_override is not None or not hands_in or getattr(workspace, "branch_name", None) is None:
         return True, []
 
     from specify_cli.lanes.for_review_gate import evaluate_for_review_gate
@@ -1026,13 +1033,13 @@ def _validate_repo_root_workspace(
     return False, [decision.reason]
 
 
-def _lane_ref_gate_verdict(main_repo_root: Path, mission_slug: str, wp_id: str, target_lane: str) -> tuple[bool, list[str]] | None:
+def _lane_ref_gate_verdict(main_repo_root: Path, mission_slug: str, wp_id: str, *, hands_in: bool) -> tuple[bool, list[str]] | None:
     """Shared ``for_review`` gate verdict for a WP whose lane checkout is absent.
 
-    ``None`` falls through to the caller's success result (not a ``for_review`` move, or the
+    ``None`` falls through to the caller's success result (not a move that hands work in, or the
     gate passes); otherwise ``(False, [reason])``. No dirty-checkout refusal lives here (C-006).
     """
-    if str(getattr(target_lane, "value", target_lane)) != "for_review":
+    if not hands_in:
         return None
 
     from specify_cli.lanes.for_review_gate import evaluate_for_review_gate
@@ -1049,6 +1056,7 @@ def _validate_worktree_state(
     mission_slug: str,
     wp_id: str,
     target_lane: str,
+    work: MissionWork,
     resolve_workspace_for_wp: Callable[[Path, str, str], ResolvedWorkspace],
     get_feature_target_branch: Callable[[Path, str], str],
     review_currency_check_branch: Callable[..., str],
@@ -1067,6 +1075,7 @@ def _validate_worktree_state(
     Returns ``(True, [])`` for the early repo_root short-circuit, and
     ``(False, guidance)`` for any blocking gate.
     """
+    hands_in = target_lane in work.hand_in_states()
     # Planning-artifact WPs run in the repo root and have no separate worktree
     # to validate. We only short-circuit on planning-artifact mode when the
     # canonical resolver succeeds; if the WP has no on-disk markdown file (e.g.
@@ -1094,7 +1103,7 @@ def _validate_worktree_state(
             main_repo_root=main_repo_root,
             mission_slug=mission_slug,
             wp_id=wp_id,
-            target_lane=target_lane,
+            hands_in=hands_in,
         )
 
     worktree_path = _resolve_worktree_path(
@@ -1106,7 +1115,7 @@ def _validate_worktree_state(
     if not worktree_path.exists():
         # S2 (#7278): no lane checkout is not "nothing to check" -- the shared gate reads the lane
         # branch ref from the repository root, so this surface gives the verdict the other two give.
-        return _lane_ref_gate_verdict(main_repo_root, mission_slug, wp_id, target_lane)
+        return _lane_ref_gate_verdict(main_repo_root, mission_slug, wp_id, hands_in=hands_in)
 
     health = _check_worktree_health(worktree_path, wp_id, target_lane)
     if health is not None:
@@ -1129,6 +1138,7 @@ def _validate_worktree_state(
         mission_slug=mission_slug,
         wp_id=wp_id,
         target_lane=target_lane,
+        work=work,
         behind_commits_touch_only_planning_artifacts=behind_commits_touch_only_planning_artifacts,
         lane_syncs_from_check_branch=lambda: _lane_syncs_from(main_repo_root, mission_slug, check_branch),
     )
@@ -1317,6 +1327,7 @@ def _validate_ready_for_review(
             mission_slug=mission_slug,
             wp_id=wp_id,
             target_lane=target_lane,
+            work=resolve_mission_work(feature_dir, owned=owned),
             resolve_workspace_for_wp=resolve_workspace_for_wp,
             get_feature_target_branch=get_feature_target_branch,
             review_currency_check_branch=review_currency_check_branch,

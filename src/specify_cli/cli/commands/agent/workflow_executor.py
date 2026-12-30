@@ -86,11 +86,12 @@ from specify_cli.status import (
     WorkPackageStartRejected,
     read_wp_frontmatter,
 )
-from specify_cli.status import UNBOUNDED_LOCK_WAIT, mission_write_lock
+from specify_cli.status import UNBOUNDED_LOCK_WAIT, mission_write_lock, resolve_mission_work
 from specify_cli import status as _status_facade
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from runtime.next.mission_definition import DefinitionStep, MissionDefinition
     from specify_cli.status import AgentAssignment
     from specify_cli.status.resolved_binding import ResolvedBinding
@@ -374,12 +375,14 @@ def governance_mission_type(repo_root: Path, mission_slug: str) -> str | None:
     return mission_type
 
 
-def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> None:
-    """Consult an established governance provider about ``action`` before it claims ``wp_id``.
+def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> str:
+    """Consult an established governance provider about the step ``action`` performs, before it claims ``wp_id``.
 
-    The step-scoped question (the Mission's type and the action) is asked once:
-    the prompt the command later renders carries this same answer
-    (``one_consultation_per_operation``).
+    The step is the Mission Type's own (:func:`_verb_step`): a provider knows a Mission
+    Type's steps, not Core's verbs. Its id is returned, resolved once here because the claim
+    moves the work package: the prompt the command later renders asks with the same id and
+    carries this same answer (``one_consultation_per_operation``). A Mission whose definition
+    cannot be read is asked about by the verb; the claim then refuses it.
     Exits before any transition when the provider refuses, or is unavailable under
     the project's ``on_unavailable: refuse``; under ``report`` it continues and says
     so on stderr. A project with no provider established is not asked anything.
@@ -388,14 +391,17 @@ def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action
 
     mission_type, _deliverables = implement_resolve_mission_type(main_repo_root, mission_slug)
     operation = f"agent action {action} {wp_id} ({mission_slug})"
+    declared = _verb_step(main_repo_root, mission_slug, action, wp_id)
+    governed_step = declared.id if declared is not None else action
     try:
-        guidance = preflight(main_repo_root, mission_type=mission_type, action=action, operation=operation)
+        guidance = preflight(main_repo_root, mission_type=mission_type, action=governed_step, operation=operation)
     except GovernanceRefusal as exc:
         print(f"Error: {exc.error_code}: {exc}")
         raise typer.Exit(1) from exc
     notice = gap_notice(guidance, operation)
     if notice:
         print(notice, file=sys.stderr)
+    return governed_step
 
 
 def verb_step_role(repo_root: Path, mission_slug: str, verb: str, wp_id: str) -> tuple[str, str] | None:
@@ -430,8 +436,8 @@ def step_authority(main_repo_root: Path, mission_slug: str, *, action: str, wp_i
         print(acting.decision.line())
 
 
-def render_governance_text(repo_root: Path, action: str, *, mission_type: str | None = None) -> list[str]:
-    """The governance section of a workflow prompt: the established provider's answer.
+def render_governance_text(repo_root: Path, step_id: str, *, mission_type: str | None = None) -> list[str]:
+    """The governance section of a workflow prompt: the established provider's answer about ``step_id``.
 
     An established provider's answer, or its stated unavailability, is the
     governance; nothing local is consulted in its place. With no provider
@@ -440,7 +446,7 @@ def render_governance_text(repo_root: Path, action: str, *, mission_type: str | 
     """
     from specify_cli.core.governance_provider import consult, for_work_in_flight, render  # noqa: PLC0415
 
-    provided = render(for_work_in_flight(consult(repo_root, mission_type=mission_type, action=action)))
+    provided = render(for_work_in_flight(consult(repo_root, mission_type=mission_type, action=step_id)))
     return [] if provided is None else [provided, ""]
 
 
@@ -542,26 +548,26 @@ def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, nor
     re-invocations as no-op resumes, not new claims.
     """
     from specify_cli.core.dependency_graph import DEPENDENCIES_FIRST, dependency_readiness_for_wp
-    from specify_cli.status import materialize_snapshot
-    from specify_cli.status import resolve_lane_alias as dep_resolve_alias
+    from specify_cli.status import TransitionError, materialize_snapshot
 
     w = _wf()
     dependency_feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
     dependency_snapshot = materialize_snapshot(dependency_feature_dir)
-    dependency_lanes = {wp_id: state.get("lane", Lane.PLANNED) for wp_id, state in dependency_snapshot.work_packages.items()}
+    dependency_lanes = {wp_id: state.get("lane", Lane.GENESIS) for wp_id, state in dependency_snapshot.work_packages.items()}
     if normalized_wp_id not in dependency_snapshot.work_packages:
         print(f"Error: {missing_canonical_status_message(normalized_wp_id, mission_slug)}")
         raise typer.Exit(1)
 
     try:
-        self_lane = Lane(dep_resolve_alias(str(dependency_lanes.get(normalized_wp_id, Lane.PLANNED))))
-    except ValueError:
-        self_lane = Lane.PLANNED
-    if self_lane not in (Lane.PLANNED, Lane.CLAIMED):
+        work = resolve_mission_work(dependency_feature_dir)
+    except TransitionError as exc:
+        print(f"Error: {exc}")
+        raise typer.Exit(1) from exc
+    if not work.starts_from(str(dependency_lanes[normalized_wp_id])):
         return
 
     # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
-    # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
+    # dependency gate is the lifecycle's `dependency-ready` guard, judged in-lock by the emit shells.
     readiness = dependency_readiness_for_wp(
         normalized_wp_id,
         wp_meta.dependencies,
@@ -627,10 +633,6 @@ def _recorded_definition(repo_root: Path, mission_slug: str, owned: OwnedCheckou
     return definition if definition is not None and definition.lifecycle is not None else None
 
 
-#: The states each verb's own claim moves a work package into (``start_implementation_status``, ``start_review_status``).
-_CLAIM_ENTERS: dict[str, frozenset[Lane]] = {"implement": frozenset({Lane.CLAIMED, Lane.IN_PROGRESS}), "review": frozenset({Lane.IN_REVIEW})}
-
-
 def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> DefinitionStep | None:
     """The step ``agent action <verb>`` performs for ``wp_id``, from a recorded lifecycle (plan D3, D5).
 
@@ -643,7 +645,7 @@ def _verb_step(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned:
     definition = _recorded_definition(repo_root, mission_slug, owned)
     if definition is None:
         return None
-    step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id), enters=_CLAIM_ENTERS[verb])
+    step = mission_work(definition).step_performed(verb, _standing(repo_root, mission_slug, wp_id))
     return definition.step(step.id) if step is not None else None
 
 
@@ -657,6 +659,15 @@ def _standing(repo_root: Path, mission_slug: str, wp_id: str) -> str | None:
         return None
 
 
+def _mission_steps(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> MissionWork:
+    """What the Mission's recorded steps make of its Work Packages; that of a Mission without any when the record cannot be read."""
+    from runtime.next.lifecycle_definition import work_of  # noqa: PLC0415 (deferred: see _recorded_definition)
+
+    definition = _recorded_definition(repo_root, mission_slug, owned)
+    work: MissionWork = work_of(definition.lifecycle if definition is not None else None)
+    return work
+
+
 def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, wp_id: str, owned: OwnedCheckout | None = None) -> str | None:
     """The title of the step ``agent action <verb>`` performs for ``wp_id`` (:func:`_verb_step`); ``None`` keeps the incumbent banner."""
     declared = _verb_step(repo_root, mission_slug, verb, wp_id, owned)
@@ -664,15 +675,12 @@ def _verb_step_title(repo_root: Path, mission_slug: str, verb: str, wp_id: str, 
 
 
 def _mission_declares_analysis(feature_dir: Path) -> bool:
-    """Whether implementation waits for a current analysis report.
-
-    A Mission created from a recorded definition waits only when that definition
-    declares an ``analyze`` step; every other Mission waits, as before.
-    """
+    """Whether implementation waits for a current analysis report: some step of the recorded definition declares it blocking."""
     from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415
+    from specify_cli.analysis_report import ANALYSIS_REPORT_FILENAME  # noqa: PLC0415
 
     definition = frozen_definition(feature_dir)
-    return definition is None or definition.step("analyze") is not None
+    return definition is not None and definition.requires_output(ANALYSIS_REPORT_FILENAME)
 
 
 def implement_resolve_mission_type(repo_root: Path, mission_slug: str) -> tuple[str, str | None]:
@@ -692,7 +700,7 @@ def implement_resolve_mission_type(repo_root: Path, mission_slug: str) -> tuple[
     deliverables_path = None
     # Transitional limitation (4.0.0): only the research Mission Type gets a
     # deliverables path (``mission.get_deliverables_path``'s default); a
-    # definition cannot yet declare where its deliverables go.
+    # definition can name a directory inside the Mission, but no path in the repository.
     if mission_type == MISSION_TYPE_RESEARCH:
         deliverables_path = get_deliverables_path(mission_type_dir, mission_slug)
     return mission_type, deliverables_path
@@ -709,12 +717,12 @@ class ImplementClaimResult:
     wp_agent_assignment: AgentAssignment
 
 
-def _print_review_lane_hint(current_lane: Lane, wp_id: str) -> None:
-    """Name the legitimate routes out of ``in_review`` after a refused claim (#5446).
+def _print_review_lane_hint(feature_dir: Path, current_lane: str, wp_id: str) -> None:
+    """Name the legitimate routes out of a state a reviewer holds the work package in, after a refused claim (#5446).
 
-    A refused ``for_review`` withdrawal needs no hint: its conflict message already names the routes.
+    A refused withdrawal of a submission needs no hint: its conflict message already names the routes.
     """
-    if current_lane == Lane.IN_REVIEW:
+    if current_lane in resolve_mission_work(feature_dir).held_states():
         print(f"  {wp_id} is under review: wait for the reviewer's verdict, or as an operator re-run with {FORCE_NOTE_HINT}.")
 
 
@@ -783,7 +791,7 @@ def _implement_start_claim(
         )
     except WorkPackageClaimConflict as exc:
         print(f"Error: {exc}")
-        _print_review_lane_hint(current_lane, normalized_wp_id)
+        _print_review_lane_hint(feature_dir, current_lane, normalized_wp_id)
         raise typer.Exit(1) from exc
     except WorkPackageStartRejected as exc:
         print(f"Error: {exc}")
@@ -964,7 +972,7 @@ def _implement_claim_transition_body(
     resolved_binding: ResolvedBinding | None = None,
     operator_force_note: str | None = None,
 ) -> ImplementClaimResult:
-    """Move a WP to ``in_progress`` (claiming it) if not already there.
+    """Claim a WP: start the work of the step that claims it, if not already started.
 
     ``status_execution_mode`` is passed in already resolved from the
     caller's ``workspace`` (FR-008/#1832 C-IC05 single resolution path) --
@@ -974,7 +982,7 @@ def _implement_claim_transition_body(
     Mirrors the pre-extraction inline block byte-for-byte: computes
     ``current_lane``/``fix_mode_active``/``wp_slug`` unconditionally, then
     only runs the claim/commit/dossier-sync/reload sequence when the WP is
-    not already ``in_progress`` with an assigned agent.
+    not already started with an assigned agent.
     """
     from specify_cli.status import get_wp_lane as wf_get_wp_lane
     from specify_cli.status import wp_snapshot_state
@@ -992,9 +1000,12 @@ def _implement_claim_transition_body(
     wp_slug = wp.path.stem
     fix_mode_active = has_prior_rejection(feature_dir, wp_slug, normalized_wp_id)
 
-    if current_lane != Lane.IN_PROGRESS or needs_agent_assignment or agent:
+    # Where the claim leaves the work package: a re-run resumes it there and moves nothing.
+    resumes = resolve_mission_work(wf_feature_dir).resumes_from(current_lane)
+
+    if not resumes or needs_agent_assignment or agent:
         # Require --agent parameter to track who is working
-        if not agent and not (current_lane == Lane.IN_PROGRESS and not needs_agent_assignment):
+        if not agent and not (resumes and not needs_agent_assignment):
             print("Error: --agent parameter required when starting implementation.")
             print(f"  Usage: spec-kitty agent action implement {normalized_wp_id} --agent <your-name>")
             print("  Example: spec-kitty agent action implement WP01 --agent claude")
@@ -1017,7 +1028,7 @@ def _implement_claim_transition_body(
             operator_force_note=operator_force_note,
         )
 
-        if current_lane == Lane.IN_PROGRESS:
+        if resumes:
             _implement_emit_resume_refresh(
                 feature_dir=wf_feature_dir,
                 wp_id=normalized_wp_id,
@@ -1035,7 +1046,7 @@ def _implement_claim_transition_body(
         # Reload to get updated content
         wp = _locate_wp(repo_root, mission_slug, normalized_wp_id)
     else:
-        print(f"⚠️  {normalized_wp_id} is already in lane: {current_lane}. Action implement will not move it to in_progress.")
+        print(f"⚠️  {normalized_wp_id} is already in lane: {current_lane}. Action implement will not move it.")
         _implement_emit_resume_refresh(
             feature_dir=wf_feature_dir,
             wp_id=normalized_wp_id,
@@ -1430,6 +1441,7 @@ def build_implement_prompt_lines(
     review_feedback_file: Path | None,
     mission_type: str,
     deliverables_path: str | None,
+    governed_step: str,
     owned: OwnedCheckout | None = None,
 ) -> list[str]:
     """Assemble the full ``IMPLEMENT: <wp>`` prompt body."""
@@ -1447,7 +1459,7 @@ def build_implement_prompt_lines(
     # role flow into the rendered prompt instead of being silently discarded.
     lines.extend(render_resolved_agent_identity(wp_agent_assignment))
     lines.append("")
-    lines.extend(render_governance_text(repo_root, "implement", mission_type=mission_type))
+    lines.extend(render_governance_text(repo_root, governed_step, mission_type=mission_type))
 
     # CRITICAL: WP isolation rules
     lines.extend(render_isolation_banner(normalized_wp_id, "implement", _verb_step_title(repo_root, mission_slug, "implement", normalized_wp_id, owned)))
@@ -1467,6 +1479,7 @@ def build_implement_prompt_lines(
         lines.append("")
 
     # Next steps
+    hand_in = _mission_steps(repo_root, mission_slug, owned).hand_in_target()
     lines.append("=" * 80)
     lines.append("WHEN YOU'RE DONE:")
     lines.append("=" * 80)
@@ -1479,7 +1492,7 @@ def build_implement_prompt_lines(
     lines.append("  2. Mark all subtasks as done:")
     lines.append(f"     {_subtask_completion_recipe(normalized_wp_id, mission_slug, subtask_cmd)}")
     lines.append("  3. Move WP to review:")
-    lines.append(f'     spec-kitty agent tasks move-task {normalized_wp_id} --to for_review --mission {mission_slug} --note "Ready for review"')
+    lines.append(f'     spec-kitty agent tasks move-task {normalized_wp_id} --to {hand_in} --mission {mission_slug} --note "Ready for review"')
     lines.append("")
     lines.append("✗ Blocked or cannot complete:")
     lines.append(f'  spec-kitty agent tasks add-history {normalized_wp_id} --mission {mission_slug} --note "Blocked: <reason>"')
@@ -1547,13 +1560,13 @@ def build_implement_prompt_lines(
     lines.append("   2. Mark all subtasks as done:")
     lines.append(f"      {_subtask_completion_recipe(normalized_wp_id, mission_slug, subtask_cmd)}")
     lines.append("   3. Move WP to review (will check for uncommitted changes):")
-    lines.append(f'      spec-kitty agent tasks move-task {normalized_wp_id} --to for_review --mission {mission_slug} --note "Ready for review: <summary>"')
+    lines.append(f'      spec-kitty agent tasks move-task {normalized_wp_id} --to {hand_in} --mission {mission_slug} --note "Ready for review: <summary>"')
     lines.append("")
     lines.append("⚠️  Blocked or cannot complete:")
     lines.append(f'   spec-kitty agent tasks add-history {normalized_wp_id} --mission {mission_slug} --note "Blocked: <reason>"')
     lines.append("")
     lines.append("⚠️  NOTE: The move-task command will FAIL if you have uncommitted changes!")
-    lines.append("     Commit all implementation files BEFORE moving to for_review.")
+    lines.append(f"     Commit all implementation files BEFORE moving to {hand_in}.")
     lines.append("     Dependent work packages need your committed changes.")
     lines.append("=" * 80)
     return lines
@@ -1601,9 +1614,10 @@ def implement_finalize_and_print(
     print(f"    cat {prompt_file}")
     print()
     print("After implementation, run:")
+    hand_in = _mission_steps(repo_root, mission_slug).hand_in_target()
     print(f"  1. {implementation_commit_step(normalized_wp_id, workspace.branch_name)}")
     print(f"  2. {_subtask_completion_recipe(normalized_wp_id, mission_slug, subtask_cmd)}")
-    print(f'  3. spec-kitty agent tasks move-task {normalized_wp_id} --to for_review --mission {mission_slug} --note "Ready for review"')
+    print(f'  3. spec-kitty agent tasks move-task {normalized_wp_id} --to {hand_in} --mission {mission_slug} --note "Ready for review"')
     print("     (Pre-flight check will verify no uncommitted changes)")
 
 
@@ -1621,7 +1635,6 @@ class ReviewLaneContext:
     current_lane: Lane
     review_workspace: ResolvedWorkspace
     status_execution_mode: str
-    is_review_claimed: bool
 
 
 def _refuse_review_of_unmigrated_single_branch(main_repo_root: Path, mission_slug: str) -> None:
@@ -1662,7 +1675,7 @@ def _refuse_review_of_unmigrated_single_branch(main_repo_root: Path, mission_slu
 def _route_to_review(repo_root: Path, mission_slug: str, wp_id: str, lane: Lane) -> str:
     """What to do with a work package that is not up for review, from the moves the Mission's recorded definition declares.
 
-    A lane with a declared move into ``for_review`` is handed in there. One whose step ``agent
+    A lane with a declared move into a state a review step takes work up from is handed in there. One whose step ``agent
     action implement`` performs names that command. Any other names the moves out of the lane,
     so no refusal prints a move the lifecycle does not have.
     """
@@ -1672,9 +1685,10 @@ def _route_to_review(repo_root: Path, mission_slug: str, wp_id: str, lane: Lane)
     if definition is None or definition.lifecycle is None:
         return "The Mission's recorded definition cannot be read, so the next move cannot be named."
     targets = tuple(target for _source, target in definition.lifecycle.edges_from(lane))
-    if Lane.FOR_REVIEW in targets:
-        return f"When its work is done, hand it in: spec-kitty agent tasks move-task {wp_id} --to for_review --mission {mission_slug}"
     work = mission_work(definition)
+    handed_in = next((target for target in targets if work.reviewable(target)), None)
+    if handed_in is not None:
+        return f"When its work is done, hand it in: spec-kitty agent tasks move-task {wp_id} --to {handed_in} --mission {mission_slug}"
     step = work.activity(lane)
     if step is not None and work.verb(step.id) == CLAIM_VERB and (lane in work.handout_states(step) or lane in step.resumed_states()):
         return f"It is at step '{step.id}': spec-kitty agent action {CLAIM_VERB} {wp_id} --mission {mission_slug} --agent <agent>"
@@ -1684,10 +1698,8 @@ def _route_to_review(repo_root: Path, mission_slug: str, wp_id: str, lane: Lane)
 
 
 def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, mission_slug: str, normalized_wp_id: str) -> ReviewLaneContext:
-    """Load the WP and enforce the "must be for_review (or review-claimed)" gate."""
-    from specify_cli.cli.commands.agent.workflow_cores import event_is_review_claim
+    """Load the WP and refuse one that is not at a step that reviews work."""
     from specify_cli.status import get_wp_lane as rv_get_wp_lane
-    from specify_cli.status import read_events as rv_read_events
     from specify_cli.status import wp_snapshot_state
 
     w = _wf()
@@ -1699,11 +1711,8 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
             raise RuntimeError(missing_canonical_status_message(normalized_wp_id, mission_slug)) from e
         raise
 
-    # Move to in_progress lane if not already there.
-    # Explicit WP review requests must target for_review (or already review-claimed in_progress).
     # Lane is event-log-only; read from canonical event log (no frontmatter fallback)
     feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
-    rv_events = rv_read_events(feature_dir)
     if wp_snapshot_state(feature_dir, normalized_wp_id) is None:
         raise RuntimeError(missing_canonical_status_message(normalized_wp_id, mission_slug, feature_dir))
     current_lane = rv_get_wp_lane(feature_dir, normalized_wp_id)
@@ -1715,20 +1724,11 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
     review_workspace = _wf().resolve_workspace_for_wp(main_repo_root, mission_slug, normalized_wp_id, write_intent=True)
     status_execution_mode = review_workspace.status_execution_mode
     _refuse_review_of_unmigrated_single_branch(main_repo_root, mission_slug)
-    latest_event = None
-    for event in reversed(rv_events):
-        if getattr(event, "wp_id", None) == normalized_wp_id:
-            latest_event = event
-            break
-    is_review_claimed = bool(latest_event is not None and event_is_review_claim(latest_event))
-    if current_lane == Lane.IN_PROGRESS and not is_review_claimed:
-        print(f"Error: {normalized_wp_id} is still being implemented, not claimed for review.")
-        print("Only work packages in 'for_review' (or already review-claimed in_review) can start workflow review.")
-        print(_route_to_review(main_repo_root, mission_slug, normalized_wp_id, current_lane))
-        raise typer.Exit(1)
-    if current_lane not in {Lane.FOR_REVIEW, Lane.IN_REVIEW} and not is_review_claimed:
-        print(f"Error: {normalized_wp_id} is in lane '{current_lane}', not 'for_review'.")
-        print("Only work packages in 'for_review' (or already claimed for review) can start workflow review.")
+    work = resolve_mission_work(feature_dir)
+    if not work.reviewable(current_lane):
+        states = ", ".join(f"'{state}'" for state in work.review_states())
+        print(f"Error: {normalized_wp_id} is in lane '{current_lane}', which is not up for review.")
+        print(f"This Mission reviews work packages in: {states or 'no state (no step of it reviews work)'}.")
         print(_route_to_review(main_repo_root, mission_slug, normalized_wp_id, current_lane))
         raise typer.Exit(1)
 
@@ -1738,7 +1738,6 @@ def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, missi
         current_lane=current_lane,
         review_workspace=review_workspace,
         status_execution_mode=status_execution_mode,
-        is_review_claimed=is_review_claimed,
     )
 
 
@@ -1792,14 +1791,14 @@ def review_claim_transition(
     repo_root: Path,
     resolved_binding: ResolvedBinding | None = None,
 ) -> WorkPackage:
-    """Claim a WP for review (``for_review`` -> ``in_review``) if applicable."""
+    """Claim a WP for review: start the step that reviews it, where it is not started already."""
     from specify_cli.status import start_review_status
     from specify_cli.status import emit_inner_state_changed
     from specify_cli.status import WPInnerStateDelta
     from specify_cli.status import build_status_actor
 
-    if current_lane != Lane.FOR_REVIEW and not (current_lane == Lane.IN_REVIEW and agent):
-        print(f"⚠️  {normalized_wp_id} is already in lane: {current_lane}. Workflow review will not move it to in_review.")
+    if not agent and current_lane in resolve_mission_work(feature_dir).held_states():
+        print(f"⚠️  {normalized_wp_id} is already in lane: {current_lane}. Workflow review will not move it.")
         return wp
 
     # Require --agent parameter to track who is reviewing
@@ -1842,7 +1841,7 @@ def review_claim_transition(
     with ExitStack() as hold:
         hold.enter_context(mission_write_lock(feature_dir, repo_root=main_repo_root, timeout=UNBOUNDED_LOCK_WAIT))
         try:
-            start_review_status(
+            started = start_review_status(
                 feature_dir=feature_dir,
                 mission_slug=mission_slug,
                 wp_id=normalized_wp_id,
@@ -1868,7 +1867,7 @@ def review_claim_transition(
             print(f"Error: {exc}")
             raise typer.Exit(1) from exc
 
-        if current_lane == Lane.IN_REVIEW:
+        if started.no_op:
             emit_inner_state_changed(
                 feature_dir,
                 normalized_wp_id,
@@ -1914,19 +1913,18 @@ def review_compute_dependents_warning(repo_root: Path, mission_slug: str, normal
     # ``CoordinationBranchDeleted`` (a ``StatusReadPathNotFound`` subclass, hence
     # an ``Exception`` subclass that the handler below catches), and a read the
     # services refuse raises ``StatusReadRefused``. This helper only computes an
-    # advisory warning, so an unreadable status surface must degrade to "no
-    # dependents' lanes known" — it must never abort ``agent workflow review``.
+    # advisory warning, so an unreadable status surface must degrade to
+    # "no dependent known to be finished" — it must never abort ``agent workflow review``.
+    finished: set[str] = set()
     try:
-        from specify_cli.status import materialize_status, resolve_status_read
+        from specify_cli.status import has_ended, is_finished, materialize_status, resolve_status_read
 
         rw_snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
-        rw_lanes: dict[str, Lane] = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in rw_snapshot.work_packages.items()}
-    except Exception:
-        rw_lanes = {}
+        finished = {wp_id for wp_id, row in rw_snapshot.work_packages.items() if is_finished(row) or has_ended(row)}
+    except Exception as exc:
+        logger.debug("the dependents of %s are all named: which are finished cannot be read (%s)", normalized_wp_id, exc)
 
-    incomplete: list[str] = [
-        dependent_id for dependent_id in dependents if rw_lanes.get(dependent_id, Lane.PLANNED) in {Lane.PLANNED, Lane.IN_PROGRESS, Lane.FOR_REVIEW}
-    ]
+    incomplete: list[str] = [dependent_id for dependent_id in dependents if dependent_id not in finished]
     if incomplete:
         dependents_list = ", ".join(sorted(incomplete))
         dependents_warning.append(f"⚠️  Dependency Alert: {dependents_list} depend on {normalized_wp_id} (not yet done)")
@@ -2044,12 +2042,12 @@ def _review_baseline_context_lines(*, main_repo_root: Path, mission_slug: str, w
 
 
 def resolve_review_completion_reviewer(*, main_repo_root: Path, mission_slug: str, normalized_wp_id: str) -> str:
-    """Resolve the identity that claimed review (``for_review -> in_review``)
+    """Resolve the identity that claimed review (the move into a state a reviewer
+    holds the work package in, ``in_review``)
     for the generated approval/rejection completion commands (#4670,
     FR-004/FR-005).
 
-    Reads the canonical event log directly (the same ``for_review ->
-    in_review`` claim :func:`review_claim_transition` just recorded, or an
+    Reads the canonical event log directly (the same claim :func:`review_claim_transition` just recorded, or an
     earlier one on a resumed review) rather than trusting the WP's
     frontmatter-derived ``resolved_agent()`` -- that reflects the
     *implementer*'s assignment, not who is reviewing right now. Falls back to
@@ -2060,14 +2058,21 @@ def resolve_review_completion_reviewer(*, main_repo_root: Path, mission_slug: st
     compact FULL identity (:func:`~specify_cli.status.actor_compact_identity`,
     ``tool:model:profile``), so a reviewer who claimed with a profile is
     recorded with that profile again when the printed command runs (#6715).
+
+    A Mission whose review starts without a move has no state a reviewer holds the work package
+    in. There the claim is on record as the work package's assigned agent.
     """
-    from specify_cli.status import actor_compact_identity
+    from specify_cli.status import actor_compact_identity, wp_snapshot_state
     from specify_cli.status import read_events as _rrc_read_events
 
     w = _wf()
     feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
+    held = _mission_steps(main_repo_root, mission_slug).held_states()
+    if not held:
+        claimed = wp_snapshot_state(feature_dir, normalized_wp_id) or {}
+        return str(claimed.get("agent") or "user")
     for existing_event in reversed(_rrc_read_events(feature_dir)):
-        if existing_event.wp_id == normalized_wp_id and existing_event.to_lane == Lane.IN_REVIEW:
+        if existing_event.wp_id == normalized_wp_id and existing_event.to_lane in held:
             # Annotated local: the ``specify_cli.*`` narrow-file mypy override
             # sets ``follow_imports = "skip"``, so this cross-module call
             # surfaces as ``Any`` under a single-file strict check; pinning it
@@ -2083,6 +2088,7 @@ def resolve_review_completion_reviewer(*, main_repo_root: Path, mission_slug: st
 
 def render_review_completion_commands(
     *,
+    main_repo_root: Path,
     normalized_wp_id: str,
     mission_slug: str,
     review_feedback_path: Path,
@@ -2095,13 +2101,19 @@ def render_review_completion_commands(
     ``_review_print_finalize_summary``'s closing stdout lines) so every
     generated verdict command carries ``--agent <reviewer_identity>`` instead
     of silently letting the operator's git user become the recorded verdict
-    actor (FR-004). There is no ``--to rejected`` lane in the 9-lane
-    vocabulary -- a rejection is ``--to planned --review-feedback-file``.
+    actor (FR-004). The targets are the review moves the Mission's step declares from where
+    the work package stands (:meth:`MissionWork.verdict_moves`); a verdict without a move says so.
     """
+    approved, sent_back = _mission_steps(main_repo_root, mission_slug).verdict_moves(_standing(main_repo_root, mission_slug, normalized_wp_id) or "")
     agent_suffix = f" --agent {reviewer_identity}"
-    approve_command = f'spec-kitty agent tasks move-task {normalized_wp_id} --to approved --mission {mission_slug}{agent_suffix} --note "{approve_note}"'
+    move = f"spec-kitty agent tasks move-task {normalized_wp_id} --to"
+    approve_command = (
+        f'{move} {approved} --mission {mission_slug}{agent_suffix} --note "{approve_note}"' if approved else "(this Mission's review declares no approving move)"
+    )
     reject_command = (
-        f"spec-kitty agent tasks move-task {normalized_wp_id} --to planned --review-feedback-file {review_feedback_path} --mission {mission_slug}{agent_suffix}"
+        f"{move} {sent_back} --review-feedback-file {review_feedback_path} --mission {mission_slug}{agent_suffix}"
+        if sent_back
+        else "(this Mission's review declares no move that sends work back)"
     )
     return approve_command, reject_command
 
@@ -2119,6 +2131,7 @@ def build_review_prompt_lines(
     review_ctx: dict[str, object],
     main_repo_root: Path,
     review_feedback_path: Path,
+    governed_step: str,
     owned: OwnedCheckout | None = None,
 ) -> list[str]:
     """Assemble the full ``REVIEW: <wp>`` prompt body."""
@@ -2140,7 +2153,7 @@ def build_review_prompt_lines(
     # to typeless. A resolution failure degrades to ``None`` (typeless), the
     # pre-WP11 behaviour, rather than aborting the prompt.
     review_mission_type = governance_mission_type(repo_root, mission_slug)
-    lines.extend(render_governance_text(repo_root, "review", mission_type=review_mission_type))
+    lines.extend(render_governance_text(repo_root, governed_step, mission_type=review_mission_type))
 
     if dependents_warning:
         lines.extend(dependents_warning)
@@ -2169,6 +2182,7 @@ def build_review_prompt_lines(
 
     reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
     approve_command, reject_command = render_review_completion_commands(
+        main_repo_root=main_repo_root,
         normalized_wp_id=normalized_wp_id,
         mission_slug=mission_slug,
         review_feedback_path=review_feedback_path,
@@ -2223,6 +2237,7 @@ def build_review_prompt_lines(
     lines.append("=" * 80)
     lines.append("")
     approve_command_summary, reject_command_summary = render_review_completion_commands(
+        main_repo_root=main_repo_root,
         normalized_wp_id=normalized_wp_id,
         mission_slug=mission_slug,
         review_feedback_path=review_feedback_path,
@@ -2337,6 +2352,7 @@ def _review_print_finalize_summary(
     print(f"    cat {prompt_file}")
     reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
     approve_command, reject_command = render_review_completion_commands(
+        main_repo_root=main_repo_root,
         normalized_wp_id=normalized_wp_id,
         mission_slug=mission_slug,
         review_feedback_path=review_feedback_path,

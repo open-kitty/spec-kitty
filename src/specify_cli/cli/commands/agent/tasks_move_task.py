@@ -70,7 +70,7 @@ import typer
 
 if TYPE_CHECKING:
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
     from specify_cli.workspace.context import ResolvedWorkspace
 
 from mission_runtime import ActionContextError, MissionArtifactKind, OwnedRefusalCode, placement_seam
@@ -91,10 +91,8 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     MoveTaskRequest,
     RefuseExit1,
     TransitionPlan,
-    _is_approved_reopen,
     guards_not_evaluated,
     invalid_transition_diagnostic,
-    is_review_rejection_edge,
 )
 from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     VerdictDurabilitySignal,
@@ -131,8 +129,8 @@ from specify_cli.status import (
 )
 from specify_cli.status import is_stand_in, latest_implementer_actor, latest_implementer_identity
 from specify_cli.task_utils import (
+    TaskCliError,
     WorkPackage,
-    ensure_lane,
 )
 
 from specify_cli.cli.commands.agent.tasks_move_task_hops import (
@@ -249,7 +247,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_gates import (
 
 
 _LANES_MISSING_ON_PLANNED_EXIT_MESSAGE = (
-    "Cannot move {task_id} out of 'planned': lanes.json is absent for mission "
+    "Cannot move {task_id} out of '{state}': lanes.json is absent for mission "
     "'{mission_slug}'. Run `spec-kitty doctor mission-state --fix --mission "
     "{mission_slug}` to rebuild execution lanes from the Mission's recorded status, "
     "then retry."
@@ -343,6 +341,16 @@ class _MoveTaskState:
     current_agent: str | None = None
     #: The lifecycle the Mission's moves are decided by, read once with the targets (FR-003).
     lifecycle: RecordedLifecycle | None = None
+
+    @property
+    def work(self) -> MissionWork:
+        """What the Mission's steps make of the move; that of a Mission without Work Packages while no lifecycle is read."""
+        from runtime.next.lifecycle_definition import work_of  # noqa: PLC0415 -- keeps this module's cold import small
+
+        # Bound explicitly: mypy skips following ``runtime`` from this package.
+        work: MissionWork = work_of(self.lifecycle)
+        return work
+
     resolved_binding: ResolvedBinding | None = None
     # --- phase B: decision facts ---
     verdict_artifact_path: Path | None = None
@@ -476,18 +484,14 @@ def _mt_resolve_current_agent(st: _MoveTaskState) -> str | None:
     return str(agent) if agent else None
 
 
-#: The local review lifecycle an owned checkout supports, up to approval: both the
-#: lanes it may move a WP into and the lanes it may move one out of.
-_OWNED_LIFECYCLE_LANES: frozenset[Lane] = frozenset(
-    {
-        Lane.PLANNED,
-        Lane.CLAIMED,
-        Lane.IN_PROGRESS,
-        Lane.FOR_REVIEW,
-        Lane.IN_REVIEW,
-        Lane.APPROVED,
-    }
-)
+def _owned_lifecycle_states(work: MissionWork) -> frozenset[str]:
+    """The local review lifecycle an owned checkout supports, up to approval: the states it may move a WP into and out of.
+
+    The initial state, the states of claimed work, of work under review and of an approval,
+    less the ones a landing leads to: landing is ``consolidate``'s.
+    """
+    initial = {work.initial} if work.initial is not None else set()
+    return frozenset(initial | work.working_states() | work.submitted_states() | work.approval_states()) - work.landing_states()
 
 
 def _mt_preflight_owned_request(st: _MoveTaskState) -> None:
@@ -500,11 +504,6 @@ def _mt_preflight_owned_request(st: _MoveTaskState) -> None:
     """
     assert st.owned is not None
     require_unstaged_index(st.owned)
-    if st.target_lane not in _OWNED_LIFECYCLE_LANES:
-        raise ActionContextError(
-            "OWNED_TRANSITION_UNSUPPORTED",
-            "Owned checkout supports the local review lifecycle through approval only.",
-        )
     if (
         st.force
         or st.skip_pre_review_gate
@@ -541,7 +540,7 @@ def _mt_guard_planned_boundary_lanes(st: _MoveTaskState) -> None:
     """
     if st.owned is not None:
         return
-    if st.old_lane != Lane.PLANNED or st.target_lane == Lane.PLANNED:
+    if st.old_lane != st.work.initial or st.target_lane == st.work.initial:
         return
     from specify_cli.lanes.persistence import read_lanes_json
 
@@ -552,7 +551,7 @@ def _mt_guard_planned_boundary_lanes(st: _MoveTaskState) -> None:
 
     _tasks._output_error(
         st.json_output,
-        _LANES_MISSING_ON_PLANNED_EXIT_MESSAGE.format(task_id=st.task_id, mission_slug=st.mission_slug),
+        _LANES_MISSING_ON_PLANNED_EXIT_MESSAGE.format(task_id=st.task_id, mission_slug=st.mission_slug, state=st.old_lane),
     )
     raise typer.Exit(1)
 
@@ -601,7 +600,7 @@ def _mt_resolve_binding(st: _MoveTaskState) -> ResolvedBinding:
     """Resolve the dispatch binding (profile/model) this transition records.
 
     With an ``--invocation-id`` the claim's ``mission_id`` is read off the
-    PRIMARY metadata first. ``in_review``/``approved``/``done`` resolve the
+    PRIMARY metadata first. A move that starts a review or approves resolves the
     reviewer role (``action="review"``), every other target the implementer.
     """
     from specify_cli.cli.commands.agent.workflow import _resolve_dispatch_binding
@@ -631,14 +630,22 @@ def _mt_resolve_binding(st: _MoveTaskState) -> ResolvedBinding:
         # implementer ones -- resolving them with action="implement" (the
         # pre-WP04 brownfield gap) stamped the WRONG profile/model onto the
         # approval's policy_metadata (``_mt_approval_policy_metadata``).
-        action=("review" if st.target_lane in (Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE) else "implement"),
+        action=("review" if st.target_lane in st.work.held_states() | st.work.approval_states() else "implement"),
     )
     return binding
 
 
-def _mt_require_owned_source_lane(st: _MoveTaskState) -> None:
-    """Validate: an owned checkout moves a WP only out of the local review lifecycle, up to approval."""
-    if st.owned is not None and st.old_lane not in _OWNED_LIFECYCLE_LANES:
+def _mt_require_owned_lanes(st: _MoveTaskState) -> None:
+    """Validate: an owned checkout moves a WP only within the local review lifecycle, up to approval."""
+    if st.owned is None:
+        return
+    supported = _owned_lifecycle_states(st.work)
+    if st.target_lane not in supported:
+        raise ActionContextError(
+            "OWNED_TRANSITION_UNSUPPORTED",
+            "Owned checkout supports the local review lifecycle through approval only.",
+        )
+    if st.old_lane not in supported:
         raise ActionContextError(
             "OWNED_TRANSITION_UNSUPPORTED",
             "Owned checkout does not support transitions from this lane.",
@@ -650,7 +657,7 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
 
     Thin orchestration (#7410): resolvers (``_mt_locate_checkout``,
     ``_mt_resolve_binding``) return values, validators
-    (``_mt_require_owned_source_lane``, ``_mt_guard_planned_boundary_lanes``)
+    (``_mt_require_owned_lanes``, ``_mt_guard_planned_boundary_lanes``)
     refuse or return, and only this function writes the resolved targets into
     *st*. The order is load-bearing: every refusal fires before the first read
     that would mask it (#1386) and before any mission write.
@@ -658,7 +665,7 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     from specify_cli.cli.commands.agent import tasks as _tasks
 
     _tasks._refuse_unparseable_agent(st.json_output, st.agent)
-    st.target_lane = Lane(ensure_lane(st.to))
+    st.target_lane = _mt_named_state(st.to)
     owned = st.owned
     repo_root = _mt_locate_checkout(st)
     st.repo_root = repo_root
@@ -671,6 +678,10 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     else:
         st.mission_slug = _tasks._find_mission_slug(explicit_mission=st.mission, json_output=st.json_output, repo_root=repo_root)
         st.main_repo_root, st.target_branch = _tasks._ensure_target_branch_checked_out(repo_root, st.mission_slug, st.json_output)
+    # FR-003 / FR-005: read before the Work Package is looked up and before any mission write, so a
+    # Mission without Work Packages, or a record that cannot be read, refuses by name with nothing written.
+    st.lifecycle = _mt_lifecycle(st)
+    _mt_require_declared_state(st)
     st.resolved_binding = _mt_resolve_binding(st)
     _mt_warn_worktree_kitty_specs(st)
     # WP06 FR-010 (T027): the shared coord-status dir STAYS on the coord husk.
@@ -682,9 +693,6 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
     # FR-010 closes.
     handle = MissionHandle(repo_root=st.main_repo_root, mission_slug=st.mission_slug, owned=st.owned)
     st.mt_feature_dir = ports.coord.feature_write_dir(handle)
-    # FR-003 / FR-005: read before the Work Package is looked up and before any mission write, so a
-    # Mission without Work Packages, or a record that cannot be read, refuses by name with nothing written.
-    st.lifecycle = _mt_lifecycle(st)
     st.wp = _tasks.locate_work_package(
         repo_root,
         st.mission_slug,
@@ -699,13 +707,13 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
         repo_root=st.main_repo_root,
         owned=st.owned,
     )
-    _mt_require_owned_source_lane(st)
+    _mt_require_owned_lanes(st)
     # #4758 FR-002: refuse leaving ``planned`` with no ``lanes.json`` to rebuild
     # from, before any mission write below.
     _mt_guard_planned_boundary_lanes(st)
     # Event-store write leg — the SAME coord husk as ``mt_feature_dir``.
     st.feature_dir = st.mt_feature_dir
-    if st.owned is not None and st.target_lane in (Lane.FOR_REVIEW, Lane.APPROVED):
+    if st.owned is not None and st.target_lane in st.work.hand_in_states() | st.work.approval_states():
         st.review_base_ref = _mt_resolve_owned_review_base(st)
     # FR-007 / IC-04: prior-owner attribution is snapshot-sourced (the WP file no
     # longer carries the ``agent`` runtime field post-cutover) — read via the
@@ -752,11 +760,11 @@ def _mt_validate_reset_subtasks(st: _MoveTaskState, ports: TasksPorts) -> None:
     """
     if st.reset_subtasks is None:
         return
-    if st.target_lane != Lane.PLANNED:
+    if st.target_lane != st.work.initial:
         _mt_refuse_reset_subtasks(
             st,
             _RESET_TARGET_NOT_PLANNED,
-            f"--reset-subtasks applies only to --to planned (a rollback); this move targets {st.target_lane}.",
+            f"--reset-subtasks applies only to --to {st.work.initial} (a rollback); this move targets {st.target_lane}.",
         )
     if not (st.note or "").strip():
         _mt_refuse_reset_subtasks(
@@ -803,7 +811,7 @@ def _mt_resolve_feedback(st: _MoveTaskState) -> tuple[str | None, bool, bool, st
         st.resolved_feedback_source = candidate
         # The approved-implementation reopen is force-free only on usable
         # evidence, so the edge that reads the pointer must read the body too.
-        if is_review_rejection_edge(str(st.old_lane), str(st.target_lane)) or _is_approved_reopen(str(st.old_lane), str(st.target_lane)):
+        if st.work.sends_back(st.old_lane, st.target_lane) or st.work.reopens(st.old_lane, st.target_lane):
             try:
                 content = candidate.read_text(encoding="utf-8").strip()
             except UnicodeDecodeError as exc:
@@ -1072,6 +1080,25 @@ def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
 AS_IMPLEMENTER_HOP_INVALID = "AS_IMPLEMENTER_HOP_INVALID"
 
 
+def _mt_named_state(value: str) -> Lane:
+    """The state ``--to`` names; whether the Mission has it is :func:`_mt_require_declared_state`'s to say."""
+    try:
+        return Lane(value.strip().lower())
+    except ValueError:
+        raise TaskCliError(f"Invalid lane '{value}'. It must name a state of the Mission's work package lifecycle.") from None
+
+
+def _mt_require_declared_state(st: _MoveTaskState) -> None:
+    """Refuse a ``--to`` the Mission's recorded lifecycle does not declare, before anything is read or written for it."""
+    if st.lifecycle is None or st.target_lane.value in st.lifecycle.state_ids:
+        return
+    raise TaskCliError(f"Invalid lane '{st.to}'. Expected one of {', '.join(state.id for state in st.lifecycle.states)}.")
+
+
+def _named(states: frozenset[str]) -> str:
+    return " or ".join(sorted(states)) or "none"
+
+
 def _mt_require_as_implementer_hop(st: _MoveTaskState) -> None:
     """#7712: ``--as-implementer`` applies only to an ``in_review -> for_review`` re-submission with ``--agent``.
 
@@ -1079,13 +1106,12 @@ def _mt_require_as_implementer_hop(st: _MoveTaskState) -> None:
     """
     if not st.as_implementer:
         return
-    from specify_cli.status import is_implementer_resubmission_hop
-
-    if not is_implementer_resubmission_hop(st.old_lane, st.target_lane):
+    if not st.work.resubmits(st.old_lane, st.target_lane):
         raise ActionContextError(
             AS_IMPLEMENTER_HOP_INVALID,
-            f"{AS_IMPLEMENTER_HOP_INVALID}: --as-implementer applies only to a re-submission of a work package in in_review "
-            f"(--to for_review); {st.task_id} is in {st.old_lane} and the move targets {st.target_lane}.",
+            f"{AS_IMPLEMENTER_HOP_INVALID}: --as-implementer applies only to a re-submission of a work package under review "
+            f"(out of {_named(st.work.held_states())}, --to {_named(st.work.hand_in_states())});"
+            f" {st.task_id} is in {st.old_lane} and the move targets {st.target_lane}.",
         )
     if not st.agent:
         raise ActionContextError(
@@ -1114,7 +1140,7 @@ def _mt_review_claimant(st: _MoveTaskState) -> str | None:
     from specify_cli.status import latest_review_claimant
 
     events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
-    claimant: str | None = latest_review_claimant(events, st.task_id)
+    claimant: str | None = latest_review_claimant(events, st.task_id, st.work)
     return claimant
 
 
@@ -1464,7 +1490,7 @@ def _mt_require_named_approver(st: _MoveTaskState) -> None:
     from specify_cli.status import REVIEWER_NOT_NAMED, reviewer_not_named_refusal
 
     actor = _mt_hop_structured_actor(st, st.old_lane, st.target_lane, _mt_hop_actor(st, None, str(st.old_lane), str(st.target_lane)))
-    refusal = reviewer_not_named_refusal(st.task_id, st.target_lane, actor, force=st.force)
+    refusal = reviewer_not_named_refusal(st.task_id, actor, approving=st.target_lane in st.work.approval_states(), force=st.force)
     if refusal is not None:
         raise ActionContextError(REVIEWER_NOT_NAMED, refusal)
 
@@ -1476,11 +1502,12 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
     assert st.wp is not None
     review_verdict: str | None = None
     review_artifact_name: str | None = None
-    if st.target_lane in (Lane.APPROVED, Lane.DONE):
+    if st.target_lane in st.work.approval_states():
         review_verdict, st.verdict_artifact_path, review_artifact_name = resolve_review_verdict_facts(st.wp.path)
     feedback = _mt_resolve_feedback(st)
     unchecked_subtasks: tuple[str, ...] = ()
-    if st.target_lane in (Lane.FOR_REVIEW, Lane.APPROVED, Lane.DONE) and not st.force:
+    presents = st.target_lane in st.work.hand_in_states() | st.work.approval_states()
+    if presents and not st.force:
         unchecked_subtasks = tuple(
             _tasks._check_unchecked_subtasks(
                 st.repo_root,
@@ -1492,7 +1519,7 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
         )
     review_ready = True
     review_guidance: tuple[str, ...] = ()
-    if st.target_lane in (Lane.FOR_REVIEW, Lane.APPROVED, Lane.DONE):
+    if presents:
         # A for_review auto-commit is deliberately deferred until the real
         # pre-review gate permits progress. The initial decision still runs
         # every other read-only guard before that gate; readiness is refreshed
@@ -1534,9 +1561,9 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
             repo_root=st.main_repo_root,
             owned=st.owned,
         )
-        latest_implementer = latest_implementer_actor(events, st.task_id)
-        st.implementer_identity = latest_implementer_identity(events, st.task_id)
-        review_claim_unnamed = st.old_lane == Lane.IN_REVIEW and is_stand_in(_mt_resolve_active_reviewer_identity(st))
+        latest_implementer = latest_implementer_actor(events, st.task_id, st.work)
+        st.implementer_identity = latest_implementer_identity(events, st.task_id, st.work)
+        review_claim_unnamed = st.old_lane in st.work.held_states() and is_stand_in(_mt_resolve_active_reviewer_identity(st))
     except Exception:  # noqa: BLE001 — fail closed toward today's behaviour (R-03)
         latest_implementer = None
         st.implementer_identity = None
@@ -1555,7 +1582,7 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
 
 def _mt_defers_for_review_readiness(st: _MoveTaskState) -> bool:
     """True when the ``for_review`` readiness check waits for the deliverables auto-commit."""
-    return st.target_lane == Lane.FOR_REVIEW and st.resolved_auto_commit and not st.force
+    return st.target_lane in st.work.hand_in_states() and st.resolved_auto_commit and not st.force
 
 
 def _mt_complete_deferred_for_review_readiness(st: _MoveTaskState) -> None:
@@ -1620,7 +1647,7 @@ def _mt_done_ancestry_facts(st: _MoveTaskState) -> tuple[str | None, bool, str]:
     """Late fact: done-transition execution mode + branch-merge ancestry."""
     from specify_cli.cli.commands.agent import tasks as _tasks
 
-    if st.target_lane != Lane.DONE:
+    if st.target_lane not in st.work.landing_states():
         return None, False, ""
     try:
         done_workspace = _tasks.resolve_workspace_for_wp(st.main_repo_root, st.mission_slug, st.task_id)
@@ -1658,11 +1685,11 @@ def _mt_issue_matrix_facts(st: _MoveTaskState) -> str | None:
     the seam's own internal fold for a PRIMARY-partition kind (``SPEC``); the
     handle is passed straight through.
     """
-    if st.target_lane not in (Lane.APPROVED, Lane.DONE):
+    if st.target_lane not in st.work.approval_states():
         return None
     blocker: str | None = _issue_matrix_approval_blocker(
         st.feature_dir,
-        target_lane=st.target_lane,
+        final=str(st.target_lane) in st.work.concluding_states(),
         primary_feature_dir=placement_seam(
             st.main_repo_root,
             st.mission_slug,
@@ -1682,7 +1709,7 @@ def _mt_approval_facts(st: _MoveTaskState) -> tuple[str | None, str | None]:
     """
     from specify_cli.cli.commands.agent import tasks as _tasks
 
-    if st.target_lane not in (Lane.APPROVED, Lane.DONE):
+    if st.target_lane not in st.work.approval_states():
         return None, None
     effective_reviewer = st.reviewer or _tasks._detect_reviewer_name()
     effective_approval_ref = st.approval_ref or synthetic_auto_approval_ref(st.task_id, format_stamp(now_utc(), "%Y%m%d"))
@@ -1780,8 +1807,9 @@ def _mt_resolve_active_reviewer_identity(st: _MoveTaskState) -> str | None:
         repo_root=st.main_repo_root,
         owned=st.owned,
     )
+    held = st.work.held_states()
     for existing_event in reversed(events):
-        if existing_event.wp_id == st.task_id and existing_event.to_lane == Lane.IN_REVIEW:
+        if existing_event.wp_id == st.task_id and existing_event.to_lane in held:
             identity: str | None = actor_compact_identity(existing_event.actor)
             return identity
     return None
@@ -1904,7 +1932,7 @@ def _mt_output(st: _MoveTaskState) -> None:
         message += "".join(f"\n{decision.line()}" for decision in decided)
     _tasks._output_result(st.json_output, result, message)
     # Check for dependent WP warnings when moving to for_review (T083).
-    _tasks._check_dependent_warnings(st.repo_root, st.mission_slug, st.task_id, st.target_lane, st.json_output)
+    _tasks._check_dependent_warnings(st.repo_root, st.mission_slug, st.task_id, st.target_lane, st.json_output, work=st.work)
 
 
 def _mt_guards_not_evaluated(st: _MoveTaskState) -> tuple[str, ...]:

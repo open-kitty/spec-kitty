@@ -226,6 +226,26 @@ def _is_single_branch_mission(repo_root: Path, mission_slug: str) -> bool:
     return is_single_branch(resolve_topology(repo_root, mission_slug))
 
 
+def _occupancy(repo_root: Path, mission_slug: str, wp_id: str, *, checkout: str, claimant: str) -> str:
+    """Where the occupying work package stands and how to free *checkout*, in the states its own Mission declares."""
+    from specify_cli.status import materialize_status, resolve_mission_work, resolve_status_read
+
+    surface = resolve_status_read(repo_root, mission_slug)
+    state = str(materialize_status(surface).work_packages[wp_id]["lane"])
+    work = resolve_mission_work(surface.parser_dir)
+    text = f"{state} in the shared write checkout at {checkout}. Move {wp_id} out of {state} before claiming {claimant}."
+    parked = work.interruptions(state)
+    abandoned = sorted(work.abandoned_states() & {target for _source, target in work.lifecycle.edges_from(state)}) if work.lifecycle is not None else []
+    ways_out = [*parked[:1], *abandoned[:1]]
+    if not ways_out:
+        return text
+    move = f'spec-kitty agent tasks move-task {wp_id} --to {ways_out[0]} --mission {mission_slug} --note "<reason>"'
+    text += f" If {mission_slug} is finished or abandoned, run: {move}"
+    if len(ways_out) > 1:
+        text += f" (use --to {ways_out[1]} instead if the work is abandoned)"
+    return text
+
+
 def _ensure_repo_root_checkout_available(
     repo_root: Path,
     mission_slug: str,
@@ -276,7 +296,7 @@ def _ensure_repo_root_checkout_available(
         return False
 
     from specify_cli.lanes.checkout_occupancy import in_progress_wps_in_write_checkout
-    from specify_cli.status import Lane, materialize_status, resolve_status_read
+    from specify_cli.status import materialize_status, resolve_mission_work, resolve_status_read
 
     write_checkout = resolved_workspace.worktree_path
     expected_branch = resolved_workspace.branch_name
@@ -307,13 +327,8 @@ def _ensure_repo_root_checkout_available(
         # counts fail-closed; the wrong-branch refusal above pinned the
         # checkout's branch to expected_branch.
         raise WriteCheckoutOccupiedError(
-            f"{other_mission} {other_wp} is already in_progress in the shared "
-            f"write checkout at {write_checkout} on branch {expected_branch!r}. "
-            f"Move {other_wp} out of in_progress (approve, reject, or block it) "
-            f"before claiming {mission_slug} {wp_id}. If {other_mission} is "
-            f"finished or abandoned, run: spec-kitty agent tasks move-task "
-            f'{other_wp} --to blocked --mission {other_mission} --note "<reason>" '
-            "(use --to canceled instead if the work is abandoned)"
+            f"{other_mission} {other_wp} is already "
+            f"{_occupancy(repo_root, other_mission, other_wp, checkout=f'{write_checkout} on branch {expected_branch!r}', claimant=f'{mission_slug} {wp_id}')}"
         )
 
     # The one status read door (ADR 2026-11-06-2, #7310). A caller reaching this
@@ -321,8 +336,10 @@ def _ensure_repo_root_checkout_available(
     # this function, bypassing implement's own earlier
     # ``ensure_wp_claim_preconditions`` seeded-WP check) has, by construction,
     # no recorded claim -- never a resume: an absent log reduces to no state.
-    wp_state = materialize_status(resolve_status_read(repo_root, mission_slug)).work_packages.get(wp_id)
-    is_resume = wp_state is not None and Lane(wp_state.get("lane", Lane.GENESIS)) == Lane.IN_PROGRESS
+    surface = resolve_status_read(repo_root, mission_slug)
+    wp_state = materialize_status(surface).work_packages.get(wp_id)
+    surface_work = resolve_mission_work(surface.parser_dir)
+    is_resume = wp_state is not None and surface_work.resumes_from(str(wp_state.get("lane")))
     if not is_resume:
         dirty = _claim_dirty_paths(write_checkout, mission_slug)
         if dirty:

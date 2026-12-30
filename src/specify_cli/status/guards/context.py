@@ -129,7 +129,7 @@ class GuardInputs:
     """The facts a guard is evaluated against, as the caller supplies them.
 
     A value the caller does not hold stays ``None``; each builtin says what it does then.
-    ``dependency_readiness`` ``None`` passes (the fail-open of today's dependency gate),
+    ``dependency_readiness`` ``None`` fails (dependencies nobody could judge are not ready),
     and ``pre_review_verdict`` ``None`` (the gate found neither new failures nor a clean
     run, for example because it was skipped) is indeterminate.
     """

@@ -66,60 +66,27 @@ unit-testable (NFR-002).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from specify_cli.cli.commands.agent.tasks_finalize_validation import (
-    _is_backward_transition,
-    _lane_targets_for_emit,
-)
 from specify_cli.cli.commands.agent.tasks_parsing_validation import (
     _self_review_fallback_option_error,
 )
 from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.status import (
+    APPROVED,
     GuardContext,
-    Lane,
     lifecycle_allows_edge,
     resolve_lane_alias,
+    undecided_readiness,
     validate_transition,
 )
 from specify_cli.status import _actor_key, is_latest_implementer, is_participant, is_stand_in
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
-
-# Terminal lanes that build approval evidence + run the rejected-verdict guard.
-_APPROVAL_LANES: tuple[str, ...] = (Lane.APPROVED, Lane.DONE)
-# Lanes whose forward move validates subtasks + review currency.
-_REVIEW_GATE_LANES: tuple[str, ...] = (Lane.FOR_REVIEW, Lane.APPROVED, Lane.DONE)
-
-
-def is_review_rejection_edge(old_lane: str, target_lane: str) -> bool:
-    """True iff this edge must durably record reviewer feedback (#4899).
-
-    FROZEN contract: ``kitty-specs/review-feedback-to-implementer-01M3GKZ8/
-    contracts/is-review-rejection-edge.md``. Pure, no I/O, alias-normalizing.
-    The union is load-bearing: ``target == PLANNED`` from ANY source is
-    preserved unconditionally (non-regression of ``_planned_rollback_
-    message``'s Arm A/Arm B guard, and of every existing ``* -> planned``
-    caller); narrowing that half to the ``in_review`` family would regress
-    it. ``old == IN_REVIEW and target == IN_PROGRESS`` is the re-implement
-    edge this predicate newly recognizes. Returns ``False`` for the
-    forward edges ``in_review -> {approved, done}`` (NFR-003 --
-    untouched by construction, since neither resolves to ``planned`` or
-    ``in_progress``).
-    """
-    old = resolve_lane_alias(old_lane)
-    target = resolve_lane_alias(target_lane)
-    return bool(target == Lane.PLANNED or (old == Lane.IN_REVIEW and target == Lane.IN_PROGRESS))
-
-
-def _is_approved_reopen(old_lane: str, target_lane: str) -> bool:
-    """Select the existing evidence-gated implementation reopen."""
-    return bool(resolve_lane_alias(old_lane) == Lane.APPROVED and resolve_lane_alias(target_lane) == Lane.IN_PROGRESS)
-
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
 
 # ---------------------------------------------------------------------------
 # Request (pre-read facts) + outcome value objects
@@ -149,7 +116,7 @@ class MoveTaskRequest:
     self_review_fallback: bool
     intended_reviewer: str | None
     reviewer_failure_reason: str | None
-    # Latest review-cycle verdict + artifact name (APPROVAL_LANES only).
+    # Latest review-cycle verdict + artifact name (an approving move only).
     review_verdict: str | None
     review_artifact_name: str | None
     skip_review_artifact_check: bool
@@ -159,16 +126,16 @@ class MoveTaskRequest:
     feedback_exists: bool
     feedback_is_file: bool
     feedback_content: str | None
-    # Review-gate facts (REVIEW_GATE_LANES).
+    # Review-gate facts (a move that hands work in or approves it).
     unchecked_subtasks: tuple[str, ...]
     review_ready: bool
     review_guidance: tuple[str, ...]
-    # done-ancestry facts (DONE only).
+    # Merge-ancestry facts (a move into a state the lifecycle lands in only).
     done_execution_mode: str | None
     done_merged: bool
     done_merge_msg: str
     done_override_reason: str | None
-    # issue-matrix approval blocker (APPROVAL_LANES only; None when clear).
+    # issue-matrix approval blocker (an approving move only; None when clear).
     issue_matrix_blocker: str | None
     # Approval evidence inputs (reviewer auto-detected / approval-ref defaulted).
     effective_reviewer: str | None
@@ -199,6 +166,49 @@ class MoveTaskRequest:
     # lifecycle, and the transition pipeline still decides the move by the
     # Mission's own lifecycle.
     lifecycle: RecordedLifecycle | None = None
+
+    @property
+    def source(self) -> str:
+        """The state the Work Package stands in, by its recorded name."""
+        return resolve_lane_alias(self.old_lane)
+
+    @property
+    def target(self) -> str:
+        """The state the move asks for, by its recorded name."""
+        return resolve_lane_alias(self.target_lane)
+
+    @property
+    def work(self) -> MissionWork:
+        """What the Mission's steps make of the move (``RecordedLifecycle.work``)."""
+        return _work(self.lifecycle)
+
+    @property
+    def approves(self) -> bool:
+        """Whether the move approves the Work Package: it builds approval evidence and consults the recorded verdict."""
+        return self.work.records_approval(self.source, self.target)
+
+    @property
+    def presents(self) -> bool:
+        """Whether the move hands the work in or approves it: subtasks and review currency are checked."""
+        return self.approves or self.target in self.work.hand_in_states()
+
+    @property
+    def sends_back(self) -> bool:
+        """Whether the move returns the work for rework, which durably records the reviewer's feedback (#4899)."""
+        return self.work.sends_back(self.source, self.target)
+
+    @property
+    def reopens(self) -> bool:
+        """Whether the move takes work that passed its review back up, on supplied evidence (#6955)."""
+        return self.work.reopens(self.source, self.target)
+
+
+def _work(lifecycle: RecordedLifecycle | None) -> MissionWork:
+    from runtime.next.lifecycle_definition import work_of  # noqa: PLC0415 -- keeps this module's cold import small
+
+    # Bound explicitly: mypy skips following ``runtime`` from this package.
+    work: MissionWork = work_of(lifecycle)
+    return work
 
 
 @dataclass(frozen=True)
@@ -241,13 +251,14 @@ TransitionOutcome = Emit | RefuseExit1
 # ---------------------------------------------------------------------------
 
 
-def _planned_hops(old_lane: str, target_lane: str, *, force: bool) -> list[str]:
-    """The lanes the move is written through: a forced move is one hop, an unforced one walks forward lane by lane.
+def _planned_hops(old_lane: str, target_lane: str, *, force: bool, lifecycle: RecordedLifecycle | None) -> list[str]:
+    """The states the move is written through: a forced move is one hop, an unforced one follows the steps' own moves (``MissionWork.hops``).
 
     The plan and :func:`_guard_lifecycle_edge` both read it, so the edges the guard judges
     are the edges the plan emits.
     """
-    return [resolve_lane_alias(target_lane)] if force else _lane_targets_for_emit(old_lane, target_lane)
+    target = resolve_lane_alias(target_lane)
+    return [target] if force else list(_work(lifecycle).hops(resolve_lane_alias(old_lane), target))
 
 
 def build_transition_plan(
@@ -285,9 +296,11 @@ def build_transition_plan(
     rollback along an edge the lifecycle does not declare, so it never bridges one.
     """
     canonical_lane = resolve_lane_alias(target_lane)
+    source = resolve_lane_alias(old_lane)
+    work = _work(lifecycle)
 
     emit_review_ref: str | None = None
-    if (is_review_rejection_edge(old_lane, target_lane) or _is_approved_reopen(old_lane, target_lane)) and review_feedback_pointer:
+    if review_feedback_pointer and (work.sends_back(source, canonical_lane) or work.reopens(source, canonical_lane)):
         emit_review_ref = review_feedback_pointer
 
     # A review rollback records which review sent the work back (#3307): a structured
@@ -298,9 +311,9 @@ def build_transition_plan(
             emit_review_ref = review_result_ref
 
     emit_reason: str | None = note_text if note_text else None
-    # #5446: a bare ``--force`` out of in_review/approved must reach the transition pipeline with NO reason,
+    # #5446: a bare ``--force`` out of a judged state (``in_review``/``approved``) must reach the transition pipeline with NO reason,
     # so the pipeline refuses it; a synthesized "Force move to ..." would read as a note.
-    bare_review_exit_force = force and not emit_reason and review_result is None and old_lane in (Lane.IN_REVIEW, Lane.APPROVED)
+    bare_review_exit_force = force and not emit_reason and review_result is None and source in work.judged_states()
     if force and not emit_reason and not bare_review_exit_force:
         emit_reason = f"Force move to {target_lane}"
 
@@ -308,9 +321,9 @@ def build_transition_plan(
     if not emit_reason and not bare_review_exit_force:
         emit_reason = f"Force move to {target_lane}" if force else f"move-task: {old_lane} -> {target_lane}"
 
-    # #5447: never manufacture force for a move out of the terminal ``done`` lane. The decision
-    # guard refuses it; if anything reaches here, the pipeline refuses the unforced edge.
-    if not force and resolve_lane_alias(old_lane) != Lane.DONE and _is_backward_transition(old_lane, canonical_lane):
+    # #5447: a move out of a terminal state never rewinds, so force is never manufactured for one. The
+    # decision guard refuses it; if anything reaches here, the pipeline refuses the unforced edge.
+    if not force and work.rewinds(source, canonical_lane):
         # FR-015: ask the FSM whether this backward edge is legal WITHOUT force,
         # given the plan-layer evidence we carry. Only promote emit_force when the
         # FSM genuinely rejects the force-free transition. Edge-agnostic by design —
@@ -322,7 +335,10 @@ def build_transition_plan(
             review_ref=emit_review_ref,
             review_result=review_result,
         )
-        legal_force_free = lifecycle is not None and validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=lifecycle)[0]
+        # The write judges the dependencies; an unready one must refuse there, never turn into force here.
+        legal_force_free = (
+            lifecycle is not None and validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=lifecycle, readiness=undecided_readiness())[0]
+        )
         emit_force = not legal_force_free
         original_reason = None if emit_reason is None or emit_reason.startswith("move-task: ") else emit_reason
         reason_parts = [f"backward rewind: {old_lane} -> {canonical_lane}"]
@@ -332,7 +348,7 @@ def build_transition_plan(
             reason_parts.append(original_reason)
         emit_reason = ": ".join(reason_parts)
 
-    transition_targets = _planned_hops(old_lane, canonical_lane, force=emit_force)
+    transition_targets = _planned_hops(old_lane, canonical_lane, force=emit_force, lifecycle=lifecycle)
 
     return TransitionPlan(
         canonical_lane=canonical_lane,
@@ -368,7 +384,7 @@ def guards_not_evaluated(plan: TransitionPlan, *, old_lane: str, force: bool, li
 def _guard_self_review(req: MoveTaskRequest) -> RefuseExit1 | None:
     error = _self_review_fallback_option_error(
         enabled=req.self_review_fallback,
-        target_lane=req.target_lane,
+        approving=req.approves,
         force=req.force,
         intended_reviewer=req.intended_reviewer,
         failure_reason=req.reviewer_failure_reason,
@@ -376,16 +392,13 @@ def _guard_self_review(req: MoveTaskRequest) -> RefuseExit1 | None:
     return RefuseExit1(error) if error else None
 
 
-_REVIEWER_ARM_TARGETS = frozenset({Lane.IN_REVIEW.value, Lane.APPROVED.value, Lane.PLANNED.value})
-_IMPLEMENTER_ARM_SOURCES = frozenset({Lane.PLANNED.value, Lane.CLAIMED.value, Lane.IN_PROGRESS.value})
-_IMPLEMENTER_ARM_TARGETS = frozenset({Lane.CLAIMED.value, Lane.IN_PROGRESS.value, Lane.FOR_REVIEW.value})
 _ROLE_HINT = (
     "   After a review rejection, the implementer resumes with its own --agent and a reviewer distinct from the implementer can review; neither needs --force."
 )
 
 
 def _reviewer_arm(req: MoveTaskRequest) -> bool:
-    """A reviewer distinct from the latest implementer acting on a ``for_review`` WP, or on a review nobody claimed by name.
+    """A reviewer distinct from the latest implementer making a reviewing step's own move, on a WP awaiting review or a review nobody claimed by name.
 
     A generic requester (``user``, ``implement-command``, ``unknown``) names no
     reviewer at all, so it never qualifies as one.
@@ -396,10 +409,10 @@ def _reviewer_arm(req: MoveTaskRequest) -> bool:
     that first. A future direct reuse must replicate that guard. (#5196)
     """
     requester_key = _actor_key(req.agent)
-    source = resolve_lane_alias(req.old_lane)
+    work = req.work
     return (
-        (source == Lane.FOR_REVIEW.value or (source == Lane.IN_REVIEW.value and req.review_claim_unnamed))
-        and resolve_lane_alias(req.target_lane) in _REVIEWER_ARM_TARGETS
+        (req.source in work.awaiting_states() or (req.source in work.held_states() and req.review_claim_unnamed))
+        and work.performs(req.source, req.target, claiming=False)
         and not is_stand_in(req.agent)
         and requester_key != _actor_key(req.latest_implementer)
     )
@@ -412,18 +425,14 @@ def _implementer_arm(req: MoveTaskRequest) -> bool:
     itself rejects a ``None``/generic ``latest_implementer``; the sole caller
     :func:`_ownership_role_allowance` also guards that up front. (#5196)
     """
-    return (
-        resolve_lane_alias(req.old_lane) in _IMPLEMENTER_ARM_SOURCES
-        and resolve_lane_alias(req.target_lane) in _IMPLEMENTER_ARM_TARGETS
-        and is_latest_implementer(req.latest_implementer, req.agent)
-    )
+    return req.work.performs(req.source, req.target, claiming=True) and bool(is_latest_implementer(req.latest_implementer, req.agent))
 
 
 def _ownership_role_allowance(req: MoveTaskRequest) -> bool:
     """Pure role allowance (contracts/ownership-role-allowance.md, #5196).
 
-    ``in_review -> *`` is allowed only for a review nobody claimed by name, ``-> done``
-    never; an unknown or generic latest implementer allows nothing.
+    A move out of a review somebody holds is allowed only when nobody claimed it by name, and a
+    move no step declares (the foundation's landing, ``approved -> done``) never; an unknown or generic latest implementer allows nothing.
     """
     if not req.latest_implementer or not is_participant(req.latest_implementer):
         return False
@@ -472,12 +481,10 @@ def _guard_agent_ownership(req: MoveTaskRequest) -> RefuseExit1 | None:
         "",
     )
     error = f"Agent mismatch: {req.task_id} is assigned to '{req.current_agent}', not '{req.agent}'. Use --force to override."
-    target_lane = resolve_lane_alias(req.target_lane)
-    current_lane = resolve_lane_alias(req.old_lane)
     # The command is still attempting a rejection-verdict save when a
-    # concurrent winner has already advanced the lane to ``planned``.
-    is_rejection_save = target_lane == Lane.PLANNED and req.feedback_provided
-    is_approval_save = target_lane in _APPROVAL_LANES
+    # concurrent winner has already sent the work package back.
+    is_rejection_save = req.target == req.work.initial and req.feedback_provided
+    is_approval_save = req.approves
     diagnostic = None
     if req.auto_commit and (is_rejection_save or is_approval_save):
         # Preserve the ownership policy and exit code while making this
@@ -486,8 +493,8 @@ def _guard_agent_ownership(req: MoveTaskRequest) -> RefuseExit1 | None:
             "result": "error",
             "code": "ownership_refusal",
             "error": error,
-            "current_lane": current_lane,
-            "requested_lane": target_lane,
+            "current_lane": req.source,
+            "requested_lane": req.target,
             "assigned_agent": req.current_agent,
             "requesting_agent": req.agent,
             "verdict_durably_persisted": False,
@@ -502,7 +509,7 @@ def _guard_agent_ownership(req: MoveTaskRequest) -> RefuseExit1 | None:
 
 
 def _guard_rejected_verdict(req: MoveTaskRequest) -> RefuseExit1 | None:
-    """Refuse arms of the rejected-verdict guard (APPROVAL_LANES only).
+    """Refuse arms of the rejected-verdict guard (an approving move only).
 
     FR-001 (review-verdict-write-integrity-01KZ1CGF): a latest verdict of
     ``"rejected"`` no longer fails-closed the ORDINARY approve path by itself.
@@ -532,12 +539,12 @@ def _guard_rejected_verdict(req: MoveTaskRequest) -> RefuseExit1 | None:
     The PROCEED-with-override arm is not a refusal — it is signalled by
     :func:`_authorize_review_override`.
     """
-    if req.target_lane not in _APPROVAL_LANES or req.review_artifact_name is None:
+    if not req.approves or req.review_artifact_name is None:
         return None
     if req.review_verdict is None:
         return RefuseExit1(
             f"{req.task_id} has no parseable review verdict: the review result recorded in the Mission's ledger is unreadable.\n"
-            f"Send {req.task_id} back with `spec-kitty agent tasks move-task {req.task_id} --to planned "
+            f"Send {req.task_id} back with `spec-kitty agent tasks move-task {req.task_id} --to {req.work.initial} "
             "--review-feedback-file <file>`, then run a new review before approving or marking done."
         )
     if req.review_verdict == "rejected" and req.skip_review_artifact_check and not (req.note.strip() if isinstance(req.note, str) else ""):
@@ -548,7 +555,7 @@ def _guard_rejected_verdict(req: MoveTaskRequest) -> RefuseExit1 | None:
 def _authorize_review_override(req: MoveTaskRequest) -> bool:
     """True when the rejected-verdict override arm proceeds (persist evidence)."""
     return (
-        req.target_lane in _APPROVAL_LANES
+        req.approves
         and req.review_artifact_name is not None
         and req.review_verdict == "rejected"
         and req.skip_review_artifact_check
@@ -556,38 +563,35 @@ def _authorize_review_override(req: MoveTaskRequest) -> bool:
     )
 
 
-def _feedback_edge_recordable(old_lane: str, target_lane: str) -> bool:
+def _feedback_edge_recordable(req: MoveTaskRequest) -> bool:
     """True iff this edge can durably record a ``--review-feedback-file`` (#6699).
 
-    The union of the two edge families whose writers consume the resolved
-    file: review-rejection edges (the rejection writer) and approval edges
-    (the approval writer, #6652). Everywhere else no review cycle is written
-    and no on-wire ``review_ref`` exists, so a supplied file would be
-    validated and then dropped. Reuses the canonical predicates — never a
-    second source of truth for "which edges record review feedback".
-
-    The approved-implementation reopen is recordable too (#6955): the supplied
-    file becomes the event's ``review_ref`` through
-    :func:`_is_approved_reopen`'s plan arm, so it is not dropped. #6699's guard
-    shipped without it and refused that arm outright; the #6845 landing pass
-    amended this edge's contract test but re-ran only the fast gate, and the test
-    is ``integration``-marked, so the loss went unnoticed. This repair restores
-    the #6845 behaviour.
+    The edges whose writers consume the resolved file: a move that sends the work back (the
+    rejection writer), an approving move (the approval writer, #6652), and a reopen, where the
+    file becomes the event's ``review_ref`` (#6955). Everywhere else no review cycle is written
+    and no ``review_ref`` is recorded, so a supplied file would be validated and then dropped.
     """
-    return is_review_rejection_edge(old_lane, target_lane) or _is_approved_reopen(old_lane, target_lane) or resolve_lane_alias(target_lane) in _APPROVAL_LANES
+    return req.sends_back or req.reopens or req.approves
 
 
-def _feedback_file_no_effect_message(task_id: str, old_lane: str, target_lane: str) -> str:
+def _edges_where(work: MissionWork, holds: Callable[[str, str], bool]) -> str:
+    """The Mission's declared edges ``holds`` accepts, as ``source -> target``, for a refusal."""
+    edges = work.lifecycle.edges if work.lifecycle is not None else ()
+    return ", ".join(f"{source} -> {target}" for source, target in edges if holds(source, target)) or "none"
+
+
+def _feedback_file_no_effect_message(req: MoveTaskRequest) -> str:
     """Refusal text for a ``--review-feedback-file`` on a non-recordable edge (#6699)."""
-    old = resolve_lane_alias(old_lane)
-    target = resolve_lane_alias(target_lane)
+    work = req.work
+    rejections = _edges_where(work, lambda source, target: target != work.initial and work.sends_back(source, target))
+    approvals = " / ".join(f"--to {state}" for state in sorted(work.approval_states())) or "none"
     return (
-        f"Cannot move {task_id} from '{old}' to '{target}' with --review-feedback-file: "
+        f"Cannot move {req.task_id} from '{req.source}' to '{req.target}' with --review-feedback-file: "
         "this edge writes no review cycle, so the file would be validated and then dropped.\n\n"
         "The flag is only used on:\n"
-        "  - review-rejection edges: --to planned (from any lane), and in_review -> in_progress\n"
-        "  - the approved-implementation reopen: approved -> in_progress (recorded as the event's review_ref)\n"
-        "  - approval edges: --to approved / --to done (recorded when a new approval review-cycle is written;\n"
+        f"  - review-rejection edges: --to {work.initial} (from any lane), and {rejections}\n"
+        f"  - the approved-implementation reopen: {_edges_where(work, work.reopens)} (recorded as the event's review_ref)\n"
+        f"  - approval edges: {approvals} (recorded when a new approval review-cycle is written;\n"
         "    otherwise a warning on stderr says it was not recorded)\n\n"
         "Remove --review-feedback-file from this move, or put the rationale in --note."
     )
@@ -599,76 +603,57 @@ def _guard_feedback_file(req: MoveTaskRequest) -> RefuseExit1 | None:
     # validity, so the edge message wins over "not found"/"not a file".
     if not req.feedback_provided:
         return None
-    if not _feedback_edge_recordable(req.old_lane, req.target_lane):
-        return RefuseExit1(_feedback_file_no_effect_message(req.task_id, req.old_lane, req.target_lane))
+    if not _feedback_edge_recordable(req):
+        return RefuseExit1(_feedback_file_no_effect_message(req))
     if not req.feedback_exists:
         return RefuseExit1(f"Review feedback file not found: {req.feedback_source}")
     if not req.feedback_is_file:
         return RefuseExit1(f"Review feedback path is not a file: {req.feedback_source}")
     # The approved-implementation reopen earns its force-free transition from
     # the feedback body; an empty file would fabricate that evidence.
-    if _is_approved_reopen(req.old_lane, req.target_lane) and not (req.feedback_content or "").strip():
+    if req.reopens and not (req.feedback_content or "").strip():
         return RefuseExit1(f"Review feedback file is empty: {req.feedback_source}")
     return None
 
 
-def _planned_rollback_message(task_id: str, old_lane: str, target_lane: str, lifecycle: RecordedLifecycle | None) -> str:
-    """Source-aware refusal text for a review-rejection move lacking feedback.
+def _planned_rollback_message(req: MoveTaskRequest) -> str:
+    """Source-aware refusal text for a move that sends work back without feedback.
 
-    The guard fires for the whole review-rejection family (any ``*→planned``
-    rollback AND the ``in_review→in_progress`` re-implement edge, #4899), so the
-    message must name the operator's ACTUAL ``target_lane`` — never hard-code
-    ``planned`` on the re-implement edge (the misleading-refusal class F-51 this
-    helper exists to prevent, one layer up).
+    The guard fires for every move into the initial state and for the re-implement edge
+    (#4899), so the message names the operator's ACTUAL target. It reads the source's edges
+    only to SHAPE the text (F-51 / #3937); :func:`_guard_planned_rollback` decides.
 
-    PURE and message-only (F-51 / #3937): it reads the source lane's edges in the
-    Mission's recorded ``lifecycle`` solely to SHAPE the string (``None``, no Mission
-    resolved, gives arm A); it never decides whether to refuse
-    (that is :func:`_guard_planned_rollback`'s unconditional job). ``planned``'s
-    reachability from ``old_lane`` selects the arm:
-
-    * **Arm A** — ``planned`` IS a legal rollback target (``in_review``,
-      ``in_progress``, ``approved``, ``genesis``): the honest recovery is the
-      review-feedback cycle, so the existing text is returned verbatim.
-    * **Arm B** — ``planned`` is NOT reachable (``blocked``, ``canceled``,
-      ``done``, ``uninitialized``): name the source lane's real legal targets
-      (or state it is terminal), and for ``blocked`` point at the resume edge
-      ``--to in_progress`` — never tell the operator to fabricate a review file.
-
-    The ``blocked`` resume hint is itself lifecycle-gated (it is emitted only while
-    ``blocked -> in_progress`` is an edge of the lifecycle), so it can never advertise
-    an illegal target — the same misleading-refusal class F-51 exists to prevent,
-    one layer down.
+    * **The target is reachable** from the source: the recovery is the review-feedback
+      cycle, so the text asks for the feedback file.
+    * **It is not** (the foundation's ``blocked``, ``canceled``, ``done``): name the source's
+      real legal targets (or say it has none), and the move that resumes interrupted work when
+      the steps declare one. Never tell the operator to fabricate a review file.
     """
-    source = Lane(resolve_lane_alias(old_lane))
-    target = Lane(resolve_lane_alias(target_lane))
-    if lifecycle is None or lifecycle_allows_edge(lifecycle, source.value, Lane.PLANNED.value):
+    work, lifecycle = req.work, req.lifecycle
+    if lifecycle is None or lifecycle_allows_edge(lifecycle, req.source, req.target):
         return (
-            f"❌ Moving {task_id} to '{target.value}' requires review feedback.\n\n"
+            f"❌ Moving {req.task_id} to '{req.target}' requires review feedback.\n\n"
             "Please provide feedback:\n"
             "  1. Create feedback file: echo '**Issue**: Description' > feedback.md\n"
-            f"  2. Run: spec-kitty agent tasks move-task {task_id} "
-            f"--to {target.value} --review-feedback-file feedback.md\n\n"
+            f"  2. Run: spec-kitty agent tasks move-task {req.task_id} "
+            f"--to {req.target} --review-feedback-file feedback.md\n\n"
             "This requirement cannot be bypassed with --force."
         )
-    source_value = source.value
-    targets = sorted(edge_target for _edge_source, edge_target in lifecycle.edges_from(source_value))
-    lines = [f"❌ Cannot move {task_id} from '{source_value}' to 'planned': 'planned' is not reachable from '{source_value}'."]
+    targets = sorted(edge_target for _edge_source, edge_target in lifecycle.edges_from(req.source))
+    refusal = f"❌ Cannot move {req.task_id} from '{req.source}' to '{req.target}': '{req.target}' is not reachable from '{req.source}'."
     if not targets:
-        lines.append(f"\n\n'{source_value}' is a terminal lane with no onward transitions.")
-    else:
-        legal = ", ".join(f"--to {target}" for target in targets)
-        lines.append(f"\n\nLegal targets from '{source_value}': {legal}.")
-        if source == Lane.BLOCKED and lifecycle_allows_edge(lifecycle, source_value, Lane.IN_PROGRESS.value):
-            lines.append(f"\nTo resume this work package, run: spec-kitty agent tasks move-task {task_id} --to in_progress.")
-    return "".join(lines)
+        return f"{refusal}\n\n'{req.source}' is a terminal lane with no onward transitions."
+    legal = ", ".join(f"--to {target}" for target in targets)
+    resumed = work.resumption(req.source)
+    resume = f"\nTo resume this work package, run: spec-kitty agent tasks move-task {req.task_id} --to {resumed}." if resumed is not None else ""
+    return f"{refusal}\n\nLegal targets from '{req.source}': {legal}.{resume}"
 
 
 def _guard_planned_rollback(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if not is_review_rejection_edge(req.old_lane, req.target_lane):
+    if not req.sends_back:
         return None
     if not (req.feedback_provided and req.feedback_exists and req.feedback_is_file):
-        return RefuseExit1(_planned_rollback_message(req.task_id, req.old_lane, req.target_lane, req.lifecycle))
+        return RefuseExit1(_planned_rollback_message(req))
     if not (req.feedback_content or "").strip():
         return RefuseExit1(f"Review feedback file is empty: {req.feedback_source}")
     return None
@@ -696,8 +681,7 @@ def invalid_transition_diagnostic(error: str, *, current_lane: str, requested_la
 
 
 def _refuse_invalid_transition(req: MoveTaskRequest, error: str) -> RefuseExit1:
-    current, requested = resolve_lane_alias(req.old_lane), resolve_lane_alias(req.target_lane)
-    return RefuseExit1(error, diagnostic=invalid_transition_diagnostic(error, current_lane=current, requested_lane=requested))
+    return RefuseExit1(error, diagnostic=invalid_transition_diagnostic(error, current_lane=req.source, requested_lane=req.target))
 
 
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
@@ -714,10 +698,10 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
     lifecycle = req.lifecycle
     if lifecycle is None:
         return None
-    source = resolve_lane_alias(req.old_lane)
-    if resolve_lane_alias(req.target_lane) == source:
+    source = req.source
+    if req.target == source:
         return None  # an alias of the current lane collapses to no move
-    for target in _planned_hops(req.old_lane, req.target_lane, force=req.force):
+    for target in _planned_hops(req.old_lane, req.target_lane, force=req.force, lifecycle=lifecycle):
         if not lifecycle_allows_edge(lifecycle, source, target):
             onward = ", ".join(f"--to {edge_target}" for _edge_source, edge_target in lifecycle.edges_from(source)) or "none"
             return _refuse_invalid_transition(
@@ -768,7 +752,7 @@ def _snapshot_unchecked_subtasks(req: MoveTaskRequest) -> tuple[str, ...] | None
 
 
 def _guard_subtasks(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if req.target_lane not in _REVIEW_GATE_LANES or req.force:
+    if not req.presents or req.force:
         return None
     # FR-003 / T008: prefer the reduced-snapshot subtasks slot; fall back to the
     # legacy tasks.md-derived tuple during the migration window (C-001).
@@ -789,7 +773,7 @@ def _guard_subtasks(req: MoveTaskRequest) -> RefuseExit1 | None:
 
 
 def _guard_review_currency(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if req.target_lane not in _REVIEW_GATE_LANES or req.review_ready:
+    if not req.presents or req.review_ready:
         return None
     error = f"Cannot move {req.task_id} to {req.target_lane}\n\n"
     error += "\n".join(req.review_guidance)
@@ -798,25 +782,31 @@ def _guard_review_currency(req: MoveTaskRequest) -> RefuseExit1 | None:
     return RefuseExit1(error)
 
 
+def _lands_from(req: MoveTaskRequest) -> str:
+    """The state the lifecycle lands a Work Package out of into the requested one (the foundation's ``approved``)."""
+    edges = req.lifecycle.land_edges() if req.lifecycle is not None else ()
+    return next((source for source, target in edges if target == req.target), req.source)
+
+
 def _guard_done_ancestry(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if req.target_lane != Lane.DONE or req.done_execution_mode != "code_change":
+    if req.target not in req.work.landing_states() or req.done_execution_mode != "code_change":
         return None
     if req.done_merged:
         return None
     if _done_override_reason(req):
         return None
     return RefuseExit1(
-        f"Cannot move {req.task_id} to done without verified merge ancestry.\n"
+        f"Cannot move {req.task_id} to {req.target} without verified merge ancestry.\n"
         f"{req.done_merge_msg}\n"
         f"If review just passed, move it to approved first:\n"
-        f'  spec-kitty agent tasks move-task {req.task_id} --to approved --note "Review passed"\n'
+        f'  spec-kitty agent tasks move-task {req.task_id} --to {_lands_from(req)} --note "Review passed"\n'
         f"When the Mission's lifecycle declares land on this move, only `spec-kitty consolidate` makes it. "
         f'Otherwise, to proceed anyway, provide --done-override-reason "<why this is acceptable>".'
     )
 
 
 def _guard_issue_matrix(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if req.target_lane in _APPROVAL_LANES and req.issue_matrix_blocker:
+    if req.approves and req.issue_matrix_blocker:
         return RefuseExit1(req.issue_matrix_blocker)
     return None
 
@@ -883,7 +873,7 @@ def _effective_note_text(req: MoveTaskRequest) -> tuple[str | None, bool]:
     """
     user_note = req.note.strip() if isinstance(req.note, str) else req.note
     note_text = user_note
-    if req.target_lane == Lane.DONE and req.done_execution_mode == "code_change" and not req.done_merged:
+    if req.target in req.work.landing_states() and req.done_execution_mode == "code_change" and not req.done_merged:
         override_reason = _done_override_reason(req)
         if override_reason:
             override_note = f"Done override: {override_reason}"
@@ -895,12 +885,12 @@ def _effective_note_text(req: MoveTaskRequest) -> tuple[str | None, bool]:
 def _approval_evidence(req: MoveTaskRequest) -> dict[str, Any] | None:
     # The shell first plans without a reference and resolves one before the emit pass:
     # no reference yet means no evidence yet, never a stand-in for one.
-    if req.target_lane not in _APPROVAL_LANES or not req.effective_approval_ref:
+    if not req.approves or not req.effective_approval_ref:
         return None
     return {
         "review": {
             "reviewer": req.effective_reviewer,
-            "verdict": Lane.APPROVED,
+            "verdict": APPROVED,
             "reference": req.effective_approval_ref,
         },
     }
@@ -932,7 +922,7 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
         # The feedback file has passed the ordinary file guard. Reopening an
         # approved implementation carries that supplied reference directly;
         # it is not a rejected verdict and mints no rejection review cycle.
-        review_feedback_pointer=req.feedback_source if req.feedback_provided and _is_approved_reopen(req.old_lane, req.target_lane) else None,
+        review_feedback_pointer=req.feedback_source if req.feedback_provided and req.reopens else None,
         note_text=note_text,
         lifecycle=req.lifecycle,
     )
@@ -941,6 +931,6 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
         evidence_dict=_approval_evidence(req),
         note_text=note_text,
         authorize_review_override=_authorize_review_override(req),
-        is_review_rejection=is_review_rejection_edge(req.old_lane, req.target_lane),
+        is_review_rejection=req.sends_back,
         done_override_note=done_override_note,
     )

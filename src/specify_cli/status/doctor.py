@@ -14,14 +14,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import ValidationError
 
 from kernel.clock import now_utc, parse_iso
 from specify_cli.lanes.branch_naming import lane_id_for_worktree_dir
 from specify_cli.frontmatter import FrontmatterError
-from .models import Lane, WPInnerStateDelta
+from .emit import readable_mission_work
+from .models import WPInnerStateDelta
 from .reducer import materialize_snapshot
 from .ledger_services import write_seam
 from .read_client import CoreReadCode
@@ -29,6 +30,9 @@ from .served_status import mission_id_of, served_anomalies
 from .standing import has_ended
 from .store import StoreError
 from .wp_metadata import read_authored_wp_frontmatter, wp_task_files
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
 
 logger = logging.getLogger(__name__)
 
@@ -270,12 +274,15 @@ def check_wp_file_reconciliation(
 def check_stale_claims(
     _feature_dir: Path,
     snapshot: dict[str, Any],
+    work: MissionWork,
     *,
     claimed_threshold_days: int = 7,
     in_progress_threshold_days: int = 14,
 ) -> list[Finding]:
-    """Check for WPs stuck in claimed or in_progress."""
+    """Check for WPs stuck where a claim or its work left them, by the Mission's own steps."""
     findings: list[Finding] = []
+    # A claimed state, and where the claim takes the work from it.
+    begins = {state: work.start_target(state) for state in work.working_states() if work.starts_from(state)}
     now = now_utc()
 
     work_packages = snapshot.get("work_packages", {})
@@ -293,31 +300,31 @@ def check_stale_claims(
 
         age_days = (now - transition_time).days
 
-        if lane == Lane.CLAIMED and age_days > claimed_threshold_days:
+        if lane in begins and age_days > claimed_threshold_days:
             findings.append(
                 Finding(
                     severity=Severity.WARNING,
                     category=Category.STALE_CLAIM,
                     wp_id=wp_id,
                     message=(
-                        f"{wp_id} has been in 'claimed' for {age_days} days (threshold: {claimed_threshold_days} days). Actor: {wp_state.get('actor', 'unknown')}"
+                        f"{wp_id} has been in '{lane}' for {age_days} days (threshold: {claimed_threshold_days} days). Actor: {wp_state.get('actor', 'unknown')}"
                     ),
-                    recommended_action=(f"Either begin work on {wp_id} (move to in_progress) or release the claim (move back to planned)."),
+                    recommended_action=(f"Either begin work on {wp_id} (move to {begins[lane]}) or release the claim (move back to {work.initial})."),
                 )
             )
 
-        if lane == Lane.IN_PROGRESS and age_days > in_progress_threshold_days:
+        if lane is not None and work.resumes_from(lane) and age_days > in_progress_threshold_days:
             findings.append(
                 Finding(
                     severity=Severity.WARNING,
                     category=Category.STALE_CLAIM,
                     wp_id=wp_id,
                     message=(
-                        f"{wp_id} has been in 'in_progress' for {age_days} days "
+                        f"{wp_id} has been in '{lane}' for {age_days} days "
                         f"(threshold: {in_progress_threshold_days} days). "
                         f"Actor: {wp_state.get('actor', 'unknown')}"
                     ),
-                    recommended_action=(f"Check if {wp_id} is blocked (move to blocked with reason) or complete the work (move to for_review)."),
+                    recommended_action=(f"Check if {wp_id} is held up, or complete the work (move to {work.hand_in_target()})."),
                 )
             )
 
@@ -820,6 +827,7 @@ def _collect_log_dependent_findings(
         check_stale_claims(
             feature_dir,
             snapshot,
+            readable_mission_work(feature_dir),
             claimed_threshold_days=stale_claimed_days,
             in_progress_threshold_days=stale_in_progress_days,
         )

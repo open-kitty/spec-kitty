@@ -1287,7 +1287,7 @@ def _print_progress(decision) -> None:
 
 
 def _print_stalled_wp_interventions(mission_slug: str, repo_root: object) -> None:
-    """Print intervention commands for any stalled in_review WPs.
+    """Print intervention commands for any WP whose review stalled.
 
     Calls show_kanban_status() in silent mode and surfaces stalled WPs found
     in the return dict.  Failures are swallowed — this is observability only.
@@ -1308,7 +1308,7 @@ def _print_stalled_wp_interventions(mission_slug: str, repo_root: object) -> Non
             age_m = stall["age_minutes"]
             slug = stall.get("mission_slug", mission_slug)
             print(
-                f"\n⚠  {wp_id} has been in_review for {age_m}m — reviewer may be stalled.\n"
+                f"\n⚠  {wp_id} has been under review for {age_m}m — reviewer may be stalled.\n"
                 f"   Intervention options:\n"
                 f"     spec-kitty agent tasks move-task {wp_id} --to approved --force "
                 f"--note 'Approved after {age_m}m stall' --mission {slug}\n"

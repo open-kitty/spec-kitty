@@ -620,11 +620,11 @@ def resolve_active_wp_for_branch(
         )
 
     try:
-        from specify_cli.status import get_all_wp_lanes
-        from specify_cli.status import Lane
+        from specify_cli.status import Lane, get_all_wp_lanes, resolve_mission_work
 
         lanes_by_wp = get_all_wp_lanes(feature_dir)
-        active_candidates = [wp_id for wp_id in lane_wp_ids if lanes_by_wp.get(wp_id) == Lane.IN_PROGRESS]
+        work = resolve_mission_work(planning_dir)
+        active_candidates = [wp_id for wp_id in lane_wp_ids if work.resumes_from(str(lanes_by_wp.get(wp_id, "")))]
     except Exception as exc:
         return _active_wp_diagnostic(
             context,

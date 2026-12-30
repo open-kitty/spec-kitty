@@ -13,7 +13,7 @@ CLI's ``Decision`` and owns the helpers that mapping needs:
   ``_build_wp_iteration_decision``;
 * the merged-mission and finalized-board short-circuits
   (``_merged_mission_short_circuit``, ``board_work_step``
-  with ``_count_wp_endings`` / ``_has_claimable_planned_wp``) and
+  with ``_has_claimable_planned_wp``) and
   ``_wp_task_surface_error``.
 
 Callers: ``runtime_bridge`` (``decide_next_via_runtime`` and its ``_dn_*``
@@ -37,22 +37,23 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from runtime.next.board_status import discontinued_wps
 from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next._internal_runtime import MissionRunRef, NextDecision
 from runtime.next.decision import (
+    _add_confirm_note,
     Decision,
     DecisionKind,
     _build_prompt_or_error,
     _compute_wp_progress,
     _find_first_wp_by_lane,
     _state_to_action,
-    _write_confirm_step_prompt,
     mission_work_at,
     mission_work_for,
 )
 from specify_cli.mission import get_mission_type
-from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_all_wp_snapshots, is_finished
+from specify_cli.status import NON_DISPLAY_LANES, CanonicalStatusNotFoundError, Lane, get_all_wp_snapshots, is_finished
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
@@ -173,8 +174,8 @@ def board_work_step(
     """The step whose work the finalized board has to hand out, or ``None`` when it has none.
 
     This chooses work, never the Mission's position: the run holds the position (S1b-β,
-    direction §3.3). ``None`` before the board is finalized (no ``tasks.md``, no work
-    package) and once every work package has reached an acceptable ending.
+    direction §3.3). ``None`` before the board is finalized (:func:`_board_is_finalized`)
+    and once no work is left on any work package (:meth:`MissionWork.finished`).
 
     The step is :func:`activity_board`'s, read from the Mission's recorded definition
     (``work``; read from ``feature_dir``, the PRIMARY directory, when not given). With
@@ -189,7 +190,7 @@ def board_work_step(
     total = int(progress.get("total_wps", 0) or 0)
     if total <= 0:
         return None
-    if not (feature_dir / "tasks.md").is_file() or not (feature_dir / "tasks").is_dir():
+    if not _board_is_finalized(feature_dir, status_dir=status_dir, board=board):
         return None
 
     work = work if work is not None else mission_work_at(feature_dir)
@@ -204,6 +205,21 @@ def board_work_step(
     if _count_acceptable_endings(feature_dir, status_dir=status_dir, board=board) == total:
         return None
     return "blocked:no_actionable_wp"
+
+
+def _board_is_finalized(feature_dir: Path, *, status_dir: Path | None = None, board: BoardStatus | None = None) -> bool:
+    """Whether ``finalize-tasks`` has given a work package a recorded state; a planning file's name says nothing about it."""
+    if not (feature_dir / "tasks").is_dir():
+        return False
+    snapshots = _board_or_path_snapshots(status_dir if status_dir is not None else feature_dir, board) or {}
+    return any(_reduced_wp_lane(state) not in NON_DISPLAY_LANES for state in snapshots.values())
+
+
+def _reduced_wp_lane(wp_snapshot: Mapping[str, Any] | None) -> str:
+    """Return the canonical lane slot from a reduced WP snapshot."""
+    if wp_snapshot is None:
+        return str(Lane.UNINITIALIZED)
+    return str(wp_snapshot.get("lane", Lane.GENESIS))
 
 
 def _count_acceptable_endings(
@@ -308,6 +324,9 @@ def _merged_mission_short_circuit(
     ``kind: query`` invariant and matching the finalized-override ``blocked:``
     precedent (never ``kind: blocked`` from a read-only query).
 
+    A Mission an operator cancelled is answered here too, with the refusal every other
+    door gives (``MISSION_CANCELLED``), in the same two modes as ``blocked_conflict``.
+
     F5 invariant: returns ``None`` for verdict ``"none"`` so the caller's
     existing behavior is BYTE-IDENTICAL to today (protects the many
     in-flight query/decide fixtures) — the only two verdicts this function
@@ -323,13 +342,27 @@ def _merged_mission_short_circuit(
     read-path code); declining restores the pre-#3825 error shapes
     byte-for-byte.
     """
-    from runtime.next.committed_authority import mission_terminal_verdict, primary_surface_dir
+    from runtime.next.committed_authority import cancelled_refusal, mission_terminal_verdict, primary_surface_dir
 
+    cancelled = cancelled_refusal(repo_root, mission_slug, owned)
     verdict = mission_terminal_verdict(repo_root, mission_slug, owned)
-    if verdict == "none":
+    if verdict == "none" and cancelled is None:
         return None
 
     mission_type = get_mission_type(primary_surface_dir(repo_root, mission_slug, owned))
+    blocked_kind = DecisionKind.query if terminal_kind == DecisionKind.query else DecisionKind.blocked
+    if cancelled is not None:
+        return _materialize_decision(
+            _cores.DecisionEnvelope(
+                kind=blocked_kind,
+                agent=agent,
+                mission_slug=mission_slug,
+                mission=mission_type,
+                mission_state="blocked",
+                timestamp=now,
+                reason=cancelled,
+            )
+        )
     if verdict == "terminal":
         return _materialize_decision(
             _cores.DecisionEnvelope(
@@ -351,7 +384,6 @@ def _merged_mission_short_circuit(
     # correct, but it previously named no recovery command — an operator
     # seeing ``kind: blocked`` indefinitely had no pointer to the board that
     # shows the straggling WP or to the move-task that resolves it.
-    blocked_kind = DecisionKind.query if terminal_kind == DecisionKind.query else DecisionKind.blocked
     return _materialize_decision(
         _cores.DecisionEnvelope(
             kind=blocked_kind,
@@ -364,8 +396,8 @@ def _merged_mission_short_circuit(
                 "Merged mission has committed work packages that are not an "
                 "acceptable ending (conflict). Inspect the committed board with "
                 f"'spec-kitty agent tasks status --mission {mission_slug}' and "
-                "resolve the straggling work package(s) — e.g. "
-                f"'spec-kitty agent tasks move-task <wp> --to approved --mission {mission_slug}'."
+                "resolve the straggling work package(s) with "
+                f"'spec-kitty agent tasks move-task <wp> --to <state> --mission {mission_slug}'."
             ),
         )
     )
@@ -440,6 +472,7 @@ def _wp_task_surface_error(
     mission_slug: str,
     *,
     board: BoardStatus | None = None,
+    work: MissionWork | None = None,
 ) -> str | None:
     """Return the canonical task-read error for any WP present in status state.
 
@@ -448,7 +481,7 @@ def _wp_task_surface_error(
     from the board and make the remaining tasks appear complete. Canceled WPs
     are skipped: canceling is the recorded way to retire a work package whose
     task file was removed on purpose, and a canceled WP never counts toward
-    completion.
+    completion (:meth:`MissionWork.abandoned_states`). Nor does one an operator discontinued.
 
     Lanes come from ``board`` when given, else from ``status_dir``.
     """
@@ -459,8 +492,10 @@ def _wp_task_surface_error(
         return None
 
     tasks_dir = task_board_dir / "tasks"
+    abandoned = (work if work is not None else mission_work_at(task_board_dir)).abandoned_states()
+    discontinued = discontinued_wps(status_dir if status_dir is not None else task_board_dir, board)
     for wp_id, lane in sorted(wp_lanes.items()):
-        if lane == Lane.CANCELED:
+        if lane in abandoned or wp_id in discontinued:
             continue
         try:
             read_wp_task(tasks_dir, wp_id, mission_slug)
@@ -721,12 +756,13 @@ def _resolve_board_work(
     board = status_read.board if status_read is not None else _board_status_or_block(mission_slug, surface)
     if isinstance(board, _WpBoardAction):
         return board
-    task_error = _wp_task_surface_error(task_board_dir, None, mission_slug, board=board)
+    work = mission_work_for(repo_root, mission_slug, task_board_dir, owned=owned)
+    task_error = _wp_task_surface_error(task_board_dir, None, mission_slug, board=board, work=work)
     if task_error is not None:
         return _wp_blocked_action(None, task_error)
 
     progress = _compute_wp_progress(task_board_dir, board=board)
-    board_step = board_work_step(task_board_dir, progress, board=board)
+    board_step = board_work_step(task_board_dir, progress, board=board, work=work)
     return _BoardWork(board_step=board_step, task_board_dir=task_board_dir, board=board)
 
 
@@ -827,7 +863,25 @@ def _nothing_left_to_hand_out(
         return False
     step = mission_work_at(resolved.task_board_dir).step(step_id)
     lanes = resolved.board.lanes
-    return step is not None and step.completes_when is not None and bool(lanes) and all(step.holds(str(lane)) for lane in lanes.values())
+    discontinued = discontinued_wps(resolved.task_board_dir, resolved.board)
+    standing = [str(lane) for wp_id, lane in lanes.items() if wp_id not in discontinued]
+    return step is not None and step.completes_when is not None and bool(lanes) and all(map(step.holds, standing))
+
+
+def _no_action_reason(
+    step_id: str,
+    mission_slug: str,
+    repo_root: Path,
+    *,
+    owned: OwnedCheckout | None,
+    status_read: StatusBoardRead | None,
+) -> str:
+    """Why a step that moves work packages hands out nothing: none is finalized yet, or none can be taken up now."""
+    resolved = _resolve_board_work(mission_slug=mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
+    if isinstance(resolved, _BoardWork) and not _board_is_finalized(resolved.task_board_dir, board=resolved.board):
+        command = _cores.FINALIZE_TASKS_COMMAND.format(mission_slug=mission_slug)
+        return f"Step '{step_id}' hands out work packages, and this Mission has none finalized. Write them under tasks/ (WP01-<title>.md, ...), then run: {command}"
+    return f"Step '{step_id}' has no work package to hand out. Inspect the board: spec-kitty agent tasks status --mission {mission_slug}"
 
 
 def _wp_step_prompt(
@@ -843,9 +897,12 @@ def _wp_step_prompt(
     owned: OwnedCheckout | None,
     status_read: StatusBoardRead | None,
 ) -> tuple[str | None, str | None, str | None]:
-    """The prompt of a step that moves work packages: the package's own, or the request to confirm a step with none left."""
+    """The prompt of a step that moves work packages: the package's own, or, for a step with none left, the step's own headed by the request to confirm it."""
     if wp_id is None and _nothing_left_to_hand_out(step_id, mission_slug, repo_root, owned=owned, status_read=status_read):
-        return _write_confirm_step_prompt(step_id, mission_slug, agent, mission_type, repo_root, owned), None, None
+        built = _build_prompt_or_error(step_id, feature_dir, mission_slug, None, agent, repo_root, mission_type, owned=owned)
+        if built[0] is not None:
+            _add_confirm_note(built[0], step_id, mission_slug, agent, mission_type)
+        return built
     return _build_prompt_or_error(action, feature_dir, mission_slug, wp_id, agent, repo_root, mission_type, owned=owned)
 
 
@@ -936,7 +993,7 @@ def _build_wp_iteration_decision(
                 mission=mission_type,
                 mission_state=step_id,
                 timestamp=timestamp,
-                reason=f"No action mapped for step '{step_id}'",
+                reason=_no_action_reason(step_id, mission_slug, repo_root, owned=owned, status_read=status_read),
                 progress=progress,
                 origin=origin,
                 run_id=run_ref.run_id,
@@ -1048,7 +1105,7 @@ def _map_wp_step_decision(
                 mission=mission_type,
                 mission_state=step_id,
                 timestamp=timestamp,
-                reason=f"No action mapped for WP step '{step_id}'",
+                reason=_no_action_reason(step_id, mission_slug, repo_root, owned=owned, status_read=status_read),
                 progress=progress,
                 origin=origin,
                 run_id=run_id,

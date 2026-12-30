@@ -4,9 +4,7 @@ core of ``finalize_tasks``.
 Behaviour-preserving seam extracted from ``tasks.py`` (issue #2058, WP04).
 This module owns:
 
-* the lane-metadata helpers (``_is_backward_transition``,
-  ``_lane_targets_for_emit``, ``_wp_lane_from_status_events``,
-  ``_read_transactional_wp_lane``), moved verbatim; and
+* the transactional read of a work package's state (``_read_transactional_wp_lane``); and
 * the dependency-graph validation core of ``finalize_tasks`` — WP coverage,
   cycle detection, the *disagree-loud* dependency-conflict detection, and the
   frontmatter-update computation — exposed as **pure** functions that take
@@ -30,53 +28,7 @@ from specify_cli.status import (
     Lane,
     WPMetadata,
     read_wp_frontmatter,
-    resolve_lane_alias,
 )
-
-# ---------------------------------------------------------------------------
-# WP01: Backward transition detection (lane-metadata helpers, moved verbatim)
-# ---------------------------------------------------------------------------
-# Canonical forward progression of work-package lanes. A move from lane X to
-# lane Y is "backward" iff both lanes are in this list and Y precedes X. Lanes
-# outside this list (blocked, canceled) are not part of the directional axis
-# and are never classified as backward by `_is_backward_transition`.
-_FORWARD_ORDER: list[str] = [
-    Lane.PLANNED,
-    Lane.CLAIMED,
-    Lane.IN_PROGRESS,
-    Lane.FOR_REVIEW,
-    Lane.IN_REVIEW,
-    Lane.APPROVED,
-    Lane.DONE,
-]
-
-
-def _is_backward_transition(current_lane: str, target_lane: str) -> bool:
-    """Return True iff target precedes current in the canonical forward order.
-
-    Purely directional; it does not encode terminal-lane exit semantics. A
-    ``move-task`` out of ``done`` is refused by the decision guard
-    ``_guard_lifecycle_edge`` unless the Mission's lifecycle declares it, and ``build_transition_plan`` never promotes a
-    ``done`` source to a forced move (#5447). Lanes outside ``_FORWARD_ORDER``
-    (``blocked``, ``canceled``) always return False.
-    """
-    c = resolve_lane_alias(current_lane)
-    t = resolve_lane_alias(target_lane)
-    if c not in _FORWARD_ORDER or t not in _FORWARD_ORDER:
-        return False
-    return _FORWARD_ORDER.index(t) < _FORWARD_ORDER.index(c)
-
-
-def _lane_targets_for_emit(current_lane: str, requested_lane: str) -> list[str]:
-    """Return forward intermediate lane hops from current to requested lane."""
-    current = resolve_lane_alias(current_lane)
-    target = resolve_lane_alias(requested_lane)
-    if current in _FORWARD_ORDER and target in _FORWARD_ORDER:
-        current_idx = _FORWARD_ORDER.index(current)
-        target_idx = _FORWARD_ORDER.index(target)
-        if target_idx > current_idx:
-            return _FORWARD_ORDER[current_idx + 1 : target_idx + 1]
-    return [target]
 
 
 def _read_transactional_wp_lane(
@@ -88,7 +40,8 @@ def _read_transactional_wp_lane(
     owned: OwnedCheckout | None = None,
 ) -> Lane:
     """Read the WP lane from the same status target transactional writes use."""
-    return read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=repo_root, owned=owned).lane
+    lane: Lane = read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=repo_root, owned=owned).lane
+    return lane
 
 
 # ---------------------------------------------------------------------------

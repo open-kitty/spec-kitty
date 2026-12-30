@@ -97,6 +97,10 @@ def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, kinds: 
 
     spec_md = planning_dir / "spec.md"
     if not spec_md.exists():
+        if kinds.recorded and not kinds.declared:
+            # The Mission Type declares no requirement kinds, so there is no requirement to trace and
+            # nothing here needs a specification; whether the Mission owes one is its steps' to say.
+            return set(), set(), kinds.with_notice([]), ""
         error_msg = f"spec.md not found: {spec_md}"
         if json_output:
             print(json.dumps({"error": error_msg}))
@@ -151,7 +155,8 @@ def _scaffold_issue_matrix_if_present(
 
     from specify_cli.cli.commands.agent import mission_finalize as _mf
 
-    if validate_only:
+    if validate_only or not (planning_dir / "spec.md").is_file():
+        # The matrix collects the issues the specification cites; a Mission without one cites none.
         return
     try:
         from specify_cli.tasks.issue_matrix import scaffold_issue_matrix

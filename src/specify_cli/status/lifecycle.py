@@ -21,8 +21,7 @@ from specify_cli.status.lifecycle_events import (
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
 from specify_cli.status.progress import compute_weighted_progress
-from specify_cli.status.standing import has_ended
-from specify_cli.status.wp_state import wp_state_for
+from specify_cli.status.standing import WorkStage, has_ended, recorded_stage
 
 
 #: Refusal code of any work on a Mission an operator cancelled.
@@ -31,17 +30,6 @@ MISSION_CANCELLED_CODE = "MISSION_CANCELLED"
 MISSION_RECENT_COMPLETION_WINDOW_DAYS = 3
 MISSION_STALE_THRESHOLD_DAYS = 14
 MISSION_ABANDONED_THRESHOLD_DAYS = 30
-
-_ACTIVE_LANES = frozenset(
-    {
-        Lane.CLAIMED,
-        Lane.IN_PROGRESS,
-        Lane.FOR_REVIEW,
-        Lane.IN_REVIEW,
-        Lane.APPROVED,
-        Lane.BLOCKED,
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -450,20 +438,13 @@ def derive_mission_lifecycle(
     terminal_wp_count = 0
 
     for wp_state in snapshot.work_packages.values():
-        # Defensive defaults match the write side (#1775 review M4): an unseeded
-        # or corrupt-lane WP is genesis (non-active), not planned — so it does not
-        # inflate active_wp_count below.
-        lane_value = wp_state.get("lane", Lane.GENESIS)
-        try:
-            lane = Lane(str(lane_value))
-        except ValueError:
-            lane = Lane.GENESIS
-        wp_lifecycle_state = wp_state_for(lane)
-        if lane in _ACTIVE_LANES:
+        # A row with no stage (never seeded, or served without a readable lifecycle) counts in no figure but the total.
+        stage = recorded_stage(wp_state)
+        if stage is not None and stage is not WorkStage.NOT_STARTED and not has_ended(wp_state):
             active_wp_count += 1
-        if wp_lifecycle_state.is_blocked:
+        if stage is WorkStage.HELD:
             blocked_wp_count += 1
-        if wp_lifecycle_state.progress_bucket() == "review":
+        if stage in (WorkStage.WAITING, WorkStage.REVIEWING, WorkStage.APPROVED):
             review_wp_count += 1
         if has_ended(wp_state):
             terminal_wp_count += 1

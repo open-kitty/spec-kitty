@@ -61,6 +61,7 @@ from specify_cli.retrospective.schema import (
 # status.models finishes loading.
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from specify_cli.retrospective.policy import RetrospectivePolicy
     from specify_cli.status import PostMissionRow
 
@@ -261,14 +262,14 @@ def _next_proposal_id(counter: list[int]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _is_backward_lane_event(event: dict[str, Any]) -> bool:
+def _is_backward_lane_event(event: dict[str, Any], work: MissionWork) -> bool:
     # Lazy import (cycle-breaker; see module note above _LOGGER).
     from specify_cli.review.rejection_signal import is_backward_rework_move
 
-    return is_backward_rework_move(event)
+    return is_backward_rework_move(event, work)
 
 
-def _is_review_rejection_event(event: dict[str, Any]) -> bool:
+def _is_review_rejection_event(event: dict[str, Any], work: MissionWork) -> bool:
     """A backward rework move carrying documented review feedback (#2267).
 
     One predicate, owned by :mod:`specify_cli.review.rejection_signal`, so a
@@ -281,7 +282,7 @@ def _is_review_rejection_event(event: dict[str, Any]) -> bool:
     # Lazy import (cycle-breaker; see module note above _LOGGER).
     from specify_cli.review.rejection_signal import is_documented_review_rejection
 
-    return is_documented_review_rejection(event)
+    return is_documented_review_rejection(event, work)
 
 
 def _is_review_claim_event(event: dict[str, Any]) -> bool:
@@ -291,11 +292,11 @@ def _is_review_claim_event(event: dict[str, Any]) -> bool:
     return is_review_claim(event)
 
 
-def _is_lane_friction_event(event: dict[str, Any]) -> bool:
-    return _is_backward_lane_event(event) and not _is_review_rejection_event(event) and not _is_review_claim_event(event)
+def _is_lane_friction_event(event: dict[str, Any], work: MissionWork) -> bool:
+    return _is_backward_lane_event(event, work) and not _is_review_rejection_event(event, work) and not _is_review_claim_event(event)
 
 
-def _detect_rejection_cycles(events: list[dict[str, Any]]) -> dict[str, int]:
+def _detect_rejection_cycles(events: list[dict[str, Any]], work: MissionWork) -> dict[str, int]:
     """Return a mapping of wp_id -> rejection_cycle_count.
 
     A rejection cycle is a backward rework move carrying documented review
@@ -307,30 +308,31 @@ def _detect_rejection_cycles(events: list[dict[str, Any]]) -> dict[str, int]:
         wp_id = event.get("wp_id", "")
         if not wp_id:
             continue
-        if _is_review_rejection_event(event):
+        if _is_review_rejection_event(event, work):
             rejection_counts[wp_id] = rejection_counts.get(wp_id, 0) + 1
     return rejection_counts
 
 
-def _detect_lane_friction(events: list[dict[str, Any]]) -> dict[str, int]:
+def _detect_lane_friction(events: list[dict[str, Any]], work: MissionWork) -> dict[str, int]:
     """Return backward lane moves that are not documented reviewer rejections."""
     friction_counts: dict[str, int] = {}
     for event in events:
         wp_id = event.get("wp_id", "")
         if not wp_id:
             continue
-        if _is_lane_friction_event(event):
+        if _is_lane_friction_event(event, work):
             friction_counts[wp_id] = friction_counts.get(wp_id, 0) + 1
     return friction_counts
 
 
-def _detect_done_wps(events: list[dict[str, Any]]) -> set[str]:
-    """Return wp_ids that reached 'done' or 'approved' state."""
+def _detect_done_wps(events: list[dict[str, Any]], work: MissionWork) -> set[str]:
+    """Return the wp_ids whose review approved them (``MissionWork.approval_states``)."""
+    approved = work.approval_states()
     done_wps: set[str] = set()
     for event in events:
         to_lane = event.get("to_lane", "")
         wp_id = event.get("wp_id", "")
-        if wp_id and to_lane in ("done", "approved"):
+        if wp_id and to_lane in approved:
             done_wps.add(wp_id)
     return done_wps
 
@@ -361,7 +363,7 @@ _ARBITER_MARKERS: tuple[str, ...] = (
 )
 
 
-def _is_force_override_event(event: dict[str, Any]) -> bool:
+def _is_force_override_event(event: dict[str, Any], work: MissionWork) -> bool:
     """Return True if this event is a meaningful operator-driven --force override.
 
     Excludes finalize-tasks / bootstrap synthetic events whose force=True is a
@@ -379,17 +381,17 @@ def _is_force_override_event(event: dict[str, Any]) -> bool:
         return False
     if event.get("from_lane") == event.get("to_lane"):
         return False
-    return not (_is_review_rejection_event(event) or _is_review_claim_event(event))
+    return not (_is_review_rejection_event(event, work) or _is_review_claim_event(event))
 
 
-def _detect_force_overrides(events: list[dict[str, Any]]) -> dict[str, int]:
+def _detect_force_overrides(events: list[dict[str, Any]], work: MissionWork) -> dict[str, int]:
     """Count operator-driven --force transitions per WP."""
     counts: dict[str, int] = {}
     for event in events:
         wp_id = event.get("wp_id", "")
         if not wp_id:
             continue
-        if _is_force_override_event(event):
+        if _is_force_override_event(event, work):
             counts[wp_id] = counts.get(wp_id, 0) + 1
     return counts
 
@@ -465,7 +467,7 @@ def _detect_arbiter_overrides(events: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
-def _undocumented_reentries(wp_events: list[dict[str, Any]]) -> int:
+def _undocumented_reentries(wp_events: list[dict[str, Any]], work: MissionWork) -> int:
     """Count one WP's in_progress re-entries no documented rejection explains.
 
     The first planned/claimed -> in_progress entry is the normal cycle.  A
@@ -473,18 +475,16 @@ def _undocumented_reentries(wp_events: list[dict[str, Any]]) -> int:
     lands in in_progress itself (``in_review -> in_progress``) is that
     re-entry, so it consumes its own licence (#2267).
     """
-    from specify_cli.status import Lane as _Lane  # cycle-breaker; see module note
-
     entries = 0
     undocumented = 0
     licensed = False
     for event in wp_events:
         if str(event.get("actor", "")).lower() in _BOOTSTRAP_ACTORS:
             continue
-        if _is_review_rejection_event(event):
-            licensed = event.get("to_lane") != _Lane.IN_PROGRESS
+        if _is_review_rejection_event(event, work):
+            licensed = not work.resumes_from(str(event.get("to_lane")))
             continue
-        if event.get("from_lane") in (_Lane.PLANNED, _Lane.CLAIMED) and event.get("to_lane") == _Lane.IN_PROGRESS:
+        if work.starts_from(str(event.get("from_lane"))) and work.resumes_from(str(event.get("to_lane"))):
             entries += 1
             if entries > 1 and not licensed:
                 undocumented += 1
@@ -492,7 +492,7 @@ def _undocumented_reentries(wp_events: list[dict[str, Any]]) -> int:
     return undocumented
 
 
-def _detect_implementation_cycles(events: list[dict[str, Any]]) -> dict[str, int]:
+def _detect_implementation_cycles(events: list[dict[str, Any]], work: MissionWork) -> dict[str, int]:
     """Count in_progress re-entries per WP that no documented rejection explains.
 
     A WP that re-enters implementation without a documented review rejection
@@ -505,7 +505,7 @@ def _detect_implementation_cycles(events: list[dict[str, Any]]) -> dict[str, int
         wp_id = event.get("wp_id", "")
         if wp_id:
             by_wp.setdefault(wp_id, []).append(event)
-    counts = {wp_id: _undocumented_reentries(wp_events) for wp_id, wp_events in by_wp.items()}
+    counts = {wp_id: _undocumented_reentries(wp_events, work) for wp_id, wp_events in by_wp.items()}
     return {wp_id: n for wp_id, n in counts.items() if n > 0}
 
 
@@ -562,6 +562,7 @@ def _event_id_range_for(
 def _build_event_mining_findings(
     *,
     events: list[dict[str, Any]],
+    work: MissionWork,
     self_approvals: Sequence[PostMissionRow],
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
@@ -574,8 +575,8 @@ def _build_event_mining_findings(
     gaps: list[GenFinding] = []
 
     # Force overrides → not_helpful
-    for wp_id, count in sorted(_detect_force_overrides(events).items()):
-        range_str = _event_id_range_for(events, wp_id, _is_force_override_event)
+    for wp_id, count in sorted(_detect_force_overrides(events, work).items()):
+        range_str = _event_id_range_for(events, wp_id, lambda event: _is_force_override_event(event, work))
         ev_id = ev_reg.add_ledger_range(range_str or "force_override", f"force_override_{wp_id}")
         not_helpful.append(
             GenFinding(
@@ -630,7 +631,7 @@ def _build_event_mining_findings(
         )
 
     # Undocumented implementation re-entries → not_helpful
-    for wp_id, count in sorted(_detect_implementation_cycles(events).items()):
+    for wp_id, count in sorted(_detect_implementation_cycles(events, work).items()):
         ev_id = ev_reg.add_ledger_range("implementation_cycles", f"impl_cycles_{wp_id}")
         not_helpful.append(
             GenFinding(
@@ -652,6 +653,7 @@ def _build_event_mining_findings(
 def _build_lane_friction_findings(
     *,
     events: list[dict[str, Any]],
+    work: MissionWork,
     lane_friction_counts: dict[str, int],
     finding_id_counters: dict[str, list[int]],
     ev_reg: _EvidenceRegistry,
@@ -659,7 +661,7 @@ def _build_lane_friction_findings(
     findings: list[GenFinding] = []
     for wp_id in sorted(lane_friction_counts):
         count = lane_friction_counts[wp_id]
-        friction_event_ids = [str(ev.get("event_id", "")) for ev in events if ev.get("wp_id") == wp_id and _is_lane_friction_event(ev)]
+        friction_event_ids = [str(ev.get("event_id", "")) for ev in events if ev.get("wp_id") == wp_id and _is_lane_friction_event(ev, work)]
         if len(friction_event_ids) > 1:
             range_str = f"{friction_event_ids[0]}..{friction_event_ids[-1]}"
         elif friction_event_ids:
@@ -1073,6 +1075,7 @@ def _build_ingestor_findings(
 def _build_findings(
     *,
     events: list[dict[str, Any]],
+    work: MissionWork,
     self_approvals: Sequence[PostMissionRow],
     spec_text: str,
     research_text: str | None,
@@ -1104,10 +1107,10 @@ def _build_findings(
     gaps: list[GenFinding] = []
     proposals: list[GenProposal] = []
 
-    rejection_counts = _detect_rejection_cycles(events)
-    lane_friction_counts = _detect_lane_friction(events)
-    impl_cycle_counts = _detect_implementation_cycles(events)
-    done_wps = _detect_done_wps(events)
+    rejection_counts = _detect_rejection_cycles(events, work)
+    lane_friction_counts = _detect_lane_friction(events, work)
+    impl_cycle_counts = _detect_implementation_cycles(events, work)
+    done_wps = _detect_done_wps(events, work)
 
     # --- Helped: WPs completed without rejection cycles.
     # Notable by contrast when rejection/friction exists; always notable when
@@ -1144,7 +1147,7 @@ def _build_findings(
     # --- Not-helpful: WPs with ≥1 rejection cycle
     for wp_id in sorted(rejection_counts.keys()):
         count = rejection_counts[wp_id]
-        range_str = _event_id_range_for(events, wp_id, _is_review_rejection_event)
+        range_str = _event_id_range_for(events, wp_id, lambda event: _is_review_rejection_event(event, work))
         ev_id = ev_reg.add_ledger_range(range_str or "rejection", f"rejection_{wp_id}")
         not_helpful.append(
             GenFinding(
@@ -1159,6 +1162,7 @@ def _build_findings(
     not_helpful.extend(
         _build_lane_friction_findings(
             events=events,
+            work=work,
             lane_friction_counts=lane_friction_counts,
             finding_id_counters=finding_id_counters,
             ev_reg=ev_reg,
@@ -1168,6 +1172,7 @@ def _build_findings(
     # --- T039 / FR-010 (F-04): force-override, arbiter, and impl-cycle findings
     _new_not_helpful, _new_gaps = _build_event_mining_findings(
         events=events,
+        work=work,
         self_approvals=self_approvals,
         finding_id_counters=finding_id_counters,
         ev_reg=ev_reg,
@@ -1307,7 +1312,7 @@ def generate_retrospective(
         FileNotFoundError: If the mission directory cannot be resolved.
         RecordValidationError: If the generator produces an invalid record (indicates a bug).
     """
-    from specify_cli.status import read_events, reviewer_self_approvals
+    from specify_cli.status import read_events, readable_mission_work, reviewer_self_approvals
 
     if invoked_at is None:
         invoked_at = now_utc_iso()
@@ -1355,6 +1360,7 @@ def generate_retrospective(
     wp_files = _load_wp_files(feature_dir)
     # The Mission's work-package moves, as the read service serves them; it refuses by name when it cannot answer.
     events = [event.to_dict() for event in read_events(feature_dir)]
+    work = readable_mission_work(feature_dir)
     self_approvals = reviewer_self_approvals(feature_dir, repo_root)
 
     # ------------------------------------------------------------------
@@ -1390,6 +1396,7 @@ def generate_retrospective(
     # ------------------------------------------------------------------
     helped, not_helpful, gaps, proposals = _build_findings(
         events=events,
+        work=work,
         self_approvals=self_approvals,
         spec_text=spec_text,
         research_text=research_text,

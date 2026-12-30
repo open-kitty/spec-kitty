@@ -33,19 +33,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.dependency_graph import build_dependency_graph, dependency_readiness_for_wp
-from specify_cli.status import Lane, is_discontinued, materialize_snapshot
+from specify_cli.status import Lane, has_ended, is_finished, materialize_snapshot
 from specify_cli.task_utils.support import extract_scalar, split_frontmatter
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
+    from runtime.next.lifecycle_definition import MissionWork
 
 __all__ = ["ClaimablePreview", "preview_claimable_wp"]
-
-
-# Lanes whose WPs are still moving through the implement → review → approve
-# pipeline. Used to distinguish "all candidates are active but not claimable"
-# from "all candidates are terminal/blocked" when computing selection_reason.
-_ACTIVE_NON_PLANNED_LANES: frozenset[Lane] = frozenset({Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW})
 
 
 @dataclass(frozen=True)
@@ -62,14 +57,13 @@ class ClaimablePreview:
             * ``"no_tasks_dir"`` — ``<feature_dir>/tasks/`` does not exist.
             * ``"no_wp_files"`` — the tasks directory has no parseable WP files.
             * ``"no_planned_wps"`` — WP files exist but all candidates are in
-              terminal or blocked lanes (``done``, ``approved``, ``canceled``,
-              ``blocked``).
+              states no work is under way in: finished ones, and ones that wait
+              for a move ``next`` does not hand out (the foundation's ``blocked``).
             * ``"all_wps_in_progress"`` — at least one candidate is in an
-              active non-planned lane (``claimed``, ``in_progress``,
-              ``for_review``, ``in_review``).
+              state a performer has it in, or a later step takes it up from.
             * ``"dependencies_not_satisfied"`` — planned WPs exist, but every
-              planned candidate is waiting on at least one dependency that is
-              not yet ``approved`` or ``done``.
+              candidate in the initial state is waiting on at least one dependency
+              the lifecycle does not count as satisfied yet.
         candidates: Ordered tuple of WP IDs the claim algorithm would have
             considered, in alphabetical ``WP*.md`` order.
     """
@@ -119,6 +113,7 @@ def _preview_from_candidates(
     wp_lanes: dict[str, Lane],
     dependency_graph: dict[str, list[str]],
     wp_states: Mapping[str, Mapping[str, Any]],
+    work: MissionWork,
 ) -> ClaimablePreview:
     has_active_candidate = False
     has_dependency_blocked_candidate = False
@@ -133,11 +128,12 @@ def _preview_from_candidates(
         if lane == Lane.GENESIS:
             has_genesis_candidate = True
             continue
-        if is_discontinued(wp_states.get(wp_id)):
+        row = wp_states.get(wp_id)
+        if has_ended(row) or is_finished(row):
             continue
-        if lane == Lane.PLANNED:
+        if lane == work.initial:
             # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
-            # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
+            # dependency gate is the lifecycle's `dependency-ready` guard, judged in-lock by the emit shells.
             readiness = dependency_readiness_for_wp(
                 wp_id,
                 dependency_graph.get(wp_id, []),
@@ -151,7 +147,7 @@ def _preview_from_candidates(
                 selection_reason=None,
                 candidates=tuple(candidates),
             )
-        if lane in _ACTIVE_NON_PLANNED_LANES:
+        if work.under_way(lane):
             has_active_candidate = True
     return ClaimablePreview(
         wp_id=None,
@@ -186,6 +182,7 @@ def preview_claimable_wp(
     *,
     status_dir: Path | None = None,
     board: BoardStatus | None = None,
+    work: MissionWork | None = None,
 ) -> ClaimablePreview:
     """Return the WP that ``agent action implement`` would auto-claim, if any.
 
@@ -193,8 +190,9 @@ def preview_claimable_wp(
     file's YAML frontmatter ``work_package_id``, then consults the canonical
     status event log for current lane and the canonical dependency graph for
     dependency readiness. The first candidate whose lane is
-    :class:`Lane.PLANNED` and whose dependencies are all ``approved`` or
-    ``done`` is the WP the explicit action would claim.
+    lifecycle's initial state and whose dependencies are all satisfied
+    (:func:`~specify_cli.status.satisfies_dependency`) is the WP
+    the explicit action would claim.
 
     Args:
         feature_dir: Absolute path to ``kitty-specs/<mission_slug>/`` for
@@ -214,12 +212,16 @@ def preview_claimable_wp(
             already read through the status read door. When given, lanes and
             dependency provenance come from ``board.wp_states``, the same
             derivation as the Path form, and no status file is read here.
+        work: The Mission's steps over Work Packages, when the caller holds them; read from
+            *feature_dir*, the PRIMARY directory, otherwise.
 
     Returns:
         :class:`ClaimablePreview` whose ``wp_id`` matches what ``agent action
         implement`` would claim, or ``None`` with a structured
         ``selection_reason``.
     """
+    from runtime.next.decision import mission_work_at  # lazy: decision imports this module
+
     # WP04 / T015: tasks/ and dependency-graph reads use the planning arg;
     # status events use status_dir (or fall back to feature_dir for single-arg
     # callers — backward-compatible).
@@ -252,4 +254,5 @@ def preview_claimable_wp(
         _wp_lanes_from_states(wp_states),
         build_dependency_graph(feature_dir),
         wp_states,
+        work if work is not None else mission_work_at(feature_dir),
     )

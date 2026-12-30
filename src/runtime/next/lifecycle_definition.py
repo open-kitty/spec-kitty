@@ -19,10 +19,6 @@ This module turns those files into a :class:`RecordedLifecycle` (initial state,
 states, expanded edges with their guards) and :class:`GuardDefinition` values, and
 refuses by name what this Core cannot execute, creating nothing:
 
-* ``LIFECYCLE_NOT_RECORDABLE``: a state outside Core's own nine
-  (:data:`specify_cli.status_lanes.CANONICAL_LANES`), or an ``initial`` other than
-  ``planned``. The limit is Core's, not the Events services'; any edge between
-  states Core holds is recorded.
 * ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the seven of ``guard.schema.json``.
 * ``GUARD_ASSET_MALFORMED`` (FR-006): an ``asset:`` guard whose asset the definition
   carries but whose ``executable`` this Core cannot run as declared (a runtime it does
@@ -70,7 +66,7 @@ declared ``work_package_moves`` and ``completes_when``, from the recorded defini
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
@@ -78,7 +74,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT, MissionRuntimeError
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
 from runtime.next.transition_actions import ON_TRANSITION, TransitionAction, read_transition_actions
-from specify_cli.status_lanes import CANONICAL_LANES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -133,6 +128,9 @@ BUILTIN_GUARDS: frozenset[str] = frozenset(
         "spec-kitty-pre-review",
     }
 )
+DEPENDENCY_READY = "dependency-ready"
+REVIEW_APPROVED = "review-approved"
+REVIEW_REF = "review-ref"
 #: The built-in whose config schema is the packs contract's, not its guard file's (packs contract 0.1.0-rc.8).
 REVIEW_INDEPENDENT = "review-independent"
 _DEPENDENCY_READY = "dependency-ready"
@@ -184,22 +182,9 @@ _REFERENCE_KEYWORDS: frozenset[str] = frozenset({"$ref", "$dynamicRef", "$dynami
 _NON_RE2 = re.compile(r"\(\?[=!]|\(\?<[=!]|\(\?P=|\\[1-9]|\\k<")
 
 
-#: The states Core's own status types can hold (:data:`specify_cli.status_lanes.CANONICAL_LANES`). The
-#: Events services record any state; this limit is Core's and goes when Core stops typing states by name.
-_HOLDABLE_STATES: frozenset[str] = frozenset(CANONICAL_LANES)
-#: The one state Core starts a work package in.
-_INITIAL_STATE = "planned"
-
-
 # ---------------------------------------------------------------------------
 # Refusals
 # ---------------------------------------------------------------------------
-
-
-class LifecycleNotRecordableError(MissionDefinitionError):
-    """The lifecycle has a state, or an initial state, Core cannot hold yet."""
-
-    error_code = "LIFECYCLE_NOT_RECORDABLE"
 
 
 class LifecycleReferenceUnresolvedError(MissionDefinitionError):
@@ -386,6 +371,18 @@ class RecordedLifecycle:
     edges: Mapping[tuple[str, str], Edge]
     #: The guards the edges name, by bare id.
     guards: Mapping[str, GuardDefinition] = field(default_factory=dict)
+    #: What the definition's ordered steps do with Work Packages; empty for a lifecycle read without its definition.
+    steps: tuple[StepWork, ...] = ()
+
+    @property
+    def work(self) -> MissionWork:
+        """The steps' work over this lifecycle: who has a Work Package in a state, and what a move means to them."""
+        return MissionWork(lifecycle=self, steps=self.steps)
+
+    def guarded_by(self, source: str, target: str, builtin: str) -> bool:
+        """Whether the edge ``source -> target`` names a guard implemented by ``builtin:<builtin>``."""
+        edge = self.edges.get((source, target))
+        return edge is not None and any(self.guards[entry.ref].builtin == builtin for entry in edge.guards)
 
     @property
     def state_ids(self) -> frozenset[str]:
@@ -651,8 +648,6 @@ class DefinitionResolver:
         edges = expand_transitions(transitions, states, f"{self.name}: {at}")
         lifecycle = RecordedLifecycle(id=bare, initial=initial, states=states, edges=edges)
         self._check_exclusions(lifecycle, at)
-        # Recordability first: a lifecycle this Core cannot record is refused for that, whatever its guards are.
-        check_recordable(lifecycle, f"{self.name}: {at}")
         for entry, reference, where in named_guards:
             _check_config(entry, self.guard(reference, where), f"{self.name}: {where}")
             _check_config_events(entry, self.guards[entry.ref], lifecycle_events(lifecycle), f"{self.name}: {where}")
@@ -868,17 +863,6 @@ def merge_add_guards(
     return merged
 
 
-def check_recordable(lifecycle: RecordedLifecycle, named: str) -> None:
-    """Refuse a lifecycle whose states or initial state Core's own status types cannot hold."""
-    unknown = sorted(state.id for state in lifecycle.states if state.id not in _HOLDABLE_STATES)
-    if unknown:
-        raise LifecycleNotRecordableError(
-            f"{named}: this Core cannot hold the states {', '.join(map(repr, unknown))} (it holds {', '.join(sorted(_HOLDABLE_STATES))})"
-        )
-    if lifecycle.initial != _INITIAL_STATE:
-        raise LifecycleNotRecordableError(f"{named}: 'initial' is {lifecycle.initial!r}; this Core starts a work package in {_INITIAL_STATE!r}")
-
-
 def check_step_declarations(lifecycle: RecordedLifecycle | None, steps: Iterable[DefinitionStep], named: str) -> None:
     """Refuse a step's move that is not an edge, and a ``completes_when`` state that is not a state, of ``lifecycle``.
 
@@ -1008,20 +992,19 @@ def recorded_work_package_lifecycle(mission_dir: Path) -> RecordedLifecycle:
             content cannot be established.
         MissionHasNoWorkPackagesError: the recorded definition declares no lifecycle.
     """
-    return recorded_mission_work(mission_dir)[0]
+    lifecycle = recorded_mission_work(mission_dir).lifecycle
+    assert lifecycle is not None  # recorded_mission_work refused a Mission that has none
+    return lifecycle
 
 
-def recorded_mission_work(mission_dir: Path) -> tuple[RecordedLifecycle, MissionWork]:
-    """The lifecycle :func:`recorded_work_package_lifecycle` answers, with the steps recorded beside it, from one read.
-
-    Raises what :func:`recorded_work_package_lifecycle` raises.
-    """
+def recorded_mission_work(mission_dir: Path) -> MissionWork:
+    """The :class:`MissionWork` of the definition the Mission in ``mission_dir`` recorded, refused as :func:`recorded_work_package_lifecycle` refuses."""
     from runtime.next.mission_definition import frozen_definition  # imports this module
 
     work = mission_work(_require_recorded(mission_dir, frozen_definition(mission_dir)))
     if work.lifecycle is None:
         raise MissionHasNoWorkPackagesError(mission_dir.name)
-    return work.lifecycle, work
+    return work
 
 
 def _require_recorded(mission_dir: Path, definition: MissionDefinition | None) -> MissionDefinition:
@@ -1093,6 +1076,37 @@ class StepWork:
         entry = self.entry_states()
         return tuple(state for state in self.sources() if state not in entry)
 
+    def _hands_off_in(self, state: str) -> bool:
+        """Whether a Work Package that reached ``state`` has left the step: the step is complete there, or moves it no further."""
+        return (self.completes_when is not None and state in self.completes_when) or not self.moves_from(state)
+
+    def _stays_from(self, state: str) -> tuple[str, ...]:
+        """The states the step's moves out of ``state`` lead to in which the step still has the Work Package."""
+        return tuple(target for _source, target in self.moves_from(state) if not self._hands_off_in(target))
+
+    def start_path(self, state: str) -> tuple[str, ...]:
+        """The states starting the step takes a Work Package through, from ``state``: ``()`` when starting moves nothing.
+
+        Starting work is making the step's own moves up to the point where the performer has
+        something to decide. The first move is the one that keeps the package in the step; from
+        there a move follows on its own only while it is the single move the step declares out of
+        the state. The foundation's ``implement`` goes ``planned -> claimed -> in_progress`` and
+        stops, since the next move hands the work over; a step that declares only moves that end
+        it (approve, send back) is started where the package stands. Several first moves that all
+        stay in the step (:meth:`start_choices`) are the performer's to choose, so none is made.
+        """
+        path: list[str] = []
+        onward = self._stays_from(state)
+        while len(onward) == 1 and onward[0] != state and onward[0] not in path:
+            path.append(onward[0])
+            onward = self._stays_from(onward[0]) if len(self.moves_from(onward[0])) == 1 else ()
+        return tuple(path)
+
+    def start_choices(self, state: str) -> tuple[str, ...]:
+        """The states a start from ``state`` could each go to when the step declares more than one; ``()`` otherwise."""
+        onward = self._stays_from(state)
+        return onward if len(onward) > 1 else ()
+
     def holds(self, state: str) -> bool:
         """Whether a Work Package standing in ``state`` meets ``completes_when`` (true when none is declared)."""
         return self.completes_when is None or state in self.completes_when
@@ -1142,23 +1156,23 @@ class MissionWork:
         step = self.step(step_id)
         return CLAIM_VERB if step is not None and self.claims(step) else REVIEW_VERB
 
-    def step_performed(self, verb: str, state: str | None, *, enters: Collection[str] = ()) -> StepWork | None:
+    def step_performed(self, verb: str, state: str | None) -> StepWork | None:
         """The step ``agent action <verb>`` performs for a Work Package standing in ``state``, or ``None`` when no step answers to ``verb``.
 
         Several steps can answer to one verb: every step that moves Work Packages without
-        claiming them answers to ``review``. ``enters`` are the states the verb moves work
-        into: the step that declares that very move out of ``state`` performs it. Without
-        one the Work Package's standing decides: the step it belongs to (:meth:`activity`),
-        else the first that moves it out of ``state``, else the first that moves it there.
-        A standing none of them touches, or one that is not known (``None``), names the first in declaration order; whether
-        the verb may act on that standing is the verb's own refusal.
+        claiming them answers to ``review``. The step whose start moves work out of ``state``
+        (:meth:`StepWork.start_path`) performs it. Without one the Work Package's standing
+        decides: the step it belongs to (:meth:`activity`), else the first that moves it out of
+        ``state``, else the first that moves it there. A standing none of them touches, or one
+        that is not known (``None``), names the first in declaration order; whether the verb may
+        act on that standing is the verb's own refusal.
         """
         answering = [step for step in self.steps if step.moves_work_packages and self.verb(step.id) == verb]
         if state is not None:
-            moving = next((step for step in answering if any(source == state and target in enters for source, target in step.moves)), None)
-            if moving is not None:
-                return moving
             belongs = self.activity(state)
+            starting = [step for step in answering if step.start_path(state)]
+            if starting:
+                return belongs if belongs in starting else starting[0]
             if belongs in answering:
                 return belongs
             leaving = (step for step in answering if step.moves_from(state))
@@ -1168,6 +1182,300 @@ class MissionWork:
                 return touching
         return next(iter(answering), None)
 
+    def working_states(self) -> frozenset[str]:
+        """The states a claim takes a Work Package through: the start of every step that claims, from the initial state."""
+        if self.initial is None:
+            return frozenset()
+        return frozenset(state for step in self.steps if self.claims(step) for state in step.start_path(self.initial))
+
+    def starts_from(self, state: str) -> bool:
+        """Whether a claim still moves a Work Package out of ``state``: the initial state, or one on the way to where the work is done."""
+        if state == self.initial:
+            return True
+        return state in self.working_states() and any(step.start_path(state) for step in self.steps if self.claims(step))
+
+    def start_target(self, state: str) -> str:
+        """The state a claim of a Work Package in ``state`` ends in (``state`` itself when no claiming step moves it)."""
+        path = next((path for step in self.steps if self.claims(step) and (path := step.start_path(state))), (state,))
+        return path[-1]
+
+    def settles_unstarted(self, target: str) -> bool:
+        """Whether a claiming step's own move settles a Work Package in ``target`` straight from the initial state, before anyone works on it."""
+        return target not in self.working_states() and any(
+            self.claims(step) and (self.initial, target) in step.moves and target in (step.completes_when or ()) for step in self.steps
+        )
+
+    def records_approval(self, source: str, target: str) -> bool:
+        """Whether a Work Package moved from ``source`` to ``target`` is recorded as approved; one settled before its work began had no review."""
+        return target in self.approval_states() and not (source == self.initial and self.settles_unstarted(target))
+
+    def submitted_states(self) -> frozenset[str]:
+        """The states a Work Package stands in once its claiming step handed it over, short of an end of the lifecycle.
+
+        Where the claiming steps' moves leave the step, and every state a later step moves it
+        from or to, less the ones a claim itself uses.
+        """
+        if self.lifecycle is None:
+            return frozenset()
+        claiming = [step for step in self.steps if self.claims(step)]
+        reached = {target for step in claiming for _source, target in step.moves}
+        reached |= {state for step in self.steps if step not in claiming for move in step.moves for state in move}
+        ends = {state.id for state in self.lifecycle.states if state.terminal}
+        return frozenset(reached - ends - self.working_states() - {self.lifecycle.initial})
+
+    def held_states(self) -> frozenset[str]:
+        """The states a step that does not claim takes a Work Package into when it starts: its performer has the package there."""
+        return frozenset(
+            state for step in self.steps if step.moves_work_packages and not self.claims(step) for entry in step.entry_states() for state in step.start_path(entry)
+        )
+
+    def reviewable(self, state: str) -> bool:
+        """Whether ``agent action review`` may act on a Work Package in ``state``: it belongs to a step that judges work rather than claims it."""
+        step = self.activity(state)
+        return step is not None and not self.claims(step)
+
+    def resumes_from(self, state: str) -> bool:
+        """Whether a claim finds a Work Package in ``state`` where its work is done, so that it moves nothing."""
+        return state in self.working_states() and not self.starts_from(state)
+
+    def review_states(self) -> tuple[str, ...]:
+        """The states :meth:`reviewable` accepts, in the lifecycle's order."""
+        return tuple(state.id for state in self.lifecycle.states if self.reviewable(state.id)) if self.lifecycle is not None else ()
+
+    def _reviewing(self) -> tuple[StepWork, ...]:
+        return tuple(step for step in self.steps if step.moves_work_packages and not self.claims(step))
+
+    def claimed_states(self) -> frozenset[str]:
+        """The states a claim enters straight from the initial state (the foundation's ``claimed``): the move that names who works on it."""
+        if self.initial is None:
+            return frozenset()
+        return frozenset(path[0] for step in self.steps if self.claims(step) and (path := step.start_path(self.initial)))
+
+    def awaiting_states(self) -> frozenset[str]:
+        """The states a Work Package waits in for a reviewing step to take it up (the foundation's ``for_review``)."""
+        return frozenset(entry for step in self._reviewing() for entry in step.entry_states() if self.reviewable(entry))
+
+    def landing_states(self) -> frozenset[str]:
+        """The states a move that lands the Work Package leads to (``executor_action: land``; the foundation's ``done``)."""
+        return frozenset(target for _source, target in self.lifecycle.land_edges()) if self.lifecycle is not None else frozenset()
+
+    def abandoned_states(self) -> frozenset[str]:
+        """The states that end a Work Package without an approval (the foundation's ``canceled``)."""
+        return (self.lifecycle.terminal_states - self.approval_states()) if self.lifecycle is not None else frozenset()
+
+    def under_review(self, state: str) -> bool:
+        """Whether a review of a Work Package in ``state`` is awaited or being decided."""
+        return state in self.awaiting_states() or state in self.decided_states()
+
+    def performs(self, source: str, target: str, *, claiming: bool) -> bool:
+        """Whether a step that claims work (or, with ``claiming`` false, one that judges it) declares every move from ``source`` to ``target``."""
+        performers = [step for step in self.steps if step.moves_work_packages and self.claims(step) is claiming]
+        at = source
+        for following in self.hops(source, target):
+            if not any((at, following) in step.moves for step in performers):
+                return False
+            at = following
+        return True
+
+    def resubmits(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` hands work in again while a reviewer already holds it."""
+        return source in self.held_states() and target in self.hand_in_states()
+
+    def resumption(self, state: str) -> str | None:
+        """Where a claiming step takes up a Work Package that ``state`` interrupted (the foundation's ``blocked -> in_progress``)."""
+        if state == self.initial or state in self.working_states():
+            return None
+        return next((path[-1] for step in self.steps if self.claims(step) and (path := step.start_path(state))), None)
+
+    def interruptions(self, state: str) -> tuple[str, ...]:
+        """The states a move out of ``state`` parks a Work Package in, to be taken up again (the foundation's ``blocked``)."""
+        if self.lifecycle is None:
+            return ()
+        return tuple(target for _source, target in self.lifecycle.edges_from(state) if self.resumption(target) is not None)
+
+    def decided_states(self) -> frozenset[str]:
+        """The states a reviewing step decides from: where its start leaves the Work Package.
+
+        The foundation's ``in_review``; the step's entry state itself when starting moves nothing.
+        """
+        return frozenset((step.start_path(entry) or (entry,))[-1] for step in self._reviewing() for entry in step.entry_states())
+
+    def judged_states(self) -> frozenset[str]:
+        """The states a recorded verdict or a noted force takes a Work Package out of: where a review is decided, and where it left it."""
+        if self.lifecycle is None:
+            return frozenset()
+        completed = {state for step in self._reviewing() for state in step.completes_when or ()}
+        return self.decided_states() | (frozenset(completed) - self.lifecycle.terminal_states)
+
+    def sends_back(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` returns work for rework: into the initial state, or from where a review is decided into claimed work."""
+        return target == self.initial or (source in self.decided_states() and target in self.working_states())
+
+    def reopens(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` takes a Work Package that passed its review back into claimed work (the foundation's ``approved -> in_progress``)."""
+        completed = any((source, target) in step.moves and source in (step.completes_when or ()) for step in self._reviewing())
+        return completed and target in self.working_states()
+
+    def withdraws(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` takes a submission nobody has started to judge back into claimed work."""
+        return target in self.working_states() and source in self.submitted_states() and not self.sends_back(source, target) and not self.reopens(source, target)
+
+    def approves(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` records an approval: the edge carries ``review-approved``, or a reviewing step's own move ends the step.
+
+        A move into a state whose contribution is not to be incorporated approves nothing, and neither does
+        one that sends the work back, also when the step may be left with work sent back.
+        """
+        if self.lifecycle is None:
+            return False
+        if self.lifecycle.guarded_by(source, target, REVIEW_APPROVED):
+            return True
+        if self.sends_back(source, target):
+            return False
+        excluded = any(state.id == target and state.excludes_incorporation for state in self.lifecycle.states)
+        return not excluded and any(
+            (source, target) in step.moves and step.completes_when is not None and target in step.completes_when for step in self._reviewing()
+        )
+
+    def approval_states(self) -> frozenset[str]:
+        """The states an approving move leads to (the foundation's ``approved`` and ``done``)."""
+        return frozenset(target for source, target in self.lifecycle.edges if self.approves(source, target)) if self.lifecycle is not None else frozenset()
+
+    def concluding_states(self) -> frozenset[str]:
+        """The states an approved Work Package ends in, with nothing left to do (the foundation's ``done``)."""
+        return self.approval_states() & self.lifecycle.terminal_states if self.lifecycle is not None else frozenset()
+
+    def hand_in_states(self) -> frozenset[str]:
+        """The states a claiming step's own move hands its work over in (the foundation's ``for_review``)."""
+        return frozenset(
+            target for step in self.steps if self.claims(step) for source, target in step.moves if source in self.working_states() and step._hands_off_in(target)
+        )
+
+    def hand_in(self, state: str) -> str | None:
+        """Where a Work Package worked on in ``state`` is handed in; ``None`` when no claiming step hands it over from there."""
+        return next((target for step in self.steps if self.claims(step) for _source, target in step.moves_from(state) if step._hands_off_in(target)), None)
+
+    def hand_in_target(self) -> str:
+        """The state finished work is handed in to, for a printed command (a placeholder when no step declares a hand-in)."""
+        return " or ".join(sorted(self.hand_in_states())) or "<state>"
+
+    def verdict_moves(self, state: str) -> tuple[str | None, str | None]:
+        """Where a review of a Work Package in ``state`` leads: ``(approved, sent back)``, each ``None`` when the step declares no such move.
+
+        The step is started first (:meth:`StepWork.start_path`), as ``agent action review``
+        does. Work goes back to the initial state when the step declares that move, else to the
+        first claimed state it declares.
+        """
+        step = self.activity(state)
+        if step is None or self.claims(step):
+            return None, None
+        held = (step.start_path(state) or (state,))[-1]
+        targets = [target for _source, target in step.moves_from(held)]
+        approved = next((target for target in targets if self.approves(held, target)), None)
+        back = [target for target in targets if self.sends_back(held, target)]
+        return approved, (self.initial if self.initial in back else next(iter(back), None))
+
+    def cites_review(self, source: str, target: str) -> bool:
+        """Whether the edge ``source -> target`` carries the ``review-ref`` guard: its record names the review that sent the work back."""
+        return self.lifecycle is not None and self.lifecycle.guarded_by(source, target, REVIEW_REF)
+
+    def _order(self, state: str) -> tuple[int, int] | None:
+        """How far along ``state`` is, by what the steps do with it; ``None`` for a state no step works on or completes at, and for a terminal one."""
+        if self.lifecycle is None or state in self.lifecycle.terminal_states:
+            return None
+        if state == self.initial:
+            return 0, 0
+        path = next((step.start_path(self.initial or "") for step in self.steps if self.claims(step)), ())
+        if state in path:
+            return 1, path.index(state)
+        for index, step in enumerate(self._reviewing()):
+            if state in step.entry_states():
+                return 2 + index, 0
+            if any(state in step.start_path(entry) for entry in step.entry_states()):
+                return 2 + index, 1
+        if any(state in (step.completes_when or ()) for step in self._reviewing()):
+            return 2 + len(self.steps), 0
+        return None
+
+    def rewinds(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` takes a Work Package back to an earlier point of the steps' work."""
+        before, after = self._order(source), self._order(target)
+        return before is not None and after is not None and after < before
+
+    def takes_back(self, source: str, target: str) -> bool:
+        """Whether ``source -> target`` returns work that was started, handed over or approved to claimed work or to the initial state."""
+        if target != self.initial and target not in self.working_states():
+            return False
+        if source in self.submitted_states() or source in self.approval_states():
+            return True
+        return self.resumes_from(source) and self.starts_from(target)
+
+    def hops(self, source: str, target: str) -> tuple[str, ...]:
+        """The states a move from ``source`` to ``target`` is written through.
+
+        A declared edge is one move. Otherwise the steps' own onward moves are followed, the
+        fewest that reach a state the lifecycle moves to ``target`` from (the foundation's
+        ``planned -> in_progress`` passes through ``claimed``). When none does, the move asked for
+        stands alone, and is refused as the undeclared edge it is. No part of the way goes back:
+        resuming a blocked Work Package is not a way to send it to its initial state.
+        """
+        if self.lifecycle is None or (source, target) in self.lifecycle.edges or self.rewinds(source, target):
+            return (target,)
+        onward = [move for step in self.steps for move in step.moves if not self.rewinds(*move)]
+        reached: list[tuple[str, ...]] = [()]
+        seen = {source}
+        for path in reached:
+            at = path[-1] if path else source
+            if path and (at, target) in self.lifecycle.edges and not self.rewinds(at, target):
+                return (*path, target)
+            for _source, following in (move for move in onward if move[0] == at and move[1] not in seen):
+                seen.add(following)
+                reached.append((*path, following))
+        return (target,)
+
+    def pick(self, verb: str, standings: Mapping[str, str]) -> str | None:
+        """The Work Package ``agent action <verb>`` takes when it names none, from ``standings`` (id to state, in board order).
+
+        One the verb's step can start on comes first; one already under way in it second.
+        """
+        claiming = verb == CLAIM_VERB
+        if claiming:
+            waiting = [wp_id for wp_id, state in standings.items() if state == self.initial]
+            held = [wp_id for wp_id, state in standings.items() if state in self.working_states()]
+        else:
+            entries = {state for step in self._reviewing() for state in step.entry_states()}
+            waiting = [wp_id for wp_id, state in standings.items() if state in entries and self.reviewable(state)]
+            held = [wp_id for wp_id, state in standings.items() if state in self.held_states()]
+        return next(iter((*waiting, *held)), None)
+
+    def is_review_act(self, source: str, target: str) -> bool:
+        """Whether the move ``source -> target`` is made by a reviewer rather than by who implements the Work Package.
+
+        A move that carries the ``review-approved`` guard records an approval. Otherwise the step
+        that declares the move decides: a step that does not claim work judges it, until the
+        package has met that step's ``completes_when`` (reopening it is then no review). A move
+        no step declares is a review act only while a reviewing step holds the package.
+        """
+        edge = self.lifecycle.edges.get((source, target)) if self.lifecycle is not None else None
+        if self.lifecycle is not None and edge is not None and self.lifecycle.guarded_by(source, target, REVIEW_APPROVED):
+            return True
+        step = next((step for step in self.steps if (source, target) in step.moves), None)
+        if step is not None:
+            return not self.claims(step) and not (step.completes_when is not None and step.holds(source))
+        return source in self.held_states()
+
+    def under_way(self, state: str) -> bool:
+        """Whether a Work Package in ``state`` is being worked on, or waits for a step that takes it up.
+
+        Asked of a package whose work has not ended (``specify_cli.status.has_ended``, ``is_finished``).
+        False for one in the initial state, and for one in an entry state
+        ``next`` hands nothing out of (the foundation's ``blocked``).
+        """
+        step = self.activity(state)
+        if step is None:
+            return self.holding_step(state) is not None
+        return state != self.initial and (state not in step.entry_states() or state in self.handout_states(step))
+
     def handout_states(self, step: StepWork) -> tuple[str, ...]:
         """The entry states ``next`` hands a Work Package out of for ``step``: the ones its verb begins from.
 
@@ -1175,9 +1483,8 @@ class MissionWork:
         which starts a package only from the lifecycle's initial state (a claim); any
         other entry state of the step (the foundation's ``blocked``) is not handed out, so
         ``next`` never names a package the verb then refuses. Unblocking stays a
-        ``move-task``. Every other step hands out of all its entry states. The CLI verbs
-        still pick a package by fixed states (``mission_runtime.resolution``); this narrows
-        the hand-out to what they accept until they resolve through D3 (#8538).
+        ``move-task``: only who recorded the block knows whether it still holds. Every other
+        step hands out of all its entry states.
         """
         entry = step.entry_states()
         if self.claims(step):
@@ -1220,5 +1527,14 @@ def mission_work(definition: MissionDefinition) -> MissionWork:
     (the loader refuses any that do, ``WORK_PACKAGE_LIFECYCLE_MISSING``), so none of them
     iterates Work Packages and ``next`` advances it on its own step transitions.
     """
-    steps = tuple(StepWork(id=step.id, moves=step.work_package_moves, completes_when=step.completes_when) for step in definition.steps)
-    return MissionWork(lifecycle=work_package_lifecycle(definition), steps=steps)
+    return MissionWork(lifecycle=work_package_lifecycle(definition), steps=steps_work(definition.steps))
+
+
+def work_of(lifecycle: RecordedLifecycle | None) -> MissionWork:
+    """``lifecycle``'s work, or that of a Mission without Work Packages when there is none."""
+    return lifecycle.work if lifecycle is not None else MissionWork(lifecycle=None, steps=())
+
+
+def steps_work(steps: Iterable[DefinitionStep]) -> tuple[StepWork, ...]:
+    """What each of a definition's ordered ``steps`` does with Work Packages."""
+    return tuple(StepWork(id=step.id, moves=step.work_package_moves, completes_when=step.completes_when) for step in steps)

@@ -32,7 +32,7 @@ That includes the retired decision-input keys (``requires_inputs``,
   ADR-0089): the Work Packages' lifecycle, read from the directory's own
   ``lifecycles/`` and ``guards/`` by :mod:`runtime.next.lifecycle_definition`, which
   also refuses by name what this Core cannot record or run
-  (``LIFECYCLE_NOT_RECORDABLE``, ``GUARD_ASSET_MALFORMED`` and the others it lists).
+  (``GUARD_BUILTIN_UNKNOWN``, ``GUARD_ASSET_MALFORMED`` and the others it lists).
 * Executed, per step (:data:`STEP_FIELDS`): ``id``, ``title``, ``description``,
   ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts``,
   ``expected_output_artifacts``, ``transitions``, ``work_package_moves`` (the edges
@@ -98,7 +98,7 @@ import tempfile
 import zipfile
 import zlib
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import IO, TYPE_CHECKING, Any
 
@@ -385,6 +385,10 @@ class MissionDefinition:
             return frozenset()
         return frozenset(artifact.path_pattern for artifact in step.expected_outputs if artifact.blocking)
 
+    def requires_output(self, path_pattern: str) -> bool:
+        """Whether some step declares ``path_pattern`` a blocking output."""
+        return any(path_pattern in self.blocking_outputs(step.id) for step in (*self.steps, *self.on_demand_steps))
+
     def output_template(self, path_pattern: str) -> Path | None:
         """The template the definition names for the output ``path_pattern``, if it names one."""
         for step in self.steps:
@@ -647,7 +651,7 @@ class _Reader:
             raise MissionDefinitionSchemaUnsupportedError(
                 f"{self.path.name}: schema_version {schema!r} is not supported (this Core reads {SUPPORTED_SCHEMA_MAJOR}.x)"
             )
-        from runtime.next.lifecycle_definition import DefinitionResolver, check_step_declarations  # imports this module
+        from runtime.next.lifecycle_definition import DefinitionResolver, check_step_declarations, steps_work  # imports this module
 
         self.closed(data, DEFINITION_FIELDS | CARRIED_DEFINITION_FIELDS, "the definition")
         mission_id = self.text(data, "id", "the definition")
@@ -660,6 +664,8 @@ class _Reader:
             raise self.fail("the definition", "declares no steps")
         on_demand = tuple(self.step(item, f"on_demand_steps[{i}]", resolver) for i, item in enumerate(self.items(data, "on_demand_steps", "the definition")))
         check_step_declarations(lifecycle, (*steps, *on_demand), self.path.name)
+        if lifecycle is not None:
+            lifecycle = replace(lifecycle, steps=steps_work(steps))
         seen: set[str] = set()
         for step in (*steps, *on_demand):
             if step.id in seen:
@@ -693,8 +699,7 @@ class _Reader:
         """Record the sidecar and entry of every asset a guard names and the directory carries, so the fingerprint covers what may run.
 
         An asset the directory does not carry is not refused here: a supply refuses it
-        (:func:`uncarried_assets`), while a definition Charter served is recorded without
-        an asset it could not fetch, and its guard is reported unavailable at the move.
+        (:func:`uncarried_assets`). In a record that lacks one, its guard is reported unavailable at the move.
         """
         for guard_id, guard in sorted(guards.items()):
             asset_id = asset_reference(guard.implemented_by)

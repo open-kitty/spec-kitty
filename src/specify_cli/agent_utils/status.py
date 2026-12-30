@@ -24,7 +24,16 @@ from specify_cli.core.paths import (
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status import Lane, NON_DISPLAY_LANES, StatusEvent
 from specify_cli.status import PROGRESS_SEMANTICS, compute_done_percentage, compute_weighted_progress
-from specify_cli.status import event_sourced_review_result, is_changes_requested, wp_state_for
+from specify_cli.status import (
+    STAGE_KEY,
+    WorkStage,
+    event_sourced_review_result,
+    get_all_lanes,
+    is_changes_requested,
+    recorded_stage,
+    satisfies_dependency,
+    state_label,
+)
 from specify_cli.task_utils import extract_scalar, split_frontmatter
 
 console = CliConsole()
@@ -67,6 +76,8 @@ def show_kanban_status(mission_slug: str | None = None) -> dict:
     for wp in data["work_packages"]:
         if wp["lane"] in by_lane:
             by_lane[wp["lane"]].append(wp)
+        elif wp["lane"] not in NON_DISPLAY_LANES:
+            by_lane[wp["lane"]] = [wp]
     _display_status_board(
         data["mission_slug"],
         data["work_packages"],
@@ -172,7 +183,16 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
                 dependencies = re.findall(r'"([^"]+)"', dep_text)
 
         work_packages.append(
-            {"id": wp_id, "title": title, "lane": lane, "phase": phase, "file": wp_file.name, "artifact_dir": wp_file.stem, "dependencies": dependencies}
+            {
+                "id": wp_id,
+                "title": title,
+                "lane": lane,
+                STAGE_KEY: recorded_stage(snapshot.work_packages.get(wp_id or "")),
+                "phase": phase,
+                "file": wp_file.name,
+                "artifact_dir": wp_file.stem,
+                "dependencies": dependencies,
+            }
         )
 
     # Group by lane using Lane enum keys (avoids raw lane-string comparisons)
@@ -197,32 +217,27 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
         elif lane in by_lane:
             by_lane[lane].append(wp)
         else:
-            # Fallback: use progress_bucket to classify unknown lanes
-            bucket = wp_state_for(lane).progress_bucket()
-            if bucket == "terminal":
-                by_lane[Lane.DONE].append(wp)
-            elif bucket == "review":
-                by_lane[Lane.FOR_REVIEW].append(wp)
-            else:
-                by_lane[Lane.PLANNED].append(wp)
+            # A state only the Mission's definition names keeps its own group.
+            by_lane[lane] = [wp]
 
-    # Calculate metrics using progress_bucket() — no raw lane-string comparisons.
+    # Metrics and sections go by the stage each served row records, never by a state's name.
+    staged = _rows_by_stage(work_packages)
     # Genesis/uninitialized WPs are excluded from all metric buckets (non-display; Contract 2).
     _display_wps = [wp for wp in work_packages if wp["lane"] not in NON_DISPLAY_LANES]
     # Count only display WPs so the total matches the summed lane buckets;
     # genesis WPs are non-display and would otherwise inflate the total while
     # appearing in no column (review m1).
     total = len(_display_wps)
-    done_count = sum(1 for wp in _display_wps if wp_state_for(wp["lane"]).progress_bucket() == "terminal" and wp["lane"] == Lane.DONE)
-    in_progress = sum(1 for wp in _display_wps if wp_state_for(wp["lane"]).progress_bucket() in ("in_flight", "review"))
-    planned_count = sum(1 for wp in _display_wps if wp_state_for(wp["lane"]).progress_bucket() == "not_started")
+    done_count = len(staged[WorkStage.FINISHED])
+    in_progress = sum(len(staged[stage]) for stage in _IN_PROGRESS_STAGES)
+    planned_count = len(staged[WorkStage.NOT_STARTED])
     progress_result = compute_weighted_progress(snapshot)
     progress_pct = round(progress_result.percentage, 1)
     done_pct = round(compute_done_percentage(done_count, total), 1)
 
     # Analyze parallelization opportunities
-    done_wp_ids = {wp["id"] for wp in work_packages if wp["lane"] == Lane.DONE}
-    parallel_info = _analyze_parallelization(work_packages, done_wp_ids)
+    satisfied = {wp_id for wp_id, row in snapshot.work_packages.items() if satisfies_dependency(row)}
+    parallel_info = _analyze_parallelization(work_packages, satisfied)
 
     # --- Stale verdict detection (T023) ---
     # Warn if approved/done WPs have a review artifact with verdict=rejected
@@ -234,7 +249,7 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
     # surface) is untouched for the rejected-verdict case.
     damaged_verdicts: list[dict[str, str]] = []
     for wp in work_packages:
-        if wp["lane"] not in (Lane.APPROVED, Lane.DONE):
+        if recorded_stage(wp) not in (WorkStage.APPROVED, WorkStage.FINISHED):
             continue
         wp_id = wp["id"]
         if not wp_id:
@@ -257,10 +272,10 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
             wp["_stale_verdict"] = True
 
     # --- Stall detection (T025) ---
-    # Flag in_review WPs whose last event is older than the threshold
+    # Flag the WPs a review holds whose last event is older than the threshold
     current_instant = now_utc()
     stalled_wps: list[dict] = []
-    for wp in by_lane.get(Lane.IN_REVIEW, []):
+    for wp in staged[WorkStage.REVIEWING]:
         wp_id = wp["id"]
         if not wp_id:
             continue
@@ -301,31 +316,48 @@ def build_kanban_status(mission_slug: str | None = None) -> dict:
     }
 
 
-def _analyze_parallelization(work_packages: list, done_wp_ids: set) -> dict:
+#: The stages the board counts as in progress.
+_IN_PROGRESS_STAGES = (
+    WorkStage.CLAIMED,
+    WorkStage.WORKING,
+    WorkStage.WAITING,
+    WorkStage.REVIEWING,
+    WorkStage.APPROVED,
+    WorkStage.HELD,
+    WorkStage.UNDER_WAY,
+)
+
+
+def _rows_by_stage(work_packages: list) -> dict[WorkStage, list]:
+    """The board's rows by the stage each one carries, in board order."""
+    staged: dict[WorkStage, list] = {stage: [] for stage in WorkStage}
+    for wp in work_packages:
+        stage = recorded_stage(wp)
+        if stage is not None:
+            staged[stage].append(wp)
+    return staged
+
+
+def _analyze_parallelization(work_packages: list, satisfied: set) -> dict:
     """Analyze which work packages can be started and parallelized.
 
     Args:
         work_packages: List of all work packages with dependencies
-        done_wp_ids: Set of WP IDs that are already done
+        satisfied: the ids of the work packages that satisfy one that depends on them (``satisfies_dependency``)
 
     Returns:
         dict with 'ready' (WPs that can start now) and 'parallel_groups' (groups that can run together)
     """
     # Find WPs that are ready (all dependencies satisfied)
-    # Skip WPs that are already active or terminal — use progress_bucket() for semantic check.
-    # Genesis/uninitialized WPs are also skipped: they are not yet finalized and cannot be started.
+    # Only one nobody started can be; a WP finalize-tasks never seeded has no stage.
     ready_wps = []
     for wp in work_packages:
-        if wp["lane"] in NON_DISPLAY_LANES:
-            continue
-        state = wp_state_for(wp["lane"])
-        # Skip if already in-flight, under review, or terminal
-        if state.progress_bucket() in ("in_flight", "review", "terminal"):
+        if recorded_stage(wp) is not WorkStage.NOT_STARTED:
             continue
 
         # Check if all dependencies are satisfied
         deps = wp.get("dependencies", [])
-        if all(dep in done_wp_ids for dep in deps):
+        if all(dep in satisfied for dep in deps):
             ready_wps.append(wp)
 
     # Group ready WPs by parallelization potential
@@ -421,6 +453,7 @@ def _display_status_board(
         (Lane.BLOCKED, "Blocked", "red"),
         (Lane.CANCELED, "Canceled", "dim"),
     ]
+    kanban_lanes += [(lane, state_label(lane), "white") for lane in by_lane if lane not in get_all_lanes()]
 
     table = Table(title="Kanban Board", show_header=True, header_style="bold magenta", border_style="dim")
     for _, label, style in kanban_lanes:
@@ -455,15 +488,16 @@ def _display_status_board(
     console.print()
 
     # Next steps section
-    if by_lane[Lane.FOR_REVIEW]:
+    staged = _rows_by_stage(work_packages)
+    if staged[WorkStage.WAITING]:
         console.print("[bold cyan]👀 Ready for Review:[/bold cyan]")
-        for wp in by_lane[Lane.FOR_REVIEW]:
+        for wp in staged[WorkStage.WAITING]:
             console.print(f"  • {wp['id']} - {wp['title']}")
         console.print()
 
-    if by_lane[Lane.APPROVED]:
+    if staged[WorkStage.APPROVED]:
         console.print("[bold magenta]👍 Approved Awaiting Merge:[/bold magenta]")
-        for wp in by_lane[Lane.APPROVED]:
+        for wp in staged[WorkStage.APPROVED]:
             line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stale_verdict"):
                 line += "  [bold yellow]⚠ review artifact: verdict=rejected[/bold yellow]"
@@ -475,7 +509,7 @@ def _display_status_board(
         console.print()
 
     # Show done WPs with stale or damaged verdict warnings (if any)
-    done_stale = [wp for wp in by_lane[Lane.DONE] if wp.get("_stale_verdict") or wp.get("_damaged_verdict")]
+    done_stale = [wp for wp in staged[WorkStage.FINISHED] if wp.get("_stale_verdict") or wp.get("_damaged_verdict")]
     if done_stale:
         console.print("[bold green]✅ Done (with stale verdict warnings):[/bold green]")
         for wp in done_stale:
@@ -487,40 +521,40 @@ def _display_status_board(
             console.print(line)
         console.print()
 
-    if by_lane[Lane.IN_PROGRESS]:
+    if staged[WorkStage.WORKING]:
         console.print("[bold blue]🔄 In Progress:[/bold blue]")
-        for wp in by_lane[Lane.IN_PROGRESS]:
+        for wp in staged[WorkStage.WORKING]:
             console.print(f"  • {wp['id']} - {wp['title']}")
         console.print()
 
-    if by_lane[Lane.CLAIMED]:
+    if staged[WorkStage.CLAIMED]:
         console.print("[bold bright_yellow]🤝 Claimed:[/bold bright_yellow]")
-        for wp in by_lane[Lane.CLAIMED]:
+        for wp in staged[WorkStage.CLAIMED]:
             console.print(f"  • {wp['id']} - {wp['title']}")
         console.print()
 
-    if by_lane[Lane.BLOCKED]:
+    if staged[WorkStage.HELD]:
         console.print("[bold red]🚫 Blocked:[/bold red]")
-        for wp in by_lane[Lane.BLOCKED]:
+        for wp in staged[WorkStage.HELD]:
             console.print(f"  • {wp['id']} - {wp['title']}")
         console.print()
 
-    if by_lane.get(Lane.IN_REVIEW):
+    if staged[WorkStage.REVIEWING]:
         console.print("[bold bright_cyan]🔍 In Review (shown in In Progress column):[/bold bright_cyan]")
-        for wp in by_lane[Lane.IN_REVIEW]:
+        for wp in staged[WorkStage.REVIEWING]:
             line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stall_label"):
                 line += f"  [bold yellow]⚠ {wp['_stall_label']}[/bold yellow]"
             console.print(line)
         console.print()
 
-    if by_lane[Lane.PLANNED]:
+    if staged[WorkStage.NOT_STARTED]:
         console.print("[bold yellow]📋 Next Up (Planned):[/bold yellow]")
         # Show first 3 planned items
-        for wp in by_lane[Lane.PLANNED][:3]:
+        for wp in staged[WorkStage.NOT_STARTED][:3]:
             console.print(f"  • {wp['id']} - {wp['title']}")
-        if len(by_lane[Lane.PLANNED]) > 3:
-            console.print(f"  [dim]... and {len(by_lane[Lane.PLANNED]) - 3} more[/dim]")
+        if len(staged[WorkStage.NOT_STARTED]) > 3:
+            console.print(f"  [dim]... and {len(staged[WorkStage.NOT_STARTED]) - 3} more[/dim]")
         console.print()
 
     # Parallelization opportunities
@@ -554,12 +588,12 @@ def _display_status_board(
 
         console.print()
     elif (
-        by_lane[Lane.PLANNED]
-        and not by_lane[Lane.IN_PROGRESS]
-        and not by_lane[Lane.CLAIMED]
-        and not by_lane[Lane.FOR_REVIEW]
-        and not by_lane.get(Lane.IN_REVIEW)
-        and not by_lane[Lane.APPROVED]
+        staged[WorkStage.NOT_STARTED]
+        and not staged[WorkStage.WORKING]
+        and not staged[WorkStage.CLAIMED]
+        and not staged[WorkStage.WAITING]
+        and not staged[WorkStage.REVIEWING]
+        and not staged[WorkStage.APPROVED]
     ):
         # All planned WPs are blocked
         console.print("[bold red]⚠️  All remaining WPs are blocked[/bold red]")

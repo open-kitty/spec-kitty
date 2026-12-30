@@ -18,7 +18,7 @@ from mission_runtime import OwnedCheckout
 from specify_cli.core.dependency_graph import build_dependency_graph, topological_sort
 from specify_cli.core.paths import get_main_repo_root, get_feature_target_branch
 from specify_cli.mission_metadata import mission_identity_fields, resolve_mission_identity
-from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_wp_lane
+from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_wp_lane, readable_mission_work
 from specify_cli.workspace.context import (
     MISSION_BRANCH_CHECKOUT_KIND,
     REPO_ROOT_KIND,
@@ -46,7 +46,7 @@ class WPTopologyEntry:
     base_branch: str | None = None
     review_paths: list[str] = field(default_factory=list)
     dependencies: list[str] = field(default_factory=list)
-    lane: str = "planned"
+    lane: str = str(Lane.UNINITIALIZED)
     worktree_exists: bool = False
     commits_ahead_of_base: int = 0
     follows_holder: bool = False
@@ -86,15 +86,16 @@ class FeatureTopology:
         return self.target_branch
 
 
-def _read_canonical_lane_or_default(feature_dir: Path, wp_id: str) -> str:
+def _read_canonical_lane_or_default(feature_dir: Path, wp_id: str, initial: str) -> str:
+    """The state of ``wp_id``; ``initial`` when it has none on record or the status cannot be read."""
     try:
         lane = get_wp_lane(feature_dir, wp_id)
     except CanonicalStatusNotFoundError:
-        return "planned"
+        return initial
     except Exception:
-        return "planned"
+        return initial
     if lane == Lane.UNINITIALIZED:
-        return "planned"
+        return initial
     return str(lane)
 
 
@@ -131,9 +132,10 @@ def _entry_branch_name(workspace: ResolvedWorkspace, lane_entry: ExecutionLane |
 
 def _planning_claim_head(feature_dir: Path, wp_id: str) -> str | None:
     """The write branch's head when *wp_id* was last claimed (FR-025), or ``None`` when no claim recorded one."""
-    from specify_cli.status import Lane, read_events, stamp_of
+    from specify_cli.status import read_events, stamp_of
 
-    claims = [event for event in read_events(feature_dir) if event.wp_id == wp_id and event.to_lane == Lane.CLAIMED]
+    claimed = readable_mission_work(feature_dir).claimed_states()
+    claims = [event for event in read_events(feature_dir) if event.wp_id == wp_id and event.to_lane in claimed]
     return stamp_of(claims[-1]) if claims else None
 
 
@@ -195,6 +197,7 @@ def materialize_worktree_topology(repo_root: Path, mission_slug: str, *, owned: 
     identity = resolve_mission_identity(feature_dir)
     lanes_manifest = read_lanes_json(feature_dir)
     graph = build_dependency_graph(feature_dir)
+    initial = readable_mission_work(feature_dir).initial or str(Lane.UNINITIALIZED)
 
     try:
         topo_order = topological_sort(graph)
@@ -243,7 +246,7 @@ def materialize_worktree_topology(repo_root: Path, mission_slug: str, *, owned: 
                     )
                 ),
                 dependencies=graph.get(wp_id, []),
-                lane=_read_canonical_lane_or_default(status_feature_dir, wp_id),
+                lane=_read_canonical_lane_or_default(status_feature_dir, wp_id, initial),
                 worktree_exists=worktree_exists,
                 commits_ahead_of_base=commits_ahead,
             )

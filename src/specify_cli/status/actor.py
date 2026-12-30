@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .lane_reader import CanonicalStatusNotFoundError, get_wp_lane
 from .models import (
@@ -44,6 +45,9 @@ from .models import (
 )
 from .resolved_binding import ResolvedBinding
 from .transitions import resolve_lane_alias
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
 
 __all__ = [
     "ActorRole",
@@ -86,16 +90,12 @@ class ActorRole(StrEnum):
     SYSTEM = "system"
 
 
-#: Lanes whose entry is a reviewer act (claiming review, approving, completing).
-_REVIEWER_TARGET_LANES: frozenset[str] = frozenset({str(Lane.IN_REVIEW), str(Lane.APPROVED), str(Lane.DONE)})
-
-
-def role_for_hop(from_lane: str | Lane | None, to_lane: str | Lane, *, records_review_verdict: bool = False) -> str:
+def role_for_hop(work: MissionWork, from_lane: str | Lane | None, to_lane: str | Lane, *, records_review_verdict: bool = False) -> str:
     """The actor role for a ``from_lane -> to_lane`` hop.
 
-    ``reviewer`` for a hop into ``in_review``, ``approved`` or ``done``, for any hop
-    leaving ``in_review`` (a rejection, a block or a cancel during review), and for any
-    hop whose event records a review verdict (``records_review_verdict``): a rejection
+    ``reviewer`` for a hop the Mission's steps make a review act (``MissionWork.is_review_act``:
+    starting a review, deciding it, an approval, and any move while a reviewer holds the
+    Work Package), and for any hop whose event records a review verdict (``records_review_verdict``): a rejection
     straight out of ``for_review`` names its actor as the reviewer in the same event's
     ``review_result``, so the role must agree (#8099). ``implementer`` for every other
     hop, including a forced operator rewind that carries no verdict (#6955). Lane
@@ -103,7 +103,7 @@ def role_for_hop(from_lane: str | Lane | None, to_lane: str | Lane, *, records_r
     """
     target = resolve_lane_alias(str(to_lane))
     source = resolve_lane_alias(str(from_lane)) if from_lane is not None else None
-    if records_review_verdict or target in _REVIEWER_TARGET_LANES or source == str(Lane.IN_REVIEW):
+    if records_review_verdict or work.is_review_act(source or "", target):
         return str(ActorRole.REVIEWER)
     return str(ActorRole.IMPLEMENTER)
 
@@ -112,17 +112,20 @@ def role_for_wp(feature_dir: Path, wp_id: str, to_lane: str | Lane | None = None
     """The actor role for a write on ``wp_id``, read off its current lane once (FR-006).
 
     For a transition (``to_lane`` given) this is :func:`role_for_hop` from the current
-    lane. For a note (no ``to_lane``) it is ``reviewer`` while the WP is ``in_review``,
-    else ``implementer``. A Mission with no event log yet has no current lane (the WP
+    lane. For a note (no ``to_lane``) it is ``reviewer`` while a reviewer holds the WP
+    (``MissionWork.held_states``), else ``implementer``. A Mission with no event log yet has no current lane (the WP
     cannot be in review).
     """
     try:
         current: str | None = str(get_wp_lane(feature_dir, wp_id))
     except CanonicalStatusNotFoundError:
         current = None
+    from .emit import resolve_mission_work  # noqa: PLC0415 -- emit imports this module
+
+    work = resolve_mission_work(feature_dir)
     if to_lane is not None:
-        return role_for_hop(current, to_lane, records_review_verdict=records_review_verdict)
-    return str(ActorRole.REVIEWER) if current == str(Lane.IN_REVIEW) else str(ActorRole.IMPLEMENTER)
+        return role_for_hop(work, current, to_lane, records_review_verdict=records_review_verdict)
+    return str(ActorRole.REVIEWER) if current in work.held_states() else str(ActorRole.IMPLEMENTER)
 
 
 def compose_status_actor(

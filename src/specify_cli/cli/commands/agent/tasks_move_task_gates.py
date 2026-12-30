@@ -92,9 +92,6 @@ from specify_cli.review.verdict_aggregation import (
     AggregateDecision,
     aggregate_verdicts,
 )
-from specify_cli.status import (
-    Lane,
-)
 from specify_cli.task_utils import (
     extract_scalar,
 )
@@ -1129,7 +1126,7 @@ def _mt_capture_baseline_if_missing(st: _MoveTaskState) -> None:
     no baseline, and the gate's own LOAD side then yields ``UNVERIFIED_BASELINE``
     (a warn). ``KeyboardInterrupt`` is deliberately NOT caught.
     """
-    if st.old_lane != Lane.IN_PROGRESS or st.target_lane != Lane.FOR_REVIEW:
+    if st.target_lane != st.work.hand_in(st.old_lane):
         return
     try:
         baseline_dir, wp_slug, artifact_path = _mt_baseline_artifact_location(st)
@@ -1643,7 +1640,7 @@ def _mt_run_transition_gates(st: _MoveTaskState) -> None:
     the only non-local exits, and every handler-execution error degrades to one
     visible ``NO_COVERAGE`` warn (C-003).
     """
-    if st.target_lane != Lane.FOR_REVIEW:
+    if st.target_lane not in st.work.hand_in_states():
         return
     from specify_cli.cli.commands.agent import tasks as _tasks
 

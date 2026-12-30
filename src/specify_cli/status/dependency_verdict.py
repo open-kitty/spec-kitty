@@ -4,8 +4,8 @@ The emit shells are the verdict supplier for the FSM's dependency guard
 (spec FR-013; contract ``contracts/dependency-guard.md`` §4). Each shell
 reduces its WRITE surface exactly once per emit (NFR-004) and hands that
 snapshot here, together with the dependencies the WP file declares on the
-planning surface; the verdict is threaded into
-``GuardContext.dependency_ready`` by ``transition_pipeline.prepare_transition``.
+planning surface; ``transition_pipeline.prepare_transition`` hands the verdict to
+the lifecycle's ``dependency-ready`` guard.
 
 This module is pure: no file, lock, git or log I/O. The gating semantics are
 NOT reimplemented here -- ``core.dependency_graph.dependency_readiness_for_wp``
@@ -32,8 +32,8 @@ def readiness_from_snapshot(
     """Return the dependency verdict for *wp_id* against *snapshot* (pure).
 
     A WP that declares no dependencies gets a *satisfied* verdict -- still a
-    verdict, never ``None``: the shells always supply one, and ``None`` is
-    reserved for direct guard-level callers that supply nothing (C-004).
+    verdict, never ``None``: the ``dependency-ready`` guard refuses a move
+    that carries none.
     """
     # Lazy: ``core.dependency_graph`` imports the ``status`` facade at module
     # load, so a top-level import here would cycle during package init.
@@ -44,6 +44,17 @@ def readiness_from_snapshot(
         dependencies,
         snapshot.work_packages,
     )
+
+
+def undecided_readiness(wp_id: str = "") -> DependencyReadiness:
+    """The verdict of a caller that asks whether an edge is open apart from its dependencies.
+
+    It writes nothing with the answer: the shell that makes the move judges the
+    dependencies in-lock (:func:`readiness_from_snapshot`).
+    """
+    from specify_cli.core.dependency_graph import DependencyReadiness  # noqa: PLC0415
+
+    return DependencyReadiness(wp_id=wp_id, dependencies=(), unsatisfied=())
 
 
 UNRESOLVABLE_MARKER = "<unresolvable>"
@@ -70,4 +81,4 @@ def unresolvable_readiness(wp_id: str, reason: str) -> DependencyReadiness:
 # ``UNRESOLVABLE_MARKER`` and ``wp_lanes_from_snapshot`` stay module-level (tests pin
 # them) but are not part of the public surface: no src/ caller outside this module
 # (dead-symbol gate, #470).
-__all__ = ["readiness_from_snapshot", "unresolvable_readiness"]
+__all__ = ["readiness_from_snapshot", "undecided_readiness", "unresolvable_readiness"]

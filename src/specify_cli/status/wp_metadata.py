@@ -21,7 +21,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from specify_cli.requirement_mapping import grammar
-from specify_cli.status.models import NON_DISPLAY_LANES, AgentAssignment, Lane
+from specify_cli.status.models import NON_DISPLAY_LANES, AgentAssignment, Lane, get_all_lane_values
 
 logger = logging.getLogger(__name__)
 
@@ -422,10 +422,9 @@ class WPMetadata(BaseModel):
         valid = ", ".join([lane.value for lane in Lane if lane not in NON_DISPLAY_LANES] + sorted(cls._LANE_ALIASES))
         if canonical in {lane.value for lane in NON_DISPLAY_LANES}:
             raise ValueError(f"Invalid lane value: {v!r}. Must be one of: {valid}")
-        try:
-            return Lane(canonical)
-        except ValueError as err:
-            raise ValueError(f"Invalid lane value: {v!r}. Must be one of: {valid}") from err
+        if canonical not in get_all_lane_values():
+            raise ValueError(f"Invalid lane value: {v!r}. Must be one of: {valid}")
+        return Lane(canonical)
 
     # ── Computed properties ──────────────────────────────────────
 

@@ -11,17 +11,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from mission_runtime import OwnedCheckout
     from specify_cli.status.wp_metadata import WPMetadata
     from specify_cli.workspace.context import ResolvedWorkspace
 
 from pydantic import ValidationError
 from mission_runtime import ActionContextError, OwnedRefusalCode
+from runtime.next.runtime_bridge_cores import ANALYSIS_REPORT
 from runtime.next._tmp_namespace import prompt_tmp_dir, write_prompt_file
 from runtime.next.lifecycle_definition import CLAIM_VERB
 from runtime.next.mission_definition import MissionDefinitionNotFoundError, render_step_prompt
 from specify_cli.core import governance_provider
-from specify_cli.core.governance_provider import NotEstablished
 from specify_cli.review.context_block import describe_gap, render_review_context
 from specify_cli.review.context_inputs import review_context_inputs
 from specify_cli.review.wp_range import RangeStatus
@@ -117,6 +118,8 @@ def _build_template_prompt(
         )
     sections = [_mission_context_header(mission_slug, feature_dir, agent)]
     governance = _governance_context(repo_root, action=action, mission_type=mission_type)
+    if governance is None and ANALYSIS_REPORT in definition.blocking_outputs(step.id):
+        governance = ANALYZE_NOT_ESTABLISHED_LINE
     if governance is not None:
         sections.append(governance)
     sections.append(render_step_prompt(definition, step))
@@ -196,7 +199,7 @@ def _build_wp_prompt(
     standing = _wp_standing(feature_dir, wp_id)
     moves = step.moves_from(standing) if step is not None and standing is not None else ()
     entry = step.entry_states() if step is not None else ()
-    lines.extend(_declared_move_lines(action, wp_id, agent, mission_slug, standing, moves, entry, verb, owned))
+    lines.extend(_declared_move_lines(action, wp_id, agent, mission_slug, standing, moves, entry, work, owned))
     return "\n".join(lines)
 
 
@@ -235,7 +238,7 @@ def _declared_move_lines(
     standing: str | None,
     moves: tuple[tuple[str, str], ...],
     entry_states: tuple[str, ...],
-    verb: str,
+    work: MissionWork,
     owned: OwnedCheckout | None,
 ) -> list[str]:
     """Core's generic completion lines: the WP, its standing, one command per declared move from it (plan D5).
@@ -244,8 +247,7 @@ def _declared_move_lines(
     through the step's ``agent action`` verb, which records what Core's own routes record
     there (the claim base the review window starts from, #8525; the review claim, the
     origin-freshness gate and the review range, #5780); every other move is a
-    ``move-task``. A move that Core's integrity checks require review feedback on (plan
-    D2: a rework or reset out of review) carries ``--review-feedback-file``. An owned
+    ``move-task``. A move that needs review feedback (a rework or reset out of review) carries ``--review-feedback-file``. An owned
     mission's commands carry ``--owned-checkout <P>`` and stay ``move-task`` lines, since
     ``agent action implement`` refuses an owned checkout.
     """
@@ -258,33 +260,21 @@ def _declared_move_lines(
         return lines
     for source, target in moves:
         if source in entry_states and owned is None:
-            lines.append("  " + RESUME_COMMAND.format(action=verb, wp_id=wp_id, agent=agent, mission_slug=mission_slug))
-        elif _needs_review_feedback(source, target):
+            lines.append("  " + RESUME_COMMAND.format(action=work.verb(step_id), wp_id=wp_id, agent=agent, mission_slug=mission_slug))
+        elif _needs_review_feedback(work, source, target):
             lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --review-feedback-file <feedback-file> --mission {mission_slug}{suffix}")
         else:
             lines.append(f"  spec-kitty agent tasks move-task {wp_id} --to {target} --mission {mission_slug}{suffix}")
     return lines
 
 
-#: The state a rework resets a Work Package to; ``move-task`` records review feedback on every move into it.
-_RESET_STATE = "planned"
-_IN_REVIEW_STATE = "in_review"
-_IN_PROGRESS_STATE = "in_progress"
-
-
-def _needs_review_feedback(source: str, target: str) -> bool:
+def _needs_review_feedback(work: MissionWork, source: str, target: str) -> bool:
     """Whether ``move-task`` needs ``--review-feedback-file`` to make this move as printed.
 
-    Core's own integrity checks, which plan D2 keeps for every lifecycle Mission and which
-    are keyed on incumbent state names while only those are recordable (spec C-005): a move
-    on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback, and ``move-task``
-    records the feedback of a review rejection (``* -> planned``, ``in_review ->
-    in_progress``, its ``is_review_rejection_edge``) from that file. S4/S5 re-home both as
-    facts of the lifecycle.
+    The edge's own ``review-ref`` guard asks for it, or the move sends a reviewed Work Package
+    back, or resets one to the initial state: ``move-task`` records the feedback of those from that file.
     """
-    from specify_cli.status import requires_review_ref
-
-    return requires_review_ref(source, target) or target == _RESET_STATE or (source == _IN_REVIEW_STATE and target == _IN_PROGRESS_STATE)
+    return work.cites_review(source, target) or work.sends_back(source, target) or target == work.initial
 
 
 def _workspace_header_lines(
@@ -440,11 +430,10 @@ def _mission_context_header(mission_slug: str, feature_dir: Path, agent: str) ->
     return "\n".join(lines)
 
 
-#: What the analyze step's prompt says when no provider is established (Operator
+#: What the prompt of the step that records ``analysis-report.md`` says when no provider is established (Operator
 #: ruling, round 6): Core checked no governance alignment. It claims nothing about
 #: governance an agent may consult elsewhere (Charter directly, native guidance).
 ANALYZE_NOT_ESTABLISHED_LINE = "No provider established: no governance alignment checked."
-_ANALYZE_STEP = "analyze"
 
 
 def _governance_context(repo_root: Path, action: str | None = None, mission_type: str | None = None) -> str | None:
@@ -456,7 +445,7 @@ def _governance_context(repo_root: Path, action: str | None = None, mission_type
     handed on and the caller reports it with its code. Within ``next`` this is the
     answer the advance was gated on (one consultation per operation). Nothing
     local is consulted in its place; with no provider established the prompt
-    carries no governance section, except the analyze step's one line.
+    carries no governance section (:func:`_build_template_prompt` adds the analysis step's one line).
     """
     from specify_cli.core.agent_config import load_agent_config  # noqa: PLC0415
 
@@ -466,8 +455,6 @@ def _governance_context(repo_root: Path, action: str | None = None, mission_type
     operation = f"the {action or 'next'} step's prompt"
     # Through the provider module, the one seam a provider answer comes from.
     guidance = governance_provider.preflight(repo_root, mission_type=mission_type, action=action, operation=operation, outcome="The step was not handed on.")
-    if isinstance(guidance, NotEstablished) and action == _ANALYZE_STEP:
-        return ANALYZE_NOT_ESTABLISHED_LINE
     section: str | None = governance_provider.render(guidance)
     return section
 

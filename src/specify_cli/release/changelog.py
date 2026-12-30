@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.mission_metadata import load_meta_or_empty
-from specify_cli.status import Lane, StoreError
+from specify_cli.status import StoreError, is_delivered
 import subprocess
 from pathlib import Path
+from typing import Any
 
 # Accepted lanes in the 3.x event-log model (FR-605)
-_ACCEPTED_LANES: frozenset[Lane] = frozenset({Lane.APPROVED, Lane.DONE})
 
 
 def _run_git(args: list[str], cwd: Path) -> str:
@@ -163,12 +163,12 @@ def _resolve_status_read_dir(repo_root: Path, mission_dir: Path) -> Path:
         return mission_dir
 
 
-def _wp_lanes_from_event_log(read_dir: Path) -> dict[str, Lane] | None:
-    """Return the reduced lane map for every WP on the resolved status surface.
+def _wp_rows_from_event_log(read_dir: Path) -> dict[str, dict[str, Any]] | None:
+    """Return the served row of every WP on the resolved status surface.
 
     Reads through the canonical lane reader
-    (``status.lane_reader.get_all_wp_lanes``), so each lane is the REDUCED
-    lane every other CLI lane read sees (#6612 / G-13). Reading the whole map
+    (``status.lane_reader.get_all_wp_snapshots``), so each row is the one
+    every other CLI read sees (#6612 / G-13). Reading the whole map
     once per mission (not per WP) asks the read service once.
 
     Returns None when the Mission has no ledger (an earlier release made it), so the
@@ -177,29 +177,28 @@ def _wp_lanes_from_event_log(read_dir: Path) -> dict[str, Lane] | None:
     """
     from specify_cli.status import (  # noqa: PLC0415
         CanonicalStatusNotFoundError,
-        get_all_wp_lanes,
+        get_all_wp_snapshots,
     )
 
     try:
-        lanes: dict[str, Lane] = get_all_wp_lanes(read_dir)
-        return lanes
+        rows: dict[str, dict[str, Any]] = get_all_wp_snapshots(read_dir)
+        return rows
     except CanonicalStatusNotFoundError:
         return None
 
 
-def _is_accepted_wp(wp_lanes: dict[str, Lane] | None, wp_file: Path) -> bool:
-    """Return True if the WP is in an accepted/done state.
+def _is_accepted_wp(wp_rows: dict[str, dict[str, Any]] | None, wp_file: Path) -> bool:
+    """Return True if the WP's work is delivered (``status.standing.is_delivered``).
 
-    Checks the served lane first, through the canonical lane reader (FR-605, #6612).
+    Checks the served row first, through the canonical lane reader (FR-605, #6612).
     Falls back to the legacy YAML frontmatter ``status`` field for a Mission with no
     ledger; a 3.x Mission has no such field, so it is left out of the draft.
     """
-    if wp_lanes is not None:
-        # A WP absent from the reduced snapshot has no lane answer (the
-        # reader treats it as uninitialized), like a log with no events.
-        event_log_lane = wp_lanes.get(_parse_wp_id(wp_file))
-        if event_log_lane is not None:
-            return event_log_lane in _ACCEPTED_LANES
+    if wp_rows is not None:
+        # A WP absent from the served status has no answer, like a log with no events.
+        row = wp_rows.get(_parse_wp_id(wp_file))
+        if row is not None:
+            return is_delivered(row)
 
     # Legacy fallback: check YAML frontmatter ``status`` field.
     status = _parse_wp_frontmatter_status(wp_file)
@@ -285,7 +284,7 @@ def build_changelog_block(
         # per WP would repeat the probe for every WP file in the mission).
         status_read_dir = _resolve_status_read_dir(repo_root, mission_dir)
         try:
-            wp_lanes = _wp_lanes_from_event_log(status_read_dir)
+            wp_rows = _wp_rows_from_event_log(status_read_dir)
         except StoreError as exc:
             # Name the mission: a bare "Invalid JSON on line 2" over
             # hundreds of scanned missions is undiagnosable (#6612 review).
@@ -295,7 +294,7 @@ def build_changelog_block(
         if tasks_dir.exists():
             wp_files = sorted(tasks_dir.glob("WP*.md"), key=lambda f: f.name)
             for wp_file in wp_files:
-                if _is_accepted_wp(wp_lanes, wp_file):
+                if _is_accepted_wp(wp_rows, wp_file):
                     wp_id = _parse_wp_id(wp_file)
                     title = _parse_wp_title(wp_file)
                     accepted_wps.append(f"{wp_id}: {title}")

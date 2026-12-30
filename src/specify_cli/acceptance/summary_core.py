@@ -31,13 +31,20 @@ from specify_cli.validators.paths import artifact_tokens_for_mission, normalize_
 from .gates_core import AcceptanceCheckDiagnostic
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork
 
-# The active-work lanes: a WP in one of these is still in flight, so the
-# strict-metadata gate requires the active-phase artifacts (``assignee`` and the
-# live-shell ``shell_pid``). A terminal (done/approved) WP is exempt — the
-# ``assignee`` and ``shell_pid`` gates key on exactly this set (#2369).
-_ACTIVE_METADATA_LANES = frozenset({"in_progress", "for_review"})
+
+def _is_active(state: str, work: MissionWork) -> bool:
+    """Whether a WP in *state* is still in flight: worked on, or handed in and not yet taken up.
+
+    The strict-metadata gate requires the active-phase artifacts (``assignee`` and the
+    live-shell ``shell_pid``) of exactly these; a finished WP is exempt (#2369).
+    """
+    return bool(work.resumes_from(state) or state in work.hand_in_states())
+
+
+#: Where the summary lists a work package with no recorded state in a Mission whose lifecycle is unreadable.
+UNRECORDED_LANE = "unrecorded"
 
 _PATH_CONVENTIONS_NOT_SATISFIED = "Path conventions not satisfied."
 _MOVE_TASK_CMD = "spec-kitty agent tasks move-task"
@@ -97,24 +104,31 @@ class WorkPackageState:
         return bool(delivers(self.standing))
 
 
+def _claim_state(work: MissionWork) -> str:
+    """The state a claim enters from the initial state, for a printed command."""
+    return " or ".join(sorted(work.claimed_states())) or "<state>"
+
+
 def missing_implementer_issue(
     wp_id: str,
     lane: str,
     implementer: str | None,
     *,
     mission: str,
-    lifecycle: RecordedLifecycle | None,
+    work: MissionWork,
     has_provenance: bool = False,
     generic_claimant: str | None = None,
+    unstarted: bool = False,
 ) -> str | None:
     """The strict gate's missing-implementer issue for one WP, or ``None`` (#5781).
 
     ``None`` when the WP has an implementer of record, and for one whose work ended without
     landing for a reason an operator gave (*has_provenance*, #7936): it has no implementer to
     record, and none is fabricated. An ending without that reason keeps the check, as it stays a blocker.
-    Otherwise the issue names a repair only when the Mission's recorded *lifecycle* allows an
+    One that a declared move settled before anyone took it up (*unstarted*) has no implementer either.
+    Otherwise the issue names a repair only when the Mission's recorded lifecycle (*work*) allows an
     implementing claim from *lane* (:func:`~specify_cli.status.review_roles.implementer_claim_target`;
-    ``None``, an unreadable lifecycle, names none); the command it prints is that claim, so running
+    an unreadable one names none); the command it prints is that claim, so running
     it records the implementer this gate reads.
 
     ``generic_claimant`` is the placeholder actor (one of ``GENERIC_IMPLEMENTATION_ACTORS``)
@@ -123,29 +137,29 @@ def missing_implementer_issue(
     """
     from specify_cli.status import implementer_claim_target, implementer_release_target
 
-    if implementer or has_provenance:
+    if implementer or has_provenance or unstarted:
         return None
     prefix = f"{wp_id}: missing agent in canonical runtime state (no implementing claim recorded"
     if generic_claimant:
         prefix += f"; it was claimed by the placeholder actor '{generic_claimant}', which names no implementer: claim under a real agent name (`--agent <name>`)"
-    target = implementer_claim_target(lane, lifecycle)
-    release = implementer_release_target(lane, lifecycle)
+    target = implementer_claim_target(lane, work)
+    release = implementer_release_target(lane, work)
     if target is None and release is not None:
         # The lane hands back to planned (move-task asks every move to planned for a feedback file);
         # a named agent then claims it.
         return (
-            f"{prefix}; run `{_MOVE_TASK_CMD} {wp_id} --to {release.value} --review-feedback-file <file> "
+            f"{prefix}; run `{_MOVE_TASK_CMD} {wp_id} --to {release} --review-feedback-file <file> "
             f"--mission {mission}`, "
-            f"then `{_MOVE_TASK_CMD} {wp_id} --to claimed --agent <name> --mission {mission}` to claim it)"
+            f"then `{_MOVE_TASK_CMD} {wp_id} --to {_claim_state(work)} --agent <name> --mission {mission}` to claim it)"
         )
     if target is None:
         # No single command records a claim from here: a review or terminal lane is left only
         # through a review verdict or a forced operator rewind, after which a real agent claims it.
         return (
             f"{prefix}; no command applies from lane '{lane}': it is left only by a review rejection back to "
-            "planned or a forced operator rewind, after which a named --agent claims it)"
+            f"{work.initial or 'its initial state'} or a forced operator rewind, after which a named --agent claims it)"
         )
-    return f"{prefix}; run `{_MOVE_TASK_CMD} {wp_id} --to {target.value} --agent <name> --mission {mission}` to claim it)"
+    return f"{prefix}; run `{_MOVE_TASK_CMD} {wp_id} --to {target} --agent <name> --mission {mission}` to claim it)"
 
 
 def build_work_package_state(
@@ -156,14 +170,15 @@ def build_work_package_state(
     wp_path_root: Path,
     strict_metadata: bool,
     implementer: str | None,
-    lifecycle: RecordedLifecycle | None,
+    work: MissionWork,
     generic_claimant: str | None = None,
+    unstarted: bool = False,
 ) -> tuple[WorkPackageState, list[str]]:
     """Pure: build one WP's summary state + its metadata-gate issues.
 
     ``implementer`` is the WP's implementer of record, read by the caller from the
     event log through the single authority :mod:`specify_cli.status.review_roles`
-    (#5781); ``lifecycle`` is the Mission's recorded lifecycle, which names the repair
+    (#5781); ``work`` is the Mission's recorded lifecycle and steps, which name the repair
     (:func:`missing_implementer_issue`). The strict gate reads only it, never the snapshot ``agent`` slot: that
     slot is filled by a claim sidecar, which API-written claims recorded before #5781
     lack (such rows stay readable), so a slot read refused every such Mission.
@@ -182,7 +197,7 @@ def build_work_package_state(
     snapshot = wp_snapshot or {}
     lane_value = snapshot.get("lane")
     canonical_lane = str(lane_value) if lane_value is not None else None
-    bucket_lane = canonical_lane if canonical_lane is not None else "planned"
+    bucket_lane = canonical_lane if canonical_lane is not None else work.initial or UNRECORDED_LANE
     # Display only: the live claim slot, else the implementer of record. The gate
     # below never reads it.
     metadata: dict[str, str | None] = {
@@ -200,9 +215,10 @@ def build_work_package_state(
             bucket_lane,
             implementer,
             mission=wp.feature,
-            lifecycle=lifecycle,
+            work=work,
             has_provenance=operator_provenance,
             generic_claimant=generic_claimant,
+            unstarted=unstarted,
         )
         if missing_implementer is not None:
             metadata_issues.append(missing_implementer)
@@ -213,7 +229,7 @@ def build_work_package_state(
         # shell, so demanding it there is a false positive that blocks every
         # orchestrator-completed mission from passing accept (#2369). Neither has
         # one an operator discontinued, which keeps the lane it stood in.
-        if canonical_lane in _ACTIVE_METADATA_LANES and not is_finished(wp_snapshot):
+        if canonical_lane is not None and _is_active(canonical_lane, work) and not is_finished(wp_snapshot):
             if not metadata["assignee"]:
                 metadata_issues.append(f"{wp_id}: missing assignee in canonical runtime state")
             if not metadata["shell_pid"]:

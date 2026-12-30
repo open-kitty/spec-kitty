@@ -47,11 +47,12 @@ the git/clock I/O — and its exact original sequence — inside the shell.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from specify_cli.core.stale_detection import StaleCheckResult
 
 from specify_cli.core.dependency_graph import (
@@ -63,7 +64,10 @@ from specify_cli.status import (
     Lane,
     StatusSnapshot,
     compute_done_percentage,
+    WorkStage,
     compute_weighted_progress,
+    recorded_stage,
+    get_all_lanes,
 )
 
 # The overflow bucket key for rows whose lane is not a display lane (parity with
@@ -93,6 +97,8 @@ class StatusRequest:
     snapshot: StatusSnapshot | None
     # Declared dependencies per WP id (from frontmatter) — drives readiness.
     wp_dependencies: Mapping[str, Sequence[str]]
+    # What the Mission's recorded steps do with a work package; ``None`` when its definition cannot be read.
+    work: MissionWork | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,10 @@ class StatusView:
     """The pure status aggregation the shell renders (human table + JSON)."""
 
     lanes: dict[Lane | str, list[StatusRow]]
+    # The rows by how far each is (``status.standing.WorkStage``); one without a stage is in none.
+    stages: dict[WorkStage, list[StatusRow]]
+    # Where finished work is handed in, for a printed command.
+    hand_in_target: str
     lane_counts: dict[Lane, int]
     total_wps: int
     done_count: int
@@ -162,18 +172,40 @@ def _kanban_rollup(
 
     Seeds every display :class:`Lane` (excludes ``NON_DISPLAY_LANES`` —
     ``GENESIS`` and ``UNINITIALIZED``) with an empty bucket, appends each
-    row to its lane bucket, and routes any row whose lane is off the board to the
-    ``"other"`` overflow bucket — preserving the same key set, insertion order,
+    row to its lane bucket (a state only the Mission's definition names gets a bucket of
+    its own), and routes any row whose lane is off the board to the ``"other"`` overflow bucket — preserving the same key set, insertion order,
     and row-object identity the inline ``by_lane`` grouping produced.
     """
     lanes: dict[Lane | str, list[StatusRow]] = {lane: [] for lane in Lane if lane not in NON_DISPLAY_LANES}
     for row in work_packages:
         lane = row["lane"]
-        if lane in lanes:
+        if isinstance(lane, Lane) and lane not in NON_DISPLAY_LANES:
+            lanes.setdefault(lane, []).append(row)
+        elif lane in lanes:
             lanes[cast("Lane | str", lane)].append(row)
         else:
             lanes.setdefault(OTHER_LANE_BUCKET, []).append(row)
     return lanes
+
+
+#: The stages the board counts as in progress.
+_IN_PROGRESS_STAGES = (WorkStage.CLAIMED, WorkStage.WORKING, WorkStage.REVIEWING, WorkStage.WAITING, WorkStage.UNDER_WAY)
+
+
+def rows_by_stage(rows: Iterable[StatusRow]) -> dict[WorkStage, list[StatusRow]]:
+    """The board's rows by the stage each one carries, in board order."""
+    stages: dict[WorkStage, list[StatusRow]] = {stage: [] for stage in WorkStage}
+    for row in rows:
+        stage = recorded_stage(row)
+        if stage is not None:
+            stages[stage].append(row)
+    return stages
+
+
+def authored_buckets(lanes: Mapping[Lane | str, list[StatusRow]]) -> dict[Lane, list[StatusRow]]:
+    """The board's buckets for states only the Mission's definition names, in the order they were met."""
+    declared = get_all_lanes()
+    return {lane: rows for lane, rows in lanes.items() if isinstance(lane, Lane) and lane not in declared}
 
 
 def _weighted_progress_percentage(snapshot: StatusSnapshot | None) -> float:
@@ -203,9 +235,10 @@ def build_status_view(req: StatusRequest) -> StatusView:
         lane_counts[cast(Lane, row["lane"])] += 1
 
     total_wps = len(req.work_packages)
-    done_count = len(lanes[Lane.DONE])
-    in_progress_count = len(lanes[Lane.CLAIMED]) + len(lanes[Lane.IN_PROGRESS]) + len(lanes[Lane.IN_REVIEW]) + len(lanes[Lane.FOR_REVIEW])
-    planned_count = len(lanes[Lane.PLANNED])
+    stages = rows_by_stage(req.work_packages)
+    done_count = len(stages[WorkStage.FINISHED])
+    in_progress_count = sum(len(stages[stage]) for stage in _IN_PROGRESS_STAGES)
+    planned_count = len(stages[WorkStage.NOT_STARTED])
     stale_count = sum(1 for row in req.work_packages if row.get("is_stale"))
 
     done_percentage = round(compute_done_percentage(done_count, total_wps), 1)
@@ -213,11 +246,13 @@ def build_status_view(req: StatusRequest) -> StatusView:
 
     rows = req.snapshot.work_packages if req.snapshot is not None else {}
     # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
-    # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
+    # dependency gate is the lifecycle's `dependency-ready` guard, judged in-lock by the emit shells.
     dependency_readiness = {wp_id: dependency_readiness_for_wp(wp_id, deps, rows) for wp_id, deps in req.wp_dependencies.items()}
 
     return StatusView(
         lanes=lanes,
+        stages=stages,
+        hand_in_target=req.work.hand_in_target() if req.work is not None else "<state>",
         lane_counts=dict(lane_counts),
         total_wps=total_wps,
         done_count=done_count,

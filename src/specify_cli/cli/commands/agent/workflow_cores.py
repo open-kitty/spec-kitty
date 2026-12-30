@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 from specify_cli.core.dependency_graph import DEPENDENCIES_FIRST
 from specify_cli.review.cycle import is_non_resolvable_review_ref as _is_non_resolvable_review_ref
-from specify_cli.status import FORCE_NOTE_REQUIRED, AgentAssignment, Lane
+from specify_cli.status import FORCE_NOTE_REQUIRED, AgentAssignment, resolve_mission_work
 
 if TYPE_CHECKING:
     from specify_cli.status import StatusEvent
@@ -265,8 +265,10 @@ def auto_claim_failure_message(preview: object | None) -> str:
     """Return the user-facing error when auto-claim has no selectable WP."""
     selection_reason = getattr(preview, "selection_reason", None)
     if selection_reason == "dependencies_not_satisfied":
-        return f"dependencies_not_satisfied: planned work packages are waiting on dependencies; {DEPENDENCIES_FIRST}"
-    return "No planned work packages found. Specify a WP ID explicitly."
+        return f"dependencies_not_satisfied: the work packages that could be claimed are waiting on dependencies; {DEPENDENCIES_FIRST}"
+    if selection_reason == "not_finalized":
+        return "The work packages are not finalized; run `spec-kitty agent mission finalize-tasks`."
+    return "No work package can be claimed. Specify a WP ID explicitly."
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +420,7 @@ def has_prior_rejection(
     1. Review-cycle artifact files exist in the sub-artifact directory.
     2. The newest canonical review feedback reference for this WP resolves to a
        readable artifact.
-    3. The WP has not since resolved to an approved/done terminal state.
+    3. The WP has not since been approved.
 
     Args:
         feature_dir: Path to kitty-specs/<mission>/ in the main repo.
@@ -445,11 +447,9 @@ def has_prior_rejection(
     if review_feedback_ref is None or review_feedback_file is None or review_feedback_index is None:
         return False
 
-    if any(event.to_lane in {Lane.APPROVED, Lane.DONE} for event in wp_events[review_feedback_index + 1 :]):
-        return False
-
-    latest_event = wp_events[-1]
-    return latest_event.to_lane not in {Lane.APPROVED, Lane.DONE}
+    # The rejection itself never approves, so the events after it say whether it still stands.
+    approvals = resolve_mission_work(feature_dir).approval_states()
+    return not any(event.to_lane in approvals for event in wp_events[review_feedback_index:])
 
 
 # ---------------------------------------------------------------------------
@@ -476,15 +476,3 @@ def wp_owned_files(wp_file: Path) -> list[str]:
     except (FrontmatterError, OSError, UnicodeError, ValidationError):
         return []
     return list(wp_meta.owned_files)
-
-
-def event_is_review_claim(event: StatusEvent) -> bool:
-    """True when a status *event* represents a "claimed for review" transition.
-
-    Shared predicate extracted from the byte-identical inline closures in
-    ``_find_first_for_review_wp`` and ``review()`` (S1192): the NEW canonical
-    shape is ``to_lane == IN_REVIEW``; the LEGACY shape is
-    ``to_lane == IN_PROGRESS`` carrying the ``"action-review-claim"``
-    ``review_ref`` sentinel.
-    """
-    return bool(event.to_lane == Lane.IN_REVIEW or (event.to_lane == Lane.IN_PROGRESS and event.review_ref == "action-review-claim"))

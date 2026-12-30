@@ -95,7 +95,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next.existing_work import ExistingWork, confirmation_notice, unfinished_notice
+from runtime.next.existing_work import confirmation_notice
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
 
 # Public names kept for callers outside this package (CLI modules look them up
@@ -293,7 +293,7 @@ def _check_cli_guards(
     legacy feature-dir lookup behavior.
 
     ``analysis_currency`` (WP07) is the injected analysis-report check; it is
-    read only for the software-dev ``analyze`` step.
+    read only for a step that declares ``analysis-report.md`` a blocking output.
 
     ``run_dir`` (#6330) feeds the ``wp_driven`` fact and is forwarded verbatim to
     :func:`runtime_bridge_io.gather_artifact_presence`: runtime callers thread the
@@ -310,7 +310,7 @@ def _check_cli_guards(
     Returns list of failure descriptions; empty list means all guards pass.
     """
     mission_family = mission_family if mission_family is not None else get_mission_type(feature_dir)
-    # Forwarded only when injected: no step but ``analyze`` reads it.
+    # Forwarded only when injected.
     injected: dict[str, AnalysisCurrency] = {} if analysis_currency is None else {"analysis_currency": analysis_currency}
     snapshot = _io_seam.gather_artifact_presence(
         feature_dir,
@@ -625,15 +625,15 @@ def _dn_accepted_mission(
     return _gate_envelope(inputs, kind=DecisionKind.terminal, mission_state="done", reason=_cores.MISSION_ACCEPTED_REASON)
 
 
-def _board_execution_has_begun(board: BoardStatus | None) -> bool:
-    """True when any WP on the board has left ``planned`` (the finalize gate's own rule, #3311)."""
+def _board_execution_has_begun(board: BoardStatus | None, *, initial: str | None) -> bool:
+    """True when any WP on the board has left the lifecycle's ``initial`` state (the finalize gate's own rule, #3311)."""
     if board is None:
         return False
-    return any(lane not in (Lane.GENESIS, Lane.PLANNED) for lane in board.lanes.values())
+    return any(lane not in (Lane.GENESIS, initial) for lane in board.lanes.values())
 
 
 def _history_execution_has_begun(mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> bool:
-    """#7793 / Tier R N2: a work package that ever left ``planned`` (finalize's and doctor's shared rule).
+    """#7793 / Tier R N2: a work package that ever left the initial state (finalize's and doctor's shared rule).
 
     Read through the one status door; any failure to read reads as not begun, as the board does.
     """
@@ -657,6 +657,7 @@ def _lanes_missing_answer(
     board: BoardStatus | None,
     exc: MissingLanesError,
     *,
+    initial: str | None,
     repo_root: Path | None = None,
     owned: OwnedCheckout | None = None,
 ) -> Decision:
@@ -666,7 +667,7 @@ def _lanes_missing_answer(
     that applies: ``finalize-tasks`` before execution has begun, ``doctor mission-state --fix``
     after (finalize refuses then, #4758: :func:`~specify_cli.lanes.persistence.is_execution_wedged`).
     """
-    began = _board_execution_has_begun(board) or (repo_root is not None and _history_execution_has_begun(inputs.mission_slug, repo_root, owned))
+    began = _board_execution_has_begun(board, initial=initial) or (repo_root is not None and _history_execution_has_begun(inputs.mission_slug, repo_root, owned))
     wedged = is_execution_wedged(execution_has_begun=began, lanes_present=False)
     template = _cores.REBUILD_LANES_COMMAND if wedged else _cores.FINALIZE_TASKS_COMMAND
     return _gate_envelope(
@@ -1132,7 +1133,7 @@ def _undispatchable_answer(ctx: DecideNextContext, step_id: str, exc: Exception)
     )
     if isinstance(exc, MissingLanesError):
         board = ctx.status_read.board if ctx.status_read is not None else None
-        return _lanes_missing_answer(inputs, step_id, board, exc, repo_root=ctx.repo_root, owned=ctx.owned)
+        return _lanes_missing_answer(inputs, step_id, board, exc, initial=_ctx_work(ctx).initial, repo_root=ctx.repo_root, owned=ctx.owned)
     if isinstance(exc, CorruptLanesError):
         # Every command that reads the board needs lanes.json, so none of them is named here.
         reason = (
@@ -1740,9 +1741,6 @@ def _with_declared_events(decision: Decision, run_dir: Path) -> Decision:
     return dataclasses.replace(decision, events=events) if events else decision
 
 
-_ANALYSIS_REPORT = "analysis-report.md"
-
-
 def _with_existing_work(decision: Decision, ctx: DecideNextContext) -> Decision:
     """:func:`_ask_to_confirm`, which is advice: whatever it runs into, the issued step is delivered as it stands."""
     try:
@@ -1757,8 +1755,7 @@ def _ask_to_confirm(decision: Decision, ctx: DecideNextContext) -> Decision:
 
     Only for a step this run never completed: one entered again, through a transition its
     definition declares, is entered to be done again. A step whose guards fail is not asked
-    about either, since confirming it would be refused; its prompt names the work that is
-    there and what the check still misses.
+    about either, since confirming it would be refused.
     """
     step_id = decision.step_id
     if decision.kind != DecisionKind.step or not step_id or decision.wp_id or not decision.prompt_file or decision.guard_failures:
@@ -1768,16 +1765,10 @@ def _ask_to_confirm(decision: Decision, ctx: DecideNextContext) -> Decision:
     prompt = Path(decision.prompt_file)
     seam = _io_seam.presence_seam(ctx.repo_root, ctx.mission_slug, owned=ctx.owned)
     work = _io_seam.mission_existing_work(ctx.feature_dir, step_id, seam)
-    if work is None and step_id == _cores.ANALYZE_STEP_ID:
-        # The one step whose result Core checks itself: its guard, run below, passes only
-        # on a report that is current for the artifacts it analysed.
-        work = ExistingWork((_ANALYSIS_REPORT,), own_outputs=True)
     if work is None:
         return decision
     failures = _check_cli_guards(step_id, ctx.feature_dir, mission_family=ctx.mission_type, analysis_currency=ctx.analysis_currency, seam=seam, work=_ctx_work(ctx))
     if failures:
-        if step_id != _cores.ANALYZE_STEP_ID and work.own_outputs:
-            prompt.write_text(f"{unfinished_notice(work, failures)}\n\n{prompt.read_text(encoding='utf-8')}", encoding="utf-8")
         return decision
     notice = confirmation_notice(work, agent=ctx.agent, mission_slug=ctx.mission_slug, declares_events=decision.events is not None)
     prompt.write_text(f"{notice}\n\n{prompt.read_text(encoding='utf-8')}", encoding="utf-8")

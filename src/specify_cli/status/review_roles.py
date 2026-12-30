@@ -17,6 +17,9 @@ A migration seed (#6257) is never an implementing claim: its actor is a migratio
 identity, never a person, so a work package whose only implementing events are
 seeds has no implementer authority and the guards fail closed.
 
+Which moves are claims, submissions and verdicts is the Mission's recorded steps' to say
+(``MissionWork``), never a state's name; the states named below are the foundation lifecycle's.
+
 This is a pure leaf: it performs no I/O and reads only the events it is given
 (precedent: :mod:`specify_cli.status.review_claim_predicate`). Contract:
 ``kitty-specs/rework-is-not-an-override-01M3MQV6/contracts/ownership-role-allowance.md``.
@@ -30,7 +33,6 @@ from typing import TYPE_CHECKING
 from specify_cli.status.actor import ActorRole
 from specify_cli.status.models import (
     REVIEW_SEPARATIONS,
-    Lane,
     ReviewSeparation,
     StatusEvent,
     actor_full_identity,
@@ -42,7 +44,7 @@ from specify_cli.status.models import (
 from specify_cli.status.work_package_lifecycle import ActorClass, _actor_key, classify_actor, is_participant
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork
 
 __all__ = [
     "generic_implementation_claimants",
@@ -52,7 +54,6 @@ __all__ = [
     "implementer_release_target",
     "independent_of_implementers",
     "weakest_review_separation",
-    "is_implementer_resubmission_hop",
     "is_latest_implementer",
     "latest_implementer_actor",
     "latest_implementer_event",
@@ -61,16 +62,15 @@ __all__ = [
     "profileless_claim_warning",
     "profileless_identity_warning",
     "resubmitter_may_be_implementer",
+    "settled_unstarted",
 ]
 
 #: The actor role an ``in_review -> for_review`` re-submission records when the implementer
 #: asserts it explicitly (``move-task --as-implementer``, #7712).
 IMPLEMENTER_RESUBMISSION_ROLE: str = str(ActorRole.IMPLEMENTER)
-_IMPLEMENTING_LANES: frozenset[str] = frozenset({Lane.CLAIMED.value, Lane.IN_PROGRESS.value})
-_REVIEWER_SOURCE_LANES: frozenset[str] = frozenset({Lane.FOR_REVIEW.value, Lane.IN_REVIEW.value, Lane.APPROVED.value})
 
 
-def _is_reviewer_rework_verdict(event: StatusEvent) -> bool:
+def _is_reviewer_rework_verdict(event: StatusEvent, work: MissionWork) -> bool:
     """A reviewer rework verdict: leaves a review lane with a ``review_ref`` set.
 
     The retrospective signal reads another variant of "what counts as a reviewer verdict":
@@ -89,7 +89,7 @@ def _is_reviewer_rework_verdict(event: StatusEvent) -> bool:
 
     if is_operator_rewind_sentinel(event.review_ref):
         return False
-    return Lane(event.from_lane).value in _REVIEWER_SOURCE_LANES and bool(event.review_ref)
+    return str(event.from_lane) in work.submitted_states() and bool(event.review_ref)
 
 
 #: A claim by one of these may name an implementer. ``UNKNOWN`` stays in: a claim with no
@@ -99,21 +99,21 @@ _CLAIMING_CLASSES = frozenset({ActorClass.PARTICIPANT, ActorClass.UNKNOWN})
 _PLACEHOLDER_CLASSES = frozenset({ActorClass.PLACEHOLDER, ActorClass.UNKNOWN})
 
 
-def _qualifies(event: StatusEvent) -> bool:
+def _qualifies(event: StatusEvent, work: MissionWork) -> bool:
     """Whether ``event`` is an implementing claim by a real, non-generic actor.
 
     A placeholder, a migration seed (#6257) or a system write (#8006) never qualifies
     (:func:`~specify_cli.status.work_package_lifecycle.classify_actor`): none of them is
     governed work by an agent.
     """
-    if Lane(event.to_lane).value not in _IMPLEMENTING_LANES:
+    if str(event.to_lane) not in work.working_states():
         return False
-    if _is_reviewer_rework_verdict(event):
+    if _is_reviewer_rework_verdict(event, work):
         return False
     return classify_actor(event.actor) in _CLAIMING_CLASSES
 
 
-def latest_implementer_event(events: Sequence[StatusEvent], wp_id: str) -> StatusEvent | None:
+def latest_implementer_event(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> StatusEvent | None:
     """Return ``wp_id``'s latest qualifying implementing claim event, or ``None``.
 
     Scans newest-first (append order) for the first event into
@@ -122,9 +122,17 @@ def latest_implementer_event(events: Sequence[StatusEvent], wp_id: str) -> Statu
     identity (not the tool-scoped key) read it from the returned event.
     """
     for event in reversed(events):
-        if event.wp_id == wp_id and _qualifies(event):
+        if event.wp_id == wp_id and _qualifies(event, work):
             return event
     return None
+
+
+def settled_unstarted(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> bool:
+    """Whether ``wp_id`` was settled by a declared move before anyone took its work up, so that it has no implementer to name."""
+    moves = [event for event in events if event.wp_id == wp_id]
+    entered = {str(event.to_lane) for event in moves}
+    settled = any(not event.force and str(event.from_lane) == work.initial and work.settles_unstarted(str(event.to_lane)) for event in moves)
+    return settled and not entered & work.working_states()
 
 
 def _submission_actor_ok(event: StatusEvent) -> bool:
@@ -159,7 +167,12 @@ def resubmitter_may_be_implementer(review_claimant: str | None, resubmitter: str
     return independent
 
 
-def _is_implementer_submission(event: StatusEvent) -> bool:
+def _is_hand_in(event: StatusEvent, work: MissionWork) -> bool:
+    """A move out of the claimed work into a state the claiming step hands it over in (the foundation's ``in_progress -> for_review``)."""
+    return str(event.from_lane) in work.working_states() and str(event.to_lane) in work.hand_in_states()
+
+
+def _is_implementer_submission(event: StatusEvent, work: MissionWork) -> bool:
     """A hand-over into ``for_review`` whose identity refines the implementer of record (#7159, #7712).
 
     Two hops qualify, each by a real, non-generic actor:
@@ -171,15 +184,14 @@ def _is_implementer_submission(event: StatusEvent) -> bool:
       back must never fill a bare claim with its own profile, which would make the real
       implementer look independent of it.
     """
-    hop = (Lane(event.from_lane).value, Lane(event.to_lane).value)
-    if hop == (Lane.IN_PROGRESS.value, Lane.FOR_REVIEW.value):
+    if _is_hand_in(event, work):
         return not event.force and _submission_actor_ok(event)
-    if hop == (Lane.IN_REVIEW.value, Lane.FOR_REVIEW.value):
+    if work.resubmits(str(event.from_lane), str(event.to_lane)):
         return _recorded_role(event.actor) == IMPLEMENTER_RESUBMISSION_ROLE and _submission_actor_ok(event)
     return False
 
 
-def _first_submitter(event: StatusEvent, review_claimant: str | None) -> str | None:
+def _first_submitter(event: StatusEvent, review_claimant: str | None, work: MissionWork) -> str | None:
     """The identity an unforced ``in_progress -> for_review`` by a real actor hands work in with, or ``None``.
 
     With no implementer of record that actor is the implementer (#7902). ``None`` for every
@@ -187,8 +199,7 @@ def _first_submitter(event: StatusEvent, review_claimant: str | None) -> str | N
     shows its actor is not the reviewer), and when the submitter may be the review claimant:
     a reviewer handing its own review back in never becomes the implementer.
     """
-    hop = (Lane(event.from_lane).value, Lane(event.to_lane).value)
-    if hop != (Lane.IN_PROGRESS.value, Lane.FOR_REVIEW.value) or event.force or not _submission_actor_ok(event):
+    if not _is_hand_in(event, work) or event.force or not _submission_actor_ok(event):
         return None
     submitter: str | None = actor_full_identity(event.actor)
     if review_claimant is not None and not actor_identities_independent(review_claimant, submitter):
@@ -196,24 +207,14 @@ def _first_submitter(event: StatusEvent, review_claimant: str | None) -> str | N
     return submitter
 
 
-def is_implementer_resubmission_hop(from_lane: str | Lane | None, to_lane: str | Lane) -> bool:
-    """Whether ``from_lane -> to_lane`` is the ``in_review -> for_review`` hop ``--as-implementer`` applies to (#7712)."""
-    if from_lane is None:
-        return False
-    try:
-        return (Lane(str(from_lane)), Lane(str(to_lane))) == (Lane.IN_REVIEW, Lane.FOR_REVIEW)
-    except ValueError:
-        return False
-
-
-def _is_new_claim_cycle(event: StatusEvent) -> bool:
+def _is_new_claim_cycle(event: StatusEvent, work: MissionWork) -> bool:
     """An unforced ``planned -> claimed``: the one explicit, recorded act that names a new implementer of record."""
-    return not event.force and (Lane(event.from_lane).value, Lane(event.to_lane).value) == (Lane.PLANNED.value, Lane.CLAIMED.value)
+    return not event.force and str(event.from_lane) == work.initial and str(event.to_lane) in work.claimed_states()
 
 
-def _is_placeholder_new_cycle(event: StatusEvent) -> bool:
+def _is_placeholder_new_cycle(event: StatusEvent, work: MissionWork) -> bool:
     """An unforced ``planned -> claimed`` by a placeholder actor: a new cycle whose implementer is not yet known."""
-    return _is_new_claim_cycle(event) and classify_actor(event.actor) in _PLACEHOLDER_CLASSES
+    return _is_new_claim_cycle(event, work) and classify_actor(event.actor) in _PLACEHOLDER_CLASSES
 
 
 def _adds_nothing(record: str, identity: str) -> bool:
@@ -221,9 +222,9 @@ def _adds_nothing(record: str, identity: str) -> bool:
     return not actor_identities_independent(record, identity) and refine_actor_identity(record, identity) == record
 
 
-def _is_review_claim(event: StatusEvent) -> bool:
+def _is_review_claim(event: StatusEvent, work: MissionWork) -> bool:
     """A move into ``in_review``: its actor is the review claimant."""
-    return Lane(event.to_lane).value == Lane.IN_REVIEW.value and _submission_actor_ok(event)
+    return str(event.to_lane) in work.held_states() and _submission_actor_ok(event)
 
 
 def _records_more_than_tool(identity: str | None) -> bool:
@@ -246,7 +247,7 @@ def _review_claimant_may_be_record(record: str, review_claimant: str | None) -> 
     return _records_more_than_tool(review_claimant) and not actor_identities_independent(record, review_claimant)
 
 
-def _submission_may_refine(event: StatusEvent, submitter: str | None, others: Sequence[str], review_claimant: str | None, record: str) -> bool:
+def _submission_may_refine(event: StatusEvent, submitter: str | None, others: Sequence[str], review_claimant: str | None, record: str, work: MissionWork) -> bool:
     """Whether a submission's identity may complete the implementer of record (#7712).
 
     Never when the submitter is not provably independent of an identity kept beside the record
@@ -256,23 +257,23 @@ def _submission_may_refine(event: StatusEvent, submitter: str | None, others: Se
     """
     if any(not actor_identities_independent(other, submitter) for other in others):
         return False
-    if Lane(event.from_lane).value == Lane.IN_REVIEW.value:
+    if work.resubmits(str(event.from_lane), str(event.to_lane)):
         if _review_claimant_may_be_record(record, review_claimant):
             return False
         return resubmitter_may_be_implementer(review_claimant, submitter)
     return True
 
 
-def latest_review_claimant(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def latest_review_claimant(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> str | None:
     """Full identity of ``wp_id``'s latest review claim (a move into ``in_review``), or ``None``."""
     for event in reversed(events):
-        if event.wp_id == wp_id and _is_review_claim(event):
+        if event.wp_id == wp_id and _is_review_claim(event, work):
             claimant: str | None = actor_full_identity(event.actor)
             return claimant
     return None
 
 
-def implementer_identities(events: Sequence[StatusEvent], wp_id: str) -> tuple[str, ...]:
+def implementer_identities(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> tuple[str, ...]:
     """Every identity that implemented ``wp_id`` in its current claim cycle, implementer of record first (#7712).
 
     One forward pass over the work package's qualifying claims into ``claimed``/``in_progress``
@@ -308,15 +309,15 @@ def implementer_identities(events: Sequence[StatusEvent], wp_id: str) -> tuple[s
     for event in events:
         if event.wp_id != wp_id:
             continue
-        if _is_placeholder_new_cycle(event):
+        if _is_placeholder_new_cycle(event, work):
             # The previous record stands until a real actor claims (#7712): emptying the set
             # would leave move-task with no implementer and accept with nobody to be independent of.
             cycle_pending = True
-        elif _qualifies(event):
+        elif _qualifies(event, work):
             identity = actor_full_identity(event.actor)
             if identity is None:
                 continue
-            if record is None or _is_new_claim_cycle(event) or (cycle_pending and not event.force):
+            if record is None or _is_new_claim_cycle(event, work) or (cycle_pending and not event.force):
                 record, others, cycle_pending = identity, [], False
             elif _adds_nothing(record, identity):
                 continue  # the recorded implementer moving its own work back: nothing new
@@ -324,23 +325,23 @@ def implementer_identities(events: Sequence[StatusEvent], wp_id: str) -> tuple[s
                 record = refine_actor_identity(record, identity)
             elif identity not in others:
                 others.append(identity)
-        elif _is_review_claim(event):
+        elif _is_review_claim(event, work):
             review_claimant = actor_full_identity(event.actor)
-        elif record is not None and _is_implementer_submission(event):
+        elif record is not None and _is_implementer_submission(event, work):
             submitter = actor_full_identity(event.actor)
-            if _submission_may_refine(event, submitter, others, review_claimant, record):
+            if _submission_may_refine(event, submitter, others, review_claimant, record, work):
                 record = refine_actor_identity(record, submitter)
         elif record is None:
             # No claim named an implementer (a placeholder ``user`` claim, #7902, or a
             # system claim such as crash recovery, #8006): whoever submits the work is it.
-            record = _first_submitter(event, review_claimant)
+            record = _first_submitter(event, review_claimant, work)
             cycle_pending = cycle_pending and record is None
     if record is None:
         return ()
     return (record, *(other for other in others if other != record))
 
 
-def latest_implementer_identity(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def latest_implementer_identity(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> str | None:
     """Full ``tool:model:profile`` identity of ``wp_id``'s implementer of record, or ``None``.
 
     The identity of the claim that opened the work package's claim cycle, refined by every
@@ -353,11 +354,11 @@ def latest_implementer_identity(events: Sequence[StatusEvent], wp_id: str) -> st
     a ``claude::python-pedro`` claim keeps its profile whoever submits. The first element of
     :func:`implementer_identities`.
     """
-    identities = implementer_identities(events, wp_id)
+    identities = implementer_identities(events, wp_id, work)
     return identities[0] if identities else None
 
 
-def generic_implementation_claimants(events: Sequence[StatusEvent]) -> dict[str, str]:
+def generic_implementation_claimants(events: Sequence[StatusEvent], work: MissionWork) -> dict[str, str]:
     """Each work package's latest implementing claim actor that is a placeholder (``GENERIC_IMPLEMENTATION_ACTORS``).
 
     Such a claim records no implementer of record (:func:`_qualifies` skips it); the strict
@@ -365,7 +366,7 @@ def generic_implementation_claimants(events: Sequence[StatusEvent]) -> dict[str,
     """
     claimants: dict[str, str] = {}
     for event in events:
-        if Lane(event.to_lane).value not in _IMPLEMENTING_LANES:
+        if str(event.to_lane) not in work.working_states():
             continue
         key = _actor_key(event.actor)
         if key is not None and classify_actor(event.actor) is ActorClass.PLACEHOLDER:
@@ -373,56 +374,36 @@ def generic_implementation_claimants(events: Sequence[StatusEvent]) -> dict[str,
     return claimants
 
 
-#: The implementing lanes, in the order a repair should reach for them: a claim first.
-_IMPLEMENTING_TARGETS: tuple[Lane, ...] = (Lane.CLAIMED, Lane.IN_PROGRESS)
+def _claims_from(state: str, work: MissionWork) -> str | None:
+    """The first claimed-work state an edge leads to from *state*, where that move is a claim and not a verdict."""
+    if work.lifecycle is None or state in work.submitted_states():
+        return None  # an exit from a submitted state is a rework verdict
+    working = work.working_states()
+    return next((target for _source, target in work.lifecycle.edges_from(state) if target in working), None)
 
 
-def _parse_lane(lane: str | Lane) -> Lane | None:
-    """*lane* as a :class:`Lane` (aliases resolved), or ``None`` for a lane the state machine does not know."""
-    from specify_cli.status.transitions import resolve_lane_alias
+def implementer_claim_target(state: str, work: MissionWork) -> str | None:
+    """The state a Work Package in *state* can move into as an implementing claim, or ``None`` (#5781).
 
-    try:
-        return Lane(resolve_lane_alias(str(lane)))
-    except ValueError:
-        return None
-
-
-def implementer_claim_target(lane: str | Lane, lifecycle: RecordedLifecycle | None) -> Lane | None:
-    """The implementing lane a work package in *lane* can move into as an implementing claim, or ``None`` (#5781).
-
-    Derived from the Mission's recorded *lifecycle*: an unforced edge from *lane* into
-    ``claimed`` / ``in_progress``, from a lane this projection does not read as a reviewer
-    verdict (an exit from ``for_review`` / ``in_review`` / ``approved`` needs a
-    ``review_ref`` and is a rework verdict, never a claim, :func:`_is_reviewer_rework_verdict`).
-    ``None`` when no such move exists, and when the Mission has no lifecycle (FR-005). The
-    accept gate names a repair only when this returns a lane.
+    Derived from the Mission's recorded steps: an edge into claimed work, from a state its
+    claiming step has not handed over (an exit from one of those is a rework verdict, never a
+    claim, :func:`_is_reviewer_rework_verdict`). ``None`` when no such move exists and when the
+    Mission has no lifecycle (FR-005). The accept gate names a repair only when this returns a state.
     """
-    from specify_cli.status.transitions import lifecycle_allows_edge
-
-    source = _parse_lane(lane)
-    if lifecycle is None or source is None or source.value in _REVIEWER_SOURCE_LANES:
-        return None  # an unknown lane offers no repair; a review lane's exit is a verdict
-    return next((target for target in _IMPLEMENTING_TARGETS if lifecycle_allows_edge(lifecycle, source.value, target.value)), None)
+    return _claims_from(state, work)
 
 
-def implementer_release_target(lane: str | Lane, lifecycle: RecordedLifecycle | None) -> Lane | None:
-    """The lane a work package in *lane* can be released into so a named agent can then claim it, or ``None`` (#5781).
+def implementer_release_target(state: str, work: MissionWork) -> str | None:
+    """The state a Work Package in *state* can be released into so a named agent can then claim it, or ``None`` (#5781).
 
-    Only for an implementing lane with no implementing claim of its own
-    (:func:`implementer_claim_target` is ``None``) that the Mission's recorded *lifecycle*
-    lets an implementer hand back to ``planned`` without a review verdict (``in_progress``
-    in the foundation lifecycle, whose ``-> planned`` edge needs a reason, which
-    ``move-task`` takes as a feedback file). A review lane's exit to ``planned`` is a rework
-    verdict, and a terminal lane has no exit, so both yield ``None``.
+    Only for claimed work with no implementing claim of its own (:func:`implementer_claim_target`
+    is ``None``) that the Mission's lifecycle lets an implementer hand back to the initial state
+    without a review verdict (``in_progress`` in the foundation lifecycle, whose ``-> planned``
+    edge needs a reason, which ``move-task`` takes as a feedback file).
     """
-    from specify_cli.status.transitions import lifecycle_allows_edge
-
-    source = _parse_lane(lane)
-    if lifecycle is None or source is None or implementer_claim_target(source, lifecycle) is not None:
+    if work.lifecycle is None or work.initial is None or state not in work.working_states() or _claims_from(state, work) is not None:
         return None
-    if source.value not in _IMPLEMENTING_LANES:
-        return None  # a review lane's exit is a verdict; genesis is left by finalize, not a hand-back
-    return Lane.PLANNED if lifecycle_allows_edge(lifecycle, source.value, Lane.PLANNED.value) else None
+    return work.initial if (state, work.initial) in work.lifecycle.edges else None
 
 
 def independent_of_implementers(implementers: Sequence[str], approver: str | None) -> bool:
@@ -452,13 +433,13 @@ def weakest_review_separation(implementers: Sequence[str], approver: str | None)
     return max((basis for basis in bases if basis is not None), key=REVIEW_SEPARATIONS.index)
 
 
-def profileless_claim_warning(event: StatusEvent | None) -> str | None:
+def profileless_claim_warning(event: StatusEvent | None, work: MissionWork) -> str | None:
     """The claim-time warning for a claim that recorded neither a profile nor a model (#7712).
 
     ``None`` unless *event* is a qualifying claim (:func:`_qualifies`); otherwise
     :func:`profileless_identity_warning` of its actor.
     """
-    if event is None or not _qualifies(event):
+    if event is None or not _qualifies(event, work):
         return None
     return profileless_identity_warning(event.wp_id, event.actor)
 
@@ -488,13 +469,13 @@ def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
     )
 
 
-def latest_implementer_actor(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def latest_implementer_actor(events: Sequence[StatusEvent], wp_id: str, work: MissionWork) -> str | None:
     """Return the actor of ``wp_id``'s latest implementing claim, or ``None``.
 
     A string actor is returned as recorded; a dict-shaped resolved-binding actor
     is returned as its identity string (bare tool), which ``_actor_key`` accepts.
     """
-    event = latest_implementer_event(events, wp_id)
+    event = latest_implementer_event(events, wp_id, work)
     if event is None:
         return None
     return actor_identity_str(event.actor) or None

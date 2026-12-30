@@ -24,10 +24,10 @@ from typing import Final, Literal
 from kernel.git import GitCommandError, is_tracked
 from kernel.paths import repo_tree_path
 from runtime.next.mission_definition import MissionDefinition, frozen_definition
-from runtime.next.runtime_bridge_cores import PLAN_ARTIFACT
 from specify_cli.requirement_mapping import RequirementKinds, grammar
 
 Kind = Literal["spec", "plan"]
+PLAN_ARTIFACT: Final = "plan.md"
 
 # Template placeholder patterns — content composed entirely of these is NOT
 # substantive. Conservative on purpose: matches the scaffolds shipped by the

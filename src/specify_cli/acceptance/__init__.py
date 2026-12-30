@@ -66,7 +66,7 @@ from .summary_core import (
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork
     from specify_cli.coordination.commit_router import CommitRouterResult
     from specify_cli.consolidation.lane_cleanup import LaneCleanupReport
     from specify_cli.workspace.process_probe import ProcessProbeResult
@@ -1084,15 +1084,17 @@ def _collect_snapshot_wps(
     feature: str,
     feature_dir: Path,
     activity_issues: list[str],
+    work: MissionWork,
     *,
     implementers: dict[str, str | None] | None = None,
     generic_claimants: dict[str, str] | None = None,
+    unstarted: set[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Load the WP states the read service serves; append issues on failure.
 
     When *implementers* is given it is filled with each WP's implementer of record,
-    projected by :mod:`specify_cli.status.review_roles` from the same transitions
-    (#5781), so the strict gate costs no second read of the log.
+    projected by :mod:`specify_cli.status.review_roles` from the same transitions and the
+    Mission's own *work* (#5781), so the strict gate costs no second read of the log.
     """
     _missing_msg = (
         f"No canonical state found for mission '{feature}'. "
@@ -1114,11 +1116,15 @@ def _collect_snapshot_wps(
     if implementers is not None:
         from specify_cli.status import latest_implementer_identity
 
-        implementers.update({wp_id: latest_implementer_identity(transitions, wp_id) for wp_id in work_packages})
+        implementers.update({wp_id: latest_implementer_identity(transitions, wp_id, work) for wp_id in work_packages})
     if generic_claimants is not None:
         from specify_cli.status import generic_implementation_claimants
 
-        generic_claimants.update(generic_implementation_claimants(transitions))
+        generic_claimants.update(generic_implementation_claimants(transitions, work))
+    if unstarted is not None:
+        from specify_cli.status import settled_unstarted
+
+        unstarted.update(wp_id for wp_id in work_packages if settled_unstarted(transitions, wp_id, work))
     return work_packages
 
 
@@ -1387,20 +1393,20 @@ class _GatheredWorkPackages:
     all_packages_acceptable: bool = False
 
 
-def _repair_lifecycle(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> RecordedLifecycle | None:
-    """The Mission's recorded lifecycle, which names the strict gate's repair moves; ``None`` when it cannot be read.
+def _recorded_work(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> MissionWork:
+    """What the Mission's recorded steps do with its work packages: who implemented one, and which repair moves exist.
 
-    ``None`` names no repair: the issue is still reported, and every move is decided, and
-    refused by name, at ``move-task``.
+    One with no lifecycle when the record cannot be read: no implementer is then of record and no
+    repair is named, so the issue is still reported, and every move is refused by name at ``move-task``.
     """
     from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam
-    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle
+    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, MissionWork, recorded_mission_work
 
     try:
-        return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
+        return recorded_mission_work(placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
     except (MissionDefinitionError, MissionHasNoWorkPackagesError, ActionContextError, OSError, ValueError) as exc:
-        logger.debug("accept: the recorded lifecycle of %s is unreadable; no repair move is named: %s", mission_slug, exc)
-        return None
+        logger.debug("accept: the recorded lifecycle of %s is unreadable; no implementer or repair move is named: %s", mission_slug, exc)
+        return MissionWork(lifecycle=None, steps=())
 
 
 def _gather_work_packages(
@@ -1417,7 +1423,11 @@ def _gather_work_packages(
     lanes = gathered.lanes
     implementers: dict[str, str | None] = {}
     generic_claimants: dict[str, str] = {}
-    snapshot_wps = _collect_snapshot_wps(feature, status_feature_dir, activity_issues, implementers=implementers, generic_claimants=generic_claimants)
+    unstarted: set[str] = set()
+    work = _recorded_work(repo_root, primary_slug, owned)
+    snapshot_wps = _collect_snapshot_wps(
+        feature, status_feature_dir, activity_issues, work, implementers=implementers, generic_claimants=generic_claimants, unstarted=unstarted
+    )
     gathered.recorded_wp_ids.extend(snapshot_wps)
     # #3656: WP paths come from the placement seam, whose PRIMARY-partition
     # reads resolve against the seam's checkout root -- the owned checkout
@@ -1428,7 +1438,6 @@ def _gather_work_packages(
     from specify_cli.core.paths import get_main_repo_root
 
     wp_path_root = owned.owned_root if owned is not None else get_main_repo_root(repo_root)
-    lifecycle = _repair_lifecycle(repo_root, primary_slug, owned) if strict_metadata else None
     expected_wp_ids: list[str] = []
     for wp in _iter_work_packages(repo_root, primary_slug, owned=owned):
         wp_id = wp.work_package_id or wp.path.stem
@@ -1442,8 +1451,9 @@ def _gather_work_packages(
             wp_path_root=wp_path_root,
             strict_metadata=strict_metadata,
             implementer=implementers.get(wp_id),
-            lifecycle=lifecycle,
+            work=work,
             generic_claimant=generic_claimants.get(wp_id),
+            unstarted=wp_id in unstarted,
         )
         lanes.setdefault(state.lane, []).append(wp_id)
         gathered.metadata_issues.extend(wp_metadata_issues)

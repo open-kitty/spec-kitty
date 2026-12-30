@@ -5,8 +5,8 @@ holds the predicate as a function, the builtin calls it rather than restating it
 
 * ``transition-context-complete``: an actor (``wp_state._has_actor``); a workspace on
   ``start``; a reason on ``reset``.
-* ``dependency-ready``: ``DependencyReadiness.satisfied``, passing when no verdict is
-  supplied (fail-open, C-004). This is the S1 interim.
+* ``dependency-ready``: ``DependencyReadiness.satisfied``; with no verdict it refuses, as the
+  packs definition says (Operator ruling, 30 December 2026).
 * ``implementation-ready``: subtasks complete and implementation evidence present, and, when
   the caller read it, a change to the Work Package's ``owned_files`` in its recorded work
   window (:attr:`GuardInputs.owned_change`, ``consolidation.wp_evidence.owned_change_verdict``):
@@ -40,7 +40,7 @@ from enum import StrEnum
 from types import MappingProxyType
 
 from specify_cli.status.guards.context import ActorDimensions, GuardInputs, RecordedAct
-from specify_cli.status.models import GuardContext, Lane
+from specify_cli.status.models import GuardContext
 from specify_cli.status.wp_state import (
     _DEPENDENCIES_UNSATISFIED,
     _check_in_review_approval,
@@ -110,11 +110,13 @@ def transition_context_complete(inputs: GuardInputs) -> BuiltinVerdict:
 
 
 def dependency_ready(inputs: GuardInputs) -> BuiltinVerdict:
-    """Every declared dependency is satisfied; no verdict supplied passes (fail-open, as today)."""
+    """Every declared dependency is satisfied; dependencies nobody could judge are not ready."""
     readiness = inputs.dependency_readiness
-    if readiness is None or readiness.satisfied:
-        return _PASSED
     edge = inputs.edge
+    if readiness is None:
+        return _failed(f"Transition {edge.source} -> {edge.target} requires its dependencies to be read, and no verdict on them was supplied")
+    if readiness.satisfied:
+        return _PASSED
     return _failed(_DEPENDENCIES_UNSATISFIED.format(source=edge.source, target=edge.target), *readiness.unsatisfied)
 
 
@@ -135,9 +137,13 @@ def implementation_ready(inputs: GuardInputs) -> BuiltinVerdict:
 
 
 def review_approved(inputs: GuardInputs) -> BuiltinVerdict:
-    """A recorded approval: today's predicate, with no independence check (spec C-007)."""
+    """A recorded approval, with no independence check (spec C-007).
+
+    On a move out of a state the entry's ``review_states`` lists, the review result itself is
+    judged; elsewhere the reviewer, the verdict and its reference (packs ``review-approved``).
+    """
     context = _predicate_context(inputs)
-    if inputs.edge.source == Lane.IN_REVIEW.value:
+    if inputs.edge.source in inputs.config.get("review_states", ()):
         ok, error = _check_in_review_approval(context)
     else:
         ok, error = _check_reviewer_approval(context)

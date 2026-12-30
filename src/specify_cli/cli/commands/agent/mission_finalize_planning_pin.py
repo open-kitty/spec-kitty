@@ -89,11 +89,10 @@ def _execution_has_begun(
 
     Returns:
         ``True`` iff any WP's current lane is something other than
-        ``planned`` (claimed, in_progress, for_review, ..., done, blocked,
-        canceled), or any WP ever left ``planned`` (#7793: a work package
-        rejected back to ``planned`` has committed work, and a re-finalize
+        its lifecycle's initial state, or any WP ever left that state (#7793: a work package
+        rejected back to it has committed work, and a re-finalize
         must not re-capture the tip over it as if nothing had run). ``False`` when the Mission has no ledger, every
-        seeded WP is still ``planned``, or the Mission itself cannot be resolved.
+        seeded WP still stands in its initial state, or the Mission itself cannot be resolved.
 
     Raises:
         StatusReadRefused: the services refused the read for any other reason. That says nothing about
@@ -104,7 +103,7 @@ def _execution_has_begun(
         CoordinationBranchDeleted,
         StatusReadPathNotFound,
     )
-    from specify_cli.status import CoreReadCode, StatusReadRefused, materialize_status, resolve_status_read
+    from specify_cli.status import CoreReadCode, StatusReadRefused, materialize_status, resolve_mission_work, resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
@@ -118,7 +117,10 @@ def _execution_has_begun(
         if refusal.code is not CoreReadCode.LEDGER_NOT_FOUND:
             raise
         return False
-    if any(Lane(state.get("lane", Lane.GENESIS)) != Lane.PLANNED for state in work_packages.values()):
+    if not work_packages:
+        return False
+    initial = resolve_mission_work(surface.primary_dir or surface.repo_root / KITTY_SPECS_DIR / surface.mission_dir_name, owned=owned).initial
+    if any(state.get("lane", Lane.GENESIS) != initial for state in work_packages.values()):
         return True
     return _any_work_package_left_planned(surface)
 

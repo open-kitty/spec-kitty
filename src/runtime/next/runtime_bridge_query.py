@@ -276,6 +276,11 @@ def issued_step_id_for_mission(
     return issued_step
 
 
+def _definition_unreadable(mission_slug: str, exc: MissionDefinitionError) -> QueryModeValidationError:
+    """The query's refusal for a recorded definition that is absent or cannot be read, under the definition's own code (S3)."""
+    return QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code)
+
+
 def query_current_state(
     agent: str | None,
     mission_slug: str,
@@ -331,7 +336,10 @@ def query_current_state(
     # helper below reads that one value. An empty or unmaterialized coordination worktree
     # reads the committed coordination branch (#7507).
     board, status_surface = _query_read_board_and_surface(repo_root, mission_slug, owned=owned)
-    task_error = _mapping._wp_task_surface_error(task_board_dir, None, mission_slug, board=board)
+    try:
+        task_error = _mapping._wp_task_surface_error(task_board_dir, None, mission_slug, board=board)
+    except MissionDefinitionError as exc:
+        raise _definition_unreadable(mission_slug, exc) from exc
     if task_error is not None:
         # Query remains a read-only query decision, but an inconsistent task
         # surface cannot produce truthful file-derived progress. Match the
@@ -542,10 +550,11 @@ def _query_read_runtime_plan(
         )
     except QueryModeValidationError:
         raise
-    except (MissionDefinitionError, RecordedHistoryError, StatusReadRefused) as exc:
-        # The recorded definition's own code (S3), the recorded history's (one that does not
-        # replay, diverges or holds more than one run) or the refused read's, never the
-        # renderer's generic one.
+    except MissionDefinitionError as exc:
+        raise _definition_unreadable(mission_slug, exc) from exc
+    except (RecordedHistoryError, StatusReadRefused) as exc:
+        # The recorded history's own code (one that does not replay, diverges or holds more than
+        # one run) or the refused read's, never the renderer's generic one.
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
     except Exception as exc:
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}") from exc

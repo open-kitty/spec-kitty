@@ -49,7 +49,6 @@ from specify_cli.agent_tasks_ports import (
 )
 from specify_cli.cli.commands.agent.tasks_transition_core import (
     build_transition_plan,
-    is_review_rejection_edge,
 )
 from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     _persist_approved_review_cycle,
@@ -145,7 +144,7 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
 
     if decision.is_review_rejection and st.resolved_feedback_source is not None:
         _mt_persist_rejection_cycle(st, ports)
-    if st.target_lane in (Lane.APPROVED, Lane.DONE):
+    if st.work.records_approval(st.old_lane, st.target_lane):
         st.pending_verdict_write = _persist_approved_review_cycle(st, ports)
         durability_signal = st.pending_verdict_write
         if durability_signal is not None and durability_signal.durably_persisted and durability_signal.review_cycle is not None and st.evidence_dict is not None:
@@ -208,7 +207,8 @@ def _mt_emit_transitions(st: _MoveTaskState, ports: TasksPorts) -> None:
     from specify_cli.cli.commands.agent.tasks_move_task import _mt_current_event_lane, _mt_owned_workspace
 
     assert st.emit_plan is not None
-    if st.target_lane == Lane.PLANNED:
+    work = st.work
+    if st.target_lane == work.initial:
         # #7582: compute the reset map + summary once, before the PLANNED hop records it.
         _mt_prepare_rollback_reset(st, ports)
     emit_plan = st.emit_plan
@@ -239,7 +239,7 @@ def _mt_emit_transitions(st: _MoveTaskState, ports: TasksPorts) -> None:
         hop_actor = _mt_hop_actor(st, event, current_event_lane, target)
         hop_review_result = _mt_hop_review_result(st, event, current_event_lane, target, hop_actor)
         hop_policy_metadata = _mt_hop_policy_metadata(st, target)
-        binding_role = _binding_role_for_lane(target)
+        binding_role = _binding_role_for_lane(work, target)
         # #6400 (FR-006/FR-007): every hop records the structured actor; the role
         # follows the hop, the tool is the identity ``_mt_hop_actor`` chose.
         transition_actor = _mt_hop_structured_actor(st, st.authoritative_lane_at_emit, target, hop_actor, records_review_verdict=hop_review_result is not None)
@@ -249,7 +249,7 @@ def _mt_emit_transitions(st: _MoveTaskState, ports: TasksPorts) -> None:
             # the review claim's resolved profile is not cleared.
             if _mt_hop_records_binding(st, target):
                 annotation_delta = st.resolved_binding.to_delta(role=binding_role)
-            if target == Lane.CLAIMED and st.agent and annotation_delta is not None:
+            if target in work.claimed_states() and st.agent and annotation_delta is not None:
                 # #4673/T012: thread the claim owner through the SAME
                 # annotation-delta channel ``role`` already rides here, not only
                 # the transition's ``policy_metadata`` sidecar. The shared
@@ -269,10 +269,12 @@ def _mt_emit_transitions(st: _MoveTaskState, ports: TasksPorts) -> None:
                 # the non-interleaved fold order — the identical immunity
                 # ``role`` already has (C-006 mechanism (b)).
                 annotation_delta = replace(annotation_delta, agent=st.agent)
-        if target == Lane.CLAIMED and st.shell_pid:
+        if target in work.claimed_states() and st.shell_pid:
             # FR-004: the claim triple rode this transition's policy_metadata —
             # do NOT re-emit it as an off-axis InnerStateChanged delta.
             st.claim_emitted = True
+        # What the pass-1 guards established for work handed in or approved; a landing is judged from the facts read at the move.
+        presented = True if target in (work.hand_in_states() | work.approval_states()) - work.landing_states() and not emit_force else None
         event = ports.coord.commit_status(
             TransitionRequest(
                 feature_dir=st.feature_dir,
@@ -283,12 +285,12 @@ def _mt_emit_transitions(st: _MoveTaskState, ports: TasksPorts) -> None:
                 force=emit_force,
                 reason=emit_reason,
                 reason_source=_mt_hop_reason_source(st, target),
-                evidence=st.evidence_dict if target in (Lane.APPROVED, Lane.DONE) else None,
+                evidence=st.evidence_dict if target in work.approval_states() else None,
                 policy_metadata=hop_policy_metadata,
-                review_ref=_mt_hop_review_ref(emit_review_ref, target, hop_review_result),
+                review_ref=_mt_hop_review_ref(work, emit_review_ref, target, hop_review_result),
                 workspace_context=f"move-task:{st.repo_root}",
-                subtasks_complete=(True if target in (Lane.FOR_REVIEW, Lane.APPROVED) and not emit_force else None),
-                implementation_evidence_present=(True if target in (Lane.FOR_REVIEW, Lane.APPROVED) and not emit_force else None),
+                subtasks_complete=presented,
+                implementation_evidence_present=presented,
                 execution_mode=emit_execution_mode,
                 repo_root=st.main_repo_root,
                 # #3866: thread the validated fact so the per-hop identity
@@ -323,7 +325,7 @@ def _mt_warn_profileless_claim(st: _MoveTaskState) -> None:
     from specify_cli.status import profileless_claim_warning
 
     try:
-        warning = profileless_claim_warning(st.event)
+        warning = profileless_claim_warning(st.event, st.work)
     except Exception:
         # Advisory only, printed after the move landed: never turns a recorded move into a failure.
         logging.getLogger(__name__).debug("could not classify the claim warning for a persisted event", exc_info=True)
@@ -486,7 +488,7 @@ def _mt_rollback_reason(st: _MoveTaskState) -> str:
     if isinstance(note, str) and note.strip():
         return note.strip()
     old_lane = getattr(st, "old_lane", None)
-    reason = f"{_ROLLBACK_REASON_PREFIX}{resolve_lane_alias(str(old_lane)) if old_lane is not None else 'unknown'} -> {Lane.PLANNED}"
+    reason = f"{_ROLLBACK_REASON_PREFIX}{resolve_lane_alias(str(old_lane)) if old_lane is not None else 'unknown'} -> {st.work.initial}"
     pointer = getattr(st, "review_feedback_pointer", None)
     return f"{reason} ({pointer})" if pointer else reason
 
@@ -573,7 +575,7 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
         # ``test_tasks_move_task_seam.py`` asserting the claim survives.
         ownership = _mt_ownership_fields(st)
         fields.update(ownership)
-        if ownership.get("agent") and _mt_hands_back_work(st) and st.target_lane != Lane.PLANNED:
+        if ownership.get("agent") and _mt_hands_back_work(st) and st.target_lane != st.work.initial:
             # A hand-back that re-plants the owner (the implementer of record, or
             # ``--assignee``) must not leave the previous holder's ``shell_pid`` in
             # the claim triple: a liveness check would judge the new owner's claim
@@ -601,8 +603,8 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
     # to the ``PLANNED`` target only. The re-implement edge (in_review ->
     # in_progress) does not release the runtime claim to the pool -- it
     # resumes in place with the SAME implementer -- so this is deliberately
-    # NOT routed through ``is_review_rejection_edge``.
-    if st.target_lane == Lane.PLANNED:
+    # NOT asked of ``MissionWork.sends_back``.
+    if st.target_lane == st.work.initial:
         fields.update(_build_claim_review_override(st, ports))
 
     delta = WPInnerStateDelta(**fields)
@@ -650,18 +652,13 @@ def _mt_release_review_lock(st: _MoveTaskState) -> None:
     from specify_cli.cli.commands.agent import tasks as _tasks
     from specify_cli.cli.commands.agent.tasks_move_task import _mt_owned_workspace
 
-    # #4899 (WP01, Fold 4): the re-implement edge (in_review -> in_progress)
-    # also terminates review and must release the lock, or a stuck lock
-    # blocks the WP's next for_review -> in_review claim. Extended via the
-    # SAME rejection-edge predicate rather than adding Lane.IN_PROGRESS to
-    # ``release_to`` outright -- that would also (wrongly) release the lock
-    # for an ordinary claimed -> in_progress / for_review -> in_progress
-    # move; the predicate scopes the extra release to exactly the
-    # in_review-sourced re-implement edge.
-    release_from = (Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.IN_PROGRESS)
-    release_to = (Lane.APPROVED, Lane.PLANNED)
-    releases_lock = st.target_lane in release_to or is_review_rejection_edge(st.old_lane, st.target_lane)
-    if not (st.old_lane in release_from and releases_lock):
+    # A review ends when it approves the WP or sends it back (#4899: the re-implement edge
+    # included, or a stuck lock blocks the WP's next review). A move that only starts work, or
+    # withdraws a submission nobody judged, ends none. The lock belongs to the lane checkout, so a
+    # WP that is not at work or under review here must not release another WP's.
+    work = st.work
+    ends_review = st.target_lane in work.approval_states() or work.sends_back(st.old_lane, st.target_lane)
+    if not (ends_review and (work.under_review(st.old_lane) or work.resumes_from(st.old_lane))):
         return
     try:
         from specify_cli.review.lock import ReviewLock

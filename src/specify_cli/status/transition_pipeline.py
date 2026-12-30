@@ -50,7 +50,6 @@ from .models import (
     DoneEvidence,
     GuardContext,
     InnerStateChanged,
-    Lane,
     StatusEvent,
     TransitionRequest,
     actor_identity_str,
@@ -155,14 +154,13 @@ def _infer_review_gates(
     feature_dir: Path,
     mission_slug: str,
     wp_id: str,
-    from_lane: str,
-    resolved_lane: str,
     resolve_subtasks_dir: SubtasksDirResolver | None,
     infer_subtasks_complete: SubtasksCompleteInferrer | None,
     infer_implementation_evidence: ImplementationEvidenceInferrer | None,
     guarded_by_implementation_ready: bool = False,
+    hands_in: bool = False,
 ) -> tuple[bool | None, bool | None]:
-    """Step 2: infer the two review gates for ``in_progress -> for_review`` and every edge ``implementation-ready`` guards.
+    """Step 2: infer the two review gates for the move that hands work in (``hands_in``) and every edge ``implementation-ready`` guards.
 
     Verbatim from ``_prepare_event`` for the move to review: the subtask gate is
     inferred only when the transition is not forced; the implementation-evidence gate
@@ -173,8 +171,7 @@ def _infer_review_gates(
     """
     subtasks_complete = request.subtasks_complete
     implementation_evidence_present = request.implementation_evidence_present
-    classic_handoff = from_lane == Lane.IN_PROGRESS and resolved_lane == Lane.FOR_REVIEW
-    review_handoff = classic_handoff or guarded_by_implementation_ready
+    review_handoff = hands_in or guarded_by_implementation_ready
     if not request.force and review_handoff:
         # T012/FR-002 (#2574 single seam): route through the canonical
         # resolve_subtasks_gate_dir seam so a coord-topology mission's
@@ -196,7 +193,7 @@ def _infer_review_gates(
                 status_dir=feature_dir,
             )
         except SubtaskRosterMissingError:
-            if classic_handoff:
+            if hands_in:
                 raise
             # Another edge ``implementation-ready`` guards (an approval, consolidation's done) is judged,
             # not crashed: an unreadable roster leaves completion unknown, which the guard refuses.
@@ -284,10 +281,6 @@ def _stamped_policy_metadata(
     return {**(request_policy_metadata or {}), **added}
 
 
-#: Lanes a WP leaves only through a recorded verdict or a noted operator force (#5446).
-_VERDICT_GATED_LANES: frozenset[str] = frozenset({Lane.IN_REVIEW, Lane.APPROVED})
-
-
 def _wire_review_ref(request: TransitionRequest) -> str | None:
     """The pointer this transition should record: the caller's, else the structured one (#7080), else none.
 
@@ -321,15 +314,15 @@ def _wire_review_ref(request: TransitionRequest) -> str | None:
     return None
 
 
-def _refuse_unnoted_review_exit(request: TransitionRequest, from_lane: str) -> None:
-    """Refuse a forced exit from ``in_review``/``approved`` that is no verdict and carries no note (#5446).
+def _refuse_unnoted_review_exit(request: TransitionRequest, from_lane: str, *, judged: bool) -> None:
+    """Refuse a forced exit from a judged state (``in_review``/``approved``) that is no verdict and carries no note (#5446).
 
     The one door every transition surface (``move-task``, ``agent status emit``,
     ``agent action implement``) goes through. A
     transition that records a ``review_result`` is a verdict and is exempt; so is a
     ``migration:`` actor, which reconstructs state rather than acting.
     """
-    if not request.force or from_lane not in _VERDICT_GATED_LANES or request.review_result is not None:
+    if not request.force or not judged or request.review_result is not None:
         return
     if is_migration_actor(request.actor):
         return
@@ -383,10 +376,9 @@ def prepare_transition(
             work window (``status.work_states.WorkStates.opening``), read by the
             shell with it.
         readiness: Dependency-readiness verdict resolved by the shell
-            in-lock against its write surface (FR-013). Threaded into
-            ``GuardContext.dependency_ready`` as ``readiness.satisfied``;
-            ``None`` means no verdict was supplied and the guard passes
-            (C-004 fail-open). Both shells always supply one.
+            in-lock against its write surface (FR-013). Read by the
+            lifecycle's ``dependency-ready`` guard, which refuses ``None``.
+            Both shells always supply one.
         at: Optional producer timestamp for the event and its annotation
             (batch shells stamp monotonic offsets; ``None`` means now).
         resolve_subtasks_dir: Injected resolver for the subtask gate's
@@ -457,18 +449,18 @@ def prepare_transition(
         workspace_context = f"{request.execution_mode}:{context_root}"
 
     # Step 2: infer the review gates.
+    work = lifecycle.work
     implementation_ready = not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _IMPLEMENTATION_READY)
     subtasks_complete, implementation_evidence_present = _infer_review_gates(
         request=request,
         feature_dir=feature_dir,
         mission_slug=mission_slug,
         wp_id=request.wp_id,
-        from_lane=from_lane,
-        resolved_lane=resolved_lane,
         resolve_subtasks_dir=resolve_subtasks_dir,
         infer_subtasks_complete=infer_subtasks_complete,
         infer_implementation_evidence=infer_implementation_evidence,
         guarded_by_implementation_ready=implementation_ready,
+        hands_in=work.hand_in(from_lane) == resolved_lane,
     )
     owned_change = None
     if implementation_ready:
@@ -485,7 +477,7 @@ def prepare_transition(
     if not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _REVIEW_INDEPENDENT):
         history = (read_history or _emit._wp_status_events)(feature_dir, request.wp_id)
 
-    _refuse_unnoted_review_exit(request, from_lane)
+    _refuse_unnoted_review_exit(request, from_lane, judged=from_lane in work.judged_states())
 
     # Step 3: done-evidence.
     done_evidence: DoneEvidence | None = None
@@ -493,9 +485,7 @@ def prepare_transition(
         done_evidence = _emit._build_done_evidence(request.evidence)
 
     # Step 4 + 5: guard context and the tree's only validate_transition call.
-    # The dependency verdict is tri-state (FR-012): the shell's in-lock
-    # readiness becomes ``dependency_ready``; no verdict stays ``None`` and the
-    # guard passes (C-004 fail-open, decision Q8). The pointer is derived ONCE
+    # The review pointer is derived ONCE
     # here and used for both the guard and the recorded event, so the two can
     # never disagree (#7080).
     review_ref = _wire_review_ref(request)
@@ -513,7 +503,6 @@ def prepare_transition(
             evidence=done_evidence,
             review_result=request.review_result,
             current_actor=request.current_actor,
-            dependency_ready=None if readiness is None else readiness.satisfied,
             pre_review_verdict=pre_review_verdict(request.policy_metadata),
         ),
         lifecycle=lifecycle,
@@ -528,7 +517,7 @@ def prepare_transition(
         raise _emit.TransitionError(error_msg)
     from .work_package_lifecycle import reviewer_not_named_refusal  # noqa: PLC0415  (that module imports emit)
 
-    unnamed = reviewer_not_named_refusal(request.wp_id, resolved_lane, request.actor, force=request.force)
+    unnamed = reviewer_not_named_refusal(request.wp_id, request.actor, approving=resolved_lane in work.approval_states(), force=request.force)
     if unnamed is not None:
         raise _emit.TransitionError(unnamed)
 

@@ -481,15 +481,16 @@ def emit_follow_up_recorded(
 
 
 def has_non_bootstrap_status_history(feature_dir: Path) -> bool:
-    """Whether any work package ever left its first placement in ``planned`` (issue #1069).
+    """Whether any work package ever left its first placement in the lifecycle's initial state (issue #1069).
 
     A Mission whose recorded history only places its work packages cannot prove any of them
     advanced. Raises ``StatusReadRefused`` when the history cannot be read.
     """
-    from .models import Lane
+    from .emit import resolve_work_package_lifecycle
     from .store import read_events
 
-    return any(event.to_lane != Lane.PLANNED for event in read_events(feature_dir))
+    reached = {str(event.to_lane) for event in read_events(feature_dir)}
+    return bool(reached) and reached != {resolve_work_package_lifecycle(feature_dir).initial}
 
 
 __all__ = [

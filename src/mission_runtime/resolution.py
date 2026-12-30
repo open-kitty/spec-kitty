@@ -815,12 +815,24 @@ def _tasks_commands(mission_slug: str) -> dict[str, str]:
     }
 
 
+class _MissionSteps(Protocol):
+    """The questions this module asks of a Mission's recorded steps (``runtime.next``'s ``MissionWork``, which the layer rule keeps out of reach)."""
+
+    @property
+    def initial(self) -> str | None: ...
+
+    def pick(self, verb: str, standings: Mapping[str, str]) -> str | None: ...
+
+    def verdict_moves(self, state: str) -> tuple[str | None, str | None]: ...
+
+
 def _wp_workflow_commands(
     *,
     action: ActionName,
     wp_id: str,
     mission_slug: str,
     agent: str | None,
+    verdicts: tuple[str | None, str | None],
 ) -> dict[str, str]:
     """Compute the action-specific ``commands`` for a WP-bearing context.
 
@@ -828,19 +840,20 @@ def _wp_workflow_commands(
     construction door (``build_execution_context``) is fed the complete
     ``commands`` mapping — the frozen composite forbids the historical
     ``context.commands["workflow"] = …`` post-build dict-write (T005).
+
+    ``verdicts`` are the moves the review step declares from where the WP stands
+    (``MissionWork.verdict_moves``: approved, sent back); one it does not declare has no command.
     """
-    # Named residual (#8538, plan D5): the verbs still print the incumbent approve and reject
-    # commands, whatever moves the Mission's recorded lifecycle declares. ``mission_runtime`` may
-    # not import ``runtime`` (layer rule), so these do not read ``runtime.next``'s ``MissionWork``
-    # yet; ``next``'s prompt prints the declared moves instead.
     verb = "implement" if action == "implement" else "review"
     workflow = f"spec-kitty agent action {verb} {wp_id}"
     if agent:
         workflow += f" --agent {agent}"
     commands = {"workflow": workflow}
-    if action != "implement":
-        commands["approve"] = f'spec-kitty agent tasks move-task {wp_id} --to approved --mission {mission_slug} --note "Review passed: <summary>"'
-        commands["reject"] = f"spec-kitty agent tasks move-task {wp_id} --to planned --review-feedback-file <feedback-file> --mission {mission_slug}"
+    approved, sent_back = verdicts
+    if action != "implement" and approved:
+        commands["approve"] = f'spec-kitty agent tasks move-task {wp_id} --to {approved} --mission {mission_slug} --note "Review passed: <summary>"'
+    if action != "implement" and sent_back:
+        commands["reject"] = f"spec-kitty agent tasks move-task {wp_id} --to {sent_back} --review-feedback-file <feedback-file> --mission {mission_slug}"
     return commands
 
 
@@ -849,13 +862,12 @@ def _resolve_wp_lane(
     wp_id: str,
     *,
     resolve_lane_alias: Callable[[str], str],
-    planned_lane: str,
+    work: _MissionSteps,
 ) -> str:
     """Resolve a WP's lane from the served status (FR-011).
 
     WPs without a canonical event yet (or with the ``uninitialized`` sentinel)
-    are treated as ``planned`` so legacy missions that have not emitted events
-    for every WP still resolve.
+    stand in the lifecycle's initial state.
     """
     from specify_cli.status import CanonicalStatusNotFoundError
     from specify_cli.status import get_wp_lane as _ec_get_wp_lane
@@ -863,12 +875,24 @@ def _resolve_wp_lane(
     try:
         raw_lane = str(_ec_get_wp_lane(feature_dir, wp_id))
     except CanonicalStatusNotFoundError:
-        raw_lane = planned_lane
+        raw_lane = work.initial or "uninitialized"
     except Exception as exc:
         raise ActionContextError("CANONICAL_STATUS_UNREADABLE", str(exc)) from exc
     if raw_lane == "uninitialized":
-        raw_lane = planned_lane
+        raw_lane = work.initial or "uninitialized"
     return resolve_lane_alias(raw_lane)
+
+
+def _discontinued_wp_ids(feature_dir: Path) -> frozenset[str]:
+    """The Work Packages an operator discontinued: no verb takes one from the board."""
+    from specify_cli.status import CanonicalStatusNotFoundError, get_all_wp_snapshots, is_discontinued
+
+    try:
+        return frozenset(wp_id for wp_id, row in get_all_wp_snapshots(feature_dir).items() if is_discontinued(row))
+    except CanonicalStatusNotFoundError:
+        return frozenset()
+    except Exception as exc:
+        raise ActionContextError("CANONICAL_STATUS_UNREADABLE", str(exc)) from exc
 
 
 def _resolve_wp_bearing_fields(
@@ -883,7 +907,6 @@ def _resolve_wp_bearing_fields(
     parse_wp_dependencies: Callable[[Path], list[str]],
     resolve_workspace_for_wp: Callable[..., Any],
     resolve_lane_alias: Callable[[str], str],
-    planned_lane: str,
     owned: OwnedCheckout | None = None,
 ) -> dict[str, Any]:
     """Assemble the WP-bearing fields (incl. ``commands``) for one build call.
@@ -901,7 +924,8 @@ def _resolve_wp_bearing_fields(
     through ``resolve_action_context`` was silently dropped exactly at this one
     call.
     """
-    normalized_wp_id = _resolve_wp_id(action, feature_dir, wp_id)
+    work = _mission_work(feature_dir, owned)
+    normalized_wp_id = _resolve_wp_id(action, feature_dir, wp_id, work)
     if normalized_wp_id is None:
         raise ActionContextError(
             "WORK_PACKAGE_UNRESOLVED",
@@ -918,7 +942,7 @@ def _resolve_wp_bearing_fields(
         feature_dir,
         normalized_wp_id,
         resolve_lane_alias=resolve_lane_alias,
-        planned_lane=planned_lane,
+        work=work,
     )
     wp_workspace = resolve_workspace_for_wp(repo_root, mission_slug, normalized_wp_id, owned=owned)
 
@@ -937,87 +961,12 @@ def _resolve_wp_bearing_fields(
             wp_id=normalized_wp_id,
             mission_slug=mission_slug,
             agent=agent,
+            verdicts=work.verdict_moves(lane),
         ),
     }
 
 
-def _find_first_wp(feature_dir: Path, lane: str) -> str | None:
-    """Find the first WP with the given lane from the served status."""
-    import re as _re
-    from specify_cli.status import CanonicalStatusNotFoundError
-    from specify_cli.status import Lane
-    from specify_cli.status import get_wp_lane
-    from specify_cli.status import resolve_lane_alias
-
-    tasks_dir = feature_dir / "tasks"
-    if not tasks_dir.is_dir():
-        return None
-
-    for wp_file in sorted(tasks_dir.glob("WP*.md")):
-        wp_match = _re.match(r"(WP\d+)", wp_file.stem)
-        if wp_match is None:
-            continue
-        wp_id = wp_match.group(1)
-        try:
-            wp_lane_raw = str(get_wp_lane(feature_dir, wp_id))
-        except CanonicalStatusNotFoundError:
-            wp_lane_raw = Lane.PLANNED
-        # WPs with no canonical event yet (or an "uninitialized" sentinel) are
-        # treated as planned for the purposes of "find the first WP in this
-        # lane". This matches the legacy ``event_log_lanes.get(wp_id, "planned")``
-        # fallback that previous iterations used and keeps zero-migration
-        # support (FR-019) intact for missions that have not emitted events for
-        # every WP.
-        if wp_lane_raw == "uninitialized":
-            wp_lane_raw = Lane.PLANNED
-        wp_lane = resolve_lane_alias(wp_lane_raw)
-        if wp_lane == lane:
-            return wp_id
-    return None
-
-
-def _resolve_review_wp_id(feature_dir: Path) -> str | None:
-    """Find the WP to review: first ``for_review``, else a review-claimed WP."""
-    from specify_cli.status import CanonicalStatusNotFoundError
-    from specify_cli.status import Lane
-    from specify_cli.status import get_wp_lane
-    from specify_cli.status import read_events
-    from specify_cli.task_utils import extract_scalar, split_frontmatter
-
-    tasks_dir = feature_dir / "tasks"
-    if not tasks_dir.is_dir():
-        return None
-
-    try:
-        events = read_events(feature_dir)
-
-        candidate_wp_ids = _review_candidate_wp_ids(
-            tasks_dir,
-            extract_scalar=extract_scalar,
-            split_frontmatter=split_frontmatter,
-        )
-
-        review_ready_wp_id = _first_wp_in_lane(
-            feature_dir,
-            candidate_wp_ids,
-            target_lane=Lane.FOR_REVIEW,
-            get_wp_lane=get_wp_lane,
-        )
-        if review_ready_wp_id is not None:
-            return review_ready_wp_id
-
-        for candidate_wp_id in candidate_wp_ids:
-            candidate_lane = get_wp_lane(feature_dir, candidate_wp_id)
-            if candidate_lane not in (Lane.IN_PROGRESS, Lane.IN_REVIEW):
-                continue
-            if _is_review_claimed(events, candidate_wp_id, Lane=Lane):
-                return candidate_wp_id
-    except CanonicalStatusNotFoundError as exc:
-        raise ActionContextError("CANONICAL_STATUS_NOT_FOUND", str(exc)) from exc
-    return None
-
-
-def _review_candidate_wp_ids(
+def _candidate_wp_ids(
     tasks_dir: Path,
     *,
     extract_scalar: Callable[[str, str], str | None],
@@ -1032,54 +981,36 @@ def _review_candidate_wp_ids(
     return candidate_wp_ids
 
 
-def _first_wp_in_lane(
-    feature_dir: Path,
-    candidate_wp_ids: list[str],
-    *,
-    target_lane: object,
-    get_wp_lane: Callable[[Path, str], object],
-) -> str | None:
-    for candidate_wp_id in candidate_wp_ids:
-        if get_wp_lane(feature_dir, candidate_wp_id) == target_lane:
-            return candidate_wp_id
-    return None
-
-
-def _is_review_claimed(events: Sequence[Any], candidate_wp_id: str, *, Lane: Any) -> bool:
-    latest_event = next(
-        (event for event in reversed(events) if getattr(event, "wp_id", None) == candidate_wp_id),
-        None,
-    )
-    if latest_event is None:
-        return False
-    return bool(latest_event.to_lane == Lane.IN_REVIEW or (latest_event.to_lane == Lane.IN_PROGRESS and latest_event.review_ref == "action-review-claim"))
-
-
 def _resolve_wp_id(
     action: ActionName,
     feature_dir: Path,
     explicit_wp_id: str | None,
+    work: _MissionSteps,
 ) -> str | None:
-    from specify_cli.status import Lane
-
+    """The named WP, else the one the verb takes from the board by the Mission's recorded steps (``MissionWork.pick``)."""
     if explicit_wp_id:
         return explicit_wp_id.upper().split("-", 1)[0]
-
-    # Named residual (#8538, plan D5): with no WP given, the verbs pick one by fixed states
-    # (implement: planned, then in_progress; review: for_review), not by the step's activity
-    # (D3), because ``mission_runtime`` may not import ``runtime``. ``next`` names the WP itself,
-    # and narrows its hand-out to what these verbs accept (``MissionWork.handout_states``).
-    if action == "implement":
-        for lane in (Lane.PLANNED, Lane.IN_PROGRESS):
-            wp_id = _find_first_wp(feature_dir, lane)
-            if wp_id:
-                return wp_id
+    tasks_dir = feature_dir / "tasks"
+    if action not in ("implement", "review") or not tasks_dir.is_dir():
         return None
 
-    if action == "review":
-        return _resolve_review_wp_id(feature_dir)
+    from specify_cli.status import resolve_lane_alias
+    from specify_cli.task_utils import extract_scalar, split_frontmatter
 
-    return None
+    discontinued = _discontinued_wp_ids(feature_dir)
+    candidates = [wp_id for wp_id in _candidate_wp_ids(tasks_dir, extract_scalar=extract_scalar, split_frontmatter=split_frontmatter) if wp_id not in discontinued]
+    return work.pick(action, {wp_id: _resolve_wp_lane(feature_dir, wp_id, resolve_lane_alias=resolve_lane_alias, work=work) for wp_id in candidates})
+
+
+def _mission_work(feature_dir: Path, owned: OwnedCheckout | None) -> _MissionSteps:
+    """What the Mission's recorded steps do with its work packages, read through the status package (layer rule: no ``runtime`` import)."""
+    from specify_cli.status import TransitionError, resolve_mission_work
+
+    try:
+        work: _MissionSteps = resolve_mission_work(feature_dir, owned=owned)
+    except TransitionError as exc:
+        raise ActionContextError("MISSION_DEFINITION_UNREADABLE", str(exc)) from exc
+    return work
 
 
 def _resolve_coordination_branch(
@@ -4258,7 +4189,6 @@ def resolve_action_context(
 
     from specify_cli.core.dependency_graph import parse_wp_dependencies
     from specify_cli.core.paths import get_feature_target_branch
-    from specify_cli.status import Lane
     from specify_cli.status import resolve_lane_alias
     from specify_cli.task_utils import locate_work_package
     from specify_cli.workspace.context import resolve_workspace_for_wp
@@ -4366,7 +4296,6 @@ def resolve_action_context(
         parse_wp_dependencies=parse_wp_dependencies,
         resolve_workspace_for_wp=resolve_workspace_for_wp,
         resolve_lane_alias=resolve_lane_alias,
-        planned_lane=Lane.PLANNED,
         owned=owned,
     )
     return build_execution_context(**base_fields, **wp_fields)

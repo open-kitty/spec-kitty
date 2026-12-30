@@ -39,72 +39,25 @@ from specify_cli.workspace.context import (
 )
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork
 
 logger = logging.getLogger(__name__)
 
 
 RECOVERY_ACTOR = "recovery"
 
-# Status lanes that recovery can advance through (never past in_progress)
-_RECOVERY_CEILING = Lane.IN_PROGRESS
 
+def _recovery_path(state: str, work: MissionWork) -> tuple[str, ...]:
+    """The states recovery may still move a work package in ``state`` through, by the Mission's own steps.
 
-def _get_recovery_transitions(current_lane: Lane, *, lifecycle: RecordedLifecycle | None = None) -> list[Lane]:
-    """Return the ordered list of Lane transitions recovery may emit from *current_lane*.
-
-    Recovery is conservative: it never advances a WP past IN_PROGRESS.
-    Uses ``validate_transition()`` from the canonical status module, under the
-    Mission's lifecycle (FR-003), so the edges recovery walks are the ones its
-    moves are decided by.
-
-    The progression recovery may emit is: planned -> claimed -> in_progress.
-    Starting from *current_lane*, only transitions that are (a) allowed by the
-    lifecycle and (b) at or below the ceiling (IN_PROGRESS) are included.
-
-    ``lifecycle`` is the Mission's (``reconcile_status`` reads it). ``None`` (a scan
-    without a Mission read) gets the candidate progression unchecked: whether recovery
-    may have something to emit. ``reconcile_status`` decides each move under the
-    Mission's own lifecycle, and a Mission without one refuses
-    ``MISSION_HAS_NO_WORK_PACKAGES`` there (FR-005).
-
-    Guard conditions that depend on the WP (dependencies, etc.) are not checked
-    here because the actual transactional status emit in ``reconcile_status``
-    uses ``RECOVERY_ACTOR`` and handles guard failures by catching exceptions.
-
-    Returns an empty list when no recovery transition is possible.
+    Recovery is conservative: it finishes the claim that was interrupted (the claiming step's start,
+    ``planned -> claimed -> in_progress`` in the foundation lifecycle) and never goes past the state
+    that step works in. Empty for a work package that is there already, or that stands anywhere else.
+    The guards of each move are judged when ``reconcile_status`` writes it.
     """
-    from specify_cli.status import validate_transition, GuardContext  # noqa: PLC0415
-
-    # Ordered progression that recovery may advance through, capped at ceiling
-    _PROGRESSION = [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS]
-    try:
-        ceiling_index = _PROGRESSION.index(_RECOVERY_CEILING)
-        start_index = _PROGRESSION.index(current_lane)
-    except ValueError:
-        # current_lane or ceiling not in the recovery progression
-        return []
-
-    candidates = _PROGRESSION[start_index + 1 : ceiling_index + 1]
-    if lifecycle is None:
-        return candidates
-    result: list[Lane] = []
-    from_lane: Lane = current_lane
-    for target in candidates:
-        # Pass recovery context to satisfy actor/workspace guards.
-        # Recovery is always authoritative and always runs in a worktree.
-        ok, _err = validate_transition(
-            from_lane.value,
-            target.value,
-            GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-            lifecycle=lifecycle,
-        )
-        if ok:
-            result.append(target)
-            from_lane = target
-        else:
-            break
-    return result
+    if not work.starts_from(state):
+        return ()
+    return next((path for step in work.steps if work.claims(step) and (path := step.start_path(state))), ())
 
 
 @dataclass
@@ -241,15 +194,22 @@ def _resolve_recovery_status_surface(repo_root: Path, mission_slug: str) -> Stat
     return surface
 
 
-def _wp_lane(wp_lanes: Mapping[str, str], wp_id: str) -> str:
-    """The lane of *wp_id* in a scan's one reduction of the status log (#7539).
+def _wp_lanes(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """The recorded state of each work package in the scan's one read of the status (#7539)."""
+    return {wp_id: str(row["lane"]) for wp_id, row in rows.items() if "lane" in row}
 
-    A WP the log does not hold, or holds with a lane outside the state machine, is ``planned``.
+
+def _readable_work(repo_root: Path, mission_slug: str) -> MissionWork | None:
+    """What the Mission's recorded steps do with a work package; ``None`` when it cannot be read.
+
+    A scan goes on without it: the refusal is reported, with its code, where recovery would write.
     """
+    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
+
     try:
-        return str(Lane(wp_lanes.get(wp_id, Lane.PLANNED.value)).value)
-    except ValueError:
-        return str(Lane.PLANNED.value)
+        return _mission_work(repo_root, mission_slug)
+    except MissionDefinitionError:
+        return None
 
 
 def _find_wp_ids_for_lane(
@@ -404,7 +364,7 @@ def _compute_recovery_action(
     worktree_exists: bool,
     context_exists: bool,
     has_commits: bool,
-    status_lane: str,
+    status_behind: bool,
 ) -> str:
     """Map the (worktree, context, commits, status) signals to a recovery action.
 
@@ -417,7 +377,7 @@ def _compute_recovery_action(
     if not context_exists:
         # Worktree exists but the context file is gone.
         return "recreate_context"
-    if has_commits and bool(_get_recovery_transitions(Lane(status_lane))):
+    if has_commits and status_behind:
         # Everything exists but status is behind the filesystem reality.
         return "emit_transitions"
     return "no_action"
@@ -441,6 +401,7 @@ def _scan_live_branch_states(
     lane_branches: list[str],
     contexts_by_lane: dict[str, WorkspaceContext],
     wp_lanes: Mapping[str, str] | None = None,
+    work: MissionWork | None = None,
 ) -> list[RecoveryState]:
     """Build recovery states for every WP that still has a live lane branch.
 
@@ -451,6 +412,7 @@ def _scan_live_branch_states(
     *wp_lanes* is the caller's reduction, else the log is reduced at the first WP looked up.
     """
     recovery_states: list[RecoveryState] = []
+    initial = _initial_state(work)
     for branch in lane_branches:
         lane_id = parse_lane_id_from_branch(branch)
         if lane_id is None:
@@ -472,8 +434,8 @@ def _scan_live_branch_states(
         for wp_id in wp_ids:
             # STATUS leg: the per-WP lane comes from the event log (coord-aware).
             if wp_lanes is None:
-                wp_lanes = {key: str(row.get("lane", "planned")) for key, row in _served_rows(status_surface).items()}
-            status_lane = _wp_lane(wp_lanes, wp_id)
+                wp_lanes = _wp_lanes(_served_rows(status_surface))
+            status_lane = wp_lanes.get(wp_id, initial)
             recovery_states.append(
                 RecoveryState(
                     wp_id=wp_id,
@@ -488,7 +450,7 @@ def _scan_live_branch_states(
                         worktree_exists=worktree_exists,
                         context_exists=context_exists,
                         has_commits=has_commits,
-                        status_lane=status_lane,
+                        status_behind=work is None or bool(_recovery_path(status_lane, work)),
                     ),
                 )
             )
@@ -587,6 +549,7 @@ def _append_ready_to_start(
     *,
     ready_to_start: list[str],
     all_wp_lanes: dict[str, str],
+    initial: str,
 ) -> None:
     """Append synthetic ``ready_to_start_from_target`` states (de-duplicated)."""
     for wp_id in ready_to_start:
@@ -600,7 +563,7 @@ def _append_ready_to_start(
                 branch_exists=False,
                 worktree_exists=False,
                 context_exists=False,
-                status_lane=all_wp_lanes.get(wp_id, "planned"),
+                status_lane=all_wp_lanes.get(wp_id, initial),
                 has_commits=False,
                 recovery_action="no_action",
                 resolution_note="ready_to_start_from_target",
@@ -670,7 +633,8 @@ def scan_recovery_state(
     contexts_by_lane = _collect_contexts_by_lane(repo_root, mission_slug)
 
     rows = _served_rows(status_surface) if consult_status_events else {}
-    all_wp_lanes = {wp_id: str(row.get("lane", "planned")) for wp_id, row in rows.items()}
+    all_wp_lanes = _wp_lanes(rows)
+    work = _readable_work(repo_root, mission_slug)
     landed_wp_ids = frozenset(wp_id for wp_id, row in rows.items() if recorded_standing(row) is Standing.LANDED)
 
     recovery_states = _scan_live_branch_states(
@@ -682,6 +646,7 @@ def scan_recovery_state(
         lane_branches=lane_branches,
         contexts_by_lane=contexts_by_lane,
         wp_lanes=all_wp_lanes if consult_status_events else None,
+        work=work,
     )
 
     if not consult_status_events:
@@ -711,6 +676,7 @@ def scan_recovery_state(
         recovery_states,
         ready_to_start=ready_to_start,
         all_wp_lanes=all_wp_lanes,
+        initial=_initial_state(work),
     )
     return recovery_states
 
@@ -813,17 +779,25 @@ def recover_context(
     return context
 
 
-def _mission_lifecycle(repo_root: Path, mission_slug: str) -> RecordedLifecycle:
-    """The lifecycle the Mission's moves are decided by, from its PRIMARY record.
+def _initial_state(work: MissionWork | None) -> str:
+    """The state of a work package with nothing on record: the lifecycle's initial one, when it can be read."""
+    return (work.initial if work is not None else None) or str(Lane.UNINITIALIZED)
+
+
+def _mission_work(repo_root: Path, mission_slug: str) -> MissionWork:
+    """The steps the Mission's moves are decided by, from its PRIMARY record.
 
     A record that cannot be read, or no longer matches its fingerprint, raises its named
     ``MissionDefinitionError`` (``error_code``), and a Mission without Work Packages
     ``MissionHasNoWorkPackagesError`` (FR-005): recovery then emits nothing for the work
     package, and ``run_recovery`` reports the refusal with its code.
     """
-    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415
+    from runtime.next.lifecycle_definition import recorded_mission_work, recorded_work_package_lifecycle  # noqa: PLC0415
 
-    return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
+    mission_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    recorded_work_package_lifecycle(mission_dir)  # refuses a Mission without Work Packages by name
+    work: MissionWork = recorded_mission_work(mission_dir)
+    return work
 
 
 def reconcile_status(
@@ -834,7 +808,7 @@ def reconcile_status(
     """Emit missing status transitions to catch up with filesystem reality.
 
     When a branch exists with commits but status is behind, emit the
-    missing transitions. Never advances past in_progress.
+    missing transitions. Never advances past the state the claiming step works in.
 
     Returns the number of transitions emitted.
     """
@@ -850,23 +824,10 @@ def reconcile_status(
     # coord-topology missions ``write_dir`` is the coord-aware authority that
     # owns getting that worktree there (materialize, restore, or refuse loudly).
     feature_dir = placement_seam(repo_root, mission_slug).write_dir(MissionArtifactKind.STATUS_STATE).path
-    current_lane = state.status_lane
-
-    # Determine target lane based on evidence
-    if state.has_commits:
-        target = Lane.IN_PROGRESS
-    elif state.context_exists:
-        target = Lane.CLAIMED
-    else:
-        return 0
-
-    try:
-        current_lane_enum = Lane(current_lane)
-    except ValueError:
-        return 0
-    transitions = _get_recovery_transitions(current_lane_enum, lifecycle=_mission_lifecycle(repo_root, mission_slug))
-    if not transitions:
-        return 0
+    transitions = _recovery_path(state.status_lane, _mission_work(repo_root, mission_slug))
+    if not state.has_commits:
+        # A workspace and no commit proves the claim, not that work began.
+        transitions = transitions[:1] if state.context_exists else ()
 
     emitted = 0
     for next_lane in transitions:
@@ -876,7 +837,7 @@ def reconcile_status(
                     feature_dir=feature_dir,
                     mission_slug=mission_slug,
                     wp_id=state.wp_id,
-                    to_lane=next_lane,
+                    to_lane=Lane(next_lane),
                     actor=build_system_actor(RECOVERY_ACTOR),
                     reason=f"Recovered after crash -- branch {state.branch_name} exists" + (" with commits" if state.has_commits else ""),
                     execution_mode="worktree",
@@ -896,9 +857,6 @@ def reconcile_status(
                 type(exc).__name__,
                 exc,
             )
-            break
-
-        if next_lane == target:
             break
 
     return emitted
@@ -965,13 +923,8 @@ def run_recovery(
                 recovered_lanes_context.add(state.lane_id)
 
             # Step 3: Reconcile status (per WP, not per lane)
-            try:
-                _status_lane_enum = Lane(state.status_lane)
-            except ValueError:
-                _status_lane_enum = None
-            if state.has_commits and _status_lane_enum is not None and bool(_get_recovery_transitions(_status_lane_enum)):
-                emitted = reconcile_status(repo_root, mission_slug, state)
-                report.transitions_emitted += emitted
+            if state.has_commits:
+                report.transitions_emitted += reconcile_status(repo_root, mission_slug, state)
 
             if state.wp_id not in report.recovered_wps:
                 report.recovered_wps.append(state.wp_id)

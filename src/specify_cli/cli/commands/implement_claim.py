@@ -33,7 +33,6 @@ from specify_cli.coordination.surface_resolver import StatusReadPathNotFound
 from specify_cli.status import TransitionError
 from specify_cli.status import (
     ActorRole,
-    Lane,
     WorkPackageClaimConflict,
     WPInnerStateDelta,
     actor_from_option,
@@ -78,12 +77,6 @@ def dispatched_claim_identity(identity: DispatchedClaimIdentity | None) -> Itera
     finally:
         _DISPATCHED_CLAIM_IDENTITY.reset(token)
 
-
-#: The lanes ``start_implementation_status`` moves a WP out of. Only such a claim
-#: changes the WP's lane, and only a lane change ends in the claim commit
-#: (``_commit_wp_claim_status`` returns early otherwise); an ``in_progress``
-#: resume commits nothing.
-_CLAIM_COMMITTING_LANES = frozenset({Lane.PLANNED, Lane.CLAIMED})
 
 #: Printed when ``meta.json`` already differed from HEAD before the claim wrote the VCS lock into it (#5673).
 _META_DIRTY_BEFORE_CLAIM_WARNING = (
@@ -249,11 +242,13 @@ def _raise_if_claim_commit_head_mismatch(
         return
     # The one status read door (ADR 2026-11-06-2, WP05): the declared source, so an
     # unmaterialized coordination worktree reads the committed coordination branch.
-    from specify_cli.status import materialize_status, resolve_status_read
+    from specify_cli.status import materialize_status, resolve_mission_work, resolve_status_read
 
-    snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
-    current_lane = snapshot.work_packages.get(wp_id, {}).get("lane")
-    if current_lane not in _CLAIM_COMMITTING_LANES:
+    surface = resolve_status_read(repo_root, mission_slug)
+    current_lane = materialize_status(surface).work_packages.get(wp_id, {}).get("lane")
+    # Only a claim that starts the WP changes its state, and only a state change ends in the claim commit
+    # (``_commit_wp_claim_status`` returns early otherwise); a resume commits nothing.
+    if not resolve_mission_work(surface.parser_dir).starts_from(str(current_lane)):
         return
     try:
         destination_ref = placement_seam(repo_root, mission_slug).write_target(MissionArtifactKind.WORK_PACKAGE_TASK).ref
@@ -300,6 +295,7 @@ def claim_commit_paths(*, feature_dir: Path, meta_written: bool, wp_file: Path |
 def _stage_claim_writes(
     repo_root: Path,
     wp_id: str,
+    state: str,
     collect_paths: Callable[[], Iterable[Path]],
     resolve_checkout: Callable[[], Path] | None = None,
 ) -> None:
@@ -330,9 +326,9 @@ def _stage_claim_writes(
             run_git(checkout, "add", "--force", "--", *rel_paths)
     except Exception as exc:  # staging is best-effort: the claim's status write already landed
         console.print(f"[yellow]Warning:[/yellow] Could not stage the claim's changes: {exc}")
-        console.print(f"[cyan]→ {wp_id} moved to 'in_progress' (auto-commit disabled, changes left unstaged)[/cyan]")
+        console.print(f"[cyan]→ {wp_id} moved to '{state}' (auto-commit disabled, changes left unstaged)[/cyan]")
         return
-    console.print(f"[cyan]→ {wp_id} moved to 'in_progress' (auto-commit disabled, changes staged only)[/cyan]")
+    console.print(f"[cyan]→ {wp_id} moved to '{state}' (auto-commit disabled, changes staged only)[/cyan]")
 
 
 def _commit_wp_claim_status(
@@ -367,6 +363,7 @@ def _commit_wp_claim_status(
     """
     if status_result is None or not status_result.status_changed:
         return
+    state = str(status_result.to_lane)
     # Decided from what the claim observed, never from ``exists()``: a ``meta.json``
     # the operator had already modified is left as it is (#5673).
     commit_meta = meta_written and not meta_dirty_before
@@ -386,7 +383,7 @@ def _commit_wp_claim_status(
         )
 
     if not auto_commit:
-        _stage_claim_writes(repo_root, wp_id, gather, lambda: _claim_commit_checkout(repo_root, feature_dir, mission_slug))
+        _stage_claim_writes(repo_root, wp_id, state, gather, lambda: _claim_commit_checkout(repo_root, feature_dir, mission_slug))
         return
 
     commit_checkout = _claim_commit_checkout(repo_root, feature_dir, mission_slug)
@@ -394,7 +391,7 @@ def _commit_wp_claim_status(
     files_to_commit = gather()
     if not files_to_commit:
         # The claim is recorded in the ledger and wrote no file; there is nothing to commit.
-        console.print(f"[cyan]→ {wp_id} moved to 'in_progress'[/cyan]")
+        console.print(f"[cyan]→ {wp_id} moved to '{state}'[/cyan]")
         return
 
     commit_msg = f"chore: {wp_id} claimed for implementation"
@@ -421,7 +418,7 @@ def _commit_wp_claim_status(
             message=commit_msg,
             paths=tuple(files_to_commit),
         )
-        console.print(f"[cyan]→ {wp_id} moved to 'in_progress'[/cyan]")
+        console.print(f"[cyan]→ {wp_id} moved to '{state}'[/cyan]")
     except SafeCommitPathPolicyError:
         # #2155 (FR-002 / T011): a wrong-surface guard refusal is a real
         # defect, not an "Auto-commit skipped" warning — re-raise so it

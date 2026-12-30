@@ -1,14 +1,11 @@
-"""Committed-authority module — single acceptable-ending fold + terminal verdict.
+"""Committed-authority module — the terminal verdict of a Mission that landed.
 
-Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780), WP01
-IC-01/IC-02. Factors ONE authority atom that both fixes in this mission
-consume (D11, DIRECTIVE_044): a single status read per WP yielding lane
-+ ``reason_source``, folded through the shipped
-``specify_cli.status.is_finished`` authority — consumed here, never
-reimplemented (C-001).
+Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780). Whether a work
+package is finished is the Mission's recorded definition's to say
+(:func:`~specify_cli.status.is_finished`).
 
 Wording note on "committed": everywhere this module says "committed" (the
-module name, the ``WpEnding``/verdict docstrings) it
+module name, the verdict docstrings) it
 means the PRIMARY-surface (repo-root checkout) working tree — read via
 ``placement_seam(...).read_dir(MissionArtifactKind.PRIMARY_METADATA)`` — as
 opposed to the (possibly stale) coordination checkout. It is deliberately
@@ -19,17 +16,8 @@ after (D9/D14). This is intentional and fail-safe (a missing/corrupt file on
 that surface degrades rather than reading a stale ref), but a later reader
 should not infer git-commit-level immutability from "committed" here.
 
-Fail-loud contract (D6/C-003): a Mission with no ledger
-raises :class:`~specify_cli.status.lane_reader.CanonicalStatusNotFoundError`
-— this module's ``_require_event_log`` mirrors
-``specify_cli.status.lane_reader._require_event_log`` exactly. A naive
-``wp_snapshot_state`` swap would swallow this silently (see
-``research.md``/``tracer-design-decisions.md`` D6) — that trap is why the
-gate is explicit and separate from the read below.
-
-Single-read contract (C-004): each public function reads the served status exactly
-ONCE. ``mission_terminal_verdict`` reads it once for the WHOLE mission and judges
-every WP from that one snapshot.
+Single-read contract (C-004): ``mission_terminal_verdict`` reads the served status
+ONCE for the WHOLE mission and judges every WP from that one snapshot.
 
 Primary-surface contract (D9/D14/BLOCKER-1, unified #3829 items 1+4):
 ``mission_terminal_verdict`` anchors BOTH reads —
@@ -60,15 +48,12 @@ of pre-empting with a raw ``ValueError``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from specify_cli.status import (
-    CanonicalStatusNotFoundError,
-    Lane,
+    cancelled_mission_refusal,
     has_event_log,
-    is_discontinued,
     is_finished,
     materialize_snapshot,
 )
@@ -83,71 +68,6 @@ if TYPE_CHECKING:
 #: on the PRIMARY surface -> ``"none"`` (a genuinely-absent log is NOT a
 #: conflict — C-003/D9).
 TerminalVerdict = Literal["terminal", "blocked_conflict", "none"]
-
-
-@dataclass(frozen=True)
-class WpEnding:
-    """One WP's committed-authority ending: lane, acceptability, provenance source.
-
-    ``discontinued`` says an operator stopped the WP's work, which keeps its lane.
-    ``reason_source`` is the raw reduced-snapshot discriminator
-    (``specify_cli.status_lanes.OPERATOR_REASON_SOURCE`` or a synthetic
-    marker); ``None`` for a non-canceled WP, or a legacy snapshot lacking the
-    slot (mirrors :func:`~specify_cli.status_lanes.has_operator_provenance`'s
-    own ``None``-tolerant contract).
-    """
-
-    lane: str
-    acceptable: bool
-    reason_source: str | None
-    discontinued: bool = False
-
-
-def _require_event_log(feature_dir: Path) -> None:
-    """Raise ``CanonicalStatusNotFoundError`` when no committed event log exists.
-
-    Local mirror of ``specify_cli.status.lane_reader._require_event_log``
-    (D6/C-003): the explicit gate that preserves the fail-loud contract ahead
-    of the single reduction below, so a genuinely-absent log raises instead of
-    silently folding to an empty snapshot.
-    """
-    if not has_event_log(feature_dir):
-        from specify_cli.status.uninitialized_hint import (
-            feature_event_log_missing_error,
-        )
-
-        raise CanonicalStatusNotFoundError(feature_event_log_missing_error(feature_dir))
-
-
-def _fold_wp_state(wp_state: dict[str, Any] | None) -> WpEnding:
-    """Pure fold: one reduced WP state -> ``WpEnding`` via the shipped authority.
-
-    The ONE acceptable-ending fold (D11/IC-01): both ``wp_ending`` (per-WP)
-    and ``mission_terminal_verdict`` (all-WP) route through this single
-    private helper, so :func:`~specify_cli.status.is_finished` is asked in
-    exactly one place.
-    """
-    lane = str(wp_state.get("lane", Lane.GENESIS)) if wp_state is not None else str(Lane.UNINITIALIZED)
-    reason_source_raw = wp_state.get("reason_source") if wp_state is not None else None
-    reason_source = reason_source_raw if isinstance(reason_source_raw, str) else None
-    return WpEnding(lane=lane, acceptable=is_finished(wp_state), reason_source=reason_source, discontinued=is_discontinued(wp_state))
-
-
-def wp_ending(feature_dir: Path, wp_id: str) -> WpEnding:
-    """Return the committed-authority ending for one WP (IC-01).
-
-    Performs exactly ONE status reduction (C-004), fronted by the explicit
-    fail-loud event-log gate (C-003/D6). ``acceptable`` folds the reduced
-    row through the single shipped authority
-    (:func:`~specify_cli.status.is_finished` — consumed, never
-    reimplemented, C-001).
-
-    Raises ``CanonicalStatusNotFoundError`` when *feature_dir* carries no
-    committed event log at all.
-    """
-    _require_event_log(feature_dir)
-    snapshot = materialize_snapshot(feature_dir)
-    return _fold_wp_state(snapshot.work_packages.get(wp_id))
 
 
 def primary_surface_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> Path:
@@ -215,6 +135,21 @@ def _committed_surface(repo_root: Path, mission_slug: str, owned: OwnedCheckout 
     return feature_dir
 
 
+def cancelled_refusal(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> str | None:
+    """Why ``next`` goes no further on a Mission an operator cancelled, else ``None``; a handle the caller must classify declines."""
+    from specify_cli.core.paths import UnsafePathSegmentError
+    from mission_runtime import ActionContextError, MissionSelectorAmbiguous
+
+    try:
+        feature_dir = primary_surface_dir(repo_root, mission_slug, owned)
+    except (UnsafePathSegmentError, MissionSelectorAmbiguous, ActionContextError):
+        return None
+    if not (feature_dir / "meta.json").is_file():
+        return None
+    refusal: str | None = cancelled_mission_refusal(feature_dir)
+    return refusal
+
+
 def mission_terminal_verdict(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> TerminalVerdict:
     """Return the mission's committed-authority terminal verdict (IC-02).
 
@@ -245,5 +180,4 @@ def mission_terminal_verdict(repo_root: Path, mission_slug: str, owned: OwnedChe
     if not snapshot.work_packages:
         return "none"
 
-    endings = [_fold_wp_state(state) for state in snapshot.work_packages.values()]
-    return "terminal" if all(ending.acceptable for ending in endings) else "blocked_conflict"
+    return "terminal" if all(is_finished(row) for row in snapshot.work_packages.values()) else "blocked_conflict"

@@ -208,15 +208,19 @@ def is_execution_wedged(*, execution_has_begun: bool, lanes_present: bool) -> bo
 
 
 def any_work_package_left_planned(transitions: Iterable[Any]) -> bool:
-    """True when a non-migration transition moved a work package past ``planned`` (#7793).
+    """True when a non-migration transition moved a work package on from where it was seeded, the initial state (#7793).
 
-    The history half of "execution has begun": a work package rejected back to ``planned`` has
-    committed work although no work package sits outside ``planned`` now. One predicate shared by
+    The history half of "execution has begun": a work package rejected back to the initial
+    state has committed work although no work package sits outside it now. One predicate shared by
     ``finalize-tasks`` (``mission_finalize_planning_pin._execution_has_begun``) and ``doctor
     mission-state --fix`` (``migration.mission_state``), so both read the #4758 wedge the same way.
     Pure: callers read the transitions from their own status surface.
     """
     from specify_cli.status import is_migration_actor
 
-    not_started = {"planned", "genesis"}
-    return any(str(getattr(event, "to_lane", "")) not in not_started and not is_migration_actor(getattr(event, "actor", "")) for event in transitions)
+    # Only the seed leaves ``genesis``; every other recorded move left the state a work package stood in.
+    seed_sources = {"", "genesis"}
+    return any(
+        str(getattr(event, "from_lane", "")) not in {*seed_sources, str(getattr(event, "to_lane", ""))} and not is_migration_actor(getattr(event, "actor", ""))
+        for event in transitions
+    )

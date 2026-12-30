@@ -369,11 +369,12 @@ def _check_branches(ctx: _SettlementContext) -> None:
 
 
 def _check_not_started(planning_dir: Path) -> None:
-    from specify_cli.status import read_events
+    from specify_cli.status import read_events, resolve_work_package_lifecycle
 
-    started = sorted({str(event.wp_id) for event in read_events(planning_dir) if str(event.to_lane) != "planned"})
+    initial = resolve_work_package_lifecycle(planning_dir).initial
+    started = sorted({str(event.wp_id) for event in read_events(planning_dir) if str(event.to_lane) != initial})
     if started:
-        raise _refuse(f"work packages already moved past planned ({', '.join(started)}); a started Mission never re-settles.")
+        raise _refuse(f"work packages already moved past {initial} ({', '.join(started)}); a started Mission never re-settles.")
 
 
 def _check_coord_worktree_absent(ctx: _SettlementContext) -> None:

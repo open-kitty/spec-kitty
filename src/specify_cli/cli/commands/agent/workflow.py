@@ -88,7 +88,7 @@ from specify_cli.lanes.incorporate import INCORPORATE_CONFLICT_EXIT, Incorporate
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.review.cycle import next_review_feedback_source_path
 from specify_cli.status import feature_status_lock  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
-from specify_cli.status import FeatureStatusLockTimeoutError, Lane
+from specify_cli.status import FeatureStatusLockTimeoutError
 from specify_cli.status import (
     ResolvedBinding,
     read_wp_frontmatter,
@@ -1086,7 +1086,7 @@ def implement(
 
         # The work is handed to a performer under the established provider's guidance:
         # consult it before the workspace or the claim, so a refusal changes nothing.
-        _executor.refuse_without_governance(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id)
+        governed_step = _executor.refuse_without_governance(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id)
         # FR-017: the moves this command makes below are the implement step's: its role is decided with them, at the door.
         claim_stack.enter_context(_executor.step_authority(main_repo_root, mission_slug, action="implement", wp_id=normalized_wp_id))
 
@@ -1306,6 +1306,7 @@ def implement(
             review_feedback_file=review_feedback_file,
             mission_type=mission_type,
             deliverables_path=deliverables_path,
+            governed_step=governed_step,
             owned=None,  # owned is None until owned-mode implement/review is unblocked (#6321 forward-readiness)
         )
 
@@ -1415,14 +1416,14 @@ def _resolve_review_context(
 
 
 def _find_first_for_review_wp(repo_root: Path, mission_slug: str) -> str | None:
-    """Find the first WP file with lane: "for_review".
+    """The WP ``agent action review`` takes when none is named (:meth:`MissionWork.pick`): one waiting for review, else one under review.
 
     Args:
         repo_root: Repository root path
         mission_slug: Feature slug
 
     Returns:
-        WP ID of first for_review task, or None if not found
+        WP ID, or None when no WP is at a review
     """
     # WP04 / T017 / FR-002: tasks/ reads route through the planning seam
     # (WORK_PACKAGE_TASK → PRIMARY) so coord-topology missions find tasks/ on
@@ -1456,39 +1457,18 @@ def _find_first_for_review_wp(repo_root: Path, mission_slug: str) -> str | None:
         mission_slug=mission_slug,
         kind=MissionArtifactKind.STATUS_STATE,
     )
-    from specify_cli.status import read_events as _fr_read_events
-    from specify_cli.status import materialize_snapshot
+    from specify_cli.status import is_discontinued, materialize_snapshot, resolve_mission_work
 
-    _fr_events = _fr_read_events(_status_feature_dir)
-    _fr_lanes: dict = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(_status_feature_dir).work_packages.items()}
-
-    def _is_review_claimed(_wp_id: str) -> bool:
-        for _event in reversed(_fr_events):
-            if getattr(_event, "wp_id", None) == _wp_id:
-                return bool(
-                    _event.to_lane == Lane.IN_REVIEW  # new canonical shape
-                    or (
-                        _event.to_lane == Lane.IN_PROGRESS  # legacy shape
-                        and _event.review_ref == "action-review-claim"
-                    )
-                )
-        return False
-
+    work = resolve_mission_work(_status_feature_dir)
+    recorded = materialize_snapshot(_status_feature_dir).work_packages
+    standings: dict[str, str] = {}
     for wp_file in wp_files:
-        content = wp_file.read_text(encoding="utf-8-sig")
-        frontmatter, _, _ = split_frontmatter(content)
+        frontmatter, _, _ = split_frontmatter(wp_file.read_text(encoding="utf-8-sig"))
         wp_id = extract_scalar(frontmatter, "work_package_id")
-        if wp_id and _fr_lanes.get(wp_id, Lane.PLANNED) == Lane.FOR_REVIEW:
-            return wp_id
-
-    for wp_file in wp_files:
-        content = wp_file.read_text(encoding="utf-8-sig")
-        frontmatter, _, _ = split_frontmatter(content)
-        wp_id = extract_scalar(frontmatter, "work_package_id")
-        if wp_id and _fr_lanes.get(wp_id, Lane.PLANNED) in {Lane.IN_PROGRESS, Lane.IN_REVIEW} and _is_review_claimed(wp_id):
-            return wp_id
-
-    return None
+        if wp_id and not is_discontinued(recorded.get(wp_id)):
+            standings[wp_id] = str(recorded.get(wp_id, {}).get("lane") or work.initial)
+    picked: str | None = work.pick("review", standings)
+    return picked
 
 
 def _refuse_review_lane(message: str) -> typer.Exit:
@@ -1950,7 +1930,7 @@ def review(
             action="review",
         )
 
-        _executor.refuse_without_governance(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id)
+        governed_step = _executor.refuse_without_governance(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id)
 
         # FR-017: the review claim is the review step's move: its role is decided with it, at the door.
         with _executor.step_authority(main_repo_root, mission_slug, action="review", wp_id=normalized_wp_id):
@@ -2045,6 +2025,7 @@ def review(
             review_ctx=review_ctx,
             main_repo_root=main_repo_root,
             review_feedback_path=review_feedback_path,
+            governed_step=governed_step,
             owned=None,  # owned is None until owned-mode implement/review is unblocked (#6321 forward-readiness)
         )
 

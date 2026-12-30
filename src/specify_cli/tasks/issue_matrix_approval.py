@@ -33,7 +33,6 @@ if TYPE_CHECKING:
         IssueMatrixVerdict,
     )
 
-from specify_cli.status import Lane
 
 logger = logging.getLogger(__name__)
 
@@ -277,7 +276,7 @@ def issue_matrix_done_outcome(
 
     The one authority the terminality merge gate asks. ``blocker`` is the
     refusal, exactly as :func:`_issue_matrix_approval_blocker` returns it at
-    ``Lane.DONE``. ``judged_rows`` is the number of rows that one evaluation
+    ``final=True``. ``judged_rows`` is the number of rows that one evaluation
     judged, or ``None`` when no matrix exists. ``matrix_content=""`` means the
     coordination ref was read and holds no matrix
     (``IssueMatrixRefReadError.NOT_AUTHORED``): zero gating references then
@@ -286,7 +285,7 @@ def issue_matrix_done_outcome(
     """
     return _issue_matrix_blocker_outcome(
         feature_dir,
-        target_lane=Lane.DONE,
+        final=True,
         primary_feature_dir=primary_feature_dir,
         # Empty content reads as an absent artifact (issue_matrix_artifact_present).
         matrix_content=matrix_content,
@@ -296,14 +295,15 @@ def issue_matrix_done_outcome(
 def _issue_matrix_approval_blocker(
     feature_dir: Path,
     *,
-    target_lane: Lane | None = None,
+    final: bool = False,
     primary_feature_dir: Path | None = None,
     matrix_content: str | None = None,
 ) -> str | None:
     """Return a blocking message when referenced issues still lack final verdicts.
 
-    ``target_lane`` controls how the non-terminal ``in-mission`` verdict is
-    treated. At ``approved`` (or when unspecified) an ``in-mission`` row is
+    ``final`` says whether the move ends the work package (``done`` in the
+    foundation lifecycle) and controls how the non-terminal ``in-mission`` verdict
+    is treated. Short of that (``approved``) an ``in-mission`` row is
     acceptable — the issue is being closed by a later WP in this same mission,
     so a dependency chain is not blocked on its own downstream work. At ``done``
     (mission merge/acceptance) ``in-mission`` is rejected: every issue must have
@@ -353,7 +353,7 @@ def _issue_matrix_approval_blocker(
     """
     blocker, _judged_rows = _issue_matrix_blocker_outcome(
         feature_dir,
-        target_lane=target_lane,
+        final=final,
         primary_feature_dir=primary_feature_dir,
         matrix_content=matrix_content,
     )
@@ -363,7 +363,7 @@ def _issue_matrix_approval_blocker(
 def _issue_matrix_blocker_outcome(
     feature_dir: Path,
     *,
-    target_lane: Lane | None,
+    final: bool,
     primary_feature_dir: Path | None,
     matrix_content: str | None,
 ) -> tuple[str | None, int | None]:
@@ -396,7 +396,7 @@ def _issue_matrix_blocker_outcome(
         # the end of it, byte-identical to before. At ``done`` a PRESENT
         # matrix is still judged whole (diagnostics and ``in-mission`` rows);
         # a missing one is nothing to enforce.
-        if target_lane != Lane.DONE or not _issue_matrix_present(feature_dir, matrix_content):
+        if not final or not _issue_matrix_present(feature_dir, matrix_content):
             return None, None
     elif not _issue_matrix_present(feature_dir, matrix_content):
         return _missing_issue_matrix_message(feature_dir, [f"#{ref.number}" for ref in gating_refs]), None
@@ -406,7 +406,7 @@ def _issue_matrix_blocker_outcome(
         spec_feature_dir=spec_feature_dir,
         matrix_content=matrix_content,
     )
-    if target_lane != Lane.DONE:
+    if not final:
         unresolved_in_mission = []
 
     judged_rows = len(result.rows)
@@ -419,7 +419,7 @@ def _issue_matrix_blocker_outcome(
     # the operator and the per-row cause.
     diagnostic_lines = _issue_matrix_diagnostic_lines(result)
 
-    hint = _FILL_VERDICTS_BEFORE_DONE_HINT if target_lane == Lane.DONE else _FILL_VERDICTS_HINT
+    hint = _FILL_VERDICTS_BEFORE_DONE_HINT if final else _FILL_VERDICTS_HINT
     # #6450 (7): two different families reach this point, and only ONE of them is
     # missing a verdict. A row that is absent, ``in-mission`` or a schema-invalid
     # ``unknown`` placeholder means the operator owes a verdict, so the header and

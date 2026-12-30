@@ -25,10 +25,10 @@ from specify_cli.missions._read_path_resolver import (
     resolve_bare_modern_mission_dir_name,
 )
 from specify_cli.status import StoreError
-from specify_cli.status import normalize_wp_id, parse_review_result_json, refuse_seed_shaped_identity
+from specify_cli.status import normalize_wp_id, parse_review_result_json, refuse_seed_shaped_identity, resolve_mission_work
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
     from specify_cli.status import LedgerRepair, MissionStatus
     from specify_cli.status.read_surface import StatusReadSurface
 
@@ -257,6 +257,7 @@ def _resolve_mission_status_for_repo(
 
 
 def _enforce_emit_for_review_gate(
+    work: MissionWork,
     json_output: bool,
     main_repo_root: Path,
     mission_slug: str,
@@ -282,9 +283,9 @@ def _enforce_emit_for_review_gate(
         GateDecision,
         evaluate_for_review_gate,
     )
-    from specify_cli.status import Lane, resolve_lane_alias
+    from specify_cli.status import resolve_lane_alias
 
-    if resolve_lane_alias(to) != Lane.FOR_REVIEW:
+    if resolve_lane_alias(to) not in work.hand_in_states():
         return
 
     decision: GateDecision = evaluate_for_review_gate(main_repo_root, mission_slug, wp_id, force=force)
@@ -465,13 +466,15 @@ def emit(
                 _output_error(json_output, str(exc))
                 raise typer.Exit(1)
 
+        # Every name-dependent question below is the Mission's recorded definition's to answer.
+        work = resolve_mission_work(feature_dir)
         # FR-011: the shared, topology-aware for_review commit gate -- no-ops
-        # unless the alias-resolved target lane is for_review; it runs
+        # unless the move hands work in (for_review); it runs
         # immediately before the transition is emitted.
-        _enforce_emit_for_review_gate(json_output, main_repo_root, mission_slug, wp_id, to, force)
+        _enforce_emit_for_review_gate(work, json_output, main_repo_root, mission_slug, wp_id, to, force)
 
         # Lazy import to avoid circular imports
-        from specify_cli.status import Lane, TransitionError
+        from specify_cli.status import TransitionError
         from specify_cli.status import TransitionRequest, claim_policy_metadata, resolve_lane_alias
         from specify_cli.lanes.lane_tip import record_tip_for_wp
 
@@ -499,7 +502,7 @@ def emit(
                     repo_root=main_repo_root,
                     # #5781: a claim records the claiming agent through the one claim-sidecar
                     # builder, like every other claim path; emit has no live shell to stamp.
-                    policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) == Lane.CLAIMED else None,
+                    policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) in work.claimed_states() else None,
                 )
             )
 
@@ -510,7 +513,7 @@ def emit(
         # the pre-transition gate decision, which loses lane_branch under
         # --force) so a forced transition still records. Best-effort: never
         # raises, never fails a transition that has already landed.
-        if event.to_lane == Lane.FOR_REVIEW:
+        if event.to_lane in work.hand_in_states():
             record_tip_for_wp(main_repo_root, mission_slug, wp_id)
 
         from specify_cli.consolidation.approved_bound import unstamped_approval_warning
@@ -520,7 +523,7 @@ def emit(
         if warning is not None:
             typer.echo(warning, err=True)
         try:
-            claim_warning = profileless_claim_warning(event)
+            claim_warning = profileless_claim_warning(event, work)
         except Exception:
             # Advisory only, printed after the transition landed (#7712): an event the
             # shell cannot classify never turns a recorded transition into a failed command.
@@ -764,7 +767,7 @@ def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
     lifecycle = _recorded_lifecycle_or_finding(feature_dir, result)
     if lifecycle is not None:
         result.errors.extend(validate_transition_legality(status_events, lifecycle))
-    result.errors.extend(validate_done_evidence(status_events))
+        result.errors.extend(validate_done_evidence(status_events, lifecycle.work))
     return True
 
 

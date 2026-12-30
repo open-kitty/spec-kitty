@@ -493,9 +493,9 @@ def _requirement_kinds_gap_remediation(gap: str, mission_slug: str, mission_type
         # the Mission is created again from a definition that declares its requirement kinds.
         return (
             f"Mission {mission_slug!r} recorded a {mission_type or 'Mission Type'} definition that declares no requirement kind "
-            "(from before Charter rc.7 / Open Packs v0.3.0): the type requires a substantive spec, so its spec cannot be judged. "
-            "A recorded definition is never changed: create the Mission again from a definition that declares requirement kinds, "
-            "and carry its spec over.",
+            "but requires a substantive spec, so its spec cannot be judged. "
+            "If the Mission Type still declares none, add `requirement_kinds` to it, or set `requires_substantive_spec: false`. "
+            "A recorded definition is never changed: create the Mission again from the corrected type, and carry its spec over.",
             [],
         )
     return (

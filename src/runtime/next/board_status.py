@@ -16,18 +16,22 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from specify_cli.status import (
+    CanonicalStatusNotFoundError,
     Lane,
     StatusReadSurface,
     StatusSnapshot,
     compute_weighted_progress,
+    get_all_wp_snapshots,
+    is_discontinued,
     materialize_status,
 )
 
-__all__ = ["BoardStatus", "board_status_from_surface"]
+__all__ = ["BoardStatus", "board_status_from_surface", "discontinued_wps"]
 
 _logger = logging.getLogger(__name__)
 
@@ -86,3 +90,18 @@ def _lanes_from_states(states: Mapping[str, Mapping[str, Any]]) -> dict[str, Lan
 
 def _describe(surface: StatusReadSurface) -> str:
     return str(surface.path) if surface.path is not None else f"{surface.ref} ({surface.mission_dir_name})"
+
+
+def discontinued_wps(status_dir: Path, board: BoardStatus | None) -> frozenset[str]:
+    """The work packages an operator discontinued, which ``next`` neither hands out nor waits for; from ``board`` when given.
+
+    One keeps its state, so its state alone never says it.
+    """
+    if board is not None:
+        rows: Mapping[str, Mapping[str, Any]] = board.wp_states
+    else:
+        try:
+            rows = get_all_wp_snapshots(status_dir)
+        except CanonicalStatusNotFoundError:
+            return frozenset()
+    return frozenset(wp_id for wp_id, row in rows.items() if is_discontinued(row))

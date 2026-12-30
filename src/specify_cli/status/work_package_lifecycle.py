@@ -7,13 +7,14 @@ creation stays with the caller; durable lane transitions live here.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from specify_cli.status.actor import ActorRole
-from specify_cli.status.emit import TransitionError, discontinued_refusal
+from specify_cli.status.emit import TransitionError, discontinued_refusal, resolve_mission_work
 from specify_cli.status.models import parse_agent_boundary_string
 from specify_cli.status.locking import feature_status_lock
 from specify_cli.status.mission_write import mission_lock_key
@@ -31,6 +32,13 @@ from specify_cli.status.models import (
     is_migration_actor,
 )
 from specify_cli.workspace import canonicalize_feature_dir
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork, StepWork
+
+#: The ``agent action`` verbs, as ``runtime.next.lifecycle_definition`` names them (it imports this package).
+CLAIM_VERB = "implement"
+REVIEW_VERB = "review"
 
 #: Placeholder assignee identities written by callers that claim a WP without
 #: a real agent identity (``implement-command`` — the internal ``spec-kitty
@@ -70,12 +78,12 @@ class WorkPackageClaimConflict(TransitionError):
         requesting_actor: ActorField,
         *,
         review: bool = False,
-        submitted: bool = False,
+        submitted: str | None = None,
     ) -> None:
-        if submitted:
-            # A for_review WP is a submission, not a claim: say who may withdraw it.
+        if submitted is not None:
+            # A WP handed in for review (it stands in *submitted*) is a submission, not a claim: say who may withdraw it.
             holder = claimed_by if claimed_by not in ("", _UNKNOWN_ACTOR) else "none on record"
-            super().__init__(f"WP {wp_id} is in for_review; only its implementer of record ({holder}) may withdraw it, or an operator with {FORCE_NOTE_HINT}")
+            super().__init__(f"WP {wp_id} is in {submitted}; only its implementer of record ({holder}) may withdraw it, or an operator with {FORCE_NOTE_HINT}")
         else:
             kind = "review" if review else "implementation"
             super().__init__(f"WP {wp_id} is already claimed for {kind} by '{claimed_by}'")
@@ -204,18 +212,17 @@ def is_stand_in(actor: object | None) -> bool:
 
 #: An unforced approval that would record a stand-in as its reviewer (Operator ruling "Refuse unless named", 29 Dec 2026).
 REVIEWER_NOT_NAMED = "REVIEWER_NOT_NAMED"
-_APPROVING_LANES = frozenset({Lane.APPROVED, Lane.DONE})
 
 
-def reviewer_not_named_refusal(wp_id: str, to_lane: str, actor: object | None, *, force: bool) -> str | None:
-    """Why an unforced move into ``approved`` or ``done`` recorded by *actor* is refused, or ``None``.
+def reviewer_not_named_refusal(wp_id: str, actor: object | None, *, approving: bool, force: bool) -> str | None:
+    """Why an unforced approving move (``MissionWork.approval_states``) recorded by *actor* is refused, or ``None``.
 
     A placeholder or a blank actor names nobody, so no guard could tell the approver from the
     implementer. A migration seed and a system write (``consolidate``'s own ``done``) are no
     approval by anyone and pass. This is no independence check: that is the recorded lifecycle's
     ``review-independent`` guard.
     """
-    if force or to_lane not in _APPROVING_LANES or classify_actor(actor) not in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
+    if force or not approving or classify_actor(actor) not in (ActorClass.PLACEHOLDER, ActorClass.UNKNOWN):
         return None
     return (
         f"{REVIEWER_NOT_NAMED}: {wp_id} cannot be approved without a reviewer identity: the approval would be recorded as the "
@@ -263,6 +270,7 @@ def _admits_implementer_of_record(
     wp_id: str,
     actor: ActorField,
     repo_root: Path | None,
+    work: MissionWork,
 ) -> bool:
     """Whether ``actor`` is ``wp_id``'s implementer of record (#5377).
 
@@ -278,12 +286,9 @@ def _admits_implementer_of_record(
     if events is None:
         return False
     try:
-        return is_latest_implementer(latest_implementer_actor(events, wp_id), actor)
+        return is_latest_implementer(latest_implementer_actor(events, wp_id, work), actor)
     except Exception:  # fail closed toward the existing claim-conflict refusal (#5377)
         return False
-
-
-_REVIEW_LANES: frozenset[Lane] = frozenset({Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED})
 
 
 def _reject_force_outside_review_lanes(
@@ -291,14 +296,27 @@ def _reject_force_outside_review_lanes(
     current_lane: Lane,
     review_lane_exit: bool,
     operator_force_note: str | None,
+    submitted: Collection[str],
 ) -> None:
-    """Refuse an operator force, before any write, unless the WP is in a review lane."""
+    """Refuse an operator force, before any write, unless the WP is past the work its claiming step does (*submitted*)."""
     if operator_force_note is None:
         return
     if not operator_force_note.strip():
         raise WorkPackageStartRejected(FORCE_NOTE_REQUIRED)
-    if not review_lane_exit or current_lane not in _REVIEW_LANES:
-        raise WorkPackageStartRejected(f"--force only applies to a WP in for_review, in_review or approved; {wp_id} is in '{current_lane}'")
+    if not review_lane_exit or current_lane not in submitted:
+        named = ", ".join(sorted(submitted)) or "a state that follows the implementation"
+        raise WorkPackageStartRejected(f"--force only applies to a WP in {named}; {wp_id} is in '{current_lane}'")
+
+
+def _start_blocked_by_choice(wp_id: str, step: StepWork, state: str) -> None:
+    """Refuse a start the definition leaves open: *step* declares several moves out of *state* that all keep the work in the step."""
+    choices = step.start_choices(state)
+    if choices:
+        named = ", ".join(f"--to {choice}" for choice in choices)
+        raise WorkPackageStartRejected(
+            f"WP {wp_id} is in '{state}', and step {step.id!r} declares more than one move that starts its work: {named}. "
+            f"Make the one that applies with `spec-kitty agent tasks move-task {wp_id} <move>`"
+        )
 
 
 def _review_lane_exit_reason(
@@ -311,17 +329,19 @@ def _review_lane_exit_reason(
     actor: ActorField,
     repo_root: Path | None,
     operator_force_note: str | None,
+    work: MissionWork,
+    target: str,
 ) -> str:
     """Return the honest event reason for leaving a review lane, or raise the refusal (#5446)."""
     if operator_force_note is not None:
-        _refuse_undeclared_withdrawal(feature_dir, wp_id, current_lane, forced=True)
+        _refuse_undeclared_withdrawal(work, wp_id, current_lane, target, forced=True)
         return f"Operator force: {operator_force_note.strip()}"
-    if current_lane == Lane.IN_REVIEW:
+    if current_lane in work.held_states():
         raise WorkPackageClaimConflict(wp_id, str(current_actor or _UNKNOWN_ACTOR), actor, review=True)
-    if current_lane == Lane.APPROVED:
+    if work.activity(current_lane) is None:
         raise WorkPackageStartRejected(
-            f"WP {wp_id} is approved; implementation cannot resume it. To rework it run "
-            f"`spec-kitty agent tasks move-task {wp_id} --to planned --review-feedback-file <file>`, "
+            f"WP {wp_id} is {current_lane}; implementation cannot resume it. To rework it run "
+            f"`spec-kitty agent tasks move-task {wp_id} --to {work.initial} --review-feedback-file <file>`, "
             f"or, as an operator, {FORCE_NOTE_HINT}"
         )
     if not _admits_implementer_of_record(
@@ -330,43 +350,40 @@ def _review_lane_exit_reason(
         wp_id=wp_id,
         actor=actor,
         repo_root=repo_root,
+        work=work,
     ):
         raise WorkPackageClaimConflict(
             wp_id,
-            _implementer_of_record_label(feature_dir, mission_slug, wp_id, repo_root),
+            _implementer_of_record_label(feature_dir, mission_slug, wp_id, repo_root, work),
             actor,
-            submitted=True,
+            submitted=str(current_lane),
         )
-    _refuse_undeclared_withdrawal(feature_dir, wp_id, current_lane)
-    return f"Implementer of record withdrew {wp_id} from for_review to continue implementation"
+    _refuse_undeclared_withdrawal(work, wp_id, current_lane, target)
+    return f"Implementer of record withdrew {wp_id} from {current_lane} to continue implementation"
 
 
-def _refuse_undeclared_withdrawal(feature_dir: Path, wp_id: str, current_lane: Lane, *, forced: bool = False) -> None:
-    """Refuse a withdrawal to ``in_progress`` when the Mission's recorded lifecycle does not declare it.
+def _refuse_undeclared_withdrawal(work: MissionWork, wp_id: str, current_lane: Lane, target: str, *, forced: bool = False) -> None:
+    """Refuse a withdrawal to *target*, the state implementation is done in, when the Mission's recorded lifecycle does not declare it.
 
     Force bridges the guards of a declared edge, never the edge (FR-009): neither the force
     Core adds to the implementer's withdrawal nor an operator's explicit ``--force --note``
     crosses an edge the recorded lifecycle lacks. The route is an authored edge (Open Packs
-    #531 authors the withdrawal ``for_review -> in_progress`` on operator authority); until a
-    recorded definition carries it, the move is refused. An unreadable record refuses by name
-    (``TransitionError``), as every move does, and a Mission without Work Packages by
-    ``MISSION_HAS_NO_WORK_PACKAGES``.
+    #531 authors the withdrawal ``for_review -> in_progress`` on operator authority).
     """
-    from specify_cli.status.emit import resolve_work_package_lifecycle
     from specify_cli.status.transitions import lifecycle_allows_edge
 
-    lifecycle = resolve_work_package_lifecycle(feature_dir)
-    if lifecycle_allows_edge(lifecycle, current_lane, Lane.IN_PROGRESS):
+    lifecycle = work.lifecycle
+    if lifecycle is None or lifecycle_allows_edge(lifecycle, current_lane, target):
         return
     raise WorkPackageStartRejected(
-        f"WP {wp_id} is in {current_lane}, and {current_lane} -> {Lane.IN_PROGRESS} is not an edge of this Mission's "
+        f"WP {wp_id} is in {current_lane}, and {current_lane} -> {target} is not an edge of this Mission's "
         f"lifecycle {lifecycle.id!r} (recorded in its mission-type definition), so it cannot be withdrawn"
         + (", forced or not: force bridges the guards of a declared edge, never the edge. " if forced else ". ")
         + "The route is an edge the Mission Type authors; nothing was written."
     )
 
 
-def _implementer_of_record_label(feature_dir: Path, mission_slug: str, wp_id: str, repo_root: Path | None) -> str:
+def _implementer_of_record_label(feature_dir: Path, mission_slug: str, wp_id: str, repo_root: Path | None, work: MissionWork) -> str:
     """Name the implementer of record for a refusal message; ``"unknown"`` on any read failure.
 
     A structured actor (#6400) is named by its full ``tool:model:profile`` identity
@@ -378,7 +395,7 @@ def _implementer_of_record_label(feature_dir: Path, mission_slug: str, wp_id: st
     if events is None:
         return _UNKNOWN_ACTOR
     try:
-        event = latest_implementer_event(events, wp_id)
+        event = latest_implementer_event(events, wp_id, work)
         if event is None:
             return _UNKNOWN_ACTOR
         if isinstance(event.actor, dict):
@@ -422,13 +439,18 @@ def start_implementation_status(
     operator_force_note: str | None = None,
     annotation_delta: WPInnerStateDelta | None = None,
 ) -> WorkPackageStartResult:
-    """Idempotently move a WP into ``in_progress`` for an implementation actor.
+    """Idempotently start a WP's implementation, along the moves its claiming step declares.
+
+    The states come from the Mission's recorded definition: the claim goes from the
+    lifecycle's initial state through :meth:`~runtime.next.lifecycle_definition.StepWork.start_path`
+    (the foundation's ``planned -> claimed -> in_progress``), in one batch, and a WP
+    already on that path is continued or resumed.
 
     ``review_lane_exit`` is an explicit opt-in held only by ``agent action
-    implement``: without it every review lane (``for_review``, ``in_review``,
-    ``approved``) is rejected. With it, a review lane is left only by the
-    implementer of record withdrawing an unclaimed ``for_review`` submission, or
-    by an operator supplying ``operator_force_note`` (#5446).
+    implement``: without it a WP its claiming step already handed over is rejected.
+    With it, that state is left only by the implementer of record withdrawing a
+    submission no reviewer holds, or by an operator supplying ``operator_force_note``
+    (#5446).
     """
     # Lazy import breaks the status↔coordination cycle (status/__init__ imports
     # this module; coordination.status_transition imports back into status via
@@ -457,90 +479,52 @@ def start_implementation_status(
         if current_lane == Lane.GENESIS:
             raise WorkPackageStartRejected(f"WP {wp_id} is not finalized; run `spec-kitty agent mission finalize-tasks`")
 
-        _reject_force_outside_review_lanes(wp_id, current_lane, review_lane_exit, operator_force_note)
+        work = resolve_mission_work(feature_dir)
+        submitted = work.submitted_states()
+        _reject_force_outside_review_lanes(wp_id, current_lane, review_lane_exit, operator_force_note, submitted)
 
-        if current_lane == Lane.PLANNED:
-            events = emit_status_transition_batch_transactional(
-                [
-                    TransitionRequest(
-                        feature_dir=feature_dir,
-                        mission_slug=mission_slug,
-                        wp_id=wp_id,
-                        to_lane=Lane.CLAIMED,
-                        actor=actor,
-                        execution_mode=execution_mode,
-                        repo_root=repo_root,
-                        policy_metadata=policy_metadata,
-                    ),
-                    TransitionRequest(
-                        feature_dir=feature_dir,
-                        mission_slug=mission_slug,
-                        wp_id=wp_id,
-                        to_lane=Lane.IN_PROGRESS,
-                        actor=actor,
-                        workspace_context=workspace_context,
-                        execution_mode=execution_mode,
-                        repo_root=repo_root,
-                        policy_metadata=policy_metadata,
-                        annotation_delta=annotation_delta,
-                    ),
-                ],
-            )
-            _consume_pre_resolution_base(lock_root, mission_slug, wp_id)
-            return WorkPackageStartResult(
-                wp_id,
-                Lane.PLANNED,
-                Lane.IN_PROGRESS,
-                actor,
-                tuple(events),
-                claimed_by=actor_identity_str(actor),
-            )
-
-        if current_lane == Lane.CLAIMED:
-            if not _actors_compatible(current_actor, actor, allow_generic_existing=True):
-                raise WorkPackageClaimConflict(wp_id, current_actor or _UNKNOWN_ACTOR, actor)
-            events = emit_status_transition_batch_transactional(
-                [
-                    TransitionRequest(
-                        feature_dir=feature_dir,
-                        mission_slug=mission_slug,
-                        wp_id=wp_id,
-                        to_lane=Lane.IN_PROGRESS,
-                        actor=actor,
-                        workspace_context=workspace_context,
-                        execution_mode=execution_mode,
-                        repo_root=repo_root,
-                        policy_metadata=policy_metadata,
-                        annotation_delta=annotation_delta,
-                    )
-                ],
-            )
-            _consume_pre_resolution_base(lock_root, mission_slug, wp_id)
-            return WorkPackageStartResult(
-                wp_id,
-                Lane.CLAIMED,
-                Lane.IN_PROGRESS,
-                actor,
-                tuple(events),
-                claimed_by=actor_identity_str(actor),
-            )
-
-        if current_lane == Lane.IN_PROGRESS:
-            if not _actors_compatible(current_actor, actor, allow_generic_existing=True):
+        step = work.step_performed(CLAIM_VERB, current_lane)
+        path = step.start_path(str(work.initial)) if step is not None else ()
+        stages = (str(work.initial), *path)
+        if step is not None and current_lane in stages:
+            if current_lane != work.initial and not _actors_compatible(current_actor, actor, allow_generic_existing=True):
                 # #5377: after a reviewer's rework verdict the slot holds the
                 # reviewer; the implementer of record still resumes (no event).
-                if not _admits_implementer_of_record(
+                if current_lane != stages[-1] or not _admits_implementer_of_record(
                     feature_dir=feature_dir,
                     mission_slug=mission_slug,
                     wp_id=wp_id,
                     actor=actor,
                     repo_root=repo_root,
+                    work=work,
                 ):
                     raise WorkPackageClaimConflict(wp_id, current_actor or _UNKNOWN_ACTOR, actor)
-                return WorkPackageStartResult(wp_id, Lane.IN_PROGRESS, Lane.IN_PROGRESS, actor, (), no_op=True, claimed_by=actor_identity_str(actor))
-            return WorkPackageStartResult(wp_id, Lane.IN_PROGRESS, Lane.IN_PROGRESS, actor, (), no_op=True, claimed_by=current_actor)
+                return WorkPackageStartResult(wp_id, current_lane, current_lane, actor, (), no_op=True, claimed_by=actor_identity_str(actor))
+            _start_blocked_by_choice(wp_id, step, current_lane)
+            hops = stages[stages.index(current_lane) + 1 :]
+            if not hops:
+                return WorkPackageStartResult(wp_id, current_lane, current_lane, actor, (), no_op=True, claimed_by=current_actor)
+            events = emit_status_transition_batch_transactional(
+                [
+                    TransitionRequest(
+                        feature_dir=feature_dir,
+                        mission_slug=mission_slug,
+                        wp_id=wp_id,
+                        to_lane=Lane(hop),
+                        actor=actor,
+                        workspace_context=workspace_context if hop == hops[-1] else None,
+                        execution_mode=execution_mode,
+                        repo_root=repo_root,
+                        policy_metadata=policy_metadata,
+                        annotation_delta=annotation_delta if hop == hops[-1] else None,
+                    )
+                    for hop in hops
+                ],
+            )
+            _consume_pre_resolution_base(lock_root, mission_slug, wp_id)
+            return WorkPackageStartResult(wp_id, current_lane, Lane(hops[-1]), actor, tuple(events), claimed_by=actor_identity_str(actor))
 
-        if review_lane_exit and current_lane in _REVIEW_LANES:
+        if review_lane_exit and path and current_lane in submitted:
             reason = _review_lane_exit_reason(
                 feature_dir=feature_dir,
                 mission_slug=mission_slug,
@@ -550,13 +534,15 @@ def start_implementation_status(
                 actor=actor,
                 repo_root=repo_root,
                 operator_force_note=operator_force_note,
+                work=work,
+                target=path[-1],
             )
             event = emit_status_transition_transactional(
                 TransitionRequest(
                     feature_dir=feature_dir,
                     mission_slug=mission_slug,
                     wp_id=wp_id,
-                    to_lane=Lane.IN_PROGRESS,
+                    to_lane=Lane(path[-1]),
                     actor=actor,
                     force=True,
                     reason=reason,
@@ -570,7 +556,7 @@ def start_implementation_status(
             return WorkPackageStartResult(
                 wp_id,
                 current_lane,
-                Lane.IN_PROGRESS,
+                Lane(path[-1]),
                 actor,
                 (event,),
                 claimed_by=actor_identity_str(actor),
@@ -592,10 +578,16 @@ def start_review_status(
     review_ref: str | None = "action-review-claim",
     annotation_delta: WPInnerStateDelta | None = None,
 ) -> WorkPackageStartResult:
-    """Idempotently move a WP into ``in_review`` for a reviewer actor."""
+    """Idempotently start the judging step of a WP for a reviewer actor, along the moves that step declares.
+
+    The step is the one the WP's standing belongs to. Its start moves the WP to where the
+    reviewer holds it (the foundation's ``for_review -> in_review``). A step that declares
+    only the moves that end it (approve, send back) is started where the WP stands: nothing
+    is recorded until the reviewer decides.
+    """
     # Lazy import breaks the status↔coordination cycle (see start_implementation_status).
     from specify_cli.coordination.status_transition import (
-        emit_status_transition_transactional,
+        emit_status_transition_batch_transactional,
         read_current_wp_state_transactional,
     )
 
@@ -614,33 +606,33 @@ def start_review_status(
         current_actor = current.actor
         current_role = current.role
 
-        if current_lane == Lane.FOR_REVIEW:
-            event = emit_status_transition_transactional(
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug=mission_slug,
-                    wp_id=wp_id,
-                    to_lane=Lane.IN_REVIEW,
-                    actor=actor,
-                    reason="Started review via action command",
-                    review_ref=review_ref,
-                    workspace_context=workspace_context,
-                    execution_mode=execution_mode,
-                    repo_root=repo_root,
-                    policy_metadata=policy_metadata,
-                    annotation_delta=annotation_delta,
-                ),
-            )
-            return WorkPackageStartResult(
-                wp_id,
-                Lane.FOR_REVIEW,
-                Lane.IN_REVIEW,
-                actor,
-                (event,),
-                claimed_by=actor_identity_str(actor),
-            )
+        work = resolve_mission_work(feature_dir)
+        step = work.step_performed(REVIEW_VERB, current_lane)
+        path = step.start_path(current_lane) if step is not None else ()
 
-        if current_lane == Lane.IN_REVIEW:
+        if step is not None and path and work.activity(current_lane) is not None:
+            events = emit_status_transition_batch_transactional(
+                [
+                    TransitionRequest(
+                        feature_dir=feature_dir,
+                        mission_slug=mission_slug,
+                        wp_id=wp_id,
+                        to_lane=Lane(hop),
+                        actor=actor,
+                        reason="Started review via action command",
+                        review_ref=review_ref,
+                        workspace_context=workspace_context,
+                        execution_mode=execution_mode,
+                        repo_root=repo_root,
+                        policy_metadata=policy_metadata,
+                        annotation_delta=annotation_delta if hop == path[-1] else None,
+                    )
+                    for hop in path
+                ],
+            )
+            return WorkPackageStartResult(wp_id, current_lane, Lane(path[-1]), actor, tuple(events), claimed_by=actor_identity_str(actor))
+
+        if step is not None and current_lane in work.held_states():
             # Role-aware collision (FR-003): the genuine reviewer-vs-reviewer
             # gate. Role rides the in-lock ``CurrentWpState`` read (no split-brain
             # / no guard-path plumbing). Collision is best-effort — a binding-less
@@ -655,6 +647,10 @@ def start_review_status(
             )
             if decision.is_collision:
                 raise WorkPackageClaimConflict(wp_id, decision.holder or _UNKNOWN_ACTOR, actor, review=True)
-            return WorkPackageStartResult(wp_id, Lane.IN_REVIEW, Lane.IN_REVIEW, actor, (), no_op=True, claimed_by=current_actor)
+            return WorkPackageStartResult(wp_id, current_lane, current_lane, actor, (), no_op=True, claimed_by=current_actor)
+
+        if step is not None and current_lane in step.entry_states():
+            _start_blocked_by_choice(wp_id, step, current_lane)
+            return WorkPackageStartResult(wp_id, current_lane, current_lane, actor, (), no_op=True, claimed_by=current_actor)
 
     raise WorkPackageStartRejected(f"WP {wp_id} is in '{current_lane}', cannot start review")

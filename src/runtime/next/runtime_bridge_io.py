@@ -6,16 +6,10 @@
 lifecycle (start / lookup), and the OperationalContext (OC) builder cluster.
 Also hosts the port-shaped addition this WP introduced:
 
-- ``gather_artifact_presence`` (T018, FR-009) — the fact-gathering counterpart
-  of the guard inversion WP06 completes. It reads the SAME filesystem /
-  status / bulk-edit / requirement-mapping facts ``_check_cli_guards``
-  (still defined on ``runtime_bridge``, unmoved by this WP) /
-  ``_check_composed_action_guard`` (moved to ``runtime_bridge_composition``
-  by #2531 WP08; the bridge keeps no forwarder for it) read today, packaged as an
-  :class:`ArtifactPresenceSnapshot`, so a future pure ``evaluate_guards``
-  (WP06) can decide pass/fail without doing I/O itself. This function
-  GATHERS ONLY — it makes no pass/fail decisions, and nothing in the current
-  production call graph invokes it yet (wiring it in is WP06's job).
+- ``gather_artifact_presence`` (T018, FR-009) — the fact-gathering counterpart of the
+  pure ``runtime_bridge_cores.evaluate_guards``: it reads the outputs the recorded
+  definition declares and the step's ``completes_when`` into an
+  :class:`ArtifactPresenceSnapshot`. It gathers only; it makes no pass/fail decision.
 
 ``resolve_commit_target`` (T019) -- the pure commit-target selection lifted out
 of ``_wrap_with_decision_git_log`` -- lives with its only caller in
@@ -36,18 +30,12 @@ on the bridge.
 ``_feature_runs_path`` / ``save_feature_runs`` and the handful of helpers
 nothing patches are plain internal helpers.
 
-This module never reads a name off ``runtime_bridge`` (#2560): the guard facts
-``gather_artifact_presence`` needs (``_has_raw_dependencies_field``,
-``_check_requirement_mapping_ready``, ``_check_bare_prose_requirements_ready``,
-``_occurrence_gate_failures``) are owned by ``runtime_bridge_guards`` and
-``_resolve_runtime_feature_dir`` by ``runtime_bridge_identity``; both sit below
-this module and are imported at the top level.
+This module never reads a name off ``runtime_bridge`` (#2560).
 """
 
 from __future__ import annotations
 
 import logging
-import re
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -95,18 +83,11 @@ from runtime.next._internal_runtime.schema import (
 )
 from runtime.invocation_context import build_operational_context
 from runtime.next import run_index
-from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity
 from runtime.next.decision import AnalysisCurrency
-from runtime.next.runtime_bridge_cores import (
-    ANALYSIS_CURRENCY_FACT,
-    ANALYZE_STEP_ID,
-    TASKS_ARTIFACT,
-    TASKS_INDEX_ARTIFACT,
-)
+from runtime.next.runtime_bridge_cores import ANALYSIS_REPORT
 from runtime.next.run_index import FEATURE_RUNS_FILENAME
 from runtime.next.run_index import RunDirOutsideRepoError as RunDirOutsideRepoError  # re-export
-from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_wp_lane
 from specify_cli.status import MERGE_ACTOR
 
 if TYPE_CHECKING:
@@ -921,7 +902,7 @@ def board_latest_transition_at(board: BoardStatus | None) -> str | None:
     strings, so offset-bearing values order correctly. An unparsable timestamp is returned
     as-is, so the freshness verdict fails closed on it instead of ignoring the transition.
 
-    A WP whose latest transition is consolidation's own ``done`` bookkeeping (system actor
+    A WP whose latest transition is consolidation's own bookkeeping (system actor
     :data:`~specify_cli.status.actor.MERGE_ACTOR`) is skipped: that write lands after
     ``accepted_at`` and before the landing is recorded, and is no new work to accept. The
     snapshot keeps only the latest transition per WP, so that WP's earlier one is not read.
@@ -933,7 +914,7 @@ def board_latest_transition_at(board: BoardStatus | None) -> str | None:
         raw = state.get("last_transition_at")
         if not isinstance(raw, str) or not raw:
             continue
-        if state.get("lane") == str(Lane.DONE) and state.get("actor") == MERGE_ACTOR:
+        if state.get("actor") == MERGE_ACTOR:
             continue
         parsed = parse_iso_timestamp(raw)
         if parsed is None:
@@ -1036,15 +1017,10 @@ class ArtifactPresenceSnapshot:
     already-green ``tests/runtime/test_bridge_io.py`` (which does not stub
     ``_should_advance_wp_step``) stays intact.
 
-    ``blocking_artifact_names`` (WP01, FR-001/FR-002/FR-006, #3704 Part 1)
-    IS populated by :func:`gather_artifact_presence` — ``None`` when no
-    expected-artifacts manifest is reachable for ``mission_family`` at any
-    tier, or a real (possibly empty) ``frozenset`` naming the blocking
-    artifacts for ``step_id`` when a manifest was resolved. Consumed by
-    ``runtime_bridge_cores.evaluate_guards`` for a step with no guard of its
-    own (its declared blocking outputs; ``None`` declares none). The default of
-    ``None`` keeps every existing construction call site (including test
-    fixtures) compiling unchanged.
+    ``blocking_artifact_names`` names the outputs the recorded definition declares
+    blocking for ``step_id``; ``None`` when the Mission recorded no definition.
+    ``analysis_currency`` is the gathered verdict on ``analysis-report.md``, for a step
+    that declares it blocking.
 
     ``wp_driven`` is true for a snapshot whose step declares ``work_package_moves``
     in the Mission's recorded definition, read for the threaded run (#6330); it
@@ -1053,12 +1029,11 @@ class ArtifactPresenceSnapshot:
     """
 
     present_artifacts: frozenset[str]
-    status_facts: Mapping[str, Any]
     mission_family: str
     step_id: str
-    legacy_step_id: str | None = None
     wp_advance_ready: bool | None = None
     blocking_artifact_names: frozenset[str] | None = None
+    analysis_currency: Mapping[str, Any] | None = None
     # Plain facts (never read from disk by the cores leaf): the step declares
     # ``work_package_moves``, and the states its ``completes_when`` names (None: none declared).
     wp_driven: bool = False
@@ -1241,7 +1216,7 @@ def guard_failure_artifact_paths(
 
 
 def gather_analysis_currency(analysis_currency: AnalysisCurrency | None) -> dict[str, Any]:
-    """Gather (never decide) the analysis-currency fact of the ``analyze`` guard (WP07, B5).
+    """Gather (never decide) the analysis-currency fact of a declared ``analysis-report.md`` (WP07, B5).
 
     Runs the injected callable once. No callable, or one that raises, gathers
     ``unavailable`` so the guard fails closed (``ANALYSIS_CURRENCY_UNAVAILABLE``)
@@ -1296,40 +1271,22 @@ def gather_artifact_presence(
     *,
     mission_family: str,
     step_id: str,
-    legacy_step_id: str | None = None,
     analysis_currency: AnalysisCurrency | None = None,
     run_dir: Path | None = None,
     seam: PlacementSeam | None = None,
 ) -> ArtifactPresenceSnapshot:
-    """Gather (never decide) the facts the two CLI-level guards read today.
+    """Gather (never decide) the facts the pure ``evaluate_guards(snapshot)`` reads.
 
-    Mirrors the exact set of filesystem/status/bulk-edit/requirement-mapping
-    reads ``_check_cli_guards`` / ``_check_composed_action_guard`` perform
-    across all four mission families (software-dev / research /
-    documentation / plan), so a downstream pure ``evaluate_guards(snapshot)`` can
-    reproduce identical ``guard_failures`` content and ordering (SC-007)
-    without touching disk again. The guard-helper calls below
-    (``_check_requirement_mapping_ready``, ``_occurrence_gate_failures``,
-    ``_has_raw_dependencies_field``) are owned by
-    ``runtime_bridge_guards`` (#2560).
-
-    Presence is checked with ``Path.is_file()`` uniformly — the stricter of
-    the two predicates the guards mix today (research/documentation branches
-    already use ``is_file()``; software-dev's ``exists()`` checks are
-    equivalent for every artifact name here since none is expected to collide
-    with a same-named directory in practice). Flagged for WP06 to
-    cross-check against each guard branch's exact predicate before this
-    snapshot replaces the guards' own reads.
+    What is gathered is what the Mission's recorded definition declares: the outputs it
+    names, which of them block ``step_id``, and the step's ``completes_when``. A Mission
+    without a recorded definition gathers nothing.
 
     ``seam`` (the caller's placement seam, #7310 WP05, FR-010) enables kind-aware
-    artifact placement; ``repo_root`` enables org-tier manifest resolution.
-    Classified planning inputs use their canonical home; lifecycle facts
-    continue to use ``feature_dir`` (the STATUS authority). Unclassified/custom
-    filenames and callers that pass no seam retain their supplied directory; no
-    alternate copies are searched. This is a total
-    function: a seam refusal or a coordination-branch liveness failure while
-    resolving a home degrades to the supplied directory rather than raising
-    (:class:`_ArtifactPresenceHomes`).
+    artifact placement. Classified planning inputs use their canonical home.
+    Unclassified/custom filenames and callers that pass no seam retain their supplied
+    directory; no alternate copies are searched. This is a total function: a seam refusal
+    or a coordination-branch liveness failure while resolving a home degrades to the
+    supplied directory rather than raising (:class:`_ArtifactPresenceHomes`).
 
     ``run_dir`` feeds the ``wp_driven`` fact (#6330). The caller that resolves a
     run threads it and it is authoritative. ``feature_dir.name`` is never used as
@@ -1337,73 +1294,14 @@ def gather_artifact_presence(
     ``wp_driven=False``, not a guess. A ``run_dir`` that belongs to a different
     mission than ``feature_dir`` is the caller's contract to keep; it is not
     cross-checked here.
+
+    ``analysis_currency`` is run only for a step that declares ``analysis-report.md`` a
+    blocking output.
     """
 
     homes = _ArtifactPresenceHomes(feature_dir, seam)
-    present: set[str] = set()
-    # The tasks guards decide on these two files whatever the resolved manifest
-    # lists: an org/project whole-file override written before ``wps.yaml``
-    # existed would otherwise never gather it and deadlock the outline (#2642).
-    guard_required = {TASKS_ARTIFACT, TASKS_INDEX_ARTIFACT}
-    for tag in _presence_filenames_for(homes) | guard_required:
-        if _pattern_present(homes.read_dir(tag), tag):
-            present.add(tag)
-
+    present = {tag for tag in _presence_filenames_for(homes) if _pattern_present(homes.read_dir(tag), tag)}
     planning_dir = homes.read_dir("spec.md")
-    tasks_dir = homes.read_dir("tasks") / "tasks"
-    tasks_dir_is_dir = tasks_dir.is_dir()
-    wp_files = sorted(tasks_dir.glob("WP*.md")) if tasks_dir_is_dir else []
-    if wp_files:
-        present.add("tasks_wp_files")
-
-    wp_lane_raw: dict[str, str] = {}
-    wp_dependencies_present: dict[str, bool] = {}
-    # Ordered (full file stem, has_dependencies_field) pairs, in the same
-    # sorted-glob order the pre-extraction guards iterated wp_files in —
-    # WP06's evaluate_guards needs the FULL stem (e.g. "WP03-foo") for its
-    # break-on-first-missing failure message, which `wp_dependencies_present`
-    # (keyed by the short "WP03"-style id) cannot reconstruct.
-    wp_dependency_records: list[tuple[str, bool]] = []
-    for wp_file in wp_files:
-        wp_match = re.match(r"(WP\d+)", wp_file.stem)
-        wp_id = wp_match.group(1) if wp_match else wp_file.stem
-        try:
-            wp_lane_raw[wp_id] = get_wp_lane(feature_dir, wp_id)
-        except CanonicalStatusNotFoundError:
-            # No recorded status yet (e.g. WP files scaffolded
-            # ahead of `finalize-tasks`/status bootstrap in a unit-test
-            # fixture, or a real mission mid-scaffold). None of the CLI-level
-            # guards this snapshot feeds (evaluate_guards, WP06) read
-            # `wp_lane_raw` for their decision — `wp_advance_ready` (also
-            # threaded through this snapshot, but computed separately by the
-            # residual via `runtime_bridge_guards._should_advance_wp_step`) is what
-            # implement/review actually consult — so this fact is gathered
-            # best-effort and a missing event log must not turn a narrow
-            # tasks_packages/tasks_finalize dependency-field check into an
-            # unrelated crash (regression guard:
-            # tests/next/test_runtime_bridge_unit.py::TestAtomicTaskSteps,
-            # tests/next/test_occurrence_gate_next_loop.py).
-            wp_lane_raw[wp_id] = ""
-        has_dependencies_field = bool(_guards._has_raw_dependencies_field(wp_file))
-        wp_dependencies_present[wp_id] = has_dependencies_field
-        wp_dependency_records.append((wp_file.stem, has_dependencies_field))
-
-    status_facts: dict[str, Any] = {
-        "tasks_dir_is_dir": tasks_dir_is_dir,
-        "wp_ids": tuple(sorted(wp_lane_raw)),
-        "wp_lane_raw": wp_lane_raw,
-        "wp_dependencies_present": wp_dependencies_present,
-        "wp_dependency_records": tuple(wp_dependency_records),
-        "requirement_mapping_failures": tuple(_guards._check_requirement_mapping_ready(planning_dir)),
-        "bare_prose_requirement_failures": tuple(_guards._check_bare_prose_requirements_ready(planning_dir)),
-        "occurrence_gate_failures": tuple(_guards._occurrence_gate_failures(planning_dir)),
-    }
-    if step_id == ANALYZE_STEP_ID:
-        # B5: the verdict is computed only for the analyze step (issued only when
-        # the resolved runtime DAG declares it, so any family that does gets it), so every other
-        # step's snapshot is byte-identical and the cores module stays pure.
-        status_facts[ANALYSIS_CURRENCY_FACT] = gather_analysis_currency(analysis_currency)
-
     blocking_artifact_names: frozenset[str] | None = None
     definition = homes.definition()
     if definition is not None:
@@ -1412,14 +1310,14 @@ def gather_artifact_presence(
         present |= present_patterns(definition.artifact_patterns(), planning_dir)
         blocking_artifact_names = definition.blocking_outputs(step_id)
     wp_driven, wp_completes_when = _wp_driven_fact(step_id, run_dir, definition)
+    analysis = gather_analysis_currency(analysis_currency) if ANALYSIS_REPORT in (blocking_artifact_names or ()) else None
 
     return ArtifactPresenceSnapshot(
         present_artifacts=frozenset(present),
-        status_facts=status_facts,
         mission_family=mission_family,
         step_id=step_id,
-        legacy_step_id=legacy_step_id,
         blocking_artifact_names=blocking_artifact_names,
+        analysis_currency=analysis,
         wp_driven=wp_driven,
         wp_completes_when=wp_completes_when,
     )

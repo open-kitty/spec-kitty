@@ -9,6 +9,7 @@ ReviewOverride) whose ``to_dict`` shape the ledger's rows carry.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
@@ -65,6 +66,33 @@ class Lane(StrEnum):
     DONE = "done"
     BLOCKED = "blocked"
     CANCELED = "canceled"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Lane | None:
+        """A state a Mission Type authors under another name: a value of this type too, one object per name.
+
+        The names above are only the ones Core still spells somewhere; the lifecycle recorded with
+        the Mission says which states it has. A state name is the Events services' ``StateName``:
+        1 to 64 code points, no whitespace and no control or format character. Anything else is no
+        state (``ValueError``). An authored state is never listed by iterating this type.
+        """
+        if not isinstance(value, str) or not _is_state_name(value):
+            return None
+        known = _AUTHORED_STATES.get(value)
+        if known is None:
+            member = str.__new__(cls, value)
+            member._name_ = value.upper()
+            member._value_ = value
+            known = _AUTHORED_STATES.setdefault(value, member)
+        return known
+
+
+#: The authored states met so far, one object per name, so identity comparison holds as it does for a declared member.
+_AUTHORED_STATES: dict[str, Lane] = {}
+
+
+def _is_state_name(value: str) -> bool:
+    return 1 <= len(value) <= 64 and not any(char.isspace() or unicodedata.category(char) in ("Cc", "Cf", "Cs") for char in value)
 
 
 # Single canonical authority for "which lanes never display" (charter
@@ -366,6 +394,15 @@ def resolve_subtask_status_alias(value: str) -> str:
     """
     normalized = value.strip().lower()
     return _SUBTASK_STATUS_ALIASES.get(normalized, normalized)
+
+
+def _subtask_value(value: str) -> SubtaskValue:
+    """A recorded subtask status. A subtask has Core's own few statuses, never a state a Mission Type authors."""
+    if value in (SubtaskStatus.SKIPPED, _SUBTASK_NOT_APPLICABLE):
+        return SubtaskStatus.SKIPPED
+    if value not in Lane.__members__.values():
+        raise ValueError(f"{value!r} is not a subtask status")
+    return Lane(value)
 
 
 class ProfileSource(StrEnum):
@@ -964,9 +1001,7 @@ class WPInnerStateDelta:
         if subtasks_raw is not None:
             # ``not_applicable`` is an input alias of ``skipped`` (as in
             # ``agent tasks mark-status``): normalize it so a diary carrying it replays, never persist it.
-            subtasks = {
-                str(sid): SubtaskStatus.SKIPPED if value in (SubtaskStatus.SKIPPED, _SUBTASK_NOT_APPLICABLE) else Lane(value) for sid, value in subtasks_raw.items()
-            }
+            subtasks = {str(sid): _subtask_value(value) for sid, value in subtasks_raw.items()}
         review_raw = data.get("review")
         review = ReviewOverride.from_dict(review_raw) if review_raw is not None else None
         shell_pid_raw = data.get("shell_pid")
@@ -1219,16 +1254,6 @@ class GuardContext:
     force: bool = False
     review_result: Any = None
     current_actor: str | None = None
-    # Dependency readiness verdict (FR-012, tri-state). ``None`` = no verdict
-    # supplied => the guard PASSES (fail-OPEN, C-004 / decision Q8
-    # ``01M1V8HVDQH36X06JDK22SZV02``): the crash-recovery progression probe and
-    # the FR-015 backward-edge probe build bare contexts on exactly the guarded
-    # edges. ``False`` refuses ``planned -> claimed`` and
-    # ``claimed -> in_progress`` (force with actor+reason bypasses the
-    # guards of a declared edge); ``True`` passes. The emit shells always supply a
-    # verdict, resolved in-lock against their write surface (FR-013). Do NOT
-    # copy ``subtasks_complete``'s fail-closed ``is not True`` polarity here.
-    dependency_ready: bool | None = None
     # What the pre-review gate found on this move (``guards.context.pre_review_verdict``):
     # ``None`` when it found neither new failures nor a clean run; read only by ``spec-kitty-pre-review``.
     pre_review_verdict: bool | None = None

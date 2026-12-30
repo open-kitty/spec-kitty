@@ -57,6 +57,7 @@ from specify_cli.status import (
 )
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from mission_runtime import OwnedCheckout
     from specify_cli.consolidation.push_preflight import TargetBranchSyncStatus
     from specify_cli.coordination.types import Refused
@@ -573,7 +574,7 @@ def _accepting_actor(feature_dir: Path, wp_id: str, accepting: frozenset[str]) -
     return identity
 
 
-def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
+def _implementer_identities(feature_dir: Path, wp_id: str, work: MissionWork) -> tuple[str, ...]:
     """Full recorded identities of the WP's implementers, implementer of record first (#5340, #7712).
 
     Delegates to the one projection in ``status.review_roles`` (a reviewer's
@@ -582,7 +583,7 @@ def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
     it, #7712) and keeps full-identity strings, not tool-scoped keys, so
     same-tool/different-profile pairs stay distinct.
     """
-    identities: tuple[str, ...] = implementer_identities(read_events(feature_dir), wp_id)
+    identities: tuple[str, ...] = implementer_identities(read_events(feature_dir), wp_id, work)
     return identities
 
 
@@ -623,16 +624,19 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str], *, owned
     reviewer), but the recorded identities show only the same tool and model under another profile
     name, so the review is reported as distinct, never as independent. Empty when there is none.
     """
-    from specify_cli.status import accepted_states, resolve_work_package_lifecycle, weakest_review_separation
+    from specify_cli.status import accepted_states, resolve_mission_work, weakest_review_separation
 
     recorded = sorted(set(wp_ids))
     if not recorded:  # a Mission without work packages records no lifecycle to read either
         return []
-    accepting = accepted_states(resolve_work_package_lifecycle(feature_dir, owned=owned))
+    work = resolve_mission_work(feature_dir, owned=owned)
+    if work.lifecycle is None:
+        return []
+    accepting = accepted_states(work.lifecycle)
     lines: list[str] = []
     for wp_id in recorded:
         reviewer = _accepting_actor(feature_dir, wp_id, accepting)
-        implementers = _implementer_identities(feature_dir, wp_id)
+        implementers = _implementer_identities(feature_dir, wp_id, work)
         if reviewer and weakest_review_separation(implementers, reviewer) == "profile":
             lines.append(
                 f"{wp_id}: reviewed by {reviewer}, distinct from its implementer ({', '.join(implementers)}) only by its profile "

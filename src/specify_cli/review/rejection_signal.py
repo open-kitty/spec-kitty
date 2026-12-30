@@ -34,10 +34,13 @@ projection). Weigh a change to "what counts as a reviewer verdict" against it.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.review.cycle import is_non_resolvable_review_ref
-from specify_cli.status import Lane, is_changes_requested
+from specify_cli.status import is_changes_requested
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
 
 __all__ = [
     "is_backward_rework_move",
@@ -46,25 +49,6 @@ __all__ = [
 ]
 
 _REVIEW_CLAIM_MARKERS = frozenset({"action-review-claim", "workflow-review-claim"})
-
-_REWORK_TARGETS = (Lane.PLANNED.value, Lane.CLAIMED.value, Lane.IN_PROGRESS.value)
-
-#: Backward moves into an implementation lane. ``move-task --to <lane> --force``
-#: can rewind from any lane, including terminal ``done`` (#3687), so every
-#: rewind out of a later lane counts.
-_BACKWARD_REWORK_MOVES: frozenset[tuple[str, str]] = frozenset(
-    {
-        (source, target)
-        for source, targets in (
-            (Lane.FOR_REVIEW.value, _REWORK_TARGETS),
-            (Lane.IN_REVIEW.value, _REWORK_TARGETS),
-            (Lane.IN_PROGRESS.value, (Lane.PLANNED.value, Lane.CLAIMED.value)),
-            (Lane.APPROVED.value, _REWORK_TARGETS),
-            (Lane.DONE.value, _REWORK_TARGETS),
-        )
-        for target in targets
-    }
-)
 
 
 def _is_documented_pointer(value: object) -> bool:
@@ -84,14 +68,18 @@ def _has_documented_review_feedback(event: Mapping[str, Any]) -> bool:
     return isinstance(evidence, str) and bool(evidence.strip())
 
 
-def is_backward_rework_move(event: Mapping[str, Any]) -> bool:
-    """True when the event moves a WP backward into an implementation lane."""
-    return (event.get("from_lane", ""), event.get("to_lane", "")) in _BACKWARD_REWORK_MOVES
+def is_backward_rework_move(event: Mapping[str, Any], work: MissionWork) -> bool:
+    """True when the event takes a WP's work back, by the Mission's own steps (``MissionWork.takes_back``).
+
+    ``move-task --to <state> --force`` can rewind from any state, a landed one included (#3687),
+    so every rewind counts.
+    """
+    return bool(work.takes_back(str(event.get("from_lane", "")), str(event.get("to_lane", ""))))
 
 
-def is_documented_review_rejection(event: Mapping[str, Any]) -> bool:
+def is_documented_review_rejection(event: Mapping[str, Any], work: MissionWork) -> bool:
     """True when the event is a backward rework move carrying documented feedback."""
-    return is_backward_rework_move(event) and _has_documented_review_feedback(event)
+    return is_backward_rework_move(event, work) and _has_documented_review_feedback(event)
 
 
 def is_review_claim(event: Mapping[str, Any]) -> bool:

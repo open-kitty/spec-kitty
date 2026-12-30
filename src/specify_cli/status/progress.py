@@ -1,8 +1,9 @@
 """Lane-weighted progress computation for spec-kitty work packages.
 
 This module provides a pure-function implementation of weighted progress
-that reflects true pipeline advancement. A WP in ``in_progress`` contributes
-more than one in ``planned`` but less than one that is ``done``.
+that reflects true pipeline advancement, from the stage each served row records
+(:class:`~specify_cli.status.standing.WorkStage`), never from a state's name. A WP being
+worked on contributes more than one not started, and less than one that is finished.
 
 The computation is intentionally side-effect-free. No file I/O occurs
 inside ``compute_weighted_progress``.
@@ -17,28 +18,18 @@ from specify_cli.identity.aliases import with_tracked_mission_slug_aliases
 from specify_cli.mission_metadata import mission_identity_fields
 
 from .models import Lane, StatusSnapshot
+from .standing import WorkStage, recorded_stage
 
-# Full-roster weight map covering all 11 Lane enum members (defensive
-# completeness — see test_default_lane_weights_present). ``genesis`` and
-# ``uninitialized`` are both non-display lanes and never appear as the
-# current lane of a materialized WP, so ``compute_weighted_progress`` never
-# actually looks either key up (it only iterates ``snapshot.work_packages``);
-# both are pinned at 0.0 to document that non-display lanes contribute no
-# forward progress, should either ever be looked up defensively.
-# blocked and canceled contribute 0 — they don't represent forward progress.
-# in_review sits between for_review and approved in the review pipeline.
-DEFAULT_LANE_WEIGHTS: dict[str, float] = {
-    "genesis": 0.0,
-    "uninitialized": 0.0,
-    "planned": 0.0,
-    "claimed": 0.05,
-    "in_progress": 0.3,
-    "for_review": 0.6,
-    "in_review": 0.7,
-    "approved": 0.8,
-    "done": 1.0,
-    "blocked": 0.0,
-    "canceled": 0.0,
+#: What each stage of a work package counts for. A stage missing here counts for nothing: work held, dropped,
+#: or in a state no step of the Mission works on is no forward progress Core can speak for.
+STAGE_WEIGHTS: dict[WorkStage, float] = {
+    WorkStage.NOT_STARTED: 0.0,
+    WorkStage.CLAIMED: 0.05,
+    WorkStage.WORKING: 0.3,
+    WorkStage.WAITING: 0.6,
+    WorkStage.REVIEWING: 0.7,
+    WorkStage.APPROVED: 0.8,
+    WorkStage.FINISHED: 1.0,
 }
 
 PROGRESS_SEMANTICS = "weighted_readiness"
@@ -115,7 +106,6 @@ class ProgressResult:
 def compute_weighted_progress(
     snapshot: StatusSnapshot,
     wp_weights: dict[str, float] | None = None,
-    lane_weights: dict[str, float] | None = None,
 ) -> ProgressResult:
     """Compute lane-weighted progress from a status snapshot.
 
@@ -123,27 +113,21 @@ def compute_weighted_progress(
 
     The formula is::
 
-        percentage = sum(wp_weight[wp] * lane_weight[wp.lane])
+        percentage = sum(wp_weight[wp] * stage_weight[wp.stage])
                      / sum(wp_weight[wp])
                      * 100
 
-    A feature where all WPs are in ``in_progress`` (weight 0.3) returns
-    approximately 30%, not 0%. ``done`` (weight 1.0) returns 100%.
+    A Mission whose WPs are all being worked on (weight 0.3) returns approximately 30%,
+    not 0%; one whose WPs are all finished returns 100%.
 
     Args:
         snapshot: Materialised snapshot of the feature state.
         wp_weights: Optional per-WP weight overrides (default: 1.0 each).
-        lane_weights: Optional lane weight overrides (default:
-            ``DEFAULT_LANE_WEIGHTS``).
 
     Returns:
         A :class:`ProgressResult` with percentage, per-lane counts,
         and per-WP breakdown.
     """
-    resolved_lane_weights = dict(DEFAULT_LANE_WEIGHTS)
-    if lane_weights:
-        resolved_lane_weights.update(lane_weights)
-
     work_packages = snapshot.work_packages
     if not work_packages:
         return ProgressResult(
@@ -168,14 +152,15 @@ def compute_weighted_progress(
         # reduce() always sets "lane", so this default is effectively unreachable.
         lane = wp_state.get("lane", Lane.GENESIS)
         wp_weight = (wp_weights or {}).get(wp_id, 1.0)
-        lw = resolved_lane_weights.get(lane, 0.0)
+        stage = recorded_stage(wp_state)
+        lw = STAGE_WEIGHTS.get(stage, 0.0) if stage is not None else 0.0
         fractional = wp_weight * lw
 
         weighted_sum += fractional
         weight_total += wp_weight
         per_lane_counts[lane] = per_lane_counts.get(lane, 0) + 1
 
-        if lane == Lane.DONE:
+        if stage is WorkStage.FINISHED:
             done_count += 1
 
         per_wp.append(

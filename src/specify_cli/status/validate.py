@@ -13,11 +13,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 
-from .models import Lane
 from .transitions import lifecycle_allows_edge
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
 
 
 @dataclass
@@ -64,16 +63,17 @@ def validate_transition_legality(events: list[dict], lifecycle: RecordedLifecycl
     return findings
 
 
-def validate_done_evidence(events: list[dict]) -> list[str]:
-    """Check all done-transitions have evidence or force flag.
+def validate_done_evidence(events: list[dict], work: MissionWork) -> list[str]:
+    """Check every move that concludes an approved work package has evidence or a force flag.
 
-    Events not transitioning to done are skipped.
+    The states are ``MissionWork.concluding_states`` (the foundation's ``done``); other moves are skipped.
     Force-flagged done transitions bypass the evidence requirement.
     """
     findings: list[str] = []
+    concluding = work.concluding_states()
 
     for event in events:
-        if event.get("to_lane") != Lane.DONE:
+        if event.get("to_lane") not in concluding:
             continue
 
         event_id = event.get("event_id", "unknown")

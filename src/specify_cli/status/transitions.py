@@ -84,8 +84,7 @@ def validate_transition(
 
     Resolves aliases to canonical lanes, then decides the move by the Mission's
     lifecycle (module docstring). ``readiness`` is the shell's dependency verdict,
-    which the ``dependency-ready`` guard reads; ``None`` passes, as
-    ``ctx.dependency_ready`` ``None`` does (C-004 fail-open).
+    which the ``dependency-ready`` guard reads; that guard refuses ``None``.
     ``wp_id`` is the Work Package moved; ``asset_verdicts`` the asset guards run before
     the write (``None`` when this door ran none).
     ``history`` is the Work Package's recorded transitions (the move being decided not
@@ -144,7 +143,7 @@ def _check_recorded_move(
     facts: _MoveFacts,
 ) -> tuple[bool, str | None]:
     """A move in a Mission with a recorded lifecycle: integrity, then edge, then the edge's guards."""
-    refusal = integrity_refusal(source, target, ctx)
+    refusal = integrity_refusal(source, target, ctx, under_review=source.value in lifecycle.work.held_states())
     if refusal is not None:
         return False, refusal
     if target.value not in lifecycle.state_ids:
@@ -239,14 +238,10 @@ def recorded_acts(lifecycle: RecordedLifecycle, events: Sequence[StatusEvent]) -
     return tuple(acts)
 
 
-def _implemented_by(lifecycle: RecordedLifecycle, entry: GuardEntry) -> str:
-    return lifecycle.guards[entry.ref].implemented_by
-
-
 def edge_guarded_by(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str, builtin: str) -> bool:
     """Whether the lifecycle's ``from_lane -> to_lane`` edge names a guard implemented by ``builtin:<builtin>``."""
-    edge = lifecycle.edges.get((resolve_lane_alias(from_lane), resolve_lane_alias(to_lane)))
-    return edge is not None and any(_implemented_by(lifecycle, entry) == f"builtin:{builtin}" for entry in edge.guards)
+    guarded: bool = lifecycle.guarded_by(resolve_lane_alias(from_lane), resolve_lane_alias(to_lane), builtin)
+    return guarded
 
 
 def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str) -> bool:

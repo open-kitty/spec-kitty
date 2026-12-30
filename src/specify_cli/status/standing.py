@@ -31,12 +31,14 @@ from typing import TYPE_CHECKING, Any
 from specify_cli.status_lanes import has_operator_provenance
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
 
 __all__ = [
     "DEPENDENCY_KEY",
     "INCORPORATION_KEY",
+    "STAGE_KEY",
     "Standing",
+    "WorkStage",
     "accepted_states",
     "delivers",
     "ends_unlanded",
@@ -49,8 +51,10 @@ __all__ = [
     "is_kept_out",
     "is_undeclared",
     "landing_needs_history",
+    "recorded_stage",
     "recorded_standing",
     "satisfies_dependency",
+    "stage_of",
     "standing_of",
     "unfinished_wp_ids",
     "unlanded_wp_ids",
@@ -64,6 +68,9 @@ INCORPORATION_KEY = "incorporation"
 #: the recorded ``dependency-ready`` guard. Absent when the lifecycle configures none.
 DEPENDENCY_KEY = "satisfies_dependency"
 
+#: The key of a served row that carries its :class:`WorkStage`.
+STAGE_KEY = "stage"
+
 
 class Standing(StrEnum):
     """Where one work package stands towards incorporation (see the module docstring)."""
@@ -76,6 +83,25 @@ class Standing(StrEnum):
     ENDED = "ended"
     CONCLUDED = "concluded"
     DISCONTINUED = "discontinued"
+
+
+class WorkStage(StrEnum):
+    """How far one work package is, by what the Mission's own steps do with it.
+
+    For the readers that report progress (the boards, the counts, the weighted readiness). It decides no move,
+    and nothing is read from a state's name.
+    """
+
+    NOT_STARTED = "not_started"  #: in the lifecycle's initial state
+    CLAIMED = "claimed"  #: on the way from there to where the claiming step does its work
+    WORKING = "working"  #: where that work is done
+    WAITING = "waiting"  #: handed over, for a reviewing step to take up
+    REVIEWING = "reviewing"  #: held by a reviewing step
+    APPROVED = "approved"  #: approved, or ready to land
+    FINISHED = "finished"  #: its end reached, with the work delivered
+    HELD = "held"  #: waiting where no step takes it up, or in a state that keeps its work out (the foundation's ``blocked``)
+    DROPPED = "dropped"  #: ended without being delivered
+    UNDER_WAY = "under_way"  #: past the initial state of a Mission whose steps move no work package, so nothing more is known
 
 
 #: The standings whose work the claim credits: accepted, or already landed.
@@ -150,6 +176,33 @@ def recorded_standing(row: Mapping[str, Any] | None) -> Standing | None:
     """The standing a served *row* carries; ``None`` for no row, or one served without a readable lifecycle."""
     value = (row or {}).get(INCORPORATION_KEY)
     return Standing(value) if value is not None else None
+
+
+def stage_of(work: MissionWork, state: str, standing: Standing) -> WorkStage:
+    """The stage of a work package in *state* of *work*'s lifecycle that stands at *standing*."""
+    if standing in (Standing.LANDED, Standing.CONCLUDED):
+        return WorkStage.FINISHED
+    if standing in _ENDS_UNLANDED:
+        return WorkStage.DROPPED
+    if standing is Standing.ACCEPTED or state in work.approval_states():
+        return WorkStage.APPROVED
+    if state == work.initial:
+        return WorkStage.NOT_STARTED
+    if standing is Standing.ON_HOLD:
+        return WorkStage.HELD
+    if state in work.held_states():
+        return WorkStage.REVIEWING
+    if state in work.awaiting_states():
+        return WorkStage.WAITING
+    if state in work.working_states():
+        return WorkStage.CLAIMED if work.starts_from(state) else WorkStage.WORKING
+    return WorkStage.HELD if any(step.moves for step in work.steps) else WorkStage.UNDER_WAY
+
+
+def recorded_stage(row: Mapping[str, Any] | None) -> WorkStage | None:
+    """The stage a served *row* carries; ``None`` for no row, or one served without a readable lifecycle."""
+    value = (row or {}).get(STAGE_KEY)
+    return WorkStage(value) if value is not None else None
 
 
 def is_accepted(row: Mapping[str, Any] | None) -> bool:

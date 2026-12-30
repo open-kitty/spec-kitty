@@ -129,7 +129,7 @@ from .transition_context import (
 from .wp_state import (
     WPState,
     annotate,
-    requires_review_ref,
+    state_label,
     wp_state_for,
 )
 from .actor import (
@@ -143,6 +143,7 @@ from .actor import (
     role_for_wp,
 )
 from .claim_release import planned_claim_release_fields
+from .dependency_verdict import undecided_readiness
 from .emit import (
     TransitionError,
     build_claim_policy_metadata,
@@ -153,6 +154,8 @@ from .emit import (
     emit_resolved_binding,
     emit_status_transition,
     done_move_evidence,
+    readable_mission_work,
+    resolve_mission_work,
     resolve_work_package_lifecycle,
 )
 from .transition_action_executor import (
@@ -175,6 +178,9 @@ from .operator_acts import (
 from .standing import (
     accepted_states,
     INCORPORATION_KEY,
+    STAGE_KEY,
+    WorkStage,
+    recorded_stage,
     Standing,
     delivers,
     ends_unlanded,
@@ -240,7 +246,6 @@ from .views import (
     git_operation_in_progress,
 )
 from .progress import (
-    DEFAULT_LANE_WEIGHTS,
     PROGRESS_SEMANTICS,
     ProgressResult,
     WPProgress,
@@ -348,7 +353,6 @@ from .views import (
 )
 from .review_roles import (
     IMPLEMENTER_RESUBMISSION_ROLE,
-    is_implementer_resubmission_hop,
     implementer_identities,
     generic_implementation_claimants,
     implementer_claim_target,
@@ -363,6 +367,7 @@ from .review_roles import (
     profileless_claim_warning,
     profileless_identity_warning,
     resubmitter_may_be_implementer,
+    settled_unstarted,
 )
 from .work_package_lifecycle import (
     GENERIC_IMPLEMENTATION_ACTORS,
@@ -637,6 +642,9 @@ __all__ = [
     "check_executable",
     "mission_definition",
     "INCORPORATION_KEY",
+    "STAGE_KEY",
+    "WorkStage",
+    "recorded_stage",
     "Standing",
     "is_accepted",
     "delivers",
@@ -812,7 +820,6 @@ __all__ = [
     "is_stand_in",
     "IMPLEMENTER_RESUBMISSION_ROLE",
     "implementer_identities",
-    "is_implementer_resubmission_hop",
     "independent_of_implementers",
     "weakest_review_separation",
     "is_latest_implementer",
@@ -826,6 +833,7 @@ __all__ = [
     "profileless_claim_warning",
     "profileless_identity_warning",
     "resubmitter_may_be_implementer",
+    "settled_unstarted",
     "WorkPackageClaimConflict",
     # #6400: the structured actor for a free-text --actor option.
     "actor_from_option",
@@ -865,7 +873,6 @@ __all__ = [
     "start_review_status",
     "CanonicalStatusNotFoundError",
     "LEGACY_UNINITIALIZED_SENTINEL",
-    "DEFAULT_LANE_WEIGHTS",
     "MISSION_ABANDONED_THRESHOLD_DAYS",
     "MISSION_RECENT_COMPLETION_WINDOW_DAYS",
     "MISSION_STALE_THRESHOLD_DAYS",
@@ -898,6 +905,9 @@ __all__ = [
     "StoreError",
     "TERMINAL_LANES",
     "TransitionError",
+    "readable_mission_work",
+    "resolve_mission_work",
+    "undecided_readiness",
     "resolve_work_package_lifecycle",
     "ULID_PATTERN",
     "ValidationResult",
@@ -971,7 +981,7 @@ __all__ = [
     "lifecycle_allows_edge",
     "validate_transition_legality",
     "wp_snapshot_state",
-    "requires_review_ref",
+    "state_label",
     "wp_state_for",
     "registered_worktree_paths",
     "scan_workspace_husks",

@@ -106,7 +106,7 @@ def get_deliverables_path(feature_dir: Path, mission_slug: str | None = None) ->
             return deliverables_path
 
         # Transitional limitation (4.0.0): only the id ``research`` gets a default
-        # deliverables path; a definition cannot yet declare where deliverables go.
+        # deliverables path; a definition can name a directory inside the Mission, but no path in the repository.
         # Route through the single canonicalizer (WP02 / FR-012); a typeless
         # mission yields ``None`` here — never a ``software-dev`` default — which
         # is behaviour-preserving since only ``research`` produces a path.

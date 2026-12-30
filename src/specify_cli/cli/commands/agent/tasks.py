@@ -55,7 +55,7 @@ from specify_cli.coordination.status_transition import (
 from specify_cli.coordination.status_transition import (
     read_events_transactional as read_events_transactional,
 )
-from specify_cli.status import NON_DISPLAY_LANES, Lane
+from specify_cli.status import Lane
 
 from specify_cli.core.dependency_graph import build_dependency_graph, get_dependents
 
@@ -196,9 +196,6 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
 # ``tasks_finalize`` in WP08 — zero-patch-site symbols with a canonical home,
 # imported there directly (per-symbol external-reference checks: no test or
 # src imports them from ``tasks``).
-from specify_cli.cli.commands.agent.tasks_finalize_validation import (
-    _lane_targets_for_emit,
-)
 
 # WP03: the pure ``move_task`` transition decision core lives in
 # ``tasks_transition_core``; the orchestration moved to ``tasks_move_task``
@@ -337,7 +334,6 @@ __all__ = [
     "_behind_commits_touch_only_planning_artifacts",
     "_count_behind_commits_outside_planning_artifacts",
     "_check_dependent_warnings",
-    "_lane_targets_for_emit",
     "app",
     "compute_incomplete_dependents",
     "console",
@@ -711,9 +707,8 @@ def _resolve_task_owned(
     )
 
 
-#: ``--to`` help for ``move-task``, derived from the ``Lane`` enum so the documented
-#: lanes cannot drift from the lifecycle (#7677). Non-display lanes are omitted.
-MOVE_TASK_TO_HELP = "Target lane (" + "/".join(lane.value for lane in Lane if lane not in NON_DISPLAY_LANES) + ")"
+#: ``--to`` help for ``move-task``: the states are the Mission's own, so none is listed here (#7677, #8712).
+MOVE_TASK_TO_HELP = "Target state, one the Mission's recorded work package lifecycle declares (an unknown name is refused with the list)"
 
 
 @app.command(name="move-task")
@@ -1096,9 +1091,11 @@ def list_tasks(
         # kind-aware placement seam instead of the kind-blind
         # resolve_feature_dir_for_mission (same coord-aware STATUS_STATE resolution).
         _lt_feature_dir = placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
-        from specify_cli.status import materialize_snapshot
+        from specify_cli.status import materialize_snapshot, readable_mission_work
 
-        _lt_lanes: dict = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(_lt_feature_dir).work_packages.items()}
+        # Where a work package with no row on record stands.
+        _lt_initial = Lane(readable_mission_work(tasks_dir.parent).initial or Lane.UNINITIALIZED)
+        _lt_lanes: dict = {wp_id: Lane(state.get("lane", _lt_initial)) for wp_id, state in materialize_snapshot(_lt_feature_dir).work_packages.items()}
 
         tasks = []
         for task_file in tasks_dir.glob("WP*.md"):
@@ -1111,7 +1108,7 @@ def list_tasks(
             task_wp_id = extract_scalar(frontmatter, "work_package_id") or task_file.stem
             task_title = extract_scalar(frontmatter, "title") or ""
             # Lane is event-log-only
-            task_lane = _lt_lanes.get(task_wp_id, Lane.PLANNED)
+            task_lane = _lt_lanes.get(task_wp_id, _lt_initial)
 
             # Filter by lane if specified
             if lane and task_lane != lane:
@@ -1483,10 +1480,10 @@ def validate_workflow(
         # ``repo_root`` — not ``_vw_main_repo_root`` — is preserved unchanged, matching
         # the pre-existing call's argument).
         _vw_feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
-        from specify_cli.status import wp_snapshot_state
+        from specify_cli.status import readable_mission_work, wp_snapshot_state
 
         _vw_state = wp_snapshot_state(_vw_feature_dir, task_id)
-        lane_value = Lane(_vw_state.get("lane", Lane.PLANNED)) if _vw_state else Lane.PLANNED
+        lane_value = Lane((_vw_state or {}).get("lane") or readable_mission_work(_vw_feature_dir).initial or Lane.UNINITIALIZED)
 
         # Check work_package_id matches filename
         wp_id = extract_scalar(wp.frontmatter, "work_package_id")

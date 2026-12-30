@@ -76,7 +76,7 @@ if TYPE_CHECKING:
     from .outcome_facts import MoveAttempt
     from .transition_action_executor import ActionContext, PerformedMoves
     from .guards.context import OwnedChangeEvidence
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
     from specify_cli.core.dependency_graph import DependencyReadiness
 
@@ -440,8 +440,8 @@ def _resolve_dependency_readiness(
     reduced for ``from_lane``, so the verdict reflects the post-lock state of
     the write surface (never the pre-lock TOCTOU the guard exists to close)
     and costs no additional log read. Always returns a verdict -- a WP with no
-    declared dependencies is *satisfied*, not ``None`` (C-004 reserves ``None``
-    for direct guard-level callers).
+    declared dependencies is *satisfied*, not ``None`` (the guard refuses a
+    move that carries no verdict).
 
     A WP file whose declared dependencies cannot be resolved (unparseable
     frontmatter, or a ``dependencies`` value ``WPMetadata`` would also refuse)
@@ -487,16 +487,38 @@ def resolve_move_rules(planning_feature_dir: Path, *, owned: OwnedCheckout | Non
 
     Raises what :func:`resolve_work_package_lifecycle` raises.
     """
+    from .work_states import work_states  # noqa: PLC0415
+
+    work = resolve_mission_work(planning_feature_dir, owned=owned)
+    lifecycle = work.lifecycle
+    assert lifecycle is not None  # resolve_mission_work refused a Mission that has none
+    return lifecycle, work_states(work).opening
+
+
+def resolve_mission_work(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> MissionWork:
+    """The Mission's steps over Work Packages, read as :func:`resolve_work_package_lifecycle` reads its lifecycle, with the same refusals."""
     from runtime.next.lifecycle_definition import recorded_mission_work  # noqa: PLC0415 -- the runtime package loads this one
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
 
-    from .work_states import work_states  # noqa: PLC0415
-
     try:
-        lifecycle, work = recorded_mission_work(_primary_planning_dir(planning_feature_dir, owned=owned))
+        work: MissionWork = recorded_mission_work(_primary_planning_dir(planning_feature_dir, owned=owned))
     except MissionDefinitionError as exc:
         raise TransitionError(f"[{exc.error_code}] Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
-    return lifecycle, work_states(work).opening
+    return work
+
+
+def readable_mission_work(feature_dir: Path) -> MissionWork:
+    """:func:`resolve_mission_work` for a report: a record that cannot be read gives a Mission whose steps move nothing.
+
+    For readers that describe a Mission and decide no move: every question about a state is then
+    answered no, so nothing is reported about a state nobody can interpret.
+    """
+    from runtime.next.lifecycle_definition import MissionWork  # noqa: PLC0415 -- the runtime package loads this one
+
+    try:
+        return resolve_mission_work(feature_dir)
+    except TransitionError:
+        return MissionWork(lifecycle=None, steps=())
 
 
 def _decide_before_the_lock(

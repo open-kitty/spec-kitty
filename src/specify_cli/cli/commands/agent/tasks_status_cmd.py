@@ -55,11 +55,13 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
 from specify_cli.cli.commands.agent.tasks_status_view import (
     StatusRequest,
     StatusView,
+    authored_buckets,
     build_stale_fallback_results,
 )
 from specify_cli.lanes.persistence import MissingLanesError
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from specify_cli.core.stale_detection import StaleCheckResult
     from specify_cli.status import StatusReadSurface
 
@@ -69,6 +71,9 @@ from specify_cli.missions._read_path_resolver import (
 )
 from specify_cli.status import (
     INCORPORATION_KEY,
+    STAGE_KEY,
+    WorkStage,
+    recorded_stage,
     PROGRESS_SEMANTICS,
     Lane,
     Standing,
@@ -78,6 +83,7 @@ from specify_cli.status import (
     is_discontinued,
     read_authored_wp_frontmatter_lenient,
     resolve_lane_alias,
+    state_label,
 )
 from specify_cli.frontmatter import SHELL_PID_BASELINE_FIELD, FrontmatterError
 from specify_cli.task_utils import extract_scalar, split_frontmatter
@@ -510,7 +516,7 @@ def _st_load_work_packages(st: _StatusState) -> None:
         # coordination lane beside committed companions, and never the
         # non-display ``uninitialized`` sentinel.
         lane_source = (row_lane if row_lane and row_lane != Lane.UNINITIALIZED else str(Lane.GENESIS)) if committed_authoritative else row_lane or str(Lane.GENESIS)
-        lane = resolve_lane_alias(lane_source)
+        lane = Lane(resolve_lane_alias(lane_source))
         st.work_packages.append(
             {
                 "id": wp_id,
@@ -518,6 +524,7 @@ def _st_load_work_packages(st: _StatusState) -> None:
                 "lane": lane,
                 "incorporation": row_state.get(INCORPORATION_KEY),
                 "discontinued_reason": row_state.get("cancellation_reason") if is_discontinued(row_state) else None,
+                STAGE_KEY: recorded_stage(st.wp_states.get(wp_id) if wp_id else None),
                 "phase": extract_scalar(front, "phase") or "Unknown Phase",
                 "file": wp_file.name,
                 "agent": _st_row["agent"],
@@ -543,6 +550,22 @@ def _st_load_work_packages(st: _StatusState) -> None:
         )
 
 
+def _st_work(st: _StatusState) -> MissionWork | None:
+    """What the Mission's recorded steps do with a work package; ``None`` when its definition cannot be read.
+
+    The board only reports what is recorded, so it is still shown then, without the marks that
+    need the steps (a stale verdict, a stalled review).
+    """
+    from specify_cli.status import TransitionError, resolve_mission_work
+
+    try:
+        work: MissionWork = resolve_mission_work(st.feature_dir, owned=st.owned)
+    except TransitionError as exc:
+        logger.debug("the board of %s is shown without its steps: %s", st.feature_dir.name, exc)
+        return None
+    return work
+
+
 def _st_apply_review_flags(st: _StatusState) -> None:
     """Phase C: annotate rows with stale-verdict + stalled-review warnings."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -553,6 +576,7 @@ def _st_apply_review_flags(st: _StatusState) -> None:
         wp_states=st.wp_states,
         events=st.events,
         stall_threshold_minutes=st.review_stall_threshold,
+        work=_st_work(st),
     )
 
 
@@ -566,7 +590,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
     from specify_cli.cli.commands.agent import tasks as _tasks
     from specify_cli.core.stale_detection import check_doing_wps_for_staleness
 
-    doing_wps = [wp for wp in st.work_packages if wp["lane"] == Lane.IN_PROGRESS and not _st_is_stopped(wp)]
+    doing_wps = [wp for wp in st.work_packages if recorded_stage(wp) is WorkStage.WORKING and not _st_is_stopped(wp)]
     try:
         stale_results = check_doing_wps_for_staleness(
             main_repo_root=st.main_repo_root,
@@ -579,7 +603,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
         stale_results = build_stale_fallback_results(doing_wps, exc)
 
     for wp in st.work_packages:
-        if wp["lane"] == Lane.IN_PROGRESS and wp["id"] in stale_results:
+        if recorded_stage(wp) is WorkStage.WORKING and wp["id"] in stale_results:
             _tasks._apply_stale_status_fields(wp, stale_results[wp["id"]])
 
     auto_commit_enabled = _tasks.get_auto_commit_default(_st_config_root(st))
@@ -589,6 +613,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
             work_packages=st.work_packages,
             snapshot=st.snapshot,
             wp_dependencies=st.wp_dependencies,
+            work=_st_work(st),
         )
     )
     result: dict[str, object] = {
@@ -650,7 +675,7 @@ def _st_render_stopped(ports: TasksPorts, stopped: list[dict[str, object]]) -> N
     ports.render.human("")
 
 
-def _st_board_cell(wp: Any, lane: Lane) -> str:
+def _st_board_cell(wp: Any) -> str:
     """Build one kanban cell string (stale/claimed/review decoration)."""
     title_truncated = wp["title"][:22] + "..." if len(wp["title"]) > 22 else wp["title"]
     display_id = wp["id"]
@@ -658,7 +683,7 @@ def _st_board_cell(wp: Any, lane: Lane) -> str:
         return f"[dim]{display_id} (stopped)[/dim]\n{title_truncated}"
     if wp.get("_stale_verdict"):
         return f"[yellow]⚠ {display_id}[/yellow]\n{title_truncated}"
-    if lane == Lane.IN_PROGRESS and wp.get("is_stale"):
+    if wp.get("is_stale"):
         return f"[red]⚠️ {display_id}[/red]\n{title_truncated}"
     if wp.get("_stall_label"):
         return f"[yellow]⚠ {display_id} (review)[/yellow]\n{title_truncated}"
@@ -723,8 +748,6 @@ def _st_render_board(ports: TasksPorts, view: StatusView) -> None:
     table.add_column("👍 Approved", style="magenta", no_wrap=False, width=25)
     table.add_column("✅ Done", style="green", no_wrap=False, width=25)
 
-    max_rows = max(len(by_lane[Lane.PLANNED]), len(display_in_progress), len(by_lane[Lane.FOR_REVIEW]), len(by_lane[Lane.APPROVED]), len(by_lane[Lane.DONE]))
-
     display_columns = [
         (Lane.PLANNED, by_lane[Lane.PLANNED]),
         (Lane.IN_PROGRESS, display_in_progress),
@@ -732,22 +755,22 @@ def _st_render_board(ports: TasksPorts, view: StatusView) -> None:
         (Lane.APPROVED, by_lane[Lane.APPROVED]),
         (Lane.DONE, by_lane[Lane.DONE]),
     ]
+    for state, rows in authored_buckets(by_lane).items():
+        table.add_column(state_label(state), style="white", no_wrap=False, width=25)
+        display_columns.append((state, rows))
+    max_rows = max(len(rows) for _, rows in display_columns)
 
     for i in range(max_rows):
         row = []
-        for lane, lane_list in display_columns:
+        for _, lane_list in display_columns:
             if i < len(lane_list):
-                row.append(_st_board_cell(lane_list[i], lane))
+                row.append(_st_board_cell(lane_list[i]))
             else:
                 row.append("")
         table.add_row(*row)
 
     table.add_row(
-        f"[bold]{len(by_lane[Lane.PLANNED])} WPs[/bold]",
-        f"[bold]{len(display_in_progress)} WPs[/bold]",
-        f"[bold]{len(by_lane[Lane.FOR_REVIEW])} WPs[/bold]",
-        f"[bold]{len(by_lane[Lane.APPROVED])} WPs[/bold]",
-        f"[bold]{len(by_lane[Lane.DONE])} WPs[/bold]",
+        *(f"[bold]{len(rows)} WPs[/bold]" for _, rows in display_columns),
         style="dim",
     )
 
@@ -783,16 +806,16 @@ def _st_render_arbiter(ports: TasksPorts, st: _StatusState) -> None:
 def _st_render_review_queues(ports: TasksPorts, view: StatusView) -> None:
     """Render the for_review / approved / done-with-stale-verdict sections."""
 
-    by_lane = view.lanes
-    if by_lane[Lane.FOR_REVIEW]:
+    staged = view.stages
+    if staged[WorkStage.WAITING]:
         ports.render.human("[bold cyan]👀 Ready for Review:[/bold cyan]")
-        for wp in by_lane[Lane.FOR_REVIEW]:
+        for wp in staged[WorkStage.WAITING]:
             ports.render.human(f"  • {wp['id']} - {wp['title']}")
         ports.render.human("")
 
-    if by_lane[Lane.APPROVED]:
+    if staged[WorkStage.APPROVED]:
         ports.render.human("[bold magenta]👍 Approved (merge when all WPs approved):[/bold magenta]")
-        for wp in by_lane[Lane.APPROVED]:
+        for wp in staged[WorkStage.APPROVED]:
             line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stale_verdict"):
                 line += "  [bold yellow]⚠ review artifact: verdict=rejected[/bold yellow]"
@@ -800,7 +823,7 @@ def _st_render_review_queues(ports: TasksPorts, view: StatusView) -> None:
         ports.render.human("[dim]   Approved WPs stay here until feature merge. Dependents can start immediately.[/dim]")
         ports.render.human("")
 
-    done_stale = [wp for wp in by_lane[Lane.DONE] if wp.get("_stale_verdict")]
+    done_stale = [wp for wp in staged[WorkStage.FINISHED] if wp.get("_stale_verdict")]
     if done_stale:
         ports.render.human("[bold green]✅ Done (with stale verdict warnings):[/bold green]")
         for wp in done_stale:
@@ -816,18 +839,18 @@ def _st_render_active(
     """Render the claimed / in_progress / in_review sections via the Render port."""
     from specify_cli.cli.commands.agent import tasks as _tasks
 
-    by_lane = view.lanes
-    if by_lane[Lane.CLAIMED]:
+    staged = view.stages
+    if staged[WorkStage.CLAIMED]:
         ports.render.human("[bold blue]🔄 Claimed (shown in Doing column):[/bold blue]")
-        for wp in by_lane[Lane.CLAIMED]:
+        for wp in staged[WorkStage.CLAIMED]:
             agent = wp.get("agent", "unknown")
             ports.render.human(f"  • {wp['id']} - {wp['title']} [dim](agent: {agent})[/dim]")
         ports.render.human("")
 
-    if by_lane[Lane.IN_PROGRESS]:
+    if staged[WorkStage.WORKING]:
         ports.render.human("[bold blue]🔄 In Progress:[/bold blue]")
         stale_wps = []
-        for wp in by_lane[Lane.IN_PROGRESS]:
+        for wp in staged[WorkStage.WORKING]:
             stale_label = _tasks._render_stale_status(stale_results.get(wp["id"]))
             agent = wp.get("agent", "unknown")
             if wp.get("is_stale"):
@@ -841,12 +864,12 @@ def _st_render_active(
 
         if stale_wps:
             ports.render.human(f"[yellow]⚠️  {len(stale_wps)} stale WP(s) detected - agents may have stopped without transitioning[/yellow]")
-            ports.render.human("[dim]   Run: spec-kitty agent tasks move-task <WP_ID> --to for_review[/dim]")
+            ports.render.human(f"[dim]   Run: spec-kitty agent tasks move-task <WP_ID> --to {view.hand_in_target}[/dim]")
             ports.render.human("")
 
-    if by_lane.get(Lane.IN_REVIEW):
+    if staged[WorkStage.REVIEWING]:
         ports.render.human("[bold bright_cyan]🔍 In Review (shown in Doing column):[/bold bright_cyan]")
-        for wp in by_lane[Lane.IN_REVIEW]:
+        for wp in staged[WorkStage.REVIEWING]:
             line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stall_label"):
                 line += f"  [bold yellow]⚠ {wp['_stall_label']}[/bold yellow]"
@@ -857,13 +880,13 @@ def _st_render_active(
 def _st_render_planned(ports: TasksPorts, view: StatusView) -> None:
     """Render the "Next Up (Planned)" section via the Render port."""
 
-    by_lane = view.lanes
-    if by_lane[Lane.PLANNED]:
+    staged = view.stages
+    if staged[WorkStage.NOT_STARTED]:
         ports.render.human("[bold yellow]📋 Next Up (Planned):[/bold yellow]")
-        for wp in by_lane[Lane.PLANNED][:3]:
+        for wp in staged[WorkStage.NOT_STARTED][:3]:
             ports.render.human(f"  • {wp['id']} - {wp['title']}")
-        if len(by_lane[Lane.PLANNED]) > 3:
-            ports.render.human(f"  [dim]... and {len(by_lane[Lane.PLANNED]) - 3} more[/dim]")
+        if len(staged[WorkStage.NOT_STARTED]) > 3:
+            ports.render.human(f"  [dim]... and {len(staged[WorkStage.NOT_STARTED]) - 3} more[/dim]")
         ports.render.human("")
 
 
@@ -923,25 +946,26 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
             work_packages=st.work_packages,
             snapshot=st.snapshot,
             wp_dependencies=st.wp_dependencies,
+            work=_st_work(st),
         )
     )
     # Stopped work keeps its lane on the board, but no section below calls for work on it.
     stopped = [wp for wp in st.work_packages if _st_is_stopped(wp)]
-    live = replace(view, lanes={lane: [wp for wp in rows if not _st_is_stopped(wp)] for lane, rows in view.lanes.items()})
-    by_lane = live.lanes
+    live = replace(view, stages={stage: [wp for wp in rows if not _st_is_stopped(wp)] for stage, rows in view.stages.items()})
+    staged = live.stages
 
     try:
         stale_results = check_doing_wps_for_staleness(
             main_repo_root=st.main_repo_root,
             mission_slug=st.mission_slug,
-            doing_wps=by_lane[Lane.IN_PROGRESS],
+            doing_wps=staged[WorkStage.WORKING],
             threshold_minutes=st.stale_threshold,
             owned=st.owned,
         )
     except MissingLanesError as exc:
-        stale_results = build_stale_fallback_results(by_lane[Lane.IN_PROGRESS], exc)
+        stale_results = build_stale_fallback_results(staged[WorkStage.WORKING], exc)
 
-    for wp in by_lane[Lane.IN_PROGRESS]:
+    for wp in staged[WorkStage.WORKING]:
         wp_id = wp["id"]
         if wp_id in stale_results:
             _tasks._apply_stale_status_fields(wp, stale_results[wp_id])

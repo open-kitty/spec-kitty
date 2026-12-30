@@ -19,46 +19,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from specify_cli.status.models import ActorField, InnerStateChanged, Lane, WPInnerStateDelta, is_migration_actor
+from specify_cli.status.models import ActorField, InnerStateChanged, Lane, WPInnerStateDelta
 
 # Shared error message constants (single source for parity with the historical
 # ``transitions.py`` implementation these guards were migrated from).
 _FORCE_REQUIRES_ACTOR_AND_REASON = "Force transitions require actor and reason"
 _REVIEWER_APPROVAL_REQUIRED = "Transition to approved/done requires evidence (reviewer identity and approval reference)"
 _DEPENDENCIES_UNSATISFIED = "Transition {source} -> {target} blocked: unsatisfied dependencies (force with reason to override)"
-_REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback reference)"
-
-#: Rewinds out of review that must cite the review they act on, unless forced. The rule is
-#: Core's own (:func:`integrity_refusal`): the Events write contract makes ``review_ref``
-#: optional, and a forced rewind that cites no review records none (#8739).
-#:
-#: An unforced move on ``in_review -> in_progress`` carries its evidence as a STRUCTURED
-#: ``review_result``, whose ``reference`` ``prepare_transition`` records as the event's
-#: ``review_ref`` when the caller supplied none (#7080). Do not remove that derivation
-#: without removing the member, or the ordinary review loop is refused.
-REVIEW_REF_REQUIRED_EDGES: frozenset[tuple[Lane, Lane]] = frozenset(
-    {
-        (Lane.FOR_REVIEW, Lane.IN_PROGRESS),
-        (Lane.IN_REVIEW, Lane.IN_PROGRESS),
-        (Lane.APPROVED, Lane.IN_PROGRESS),
-    },
-)
-
-
-def requires_review_ref(from_lane: Lane | str, to_lane: Lane | str) -> bool:
-    """True when an unforced move on this edge must cite a ``review_ref``.
-
-    A plain membership test over :data:`REVIEW_REF_REQUIRED_EDGES` (#6514, #6955, #7080),
-    tolerant of raw lane strings. It answers only *which* edges carry the requirement;
-    *whether a given request satisfies it* is :func:`has_review_ref`.
-
-    An unknown lane string is not a member (``Lane(...)`` raises ``ValueError``),
-    so a malformed lane never makes this predicate raise.
-    """
-    try:
-        return (Lane(from_lane), Lane(to_lane)) in REVIEW_REF_REQUIRED_EDGES
-    except ValueError:
-        return False
 
 
 def has_review_ref(review_ref: object) -> bool:
@@ -89,7 +56,6 @@ class TransitionInputs(Protocol):
     force: bool
     review_result: object
     current_actor: str | None
-    dependency_ready: bool | None
 
 
 @dataclass(frozen=True)
@@ -109,53 +75,9 @@ class WPState(ABC):
         return False
 
     @property
-    def is_blocked(self) -> bool:
-        return False
-
-    @property
-    def is_run_affecting(self) -> bool:
-        """Return True if this WP affects execution progress.
-
-        A WP is "run-affecting" if it is active (planned through approved).
-        Does not include terminal lanes (done, canceled) or the blocked lane.
-
-        Distinction from related properties:
-        - ``is_run_affecting``: True for active lanes (planned through approved)
-        - ``is_terminal``:      True for cleanup-only lanes (done, canceled)
-        - ``is_blocked``:       True only for the blocked lane
-
-        Returns:
-            True  if lane in {planned, claimed, in_progress, for_review, in_review, approved}
-            False if lane in {genesis, done, blocked, canceled}
-
-        Usage::
-
-            if state.is_run_affecting:
-                # Route to implementation or review
-        """
-        return self.lane in {
-            Lane.PLANNED,
-            Lane.CLAIMED,
-            Lane.IN_PROGRESS,
-            Lane.FOR_REVIEW,
-            Lane.IN_REVIEW,
-            Lane.APPROVED,
-        }
-
-    @property
     def current_lane(self) -> Lane:
         """The lane this state represents. Alias of :attr:`lane`."""
         return self.lane
-
-    @abstractmethod
-    def progress_bucket(self) -> str:
-        """One of: 'not_started', 'in_flight', 'review', 'terminal'."""
-        ...
-
-    @abstractmethod
-    def display_category(self) -> str:
-        """Kanban column label (e.g., 'Planned', 'In Progress', 'Done')."""
-        ...
 
 
 # ---------------------------------------------------------------------------
@@ -186,14 +108,6 @@ class GenesisState(WPState):
     def lane(self) -> Lane:
         return Lane.GENESIS
 
-    def progress_bucket(self) -> str:
-        return "not_started"
-
-    def display_category(self) -> str:
-        # Non-display lane: group under Planned so no separate board column is
-        # ever introduced for the transient genesis state.
-        return "Planned"
-
 
 @dataclass(frozen=True)
 class UninitializedState(WPState):
@@ -212,16 +126,6 @@ class UninitializedState(WPState):
     def lane(self) -> Lane:
         return Lane.UNINITIALIZED
 
-    def progress_bucket(self) -> str:
-        return "not_started"
-
-    def display_category(self) -> str:
-        # Non-display lane: never a board column. Grouped under Planned for
-        # parity with GenesisState's placeholder, though this value is not
-        # expected to be consulted in practice (uninitialized WPs never
-        # materialize onto the board).
-        return "Planned"
-
 
 @dataclass(frozen=True)
 class PlannedState(WPState):
@@ -230,12 +134,6 @@ class PlannedState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.PLANNED
-
-    def progress_bucket(self) -> str:
-        return "not_started"
-
-    def display_category(self) -> str:
-        return "Planned"
 
 
 @dataclass(frozen=True)
@@ -246,12 +144,6 @@ class ClaimedState(WPState):
     def lane(self) -> Lane:
         return Lane.CLAIMED
 
-    def progress_bucket(self) -> str:
-        return "in_flight"
-
-    def display_category(self) -> str:
-        return "In Progress"
-
 
 @dataclass(frozen=True)
 class InProgressState(WPState):
@@ -260,12 +152,6 @@ class InProgressState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.IN_PROGRESS
-
-    def progress_bucket(self) -> str:
-        return "in_flight"
-
-    def display_category(self) -> str:
-        return "In Progress"
 
 
 @dataclass(frozen=True)
@@ -276,12 +162,6 @@ class ForReviewState(WPState):
     def lane(self) -> Lane:
         return Lane.FOR_REVIEW
 
-    def progress_bucket(self) -> str:
-        return "review"
-
-    def display_category(self) -> str:
-        return "Review"
-
 
 @dataclass(frozen=True)
 class InReviewState(WPState):
@@ -291,12 +171,6 @@ class InReviewState(WPState):
     def lane(self) -> Lane:
         return Lane.IN_REVIEW
 
-    def progress_bucket(self) -> str:
-        return "review"
-
-    def display_category(self) -> str:
-        return "In Progress"
-
 
 @dataclass(frozen=True)
 class ApprovedState(WPState):
@@ -305,12 +179,6 @@ class ApprovedState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.APPROVED
-
-    def progress_bucket(self) -> str:
-        return "review"
-
-    def display_category(self) -> str:
-        return "Approved"
 
 
 @dataclass(frozen=True)
@@ -325,12 +193,6 @@ class DoneState(WPState):
     def is_terminal(self) -> bool:
         return True
 
-    def progress_bucket(self) -> str:
-        return "terminal"
-
-    def display_category(self) -> str:
-        return "Done"
-
 
 @dataclass(frozen=True)
 class BlockedState(WPState):
@@ -339,16 +201,6 @@ class BlockedState(WPState):
     @property
     def lane(self) -> Lane:
         return Lane.BLOCKED
-
-    @property
-    def is_blocked(self) -> bool:
-        return True
-
-    def progress_bucket(self) -> str:
-        return "in_flight"
-
-    def display_category(self) -> str:
-        return "Blocked"
 
 
 @dataclass(frozen=True)
@@ -362,12 +214,6 @@ class CanceledState(WPState):
     @property
     def is_terminal(self) -> bool:
         return True
-
-    def progress_bucket(self) -> str:
-        return "terminal"
-
-    def display_category(self) -> str:
-        return "Canceled"
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +311,7 @@ def _check_force(ctx: TransitionInputs) -> str | None:
     return None
 
 
-def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str | None:
+def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs, *, under_review: bool) -> str | None:
     """Core's own checks on a Work Package move, whatever the Mission's lifecycle declares; the refusal, or ``None``.
 
     The recorded lifecycle decides which edges exist and which guards they run
@@ -474,25 +320,19 @@ def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str 
 
     1. **Genesis target**: ``genesis`` is a seed source, never a move's target, forced or not.
     2. **Force needs an actor and a reason** (:func:`_check_force`).
-    3. **An unforced move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
-       (:func:`has_review_ref`); a ``migration:`` actor is exempt. Force bridges a declared
-       edge's guards, the authored ``review-ref`` guard included, and a forced
-       move that cites no review records none (#8739); an undeclared edge is refused forced or not (FR-009).
-    4. **Every unforced exit from ``in_review``** carries a ``review_result``
+    3. **Every unforced move while a reviewer holds the Work Package** (``under_review``: it
+       stands in a state only a reviewing step's start leads to, ``MissionWork.held_states``) carries a ``review_result``
        (:func:`_check_review_result`) **consistent** with the evidence and the
        ``review_ref`` (:func:`_check_review_result_consistency`).
 
-    Checks 1, 3 and 4 are keyed on state names (``genesis``, the rewind edges into
-    ``in_progress``, ``in_review``). That is correct while only the nine names the
-    status log records are recordable (spec C-005); S1b-β re-keys them as facts.
+    ``genesis`` is Core's own marker for "not seeded", never a state of a lifecycle. Whether a
+    move must cite the review it acts on is the lifecycle's to say (its ``review-ref`` guard).
     """
     if target == Lane.GENESIS:
         return f"Illegal transition: {source.value} -> {target.value}"
     if ctx.force:
         return _check_force(ctx)
-    if _cites_no_review(source, target, ctx):
-        return _REVIEW_REF_REQUIRED
-    if source == Lane.IN_REVIEW:
+    if under_review:
         for check in (_check_review_result, _check_review_result_consistency):
             _ok, error = check(ctx)
             if error is not None:
@@ -500,9 +340,24 @@ def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str 
     return None
 
 
-def _cites_no_review(source: Lane, target: Lane, ctx: TransitionInputs) -> bool:
-    """Whether a move on a ``REVIEW_REF_REQUIRED_EDGES`` edge lacks its review pointer (a ``migration:`` actor is exempt)."""
-    return requires_review_ref(source, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor)
+@dataclass(frozen=True)
+class AuthoredState(WPState):
+    """A state the Mission's own definition names: under way, shown under its own name.
+
+    Nothing else is read from the name. Which step works from it, whether it finishes a work package
+    and whether it satisfies a dependency are the recorded lifecycle's to say (``MissionWork``).
+    """
+
+    state: Lane
+
+    @property
+    def lane(self) -> Lane:
+        return self.state
+
+
+def state_label(state: str) -> str:
+    """The column heading of an authored state: its name, spelled as words."""
+    return str(state).replace("_", " ").replace("-", " ").title()
 
 
 # ---------------------------------------------------------------------------
@@ -525,12 +380,15 @@ _STATE_MAP: dict[str, type[WPState]] = {
 
 
 def wp_state_for(lane: Lane | str) -> WPState:
-    """Instantiate the correct concrete WPState for a given lane value."""
+    """The WPState of a lane value; a state only the Mission's definition names gets :class:`AuthoredState`."""
     lane_str = str(lane)
     cls = _STATE_MAP.get(lane_str)
-    if cls is None:
-        raise ValueError(f"Unknown lane: {lane_str!r}")
-    return cls()
+    if cls is not None:
+        return cls()
+    try:
+        return AuthoredState(Lane(lane_str))
+    except ValueError:
+        raise ValueError(f"Unknown lane: {lane_str!r}") from None
 
 
 # ---------------------------------------------------------------------------

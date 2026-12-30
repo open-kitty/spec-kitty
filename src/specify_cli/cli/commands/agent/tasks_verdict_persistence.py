@@ -835,7 +835,7 @@ def _persist_approved_review_cycle(st: _MoveTaskState, ports: TasksPorts) -> Ver
     # argument is shell-quoted so a free-text reviewer such as
     # ``Jane Doe (model-x)`` replays as ONE ``--agent`` value.
     reproduction_command = shlex.join(
-        ["spec-kitty", "agent", "tasks", "move-task", st.task_id, "--to", "approved", "--mission", st.mission_slug, "--agent", reviewer_agent]
+        ["spec-kitty", "agent", "tasks", "move-task", st.task_id, "--to", st.target_lane.value, "--mission", st.mission_slug, "--agent", reviewer_agent]
     )
     approval_line = f"Approved by {reviewer_agent}: {approval_reference}\n"
 

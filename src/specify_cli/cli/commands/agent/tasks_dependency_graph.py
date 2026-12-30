@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.cli.console import console
 
@@ -39,9 +41,11 @@ from specify_cli.core.vcs.git import (
     git_merge_base,
     git_rev_list_count,
 )
-from specify_cli.status import Lane, resolve_lane_alias
-from specify_cli.status_lanes import REVIEWED_LANES, TERMINAL_LANES
+from specify_cli.status import has_ended, is_finished, resolve_lane_alias
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, is_shared_checkout_kind, resolve_workspace_for_wp
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
 
 logger = logging.getLogger(__name__)
 
@@ -59,24 +63,20 @@ __all__ = [
 # ledger commits for every mission on the branch.
 _PLANNING_LEDGER_ROOTS = ("kitty-specs/", ".kittify/")
 
-#: A dependent in one of these lanes no longer needs the dependency's newer base.
-_FINISHED_DEPENDENT_LANES = REVIEWED_LANES | TERMINAL_LANES
-
-
 _ROUTE_REOPEN = "reopen"
 _ROUTE_IMPLEMENT = "implement"
 _ROUTE_MERGE = "merge"
 
 
-def _refresh_route(lane_state: str, *, sync_available: bool) -> str:
+def _refresh_route(work: MissionWork, lane_state: str, *, sync_available: bool) -> str:
     """The one rule for how a behind lane takes in new commits (#7927).
 
-    ``approved`` / ``done``: reopen first (``implement`` refuses an approved WP, #7754, and a
+    An approved WP (``approved`` / ``done``): reopen first (``implement`` refuses an approved WP, #7754, and a
     commit past the approval stamp is refused at ``consolidate``). Otherwise re-enter the WP
     when the lane sync point refreshes it, else a manual ``git merge``. Never ``git rebase``.
     Both the pre-review refusal and the Dependency Alert read this.
     """
-    if resolve_lane_alias(lane_state) in (Lane.APPROVED, Lane.DONE):
+    if resolve_lane_alias(lane_state) in work.approval_states():
         return _ROUTE_REOPEN
     return _ROUTE_IMPLEMENT if sync_available else _ROUTE_MERGE
 
@@ -88,6 +88,7 @@ def _lane_refresh_lines(
     wp_id: str,
     target_lane: str,
     *,
+    work: MissionWork,
     syncs_from_check_branch: bool,
 ) -> list[str]:
     """How to bring a behind lane up to date without rewriting its history, ending with the retry (#7927).
@@ -112,7 +113,7 @@ def _lane_refresh_lines(
       sync. No ``spec-kitty`` command merges that base into the lane, so the remedy is a
       ``git merge --no-edit`` in the lane checkout, and the text says why.
     """
-    route = _refresh_route(target_lane, sync_available=syncs_from_check_branch)
+    route = _refresh_route(work, target_lane, sync_available=syncs_from_check_branch)
     retry = f"spec-kitty agent tasks move-task {wp_id} --to {target_lane} --mission {mission_slug}"
     if syncs_from_check_branch:
         refresh = [f"  spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent <agent>"]
@@ -127,7 +128,7 @@ def _lane_refresh_lines(
     if route != _ROUTE_REOPEN:
         lead = "Refresh the lane before review (this merges the new commits into the lane; never rebase it):"
         return [lead, *refresh, conflict, "", f"Then retry: {retry}"]
-    reopen = f"  spec-kitty agent tasks move-task {wp_id} --to planned --review-feedback-file <file> --mission {mission_slug}"
+    reopen = f"  spec-kitty agent tasks move-task {wp_id} --to {work.initial} --review-feedback-file <file> --mission {mission_slug}"
     reclaim = [f"  spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent <agent>"] if not syncs_from_check_branch else []
     return [
         f"A commit added to the lane after its review is refused at consolidate, so {wp_id} is reopened and "
@@ -136,7 +137,7 @@ def _lane_refresh_lines(
         *reclaim,
         *refresh,
         conflict,
-        f"  spec-kitty agent tasks move-task {wp_id} --to for_review --mission {mission_slug}",
+        f"  spec-kitty agent tasks move-task {wp_id} --to {work.hand_in_target()} --mission {mission_slug}",
         f"Then an independent reviewer reviews {wp_id} again; once approved, retry: {retry}",
     ]
 
@@ -167,12 +168,13 @@ def _lane_syncs_from(main_repo_root: Path, mission_slug: str, check_branch: str)
     return coord_branch is not None and coord_branch == check_branch
 
 
-def _read_wp_lanes(feature_dir: Path) -> dict[str, Lane]:
-    """Each WP's lane from the served status; empty when it cannot be read."""
+def _read_wp_rows(feature_dir: Path) -> Mapping[str, Mapping[str, Any]]:
+    """Each WP's served status row; empty when it cannot be read."""
     try:
         from specify_cli.status import materialize_snapshot
 
-        return {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(feature_dir).work_packages.items()}
+        rows: Mapping[str, Mapping[str, Any]] = materialize_snapshot(feature_dir).work_packages
+        return rows
     except Exception:
         return {}
 
@@ -181,8 +183,8 @@ def compute_incomplete_dependents(wp_id: str, feature_dir: Path, graph: dict[str
     """Return dependents of ``wp_id`` that are not yet complete (pure).
 
     Reads the canonical event log under ``feature_dir`` to resolve each
-    dependent's lane and returns the subset that is not yet reviewed
-    (``approved`` / ``done``) or ``canceled``: a dependent still under review
+    dependent's lane and returns the subset that is not yet accepted or
+    ended: a dependent still under review
     or blocked was built on the older base too. Extracted from the ``move_task`` for_review
     dependent-warning path so the gating logic is testable without driving the
     full command flow.
@@ -199,7 +201,7 @@ def compute_incomplete_dependents(wp_id: str, feature_dir: Path, graph: dict[str
     if not dependents:
         return []
 
-    _dw_lanes = _read_wp_lanes(feature_dir)
+    _dw_rows = _read_wp_rows(feature_dir)
 
     incomplete = []
     for dep_id in dependents:
@@ -207,16 +209,15 @@ def compute_incomplete_dependents(wp_id: str, feature_dir: Path, graph: dict[str
         # ``try/except: continue`` (S110 is globally ignored as redundant with
         # this contextlib form, see pyproject [tool.ruff.lint].ignore).
         with contextlib.suppress(Exception):
-            lane = _dw_lanes.get(dep_id, Lane.PLANNED)
-
-            if resolve_lane_alias(lane) not in _FINISHED_DEPENDENT_LANES:
+            row = _dw_rows.get(dep_id)
+            if not (is_finished(row) or has_ended(row)):
                 incomplete.append(dep_id)
 
     return incomplete
 
 
-def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, target_lane: str, json_mode: bool) -> None:
-    """Display warning when WP moves to for_review and has incomplete dependents.
+def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, target_lane: str, json_mode: bool, *, work: MissionWork) -> None:
+    """Display warning when WP is handed in for review and has incomplete dependents.
 
     Args:
         repo_root: Repository root path
@@ -224,13 +225,10 @@ def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, ta
         wp_id: Work package ID (e.g., "WP01")
         target_lane: Target lane being moved to
         json_mode: If True, suppress Rich console output
+        work: What the Mission's recorded steps do with a work package, as the move was decided from
     """
-    # Only warn when moving to for_review
-    if target_lane != Lane.FOR_REVIEW:
-        return
-
-    # Don't show warnings in JSON mode
-    if json_mode:
+    # Don't show warnings in JSON mode, or for a move that hands nothing in
+    if json_mode or target_lane not in work.hand_in_states():
         return
 
     # Write path: keep main-repo-root resolution so canonical serialization
@@ -265,7 +263,7 @@ def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, ta
 
     if incomplete:
         current_workspace = resolve_workspace_for_wp(main_repo_root, mission_slug, wp_id)
-        lanes = _read_wp_lanes(feature_dir)
+        rows = _read_wp_rows(feature_dir)
         has_coordination = _coordination_branch(main_repo_root, mission_slug) is not None
         moved_write_branch = _moved_wp_write_branch(main_repo_root, mission_slug, current_workspace)
         console.print("\n[yellow]⚠️  Dependency Alert[/yellow]")
@@ -275,12 +273,13 @@ def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, ta
         console.print("  2. Dependent workspaces may need to incorporate your changes")
         for dep in incomplete:
             dep_workspace = resolve_workspace_for_wp(main_repo_root, mission_slug, dep)
-            dep_lane = lanes.get(dep, Lane.PLANNED)
+            dep_lane = str(rows.get(dep, {}).get("lane", work.initial))
             for line in _dependent_rebase_lines(
                 dep,
                 dep_workspace,
                 current_workspace,
                 mission_slug=mission_slug,
+                work=work,
                 dep_lane=dep_lane,
                 has_coordination=has_coordination,
                 moved_write_branch=moved_write_branch,
@@ -315,16 +314,13 @@ def _moved_wp_write_branch(main_repo_root: Path, mission_slug: str, current_work
         return None
 
 
-_SYNCABLE_DEPENDENT_LANES = frozenset({Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS})
-"""Dependent states whose re-entry runs the lane sync point (``in_review`` would be sent back, #7754)."""
-
-
 def _dependent_rebase_lines(
     dep: str,
     dep_workspace: ResolvedWorkspace,
     current_workspace: ResolvedWorkspace,
     *,
     mission_slug: str,
+    work: MissionWork,
     dep_lane: str,
     has_coordination: bool,
     moved_write_branch: str | None = None,
@@ -357,15 +353,17 @@ def _dependent_rebase_lines(
         # planning WP whose branch_name is None; it already sees the moved WP's changes.
         return [f"     {dep}: shares the checkout of {current_workspace.wp_id} ({dep_workspace.worktree_path}) — no separate refresh needed"]
     base = current_workspace.branch_name or moved_write_branch
-    sync = has_coordination and resolve_lane_alias(dep_lane) in _SYNCABLE_DEPENDENT_LANES
-    route = _refresh_route(dep_lane, sync_available=sync)
+    # Re-entering a WP runs the lane sync point only from the initial state or claimed work (one under review would be sent back, #7754).
+    dep_state = resolve_lane_alias(dep_lane)
+    sync = has_coordination and (dep_state == work.initial or dep_state in work.working_states())
+    route = _refresh_route(work, dep_state, sync_available=sync)
     implement = f"spec-kitty agent action implement {dep} --mission {mission_slug} --agent <agent>"
     if route == _ROUTE_REOPEN:
         return [
             f"     {dep} ({dep_lane}): do not commit to its lane by hand (consolidate would refuse a lane moved past its approval). Reopen it and review it again:",
-            f"       spec-kitty agent tasks move-task {dep} --to planned --review-feedback-file <file> --mission {mission_slug}",
+            f"       spec-kitty agent tasks move-task {dep} --to {work.initial} --review-feedback-file <file> --mission {mission_slug}",
             f"       {implement}",
-            f"       spec-kitty agent tasks move-task {dep} --to for_review --mission {mission_slug}",
+            f"       spec-kitty agent tasks move-task {dep} --to {work.hand_in_target()} --mission {mission_slug}",
         ]
     if route == _ROUTE_IMPLEMENT:
         if current_workspace.branch_name is None:

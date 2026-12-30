@@ -8,26 +8,11 @@ import DAG (research.md §Seams / §Import DAG): it may import stdlib,
 residual ``runtime_bridge`` (C-007). Every function here is pure: no
 filesystem, no git, no ``meta.json`` reads. Two pure clusters live here:
 
-1. **The tasks.md parse family** (T021) — moved VERBATIM from
-   ``runtime_bridge.py:343-473`` (pre-decomposition line numbers;
-   ``:382-512`` on the WP05 tip this WP branches from):
-   ``_extract_wp_heading``, ``_parse_wp_sections_from_tasks_md``,
-   ``_parse_requirement_refs_from_tasks_md``,
-   ``_collect_requirement_refs_for_section``, ``_iter_requirement_refs``,
-   ``_requirement_inline_refs_suffix``, ``_is_requirement_heading``. Zero
-   non-stdlib imports travel with them — the flagship pure leaf.
-2. **The guard inversion** (T022/T023, FR-009) —
-   ``evaluate_guards(snapshot) -> list[str]`` folds ALL THREE guard
-   offenders (``_check_cli_guards``, ``_check_composed_action_guard``,
-   ``_check_requirement_mapping_ready``; the first and last stay in
-   ``runtime_bridge``, ``_check_composed_action_guard`` is owned by
-   ``runtime_bridge_composition``, and their branch-heavy decisions live
-   here) over the ``ArtifactPresenceSnapshot`` fact-port WP05's
-   ``gather_artifact_presence`` (``runtime_bridge_io.py``) produces. The
-   port gathers; this module decides. ``RequirementMappingFacts`` +
-   ``_evaluate_requirement_mapping`` is the same fact-port/pure-core split
-   applied to ``_check_requirement_mapping_ready``'s own decision tail
-   (T023 — CC~22 -> two residual gather-only branches + this pure helper).
+1. **The guard evaluation** (FR-009) — ``evaluate_guards(snapshot) -> list[str]``
+   over the ``ArtifactPresenceSnapshot`` fact-port ``gather_artifact_presence``
+   (``runtime_bridge_io.py``) produces. The port gathers; this module decides, from
+   what the recorded definition declares for the step (``completes_when`` and its
+   blocking outputs), never from a step id or a Mission Type id.
 
 **Structural typing, not an import, for the snapshot shape.** ``evaluate_guards``
 takes ``_ArtifactPresenceSnapshotLike`` — a :class:`typing.Protocol` defined
@@ -36,23 +21,7 @@ without this module importing that class (which would violate the "cores
 imports nothing but stdlib" invariant above). mypy checks the shape match
 across modules with no runtime coupling either direction.
 
-**SC-007 — the load-bearing invariant.** ``guard_failures`` must be
-content-and-order-identical to the pre-extraction inline guards for every
-guarded step, including the 4-way ``tasks`` ``legacy_step_id`` union. Do not
-"clean up" a failure string or reorder an ``.extend()`` call — see
-``tests/runtime/test_bridge_cores.py`` for the pinned fixtures. Guards are keyed
-on the step id a recorded definition declares (FR-014), never on a Mission Type
-id; a step with no guard of its own checks the blocking outputs its definition
-declares for it (Operator ruling, WP07 of ``core-consumes-only-01MA3P9W``), so
-the former per-family fallbacks (research's and documentation's fail-closed
-unknown-action branches, software-dev's pass-all) are gone.
-
-**Serial co-ownership note.** This module is *also* edited by WP07 (the
-Decision-builder core, FR-011/``DecisionEnvelope``/``step_or_blocked``) — the
-top-of-file structure above (parse family, then guard inversion) is left
-clean so WP07 appends a third cluster below without churning this one.
-
-3. **The Decision-builder** (T025/T026, FR-011) — ``DecisionEnvelope`` +
+2. **The Decision-builder** (T025/T026, FR-011) — ``DecisionEnvelope`` +
    ``step_or_blocked(envelope, guard_failures, *, prompt_exists) -> Decision``
    collapse the 29 open-coded ``Decision(...)`` constructions (and the 4x
    ``_state_to_action -> _build_prompt_or_error -> step-or-blocked`` triad)
@@ -74,9 +43,8 @@ De-godding effort: https://github.com/Priivacy-ai/spec-kitty/issues/2531
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol
 
 from runtime.next.decision import (
     ANALYSIS_CURRENCY_UNAVAILABLE,
@@ -95,406 +63,15 @@ from runtime.next.decision import (
 # already used by the WP03/WP04/WP05 seams for their own leaf constants (see
 # e.g. ``runtime_bridge_io.py``'s ``KITTIFY_DIR`` / ``MISSION_RUNTIME_YAML``).
 # ---------------------------------------------------------------------------
-SPEC_ARTIFACT = "spec.md"
-PLAN_ARTIFACT = "plan.md"
-TASKS_ARTIFACT = "tasks.md"
-TASKS_INDEX_ARTIFACT = "wps.yaml"
 MISSING_ARTIFACT_MESSAGE = "Required artifact missing: {name}"
-MISSING_TASK_FILES_MESSAGE = "Required: at least one tasks/WP*.md file"
 
-# WP07 (FR-016): the software-dev ``analyze`` step. The bridge gathers the
-# injected currency verdict into ``status_facts[ANALYSIS_CURRENCY_FACT]`` (only
-# for that step); this module only decides over the gathered fact.
-ANALYZE_STEP_ID = "analyze"
-ANALYSIS_CURRENCY_FACT = "analysis_currency"
+# WP07 (FR-016): the report ``record-analysis`` writes. A step that declares it a
+# blocking output is held until it is current; the io seam gathers the injected
+# currency verdict and this module only decides over it.
+ANALYSIS_REPORT = "analysis-report.md"
 ANALYSIS_MISSING_MESSAGE = "Analysis report missing: analysis-report.md has not been recorded"
 ANALYSIS_STALE_MESSAGE = "Analysis report is stale: {name}"
 ANALYSIS_UNAVAILABLE_MESSAGE = "Analysis currency could not be evaluated: no analysis-currency check is available"
-
-
-# ---------------------------------------------------------------------------
-# T021 — tasks.md parse family (moved VERBATIM from runtime_bridge.py)
-# ---------------------------------------------------------------------------
-
-
-def _extract_wp_heading(line: str) -> tuple[str, int] | None:
-    """Return ``(wp_id, matched_prefix_len)`` for a tasks.md WP heading line."""
-    heading_level = 0
-    while heading_level < len(line) and line[heading_level] == "#":
-        heading_level += 1
-    if heading_level < 2 or heading_level > 4:
-        return None
-    if heading_level >= len(line) or not line[heading_level].isspace():
-        return None
-
-    cursor = heading_level
-    while cursor < len(line) and line[cursor].isspace():
-        cursor += 1
-
-    work_package_prefix = "Work Package"
-    if line.startswith(work_package_prefix, cursor):
-        prefix_end = cursor + len(work_package_prefix)
-        if prefix_end >= len(line) or not line[prefix_end].isspace():
-            return None
-        cursor = prefix_end
-        while cursor < len(line) and line[cursor].isspace():
-            cursor += 1
-
-    if not line.startswith("WP", cursor):
-        return None
-    digit_start = cursor + 2
-    digit_end = digit_start + 2
-    if digit_end > len(line) or not line[digit_start:digit_end].isdigit():
-        return None
-
-    wp_id = line[cursor:digit_end]
-    if digit_end == len(line):
-        return wp_id, digit_end
-
-    trailing = line[digit_end]
-    if trailing == ":" or not (trailing.isalnum() or trailing == "_"):
-        return wp_id, digit_end
-    return None
-
-
-def _parse_wp_sections_from_tasks_md(tasks_content: str) -> dict[str, str]:
-    """Extract WP sections from tasks.md keyed by WP ID."""
-    sections: dict[str, str] = {}
-    matches: list[tuple[str, int, int]] = []
-    content_len = len(tasks_content)
-    search_at = 0
-
-    while True:
-        wp_pos = tasks_content.find("WP", search_at)
-        if wp_pos == -1:
-            break
-
-        line_start = tasks_content.rfind("\n", 0, wp_pos) + 1
-        newline = tasks_content.find("\n", wp_pos)
-        line_end = content_len if newline == -1 else newline + 1
-        search_at = line_end
-
-        if not tasks_content.startswith("##", line_start):
-            continue
-
-        line = tasks_content[line_start:line_end]
-        heading = _extract_wp_heading(line)
-        if heading is not None:
-            wp_id, matched_prefix_len = heading
-            matches.append((wp_id, line_start + matched_prefix_len, line_start))
-
-    for idx, (wp_id, start, _line_start) in enumerate(matches):
-        end = matches[idx + 1][2] if idx + 1 < len(matches) else len(tasks_content)
-        sections[wp_id] = tasks_content[start:end]
-
-    return sections
-
-
-def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> dict[str, list[str]]:
-    """Parse requirement references per WP from tasks.md content.
-
-    ``grammar`` and ``prefixes`` (the requirement-kind prefixes the Mission
-    Type declares, #8389) are required, keyword-only, with no default
-    (C-001/C-002): the cores never compile their own requirement-ID pattern
-    and hold no kind of their own -- see the ``RequirementGrammarLike``
-    Protocol below.
-    """
-    return {
-        wp_id: _collect_requirement_refs_for_section(section_content, grammar=grammar, prefixes=prefixes)
-        for wp_id, section_content in _parse_wp_sections_from_tasks_md(tasks_content).items()
-    }
-
-
-def _collect_requirement_refs_for_section(section_content: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> list[str]:
-    """Collect deduplicated requirement refs from one WP section."""
-    refs: list[str] = []
-    in_requirement_ref_list = False
-    for line in section_content.splitlines():
-        stripped_line = line.strip()
-        if in_requirement_ref_list:
-            if not stripped_line:
-                continue
-            if stripped_line.startswith(("-", "*")):
-                refs.extend(_iter_requirement_refs(stripped_line, grammar=grammar, prefixes=prefixes))
-                continue
-            in_requirement_ref_list = False
-
-        suffix = _requirement_inline_refs_suffix(line)
-        if suffix is not None:
-            refs.extend(_iter_requirement_refs(suffix, grammar=grammar, prefixes=prefixes))
-            continue
-        if _is_requirement_heading(stripped_line):
-            in_requirement_ref_list = True
-    return list(dict.fromkeys(refs))
-
-
-def _iter_requirement_refs(text: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> list[str]:
-    """Return normalized requirement refs found in ``text`` via the injected grammar.
-
-    Uses the same ``find_all(text, spec_scan=False)`` mode the tasks.md
-    fallback reader on the ``specify_cli`` side uses (parity, WP04 Step 0),
-    rendered through each result's own ``str()`` -- the qualified form when
-    foreign, else the canonical (kind-uppercase, suffix-lowercase) string.
-    No case change happens here: the grammar already canonicalised it.
-    """
-    matches = grammar.find_all(text, spec_scan=False, prefixes=prefixes)
-    return [str(requirement_id) for requirement_id in matches]
-
-
-def _requirement_inline_refs_suffix(line: str) -> str | None:
-    """Return inline requirement-ref suffix when ``line`` is a label/value row."""
-    lower_line = line.lower()
-    if "requirement" not in lower_line:
-        return None
-    prefix, separator, suffix = line.partition(":")
-    if separator and "requirement" in prefix.lower():
-        return suffix
-    return None
-
-
-def _is_requirement_heading(stripped_line: str) -> bool:
-    """Return whether a markdown heading denotes a requirement refs section."""
-    if not stripped_line.startswith("#"):
-        return False
-
-    body = stripped_line.lstrip("#").strip()
-    if not body:
-        return False
-
-    normalized_body = body.replace("*", "").strip().lower()
-    return normalized_body in {"requirement", "requirements", "requirement refs", "requirements refs"}
-
-
-# ---------------------------------------------------------------------------
-# T021 — RequirementGrammarLike: the injected requirement-ID grammar.
-#
-# Structural typing, not an import (C-001/C-002/IC-08): the cores stay a
-# stdlib-only zero-dependency leaf (module docstring, import-boundary gate)
-# -- they never name ``specify_cli.requirement_mapping.grammar`` in any
-# form. This Protocol (and its two small verdict-shape companions below) is
-# satisfied structurally by that module without the cores importing it;
-# mypy checks the shape match across modules with no runtime coupling
-# either direction, exactly the ``_ArtifactPresenceSnapshotLike`` idiom
-# above. ``@property`` getters (not plain attribute annotations) accept a
-# read-only module-level constant the same way that idiom accepts a frozen
-# dataclass field.
-# ---------------------------------------------------------------------------
-
-
-class _RequirementIdLike(Protocol):
-    """Structural shape read from a parsed requirement id (WP01's
-    ``specify_cli.requirement_mapping.grammar.RequirementId``) — only the
-    unqualified canonical string an *accepted* ref ever needs. A ref found
-    by :meth:`RequirementGrammarLike.find_all` is rendered via plain
-    ``str()`` instead (works on any object; qualifier-aware, unlike this
-    property), never through this Protocol."""
-
-    @property
-    def canonical(self) -> str: ...
-
-
-@runtime_checkable
-class _AcceptedLike(Protocol):
-    """Structural shape of ``grammar.Accepted`` — a ref that parsed, is
-    unqualified and is in the declared set. ``@runtime_checkable`` so the
-    per-ref classifier below can ``isinstance``-narrow the verdict
-    :data:`RequirementGrammarLike.classify` returns, without ever importing
-    ``Accepted`` itself (isinstance here checks attribute PRESENCE only, no
-    concrete class identity)."""
-
-    @property
-    def requirement_id(self) -> _RequirementIdLike: ...
-
-
-@runtime_checkable
-class _RejectedLike(Protocol):
-    """Structural shape of ``grammar.Rejected`` — a ref the grammar could
-    not accept, with exactly one reason. See :class:`_AcceptedLike` for why
-    this is ``@runtime_checkable``."""
-
-    @property
-    def raw(self) -> str: ...
-
-    @property
-    def reason(self) -> str: ...
-
-
-class RequirementGrammarLike(Protocol):
-    """The one requirement-ID grammar authority (C-001), injected.
-
-    Satisfied structurally by ``specify_cli.requirement_mapping.grammar``
-    (a module, not a class instance — passed as-is when it type-checks)
-    without this stdlib-only leaf ever naming that module. Declares only
-    the members the cores call: the failing-reason vocabulary, a ref finder
-    for tasks.md text (the SAME ``find_all`` mode the ``specify_cli`` side's
-    tasks.md fallback reader uses), and the per-ref verdict classifier
-    (FR-019). No default value exists anywhere for this Protocol — see
-    :data:`RequirementMappingFacts.grammar` and the parse-family functions
-    below, all of which take it as a required argument.
-    """
-
-    @property
-    def FAILING_REASONS(self) -> frozenset[str]: ...
-
-    # ``Sequence`` (covariant), not ``list``: the cores only iterate the result,
-    # and the grammar module returns ``list[RequirementId]`` (#2560 type-check).
-    def find_all(self, text: str, *, spec_scan: bool, prefixes: AbstractSet[str]) -> Sequence[_RequirementIdLike]: ...
-
-    def classify(self, raw: str, declared: AbstractSet[str], *, prefixes: AbstractSet[str]) -> _AcceptedLike | _RejectedLike: ...
-
-
-# ---------------------------------------------------------------------------
-# T023/WP04 — requirement-mapping fact-port/pure-core split
-# (``_check_requirement_mapping_ready``'s decision tail, CC~22 -> here)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class RequirementMappingFacts:
-    """Facts ``_check_requirement_mapping_ready``'s residual gathers (spec.md
-    requirement IDs, WP requirement refs, the WP id list) so the missing
-    /rejected/unmapped decision below can be pure (T023). ``grammar`` is the
-    WP04-injected requirement-ID authority (C-001/C-002): required, no
-    default and no ``default_factory`` — the decision below has no local
-    fallback grammar of its own."""
-
-    spec_requirement_ids: frozenset[str]
-    #: The declared ids of the kinds the Mission Type declares ``gated`` (#8389).
-    gated_requirement_ids: frozenset[str]
-    wp_ids: tuple[str, ...]
-    wp_requirement_refs: Mapping[str, tuple[str, ...]]
-    feature_dir_name: str
-    grammar: RequirementGrammarLike
-    #: Every requirement-kind prefix the Mission Type declares (#8389).
-    prefixes: frozenset[str]
-    #: Whether every WP must cite a requirement (``RequirementKinds.requires_wp_citation``): the
-    #: interpretation is decided once, upstream, and passed in as data.
-    requires_wp_citation: bool
-
-
-def _classify_wp_refs(
-    refs: tuple[str, ...],
-    *,
-    grammar: RequirementGrammarLike,
-    declared: AbstractSet[str],
-    prefixes: AbstractSet[str],
-) -> tuple[list[str], list[tuple[str, str]]]:
-    """Per-ref FR-019 verdicts for one WP's raw refs, via the injected grammar.
-
-    Returns the accepted refs' canonical ids, and every rejected ``(raw,
-    reason)`` pair whose reason is in the injected failing set
-    (``grammar.FAILING_REASONS``) — a ``foreign_qualified`` rejection is
-    reported by neither: it is a rejection (never accepted, never counted)
-    but membership in ``FAILING_REASONS`` is what excludes it here, not a
-    literal string this stdlib-only leaf would otherwise have to know.
-    """
-    accepted: list[str] = []
-    rejected: list[tuple[str, str]] = []
-    for raw in refs:
-        verdict = grammar.classify(raw, declared, prefixes=prefixes)
-        if isinstance(verdict, _AcceptedLike):
-            accepted.append(verdict.requirement_id.canonical)
-        elif isinstance(verdict, _RejectedLike) and verdict.reason in grammar.FAILING_REASONS:
-            rejected.append((verdict.raw, verdict.reason))
-    return accepted, rejected
-
-
-def _evaluate_requirement_mapping(facts: RequirementMappingFacts) -> list[str]:
-    """Pure decision tail of ``_check_requirement_mapping_ready`` (T023/WP04).
-
-    Per-ref verdicts (FR-019) replace the pre-WP04 all-or-nothing rule: a
-    WP is *missing* when it has NO accepted ref — a WP whose only refs are
-    Success Criteria is not missing (an SC is an accepted ref); a WP whose
-    only ref is ``foreign_qualified`` IS missing (Decision Moment
-    ``01M3NYFZ1P6QBD2DX4DVDA323W``, shared with ``mission_finalize.py``'s
-    ``_classify_wp_requirement_refs``) -- and only when the Mission Type
-    declares a ``gated`` kind (#8389). The unmapped bucket holds the ``gated``
-    ids no WP maps. The bucket order (missing, then
-    rejected, then unmapped) and every other message shape are unchanged
-    from the pre-WP04 verbatim port; only the middle bucket's wording
-    changed, from ``unknown refs: WP: ref`` to ``rejected refs: WP: ref
-    (<reason>)`` (FR-010's shared reason vocabulary).
-    """
-    missing_requirement_refs_wps: list[str] = []
-    rejected_requirement_refs: dict[str, list[tuple[str, str]]] = {}
-    mapped_requirement_ids: set[str] = set()
-
-    for wp_id in facts.wp_ids:
-        refs = facts.wp_requirement_refs.get(wp_id, ())
-        accepted, rejected = _classify_wp_refs(refs, grammar=facts.grammar, declared=facts.spec_requirement_ids, prefixes=facts.prefixes)
-        if rejected:
-            rejected_requirement_refs[wp_id] = sorted(rejected)
-        if not accepted and facts.requires_wp_citation:
-            missing_requirement_refs_wps.append(wp_id)
-        mapped_requirement_ids.update(accepted)
-
-    unmapped_gated_requirements = sorted(facts.gated_requirement_ids - mapped_requirement_ids)
-    if not (missing_requirement_refs_wps or rejected_requirement_refs or unmapped_gated_requirements):
-        return []
-
-    details: list[str] = []
-    if missing_requirement_refs_wps:
-        details.append(f"missing refs for WPs: {', '.join(missing_requirement_refs_wps)}")
-    if rejected_requirement_refs:
-        rejected_parts = [f"{wp_id}: {', '.join(f'{ref} ({reason})' for ref, reason in refs)}" for wp_id, refs in sorted(rejected_requirement_refs.items())]
-        details.append(f"rejected refs: {'; '.join(rejected_parts)}")
-    if unmapped_gated_requirements:
-        details.append(f"unmapped gated requirements: {', '.join(unmapped_gated_requirements)}")
-
-    return [
-        "Requirement mapping incomplete before finalize-tasks: "
-        + "; ".join(details)
-        + ". Run `spec-kitty agent tasks map-requirements --batch ... --mission "
-        + f"{facts.feature_dir_name}"
-        + " --json` or update WP requirement_refs before finalizing."
-    ]
-
-
-# ---------------------------------------------------------------------------
-# WP05 (#3396) T021/T022 — bare-prose requirement fact-port/pure-core split.
-#
-# A SIBLING fact object to ``RequirementMappingFacts``, not an extension
-# (C-007): the bare-prose signal must fire independent of ``tasks_dir``/
-# WP-file state (FR-002), and ``RequirementMappingFacts`` is WP-shaped
-# (``wp_ids``/``wp_requirement_refs``) in a way that would force an
-# artificial coupling here. Facts arrive as plain data only -- computed by
-# the residual gather step in ``runtime_bridge.py`` (T023), which is the
-# only caller that may import ``specify_cli.requirement_mapping``; this
-# module (a stdlib-only zero-dependency leaf, see module docstring) never
-# does.
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class BareProseRequirementFacts:
-    """Facts gathered from spec.md alone (T023-sibling) so the bare-prose
-    classification decision can be pure, independent of tasks/ dir state."""
-
-    flagged: Mapping[str, tuple[str, ...]]
-    classification_error: str | None
-
-
-def _evaluate_bare_prose_requirements(facts: BareProseRequirementFacts) -> list[str]:
-    """Pure decision tail for the bare-prose requirement signal (T022).
-
-    Fail-loud (Story 5 / FR-007 / FR-008 / NFR-002): a non-``None``
-    ``classification_error`` is ALWAYS blocking -- the residual gather step
-    already formatted the full failure message (mission name included), so
-    this function returns it verbatim rather than re-deriving it. Never
-    silently downgrades an unresolved/ambiguous classification to a clean
-    result.
-    """
-    if facts.classification_error is not None:
-        return [facts.classification_error]
-    if not facts.flagged:
-        return []
-    details = "; ".join(f"{heading}: {', '.join(ids)}" for heading, ids in sorted(facts.flagged.items()))
-    return [
-        "Bare-prose requirement id(s) found, uncounted by requirement mapping: "
-        + details
-        + ". Rewrite them in a recognized declared shape (table row / id-naming heading / "
-        "bulleted item / bold-led paragraph) before finalizing."
-    ]
 
 
 # ---------------------------------------------------------------------------
@@ -516,15 +93,9 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     without adding a new gather concern to the WP05 port or its
     already-green test suite.
 
-    ``blocking_artifact_names`` (WP01/WP02, FR-001/FR-002/FR-006, #3704
-    Part 1) is ``frozenset[str] | None``: ``None`` means no expected-
-    artifacts manifest is reachable at any tier for this mission family
-    (the existing ``evaluate_guards_strict`` strict raise is unchanged in
-    this state); a real, possibly-empty ``frozenset`` means a manifest WAS
-    resolved and names the blocking artifacts for this step, to be
-    compared against ``present_artifacts``. Preserve this distinction with
-    ``is None`` — never bare falsiness, which would silently collapse it
-    (SPEC-FRESH-001).
+    ``blocking_artifact_names`` is what the recorded definition declares blocking for the
+    step; ``None`` when the Mission recorded no definition. ``analysis_currency`` is
+    gathered only for a step that declares ``analysis-report.md`` blocking.
 
     Declared via read-only ``@property`` getters (not plain attribute
     annotations) so this Protocol is satisfied by ``ArtifactPresenceSnapshot``
@@ -537,13 +108,10 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     def present_artifacts(self) -> frozenset[str]: ...
 
     @property
-    def status_facts(self) -> Mapping[str, Any]: ...
+    def analysis_currency(self) -> Mapping[str, Any] | None: ...
 
     @property
     def step_id(self) -> str: ...
-
-    @property
-    def legacy_step_id(self) -> str | None: ...
 
     @property
     def wp_advance_ready(self) -> bool | None: ...
@@ -552,142 +120,7 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     def blocking_artifact_names(self) -> frozenset[str] | None: ...
 
     @property
-    def wp_driven(self) -> bool: ...
-
-    @property
     def wp_completes_when(self) -> tuple[str, ...] | None: ...
-
-
-_CLI_TASKS_STEP_IDS = frozenset({"tasks_outline", "tasks_packages", "tasks_finalize"})
-
-
-def _check_artifact_present(snapshot: _ArtifactPresenceSnapshotLike, tag: str) -> list[str]:
-    """Shared single-artifact-presence check (``MISSING_ARTIFACT_MESSAGE`` shape).
-
-    ``present_artifacts`` is gathered via ``Path.is_file()`` uniformly
-    (``runtime_bridge_io.gather_artifact_presence``); the software-dev
-    branches' original reads used ``.exists()`` for spec.md/plan.md/tasks.md.
-    The two predicates are equivalent for this fixed, well-known artifact-tag
-    set in practice (none of these three names is ever expected to collide
-    with a same-named directory — see ``gather_artifact_presence``'s own
-    docstring for the identical rationale), so using the single ``is_file()``
-    -based fact uniformly here reproduces both predicates' real-world
-    behavior without carrying two parallel presence sets.
-    """
-    if tag in snapshot.present_artifacts:
-        return []
-    return [MISSING_ARTIFACT_MESSAGE.format(name=tag)]
-
-
-# ---------------------------------------------------------------------------
-# The work-package-producing steps — shared by BOTH the CLI-guard vocabulary
-# (specify/plan/tasks_outline/tasks_packages/tasks_finalize/implement/review)
-# and the composed-action vocabulary (specify/plan/tasks[+legacy_step_id]/
-# implement/review). specify/plan/implement/review are identical between the
-# two vocabularies; only "tasks" diverges (see the two tasks-guard helpers).
-# ---------------------------------------------------------------------------
-
-
-def _tasks_dir_ready(snapshot: _ArtifactPresenceSnapshotLike) -> bool:
-    return bool(snapshot.status_facts["tasks_dir_is_dir"]) and "tasks_wp_files" in snapshot.present_artifacts
-
-
-def _first_missing_dependency_failure(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Break-on-first-missing dependency check, message keyed by the WP
-    file's FULL stem (e.g. ``WP03-foo``), matching the pre-extraction
-    ``wp_file.stem`` — NOT the short ``WP03``-style id ``wp_lane_raw`` /
-    ``wp_dependencies_present`` are keyed by (data-model.md §wp_dependency_records)."""
-    for stem, has_deps in snapshot.status_facts["wp_dependency_records"]:
-        if not has_deps:
-            return [f"WP {stem} missing 'dependencies' in frontmatter (run 'spec-kitty agent mission finalize-tasks')"]
-    return []
-
-
-def _evaluate_tasks_packages_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """``tasks_packages`` guard — generated tasks.md is not required yet.
-
-    The single canonical helper for both vocabularies (#6112): the CLI-native
-    ``tasks_packages`` step and the composed ``tasks`` action with
-    ``legacy_step_id="tasks_packages"`` both dispatch here. The finalize/terminal
-    pair stays deliberately split (distinct messages and checks).
-
-    WP05 (#3396) FR-002: the bare-prose requirement fact is read FIRST,
-    unconditionally, before the ``_tasks_dir_ready`` short-circuit below --
-    the exact ordering fix the reverted ``3823f2b00``
-    (``_zero_declared_requirement_block``) lacked, which read the analogous
-    ``requirement_mapping_failures`` fact only in the branch AFTER this
-    check, making it provably inert whenever zero WP files existed.
-    """
-    failures = list(snapshot.status_facts.get("bare_prose_requirement_failures", ()))
-    if not _tasks_dir_ready(snapshot):
-        failures.append(MISSING_TASK_FILES_MESSAGE)
-        return failures
-    failures.extend(snapshot.status_facts["requirement_mapping_failures"])
-    return failures
-
-
-def _evaluate_tasks_finalize_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """CLI-native ``tasks_finalize`` — check generated tasks.md, with a
-    distinct dir-missing message from the composed vocabulary, no
-    requirement-mapping check, and an unconditional occurrence-gate check.
-
-    WP05 (#3396) FR-002: unlike the other three wired guards, this one has
-    NO ``_tasks_dir_ready`` call today -- it uses its own inline
-    ``tasks_dir_is_dir``/``tasks_wp_files`` branches with no early-return
-    short-circuit. The bare-prose fact is still read as the FIRST statement,
-    unconditionally, independent of those branches (it is also the one guard
-    FR-003's audit found never read ``requirement_mapping_failures`` at all
-    -- a pre-existing asymmetry this mission's wiring closes rather than
-    leaves structurally blind).
-    """
-    failures = list(snapshot.status_facts.get("bare_prose_requirement_failures", ()))
-    failures.extend(_check_artifact_present(snapshot, TASKS_ARTIFACT))
-    if not snapshot.status_facts["tasks_dir_is_dir"]:
-        failures.append("Required: tasks/ directory with finalized WP files")
-    elif "tasks_wp_files" not in snapshot.present_artifacts:
-        failures.append(MISSING_TASK_FILES_MESSAGE)
-    else:
-        failures.extend(_first_missing_dependency_failure(snapshot))
-    failures.extend(snapshot.status_facts["occurrence_gate_failures"])
-    return failures
-
-
-def _evaluate_cli_tasks_guard(step_id: str, snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    if step_id == "tasks_outline":
-        return _check_artifact_present(snapshot, TASKS_INDEX_ARTIFACT)
-    if step_id == "tasks_packages":
-        return _evaluate_tasks_packages_guard(snapshot)
-    return _evaluate_tasks_finalize_guard(snapshot)
-
-
-def _evaluate_composed_tasks_terminal_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Composed ``tasks`` for ``legacy_step_id in {"tasks_finalize", None}`` —
-    the terminal checks (``tasks.md``, finalized WP files, requirement mapping,
-    dependencies, occurrence gate). ``wps.yaml`` is deliberately not required,
-    so legacy Missions with only ``tasks.md`` still pass.
-
-    WP05 (#3396) FR-002: the bare-prose fact is read FIRST, unconditionally,
-    before every other check in this guard -- see
-    ``_evaluate_tasks_packages_guard`` for the full ordering rationale.
-    """
-    failures = list(snapshot.status_facts.get("bare_prose_requirement_failures", ()))
-    failures.extend(_check_artifact_present(snapshot, TASKS_ARTIFACT))
-    if not _tasks_dir_ready(snapshot):
-        failures.append(MISSING_TASK_FILES_MESSAGE)
-    else:
-        failures.extend(snapshot.status_facts["requirement_mapping_failures"])
-        failures.extend(_first_missing_dependency_failure(snapshot))
-    failures.extend(snapshot.status_facts["occurrence_gate_failures"])
-    return failures
-
-
-def _evaluate_composed_tasks_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    legacy_step_id = snapshot.legacy_step_id
-    if legacy_step_id == "tasks_outline":
-        return _check_artifact_present(snapshot, TASKS_INDEX_ARTIFACT)
-    if legacy_step_id == "tasks_packages":
-        return _evaluate_tasks_packages_guard(snapshot)
-    return _evaluate_composed_tasks_terminal_guard(snapshot)
 
 
 #: The completion guard's failure (plan D4): it names the step and the states its ``completes_when`` declares.
@@ -706,7 +139,7 @@ def _evaluate_wp_completion_guard(snapshot: _ArtifactPresenceSnapshotLike) -> li
 
 
 def evaluate_analysis_currency(fact: Mapping[str, Any] | None) -> list[str]:
-    """Guard failures of the ``analyze`` step over its gathered currency fact.
+    """Guard failures of a declared ``analysis-report.md`` over its gathered currency fact.
 
     ``fact`` is ``{"status": "current" | "missing" | "stale" | "unavailable",
     "stale_inputs": (...)}``. An absent or unrecognised fact fails closed as
@@ -721,13 +154,13 @@ def evaluate_analysis_currency(fact: Mapping[str, Any] | None) -> list[str]:
     if status == "missing":
         return [ANALYSIS_MISSING_MESSAGE]
     if status == "stale":
-        names = [str(name) for name in fact.get("stale_inputs", ())] or ["analysis-report.md"]
+        names = [str(name) for name in fact.get("stale_inputs", ())] or [ANALYSIS_REPORT]
         return [ANALYSIS_STALE_MESSAGE.format(name=name) for name in names]
     return [ANALYSIS_UNAVAILABLE_MESSAGE]
 
 
 def analysis_error_code(guard_failures: Sequence[str]) -> str | None:
-    """The ``error_code`` for analyze-step guard failures, ``None`` for any other failure."""
+    """The ``error_code`` for analysis-report guard failures, ``None`` for any other failure."""
     stale_prefix = ANALYSIS_STALE_MESSAGE.format(name="")
     for failure in guard_failures:
         if failure == ANALYSIS_MISSING_MESSAGE:
@@ -739,106 +172,33 @@ def analysis_error_code(guard_failures: Sequence[str]) -> str | None:
     return None
 
 
-def _evaluate_analyze_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
+def _declared_output_failures(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    """The blocking outputs the recorded definition declares for the step that do not hold yet.
 
-
-def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
-    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-        return _evaluate_cli_tasks_guard(step_key, snapshot)
-
-    return _guard
-
-
-#: The guards of the planning machinery, keyed on the step id (FR-014). Every
-#: other step is judged only by what its recorded definition declares: its blocking
-#: outputs (:func:`_declared_blocking_outputs_missing`) and the transitions it may
-#: take. The artifact-existence guards once keyed here on ``specify``, ``plan``,
-#: ``scoping``, ``gathering``, ``output``, ``generate`` and the like are gone: each
-#: duplicated an output Open Packs' definitions declare blocking, and applied to any
-#: definition that named a step so, whatever it declared. The ``gathering`` and
-#: ``output`` event checks are gone with them: no command ever wrote the
-#: ``source_documented`` or ``gate_passed`` rows they waited for (#8454 A1). A check a
-#: Mission Type needs is declared by its definition (the Architect's ruling of
-#: 22 December 2026: capabilities "are invoked by the applicable authored
-#: definition", never "implicitly applied, hard-coded Mission Type or step-specific
-#: governance"). What remains is the planning machinery Core still fixes in code
-#: (``analyze``, ``tasks`` and its parts), a named residual of step-id keying outside Work
-#: Package iteration until a definition can declare it (#8447, plan D5). A step that moves
-#: Work Packages is judged by its declared ``completes_when`` instead
-#: (:func:`_evaluate_wp_completion_guard`), whatever its id. Keys are normalised by
-#: :func:`guard_step_key`.
-STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
-    ANALYZE_STEP_ID: _evaluate_analyze_guard,
-    "tasks": _evaluate_composed_tasks_guard,
-    **{step_key: _cli_tasks_step(step_key) for step_key in _CLI_TASKS_STEP_IDS},
-}
-
-_WP_FILES_PATTERN = "tasks/WP*.md"
-_TASKS_TERMINAL_CHECKS = frozenset({TASKS_ARTIFACT, _WP_FILES_PATTERN})
-
-#: Exactly the declared output patterns each step's own guard checks, so the declared
-#: blocking-outputs check reports nothing twice and skips nothing a guard does not check
-#: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``, and a
-#: step that moves Work Packages); the composed ``tasks`` step depends on its
-#: ``legacy_step_id`` (:func:`_covered_by_own_guard`).
-GUARD_COVERS: Mapping[str, frozenset[str]] = {
-    "tasks": _TASKS_TERMINAL_CHECKS,
-    "tasks_outline": frozenset({TASKS_INDEX_ARTIFACT}),
-    "tasks_packages": frozenset({_WP_FILES_PATTERN}),
-    "tasks_finalize": _TASKS_TERMINAL_CHECKS,
-}
-
-
-def _covered_by_own_guard(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> frozenset[str]:
-    """The declared patterns the guard that runs for ``snapshot`` checks itself."""
-    if snapshot.wp_driven:
-        return frozenset()
-    if step_key == "tasks" and snapshot.legacy_step_id in ("tasks_outline", "tasks_packages"):
-        return GUARD_COVERS[snapshot.legacy_step_id]
-    return GUARD_COVERS.get(step_key, frozenset())
-
-
-def guard_step_key(step_id: str) -> str:
-    """The one place a step id is normalised for guard lookup.
-
-    Definitions spell on-demand steps with hyphens (``tasks-outline``); the
-    runtime vocabulary uses underscores (``tasks_outline``). Both name one step.
+    Each declared output has to exist. ``analysis-report.md`` also has to be current: Core
+    records that report itself, against the artifacts it analysed, so its presence alone
+    says nothing. The rule follows the declared output, whatever the step is called.
     """
-    return step_id.replace("-", "_")
-
-
-def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike, *, covered: frozenset[str] = frozenset()) -> list[str]:
-    """The blocking outputs the recorded definition declares for the step, each one
-    missing reported, less those the step's own guard already checks (``covered``)."""
-    declared = (snapshot.blocking_artifact_names or frozenset()) - covered
-    return [MISSING_ARTIFACT_MESSAGE.format(name=name) for name in sorted(declared - snapshot.present_artifacts)]
-
-
-def _own_guard_failures(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> list[str]:
-    """A step that moves Work Packages is judged by its ``completes_when`` alone; any other
-    step by its own planning guard, then its ``completes_when`` when it declares one."""
-    if snapshot.wp_driven:
-        return _evaluate_wp_completion_guard(snapshot)
-    guard = STEP_GUARDS.get(step_key)
-    return (guard(snapshot) if guard is not None else []) + _evaluate_wp_completion_guard(snapshot)
+    failures: list[str] = []
+    for name in sorted(snapshot.blocking_artifact_names or frozenset()):
+        if name == ANALYSIS_REPORT:
+            failures.extend(evaluate_analysis_currency(snapshot.analysis_currency))
+        elif name not in snapshot.present_artifacts:
+            failures.append(MISSING_ARTIFACT_MESSAGE.format(name=name))
+    return failures
 
 
 def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """The guard failures of ``snapshot.step_id`` (FR-009, FR-013, FR-014).
+    """The guard failures of ``snapshot.step_id``, from what its recorded definition declares.
 
-    Keyed on the step, never on the Mission Type id. Two checks apply, in this order:
-    the step's own guard (:data:`STEP_GUARDS`; for a step that declares
-    ``work_package_moves``, its ``completes_when``), then
-    the blocking outputs the recorded definition declares for the step that the own
-    guard does not already check (:data:`GUARD_COVERS`). A step with no guard of its
-    own is judged by its declared blocking outputs alone; none declared passes
-    (Operator ruling "Declared blocking outputs"; the declared check is additive where
-    a guard exists, coordinator decision, WP07 review cycle 1).
+    Two checks, in this order: the step's ``completes_when`` over the work packages, and its
+    blocking outputs. A step that declares neither passes. Neither reads the step's id or the
+    Mission Type's: a check a Mission Type needs is declared by its definition (the Architect's
+    ruling of 22 December 2026). What a planning step's files have to contain (requirement
+    mapping, dependencies, the bulk-edit occurrence map) is checked once, by
+    ``agent mission finalize-tasks``, before any work package can be claimed.
     """
-    step_key = guard_step_key(snapshot.step_id)
-    covered = _covered_by_own_guard(snapshot, step_key)
-    return _own_guard_failures(snapshot, step_key) + _declared_blocking_outputs_missing(snapshot, covered=covered)
+    return _evaluate_wp_completion_guard(snapshot) + _declared_output_failures(snapshot)
 
 
 # ---------------------------------------------------------------------------

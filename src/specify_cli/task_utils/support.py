@@ -115,13 +115,6 @@ def run_git(args: list[str], cwd: Path, check: bool = True) -> subprocess.Comple
         )
 
 
-def ensure_lane(value: str) -> str:
-    lane = value.strip().lower()
-    if lane not in LANES:
-        raise TaskCliError(f"Invalid lane '{value}'. Expected one of {', '.join(LANES)}.")
-    return lane
-
-
 def now_utc() -> str:
     return now_utc_stamp()
 
@@ -722,7 +715,6 @@ __all__ = [
     "append_activity_log",
     "activity_entries",
     "build_document",
-    "ensure_lane",
     "extract_scalar",
     "find_repo_root",
     "get_lane_from_frontmatter",

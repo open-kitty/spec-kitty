@@ -75,9 +75,8 @@ class GlobValidationResult:
 
 # Paths considered "planning only" for execution_mode consistency checks.
 _DOCS_PREFIX = "docs/"
-_PLANNING_PREFIXES = (f"{KITTY_SPECS_DIR}/", _DOCS_PREFIX)
-# Paths considered "code" for execution_mode consistency checks.
-_CODE_PREFIXES = ("src/", "tests/")
+_MISSION_PREFIX = f"{KITTY_SPECS_DIR}/"
+_PLANNING_PREFIXES = (_MISSION_PREFIX, _DOCS_PREFIX)
 
 
 @dataclass
@@ -282,13 +281,10 @@ def validate_execution_mode_consistency(manifest: OwnershipManifest) -> list[str
             warnings.append(f"planning_artifact WP owns files outside planning paths (kitty-specs/, docs/): {bad!r}")
 
     elif manifest.execution_mode == WorkProductKind.CODE_CHANGE:
-        # At least one owned_files entry should be under src/ or tests/ (not kitty-specs-only)
-        has_code_path = any(p.startswith(prefix) for p in manifest.owned_files for prefix in _CODE_PREFIXES)
-        # #7809: in a lane topology finalize records a docs-only work package as
-        # code_change so it gets its own lane; that is not an inconsistency.
-        docs_only = all(normalize_owned_path(p).startswith(_DOCS_PREFIX) for p in manifest.owned_files)
-        if manifest.owned_files and not has_code_path and not docs_only:
-            warnings.append(f"code_change WP does not own any files under src/ or tests/. owned_files: {list(manifest.owned_files)!r}")
+        # A project keeps its work wherever it likes; only files that all lie in the Mission directory
+        # contradict the mode, which gives the work package a checkout of its own.
+        if manifest.owned_files and all(normalize_owned_path(p).startswith(_MISSION_PREFIX) for p in manifest.owned_files):
+            warnings.append(f"code_change WP owns only Mission files (kitty-specs/). owned_files: {list(manifest.owned_files)!r}")
 
     return warnings
 

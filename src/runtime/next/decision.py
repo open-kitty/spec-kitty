@@ -26,15 +26,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from runtime.next.board_status import discontinued_wps
 from specify_cli.core.agent_config import AgentConfigError
 from mission_runtime import ActionContextError, MissionSelectorAmbiguous, OwnedCheckout, StatusReadPathNotFound
 from runtime.next._tmp_namespace import prompt_tmp_dir
 from specify_cli.mission_metadata import mission_identity_fields
-from specify_cli.status import wp_state_for
+from specify_cli.status import WorkStage, recorded_stage, wp_state_for
 from specify_cli.status import Lane
 from specify_cli.status import NON_DISPLAY_LANES
-from specify_cli.status import is_discontinued
-from specify_cli.status import materialize_snapshot
 from specify_cli.workspace.context import resolve_workspace_for_wp
 
 if TYPE_CHECKING:
@@ -285,22 +284,34 @@ def _get_wp_lanes(feature_dir: Path) -> dict[str, str]:
         return {}
 
 
-def _board_or_path_lanes(lane_read_dir: Path, board: BoardStatus | None) -> Mapping[str, str]:
-    """The lane map: ``board.lanes`` when a board is given, else today's Path read."""
+def _board_or_path_rows(lane_read_dir: Path, board: BoardStatus | None) -> Mapping[str, Mapping[str, Any]]:
+    """The served rows: ``board.wp_states`` when a board is given, else a read of ``lane_read_dir`` (none when it has no ledger)."""
+    from specify_cli.status import CanonicalStatusNotFoundError, get_all_wp_snapshots
+
     if board is not None:
-        return board.lanes
-    return _get_wp_lanes(lane_read_dir)
+        return board.wp_states
+    try:
+        rows: Mapping[str, Mapping[str, Any]] = get_all_wp_snapshots(lane_read_dir)
+    except CanonicalStatusNotFoundError:
+        return {}
+    return rows
 
 
-def _board_or_path_row(lane_read_dir: Path, board: BoardStatus | None, wp_id: str) -> Mapping[str, Any] | None:
-    """The reduced state of one work package: ``board``'s when given, else a Path read."""
-    if board is not None:
-        return board.wp_states.get(wp_id)
-    return materialize_snapshot(lane_read_dir).work_packages.get(wp_id)
+#: The progress count each stage of a work package goes to; one in a stage not named here counts in the total only.
+_STAGE_COUNTS: dict[WorkStage, str] = {
+    WorkStage.NOT_STARTED: "planned_wps",
+    WorkStage.CLAIMED: "in_progress_wps",
+    WorkStage.WORKING: "in_progress_wps",
+    WorkStage.UNDER_WAY: "in_progress_wps",
+    WorkStage.WAITING: "for_review_wps",
+    WorkStage.REVIEWING: "for_review_wps",
+    WorkStage.APPROVED: "approved_wps",
+    WorkStage.FINISHED: "done_wps",
+}
 
 
-def _bucket_counts(wp_files: list[Path], wp_lanes: Mapping[str, str]) -> dict[str, int | float]:
-    """Count WP files into the progress buckets (pure; genesis WPs count in no bucket)."""
+def _bucket_counts(wp_files: list[Path], rows: Mapping[str, Mapping[str, Any]]) -> dict[str, int | float]:
+    """Count WP files by the stage their served row records (pure; one never seeded counts in the total only)."""
     counts: dict[str, int | float] = {
         "total_wps": 0,
         "done_wps": 0,
@@ -313,27 +324,10 @@ def _bucket_counts(wp_files: list[Path], wp_lanes: Mapping[str, str]) -> dict[st
     for wp_file in wp_files:
         counts["total_wps"] += 1
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
-        wp_id = wp_match.group(1) if wp_match else wp_file.stem
-        # Default to GENESIS for unseeded WPs: they are not displayed in any
-        # progress bucket until finalize-tasks seeds them (Contract 3, FR-008).
-        lane = wp_lanes.get(wp_id, Lane.GENESIS)
-        # Non-display lanes (genesis, uninitialized) belong in no progress
-        # bucket — route through the single NON_DISPLAY_LANES authority rather
-        # than inlining an `== Lane.GENESIS` check (total_wps above still counts
-        # every WP file per the Contract-3 public-JSON contract).
-        if lane in NON_DISPLAY_LANES:
-            continue
-        state = wp_state_for(lane)
-        if state.lane == Lane.DONE:
-            counts["done_wps"] += 1
-        elif state.lane == Lane.APPROVED:
-            counts["approved_wps"] += 1
-        elif state.progress_bucket() == "in_flight" and not state.is_blocked:
-            counts["in_progress_wps"] += 1
-        elif state.progress_bucket() == "review":
-            counts["for_review_wps"] += 1
-        elif state.progress_bucket() == "not_started":
-            counts["planned_wps"] += 1
+        stage = recorded_stage(rows.get(wp_match.group(1) if wp_match else wp_file.stem))
+        bucket = _STAGE_COUNTS.get(stage) if stage is not None else None
+        if bucket is not None:
+            counts[bucket] += 1
     return counts
 
 
@@ -380,7 +374,7 @@ def _compute_wp_progress(
         return None
 
     lane_read_dir = status_dir if status_dir is not None else feature_dir
-    counts = _bucket_counts(wp_files, _board_or_path_lanes(lane_read_dir, board))
+    counts = _bucket_counts(wp_files, _board_or_path_rows(lane_read_dir, board))
 
     weighted = board.weighted_percentage if board is not None else _path_weighted_percentage(lane_read_dir)
     if weighted is not None:
@@ -400,8 +394,7 @@ def _find_first_wp_by_lane(
 
     Accepts a canonical lane string (e.g. ``"planned"``). Lanes come
     from ``board`` when given (the preferred form), else from ``status_dir``
-    (or ``feature_dir``) as before. A work package an operator discontinued is
-    never found: it keeps its lane, and nobody is handed its work.
+    (or ``feature_dir``) as before. A work package an operator discontinued is not on the board.
     """
     tasks_dir = feature_dir / "tasks"
     if not tasks_dir.is_dir():
@@ -410,7 +403,8 @@ def _find_first_wp_by_lane(
     target_lane = wp_state_for(lane).lane
 
     lane_read_dir = status_dir if status_dir is not None else feature_dir
-    wp_lanes = _board_or_path_lanes(lane_read_dir, board)
+    wp_lanes = board.lanes if board is not None else _get_wp_lanes(lane_read_dir)
+    discontinued: frozenset[str] | None = None
     wp_files = sorted(tasks_dir.glob("WP*.md"))
     for wp_file in wp_files:
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
@@ -424,8 +418,10 @@ def _find_first_wp_by_lane(
         # single NON_DISPLAY_LANES authority.
         if wp_lane in NON_DISPLAY_LANES:
             continue
-        if wp_state_for(wp_lane).lane == target_lane and not is_discontinued(_board_or_path_row(lane_read_dir, board, wp_id)):
-            return wp_id
+        if wp_state_for(wp_lane).lane == target_lane:
+            discontinued = discontinued if discontinued is not None else discontinued_wps(lane_read_dir, board)
+            if wp_id not in discontinued:
+                return wp_id
     return None
 
 
@@ -655,34 +651,6 @@ def _wp_step_action(
     return None
 
 
-def _after_work_packages_step(repo_root: Path, mission_slug: str, work: MissionWork, owned: OwnedCheckout | None) -> str | None:
-    """The step the definition goes to once its Work Packages are done (the ``done`` board).
-
-    The step the last Work-Package-moving step leaves to on no event. A Mission that
-    recorded no definition keeps the incumbent ``accept``.
-    """
-    from runtime.next.mission_definition import END, MissionDefinitionError
-    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
-
-    try:
-        definition = recorded_definition(repo_root, mission_slug, owned)
-    except (MissionDefinitionError, *_DEFINITION_READ_ERRORS):
-        definition = None
-    if definition is None:
-        return _LEGACY_DONE_STEP
-    moving = [step for step in work.steps if step.moves_work_packages]
-    if not moving:
-        return None
-    transition = next((t for t in definition.transitions_from(moving[-1].id) if t.event is None), None)
-    if transition is None or transition.to == END:
-        return None
-    return transition.to
-
-
-#: What a ``done`` board meant for a Mission that recorded no definition.
-_LEGACY_DONE_STEP = "accept"
-
-
 def _state_to_action(
     state: str,
     mission_slug: str,
@@ -698,8 +666,6 @@ def _state_to_action(
     * a step that declares ``work_package_moves`` hands out the first Work Package it
       (or a later Work-Package-moving step) can take (:func:`_wp_step_action`); with
       none, the step itself is performed;
-    * ``done`` (every Work Package finished) is the step the definition goes to after
-      its Work Packages (:func:`_after_work_packages_step`);
     * any other step the definition declares is performed under its own id: no alias
       and no command template (FR-003).
 
@@ -715,9 +681,6 @@ def _state_to_action(
             # Nothing to claim or resume and nothing later to hand out: Work Packages are
             # held by their performers (a review in progress), so there is no action.
             return None, None, None
-
-    if state == "done":
-        return _after_work_packages_step(repo_root, mission_slug, work, owned), None, None
 
     # A Mission created from a recorded definition performs the step that
     # definition declares, under its own id: no alias, no command template.
@@ -783,25 +746,24 @@ def _write_templateless_step_prompt(
     return _write_step_prompt(action, prompt, config_root)
 
 
-def _write_confirm_step_prompt(
-    step_id: str,
-    mission_slug: str,
-    agent: str,
-    mission_type: str,
-    repo_root: Path,
-    owned: OwnedCheckout | None,
-) -> str:
-    """Write the prompt of a step that moves work packages when every one of them already completes it: confirm it."""
-    prompt = (
+def _add_confirm_note(prompt_path: str, step_id: str, mission_slug: str, agent: str, mission_type: str) -> None:
+    """Head the prompt of a step that moves work packages with what is left when every one of them already completes it: confirm it.
+
+    The step's own authored prompt and its governance stay below the note: they say what the step
+    is for, which is what the confirmation attests.
+    """
+    note = (
         f"# {mission_type} — {step_id}\n\n"
         f"The `{step_id}` step has nothing left to do: every work package already stands in a state that completes it, so there is "
         "none to work on. Do not start or review one.\n\n"
         f"Confirm the step with:\n\n"
         f"    spec-kitty next --agent {agent} --mission {mission_slug} --result success\n\n"
         "If this step can end in more than one way, the JSON answer lists them under `events`; add the one that applies "
-        "with `--event <event>`.\n"
+        "with `--event <event>`.\n\n"
+        "The step's own prompt follows, for reference.\n\n---\n\n"
     )
-    return _write_step_prompt(step_id, prompt, owned.owned_root if owned is not None else repo_root)
+    path = Path(prompt_path)
+    path.write_text(note + path.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def _write_step_prompt(action: str, prompt: str, config_root: Path) -> str:

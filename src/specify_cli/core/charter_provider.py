@@ -459,7 +459,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
     # The resolved lifecycle and the guards are written as authored files in the layout a supplied
     # definition carries, so the one reader judges them as it judges a supplied copy and refuses by name
-    # what this Core cannot run (LIFECYCLE_NOT_RECORDABLE, ...). The served
+    # what this Core cannot run (GUARD_BUILTIN_UNKNOWN, ...). The served
     # edges already carry the type's added guards, so the record names the lifecycle and adds none.
     lifecycle = definition.work_package_lifecycle
     if lifecycle is not None:

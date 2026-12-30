@@ -12,14 +12,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import MissionWork
     from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 
 from specify_cli.agent_tasks_ports import (
     TasksPorts,
-)
-from specify_cli.cli.commands.agent.tasks_transition_core import (
-    _is_approved_reopen,
-    is_review_rejection_edge,
 )
 from specify_cli.review.cycle import (
     synthetic_approval_ref,
@@ -39,7 +36,6 @@ from specify_cli.status import (
     actor_from_option,
     build_status_actor,
     emission_event_verdict,
-    is_implementer_resubmission_hop,
     resolve_lane_alias,
     role_for_hop,
 )
@@ -60,7 +56,7 @@ def commits_status_record(st: _MoveTaskState) -> bool:
 
 
 def _mt_plan_review_result(st: _MoveTaskState) -> ReviewResult | None:
-    """Structured review outcome justifying a force-free exit from ``in_review``.
+    """Structured review outcome justifying a force-free exit from the state a review is decided in (``in_review``).
 
     SC-007: WP06 owns the two ``in_review -> *`` edges re-scoped from WP02
     (``in_review -> planned`` and ``in_review -> in_progress``). It threads this
@@ -81,15 +77,16 @@ def _mt_plan_review_result(st: _MoveTaskState) -> ReviewResult | None:
     """
     from specify_cli.cli.commands.agent.tasks_move_task import _mt_resolve_reviewer_identity
 
-    if st.old_lane != Lane.IN_REVIEW:
+    if st.old_lane not in st.work.decided_states():
         return None
     if st.rejected_review_result is not None:
         return st.rejected_review_result
     reviewer = _mt_resolve_reviewer_identity(st)
-    if st.target_lane in (Lane.APPROVED, Lane.DONE):
+    if st.target_lane in st.work.approval_states():
         durability_signal = st.pending_verdict_write
         if durability_signal is not None and durability_signal.durably_persisted and durability_signal.review_cycle is not None:
-            return durability_signal.review_cycle.review_result
+            result: ReviewResult | None = durability_signal.review_cycle.review_result
+            return result
         # FR-005: route through the canonical bridge instead of hardcoding
         # the event-vocabulary literal -- this hop is an approval outcome
         # (the emission-scoped "approved" artifact verdict), so its event
@@ -97,7 +94,7 @@ def _mt_plan_review_result(st: _MoveTaskState) -> ReviewResult | None:
         verdict = emission_event_verdict(APPROVED)
         reference = (st.approval_ref or synthetic_approval_ref(st.task_id)).strip() or synthetic_approval_ref(st.task_id)
     else:
-        if not is_review_rejection_edge(st.old_lane, st.target_lane):
+        if not st.work.sends_back(st.old_lane, st.target_lane):
             # #5446: only a rework (``-> planned`` / ``-> in_progress``) is a rejection verdict. Any other
             # exit (``blocked``, ``canceled``, ...) must not mint a ``changes_requested`` verdict it never recorded.
             return None
@@ -118,9 +115,9 @@ def _mt_hop_review_result(
 ) -> ReviewResult | None:
     """Select the authoritative ``ReviewResult`` when a hop leaves review."""
     rejected = st.rejected_review_result
-    in_review = (event is not None and event.to_lane == Lane.IN_REVIEW) or (event is None and current_event_lane == Lane.IN_REVIEW)
+    in_review = (event.to_lane if event is not None else current_event_lane) in st.work.decided_states()
     durability_signal = st.pending_verdict_write
-    if is_review_rejection_edge(st.old_lane, target) and rejected is not None:
+    if st.work.sends_back(st.old_lane, target) and rejected is not None:
         if in_review:
             return rejected
         if durability_signal is not None and durability_signal.durably_persisted and durability_signal.review_cycle is not None:
@@ -131,7 +128,8 @@ def _mt_hop_review_result(
             # cycle created by *this* invocation remains the verdict authority:
             # preserve that exact verified result on the self-transition rather
             # than dropping it merely because another writer moved the lane.
-            return durability_signal.review_cycle.review_result
+            result: ReviewResult | None = durability_signal.review_cycle.review_result
+            return result
     if (
         in_review
         and st.plan_review_result is not None
@@ -147,7 +145,7 @@ def _mt_hop_review_result(
         review_section = st.evidence_dict.get("review", {})
         return ReviewResult(
             reviewer=review_section.get("reviewer", hop_actor),
-            verdict=review_section.get("verdict", Lane.APPROVED),
+            verdict=review_section.get("verdict", APPROVED),
             reference=review_section.get("reference", f"auto-forward:{st.task_id}"),
         )
     # SC-007: a force-free ``in_review -> {planned,in_progress}`` exit carries the
@@ -178,14 +176,15 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
     from_lane_for_hop = event.to_lane if event is not None else resolve_lane_alias(current_event_lane)
     if st.agent:
         return st.agent
-    if from_lane_for_hop == Lane.IN_PROGRESS and target == Lane.FOR_REVIEW and st.current_agent:
+    work = st.work
+    if target == work.hand_in(from_lane_for_hop) and st.current_agent:
         return st.current_agent
-    if from_lane_for_hop == Lane.IN_REVIEW:
+    if from_lane_for_hop in work.decided_states():
         resolved_reviewer = _mt_resolve_active_reviewer_identity(st)
         if resolved_reviewer:
             return resolved_reviewer
-    if event is not None and from_lane_for_hop == Lane.APPROVED and target == Lane.DONE:
-        # The same walk's approval named the reviewer; its ``done`` hop is that reviewer's too.
+    if event is not None and from_lane_for_hop in work.approval_states() and target in work.approval_states():
+        # The same walk's approval named the reviewer; its next hop (``done``) is that reviewer's too.
         return actor_full_identity(event.actor) or "user"
     return "user"
 
@@ -228,8 +227,8 @@ def _mt_hop_role(st: _MoveTaskState, from_lane: str | Lane | None, target: str |
     # Bound explicitly: mypy widens ``specify_cli.*`` returns to ``Any`` through ``follow_imports=skip``.
     role: str = (
         IMPLEMENTER_RESUBMISSION_ROLE
-        if getattr(st, "as_implementer", False) and is_implementer_resubmission_hop(from_lane, target)
-        else role_for_hop(from_lane, target, records_review_verdict=records_review_verdict)
+        if getattr(st, "as_implementer", False) and from_lane is not None and st.work.resubmits(from_lane, target)
+        else role_for_hop(st.work, from_lane, target, records_review_verdict=records_review_verdict)
     )
     return role
 
@@ -312,17 +311,18 @@ def _mt_hop_policy_metadata(st: _MoveTaskState, target: str) -> dict[str, Any] |
     ``planned`` carries ``rollback_reset`` (computed once by
     ``_mt_prepare_rollback_reset``). ``None`` otherwise.
     """
-    if target == Lane.CLAIMED and st.shell_pid:
+    work = st.work
+    if target in work.claimed_states() and st.shell_pid:
         from specify_cli.status import claim_policy_metadata
 
         # The one claim-sidecar shape: an uncapturable baseline OMITS ``shell_pid_created_at`` (C-007).
         claim_metadata: dict[str, Any] = claim_policy_metadata(int(st.shell_pid), st.agent or st.actor or "unknown")
         return claim_metadata
-    if target == Lane.FOR_REVIEW and st.pre_review_gate_metadata is not None:
+    if target in work.hand_in_states() and st.pre_review_gate_metadata is not None:
         return {"pre_review_gate": st.pre_review_gate_metadata}
-    if target in (Lane.APPROVED, Lane.DONE):
+    if work.records_approval(st.old_lane, target):
         return _mt_approval_policy_metadata(st)
-    if target == Lane.PLANNED and st.target_lane == Lane.PLANNED and st.rollback_reset_summary is not None:
+    if target == work.initial and st.target_lane == work.initial and st.rollback_reset_summary is not None:
         # #7582 FR-011: the PLANNED hop records the reset (scope, ids, reason). The
         # pipeline merges ``lane_head``/``wp_window`` beside it, never over it.
         return {"rollback_reset": st.rollback_reset_summary.record()}
@@ -333,8 +333,8 @@ def _mt_hop_reason_source(st: _MoveTaskState, target: str) -> str | None:
     """Resolve the ``reason_source`` provenance discriminator for one emit hop.
 
     FR-001 (mission completion-terminal-state): a cancellation is accept-eligible
-    only when the operator authored the reason via ``--note``. Scoped to the
-    ``canceled`` target — every other lane hop leaves ``reason_source`` ``None``
+    only when the operator authored the reason via ``--note``. Scoped to a target
+    that ends the WP without an approval (``canceled``) — every other lane hop leaves ``reason_source`` ``None``
     (provenance is not tracked for non-cancel moves; the synthetic default reason
     they carry is unchanged). A non-empty operator note (trimmed, so a
     whitespace-only ``--note`` is not operator-authored, T002) yields
@@ -342,13 +342,13 @@ def _mt_hop_reason_source(st: _MoveTaskState, target: str) -> str | None:
     — yields ``"synthetic"``, which is what makes FR-003's blocker reachable
     through the canonical command.
     """
-    if resolve_lane_alias(target) != Lane.CANCELED:
+    if resolve_lane_alias(target) not in st.work.abandoned_states():
         return None
     note = st.note.strip() if isinstance(st.note, str) else None
     return "operator" if note else "synthetic"
 
 
-def _binding_role_for_lane(lane: Lane | str) -> str | None:
+def _binding_role_for_lane(work: MissionWork, lane: Lane | str) -> str | None:
     """Map a target lane to its resolved-binding role.
 
     Shared by :func:`_mt_emit_transitions` (in ``tasks_move_task_executor``; the live transition-emit path,
@@ -363,14 +363,14 @@ def _binding_role_for_lane(lane: Lane | str) -> str | None:
     binding's structured actor (``build_status_actor``) and
     annotation delta are stamped there too, symmetric with IN_REVIEW.
     """
-    if lane == Lane.CLAIMED:
+    if lane in work.claimed_states():
         return "implementer"
-    if lane in (Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE):
+    if lane in work.held_states() | work.approval_states():
         return "reviewer"
     return None
 
 
-def _mt_hop_review_ref(emit_review_ref: str | None, target: str, hop_review_result: ReviewResult | None) -> str | None:
+def _mt_hop_review_ref(work: MissionWork, emit_review_ref: str | None, target: str, hop_review_result: ReviewResult | None) -> str | None:
     """FR-006 (IC-04): resolve one hop's ``review_ref``.
 
     ``emit_review_ref`` (the plan-level value ``build_transition_plan`` sets
@@ -388,16 +388,10 @@ def _mt_hop_review_ref(emit_review_ref: str | None, target: str, hop_review_resu
     """
     if emit_review_ref is not None:
         return emit_review_ref
-    if target not in (Lane.APPROVED, Lane.DONE) or hop_review_result is None:
+    if target not in work.approval_states() or hop_review_result is None:
         return None
     candidate = getattr(hop_review_result, "reference", None)
     return candidate if isinstance(candidate, str) and candidate.strip() else None
-
-
-#: #6630: hops that record a decision about a WP rather than pick it up. The
-#: review claim (``in_review``) resolved the binding; the verdict that follows
-#: must not overwrite it with explicit-absence sentinels.
-_VERDICT_LANES: frozenset[Lane] = frozenset({Lane.APPROVED, Lane.DONE, Lane.CANCELED})
 
 
 def _mt_hop_records_binding(st: _MoveTaskState, target: Lane | str) -> bool:
@@ -405,25 +399,18 @@ def _mt_hop_records_binding(st: _MoveTaskState, target: Lane | str) -> bool:
 
     A pick-up always records it, explicit absence included, so a later bare
     pick-up clears the previous actor's slots (SC-011). A verdict hop is not a
-    pick-up (#6630): without ``--profile``/``--invocation-id`` it records no
+    pick-up (#6630: it approves the WP or ends it): without ``--profile``/``--invocation-id`` it records no
     binding, and the claim's binding carries forward. With one of those flags
     the caller asked for the binding to be recorded, so it is. A verdict that
     hands the WP to a different ``--agent`` records it too: the claim's binding
     belongs to the previous agent, so explicit absence is the honest value for
     the new one.
     """
-    if resolve_lane_alias(target) not in _VERDICT_LANES:
+    if resolve_lane_alias(target) not in st.work.approval_states() | st.work.abandoned_states():
         return True
     if st.profile is not None or st.invocation_id is not None:
         return True
     return bool(st.agent) and _actor_key(st.agent) != _actor_key(st.current_agent)
-
-
-#: #7588: the backward move out of ``for_review`` a reviewer uses to bounce a
-#: submission before claiming its review. ``-> claimed`` is deliberately absent:
-#: a move into ``claimed`` is a claim, and the claim hop records ``--agent`` and
-#: ``--shell-pid`` as the new owner (``_mt_hop_policy_metadata``).
-_FOR_REVIEW_BOUNCE_TARGETS: frozenset[Lane] = frozenset({Lane.IN_PROGRESS})
 
 
 def _mt_hands_back_work(st: _MoveTaskState) -> bool:
@@ -434,9 +421,12 @@ def _mt_hands_back_work(st: _MoveTaskState) -> bool:
     reopen (``approved -> in_progress``), and a bounce out of ``for_review``
     (``-> in_progress``; ``-> claimed`` is a claim and binds the owner).
     """
-    if is_review_rejection_edge(st.old_lane, st.target_lane) or _is_approved_reopen(st.old_lane, st.target_lane):
+    old, target = st.old_lane, st.target_lane
+    if st.work.sends_back(old, target) or st.work.reopens(old, target):
         return True
-    return bool(resolve_lane_alias(st.old_lane) == Lane.FOR_REVIEW and resolve_lane_alias(st.target_lane) in _FOR_REVIEW_BOUNCE_TARGETS)
+    # A move into the state a claim enters is a claim: it records ``--agent`` and ``--shell-pid`` as the new
+    # owner (``_mt_hop_policy_metadata``, #7588), unless the claim leaves the WP right there.
+    return st.work.withdraws(old, target) and (target not in st.work.claimed_states() or st.work.resumes_from(target))
 
 
 def _mt_agent_binds_owner(st: _MoveTaskState) -> bool:
@@ -460,7 +450,7 @@ def _mt_returning_implementer(st: _MoveTaskState) -> str | None:
     the review claim. An unknown or generic implementer, or one that already
     holds the slot, returns nothing, so the slot keeps its holder.
     """
-    if st.target_lane == Lane.PLANNED:
+    if st.target_lane == st.work.initial:
         return None
     identity = getattr(st, "implementer_identity", None)
     key = _actor_key(identity) if identity else None
@@ -498,7 +488,7 @@ def _mt_reassignment_binding_fields(st: _MoveTaskState) -> dict[str, Any]:
     """Resolved actual for an off-transition agent reassignment."""
     if not st.agent or st.resolved_binding is None or not _mt_hop_records_binding(st, st.target_lane):
         return {}
-    role = _binding_role_for_lane(st.target_lane) or "implementer"
+    role = _binding_role_for_lane(st.work, st.target_lane) or "implementer"
     delta = st.resolved_binding.to_delta(role=role)
     binding_fields: dict[str, Any] = delta.to_dict()
     return binding_fields
