@@ -1,4 +1,4 @@
-"""FR-044 / NFR-002 / NFR-005 / SC-009: the clone-local lane-checkout migration.
+"""FR-044 / NFR-002 / NFR-005 / SC-009: the status exclusion of existing lane worktrees.
 
 Mission ``lane-worktree-model-hardening-01M6QY1M`` WP10 (S6). Existing lane
 worktrees, created before the one lane-checkout helper excluded the Mission's
@@ -6,14 +6,13 @@ status files, are brought in line through that helper's one exclusion
 authority. Per worktree the outcome is exactly one of ``excluded``,
 ``flagged_redundant``, ``refused_lane_only_events``, ``skipped_mid_operation``
 and ``already_excluded``. An event id held only by a lane copy is reported and
-the worktree is left untouched: the migration never drops an event (C-009).
+the worktree is left untouched: an event is never dropped (C-009).
+``spec-kitty doctor sparse-checkout --fix`` is the command that applies it.
 
 Portable on Linux and Windows (NFR-008): git's own commands, ``pathlib`` paths,
 no symlinks, no case-sensitivity assumptions.
 
-Outcomes are compared by value, never by identity: ``tests/upgrade/test_auto_discovery.py``
-re-imports the migration modules, after which a module-level enum import here
-names a different class object than the one the re-imported module returns.
+Outcomes are compared by value.
 """
 
 from __future__ import annotations
@@ -26,15 +25,9 @@ import pytest
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.upgrade.ledger import MigrationLedger
-from specify_cli.core.project_metadata import ProjectMetadata
-from specify_cli.upgrade.migrations.base import MigrationResult
-from specify_cli.upgrade.registry import migration_settled
-from specify_cli.upgrade.runner import MigrationRunner
-from specify_cli.upgrade.migrations.m_4_0_0rc8_lane_checkout_status_exclusion import (
-    MIGRATION_ID,
+from specify_cli.lanes.lane_status_exclusion import (
     LaneCheckoutMigrationItem,
-    LaneCheckoutStatusExclusionMigration,
+    lane_checkouts_lacking_exclusion,
     migrate_lane_checkouts,
 )
 
@@ -137,6 +130,11 @@ def _only(repo: Path) -> LaneCheckoutMigrationItem:
     return items[0]
 
 
+def _lacking(repo: Path) -> bool:
+    """Whether some existing lane worktree still lacks the exclusion (nothing is written)."""
+    return bool(lane_checkouts_lacking_exclusion(repo, fix=False))
+
+
 def _sparse_on(worktree: Path) -> bool:
     out = subprocess.run(["git", "-C", str(worktree), "config", "--get", "core.sparseCheckout"], capture_output=True, text=True, check=False).stdout
     return out.strip() == "true"
@@ -157,9 +155,9 @@ def _fingerprint(repo: Path) -> dict[str, str]:
     return digest
 
 
-def test_migration_excludes_clean_lane_worktree(tmp_path: Path) -> None:
+def test_excludes_clean_lane_worktree(tmp_path: Path) -> None:
     repo = _project(tmp_path)
-    assert LaneCheckoutStatusExclusionMigration().detect(repo)
+    assert _lacking(repo)
 
     item = _only(repo)
 
@@ -167,10 +165,10 @@ def test_migration_excludes_clean_lane_worktree(tmp_path: Path) -> None:
     assert item.lane_id == "lane-a"
     assert _sparse_on(_lane(repo))
     assert not _copy(repo).exists(), "a clean copy leaves the disk"
-    assert not LaneCheckoutStatusExclusionMigration().detect(repo)
+    assert not _lacking(repo)
 
 
-def test_migration_flags_redundant_dirty_copy(tmp_path: Path) -> None:
+def test_flags_redundant_dirty_copy(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     _surface_append(repo, "01M6QY1MEVENT0000000000002")
     _lane_append(repo, "01M6QY1MEVENT0000000000002")
@@ -183,7 +181,7 @@ def test_migration_flags_redundant_dirty_copy(tmp_path: Path) -> None:
     assert _copy(repo).exists(), "git keeps a locally modified status file on disk"
 
 
-def test_migration_refuses_lane_only_event_ids_untouched(tmp_path: Path) -> None:
+def test_refuses_lane_only_event_ids_untouched(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     _lane_append(repo, "01M6QY1MLANEONLY0000000001")
     before = _fingerprint(repo)
@@ -193,12 +191,10 @@ def test_migration_refuses_lane_only_event_ids_untouched(tmp_path: Path) -> None
     assert item.outcome == "refused_lane_only_events"
     assert item.event_ids_only_in_lane == ("01M6QY1MLANEONLY0000000001",)
     assert _fingerprint(repo) == before, "a refused worktree is left byte-for-byte untouched"
-    result = LaneCheckoutStatusExclusionMigration().apply(repo)
-    assert result.success
-    assert any("01M6QY1MLANEONLY0000000001" in warning for warning in result.warnings), result.warnings
+    assert "01M6QY1MLANEONLY0000000001" in item.render()
 
 
-def test_migration_skips_mid_rebase(tmp_path: Path) -> None:
+def test_skips_mid_rebase(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     lane = _lane(repo)
     (lane / "conflict.txt").write_text("lane\n", encoding="utf-8")
@@ -217,7 +213,7 @@ def test_migration_skips_mid_rebase(tmp_path: Path) -> None:
     subprocess.run(["git", "-C", str(lane), "rebase", "--abort"], capture_output=True, check=False)
 
 
-def test_migration_second_run_changes_nothing(tmp_path: Path) -> None:
+def test_second_run_changes_nothing(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     _surface_append(repo, "01M6QY1MEVENT0000000000003")
     _lane_append(repo, "01M6QY1MEVENT0000000000003")
@@ -228,7 +224,6 @@ def test_migration_second_run_changes_nothing(tmp_path: Path) -> None:
 
     assert [item.outcome for item in second] == ["already_excluded"]
     assert _fingerprint(repo) == after_first, "a second run changes 0 files, refs and sparse configurations"
-    assert LaneCheckoutStatusExclusionMigration().apply(repo).changes_made == []
 
 
 def test_no_event_lost(tmp_path: Path) -> None:
@@ -253,87 +248,16 @@ def test_dry_run_writes_nothing(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     before = _fingerprint(repo)
 
-    result = LaneCheckoutStatusExclusionMigration().apply(repo, dry_run=True)
+    items = migrate_lane_checkouts(repo, dry_run=True)
 
-    assert result.success
-    assert result.changes_made, "a dry run says what it would do"
+    assert [item.outcome for item in items] == ["excluded"], "a dry run says what it would do"
     assert _fingerprint(repo) == before
 
 
 def test_not_a_git_repository_is_not_applicable(tmp_path: Path) -> None:
     project = tmp_path / "plain"
     (project / ".kittify").mkdir(parents=True)
-    migration = LaneCheckoutStatusExclusionMigration()
-    assert migration.migration_id == MIGRATION_ID
-    assert migration.clone_local_effect is True
-    assert not migration.detect(project)
-    assert migration.apply(project).changes_made == []
-
-
-def _upgrade_once(repo: Path) -> tuple[MigrationResult, str]:
-    """One pass of this migration through the production runner (ledger selection, detect, can_apply, apply, record)."""
-    migration = LaneCheckoutStatusExclusionMigration()
-    outcome: tuple[MigrationResult, str] = MigrationRunner(repo)._apply_migration(migration, ProjectMetadata.load(repo / ".kittify"), dry_run=False)
-    return outcome
-
-
-def _settled(repo: Path) -> bool:
-    settled: bool = migration_settled(MigrationLedger(repo), LaneCheckoutStatusExclusionMigration())
-    return settled
-
-
-def test_can_apply_refuses_while_a_lane_holds_lane_only_events(tmp_path: Path) -> None:
-    """The refusal names the lane, the lane-only ids and the remedy; it is not an error."""
-    repo = _project(tmp_path)
-    _lane_append(repo, "01M6QY1MLANEONLY0000000003")
-
-    ok, reason = LaneCheckoutStatusExclusionMigration().can_apply(repo)
-
-    assert not ok
-    assert "01M6QY1MLANEONLY0000000003" in reason
-    assert "lane-a" in reason
-    assert "spec-kitty doctor sparse-checkout --fix" in reason and "spec-kitty upgrade" not in reason
-
-
-def test_refused_lane_is_retried_on_next_upgrade_once_reconciled(tmp_path: Path) -> None:
-    """B2: an incomplete run never settles the migration; the next upgrade excludes the reconciled lane."""
-    repo = _project(tmp_path, lanes=("lane-a", "lane-b"))
-    _lane_append(repo, "01M6QY1MLANEONLY0000000004", "lane-b")
-    before = _copy(repo, "lane-b").read_bytes()
-
-    first, first_status = _upgrade_once(repo)
-
-    assert first_status == "skipped", "an incomplete run is a skip: the upgrade does not fail"
-    assert first.success
-    assert any("01M6QY1MLANEONLY0000000004" in warning for warning in first.warnings), first.warnings
-    assert not _settled(repo), "a run that left a lane unexcluded must not settle the migration"
-    assert _copy(repo, "lane-b").read_bytes() == before, "the refused lane copy is untouched"
-
-    _surface_append(repo, "01M6QY1MLANEONLY0000000004")  # the operator records the event on the surface
-
-    second, second_status = _upgrade_once(repo)
-
-    assert second_status == "applied", second.warnings
-    assert _settled(repo)
-    assert _sparse_on(_lane(repo, "lane-a"))
-    assert _sparse_on(_lane(repo, "lane-b"))
-
-
-def test_mid_rebase_lane_is_retried_on_next_upgrade(tmp_path: Path) -> None:
-    """A lane skipped mid-operation also leaves the migration unsettled until the operation ends."""
-    repo = _project(tmp_path)
-    rebase_dir = Path(_git(_lane(repo), "rev-parse", "--path-format=absolute", "--git-path", "rebase-merge").strip())
-    rebase_dir.mkdir(parents=True)
-
-    _, first_status = _upgrade_once(repo)
-    assert first_status == "skipped"
-    assert not _settled(repo)
-
-    rebase_dir.rmdir()
-    _, second_status = _upgrade_once(repo)
-    assert second_status == "applied"
-    assert _settled(repo)
-    assert _sparse_on(_lane(repo))
+    assert migrate_lane_checkouts(project, dry_run=False) == ()
 
 
 def test_doctor_names_lanes_lacking_the_exclusion_with_a_remedy(tmp_path: Path) -> None:
@@ -395,7 +319,7 @@ def test_non_cone_sparse_lane_keeps_its_patterns_and_gains_the_exclusion(tmp_pat
     assert _only(repo).outcome.value == "already_excluded"
 
 
-def test_cone_mode_lane_is_refused_untouched_and_blocks_the_migration(tmp_path: Path) -> None:
+def test_cone_mode_lane_is_refused_untouched_and_stays_reported(tmp_path: Path) -> None:
     repo = _project(tmp_path)
     lane = _lane(repo)
     _git(lane, "sparse-checkout", "set", "--cone", "kitty-specs")
@@ -405,11 +329,10 @@ def test_cone_mode_lane_is_refused_untouched_and_blocks_the_migration(tmp_path: 
 
     assert item.outcome.value == "refused_sparse_cone"
     assert _sparse_file(lane).read_text(encoding="utf-8") == before
-    ok, reason = LaneCheckoutStatusExclusionMigration().can_apply(repo)
-    assert not ok and "cone" in reason
+    assert _lacking(repo)
 
 
-def test_a_lane_whose_exclusion_fails_is_reported_and_the_run_is_not_a_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_lane_whose_exclusion_fails_is_reported_as_failed_and_the_others_are_excluded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from specify_cli.lanes import lane_checkout
 
     repo = _project(tmp_path, lanes=("lane-a", "lane-b"))
@@ -421,16 +344,15 @@ def test_a_lane_whose_exclusion_fails_is_reported_and_the_run_is_not_a_success(t
         real(checkout, mission_dir_name)
 
     monkeypatch.setattr(lane_checkout, "exclude_lane_status_files", _fail_on_a)
-    result = LaneCheckoutStatusExclusionMigration().apply(repo)
+    items = {item.lane_id: item for item in migrate_lane_checkouts(repo, dry_run=False)}
 
-    assert result.success is False
-    assert any("lane-a" in w and "boom" in w for w in result.warnings)
-    assert any("lane-b" in c for c in result.changes_made)
+    assert items["lane-a"].outcome == "failed" and "boom" in items["lane-a"].reason
+    assert items["lane-b"].outcome == "excluded"
     assert not _copy(repo, "lane-b").exists()
     assert _copy(repo, "lane-a").exists()
 
 
-def test_migration_leaves_a_genuinely_legacy_mission_lane_unexcluded(tmp_path: Path) -> None:
+def test_leaves_a_genuinely_legacy_mission_lane_unexcluded(tmp_path: Path) -> None:
     """A legacy Mission keeps writing status into its lane checkout; the exclusion would fail its commit."""
     repo = _project(tmp_path, legacy=True)
 
@@ -439,10 +361,10 @@ def test_migration_leaves_a_genuinely_legacy_mission_lane_unexcluded(tmp_path: P
     assert item.outcome == "skipped_legacy_mission"
     assert not _sparse_on(_lane(repo))
     assert _copy(repo).exists(), "the legacy lane keeps its status files on disk"
-    assert not LaneCheckoutStatusExclusionMigration().detect(repo)
+    assert not _lacking(repo)
 
 
-def test_migration_still_excludes_a_stored_topology_mission_lane(tmp_path: Path) -> None:
+def test_still_excludes_a_stored_topology_mission_lane(tmp_path: Path) -> None:
     repo = _project(tmp_path)
 
     assert _only(repo).outcome == "excluded"
@@ -464,6 +386,4 @@ def test_unreadable_lane_worktree_is_failed_not_excluded(tmp_path: Path, monkeyp
     assert item.outcome == "failed"
     assert "unreadable" in item.reason
     assert not _sparse_on(_lane(repo)), "an unreadable lane is not excluded"
-    assert LaneCheckoutStatusExclusionMigration().detect(repo), "it stays selected, so it runs again"
-    can_apply, _reason = LaneCheckoutStatusExclusionMigration().can_apply(repo)
-    assert not can_apply
+    assert _lacking(repo), "it stays reported"

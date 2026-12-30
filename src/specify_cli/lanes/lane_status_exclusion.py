@@ -5,8 +5,8 @@ Amendment 2026-11-06 (restated ruling 3, decision 01M6QY3XQJ5NAYVF3GMZ7ZPPRE):
 a lane checkout never shows the Mission's ``status.events.jsonl`` /
 ``status.json``, a lane never changes them and a reader never reads them. The
 one lane-checkout helper applies that exclusion to every NEW lane checkout;
-this migration brings the lane worktrees that already exist in a clone in line,
-through the same one exclusion authority
+this module brings the lane worktrees that already exist in a clone in line
+(``spec-kitty doctor sparse-checkout --fix``), through the same one exclusion authority
 (:func:`specify_cli.lanes.lane_checkout.exclude_lane_status_files`).
 
 Lane worktrees are enumerated from the git worktree registry (a registered
@@ -23,8 +23,7 @@ shape. Per worktree the outcome is exactly one of:
 * ``skipped_mid_operation`` -- a merge, rebase or cherry-pick is in progress;
 * ``refused_sparse_cone`` -- the worktree is a cone-mode sparse checkout, which
   cannot hold the exclusion; it is left untouched (#7276);
-* ``failed`` -- the lane copy could not be read, or applying the exclusion raised; the lane is reported and the run
-  is not recorded as a success, so it runs again (#7276);
+* ``failed`` -- the lane copy could not be read, or applying the exclusion raised; the lane is reported (#7276);
 * ``already_excluded`` -- the exclusion is in place (a re-run is a no-op, NFR-005);
 * ``skipped_legacy_mission`` -- the Mission is genuinely legacy (no coordination
   branch, no stored topology, not flattened): it keeps writing status into its
@@ -34,17 +33,15 @@ shape. Per worktree the outcome is exactly one of:
 A worktree that is already a non-cone sparse checkout keeps its own patterns;
 the two status negations are merged into them (#7276).
 
-A run that would leave a lane ``refused_lane_only_events`` or
-``skipped_mid_operation`` is refused by ``can_apply()``: the runner reports it
-as a skip, records nothing and selects the migration again on the next
-upgrade, so it never settles while a lane still lacks the exclusion. The
-``doctor sparse-checkout`` finding ``LANE_STATUS_NOT_EXCLUDED`` names every such
-lane with its remedy (:func:`lane_checkouts_lacking_exclusion`).
+The ``doctor sparse-checkout`` finding ``LANE_STATUS_NOT_EXCLUDED`` names every
+lane that still lacks the exclusion, with its remedy
+(:func:`lane_checkouts_lacking_exclusion`).
 
 The effect lives in each worktree's own git directory (the per-worktree sparse
-configuration), outside version control, so the migration is clone-local and
-its ``apply()`` is idempotent. Only git's own commands and ``pathlib`` paths are
-used (NFR-008).
+configuration), outside version control, and applying it twice changes nothing.
+Only git's own commands and ``pathlib`` paths are used (NFR-008). No upgrade or
+``init`` step calls this: the registered migration that did was removed with the
+migration chain (ADR 2026-12-30-1).
 """
 
 from __future__ import annotations
@@ -58,27 +55,26 @@ from typing import TYPE_CHECKING
 
 from kernel.git import GitCommandError
 
-from ..registry import MigrationRegistry
-from .base import BaseMigration, MigrationResult, MigrationStateUnreadableError
-
 if TYPE_CHECKING:
     from specify_cli.lanes.lane_checkout import MissionCodeLane
 
 __all__ = [
-    "LaneCheckoutStatusExclusionMigration",
+    "LaneWorktreesUnreadableError",
     "lane_checkouts_lacking_exclusion",
     "lane_exclusion_remedy",
 ]
 
-MIGRATION_ID = "4.0.0rc8_lane_checkout_status_exclusion"
-TARGET_VERSION = "4.0.0rc8"
+
+class LaneWorktreesUnreadableError(Exception):
+    """The git worktree registry could not be read, so no lane worktree can be judged (fail closed)."""
+
 
 _EVENTS_FILENAME = "status.events.jsonl"
 _MID_OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
 
 
 class LaneCheckoutOutcome(StrEnum):
-    """What the migration did with one lane worktree (data-model §4)."""
+    """What was decided for one lane worktree (data-model §4)."""
 
     EXCLUDED = "excluded"
     FLAGGED_REDUNDANT = "flagged_redundant"
@@ -141,13 +137,13 @@ def lane_exclusion_remedy(item: LaneCheckoutMigrationItem) -> str:
 def lane_checkouts_lacking_exclusion(project_path: Path, *, fix: bool) -> tuple[LaneCheckoutMigrationItem, ...]:
     """Every registered lane worktree that lacks the status-file exclusion (after applying it where safe when *fix*).
 
-    With *fix*, the exclusion is applied to every lane the migration would
+    With *fix*, the exclusion is applied to every lane it may
     change (``excluded`` / ``flagged_redundant``) and only the lanes it may not
     touch are returned. Without, nothing is written and every lane not yet
     excluded is returned.
 
     Raises:
-        MigrationStateUnreadableError: the worktree registry cannot be read.
+        LaneWorktreesUnreadableError: the worktree registry cannot be read.
     """
     items = migrate_lane_checkouts(project_path, dry_run=not fix)
     if fix:
@@ -159,7 +155,7 @@ def migrate_lane_checkouts(project_path: Path, *, dry_run: bool) -> tuple[LaneCh
     """Decide (and, unless *dry_run*, apply) the outcome of every existing lane worktree.
 
     Raises:
-        MigrationStateUnreadableError: the project is in a git repository whose
+        LaneWorktreesUnreadableError: the project is in a git repository whose
             worktree registry cannot be read (fail closed).
     """
     from specify_cli.lanes.lane_checkout import mission_code_lanes
@@ -183,7 +179,7 @@ def _registered_lane_checkouts(project_path: Path) -> dict[str, Path]:
     try:
         registered = read_registered_checkouts(project_path)
     except WorktreeRegistryUnavailable as exc:
-        raise MigrationStateUnreadableError(str(exc)) from exc
+        raise LaneWorktreesUnreadableError(str(exc)) from exc
     lanes: dict[str, Path] = {}
     for checkout in registered:
         if checkout.is_main:
@@ -360,44 +356,3 @@ def _git_path(worktree: Path, name: str) -> Path | None:
         return None
     path = Path(raw)
     return path if path.is_absolute() else worktree / path
-
-
-@MigrationRegistry.register
-class LaneCheckoutStatusExclusionMigration(BaseMigration):
-    """Apply the lane status-file exclusion to existing lane worktrees; report lane-only events."""
-
-    migration_id = MIGRATION_ID
-    description = "Exclude the Mission status files from existing lane worktrees; report event ids held only by a lane copy (FR-044)."
-    target_version = TARGET_VERSION
-    runs_on_worktrees = False
-    clone_local_effect = True  # per-worktree sparse configuration in the git dir, outside version control
-
-    def detect(self, project_path: Path) -> bool:
-        """True when some existing lane worktree lacks the exclusion."""
-        return bool(lane_checkouts_lacking_exclusion(project_path, fix=False))
-
-    def can_apply(self, project_path: Path) -> tuple[bool, str]:
-        """Refuse while any lane would be left unexcluded, so the run never settles the migration.
-
-        The runner reports the refusal as a skip, records nothing and selects
-        the migration again on the next upgrade: the upgrade does not fail, and
-        no lane waits unreported (``doctor sparse-checkout`` names it too).
-        """
-        lacking = lane_checkouts_lacking_exclusion(project_path, fix=False)
-        blocked = [item for item in lacking if item.outcome in _UNMIGRATED_OUTCOMES]
-        if blocked:
-            lanes = "; ".join(f"{item.render()}. Remedy: {lane_exclusion_remedy(item)}" for item in blocked)
-            return False, f"{lanes}. No lane worktree is excluded until every one can be; this migration runs again on the next upgrade"
-        if lacking:
-            return True, ""
-        return False, "every lane worktree already excludes the Mission status files (or there is none)"
-
-    def apply(self, project_path: Path, dry_run: bool = False) -> MigrationResult:
-        items = migrate_lane_checkouts(project_path, dry_run=dry_run)
-        prefix = "would apply" if dry_run else "applied"
-        changes = [f"{prefix} lane status exclusion: {item.render()}" for item in items if item.outcome in _CHANGING_OUTCOMES]
-        warnings = [f"lane worktree not migrated: {item.render()}" for item in items if item.outcome in _UNMIGRATED_OUTCOMES]
-        # can_apply() already blocks every refusal it can foresee; a lane whose exclusion
-        # failed while applying keeps the run from being recorded as a success (#7276).
-        errors = [f"lane worktree exclusion failed: {item.render()}" for item in items if item.outcome == LaneCheckoutOutcome.FAILED]
-        return MigrationResult(success=not errors, changes_made=changes, errors=errors, warnings=warnings)

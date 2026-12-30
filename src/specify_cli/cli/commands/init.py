@@ -1160,11 +1160,11 @@ def _ensure_merge_attributes(project_path: Path, *, write: bool = True) -> bool:
     lines: list[str] = []
     if attributes_path.exists():
         lines = attributes_path.read_text(encoding="utf-8").splitlines()
-    # The merge-driver lines come from the one seed authority an upgrade also
-    # seeds from, so the first upgrade of a fresh project adds none (#6416).
-    from specify_cli.upgrade.init_seed import merge_attribute_seed_lines
+    # The merge-driver lines come from the one driver registry, the one the clone-local
+    # settings are installed from, so a second run adds none (#6416).
+    from specify_cli.lanes.consolidation import merge_driver_attribute_lines
 
-    required_entries = (*merge_attribute_seed_lines(), *_GITHUB_DIFF_GITATTRIBUTES_ENTRIES)
+    required_entries = (*merge_driver_attribute_lines(), *_GITHUB_DIFF_GITATTRIBUTES_ENTRIES)
     missing = [entry for entry in required_entries if entry not in lines]
     kept = [line for line in lines if line.strip() not in _RETIRED_GITATTRIBUTES_ENTRIES]
     if not missing and len(kept) == len(lines):

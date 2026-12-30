@@ -125,14 +125,14 @@ def _status_source_branches(repo_root: Path, lane: MissionCodeLane) -> tuple[str
 def find_lanes_lacking_exclusion(repo_root: Path, *, fix: bool) -> list[LaneStatusNotExcluded]:
     """Every registered lane worktree still lacking the status-file exclusion (FR-044).
 
-    With *fix*, the exclusion is first applied wherever the upgrade migration
-    would apply it (the same checks: a lane copy holding lane-only events, or
+    With *fix*, the exclusion is first applied wherever it is safe (the checks of
+    ``lanes.lane_status_exclusion``: a lane copy holding lane-only events, or
     a lane mid-merge or mid-rebase, is left untouched and still reported).
 
     Raises:
-        MigrationStateUnreadableError: the worktree registry cannot be read.
+        LaneWorktreesUnreadableError: the worktree registry cannot be read.
     """
-    from specify_cli.upgrade.migrations.m_4_0_0rc8_lane_checkout_status_exclusion import (
+    from specify_cli.lanes.lane_status_exclusion import (
         lane_checkouts_lacking_exclusion,
         lane_exclusion_remedy,
     )
@@ -185,14 +185,14 @@ def _render_lanes_not_excluded(findings: Sequence[LaneStatusNotExcluded]) -> Non
 
 def _report_lane_findings(repo_root: Path, fix: bool) -> bool:
     """Render the two lane findings (after the safe exclusion fix when *fix*); True when any remains."""
-    from specify_cli.upgrade.migrations.base import MigrationStateUnreadableError
+    from specify_cli.lanes.lane_status_exclusion import LaneWorktreesUnreadableError
 
     authored = find_lane_status_authored(repo_root)
     if authored:
         _render_lane_status_authored(authored)
     try:
         not_excluded = find_lanes_lacking_exclusion(repo_root, fix=fix)
-    except MigrationStateUnreadableError as exc:
+    except LaneWorktreesUnreadableError as exc:
         console.print(f"[red]✗ Cannot read the worktree registry to check lane worktrees:[/red] {exc}", soft_wrap=True)
         return True
     if not_excluded:
