@@ -470,6 +470,7 @@ pages:
     - {slug: "reconciliation-note-terminus-merge-reconciliation-gate-terminus-merge-integrity-2026-09", text: "Reconciliation note — terminus merge/reconciliation gate (terminus-merge-integrity, 2026-09)", level: 2}
     - {slug: "more-information", text: "More Information", level: 2}
     - {slug: "amendment-2026-10-22-accepted-the-ordering-is-wall-clock-now-lamport-primary-is-a-post-ga-direction", text: "Amendment 2026-10-22 (Accepted): the ordering is wall clock now; Lamport-primary is a post-GA direction", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-ordered-by-receipt", text: "Amendment 2026-12-29: status is ordered by receipt", level: 2}
   - path: "docs/adr/2.x/2026-02-09-4-cross-repo-evidence-completion.md"
     title: "Cross-Repo Evidence-Based Completion"
     divio_type: "none"
@@ -1524,6 +1525,7 @@ pages:
     - {slug: "distinctions-preserved-what-does-not-hard-fail", text: "Distinctions preserved (what does NOT hard-fail)", level: 2}
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "alternatives-considered", text: "Alternatives considered", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
   - path: "docs/adr/3.x/2026-06-21-1-protected-branch-config-boundary-resolved-value.md"
     title: "Protected-branch configuration is a standalone boundary-resolved value, not a nested context sub-object"
     divio_type: "none"
@@ -2327,6 +2329,7 @@ pages:
     - {slug: "amendment-2026-12-25-the-orchestrator-api-landing-path-is-withdrawn-8569", text: "Amendment 2026-12-25 — the orchestrator-api landing path is withdrawn (#8569)", level: 3}
     - {slug: "alternatives-considered", text: "Alternatives Considered", level: 2}
     - {slug: "references", text: "References", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
   - path: "docs/adr/3.x/2026-09-20-1-canonical-mission-type-source.md"
     title: "ADR: Org-aware mission-type loader + `path_conventions` doctrine slot (full charter convergence deferred to #2652)"
     divio_type: "none"
@@ -2635,6 +2638,7 @@ pages:
     - {slug: "amendment-2026-12-28-a-canceled-planning-work-package-is-lifted-by-its-canceled-superseded-attestation-8630", text: "Amendment 2026-12-28: a canceled planning work package is lifted by its canceled-superseded attestation (#8630)", level: 2}
     - {slug: "amendment-2026-12-28-b-the-interim-owned-file-and-review-independence-checks-are-retired-for-every-definition-8630", text: "Amendment 2026-12-28 b: the interim owned-file and review-independence checks are retired for every definition (#8630)", level: 2}
     - {slug: "amendment-2026-12-28-c-the-evidence-window-is-the-recorded-work-window-planning-lanes-record-it-and-an-authored-empty-owned-files-owes-no-implementation-8630", text: "Amendment 2026-12-28 c: the evidence window is the recorded work window, planning lanes record it, and an authored empty `owned_files` owes no implementation (#8630)", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
   - path: "docs/adr/4.x/2026-10-05-1-bare-slug-coordination-directory-alias.md"
     title: "ADR: a bare-slug coordination Mission has one exact directory alias set, and one directory on the target"
     divio_type: "none"
@@ -2672,6 +2676,7 @@ pages:
     - {slug: "ci-recalibration-2026-11-08-7454", text: "CI recalibration 2026-11-08 (#7454)", level: 2}
     - {slug: "note-2026-11-18-weekly-cadence-and-the-in-process-median-7704", text: "Note 2026-11-18 — weekly cadence and the in-process median (#7704)", level: 2}
     - {slug: "ci-recalibration-2026-12-12-8140", text: "CI recalibration 2026-12-12 (#8140)", level: 2}
+    - {slug: "amendment-2026-12-30-the-setup-plan-ratio-test-is-retired-8725", text: "Amendment 2026-12-30: the `setup-plan` ratio test is retired (#8725)", level: 2}
   - path: "docs/adr/4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md"
     title: "ADR: the Team Kitty surfaces are hidden unless hosted drain is on"
     divio_type: "none"
@@ -2702,6 +2707,7 @@ pages:
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "residuals", text: "Residuals", level: 2}
     - {slug: "amendment-2026-12-25-the-orchestrator-api-gates-are-withdrawn-8569", text: "Amendment 2026-12-25: the orchestrator-api gates are withdrawn (#8569)", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-no-longer-read-from-a-branch-so-only-lanes-are-checked", text: "Amendment 2026-12-29: status is no longer read from a branch, so only lanes are checked", level: 2}
   - path: "docs/adr/4.x/2026-10-07-1-upgrade-never-runs-mission-state-repair.md"
     title: "ADR: upgrade never runs the mission-state repair"
     divio_type: "none"
@@ -2769,6 +2775,7 @@ pages:
     - {slug: "decision", text: "Decision", level: 2}
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "alternatives-considered", text: "Alternatives considered", level: 2}
+    - {slug: "amendment-2026-12-29-the-gate-no-longer-replays", text: "Amendment 2026-12-29 (the gate no longer replays)", level: 2}
   - path: "docs/adr/4.x/2026-10-11-3-acceptance-testing-and-bdd-support.md"
     title: "ADR: acceptance testing and BDD support with Gherkin scenarios and a black-box Cucumber-JVM runner"
     divio_type: "none"
@@ -2995,6 +3002,7 @@ pages:
     - {slug: "amendment-2026-12-18-native-builds-are-optional-the-jar-is-always-there", text: "Amendment 2026-12-18: native builds are optional; the jar is always there", level: 2}
     - {slug: "amendment-2026-12-19-the-companion-wheel-and-the-install-slot-are-retired", text: "Amendment 2026-12-19: the companion wheel and the install slot are retired", level: 2}
     - {slug: "amendment-2026-12-25-the-services-own-status-ledgers-d-6-is-superseded", text: "Amendment 2026-12-25: the services own status ledgers; D-6 is superseded", level: 2}
+    - {slug: "amendment-2026-12-29-core-reads-and-writes-status-through-the-services", text: "Amendment 2026-12-29: Core reads and writes status through the services", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md"
     title: "ADR: the docsite is built with doc-kitty, consumed as a pinned git dependency, at directory URLs with every legacy URL redirected"
     divio_type: "none"
@@ -3101,6 +3109,7 @@ pages:
     - {slug: "moved-onto-the-door-in-this-change", text: "Moved onto the door in this change", level: 3}
     - {slug: "amendment-2026-11-11-accepted-owned-coordination-checkouts-read-vs-dispatch", text: "Amendment 2026-11-11 (Accepted): owned coordination checkouts, read vs dispatch", level: 2}
     - {slug: "amendment-2026-11-20-accepted-a-remote-only-branch-is-a-typed-refusal-5287", text: "Amendment 2026-11-20 (Accepted): a remote-only branch is a typed refusal (#5287)", level: 2}
+    - {slug: "amendment-2026-12-29-the-read-service-answers-status-not-a-ref", text: "Amendment 2026-12-29: the read service answers status, not a ref", level: 2}
   - path: "docs/adr/4.x/2026-11-06-3-topology-is-settled-once-at-first-finalize.md"
     title: "ADR: a default Mission topology is settled once, by size, at the first finalize"
     divio_type: "none"
@@ -3161,6 +3170,7 @@ pages:
     - {slug: "2-a-coordination-worktree-owned-by-the-service", text: "2. A coordination worktree owned by the service", level: 3}
     - {slug: "3-retire-the-coordination-branch", text: "3. Retire the coordination branch", level: 3}
     - {slug: "more-information", text: "More Information", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
   - path: "docs/adr/4.x/2026-11-06-5-gates-over-worktree-less-coordination.md"
     title: "ADR: consolidation gates hold over a coordination branch with no worktree"
     divio_type: "none"
@@ -3276,6 +3286,7 @@ pages:
     - {slug: "amendment-2026-11-26-5604-the-review-range-lists-merge-resolutions", text: "Amendment 2026-11-26 (#5604): the review range lists merge resolutions", level: 2}
     - {slug: "amendment-2026-12-22-8392-a-self-heal-refusal-opens-the-claim-s-window-at-the-pre-resolution-base", text: "Amendment 2026-12-22 (#8392): a self-heal refusal opens the claim's window at the pre-resolution base", level: 2}
     - {slug: "references", text: "References", level: 2}
+    - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
   - path: "docs/adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md"
     title: "ADR: distribution moves from PyPI to GitHub Releases and a Pages simple index"
     divio_type: "none"
@@ -3316,6 +3327,7 @@ pages:
     anchors:
     - {slug: "context", text: "Context", level: 2}
     - {slug: "decision", text: "Decision", level: 2}
+    - {slug: "amendment-2026-12-30-the-repository-grant-stands-and-the-user-is-warned", text: "Amendment 2026-12-30: the repository grant stands, and the user is warned", level: 2}
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "alternatives-rejected", text: "Alternatives rejected", level: 2}
     - {slug: "open-questions", text: "Open questions", level: 2}
@@ -3386,7 +3398,6 @@ pages:
     - {slug: "getting-started", text: "Getting Started", level: 2}
     - {slug: "practical-usage", text: "Practical Usage", level: 2}
     - {slug: "coordination-routed-missions-where-agent-writes-land", text: "Coordination-routed Missions: where agent writes land", level: 2}
-    - {slug: "coordination-status-writes-refusal-on-a-diverged-status-log", text: "Coordination status writes: refusal on a diverged status log", level: 2}
     - {slug: "owned-missions-where-agent-tracer-append-writes", text: "Owned Missions: where `agent tracer-append` writes", level: 2}
     - {slug: "spec-kitty-agent", text: "spec-kitty agent", level: 2}
     - {slug: "spec-kitty-agent-acceptance-verdict", text: "spec-kitty agent acceptance-verdict", level: 2}
@@ -3432,7 +3443,6 @@ pages:
     - {slug: "spec-kitty-agent-status-doctor", text: "spec-kitty agent status doctor", level: 2}
     - {slug: "spec-kitty-agent-status-emit", text: "spec-kitty agent status emit", level: 2}
     - {slug: "spec-kitty-agent-status-lifecycle", text: "spec-kitty agent status lifecycle", level: 2}
-    - {slug: "spec-kitty-agent-status-materialize", text: "spec-kitty agent status materialize", level: 2}
     - {slug: "spec-kitty-agent-status-reconcile", text: "spec-kitty agent status reconcile", level: 2}
     - {slug: "spec-kitty-agent-status-validate", text: "spec-kitty agent status validate", level: 2}
     - {slug: "spec-kitty-agent-tasks", text: "spec-kitty agent tasks", level: 2}
@@ -3708,7 +3718,6 @@ pages:
     - {slug: "spec-kitty-issue-matrix", text: "spec-kitty issue-matrix", level: 2}
     - {slug: "spec-kitty-issue-matrix-migrate", text: "spec-kitty issue-matrix migrate", level: 2}
     - {slug: "spec-kitty-lint", text: "spec-kitty lint", level: 2}
-    - {slug: "spec-kitty-materialize", text: "spec-kitty materialize", level: 2}
     - {slug: "spec-kitty-migrate", text: "spec-kitty migrate", level: 2}
     - {slug: "spec-kitty-migrate-backfill-identity", text: "spec-kitty migrate backfill-identity", level: 2}
     - {slug: "spec-kitty-migrate-backfill-merge-commit", text: "spec-kitty migrate backfill-merge-commit", level: 2}
@@ -4501,8 +4510,8 @@ pages:
     - {slug: "5-cleaned-up", text: "5. Cleaned Up", level: 3}
     - {slug: "auto-commit-behavior", text: "Auto-Commit Behavior", level: 2}
     - {slug: "planning-artifact-commits", text: "Planning Artifact Commits", level: 3}
-    - {slug: "lane-transition-commits", text: "Lane Transition Commits", level: 3}
-    - {slug: "status-events-are-not-auto-committed", text: "Status Events Are Not Auto-Committed", level: 3}
+    - {slug: "claim-commits", text: "Claim Commits", level: 3}
+    - {slug: "status-moves-commit-nothing", text: "Status moves commit nothing", level: 3}
     - {slug: "configuration", text: "Configuration", level: 3}
     - {slug: "what-agents-must-do-manually", text: "What Agents Must Do Manually", level: 2}
     - {slug: "implementation-commits", text: "Implementation Commits", level: 3}
@@ -4542,7 +4551,7 @@ pages:
     - {slug: "remove-a-worktree", text: "Remove a Worktree", level: 3}
     - {slug: "clean-up-stale-worktrees", text: "Clean Up Stale Worktrees", level: 3}
     - {slug: "worktree-vocabulary", text: "Worktree Vocabulary", level: 2}
-    - {slug: "lane-checkouts-hide-status", text: "Lane checkouts hide status", level: 2}
+    - {slug: "lane-checkouts-hide-stored-status-files", text: "Lane checkouts hide stored status files", level: 2}
     - {slug: "consolidate-reads-git-state-through-a-run-scoped-cache", text: "Consolidate reads git state through a run-scoped cache", level: 2}
     - {slug: "common-issues", text: "Common Issues", level: 2}
     - {slug: "worktree-already-exists", text: "\"Worktree already exists\"", level: 3}
@@ -4579,10 +4588,10 @@ pages:
     - {slug: "normal-flow-planned-claimed-in-progress-for-review-in-review-approved-done", text: "Normal Flow: planned -> claimed -> in_progress -> for_review -> in_review -> approved -> done", level: 3}
     - {slug: "review-feedback-in-review-planned-with-feedback", text: "Review Feedback: in_review -> planned (with feedback)", level: 3}
     - {slug: "blocking-and-unblocking", text: "Blocking and Unblocking", level: 3}
-    - {slug: "event-log-canonical-status-tracking", text: "Event Log (Canonical Status Tracking)", level: 2}
-    - {slug: "statusevent-fields", text: "StatusEvent fields", level: 3}
-    - {slug: "why-an-event-log", text: "Why an event log?", level: 3}
-    - {slug: "materialization", text: "Materialization", level: 3}
+    - {slug: "the-mission-s-ledger-status-authority", text: "The Mission's ledger (status authority)", level: 2}
+    - {slug: "fields-of-a-move", text: "Fields of a move", level: 3}
+    - {slug: "why-a-ledger", text: "Why a ledger?", level: 3}
+    - {slug: "reading-the-current-state", text: "Reading the current state", level: 3}
     - {slug: "lane-status-in-frontmatter", text: "Lane Status in Frontmatter", level: 2}
     - {slug: "key-fields", text: "Key Fields", level: 3}
     - {slug: "not-directories-just-a-field", text: "Not Directories, Just a Field", level: 3}
@@ -4770,32 +4779,26 @@ pages:
   - path: "docs/architecture/status-model.md"
     title: "Status Model: Operator Documentation"
     divio_type: "explanation"
-    abstract: "Operator reference for the Spec Kitty status model: the append-only event-log lane state machine, the canonical --mission selector, and mission_id ULID identity."
+    abstract: "Operator reference for the Spec Kitty status model: the Mission ledger in the Events services, the work-package state machine, --mission selection and mission_id identity."
     anchors:
     - {slug: "overview", text: "Overview", level: 2}
-    - {slug: "known-limitations", text: "Known limitations", level: 2}
     - {slug: "cli-commands", text: "CLI Commands", level: 2}
     - {slug: "spec-kitty-agent-status-emit", text: "`spec-kitty agent status emit`", level: 3}
-    - {slug: "spec-kitty-agent-status-materialize", text: "`spec-kitty agent status materialize`", level: 3}
     - {slug: "spec-kitty-agent-status-validate", text: "`spec-kitty agent status validate`", level: 3}
-    - {slug: "spec-kitty-agent-status-reconcile", text: "`spec-kitty agent status reconcile`", level: 3}
     - {slug: "spec-kitty-agent-status-doctor", text: "`spec-kitty agent status doctor`", level: 3}
-    - {slug: "how-a-mission-s-event-log-starts", text: "How a Mission's event log starts", level: 3}
-    - {slug: "legacy-compatibility", text: "Legacy Compatibility", level: 3}
+    - {slug: "how-a-mission-s-ledger-starts", text: "How a Mission's ledger starts", level: 3}
     - {slug: "subtask-completion-ownership-agent-tasks-mark-status", text: "Subtask completion ownership (`agent tasks mark-status`)", level: 2}
     - {slug: "9-lane-state-machine", text: "9-Lane State Machine", level: 2}
     - {slug: "canonical-lanes", text: "Canonical Lanes", level: 3}
     - {slug: "allowed-transitions-27-pairs", text: "Allowed Transitions (27 pairs)", level: 3}
     - {slug: "guard-conditions", text: "Guard Conditions", level: 3}
     - {slug: "forced-rewinds-out-of-review", text: "Forced rewinds out of review", level: 3}
-    - {slug: "migration-phases", text: "Migration Phases", level: 2}
-    - {slug: "canonical-event-log-format", text: "Canonical Event Log Format", level: 2}
+    - {slug: "what-a-recorded-move-carries", text: "What a recorded move carries", level: 2}
     - {slug: "the-actor", text: "The actor", level: 3}
     - {slug: "commit-attribution-stamp-policy-metadata-lane-head", text: "Commit attribution stamp (`policy_metadata.lane_head`)", level: 2}
     - {slug: "mission-write-lock-and-rollback", text: "Mission write lock and rollback", level: 2}
-    - {slug: "file-layout-per-feature", text: "File Layout (per feature)", level: 2}
+    - {slug: "file-layout-per-mission", text: "File layout (per Mission)", level: 2}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
-    - {slug: "coordination-status-write-guard", text: "Coordination status-write guard", level: 3}
     - {slug: "lane-directory-layout", text: "Lane-directory layout", level: 3}
   - path: "docs/architecture/trail-model.md"
     title: "Trail Model"
@@ -6254,7 +6257,6 @@ pages:
     - {slug: "named-window-variant", text: "Named window variant", level: 3}
     - {slug: "evidence-gate", text: "Evidence gate", level: 3}
     - {slug: "origin-freshness-check", text: "Origin freshness check", level: 3}
-    - {slug: "status-evidence-branch", text: "Status evidence branch", level: 3}
     - {slug: "coord-partition", text: "COORD partition", level: 3}
     - {slug: "target-owned-bookkeeping", text: "Target-owned bookkeeping", level: 3}
     - {slug: "topology-surface", text: "Topology Surface", level: 3}
@@ -6390,6 +6392,7 @@ pages:
     abstract: "Core's side of Charter's guard/1 interface: how an asset guard is invoked and how its result maps to passed, failed, unavailable or unauthorised."
     anchors:
     - {slug: "invocation", text: "Invocation", level: 2}
+    - {slug: "announcement", text: "Announcement", level: 2}
     - {slug: "outcomes", text: "Outcomes", level: 2}
     - {slug: "not-enforced", text: "Not enforced", level: 2}
     - {slug: "provenance", text: "Provenance", level: 2}
@@ -6994,7 +6997,7 @@ pages:
     - {slug: "who-owns-what", text: "Who owns what", level: 2}
     - {slug: "write-a-scenario", text: "Write a scenario", level: 2}
     - {slug: "step-structure-arrange-assume-act-assert", text: "Step structure: Arrange, Assume, Act, Assert", level: 2}
-    - {slug: "the-one-arrange-write-that-is-not-the-cli-s", text: "The one Arrange write that is not the CLI's", level: 3}
+    - {slug: "what-an-arrange-builder-may-write", text: "What an Arrange builder may write", level: 3}
     - {slug: "builders-name-the-topology-they-mean", text: "Builders name the topology they mean", level: 3}
     - {slug: "tags", text: "Tags", level: 2}
     - {slug: "drafted-scenarios", text: "Drafted scenarios", level: 3}
@@ -8153,7 +8156,7 @@ pages:
   - path: "docs/guides/how-to/scenarios/parallel-implementation-tracking.md"
     title: "Parallel Implementation Tracking"
     divio_type: "how-to"
-    abstract: "Track several agents implementing a roadmap in parallel and give leadership continuous visibility through Spec Kitty status views and the WP status event log."
+    abstract: "Track several agents implementing a roadmap in parallel and give leadership continuous visibility through Spec Kitty status views and the Mission's recorded lane moves."
     anchors:
     - {slug: "setup", text: "Setup", level: 2}
     - {slug: "steps", text: "Steps", level: 2}
