@@ -1,19 +1,17 @@
-"""The consolidated 4.0.0 migration removes only proven generated copies (FR-006, FR-011; Operator: "Remove proven, keep rest").
+"""Only proven generated copies of surfaces Core no longer generates are removed (FR-006, FR-011; Operator: "Remove proven, keep rest").
 
-Mission core-consumes-only-01MA3P9W, WP10 (T039). On the released rc9 fixture of
-``test_retirement_upgrade.py`` (25 projected ``.claude/agents/*.md`` profile copies
-recorded in ``.kittify/agent_profiles_manifest.json``), overlaid with the charter
+Mission core-consumes-only-01MA3P9W, WP10 (T039). The rule lives in
+``specify_cli.skills.generated_copy_removal``; the converging step that ``spec-kitty
+init`` and ``spec-kitty upgrade`` share calls it. The project is the released rc9
+fixture of ``test_retirement_upgrade.py`` (25 projected ``.claude/agents/*.md`` profile
+copies recorded in ``.kittify/agent_profiles_manifest.json``), overlaid with the charter
 command skill a released rc9 rendered for Codex (``fixtures/rc9_codex_charter/``: its
 bytes and its ``command-skills-manifest.json`` entry, copied from an rc9 ``init``):
 
-* ``upgrade`` selects ``4.0.0_remove_pack_rendered_commands`` and leaves no generated
-  copy of a surface Core no longer generates;
-* an edited copy, and a file no manifest records (a user-authored profile and skill
-  beside them), are kept byte-identical and reported; an edited profile stays ignored
-  by git, so no generated file shows as untracked (WP09 review finding);
-* incumbent governance paths and ``.kittify/config.yaml`` are not written by the
-  migration (the #4893 surface-repair fingerprint window stays closed to it);
-* ``apply()`` is idempotent;
+* a pass leaves no proven generated copy of a surface Core no longer generates;
+* an edited copy, and a file no manifest records, are kept byte-identical and reported;
+* incumbent governance paths and ``.kittify/config.yaml`` are not written;
+* a second pass changes nothing; a dry run writes nothing;
 * the tracked records stay, so a second clone proves and removes its own unchanged copy;
 * a manifest entry outside a configured agent's profile location is never removed.
 """
@@ -30,8 +28,7 @@ from typing import Any
 import pytest
 
 from specify_cli.skills.manifest_store import fingerprint_file
-from specify_cli.skills.generated_copy_removal import _removable_copies
-from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration
+from specify_cli.skills.generated_copy_removal import remove_proven_generated_copies
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.git_repo]
@@ -84,26 +81,25 @@ def _bytes(project: Path, roots: tuple[str, ...]) -> dict[str, bytes]:
 
 
 def test_the_fixture_holds_generated_copies_of_removed_surfaces(tmp_path: Path) -> None:
-    """Non-vacuity: the rc9 project carries recorded, unchanged copies the migration must remove."""
+    """Non-vacuity: the rc9 project carries recorded, unchanged copies a pass must remove."""
     project, _env = _rc9_project(tmp_path)
     profiles = _recorded_profiles(project)
     assert len(profiles) >= 20 and all((project / path).is_file() for path in profiles)
-    assert {copy.path for copy in _removable_copies(project)} == {*profiles, _CHARTER_SKILL}
+    preview = remove_proven_generated_copies(project, dry_run=True)
+    assert {line.removeprefix("Would remove ") for line in preview.changes} == {*profiles, _CHARTER_SKILL}
 
 
-def test_apply_is_idempotent_and_never_writes_config_or_governance(tmp_path: Path) -> None:
+def test_a_second_pass_changes_nothing_and_no_pass_writes_config_or_governance(tmp_path: Path) -> None:
     project, _env = _rc9_project(tmp_path)
-    migration = RemovePackRenderedCopiesMigration()
     watched = _bytes(project, _GOVERNANCE)
-    assert migration.detect(project)
 
-    preview = migration.apply(project, dry_run=True)
-    assert preview.success and preview.changes_made and (project / _CHARTER_SKILL).exists(), "a dry run removed a file"
-    first = migration.apply(project)
-    second = migration.apply(project)
+    preview = remove_proven_generated_copies(project, dry_run=True)
+    assert not preview.errors and preview.changes and (project / _CHARTER_SKILL).exists(), "a dry run removed a file"
+    first = remove_proven_generated_copies(project)
+    second = remove_proven_generated_copies(project)
 
-    assert first.success and len(first.changes_made) == len(preview.changes_made)
-    assert second.success and second.changes_made == [] and not migration.detect(project)
+    assert not first.errors and len(first.changes) == len(preview.changes)
+    assert not second.errors and second.changes == () and second.removed == ()
     assert _bytes(project, _GOVERNANCE) == watched
 
 
@@ -111,7 +107,7 @@ def test_an_unreadable_command_manifest_proves_nothing(tmp_path: Path) -> None:
     project, _env = _rc9_project(tmp_path)
     (project / ".kittify" / "command-skills-manifest.json").write_text("{not json", encoding="utf-8")
 
-    result = RemovePackRenderedCopiesMigration().apply(project)
+    result = remove_proven_generated_copies(project)
 
     assert (project / _CHARTER_SKILL).is_file(), "an unproven copy was removed"
     assert any("unreadable" in warning for warning in result.warnings), result.warnings
@@ -123,7 +119,7 @@ def test_an_unreadable_profile_manifest_proves_nothing_and_is_named(tmp_path: Pa
     profiles = _recorded_profiles(project)
     (project / ".kittify" / "agent_profiles_manifest.json").write_text("{not json", encoding="utf-8")
 
-    result = RemovePackRenderedCopiesMigration().apply(project)
+    result = remove_proven_generated_copies(project)
 
     assert all((project / path).is_file() for path in profiles), "an unproven copy was removed"
     assert any(".kittify/agent_profiles_manifest.json is unreadable" in warning for warning in result.warnings), result.warnings
@@ -142,11 +138,11 @@ def test_a_copy_edited_after_it_was_proven_is_kept_by_the_guard(tmp_path: Path, 
         return real_guard(path, project_path, **kwargs)
 
     monkeypatch.setattr(module, "guard_destructive_removal", edit_then_guard)
-    result = RemovePackRenderedCopiesMigration().apply(project)
+    result = remove_proven_generated_copies(project)
 
     assert (project / _CHARTER_SKILL).read_text(encoding="utf-8") == "edited after the plan\n"
     assert any(f"Kept {_CHARTER_SKILL}" in warning for warning in result.warnings), result.warnings
-    assert not any(_CHARTER_SKILL in change for change in result.changes_made), result.changes_made
+    assert not any(_CHARTER_SKILL in change for change in result.changes), result.changes
     assert not (project / _PROFILE).exists(), "control: an unedited proven copy is still removed"
 
 
@@ -163,9 +159,9 @@ def test_a_manifest_naming_non_profile_paths_removes_nothing_there(tmp_path: Pat
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     before = {relative: (project / relative).read_bytes() for relative in claimed}
 
-    result = RemovePackRenderedCopiesMigration().apply(project)
+    result = remove_proven_generated_copies(project)
 
-    assert result.success
+    assert not result.errors
     for relative, content in before.items():
         assert (project / relative).read_bytes() == content, f"{relative} was removed or changed"
         assert any(relative in warning and "not a profile location" in warning for warning in result.warnings), result.warnings

@@ -69,13 +69,11 @@ def test_read_only_reports_still_run_on_unreadable_metadata(tmp_path: Path, run_
     project = _not_utf8_project(tmp_path / "p")
 
     status = run_cli(project, "agent", "tasks", "status", "--mission", "none")
-    ledger = run_cli(project, "migrate", "ledger")
     preview = run_cli(project, "migrate", "backfill-identity", "--dry-run")
 
     reported = status.stdout + status.stderr
     assert 'No mission found for handle "none"' in reported and "unreadable" not in reported, reported
-    for surface, run in {"migrate ledger": ledger, "migrate backfill-identity --dry-run": preview}.items():
-        assert run.returncode == 0, f"{surface}: {run.stdout}{run.stderr}"
-    for run in (status, ledger, preview):
+    assert preview.returncode == 0, f"migrate backfill-identity --dry-run: {preview.stdout}{preview.stderr}"
+    for run in (status, preview):
         assert "Traceback" not in run.stdout + run.stderr and "internal error" not in run.stdout + run.stderr, run.stdout + run.stderr
     assert _git(project, "status", "--porcelain", "--ignored") == "", "a report changed the checkout"

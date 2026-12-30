@@ -117,7 +117,7 @@ def test_read_only_diagnostics_still_run_below_floor_but_a_doctor_repair_does_no
     root, env = project
     _record_version(root, _BELOW_FLOOR)
 
-    for args in (("doctor", "identity"), ("migrate", "ledger")):
+    for args in (("doctor", "identity"), ("agent", "config", "list")):
         ran = _sk(root, env, *args)
         assert _GATE_TEXT not in ran.stdout + ran.stderr, (args, ran.stdout + ran.stderr)
         assert ran.returncode == 0, (args, ran.stdout + ran.stderr)
@@ -416,7 +416,7 @@ def test_a_project_that_records_no_version_refuses_changes_but_not_reports(proje
     repair = _sk(root, env, "migrate", "backfill-identity")
     init = _sk(root, env, "init", ".", "--ai", "claude", "--non-interactive")
     upgrade = _sk(root, env, "upgrade", "--yes")
-    reports = [_sk(root, env, *args) for args in (("migrate", "ledger"), ("doctor", "identity"), ("agent", "config", "list"))]
+    reports = [_sk(root, env, *args) for args in (("doctor", "identity"), ("agent", "config", "list"))]
 
     for refused in (changed, repair):
         out = refused.stdout + refused.stderr

@@ -20,7 +20,6 @@ from specify_cli.context.mission_resolver import (
     RESIDUE_NOTICE,
     is_kitty_specs_residue,
     residue_notice,
-    residue_notice_path,
     tracked_mission_paths,
 )
 
@@ -208,16 +207,6 @@ def test_omitted_tracked_is_probed_when_needed(tracked_repo: Path, spy: _GitSpy)
     assert spy.calls == 2  # rev-parse + ls-files, once
 
 
-@pytest.mark.parametrize("prefix", ["", "001-slug: ", "Worktree wt1: "])
-def test_notice_path_round_trip(prefix: str) -> None:
-    rel = ".worktrees/wt1/kitty-specs/x"
-    assert residue_notice_path(prefix + residue_notice(rel)) == rel
-
-
-def test_notice_path_ignores_other_lines() -> None:
-    assert residue_notice_path("Lifecycle preview unavailable: boom") is None
-
-
 def test_notice_names_the_git_aware_reason_and_the_remedy() -> None:
     text = residue_notice("kitty-specs/x")
     assert "kitty-specs/x" in text
@@ -226,16 +215,6 @@ def test_notice_names_the_git_aware_reason_and_the_remedy() -> None:
     assert "remove the folder" in text
     assert "Add a spec.md" not in text  # #5875: a spec.md alone no longer makes a Mission
     assert RESIDUE_NOTICE.count("{path}") == 1
-
-
-@pytest.mark.parametrize(
-    "rel",
-    ["kitty-specs/x", ".worktrees/wt1/kitty-specs/a folder (copy)", "kitty-specs/odd: name; with `ticks`"],
-)
-def test_reworded_notice_round_trips_every_rendered_line(rel: str) -> None:
-    """#5875 / D7: the regex derived from the reworded template still parses every rendered notice."""
-    for prefix in ("", "001-slug: ", "Worktree wt1: ", "[yellow]skipped[/yellow] "):
-        assert residue_notice_path(prefix + residue_notice(rel)) == rel
 
 
 def test_corrupt_git_index_degrades_to_file_presence_instead_of_crashing(tracked_repo: Path) -> None:

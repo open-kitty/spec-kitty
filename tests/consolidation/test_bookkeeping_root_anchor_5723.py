@@ -32,7 +32,6 @@ _COORD_PREFIX = f".worktrees/{_SLUG}-coord/kitty-specs/{_SLUG}"
         ".kittify/mission-state-audit/manifest.json",
         ".kittify/meta.json",
         ".kittify/metadata.yaml",
-        ".kittify/migration-ledger.jsonl",
     ],
 )
 @pytest.mark.parametrize("planning_prefix", [None, f"kitty-specs/{_SLUG}", _COORD_PREFIX])

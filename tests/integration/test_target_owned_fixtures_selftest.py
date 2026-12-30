@@ -12,15 +12,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from packaging.version import Version
 
 from specify_cli.state.contract import target_owned_paths
-from specify_cli.upgrade.migrations import auto_discover_migrations
-from specify_cli.upgrade.registry import MigrationRegistry
 from tests.integration.target_owned_fixtures import (
     DECISION_INDEX_GITATTRIBUTES_LINE,
-    OLDER_VERSION,
-    WORKTREE_MIGRATION_ID,
     METADATA_PATH,
     Topology,
     build_older_version_lanes_project,
@@ -44,13 +39,6 @@ def _git(repo: Path, *args: str) -> str:
 
 def test_fixture_metadata_path_is_the_contract_target_owned_path() -> None:
     assert target_owned_paths() == frozenset({METADATA_PATH})
-
-
-def test_older_version_is_below_a_registered_worktree_migration() -> None:
-    auto_discover_migrations()
-    migration = next(m for m in MigrationRegistry.get_all() if m.migration_id == WORKTREE_MIGRATION_ID)
-    assert migration.runs_on_worktrees is True
-    assert Version(migration.target_version) > Version(OLDER_VERSION)
 
 
 @pytest.mark.parametrize("topology", ["lanes", "lanes_with_coord"])

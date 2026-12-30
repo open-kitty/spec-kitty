@@ -8,8 +8,6 @@ Covers:
   documents verbatim behind conflict markers, never blending them into one).
 - T078: the ``.gitattributes`` pattern is filename-anchored -- it must not
   sweep in ``tasks/<wp>/baseline-tests.json`` or ``tasks/WP*.md``.
-- T079: the upgrade migration is idempotent and additive (preserves
-  unrelated ``.gitattributes`` content).
 - T080 (C-011, red-first): reproduces the create-window clobber (ADR
   2026-08-03-1 / #2804 shape) through the REAL mission->target squash merge
   path (``specify_cli.lanes.consolidation._merge_branch_into`` -> real
@@ -49,9 +47,6 @@ import pytest
 from specify_cli.cli.commands.merge_driver import merge_driver_review_cycle
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.lanes.consolidation import _MERGE_DRIVERS, _merge_branch_into
-from specify_cli.upgrade.migrations.m_3_2_7_review_cycle_merge_driver import (
-    ReviewCycleMergeDriverMigration,
-)
 
 # Module-level marker convention (tests/architectural/test_pytest_marker_
 # convention.py): most tests here shell out to real git; the pure in-process
@@ -274,50 +269,6 @@ def test_review_cycle_pattern_is_filename_anchored_not_directory_anchored(tmp_pa
     # Negative case 2: WP task files live directly under tasks/, never
     # nested under a per-wp subdirectory -- must also not be swept in.
     assert _check_attr(repo, "kitty-specs/m1/tasks/WP01.md") == "unspecified"
-
-
-# ---------------------------------------------------------------------------
-# T079 -- upgrade migration: idempotent, additive (never clobbers unrelated
-# .gitattributes content)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.git_repo
-def test_migration_installs_driver_and_is_idempotent(tmp_path: Path) -> None:
-    repo = tmp_path / "project"
-    _init_repo(repo)
-    migration = ReviewCycleMergeDriverMigration()
-
-    assert migration.detect(repo) is True
-    result1 = migration.apply(repo)
-    assert result1.success is True
-    assert result1.changes_made  # first run makes real changes
-    assert migration.detect(repo) is False
-
-    attributes = (repo / ".gitattributes").read_text(encoding="utf-8")
-    assert _REVIEW_CYCLE_ATTR_ENTRY in attributes
-    driver_value = _git(repo, "config", "--local", "--get", "merge.spec-kitty-review-cycle.driver").stdout.strip()
-    assert driver_value == "spec-kitty merge-driver-review-cycle %O %A %B"
-
-    # Idempotent: a second apply is a genuine no-op.
-    result2 = migration.apply(repo)
-    assert result2.success is True
-    assert result2.changes_made == []
-
-
-@pytest.mark.git_repo
-def test_migration_preserves_unrelated_gitattributes_content(tmp_path: Path) -> None:
-    """The migration is strictly additive -- an operator's pre-existing,
-    unrelated .gitattributes lines are never rewritten or dropped."""
-    repo = tmp_path / "project"
-    _init_repo(repo)
-    (repo / ".gitattributes").write_text("*.png binary\n", encoding="utf-8")
-
-    ReviewCycleMergeDriverMigration().apply(repo)
-
-    text = (repo / ".gitattributes").read_text(encoding="utf-8")
-    assert "*.png binary" in text
-    assert _REVIEW_CYCLE_ATTR_ENTRY in text
 
 
 # ---------------------------------------------------------------------------

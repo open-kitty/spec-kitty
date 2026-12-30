@@ -1,10 +1,9 @@
-"""The two clone-local #7729 steps: Codex home exclusion and the agent-folder notice.
+"""A project-local Codex home is kept out of git in this clone (#7729).
 
-- ``4.0.0rc9_exclude_project_local_codex_home`` adds the project's ``.codex/`` to
-  the clone's ``.git/info/exclude`` (anchored at the project) when it is a Codex
-  home git shows files from; it settles only once it has excluded one.
-- ``4.0.0rc9_report_exposed_agent_files`` lists, once per clone, the
-  untracked files git shows in agent folders, leaving a Codex home's own out.
+``spec-kitty init`` on an existing project, and so ``spec-kitty upgrade``, adds the
+project's ``.codex/`` to the clone's ``.git/info/exclude`` (anchored at the project)
+when it is a Codex home git shows files from. Nothing records that it ran: a clone
+that gets a Codex home later is excluded on the next run.
 """
 
 from __future__ import annotations
@@ -17,9 +16,7 @@ import pytest
 from specify_cli.core.agent_config import AgentConfig, save_agent_config
 from specify_cli.gitignore_manager import GitignoreManager
 from specify_cli.agent_utils import codex_home_exclusion as exclusion
-from specify_cli.upgrade.migrations import m_4_0_0rc9_report_exposed_agent_files as notice
-from specify_cli.upgrade.migrations.m_4_0_0rc9_exclude_project_local_codex_home import ExcludeProjectLocalCodexHomeMigration
-from specify_cli.upgrade.migrations.m_4_0_0rc9_report_exposed_agent_files import ReportExposedAgentFilesMigration
+from specify_cli.agent_utils.codex_home_exclusion import CodexHomeExclusion, exclude_project_local_codex_home
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -57,6 +54,15 @@ def _write(project: Path, *paths: str) -> None:
         target.write_text("x\n", encoding="utf-8")
 
 
+def _exclude(project: Path, *, dry_run: bool = False) -> CodexHomeExclusion:
+    return exclude_project_local_codex_home(project, dry_run=dry_run)
+
+
+def _exposed(project: Path) -> bool:
+    """Whether a run would exclude a Codex home here (nothing is written)."""
+    return bool(_exclude(project, dry_run=True).changes)
+
+
 def _exclude_lines(repo: Path) -> list[str]:
     exclude = repo / ".git" / "info" / "exclude"
     return exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
@@ -72,50 +78,46 @@ class TestCodexHomeExclusion:
     def test_codex_home_is_excluded_in_this_clone(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
         _write(project, ".codex/version.json", ".codex/config.toml")
-        migration = ExcludeProjectLocalCodexHomeMigration()
         assert _untracked(project) == [".codex/config.toml"]  # the committed block leaves config.toml to the clone
-        assert migration.detect(project)
-        assert migration.can_apply(project) == (True, "")
+        assert _exposed(project)
 
-        result = migration.apply(project)
+        result = _exclude(project)
 
-        assert result.success, result.errors
+        assert not result.errors, result.errors
         assert _ROOT_RULE in _exclude_lines(project)
         assert _untracked(project) == []
-        assert result.changes_made == [f"Added {_ROOT_RULE} to .git/info/exclude (this clone's .codex/ is a Codex home)"]
+        assert result.changes == (f"Added {_ROOT_RULE} to .git/info/exclude (this clone's .codex/ is a Codex home)",)
         assert any("Codex home" in warning for warning in result.warnings)
-        assert not migration.detect(project)  # settled: nothing shows any more
+        assert not _exposed(project)  # settled: nothing shows any more
 
     def test_apply_is_idempotent(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
         _write(project, ".codex/auth.json", ".codex/config.toml")
-        migration = ExcludeProjectLocalCodexHomeMigration()
 
-        migration.apply(project)
-        second = migration.apply(project)
+        _exclude(project)
+        second = _exclude(project)
 
-        assert second.success
+        assert not second.errors
         assert _exclude_lines(project).count(_ROOT_RULE) == 1
-        assert second.changes_made == ["No Codex home to exclude in this clone"]
+        assert second == CodexHomeExclusion()
 
     def test_plain_project_codex_folder_is_not_detected(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
         _write(project, ".codex/config.toml", ".cursor/rules/team.md")
 
-        assert not ExcludeProjectLocalCodexHomeMigration().detect(project)
+        assert not _exposed(project)
         assert _ROOT_RULE not in _exclude_lines(project)
 
     def test_a_clone_without_a_codex_home_is_not_settled(self, tmp_path: Path) -> None:
         """Review finding 3: with no Codex home the step is not applicable, so a later one is still excluded."""
         project = _project(tmp_path)
         _write(project, ".cursor/rules/team.md")
-        migration = ExcludeProjectLocalCodexHomeMigration()
-        assert not migration.detect(project)  # the runner records nothing that settles it
+        assert not _exposed(project)  # the runner records nothing that settles it
 
         _write(project, ".codex/version.json", ".codex/config.toml")  # the clone gets a Codex home later
 
-        assert migration.detect(project)
-        assert migration.apply(project).success
+        assert _exposed(project)
+        assert not _exclude(project).errors
         assert _untracked(project, ".codex/") == []
 
     def test_codex_home_env_marks_a_folder_without_markers(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,7 +125,7 @@ class TestCodexHomeExclusion:
         _write(project, ".codex/config.toml")
         monkeypatch.setenv("CODEX_HOME", str(project / ".codex"))
 
-        assert ExcludeProjectLocalCodexHomeMigration().apply(project).success
+        assert not _exclude(project).errors
 
         assert _ROOT_RULE in _exclude_lines(project)
         assert _untracked(project) == []
@@ -133,11 +135,11 @@ class TestCodexHomeExclusion:
         _write(project, ".codex/version.json", ".codex/config.toml")
         before = _exclude_lines(project)
 
-        result = ExcludeProjectLocalCodexHomeMigration().apply(project, dry_run=True)
+        result = _exclude(project, dry_run=True)
 
-        assert result.success
+        assert not result.errors
         assert _exclude_lines(project) == before
-        assert result.changes_made == [f"Would add {_ROOT_RULE} to .git/info/exclude (this clone's .codex/ is a Codex home)"]
+        assert result.changes == (f"Would add {_ROOT_RULE} to .git/info/exclude (this clone's .codex/ is a Codex home)",)
 
     def test_tracked_team_files_stay_tracked(self, tmp_path: Path) -> None:
         project = _project(tmp_path)
@@ -146,7 +148,7 @@ class TestCodexHomeExclusion:
         subprocess.run(["git", "-C", str(project), *_GIT, "commit", "-q", "-m", "team config"], check=True)
         _write(project, ".codex/version.json", ".codex/logs_2.sqlite", ".codex/new-team-file.md")
 
-        assert ExcludeProjectLocalCodexHomeMigration().apply(project).success
+        assert not _exclude(project).errors
 
         tracked = subprocess.run(["git", "-C", str(project), "ls-files"], check=True, capture_output=True, text=True).stdout.split()
         assert ".codex/config.toml" in tracked
@@ -159,12 +161,11 @@ class TestCodexHomeExclusion:
         sibling = _narrowed(repo / "svc-b")
         _write(project, ".codex/version.json", ".codex/config.toml")
         _write(sibling, ".codex/config.toml")
-        migration = ExcludeProjectLocalCodexHomeMigration()
-        assert migration.detect(project)
+        assert _exposed(project)
 
-        result = migration.apply(project)
+        result = _exclude(project)
 
-        assert result.success, result.errors
+        assert not result.errors, result.errors
         assert "/svc-a/.codex/" in _exclude_lines(repo)
         assert _untracked(repo, "svc-a/.codex/") == []
         assert _untracked(repo, "svc-b/.codex/") == ["svc-b/.codex/config.toml"]
@@ -175,11 +176,11 @@ class TestCodexHomeExclusion:
         _write(project, ".codex/version.json", ".codex/config.toml")
         monkeypatch.setattr(exclusion, "exclude_from_git_index", lambda *_args, **_kwargs: None)  # swallowed OSError
 
-        result = ExcludeProjectLocalCodexHomeMigration().apply(project)
+        result = _exclude(project)
 
-        assert not result.success
+        assert result.errors
         assert "Could not write /.codex/ to .git/info/exclude" in result.errors[0]
-        assert not result.changes_made
+        assert not result.changes
 
     @pytest.mark.parametrize("negation", ["!.codex/", "!/.codex/"])
     def test_an_operator_rule_that_unignores_the_folder_wins_without_failing(self, tmp_path: Path, negation: str) -> None:
@@ -188,13 +189,12 @@ class TestCodexHomeExclusion:
         with (project / ".gitignore").open("a", encoding="utf-8") as handle:
             handle.write(f"{negation}\n")
         _write(project, ".codex/version.json", ".codex/config.toml")
-        migration = ExcludeProjectLocalCodexHomeMigration()
 
-        first = migration.apply(project)
-        second = migration.apply(project)
+        first = _exclude(project)
+        second = _exclude(project)
 
         for result in (first, second):
-            assert result.success, result.errors
+            assert not result.errors, result.errors
             assert result.manual_review_required
             assert "a rule of your own in a .gitignore un-ignores" in result.warnings[0]
         assert _exclude_lines(project).count(_ROOT_RULE) == 1
@@ -207,9 +207,9 @@ class TestCodexHomeExclusion:
         project = _narrowed(repo / "apps" / folder)
         _write(project, ".codex/version.json", ".codex/config.toml")
 
-        result = ExcludeProjectLocalCodexHomeMigration().apply(project)
+        result = _exclude(project)
 
-        assert result.success, result.errors
+        assert not result.errors, result.errors
         assert _untracked(repo, f"apps/{folder}/.codex/") == []
         assert "un-ignores" not in " ".join(result.warnings)
 
@@ -222,9 +222,9 @@ class TestCodexHomeExclusion:
         monkeypatch.setattr(exclusion, "exclude_from_git_index", lambda *_args, **_kwargs: None)
         monkeypatch.setattr(exclusion, "_exclude_has_rule", lambda _project, _rule: True)
 
-        result = ExcludeProjectLocalCodexHomeMigration().apply(project)
+        result = _exclude(project)
 
-        assert not result.success
+        assert result.errors
         assert "does not hide" in result.errors[0]
         assert ".codex/config.toml" in _untracked(project)
 
@@ -256,9 +256,9 @@ class TestCodexHomeExclusion:
             handle.write("!.codex/config.toml\n")
         _write(project, ".codex/version.json", ".codex/config.toml")
 
-        result = ExcludeProjectLocalCodexHomeMigration().apply(project)
+        result = _exclude(project)
 
-        assert result.success, result.errors
+        assert not result.errors, result.errors
         assert _untracked(project) == []
         assert "git add -f" in result.warnings[0]
 
@@ -273,12 +273,10 @@ class TestCodexHomeExclusion:
         assert not exclusion._exclude_has_rule(tmp_path, _ROOT_RULE)
 
     def test_outside_a_repository_nothing_happens(self, tmp_path: Path) -> None:
-        migration = ExcludeProjectLocalCodexHomeMigration()
         _write(tmp_path, ".codex/version.json")
 
-        assert not migration.detect(tmp_path)
-        assert migration.can_apply(tmp_path) == (False, "Not a git repository")
-        assert migration.apply(tmp_path).changes_made == ["Skipped: not a git repository"]
+        assert not _exposed(tmp_path)
+        assert _exclude(tmp_path) == CodexHomeExclusion()
         assert exclusion.codex_dir_from_root(tmp_path) is None
 
     def test_a_failed_git_read_shows_nothing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -290,72 +288,4 @@ class TestCodexHomeExclusion:
 
         monkeypatch.setattr(exclusion, "status_entries", _fail)
 
-        assert not ExcludeProjectLocalCodexHomeMigration().detect(project)
-
-
-class TestAgentFolderNotice:
-    def test_lists_team_files_once(self, tmp_path: Path) -> None:
-        project = _project(tmp_path)
-        _write(project, ".codex/config.toml", ".cursor/rules/team.md")
-        migration = ReportExposedAgentFilesMigration()
-        assert migration.detect(project)
-        assert migration.can_apply(project) == (True, "")
-
-        result = migration.apply(project)
-
-        assert result.success
-        assert result.manual_review_required
-        assert len(result.warnings) == 1
-        assert ".codex/config.toml" in result.warnings[0]
-        assert ".cursor/rules/team.md" in result.warnings[0]
-        assert "git add" not in result.warnings[0]  # test_commit_scope_owner reads a quoted git command as a commit route
-        assert _ROOT_RULE not in _exclude_lines(project)  # the notice writes nothing
-
-    def test_a_codex_home_is_never_listed(self, tmp_path: Path) -> None:
-        project = _project(tmp_path)
-        _write(project, ".codex/version.json", ".codex/config.toml", ".cursor/rules/team.md")
-
-        for dry_run in (True, False):
-            result = ReportExposedAgentFilesMigration().apply(project, dry_run=dry_run)
-            warning = result.warnings[0]
-            if dry_run:
-                assert result.changes_made == ["Would list the untracked files git shows in agent folders"]
-            assert ".cursor/rules/team.md" in warning
-            assert ".codex/" not in warning
-
-    def test_nothing_to_show_is_not_detected(self, tmp_path: Path) -> None:
-        project = _project(tmp_path)
-        _write(project, ".codex/auth.json", ".codex/sessions/s.jsonl")  # all ignored by the committed block
-        migration = ReportExposedAgentFilesMigration()
-
-        assert not migration.detect(project)
-        assert migration.apply(project).changes_made == ["No untracked files in agent folders"]
-
-    def test_no_agent_folder_runs_no_git_status(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        project = _project(tmp_path)
-
-        def _boom(*_args: object, **_kwargs: object) -> tuple[()]:
-            raise AssertionError("git status must not run without an agent folder")
-
-        monkeypatch.setattr(notice, "status_entries", _boom)
-
-        assert not ReportExposedAgentFilesMigration().detect(project)
-
-    def test_a_failed_git_read_shows_nothing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        project = _project(tmp_path)
-        _write(project, ".cursor/rules/team.md")
-
-        def _fail(*_args: object, **_kwargs: object) -> tuple[()]:
-            raise OSError("git missing")
-
-        monkeypatch.setattr(notice, "status_entries", _fail)
-
-        assert not ReportExposedAgentFilesMigration().detect(project)
-
-    def test_outside_a_repository_nothing_happens(self, tmp_path: Path) -> None:
-        migration = ReportExposedAgentFilesMigration()
-        _write(tmp_path, ".cursor/rules/team.md")
-
-        assert not migration.detect(tmp_path)
-        assert migration.can_apply(tmp_path) == (False, "Not a git repository")
-        assert migration.apply(tmp_path).changes_made == ["Skipped: not a git repository"]
+        assert not _exposed(project)

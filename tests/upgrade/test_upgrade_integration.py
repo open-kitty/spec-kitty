@@ -1,26 +1,8 @@
-"""Integration tests for the `spec-kitty upgrade` finalizer wiring (WP04, T023).
+"""Which upgrade targets ``spec-kitty upgrade`` refuses (``compat.floor.upgrade_target_refusal``).
 
-Mission: upgrade-command-hardening-01M0N5N4.
-
-These tests drive the REAL command entry point (via a ``typer.Typer`` test
-app + ``CliRunner``, mirroring
-``tests/specify_cli/upgrade/test_upgrade_provisions_mission_type_activations.py``)
-rather than mocking the finalizer wiring away, so a regression in the T017
-integration (the single ``finalize_upgrade`` call, the normalized
-no-migrations branch, the exit-once invariant) is caught here even though the
-seam itself is already unit-pinned by ``tests/upgrade/test_finalizer.py``.
-
-Covers:
-  * C4/D-3 — the no-migrations (up-to-date) branch prints a completion
-    outcome AND exits 0, derived from the single ``UpgradeOutcome`` (distinct
-    from the NFR-001 no-op idempotency assertion in
-    ``test_upgrade_idempotency.py``).
-  * FR-008/#3392 — ``upgrade --project --yes`` full success exits 0 with a
-    printed outcome.
-  * T022/D-5 — a FAILED run's exit code equals ``UpgradeOutcome.exit_code``,
-    not a stray ``typer.Exit`` surviving somewhere in the tail (the
-    pre-refactor code raised directly at upgrade.py:912/924/968/1101 and
-    inside ``_run_upgrade_surface_repair``).
+A malformed target, a downgrade, a project below the 3.2.7 upgrade floor and a project
+that records no version are refused, each with the code callers branch on; an equal or
+higher target on a project at or above the floor is allowed.
 """
 
 from __future__ import annotations
@@ -31,14 +13,20 @@ import pytest
 import typer
 
 from specify_cli.cli.commands.upgrade import upgrade
+from specify_cli.compat.floor import upgrade_target_refusal
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+
+
+def validate_upgrade_target(from_version: str, target_version: str, project_path: Path | None = None) -> str | None:
+    """The refusal's message, or ``None`` when the upgrade is allowed."""
+    refusal = upgrade_target_refusal(from_version, target_version, project_path)
+    return refusal.message if refusal is not None else None
 
 
 @pytest.mark.parametrize("current", ["unknown", "3.2.7rc1"])
 @pytest.mark.parametrize("target", ["", "not-a-version", "3.2.7\\x1b[31m"])
 def test_target_validator_refuses_malformed_before_selection(current: str, target: str) -> None:
-    from specify_cli.compat.floor import validate_upgrade_target
 
     error = validate_upgrade_target(current, target)
     assert error is not None
@@ -48,13 +36,11 @@ def test_target_validator_refuses_malformed_before_selection(current: str, targe
 
 @pytest.mark.parametrize("target", ["4.0.0rc1", "4.0.0rc2", "4.0.0", "4.0.1", "99.0"])
 def test_target_validator_keeps_equal_and_higher_eligibility(target: str) -> None:
-    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("4.0.0rc1", target) is None
 
 
 def test_target_validator_diagnoses_malformed_known_current() -> None:
-    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("broken", "3.2.7rc1") == "Invalid project metadata version: broken"
 
@@ -62,7 +48,7 @@ def test_target_validator_diagnoses_malformed_known_current() -> None:
 @pytest.mark.parametrize("current", ["0.6.4", "2.0.11", "3.2.6.2", "3.2.7rc1"])
 def test_target_validator_refuses_a_project_below_the_upgrade_floor(current: str) -> None:
     """A project last upgraded before 3.2.7 is refused, naming the release to upgrade through."""
-    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION, validate_upgrade_target
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, UPGRADE_FLOOR_VERSION
 
     error = validate_upgrade_target(current, "4.0.0")
 
@@ -75,14 +61,13 @@ def test_target_validator_refuses_a_project_below_the_upgrade_floor(current: str
 
 @pytest.mark.parametrize("current", ["3.2.7", "3.2.8", "4.0.0rc1", "4.0.0rc8"])
 def test_target_validator_accepts_a_project_at_or_above_the_upgrade_floor(current: str) -> None:
-    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target(current, "4.0.0") is None
 
 
 def test_target_validator_refuses_an_unknown_version_project_without_a_ledger(tmp_path: Path) -> None:
     """No readable version and no migration ledger: the project cannot be shown to be at the floor."""
-    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED, validate_upgrade_target
+    from specify_cli.compat.floor import UPGRADE_FLOOR_REFUSED
 
     (tmp_path / ".kittify").mkdir()
 
@@ -112,7 +97,6 @@ def test_a_target_refusal_carries_the_code_callers_branch_on(tmp_path: Path, cur
     ``validate_upgrade_target`` returns the same message, and only the floor's
     starts with its code.
     """
-    from specify_cli.compat.floor import upgrade_target_refusal, validate_upgrade_target
 
     if with_kittify:
         (tmp_path / ".kittify").mkdir()
@@ -129,7 +113,6 @@ def test_a_target_refusal_carries_the_code_callers_branch_on(tmp_path: Path, cur
 @pytest.mark.parametrize("build", ["0.5.0-dev", "0.0.0-dev"])
 def test_a_development_build_below_the_floor_is_not_held_to_it(tmp_path: Path, build: str) -> None:
     """The floor binds releases; a dev or test build below it upgrades what it stamped itself."""
-    from specify_cli.compat.floor import validate_upgrade_target
 
     (tmp_path / ".kittify").mkdir()
 
@@ -140,7 +123,6 @@ def test_a_development_build_below_the_floor_is_not_held_to_it(tmp_path: Path, b
 
 
 def test_target_validator_leaves_a_directory_without_kittify_alone(tmp_path: Path) -> None:
-    from specify_cli.compat.floor import validate_upgrade_target
 
     assert validate_upgrade_target("unknown", "4.0.0", tmp_path) is None
 

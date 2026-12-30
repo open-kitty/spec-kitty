@@ -32,7 +32,6 @@ _HEAVY_MODULES = (
     "specify_cli.cli.commands.init",
     "specify_cli.cli.commands.consolidate",
     "specify_cli.cli.commands.upgrade",
-    "specify_cli.upgrade",
     "specify_cli.status.reducer",
     "specify_cli.core",
 )

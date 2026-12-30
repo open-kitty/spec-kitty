@@ -10,24 +10,15 @@ shared fixture.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests._support.migration_registry import restored_migration_registry
-
 from tests.integration.coord_topology_fixture import (  # noqa: F401 — pytest fixture re-export
     flat_topology_mission,
 )
-
-
-@pytest.fixture(autouse=True)
-def _restore_migration_registry() -> Iterator[None]:
-    """Put back the registrations each test started with (#6563; see tests/_support/migration_registry.py)."""
-    with restored_migration_registry():
-        yield
 
 
 @pytest.fixture

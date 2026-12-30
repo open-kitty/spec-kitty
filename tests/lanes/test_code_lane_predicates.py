@@ -182,9 +182,7 @@ def test_planning_only_manifest_still_has_no_code_lanes_after_the_change() -> No
 
     This is the shape ``migration.backfill_topology._has_lanes`` now
     delegates to (T011); a mission whose ONLY lane is ``lane-planning``
-    must derive ``has_code_lanes() is False`` both for a fresh manifest
-    (this test) and for the whole-mission derivation regression pinned in
-    ``tests/specify_cli/upgrade/migrations/test_single_branch_code_lanes_restamp.py``.
+    must derive ``has_code_lanes() is False`` for a fresh manifest (this test).
     """
     manifest = _manifest([_lane(PLANNING_LANE_ID, ("WP01", "WP02", "WP03"))])
     assert has_code_lanes(manifest) is False

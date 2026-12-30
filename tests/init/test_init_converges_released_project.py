@@ -1,7 +1,7 @@
 """``spec-kitty init`` on a project a released 3.2.7 set up converges its git files.
 
 The fixture is the project released ``spec-kitty-cli==3.2.7`` wrote
-(``tests/specify_cli/upgrade/fixtures/retirement/project-3.2.7.tgz``; its
+(``tests/upgrade/fixtures/retirement/project-3.2.7.tgz``; its
 ``generate.sh`` records how), never one the code under test produced. That
 release ignored every agent folder whole (``.claude/``, ``.agents/skills/`` ...)
 and knew seven merge drivers. Re-running ``init`` there must, with no upgrade:
@@ -43,7 +43,7 @@ from tests.upgrade._legacy_upgrade_fixture import MARKED_COMMAND_FILE, git, prep
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
-_FIXTURE = Path(__file__).resolve().parents[1] / "specify_cli" / "upgrade" / "fixtures" / "retirement" / "project-3.2.7.tgz"
+_FIXTURE = Path(__file__).resolve().parents[1] / "upgrade" / "fixtures" / "retirement" / "project-3.2.7.tgz"
 
 #: Lines the team wrote, placed above Spec Kitty's marker: not Spec Kitty's to remove.
 _TEAM_IGNORE_LINES = ("node_modules/", ".kiro/")

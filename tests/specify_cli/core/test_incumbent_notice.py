@@ -28,7 +28,7 @@ from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade
 
 pytestmark = [pytest.mark.git_repo]
 
-_FIXTURE = Path(__file__).resolve().parents[1] / "upgrade" / "fixtures" / "retirement" / "project-3.2.7.tgz"
+_FIXTURE = Path(__file__).resolve().parents[2] / "upgrade" / "fixtures" / "retirement" / "project-3.2.7.tgz"
 _OVERRIDE = ".kittify/overrides/missions/software-dev/templates/spec-template.md"
 _WORKFLOW = ".kittify/overrides/workflows/team-flow.yaml"
 _HEADING = "no longer consumed by Spec Kitty"

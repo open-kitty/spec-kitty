@@ -553,15 +553,12 @@ public final class AssertSteps {
     }
 
     // ----------------------------------------------------------------------------------------- //
-    // Migration-ledger assert steps (#5230). The "in place" checks observe the clone-local git
-    // effect the way a user would — whether git excludes ".spec-kitty/" — never product internals.
-    // The report checks read the operator-facing `spec-kitty migrate ledger` output.
+    // Upgrade re-run assert steps (#5230). The "in place" checks observe the clone-local git
+    // effect the way a user would — whether this clone's git config names the merge driver —
+    // never product internals.
     // ----------------------------------------------------------------------------------------- //
 
     private static final String CLONE_LOCAL_SETTING = "merge.spec-kitty-meta.driver";
-
-    /** A recorded setup step of a set-up project, listed before the later one the order check names. */
-    private static final String EARLIER_SETUP_STEP = "4.0.0rc5_retire_bundled_dashboard";
 
     @Then("the previously pending setup step has taken effect")
     public void thePreviouslyPendingSetupStepHasTakenEffect() {
@@ -573,39 +570,6 @@ public final class AssertSteps {
     public void thisClonesOwnLocalGitSetupIsInPlace() {
         assertThat(cloneLocalSetupInPlace())
                 .as("This clone's own local git setup is in place").isTrue();
-    }
-
-    @Then("the setup steps that ran are listed in the order they ran")
-    public void theSetupStepsThatRanAreListedInTheOrderTheyRan() {
-        String report = flowed(output());
-        assertThat(report).as("The report of setup steps:%n%s", context.lastResult())
-                .contains("migration ledger")
-                .contains("Setup steps recorded");
-        // The steps are listed in their declared (run) order; an earlier step precedes a later one.
-        // Both steps are at or above the upgrade floor, so neither was removed with the steps
-        // below it (#8132).
-        int earlier = report.indexOf(EARLIER_SETUP_STEP);
-        int later = report.indexOf("4.0.0rc8_narrow_agent_gitignore");
-        assertThat(earlier).as("An earlier setup step is listed:%n%s", context.lastResult()).isNotNegative();
-        assertThat(later).as("A later setup step is listed:%n%s", context.lastResult()).isNotNegative();
-        assertThat(earlier).as("The steps are listed in the order they ran:%n%s", context.lastResult())
-                .isLessThan(later);
-    }
-
-    @Then("the report shows a local-only setup step as not yet in place on this checkout")
-    public void theReportShowsALocalOnlySetupStepNotYetInPlace() {
-        // A genuine freshly pulled clone has no per-clone record of the local-only step and not its
-        // effect, so the report lists that clone-local step as not yet in place on this checkout.
-        assertThat(flowed(output()))
-                .as("The report lists a local-only setup step as not yet in place here:%n%s", context.lastResult())
-                .contains("(clone-local): not yet applied");
-    }
-
-    @Then("the report flags a setup step whose content changed since it ran")
-    public void theReportFlagsASetupStepWhoseContentChanged() {
-        assertThat(flowed(output()))
-                .as("The report flags a setup step whose content changed since it ran:%n%s", context.lastResult())
-                .contains("content changed since it ran");
     }
 
     /** Whether this clone's own local git setup is in place: its git config names the merge driver. */

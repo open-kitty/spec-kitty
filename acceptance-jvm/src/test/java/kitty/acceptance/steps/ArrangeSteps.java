@@ -276,7 +276,7 @@ public final class ArrangeSteps {
     }
 
     // ----------------------------------------------------------------------------------------- //
-    // Migration-ledger arrange steps (#5230). Each builds its starting state only through the CLI
+    // Upgrade re-run arrange steps (#5230). Each builds its starting state only through the CLI
     // and plain git, and observes the clone-local git effect the way a user would — whether this
     // clone's git config names the merge driver — never by reaching into product internals. Each fails fast so a
     // broken fixture never reads as a product failure.
@@ -302,33 +302,18 @@ public final class ArrangeSteps {
 
     @Given("a freshly pulled clone whose shared records show its local git setup ran but whose own local git state is missing")
     public void aFreshlyPulledCloneMissingItsLocalGitSetup() {
-        // Set the project up and run its setup so the SHARED, committed records show the project's
-        // setup ran, commit those records, then reduce the checkout to what a freshly pulled clone
-        // actually carries: it has neither the per-clone record (that lives only in the git-ignored
-        // per-clone ledger, which never travels with a pull) nor the clone-local git effect.
+        // Set the project up and run its setup, commit what it wrote, then reduce the checkout to
+        // what a freshly pulled clone actually carries: the committed files, without the
+        // clone-local git effect (this clone's git config), which no commit carries.
         context.missions().ensureProject();
         succeed(List.of("spec-kitty", "upgrade", "--yes"),
                 "Running the project's setup steps so they run and are recorded");
         commitWorkingTree("commit the shared records of the setup that ran");
-        deleteRelative(".kittify/migrations/clone-local.jsonl");
         removeCloneLocalSetup();
         context.world().recordRepoState();
         assertThat(cloneLocalSetupInPlace())
                 .as("This clone's own local git setup is missing before the upgrade")
                 .isFalse();
-    }
-
-    @Given("a project whose recorded setup step no longer matches its current definition")
-    public void aProjectWhoseRecordedSetupStepNoLongerMatchesItsCurrentDefinition() {
-        // Set the project up so its setup steps are recorded, then change the recorded fingerprint of
-        // one step so it no longer matches the step's current definition (as a pulled change to a
-        // step's source would leave it).
-        context.missions().ensureProject();
-        succeed(List.of("spec-kitty", "upgrade", "--yes"),
-                "Setting the project up so its setup steps are recorded");
-        commitWorkingTree("commit the recorded setup steps");
-        driftOneRecordedSetupStep();
-        context.world().recordRepoState();
     }
 
     private void commitWorkingTree(String message) {
@@ -344,38 +329,5 @@ public final class ArrangeSteps {
 
     private void removeCloneLocalSetup() {
         context.world().git("config", "--local", "--remove-section", "merge.spec-kitty-meta");
-    }
-
-    private void driftOneRecordedSetupStep() {
-        Path records = context.world().resolve(".kittify/migration-ledger.jsonl");
-        assertThat(records).as("The recorded setup steps").isRegularFile();
-        try {
-            List<String> lines = new ArrayList<>(Files.readAllLines(records));
-            int target = -1;
-            for (int i = 0; i < lines.size(); i++) {
-                if (!lines.get(i).isBlank()) {
-                    target = i;
-                    break;
-                }
-            }
-            assertThat(target).as("A recorded setup step whose fingerprint can be changed").isNotNegative();
-            String changed = lines.get(target).replaceAll(
-                    "\"content_hash\"\\s*:\\s*\"[^\"]*\"",
-                    "\"content_hash\": \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"");
-            assertThat(changed).as("The step's recorded fingerprint was changed").isNotEqualTo(lines.get(target));
-            lines.set(target, changed);
-            Files.writeString(records, String.join("\n", lines) + "\n");
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not rewrite " + records, e);
-        }
-    }
-
-    private void deleteRelative(String relative) {
-        Path target = context.world().resolve(relative);
-        try {
-            Files.deleteIfExists(target);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not delete " + target, e);
-        }
     }
 }

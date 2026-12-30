@@ -1,7 +1,6 @@
 """Seam unit tests for the upgrade commit-decision helpers (C2/C7, D-10).
 
-Covers ``should_auto_commit`` (main scope), ``should_auto_commit_for_worktree``
-(worktree scope, D-10), and the FR-013 fail-safe branch-detection regression
+Covers ``should_auto_commit`` and the FR-013 fail-safe branch-detection regression
 (C7) — kept alongside the decision matrix per the seam-contract's test note.
 """
 
@@ -13,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from specify_cli.git import baseline_commit as autocommit
-from specify_cli.upgrade import migration_commit as upgrade_autocommit
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -48,40 +46,6 @@ def test_should_auto_commit_never_reads_home_guard(tmp_path: Path, monkeypatch) 
 
     monkeypatch.setattr(Path, "home", staticmethod(_boom))
     assert autocommit.should_auto_commit(tmp_path, dry_run=False) is True
-
-
-# ---------------------------------------------------------------------------
-# should_auto_commit_for_worktree (worktree scope, D-10)
-# ---------------------------------------------------------------------------
-
-
-def test_worktree_scope_false_when_config_disabled(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo_root: False)
-    assert upgrade_autocommit.should_auto_commit_for_worktree(tmp_path, dry_run=False) is False
-
-
-def test_worktree_scope_true_when_config_enabled(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo_root: True)
-    assert upgrade_autocommit.should_auto_commit_for_worktree(tmp_path, dry_run=False) is True
-
-
-def test_worktree_scope_false_on_dry_run(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo_root: True)
-    assert upgrade_autocommit.should_auto_commit_for_worktree(tmp_path, dry_run=True) is False
-
-
-def test_worktree_scope_ignores_main_manual_review(tmp_path: Path, monkeypatch) -> None:
-    """D-10/NFR-002 observable (e): the worktree-scope decision has no
-    ``manual_review`` parameter at all — a main-checkout manual-review must
-    never suppress every worktree commit. Assert the signature itself has no
-    such parameter (the strongest possible regression guard)."""
-    import inspect
-
-    params = inspect.signature(upgrade_autocommit.should_auto_commit_for_worktree).parameters
-    assert "manual_review" not in params
-
-    monkeypatch.setattr(upgrade_autocommit, "get_auto_commit_default", lambda _repo_root: True)
-    assert upgrade_autocommit.should_auto_commit_for_worktree(tmp_path, dry_run=False) is True
 
 
 # ---------------------------------------------------------------------------
