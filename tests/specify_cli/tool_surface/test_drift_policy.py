@@ -527,7 +527,11 @@ class TestDriftPolicyViaCli:
         assert (skill / "SKILL.md").is_file(), "a missing managed file must be auto-created"
 
     def test_rule4_drifted_reported_only_under_yes(self, tmp_path: Path) -> None:
-        """Rule 4 / NFR-007: ``--yes`` reports drift, never overwrites, exits non-zero."""
+        """Rule 4 / NFR-007: ``--yes`` keeps an edited file, names it, and exits 0.
+
+        Keeping the user's edit is the correct outcome, not a failure
+        (operator decision, 30 December 2026).
+        """
         from .integration._compat_support import run_spec_kitty
 
         self._init(tmp_path)
@@ -538,13 +542,9 @@ class TestDriftPolicyViaCli:
         self._user_edit(target, custom)
 
         result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
-        assert result.returncode != 0, "--yes must exit non-zero on unresolved drift"
+        assert result.returncode == 0, result.stdout
         assert target.read_text(encoding="utf-8") == custom, "drifted file must be preserved verbatim under --yes"
-        # #4925: a non-zero exit names its reason and never claims success.
-        assert "Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md" in result.stdout
-        assert "spec-kitty doctor tool-surfaces" in result.stdout
-        assert "already up to date" not in result.stdout.lower()
-        assert result.stdout.rstrip().splitlines()[-1] == ("Upgrade finished, but 1 managed file(s) with local edits were not updated.")
+        assert "Kept .claude/skills/spk-start-here/SKILL.md" in result.stdout
 
     def test_rule4_drifted_reported_only_under_yes_json(
         self,
@@ -561,14 +561,10 @@ class TestDriftPolicyViaCli:
         self._user_edit(target, custom)
 
         result = run_spec_kitty("upgrade", "--yes", "--json", cwd=tmp_path)
-        assert result.returncode != 0, "--yes --json must exit non-zero on unresolved drift"
+        assert result.returncode == 0, result.stdout
         payload = result.json()
-        assert payload["status"] == "failed"
-        assert payload["success"] is False
-        assert payload["errors"]
-        assert payload["errors"][0].startswith("Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md")
-        drifted = payload["surface_repair"]["drifted_reported"]
-        assert any(Path(path).parent.name == "spk-start-here" for path in drifted)
+        assert payload["success"] is True
+        assert any("spk-start-here" in str(entry) for entry in payload["kept"]), payload["kept"]
         assert target.read_text(encoding="utf-8") == custom, "drifted file must be preserved verbatim under --yes --json"
 
 
