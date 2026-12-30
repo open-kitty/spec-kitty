@@ -3005,6 +3005,7 @@ pages:
     - {slug: "amendment-2026-12-25-the-services-own-status-ledgers-d-6-is-superseded", text: "Amendment 2026-12-25: the services own status ledgers; D-6 is superseded", level: 2}
     - {slug: "amendment-2026-12-29-core-reads-and-writes-status-through-the-services", text: "Amendment 2026-12-29: Core reads and writes status through the services", level: 2}
     - {slug: "amendment-2026-12-30-the-python-oracle-and-the-lock-interop-peer-leave-core-d-7", text: "Amendment 2026-12-30: the Python oracle and the lock-interop peer leave Core (D-7)", level: 2}
+    - {slug: "amendment-2026-12-30-core-keeps-the-ledgers-in-git-on-a-branch-of-their-own", text: "Amendment 2026-12-30: Core keeps the ledgers in git, on a branch of their own", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md"
     title: "ADR: the docsite is built with doc-kitty, consumed as a pinned git dependency, at directory URLs with every legacy URL redirected"
     divio_type: "none"
@@ -3145,6 +3146,7 @@ pages:
     - {slug: "amendment-2026-11-25-accepted-a-default-mission-s-planning-lane-writes-to-its-mission-branch-until-it-lands-7860", text: "Amendment 2026-11-25 (Accepted): a default Mission's planning lane writes to its Mission branch until it lands (#7860)", level: 2}
     - {slug: "amendment-2026-12-03-accepted-an-explicit-topology-mission-is-created-on-its-planning-branch-and-an-explicit-lanes-with-coord-mission-is-read-from-it-7979-7980", text: "Amendment 2026-12-03 (Accepted): an explicit-topology Mission is created on its planning branch, and an explicit `lanes_with_coord` Mission is read from it (#7979, #7980)", level: 2}
     - {slug: "amendment-2026-12-29-accepted-settlement-and-the-root-less-lookup-with-the-mission-s-rows-in-the-events-services", text: "Amendment 2026-12-29 (Accepted): settlement and the root-less lookup with the Mission's rows in the Events services", level: 2}
+    - {slug: "amendment-2026-12-30-accepted-the-ledger-refusal-is-retired", text: "Amendment 2026-12-30 (Accepted): the ledger refusal is retired", level: 2}
   - path: "docs/adr/4.x/2026-11-06-4-coordination-branch-written-by-commit.md"
     title: "ADR: a coordination branch is written by commit, not through a coordination worktree"
     divio_type: "none"
@@ -4523,7 +4525,8 @@ pages:
     - {slug: "auto-commit-behavior", text: "Auto-Commit Behavior", level: 2}
     - {slug: "planning-artifact-commits", text: "Planning Artifact Commits", level: 3}
     - {slug: "claim-commits", text: "Claim Commits", level: 3}
-    - {slug: "status-moves-commit-nothing", text: "Status moves commit nothing", level: 3}
+    - {slug: "status-moves-leave-your-branch-alone", text: "Status moves leave your branch alone", level: 3}
+    - {slug: "the-ledger-branch", text: "The ledger branch", level: 3}
     - {slug: "configuration", text: "Configuration", level: 3}
     - {slug: "what-agents-must-do-manually", text: "What Agents Must Do Manually", level: 2}
     - {slug: "implementation-commits", text: "Implementation Commits", level: 3}
