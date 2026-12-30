@@ -1,1 +1,0 @@
-- Charter 1.14.0: the rule "No full heavy-suite runs in mission work" (`NO_FULL_HEAVY_SUITES_IN_MISSION`) is the charter's own rule now that core no longer loads the internal pack (#8331); its substance is unchanged. `AGENTS.md` attributes the rule to the charter instead of the internal pack.

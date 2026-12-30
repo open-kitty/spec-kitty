@@ -1,1 +1,0 @@
-- **Install the Charter client with the `charter` extra** (#8410). 4.0.0rc10 is the first release that has it: `uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]==4.0.0rc10"` installs `openkitty-charter-client` 0.3.0 with the CLI.

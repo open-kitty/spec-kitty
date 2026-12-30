@@ -1,1 +1,0 @@
-- **A refused move no longer counts as having decided a step's authority role** (#8626 follow-up). **Before:** the step's role was marked decided when authority was decided, before the move was written, so a move refused afterwards still settled it. **After:** each status door settles the role only once its write lands; a refused move leaves it pending for the next move.

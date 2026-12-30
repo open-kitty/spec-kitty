@@ -1,1 +1,0 @@
-- **A Mission planned on an earlier release has no position in 4.0** (#8538). `next` no longer works out a position from finalized work packages, and Core does not convert the Mission: finish it on the release that planned it. See "A Mission with work packages but no recorded position" in the 4.0 upgrade guide.

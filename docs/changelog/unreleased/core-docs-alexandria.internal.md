@@ -1,1 +1,0 @@
-- **Docs checks that guarded history instead of readers are retired** (Operation Alexandria, #8579): the immutable-body floor and its one-shot migration, the unwired `related:` validator, the shape check's count floors and the convergence ADR-hygiene gate.

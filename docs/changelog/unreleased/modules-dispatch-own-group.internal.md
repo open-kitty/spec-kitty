@@ -1,1 +1,0 @@
-- **A dispatched CI Modules run on `main` gets its own concurrency group, so it no longer cancels a running push run or gets dropped by a newer push while it waits (Operator ruling, 28 December 2026).**

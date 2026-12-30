@@ -1,1 +1,0 @@
-- **The built-in Mission Type catalog and default are gone** (Operation Afterimage R1). `specify_cli.core.MISSION_CHOICES` and `DEFAULT_MISSION_KEY` are removed.

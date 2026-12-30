@@ -1,1 +1,0 @@
-- **Removed two modules nothing called: `specify_cli.validators.research` and `specify_cli.policy.audit`** (#8399, Operation Shattered Glass). Core ships no Mission Type, so the research Mission's CSV checks are proposed to Open Packs as a guard asset (open-kitty/open-packs#472). The policy audit log never gained a writer, and it cannot serve as a Mission Type guard.

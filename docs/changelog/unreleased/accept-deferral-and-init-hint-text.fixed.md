@@ -1,1 +1,0 @@
-- **`spec-kitty init` no longer suggests a `charter` command it does not install.** The "Optional" next steps dropped the hint to add project governance through it.

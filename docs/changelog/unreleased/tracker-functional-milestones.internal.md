@@ -1,1 +1,0 @@
-- **The maintainer tracker guide follows the current tracker conventions.** `docs/development/how-to/manage-issue-tracker.md` now describes functional milestones M1–M13, native sub-issue parents, `status:deferred` with a **Reopen when:** line, the `open-kitty` repository names and REST commands for sub-issues.
