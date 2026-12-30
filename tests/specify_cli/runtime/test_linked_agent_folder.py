@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,7 @@ import specify_cli.runtime.agent_commands as ac
 from specify_cli.runtime.agent_skills import assess_global_agent_skills, ensure_global_agent_skills
 from specify_cli.runtime.asset_preparation import apply_assets
 from specify_cli.tool_surface.operations import ApplyConsent
+from tests._support.eacces import deny_path_method
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -82,17 +82,13 @@ def test_another_linked_folder_above_the_files_is_refused(home: Path, tmp_path: 
     assert list(elsewhere.iterdir()) == []
 
 
-@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a directory this user cannot search")
-def test_a_users_own_unreachable_link_does_not_stop_the_write(home: Path, tmp_path: Path) -> None:
-    private = tmp_path / "private"
+def test_a_users_own_unreachable_link_does_not_stop_the_write(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     commands = home / ".cursor" / "commands"
     commands.mkdir(parents=True)
-    _link(commands / "team", private / "team")
-    private.chmod(0)
-    try:
-        ac.ensure_global_agent_commands(agent_keys=["cursor"])
-    finally:
-        private.chmod(0o700)
+    _link(commands / "team", tmp_path / "private")
+    deny_path_method(monkeypatch, "stat", commands / "team")
+
+    ac.ensure_global_agent_commands(agent_keys=["cursor"])
 
     assert (commands / "spec-kitty.specify.md").is_file()
 
