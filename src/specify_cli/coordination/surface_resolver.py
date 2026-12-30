@@ -105,7 +105,6 @@ logger = logging.getLogger(__name__)
 
 _WORKTREES_SEGMENT = ".worktrees"
 _COORD_SUFFIX = "-coord"
-_STATUS_EVENTS_FILENAME = "status.events.jsonl"
 
 
 def _topology_uses_coord_surface(topology: MissionTopology) -> bool:

@@ -113,13 +113,15 @@ def allow_spawn(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_refusal_renders_message_remedy_and_code() -> None:
     refusal = ServiceRefusal(
-        ServiceRefusalCode.UNHEALTHY, "the service did not become ready", remedy_for(ServiceRefusalCode.UNHEALTHY, state_dir="/r/.git/spec-kitty-write-service")
+        ServiceRefusalCode.UNHEALTHY,
+        "the service did not become ready",
+        remedy_for(ServiceRefusalCode.UNHEALTHY, service="read-service", state_dir="/r/.git/spec-kitty-read-service"),
     )
     assert isinstance(refusal, StructuredError)
     assert refusal.error_code == "SERVICE_UNHEALTHY"
     assert str(refusal) == (
         "the service did not become ready\n"
-        "Remedy: see /r/.git/spec-kitty-write-service/service.log; then `spec-kitty service stop` and retry\n"
+        "Remedy: see /r/.git/spec-kitty-read-service/service.log; then `spec-kitty service stop --service read-service` and retry\n"
         "Error code: SERVICE_UNHEALTHY."
     )
     assert refusal.to_dict() == {
@@ -277,7 +279,7 @@ def test_protocol_mismatch_refuses_before_any_fetch(tmp_path: Path) -> None:
     write_service_pin(dataclasses.replace(release.pin, protocol_versions=(1,)), pin_path(release.repo_root, SERVICE))
     refusal = _refusal(lambda: _resolve(release))
     assert refusal.code is ServiceRefusalCode.VERSION_MISMATCH
-    assert "spec-kitty service stop" in refusal.remedy
+    assert f"spec-kitty service stop --service {SERVICE}" in refusal.remedy
     assert not release.cache_root.exists()
 
 

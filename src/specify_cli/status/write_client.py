@@ -337,7 +337,11 @@ class EventsWriteClient:
                 # A lost response: the request may or may not have been recorded. The same key and rows
                 # are safe to resend; the service recognises the retry before its continuity checks.
                 last_transport = type(exc).__name__
-        raise StatusWriteRefused(CoreWriteCode.SERVICE_UNREACHABLE, f"{what} got no answer from the write service after {MAX_ATTEMPTS} attempts ({last_transport})")
+        raise StatusWriteRefused(
+            CoreWriteCode.SERVICE_UNREACHABLE,
+            f"{what} got no answer from the write service after {MAX_ATTEMPTS} attempts ({last_transport}). "
+            "It may already be recorded: check with `spec-kitty agent tasks status` before you try again.",
+        )
 
     def _before_retry(self, problem: _Problem) -> bool:
         """Prepare a retry the contract allows for *problem*; ``False`` when it allows none."""

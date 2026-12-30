@@ -27,7 +27,8 @@ from specify_cli.core.errors import StructuredError
 __all__ = ["ServiceRefusal", "ServiceRefusalCode", "remedy_for"]
 
 _FETCH_COMMAND = "`spec-kitty service fetch`"
-_STOP_COMMAND = "`spec-kitty service stop`"
+#: Names the service: without ``--service`` the command stops the write service only.
+_STOP_COMMAND = "`spec-kitty service stop --service {service}`"
 
 
 class ServiceRefusalCode(enum.StrEnum):

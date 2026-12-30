@@ -815,7 +815,7 @@ def test_a_live_instance_holding_the_lock_is_named_when_the_start_times_out(
 
     assert excinfo.value.code is ServiceRefusalCode.UNHEALTHY
     assert f"another instance (pid {holder.pid}) holds the lock" in excinfo.value.message
-    assert "spec-kitty service stop" in excinfo.value.message
+    assert "spec-kitty service stop --service write-service" in excinfo.value.remedy
     assert _alive(holder)
 
 

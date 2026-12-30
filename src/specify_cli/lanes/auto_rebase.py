@@ -207,10 +207,6 @@ def _relative_path(file_path: Path, worktree: Path) -> str:
     return file_path.relative_to(worktree).as_posix()
 
 
-def _path_parts(rel_path: str) -> tuple[str, ...]:
-    return tuple(Path(rel_path).parts)
-
-
 def _is_stored_status_path(rel_path: str) -> bool:
     return is_status_state_path(rel_path)
 

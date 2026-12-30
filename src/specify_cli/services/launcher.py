@@ -92,7 +92,6 @@ STOP_TIMEOUT_S = 10.0
 #: How long a discarded child of this launcher gets to exit after terminate, before kill.
 _DISCARD_WAIT_S = 5.0
 _READY = "ready"
-_STOP_COMMAND = "`spec-kitty service stop`"
 _OWNER_ONLY_DIRECTORY = 0o700
 _OWNER_ONLY_FILE = 0o600
 _DIGEST_PREFIX = 12
@@ -339,18 +338,18 @@ def _start_line(service: str, resolved: ResolvedBinary) -> bytes:
     return line.encode("utf-8")
 
 
-def _mismatch(message: str) -> ServiceRefusal:
-    return ServiceRefusal(ServiceRefusalCode.VERSION_MISMATCH, message, remedy_for(ServiceRefusalCode.VERSION_MISMATCH))
+def _mismatch(service: str, message: str) -> ServiceRefusal:
+    return ServiceRefusal(ServiceRefusalCode.VERSION_MISMATCH, message, remedy_for(ServiceRefusalCode.VERSION_MISMATCH, service=service))
 
 
 def _check_identity(handshake: Handshake, policy: ServicePolicy, layout: ServiceLayout) -> None:
     """Refuse a service of another root, or one that speaks no protocol major of this CLI for that service."""
     if handshake.repository_id != repository_id(layout.root):
-        raise _mismatch(f"a {policy.service} serving another root answered at the endpoint of {layout.root}")
+        raise _mismatch(policy.service, f"a {policy.service} serving another root answered at the endpoint of {layout.root}")
     try:
         negotiate_protocol_version(handshake.protocol_versions, policy.kind.protocol_versions)
     except LaunchShapeError as exc:
-        raise _mismatch(str(exc)) from None
+        raise _mismatch(policy.service, str(exc)) from None
 
 
 def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: ServiceLayout, contract_version: str) -> None:
@@ -360,14 +359,14 @@ def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: Serv
         raise ServiceRefusal(
             ServiceRefusalCode.CONTRACT_MISMATCH,
             f"the running {policy.service} serves {endpoint.contract_name} {endpoint.contract_version}; this CLI pins {expected[0]} {expected[1]}",
-            remedy_for(ServiceRefusalCode.CONTRACT_MISMATCH),
+            remedy_for(ServiceRefusalCode.CONTRACT_MISMATCH, service=policy.service),
         )
     storage = layout.storage_dir.resolve().as_posix()
     if endpoint.storage_dir != storage:
         raise ServiceRefusal(
             ServiceRefusalCode.STORAGE_MISMATCH,
             f"the running {policy.service} serves the storage directory {endpoint.storage_dir}, not {storage}",
-            remedy_for(ServiceRefusalCode.STORAGE_MISMATCH, storage_dir=storage),
+            remedy_for(ServiceRefusalCode.STORAGE_MISMATCH, service=policy.service, storage_dir=storage),
         )
 
 
@@ -623,7 +622,7 @@ class ServiceLauncher:
                 ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH,
                 f"the {target.service} refused its state directory {target.state_dir}: it is bound to the other service,"
                 f" another root or storage directory, or by an older build (exit {code}; its log is {_log_path(target.state_dir)})",
-                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, state_dir=target.state_dir),
+                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, service=target.service, state_dir=target.state_dir),
             )
         if code not in (None, 0):
             raise self._unhealthy(target, f"exited with code {code} before it was ready")
@@ -636,14 +635,14 @@ class ServiceLauncher:
         holder = _lock_holder(state_dir)
         if holder is None:
             return f"{reason}: the started process exited because another instance holds the lock"
-        return f"{reason}: another instance (pid {holder}) holds the lock and is draining or not ready; stop it with {_STOP_COMMAND}"
+        return f"{reason}: another instance (pid {holder}) holds the lock and is draining or not ready"
 
     @staticmethod
     def _unhealthy(target: _Target, why: str) -> ServiceRefusal:
         return ServiceRefusal(
             ServiceRefusalCode.UNHEALTHY,
             f"the {target.service} {why}; its log is {_log_path(target.state_dir)}",
-            remedy_for(ServiceRefusalCode.UNHEALTHY, state_dir=target.state_dir),
+            remedy_for(ServiceRefusalCode.UNHEALTHY, service=target.service, state_dir=target.state_dir),
         )
 
     def _answers_as(self, client: ServiceClient, endpoint: ServiceEndpoint) -> bool:

@@ -184,7 +184,7 @@ def _check_protocol(pin: ServicePin) -> None:
     raise ServiceRefusal(
         ServiceRefusalCode.VERSION_MISMATCH,
         f"the pinned {pin.service} {pin.tag} speaks protocol {list(pin.protocol_versions)}; this CLI speaks {list(kind.protocol_versions)} with it",
-        remedy_for(ServiceRefusalCode.VERSION_MISMATCH),
+        remedy_for(ServiceRefusalCode.VERSION_MISMATCH, service=pin.service),
     )
 
 
