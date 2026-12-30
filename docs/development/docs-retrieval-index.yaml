@@ -4382,6 +4382,7 @@ pages:
     - {slug: "missions-recorded-without-a-lifecycle", text: "Missions recorded without a lifecycle", level: 2}
     - {slug: "reading-the-recorded-definition", text: "Reading the recorded definition", level: 2}
     - {slug: "upgrade-notes", text: "Upgrade notes", level: 2}
+    - {slug: "states-the-definition-names", text: "States the definition names", level: 2}
     - {slug: "still-to-come", text: "Still to come", level: 2}
   - path: "docs/architecture/diagrams/03_components/README.md"
     title: "Components (living)"
