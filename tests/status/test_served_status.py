@@ -205,3 +205,16 @@ def test_an_annotation_on_its_own_changes_the_slot_and_moves_nothing(mission: _M
 
     snapshot = served_snapshot(mission.dir)
     assert (snapshot.work_packages["WP01"]["lane"], snapshot.work_packages["WP01"]["subtasks"], snapshot.event_count) == ("planned", {"T001": "done"}, 1)
+
+
+def test_a_damaged_ledger_is_refused_and_never_read_as_a_mission_without_work_packages(mission: _Mission, events_services: EventsServices) -> None:  # noqa: F811
+    """A pull that leaves conflict markers in the ledger: the service still answers the overview, with no work packages."""
+    mission.start()
+    mission.move("WP01", Lane.GENESIS, Lane.PLANNED)
+    (ledger,) = events_services.storage_dir.rglob(f"{mission.mission_id}/status.events.jsonl")
+    ledger.write_text("<<<<<<< HEAD\n" + ledger.read_text(encoding="utf-8") + "=======\n>>>>>>> origin/main\n", encoding="utf-8")
+
+    with pytest.raises(StatusReadRefused) as refused:
+        served_snapshot(mission.dir)
+
+    assert (refused.value.error_code, refused.value.unparseable_lines) == ("STATUS_LEDGER_UNPARSEABLE", 3)

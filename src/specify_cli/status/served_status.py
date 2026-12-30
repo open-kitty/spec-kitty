@@ -76,8 +76,11 @@ def served_anomalies(feature_dir: Path) -> tuple[Anomaly, ...]:
 
 def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     """The Mission's current status, as the read service projects it."""
+    from specify_cli.status.read_client import require_read_ledger
+
     identity, mission_id = _identity(feature_dir)
     overview: MissionOverview = read_seam(feature_dir).mission_overview(mission_id)
+    require_read_ledger(overview, mission_id)
     last = overview.last_transition
     states = {state.wp_id: _work_package(state) for state in overview.work_packages or ()}
     _mark_superseded_verdicts(feature_dir, states)

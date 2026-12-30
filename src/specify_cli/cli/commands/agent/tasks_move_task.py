@@ -1826,20 +1826,30 @@ def _mt_resolve_active_reviewer_identity(st: _MoveTaskState) -> str | None:
 # --- phase E: emit the lane transition(s) via commit_status ------------------
 
 
-def _mt_move_may_be_recorded(st: _MoveTaskState, error: Exception) -> bool:
-    """Whether the ledger may hold the move although *error* ended the command.
+def _mt_ledger_may_name_review(st: _MoveTaskState, signal: VerdictDurabilitySignal) -> bool:
+    """Whether the ledger may name the review record *signal* describes, although the command failed.
 
-    A write whose answer was lost may have been recorded. Its review record is then the one the
-    ledger names, so it is kept unless the ledger still shows another state.
+    A move is more than one write, and a write can be recorded while its answer is lost. So the
+    kind of failure does not say whether the verdict was recorded; the ledger does. A record it
+    names must stay, or the work package points at feedback that no longer exists. When the
+    ledger cannot be read, the record stays as well.
     """
+    from specify_cli.cli.commands.agent import tasks as _tasks
+    from specify_cli.core.errors import StructuredError
     from specify_cli.status import StoreError
 
-    if getattr(error, "error_code", None) != "EVENTS_SERVICE_UNREACHABLE":
+    cycle = signal.review_cycle
+    if cycle is None:
         return False
+    named = {cycle.pointer, cycle.review_result.reference}
     try:
-        return _mt_current_event_lane(st) == str(st.target_lane)
-    except StoreError:
+        events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
+    except (StoreError, StructuredError):
         return True
+    return any(
+        event.wp_id == st.task_id and (event.review_ref in named or (event.review_result is not None and event.review_result.reference in named))
+        for event in events
+    )
 
 
 def _mt_current_event_lane(st: _MoveTaskState) -> str:
@@ -2142,7 +2152,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
                     execute_error,
                     st.pending_verdict_write,
                 ) from execute_error
-            if st.pending_verdict_write is not None and not _mt_move_may_be_recorded(st, execute_error):
+            if st.pending_verdict_write is not None and not _mt_ledger_may_name_review(st, st.pending_verdict_write):
                 try:
                     revert_committed_verdict_write(st, st.pending_verdict_write)
                 except Exception as revert_error:

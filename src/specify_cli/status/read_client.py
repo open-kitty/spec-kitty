@@ -114,6 +114,8 @@ _CODE: dict[str, CoreReadCode] = {
     "request_refused": CoreReadCode.REQUEST_REFUSED,
     "token_invalid": CoreReadCode.SERVICE_UNAVAILABLE,
 }
+#: The ``ledger`` value of an overview whose work-package ledger was read (``LedgerState``).
+_LEDGER_READ = "read"
 _TOKEN_INVALID = "token_invalid"  # noqa: S105 -- a refusal code name, not a credential
 
 
@@ -199,6 +201,27 @@ def _call_page(page: Callable[[Any, str | None], Any], after: str | None, api: A
 def _list_page(api: Any, cursor: str | None) -> Any:
     """One page of the Mission listing, from *cursor* (``None``: the first page)."""
     return api.list_missions(page_size=MISSION_PAGE_SIZE, page_cursor=cursor, _request_timeout=REQUEST_TIMEOUT_S)
+
+
+def require_read_ledger(overview: MissionOverview, mission_id: str) -> None:
+    """Refuse an overview whose work-package ledger the service could not read.
+
+    The service answers for a damaged or unreadable ledger with 200, names the state in ``ledger`` and
+    leaves the work packages out. Read as it stands, that is a Mission with no work packages.
+    """
+    state = str(getattr(overview.ledger, "value", overview.ledger))
+    if state == _LEDGER_READ:
+        return
+    what = f"the status of Mission {mission_id}"
+    if state != "unparseable":
+        raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, f"{what} could not be read: the service reports its ledger as {state!r}")
+    count = overview.unparseable_lines
+    raise StatusReadRefused(
+        CoreReadCode.LEDGER_UNPARSEABLE,
+        f"{what} could not be read: its ledger (kitty-events/{mission_id}/status.events.jsonl) holds {count or 'some'} unparseable line(s), "
+        "for example the conflict markers of a merge; repair them by hand",
+        unparseable_lines=count,
+    )
 
 
 class EventsReadClient:

@@ -245,6 +245,8 @@ class _FaultInjectableCoordRouter:
     emit_should_fail: bool = False
     #: The write is recorded, or not, and its answer is lost either way.
     answer_lost: bool = False
+    #: The move is recorded, and the write after it is refused with this code.
+    later_write_refused: CoreWriteCode | None = None
     status_calls: list[TransitionRequest] = field(default_factory=list)
     status_results: list[CommitStatusResult] = field(default_factory=list)
     artifact_entered: threading.Event | None = None
@@ -262,6 +264,8 @@ class _FaultInjectableCoordRouter:
         result = self.real_router.commit_status(request, capability=capability)
         if self.answer_lost:
             raise StatusWriteRefused(CoreWriteCode.SERVICE_UNREACHABLE, "the write service did not answer")
+        if self.later_write_refused is not None:
+            raise StatusWriteRefused(self.later_write_refused, "the note of the move was not recorded")
         self.status_results.append(result)
         if self.status_committed is not None:
             self.status_committed.set()
@@ -895,11 +899,16 @@ def test_failed_transition_emit_is_reverted_leaving_no_committed_verdict(
     assert lane == Lane.IN_REVIEW, f"expected the lane to still be in_review after the failed transition emit, got {lane}"
 
 
-def test_a_move_whose_answer_was_lost_keeps_the_review_the_ledger_names(tmp_path: Path) -> None:
-    """The service recorded the approval and only its answer was lost: the review file the row names stays committed."""
+@pytest.mark.parametrize(
+    "fault",
+    [{"answer_lost": True}, {"later_write_refused": CoreWriteCode.PERSISTENCE_FAILED}],
+    ids=["answer-lost", "later-write-refused"],
+)
+def test_a_failed_command_keeps_the_review_a_recorded_move_names(tmp_path: Path, fault: dict[str, Any]) -> None:
+    """The service recorded the approval before the command failed: the review file the row names stays committed."""
     repo = tmp_path
     feature_dir = _setup_fixture(repo)
-    coord = _FaultInjectableCoordRouter(write_dir=feature_dir, answer_lost=True)
+    coord = _FaultInjectableCoordRouter(write_dir=feature_dir, **fault)
 
     with pytest.raises(typer.Exit) as exc_info:
         _run_move(repo, ports=_fake_ports(feature_dir, coord), note="Review passed")
