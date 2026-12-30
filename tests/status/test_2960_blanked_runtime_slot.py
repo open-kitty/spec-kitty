@@ -119,11 +119,11 @@ def test_check_blanked_runtime_slots_flags_empty_agent_on_active_wp() -> None:
 
 
 def test_check_blanked_runtime_slots_ignores_terminal_wp() -> None:
-    """A terminal WP (done/canceled) with a blank slot is not flagged."""
+    """A work package whose work has ended (landed or kept out) with a blank slot is not flagged."""
     snapshot = {
         "work_packages": {
-            "WP01": {"lane": str(Lane.DONE), "agent": ""},
-            "WP02": {"lane": str(Lane.CANCELED), "model": ""},
+            "WP01": {"lane": str(Lane.DONE), "incorporation": "landed", "agent": ""},
+            "WP02": {"lane": str(Lane.CANCELED), "incorporation": "excluded", "model": ""},
         }
     }
     assert check_blanked_runtime_slots(snapshot) == []

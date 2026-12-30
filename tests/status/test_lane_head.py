@@ -534,7 +534,7 @@ def test_stamped_policy_metadata_forwards_the_requests_owned_fact(flat_mission: 
         owned=fact,
     )
     stamped = transition_pipeline_module._stamped_policy_metadata(
-        request=request, mission_slug=flat_mission.slug, lane_head_reader=_probe, repo_root=flat_mission.repo, resolved_lane=Lane.CLAIMED
+        request=request, mission_slug=flat_mission.slug, lane_head_reader=_probe, repo_root=flat_mission.repo, opens=True
     )
 
     assert seen == [fact]

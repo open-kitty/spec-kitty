@@ -334,7 +334,7 @@ def check_blanked_runtime_slots(snapshot: dict[str, Any]) -> list[Finding]:
     reducer no-op guard prevent new blanks; this check is the read-side net that
     catches state already corrupt on disk (e.g. a legacy log).
 
-    Terminal WPs (``done``/``canceled``) are skipped — a blank slot on finished
+    A work package whose work has ended is skipped: a blank slot on finished
     work is not actionable.
 
     #4786 read-root narrowing: a blank ``agent`` slot explained by the served

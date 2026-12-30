@@ -36,7 +36,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 _TARGET = "main"
 _CLI = [sys.executable, "-m", "specify_cli"]
 _UNSTAMPED = "no lane head could be recorded for {wp}'s approval"
-_FORCED = "forced approval of {wp} is not a review approval"
 _REVIEW = json.dumps({"reviewer": "bob", "verdict": "approved", "reference": "PR#1"})
 
 runner = CliRunner()
