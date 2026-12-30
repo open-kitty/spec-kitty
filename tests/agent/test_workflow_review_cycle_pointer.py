@@ -412,7 +412,7 @@ def test_single_branch_status_state_reroute_is_a_noop(
 @pytest.mark.regression
 def test_sc005_no_preseed_rejection_renders_feedback_text_coord(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Coord-topology leg: the anti-mask control. Fails if EITHER WP01's write
-    gate (``is_review_rejection_edge``) OR this WP's STATUS_STATE render split
+    gate (a move that sends work back) OR this WP's STATUS_STATE render split
     is left unfixed -- unlike ``test_coord_status_state_split_...`` above,
     nothing here pre-seeds a resolvable record; the rejection text originates
     from a REAL ``move-task WP01 --to in_progress --review-feedback-file``

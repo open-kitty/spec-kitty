@@ -13,6 +13,7 @@ from typing import cast
 
 import pytest
 
+from tests._support.mission_definition import foundation_lifecycle
 from specify_cli.status.actor import build_system_actor
 from specify_cli.status.models import ActorField, Lane, StatusEvent
 from specify_cli.status.review_roles import (
@@ -175,4 +176,4 @@ def test_a_real_claim_still_decides_over_a_later_submitter() -> None:
 
 
 def test_a_system_actor_gets_no_profileless_identity_warning() -> None:
-    assert profileless_identity_warning("WP01", RECOVERY) is None
+    assert profileless_identity_warning("WP01", RECOVERY, foundation_lifecycle().work) is None

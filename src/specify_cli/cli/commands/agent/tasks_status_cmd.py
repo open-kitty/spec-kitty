@@ -152,6 +152,8 @@ class _StatusState:
     review_stall_threshold: int = 0
     stale_verdicts: list[dict[str, object]] = field(default_factory=list)
     stalled_wps: list[dict[str, object]] = field(default_factory=list)
+    # Why the recorded definition could not be read (``_st_work``); the board then says so.
+    unread_definition: str | None = None
 
 
 def _status_error(json_output: bool, message: str, *, code: str = "status_failed") -> None:
@@ -561,7 +563,7 @@ def _st_work(st: _StatusState) -> MissionWork | None:
     try:
         work: MissionWork = resolve_mission_work(st.feature_dir, owned=st.owned)
     except TransitionError as exc:
-        logger.debug("the board of %s is shown without its steps: %s", st.feature_dir.name, exc)
+        st.unread_definition = str(exc)
         return None
     return work
 
@@ -639,6 +641,8 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
         from specify_cli.cli.commands._owned_checkout import stale_copy_payload
 
         result.update(stale_copy_payload(st.owned))
+    if st.unread_definition is not None:
+        result["definition_unreadable"] = st.unread_definition
     print(ports.render.json_envelope(result))
 
 
@@ -972,6 +976,11 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
         else:
             wp["is_stale"] = False
 
+    if st.unread_definition is not None:
+        ports.render.human(f"[yellow]Warning:[/yellow] {escape(st.unread_definition)}")
+        ports.render.human(
+            "[yellow]Only the columns below are reliable: without the definition, readiness and the counts by progress cannot be worked out.[/yellow]"
+        )
     _st_render_overview(ports, st, view)
     _st_render_board(ports, view)
     _st_render_arbiter(ports, st)

@@ -8,6 +8,8 @@ share a name with the first, so an answer that depended on a name would be empty
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from runtime.next.lifecycle_definition import Edge, LifecycleState, MissionWork, RecordedLifecycle, StepWork
@@ -85,6 +87,20 @@ def test_the_part_a_state_plays_comes_from_the_moves(question: str, foundation: 
     assert getattr(PIECE, question)() == piece
 
 
+def test_starting_a_review_never_accepts_the_work_when_its_step_names_no_completion() -> None:
+    """The review step may reopen accepted work and declares no ``completes_when``: the lifecycle's ``land`` edge says where it is accepted."""
+    review = StepWork(id="review", moves=(("for_review", "approved"), ("for_review", "in_progress"), ("approved", "in_progress")))
+    lifecycle = foundation_lifecycle()
+    bare = {move: Edge() for move in review.moves}
+    work = replace(lifecycle, edges={**lifecycle.edges, **bare}, steps=(*(step for step in lifecycle.steps if step.id != "review"), review)).work
+
+    (step,) = (step for step in work.steps if step.id == "review")
+    assert step.start_path("for_review") == ()
+    assert work.verdict_moves("for_review") == ("approved", "in_progress")
+    assert "approved" not in work.held_states()
+    assert work.reopens("approved", "in_progress")
+
+
 @pytest.mark.parametrize(
     ("work", "waiting", "verdicts"),
     [(FOUNDATION, "for_review", ("approved", "planned")), (PIECE, "hung", ("lit", "hanging"))],
@@ -126,6 +142,8 @@ def test_a_move_across_several_states_follows_the_steps() -> None:
     assert PIECE.hops("crated", "hung") == ("hanging", "hung")
     assert FOUNDATION.hops("planned", "in_progress") == ("claimed", "in_progress")
     assert FOUNDATION.hops("blocked", "planned") == ("planned",)  # not by resuming it first and sending it back from there
+    for target in ("for_review", "in_review", "approved", "blocked"):
+        assert FOUNDATION.hops("blocked", target) == (target,)  # nor does any other move lift the block on the way
     assert PIECE.hops("lit", "crated") == ("crated",)  # no way there: the undeclared move stands alone, to be refused
 
 

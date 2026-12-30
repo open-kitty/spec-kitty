@@ -824,12 +824,12 @@ def _implementer_actor(
     return actor
 
 
-def _warn_profileless_claim(wp_id: str, actor: object) -> None:
+def _warn_profileless_claim(wp_id: str, actor: object, work: MissionWork) -> None:
     """Warn on stderr when the recorded implementer identity is the tool alone (#7712)."""
     from specify_cli.status import profileless_identity_warning
 
     try:
-        warning = profileless_identity_warning(wp_id, actor)
+        warning = profileless_identity_warning(wp_id, actor, work)
     except Exception:
         # Advisory only, printed after the claim landed: never turns a recorded claim into a failure.
         logger.debug("could not classify the claim warning for %s", wp_id, exc_info=True)
@@ -1001,7 +1001,8 @@ def _implement_claim_transition_body(
     fix_mode_active = has_prior_rejection(feature_dir, wp_slug, normalized_wp_id)
 
     # Where the claim leaves the work package: a re-run resumes it there and moves nothing.
-    resumes = resolve_mission_work(wf_feature_dir).resumes_from(current_lane)
+    work = resolve_mission_work(wf_feature_dir)
+    resumes = work.resumes_from(current_lane)
 
     if not resumes or needs_agent_assignment or agent:
         # Require --agent parameter to track who is working
@@ -1041,7 +1042,7 @@ def _implement_claim_transition_body(
         sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
 
         print(f"✓ Claimed {normalized_wp_id} (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
-        _warn_profileless_claim(normalized_wp_id, implementer_claim_identity(agent, wp_agent_assignment, resolved_binding).actor)
+        _warn_profileless_claim(normalized_wp_id, implementer_claim_identity(agent, wp_agent_assignment, resolved_binding).actor, work)
 
         # Reload to get updated content
         wp = _locate_wp(repo_root, mission_slug, normalized_wp_id)

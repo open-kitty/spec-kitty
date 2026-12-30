@@ -469,18 +469,25 @@ def _guard_agent_ownership(req: MoveTaskRequest) -> RefuseExit1 | None:
         return None
     if _ownership_role_allowance(req):
         return None
+    undeclared = req.lifecycle is not None and req.source != req.target and not req.work.leads_to(req.source, req.target)
+    # --force cannot cross a move the lifecycle does not declare, so it is not offered for one.
+    advice = (
+        f"This Mission's lifecycle has no move from '{req.source}' to '{req.target}' either, and --force cannot add one."
+        if undeclared
+        else "Use --force to override."
+    )
     warning = (
         "",
         "[bold red]⚠️  AGENT OWNERSHIP WARNING[/bold red]",
         f"   {req.task_id} is currently assigned to: [cyan]{req.current_agent}[/cyan]",
         f"   You are trying to move it as: [yellow]{req.agent}[/yellow]",
         "",
-        "   If you are the correct agent, use --force to override.",
+        f"   {advice}" if undeclared else "   If you are the correct agent, use --force to override.",
         "   If not, you may be modifying the wrong WP!",
         _ROLE_HINT,
         "",
     )
-    error = f"Agent mismatch: {req.task_id} is assigned to '{req.current_agent}', not '{req.agent}'. Use --force to override."
+    error = f"Agent mismatch: {req.task_id} is assigned to '{req.current_agent}', not '{req.agent}'. {advice}"
     # The command is still attempting a rejection-verdict save when a
     # concurrent winner has already sent the work package back.
     is_rejection_save = req.target == req.work.initial and req.feedback_provided

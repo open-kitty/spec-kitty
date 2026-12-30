@@ -441,10 +441,10 @@ def profileless_claim_warning(event: StatusEvent | None, work: MissionWork) -> s
     """
     if event is None or not _qualifies(event, work):
         return None
-    return profileless_identity_warning(event.wp_id, event.actor)
+    return profileless_identity_warning(event.wp_id, event.actor, work)
 
 
-def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
+def profileless_identity_warning(wp_id: str, actor: object, work: MissionWork) -> str | None:
     """The warning for an implementer identity that is the tool alone, or ``None`` (#7712).
 
     Such an implementer is provably independent of no other identity of its tool (ruling R1): a
@@ -464,7 +464,7 @@ def profileless_identity_warning(wp_id: str, actor: object) -> str | None:
         f"Warning: {wp_id} was claimed as '{tool}' with no profile or model recorded, so no approval by another '{tool}' "
         f"identity can be shown to be independent of this implementer: a profile or model recorded on one side only never "
         f"separates them, and a later submission does not replace this claim. To record your identity, send the work package back with "
-        f"`spec-kitty agent tasks move-task {wp_id} --to planned --review-feedback-file <file>`, claim it again with "
+        f"`spec-kitty agent tasks move-task {wp_id} --to {work.initial} --review-feedback-file <file>`, claim it again with "
         f"--agent {tool}:<model>:<profile> (or --profile <profile>), then submit it."
     )
 

@@ -136,7 +136,7 @@ def activity_board(
         for state in step.sources():
             if state in entry and state not in handed_out:
                 continue
-            if work.activity(state) is step and _state_has_eligible_wp(state, work, feature_dir, status_dir=status_dir, board=board):
+            if work.activity(state) == step and _state_has_eligible_wp(state, work, feature_dir, status_dir=status_dir, board=board):
                 return step.id
     return None
 
@@ -156,7 +156,7 @@ def _held_step_sentinel(
     """
     for step in work.steps:
         for _source, target in step.moves:
-            if work.holding_step(target) is not step or (step.completes_when is not None and target in step.completes_when):
+            if work.holding_step(target) != step or (step.completes_when is not None and target in step.completes_when):
                 continue
             if work.activity(target) is None and _find_first_wp_by_lane(feature_dir, target, status_dir=status_dir, board=board) is not None:
                 return f"blocked:{step.id}_in_progress"
@@ -593,7 +593,7 @@ def _held_by_step(
     """
     entry = set(step.entry_states())
     for state in step.sources():
-        if state in entry or work.activity(state) is not step:
+        if state in entry or work.activity(state) != step:
             continue
         if _find_first_wp_by_lane(task_board_dir, state, status_dir=status_dir, board=board) is not None:
             return _wp_blocked_action(

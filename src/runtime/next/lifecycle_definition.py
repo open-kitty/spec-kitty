@@ -1038,11 +1038,18 @@ class StepWork:
     ``moves`` are the lifecycle edges the step performs, in authored order;
     ``completes_when`` the states every Work Package must stand in before the step is
     left (``None``: the step declares none, and Core adds no rule of its own, D4).
+    ``settled`` are the states in which the lifecycle itself says work is over for a step that
+    declares no ``completes_when`` (:class:`MissionWork` fills it in).
     """
 
     id: str
     moves: tuple[tuple[str, str], ...] = ()
     completes_when: tuple[str, ...] | None = None
+    settled: frozenset[str] = frozenset()
+
+    def completes_in(self, state: str) -> bool:
+        """Whether the step's work on a Work Package is over in ``state``: as ``completes_when`` declares, else as the lifecycle does."""
+        return state in (self.settled if self.completes_when is None else self.completes_when)
 
     @property
     def moves_work_packages(self) -> bool:
@@ -1078,7 +1085,7 @@ class StepWork:
 
     def _hands_off_in(self, state: str) -> bool:
         """Whether a Work Package that reached ``state`` has left the step: the step is complete there, or moves it no further."""
-        return (self.completes_when is not None and state in self.completes_when) or not self.moves_from(state)
+        return self.completes_in(state) or not self.moves_from(state)
 
     def _stays_from(self, state: str) -> tuple[str, ...]:
         """The states the step's moves out of ``state`` lead to in which the step still has the Work Package."""
@@ -1123,6 +1130,14 @@ class MissionWork:
 
     lifecycle: RecordedLifecycle | None
     steps: tuple[StepWork, ...]
+
+    def __post_init__(self) -> None:
+        # Work that waits to be landed, or that ended, has left the hands of whoever moved it there.
+        # Without this a review that may reopen accepted work would count accepting it as starting it.
+        if self.lifecycle is not None:
+            settled = self.lifecycle.terminal_states | {source for source, _target in self.lifecycle.land_edges()}
+            steps = tuple(replace(step, settled=settled) if step.moves and step.completes_when is None else step for step in self.steps)
+            object.__setattr__(self, "steps", steps)
 
     @property
     def recorded(self) -> bool:
@@ -1304,7 +1319,7 @@ class MissionWork:
         """The states a recorded verdict or a noted force takes a Work Package out of: where a review is decided, and where it left it."""
         if self.lifecycle is None:
             return frozenset()
-        completed = {state for step in self._reviewing() for state in step.completes_when or ()}
+        completed = {state for step in self._reviewing() for state in step.completes_when or step.settled & {target for _source, target in step.moves}}
         return self.decided_states() | (frozenset(completed) - self.lifecycle.terminal_states)
 
     def sends_back(self, source: str, target: str) -> bool:
@@ -1313,7 +1328,7 @@ class MissionWork:
 
     def reopens(self, source: str, target: str) -> bool:
         """Whether ``source -> target`` takes a Work Package that passed its review back into claimed work (the foundation's ``approved -> in_progress``)."""
-        completed = any((source, target) in step.moves and source in (step.completes_when or ()) for step in self._reviewing())
+        completed = any((source, target) in step.moves and step.completes_in(source) for step in self._reviewing())
         return completed and target in self.working_states()
 
     def withdraws(self, source: str, target: str) -> bool:
@@ -1333,9 +1348,7 @@ class MissionWork:
         if self.sends_back(source, target):
             return False
         excluded = any(state.id == target and state.excludes_incorporation for state in self.lifecycle.states)
-        return not excluded and any(
-            (source, target) in step.moves and step.completes_when is not None and target in step.completes_when for step in self._reviewing()
-        )
+        return not excluded and any((source, target) in step.moves and step.completes_in(target) for step in self._reviewing())
 
     def approval_states(self) -> frozenset[str]:
         """The states an approving move leads to (the foundation's ``approved`` and ``done``)."""
@@ -1393,7 +1406,7 @@ class MissionWork:
                 return 2 + index, 0
             if any(state in step.start_path(entry) for entry in step.entry_states()):
                 return 2 + index, 1
-        if any(state in (step.completes_when or ()) for step in self._reviewing()):
+        if any(step.completes_in(state) for step in self._reviewing()):
             return 2 + len(self.steps), 0
         return None
 
@@ -1416,10 +1429,13 @@ class MissionWork:
         A declared edge is one move. Otherwise the steps' own onward moves are followed, the
         fewest that reach a state the lifecycle moves to ``target`` from (the foundation's
         ``planned -> in_progress`` passes through ``claimed``). When none does, the move asked for
-        stands alone, and is refused as the undeclared edge it is. No part of the way goes back:
-        resuming a blocked Work Package is not a way to send it to its initial state.
+        stands alone, and is refused as the undeclared edge it is. No part of the way goes back,
+        and none starts from a state that interrupts the work (the foundation's ``blocked``): taking
+        that work up again is a decision of its own, never a step on the way to somewhere else.
         """
-        if self.lifecycle is None or (source, target) in self.lifecycle.edges or self.rewinds(source, target):
+        if self.lifecycle is None or source == target or (source, target) in self.lifecycle.edges:
+            return (target,)
+        if self.rewinds(source, target) or self.resumption(source) is not None:
             return (target,)
         onward = [move for step in self.steps for move in step.moves if not self.rewinds(*move)]
         reached: list[tuple[str, ...]] = [()]
@@ -1432,6 +1448,11 @@ class MissionWork:
                 seen.add(following)
                 reached.append((*path, following))
         return (target,)
+
+    def leads_to(self, source: str, target: str) -> bool:
+        """Whether the lifecycle declares every move of the way from ``source`` to ``target`` (:meth:`hops`)."""
+        way = self.hops(source, target)
+        return self.lifecycle is not None and all(move in self.lifecycle.edges for move in zip((source, *way), way, strict=False))
 
     def pick(self, verb: str, standings: Mapping[str, str]) -> str | None:
         """The Work Package ``agent action <verb>`` takes when it names none, from ``standings`` (id to state, in board order).
@@ -1461,7 +1482,7 @@ class MissionWork:
             return True
         step = next((step for step in self.steps if (source, target) in step.moves), None)
         if step is not None:
-            return not self.claims(step) and not (step.completes_when is not None and step.holds(source))
+            return not self.claims(step) and not step.completes_in(source)
         return source in self.held_states()
 
     def under_way(self, state: str) -> bool:
