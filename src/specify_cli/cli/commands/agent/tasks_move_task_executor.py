@@ -163,8 +163,7 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
     # SC-007: WP06 owns the two ``in_review -> *`` edges re-scoped from WP02.
     # Build the structured review outcome BEFORE the plan rebuild so it can be
     # threaded into ``build_transition_plan`` (WP02's optional ``review_result``
-    # seam) — the FSM then accepts those backward edges force-free instead of
-    # promoting ``emit_force=True``.
+    # seam) — the FSM then accepts those backward edges force-free.
     st.plan_review_result = _mt_plan_review_result(st)
     if decision.is_review_rejection:
         # FR-006 (IC-04) NOTE: a forward ``in_review -> {approved,done}`` edge

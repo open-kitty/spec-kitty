@@ -775,6 +775,7 @@ def move_task(
                 "Path to review feedback file. Required for review-rejection edges "
                 "(--to planned, incl. with --force; and in_review->in_progress); "
                 "the move is refused without it. "
+                "approved->in_progress records it as the review the move cites. "
                 "On --to approved/done its content is recorded when the move writes "
                 "a new approval review-cycle record; otherwise a warning on stderr "
                 "says it was not recorded (JSON stdout is unchanged). Refused "

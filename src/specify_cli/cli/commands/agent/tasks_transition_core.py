@@ -337,23 +337,26 @@ def rewind_continuation(req: MoveTaskRequest, *, owned_checkout: str | None = No
 
     Cite the review when the edge records a ``--review-feedback-file`` and none was given,
     or force the move with a note. Both commands keep the row honest: it says force only
-    when someone chose it. A Mission in an owned checkout takes no ``--force``
-    (``OWNED_OPTION_UNSUPPORTED``), so there the work goes back through its review instead.
+    when someone chose it, and names the agent who asked. A rejection needs its feedback file
+    under ``--force`` too. A Mission in an owned checkout takes no ``--force``
+    (``OWNED_OPTION_UNSUPPORTED``), so there the guard has to be satisfied.
     """
     if req.force or not req.work.rewinds(req.source, req.target):
         return None
     mission = f" --mission {req.mission_slug}" if req.mission_slug else ""
     owned = f" --owned-checkout {shlex.quote(owned_checkout)}" if owned_checkout else ""
-    move = f"spec-kitty agent tasks move-task {req.task_id} --to {req.target}{mission}{owned}"
+    agent = f" --agent {shlex.quote(req.agent)}" if req.agent else ""
+    move = f"spec-kitty agent tasks move-task {req.task_id} --to {req.target}{mission}{owned}{agent}"
     lines = ["Nothing was moved. To continue:"]
     citable = _feedback_edge_recordable(req) and not req.feedback_provided
     if citable:
         lines.append(f"  - cite the review the move acts on: {move} --review-feedback-file <file>")
     if not owned_checkout:
         lead = "or force it" if citable else "force it"
-        lines.append(f'  - {lead} past its guards, with your reason on the record: {move} --force --note "<why>"')
+        feedback = " --review-feedback-file <file>" if req.sends_back else ""
+        lines.append(f'  - {lead} past its guards, with your reason on the record: {move} --force --note "<why>"{feedback}')
     elif not citable:
-        lines.append("  - have its review send it back, with --review-feedback-file (an owned checkout takes no --force)")
+        lines.append("  - satisfy the guard named above, then run the move again (an owned checkout takes no --force)")
     return "\n".join(lines)
 
 

@@ -14,6 +14,7 @@ Verified at the public entry points:
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -172,10 +173,17 @@ def test_an_unforced_rollback_runs_the_edges_asset_guard_and_is_refused_when_it_
     assert refused.exit_code == 1, refused.output
     payload = json.loads(refused.output[refused.output.index("{") :])
     assert payload["codes"] == ["GUARD_FAILED"] and f"guard '{_GUARD_ID}' fail" in payload["error"]
-    # The review is cited already, so only the forced move is left to offer.
-    assert "--force --note" in payload["error"] and "--review-feedback-file" not in payload["error"]
     assert (repo / _MARKER).exists()
     assert read_events(feature_dir) == before
+
+    # The review is cited already, so only the forced move is offered, and it works as printed.
+    offered = [line for line in payload["error"].splitlines() if "move-task" in line]
+    assert len(offered) == 1, payload["error"]
+    printed = shlex.split(offered[0].partition("spec-kitty agent tasks ")[2].replace("<file>", str(repo / "feedback.md")))
+    forced = CliRunner().invoke(tasks.app, [*printed, "--no-auto-commit"])
+    assert forced.exit_code == 0, forced.output
+    last = read_events(feature_dir)[-1]
+    assert (last.to_lane, last.force) == (Lane.IN_PROGRESS, True)
 
 
 @pytest.mark.integration
