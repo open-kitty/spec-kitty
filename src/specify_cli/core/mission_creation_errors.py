@@ -155,8 +155,8 @@ class ScaffoldCommitFailedError(RuntimeError):
     """The create's scaffold commit onto the target did not land (#7494).
 
     A plain ``RuntimeError`` to every handler (the CLI renders it exactly as
-    before); the type only lets the failure-atomic rollback recognise a commit
-    that never landed, e.g. one an aborting pre-commit hook refused.
+    before); the type names a commit that never landed, e.g. one an aborting
+    pre-commit hook refused.
     """
 
     # Report the façade as home, as before #5634 (tracebacks, repr, pickling).

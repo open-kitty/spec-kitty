@@ -21,18 +21,14 @@ from specify_cli.core.mission_creation_decisions import (
     Noop,
     coord_rollback_action,
     coord_rollback_needs_current_tip,
-    orphan_scaffold_candidates,
-    plan_orphan_scaffold_removal,
 )
 from kernel.git import GitCommandError, changed_paths, tracked_paths
 from specify_cli.core.git_ops import get_current_branch
-from specify_cli.core.mission_creation_errors import ProtectedMintRefusedError, ScaffoldCommitFailedError
+from specify_cli.core.mission_creation_errors import ProtectedMintRefusedError
 from specify_cli.coordination.coherence import CheckoutRole, ResidueContext
 from specify_cli.git.destructive_guard import guarded_branch_delete, guarded_tree_delete, guarded_worktree_prune
 from specify_cli.git.ref_advance import RefRestoreError, restore_branch_ref
-from specify_cli.lanes.branch_naming import (
-    strip_numeric_prefix,
-)
+from specify_cli.mission_metadata import load_meta_or_empty
 
 
 #: Everything inside a tree that THIS create wrote (nothing pre-existed) is disposable.
@@ -106,10 +102,10 @@ def _failure_is_disposable_create_refusal(exc: BaseException) -> bool:
     """Recognize commit preconditions whose recovery permits another create.
 
     Protection, checkout mismatch, and missing destination normally fail at
-    preflight. Repeat checks at commit time can still refuse, so clean up only
-    their new, untracked scaffolds. Persistence failures retain their explicit
-    resume-probe evidence. Both scaffold and origin commits wrap exceptions;
-    inspect their causes rather than only the surface type.
+    preflight. Repeat checks at commit time can still refuse, so their new,
+    untracked scaffold goes. Other failures are judged by what the rollback
+    leaves (:func:`_scaffold_is_orphaned`). Both scaffold and origin commits wrap
+    exceptions; inspect their causes rather than only the surface type.
 
     A protected-mint refusal (:class:`ProtectedMintRefusedError`, #5704) is
     disposable too: it fires after the scaffold write and before any commit,
@@ -125,18 +121,6 @@ def _failure_is_disposable_create_refusal(exc: BaseException) -> bool:
     return _failure_chain_has(exc, (ProtectedBranchRefused, SafeCommitHeadMismatch, SafeCommitDestinationNotFound, ProtectedMintRefusedError))
 
 
-def _failure_is_create_commit_rejection(exc: BaseException) -> bool:
-    """Recognize a create commit that never landed (#7494), e.g. an aborting pre-commit hook.
-
-    Its remedy is to fix the cause and create again. On its own it does not
-    make the scaffold disposable: the rollback removes the scaffold only when it
-    also deleted the coordination branch the scaffold's ``meta.json`` names
-    (:func:`_coord_rollback_orphans_scaffold`); otherwise the scaffold stays
-    for the resume probe.
-    """
-    return _failure_chain_has(exc, (ScaffoldCommitFailedError,))
-
-
 def _failure_chain_has(exc: BaseException, types: tuple[type[BaseException], ...]) -> bool:
     """True when ``exc`` or any exception in its cause/context chain is one of ``types``."""
     seen: set[int] = set()
@@ -149,58 +133,48 @@ def _failure_chain_has(exc: BaseException, types: tuple[type[BaseException], ...
     return False
 
 
-def _coord_rollback_orphans_scaffold(ctx: _CoordCreateRollbackContext | None) -> bool:
-    """True when the rollback deleted the coordination branch THIS create minted (#7494).
+#: The ``meta.json`` keys that name a branch the Mission cannot be resumed without.
+_SCAFFOLD_BRANCH_KEYS = ("mission_branch", "coordination_branch", "target_branch")
 
-    The scaffold's ``meta.json`` declares that branch, so once it is gone the
-    scaffold cannot be resumed: the resume probe could only report it as
-    ``MISSION_RESUME_MALFORMED``. A rejected commit
-    (:func:`_failure_is_create_commit_rejection`) then removes the new,
-    untracked scaffold. A branch the destructive guard kept, or a pre-existing
-    branch this create only reused, still exists, and the scaffold stays.
+
+def _branch_is_gone(cwd: Path, branch: str) -> bool:
+    """True only when git answers that the local branch does not exist."""
+    result = subprocess.run(
+        ["git", "-C", str(cwd), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 1
+
+
+def _scaffold_is_orphaned(scaffold_dir: Path) -> bool:
+    """True when no later run can resume this scaffold (#8646, #7830).
+
+    It has no ``meta.json``, or its ``meta.json`` names a branch that no longer
+    exists. An unreadable ``meta.json`` proves neither, so the scaffold stays.
     """
-    if ctx is None or not ctx.coordination_branch_created:
-        return False
-    return _rev_parse_or_none(ctx.repo_root, f"refs/heads/{ctx.coordination_branch}") is None
+    if not (scaffold_dir / "meta.json").exists():
+        return True
+    meta = load_meta_or_empty(scaffold_dir)
+    return any(isinstance(branch, str) and branch and _branch_is_gone(scaffold_dir, branch) for branch in (meta.get(key) for key in _SCAFFOLD_BRANCH_KEYS))
 
 
-def _plan_orphan_scaffold_removal(
-    repo_root: Path,
-    *,
-    mission_slug: str,
-    pre_existing_scaffolds: frozenset[str],
-) -> tuple[Path, ...]:
-    """Decide which scaffolds a failed create may delete — BEFORE any rollback.
+def _remove_failed_create_scaffold(scaffold_dir: Path | None, *, disposable: bool = False) -> None:
+    """Remove the scaffold a failed create made, if nothing can use it.
 
-    Rollback restores the original index as well as the branch ref. The index
-    check must happen first, before it forgets files indexed by this create.
+    Call it after ALL rollback, the CLI's ``--start-branch`` restore included:
+    the branches the rollback deleted decide. ``disposable`` marks a refusal
+    whose scaffold goes regardless. ``scaffold_dir`` is the journal's: new in
+    this create and not tracked, so every byte in it is tool-owned. The guard
+    still refuses a path outside a git checkout. Best-effort: it never masks
+    the original failure.
     """
-    from specify_cli.core import mission_creation as _mc
-
-    mission_slug = strip_numeric_prefix(mission_slug)
-    post_names = _mc._list_mission_scaffolds(repo_root)
-    candidates = orphan_scaffold_candidates(post_names=post_names, pre_names=pre_existing_scaffolds, mission_slug=mission_slug)
-    # Tracking is probed per candidate, in sorted order, exactly as before.
-    tracked = frozenset(name for name in candidates if _path_is_tracked_by_git(repo_root, repo_root / KITTY_SPECS_DIR / name))
-    removable = plan_orphan_scaffold_removal(post_names=post_names, pre_names=pre_existing_scaffolds, mission_slug=mission_slug, tracked=tracked)
-    return tuple(repo_root / KITTY_SPECS_DIR / name for name in removable)
-
-
-def _remove_orphan_mission_scaffolds(planned: tuple[Path, ...]) -> None:
-    """Remove only the disposable scaffolds identified before git rollback.
-
-    Main's skipped bootstrap commits are successful creations and never reach
-    this cleanup. An actual aborted create must not leave a second, untracked
-    mission on retry. Indexed content and diagnostic failures are retained.
-    Deletion is best-effort and must never mask the original failure.
-    """
-    for candidate in planned:
-        # ``candidate`` did not exist before this create and is not indexed
-        # (``plan_orphan_scaffold_removal``), so every byte in it was written by
-        # this create: tool-owned. The guard still refuses a path that is not
-        # inside a git checkout.
-        with contextlib.suppress(Exception):
-            guarded_tree_delete(candidate, context=_CREATE_OWNED)
+    if scaffold_dir is None or not scaffold_dir.is_dir():
+        return
+    with contextlib.suppress(Exception):
+        if disposable or _scaffold_is_orphaned(scaffold_dir):
+            guarded_tree_delete(scaffold_dir, context=_CREATE_OWNED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +226,18 @@ class CreateRollbackJournal:
 
     #: The coordination surface this create materialized, or ``None``.
     coord: _CoordCreateRollbackContext | None = None
+    #: The scaffold directory this create made and may remove, or ``None``.
+    scaffold_dir: Path | None = None
+
+    def record_scaffold(self, scaffold_dir: Path) -> None:
+        """Record the scaffold before it is written; a directory already there is not this create's."""
+        if not scaffold_dir.exists():
+            self.scaffold_dir = scaffold_dir
+
+    def forget_tracked_scaffold(self, repo_root: Path) -> None:
+        """Drop a scaffold git tracks. Call before the rollback restores the index."""
+        if self.scaffold_dir is not None and _path_is_tracked_by_git(repo_root, self.scaffold_dir):
+            self.scaffold_dir = None
 
     def record_coord(self, ctx: _CoordCreateRollbackContext) -> None:
         """Record the coordination surface; the first record wins, as the list holder's ``[0]`` did."""

@@ -39,7 +39,7 @@ object as before: the leaves that log pin its name, and the façade re-exports i
 | `mission_creation_meta` | `meta.json` assembly, the coordination-branch mint, and the `meta.json` write | `_MetaBuild`, `_build_create_meta`, `_write_create_meta` |
 | `mission_creation_events` | creation events and the coordination status seed | `_emit_create_events`, `_commit_coord_create_events`, `_seed_coord_surface_for_create` |
 | `mission_creation_commit` | the scaffold commit, origin binding and the result | `_commit_feature_file`, `_commit_create_scaffold`, `_build_create_result` |
-| `mission_creation_rollback` | failure-atomic rollback of a failed create | `CreateRollbackJournal`, `_CoordCreateRollbackContext`, `_restore_git_state_after_failed_create` |
+| `mission_creation_rollback` | failure-atomic rollback of a failed create | `CreateRollbackJournal`, `_CoordCreateRollbackContext`, `_restore_git_state_after_failed_create`, `_remove_failed_create_scaffold` |
 | `mission_creation_decisions` | pure decision cores: no git, filesystem, clock or ULID | `decide_protected_mint`, `coord_rollback_action` |
 
 `mission_creation.<name>` stays importable for every name the module exposed

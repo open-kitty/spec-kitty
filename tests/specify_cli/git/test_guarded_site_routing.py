@@ -19,7 +19,7 @@ from specify_cli.core.mission_creation_rollback import (
     _CoordCreateRollbackContext,
     _base_covering_own_seed,
     _delete_created_branch,
-    _remove_orphan_mission_scaffolds,
+    _remove_failed_create_scaffold,
     _rollback_coordination_surface,
 )
 from specify_cli.git.destructive_guard import DestructiveOpRefused
@@ -246,7 +246,7 @@ def test_orphan_scaffold_in_a_checkout_is_removed(tmp_path: Path) -> None:
     scaffold.mkdir(parents=True)
     (scaffold / "meta.json").write_text("{}\n")
 
-    _remove_orphan_mission_scaffolds((scaffold,))
+    _remove_failed_create_scaffold(scaffold, disposable=True)
 
     assert not scaffold.exists()
 
@@ -256,7 +256,7 @@ def test_orphan_scaffold_outside_a_git_checkout_is_kept(tmp_path: Path) -> None:
     scaffold.mkdir(parents=True)
     (scaffold / "spec.md").write_text("not provably ours\n")
 
-    _remove_orphan_mission_scaffolds((scaffold,))
+    _remove_failed_create_scaffold(scaffold, disposable=True)
 
     assert (scaffold / "spec.md").exists()
 

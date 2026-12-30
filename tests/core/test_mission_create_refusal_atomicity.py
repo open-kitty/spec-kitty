@@ -15,9 +15,8 @@ already have a full check elsewhere ride along because they cost one line each.
 
 The last two tests are not a refusal but a failure: a real ``pre-commit`` hook
 rejects the scaffold commit after the Mission branch was minted. The restored
-checkout and the deleted minted branch are pinned; that nothing at all is left
-behind is the red-first ``p0_repro`` of open P0 #8646 (the scaffold stays, naming
-the deleted branch).
+checkout and the deleted minted branch are pinned, and that nothing at all is
+left behind (#8646).
 """
 
 from __future__ import annotations
@@ -266,7 +265,6 @@ def test_a_hook_rejected_protected_mint_restores_the_checkout_and_deletes_the_mi
     assert after["new_commits"] == {}
 
 
-@pytest.mark.p0_repro(issue=8646)
 @pytest.mark.parametrize(
     ("build", "create_kwargs"),
     [

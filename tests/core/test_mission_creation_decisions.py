@@ -34,8 +34,6 @@ from specify_cli.core.mission_creation_decisions import (
     is_abandoned,
     is_same_mission_type,
     meta_flag_patch,
-    orphan_scaffold_candidates,
-    plan_orphan_scaffold_removal,
     protected_mint_applies,
     target_is_protected,
 )
@@ -258,16 +256,6 @@ def test_is_abandoned_with_a_live_mission_branch(
 
 _PRE = frozenset({"old-mission-01AAAAAA", "task-list-01OLDOLD1"})
 _POST = _PRE | {"task-list-01ABCDEF", "task-list", "task-list-api-01ABCDEF", "unrelated-01ABCDEF"}
-
-
-def test_orphan_scaffold_candidates_are_new_sorted_same_stem() -> None:
-    assert orphan_scaffold_candidates(post_names=_POST, pre_names=_PRE, mission_slug="task-list") == ("task-list", "task-list-01ABCDEF")
-
-
-def test_plan_orphan_scaffold_removal_keeps_tracked() -> None:
-    planned = plan_orphan_scaffold_removal(post_names=_POST, pre_names=_PRE, mission_slug="task-list", tracked=frozenset({"task-list"}))
-    assert planned == ("task-list-01ABCDEF",)
-    assert plan_orphan_scaffold_removal(post_names=_POST, pre_names=_POST, mission_slug="task-list", tracked=frozenset()) == ()
 
 
 @pytest.mark.parametrize(

@@ -47,7 +47,7 @@ from specify_cli.cli.commands.agent.mission_branch_context import (
 from specify_cli.cli.commands.agent.mission_parsing import _emit_json
 
 if TYPE_CHECKING:
-    from specify_cli.core.mission_creation import MissionCreationResult
+    from specify_cli.core.mission_creation import CreateRollbackJournal, MissionCreationResult
     from specify_cli.core.mission_creation_errors import MissionCreationError
     from specify_cli.core.owned_mission import OwnedCreateRoot
 
@@ -229,17 +229,25 @@ def _restore_start_branch_after_failure(state: _StartBranchRollbackState) -> Non
 def _rollback_start_branch_on_failure(
     repo_root: Path | None,
     start_branch: str | None,
-) -> Iterator[None]:
-    """Make ``--start-branch`` failure-atomic across the CLI pre-core phases."""
+) -> Iterator[CreateRollbackJournal]:
+    """Make ``--start-branch`` failure-atomic across the CLI pre-core phases.
+
+    Yields the journal the create records into: restoring can delete the start
+    branch, so the failed create's scaffold is judged again afterwards (#7830).
+    """
+    from specify_cli.core.mission_creation import CreateRollbackJournal, _remove_failed_create_scaffold
+
     state = _capture_start_branch_rollback_state(repo_root, start_branch)
+    journal = CreateRollbackJournal()
     try:
-        yield
+        yield journal
     except BaseException as error:
         if state is not None:
             try:
                 _restore_start_branch_after_failure(state)
             except (OSError, RuntimeError, subprocess.CalledProcessError, DestructiveOpRefused, RefRestoreError) as rollback_error:
                 error.add_note(f"Failed to restore checkout after create failure: {rollback_error}")
+            _remove_failed_create_scaffold(journal.scaffold_dir)
         raise
 
 
@@ -655,6 +663,7 @@ def _run_create_core_phase(
     retain_worktrees: bool = False,
     commit_to_target: bool = False,
     allow_duplicate: bool = False,
+    rollback_journal: CreateRollbackJournal | None = None,
 ) -> MissionCreationResult:
     """Invoke ``create_mission_core`` with the deterministic error funnel.
 
@@ -689,6 +698,7 @@ def _run_create_core_phase(
             retain_worktrees=retain_worktrees,
             commit_to_target=commit_to_target,
             allow_duplicate=allow_duplicate,
+            rollback_journal=rollback_journal,
         )
     except Exception as exc:
         _emit_create_core_error_and_exit(exc, mission_slug=mission_slug, json_output=json_output)
@@ -1010,7 +1020,7 @@ def create_mission(
         json_output=json_output,
     )
     effective_start_branch = implied_switch.to_branch if implied_switch is not None else start_branch
-    with _rollback_start_branch_on_failure(command_checkout, effective_start_branch):
+    with _rollback_start_branch_on_failure(command_checkout, effective_start_branch) as rollback_journal:
         _resolve_start_branch_phase(
             repo_root=command_checkout,
             start_branch=start_branch,
@@ -1058,6 +1068,7 @@ def create_mission(
             retain_worktrees=retain_worktrees,
             commit_to_target=commit_to_target,
             allow_duplicate=allow_duplicate,
+            rollback_journal=rollback_journal,
         )
     _emit_create_result_phase(
         result,

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from mission_runtime import MissionTopology
 from specify_cli.core.mission_creation import _create_mission_core_failure_atomic, create_mission_core
 from specify_cli.git.commit_helpers import ProtectedBranchRefused
 
@@ -191,42 +192,39 @@ def test_rollback_never_deletes_tracked_content(tmp_path: Path, monkeypatch: pyt
 def test_tracking_probe_launch_failure_preserves_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An unavailable Git executable cannot establish permission to delete.
 
-    Reproduced for real -- ``PATH`` holds no ``git``, so launching
-    the tracking probe raises ``FileNotFoundError`` (an ``OSError``). Formerly a
-    patch of ``mission_creation.subprocess.run``, which replaced the
-    process-global ``subprocess.run`` for every caller in the process.
+    Reproduced for real -- ``PATH`` holds no ``git``, so launching the tracking
+    probe raises ``FileNotFoundError`` (an ``OSError``).
 
     *tmp_path* is a real repository, so with ``git`` available the untracked
     scaffold IS removable; only the missing executable keeps it.
     """
-    from specify_cli.core.mission_creation import _plan_orphan_scaffold_removal
+    from specify_cli.core.mission_creation import CreateRollbackJournal
 
     subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, capture_output=True, check=True)
     scaffold = tmp_path / "kitty-specs" / "orphan-check-01KABCDE"
     scaffold.mkdir(parents=True)
-    (scaffold / "meta.json").write_text("{}\n", encoding="utf-8")
     no_git = tmp_path / "no-git-on-path"
     no_git.mkdir()
 
-    def plan() -> tuple[Path, ...]:
-        return _plan_orphan_scaffold_removal(tmp_path, mission_slug="orphan-check", pre_existing_scaffolds=frozenset())
+    def removable() -> Path | None:
+        journal = CreateRollbackJournal(scaffold_dir=scaffold)
+        journal.forget_tracked_scaffold(tmp_path)
+        return journal.scaffold_dir
 
     # Control: with git on PATH the probe establishes the scaffold is untracked.
-    assert plan() == (scaffold,)
+    assert removable() == scaffold
 
     monkeypatch.setenv("PATH", str(no_git))
-    assert plan() == ()
-    assert scaffold.exists()
+    assert removable() is None
 
 
-def test_persistence_failure_retains_scaffold_for_resume_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The documented non-disposable path: the ``MissionCreated`` write fails.
+@pytest.mark.parametrize(("topology", "kept"), [(MissionTopology.SINGLE_BRANCH, 1), (MissionTopology.COORD, 0)], ids=["consistent", "deleted-coord-branch"])
+def test_persistence_failure_keeps_only_a_consistent_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, kept: int) -> None:
+    """The ``MissionCreated`` write fails, which is not a commit refusal.
 
-    Its error text tells the operator NOT to retry and to use
-    ``agent mission check-prerequisites``, which reads the scaffold. So the
-    scaffold — meta.json already written — must survive rollback. This is the
-    negative case for ``_failure_is_disposable_create_refusal``; without it a
-    predicate that always returned True passed the whole suite (squad R3, #4051).
+    A scaffold whose branches all survive the rollback stays for
+    ``agent mission check-prerequisites``; one naming the coordination branch the
+    rollback deleted goes.
     """
     _init_git_repo(tmp_path)
 
@@ -235,66 +233,34 @@ def test_persistence_failure_retains_scaffold_for_resume_probe(tmp_path: Path, m
 
     monkeypatch.setattr("specify_cli.status.emit_mission_created", _persist_explodes)
     with pytest.raises(Exception, match="MissionCreated could not be recorded"):
-        create_mission_core(tmp_path, "keep-for-probe", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("keep-for-probe")})
+        create_mission_core(
+            tmp_path,
+            "keep-for-probe",
+            topology=topology,
+            # No Mission branch is minted for it, so its scaffold names only the surviving target.
+            commit_to_target=topology is MissionTopology.SINGLE_BRANCH,
+            allow_worktree_context=True,
+            **{"mission": "software-dev", **_mission_summary("keep-for-probe")},
+        )
 
-    survivors = _scaffolds(tmp_path)
-    assert survivors and all(name.startswith("keep-for-probe-") for name in survivors), survivors
-    assert (tmp_path / "kitty-specs" / survivors[0] / "meta.json").exists(), "resume-probe evidence was deleted"
+    assert len(_scaffolds(tmp_path)) == kept, _scaffolds(tmp_path)
 
 
-def test_unclassified_oserror_before_meta_does_not_delete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failure that is neither a commit refusal nor the persistence path is not disposable.
+def test_failure_before_meta_removes_only_this_creates_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scaffold without ``meta.json`` blocked every retry with ``MISSION_ALREADY_EXISTS``.
 
-    ``OSError`` from ``write_meta`` lands between mkdir and meta.json. It is not one
-    of the retry-prescribed refusals, so the rollback must leave it alone — the
-    delete is irreversible and only fires for classes whose own message says
-    "retry". Second negative case for the predicate.
+    Another create's same-slug directory that appears meanwhile is not this create's to delete.
     """
     _init_git_repo(tmp_path)
+    other = tmp_path / "kitty-specs" / "unclassified-01CONCUR"
 
     def _disk_full(*_args: object, **_kwargs: object) -> None:
+        other.mkdir()
+        (other / "spec.md").write_text("another create\n", encoding="utf-8")
         raise OSError("injected: no space left on device")
 
     monkeypatch.setattr("specify_cli.mission_metadata.write_meta", _disk_full)
     with pytest.raises(OSError, match="no space left"):
         create_mission_core(tmp_path, "unclassified", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("unclassified")})
 
-    assert [n for n in _scaffolds(tmp_path) if n.startswith("unclassified-")], "non-disposable failure had its scaffold deleted"
-
-
-def test_coord_rollback_orphans_scaffold_only_for_a_deleted_minted_branch(tmp_path: Path) -> None:
-    """#7494 predicate: only a branch this create minted AND the rollback deleted orphans the scaffold."""
-    from specify_cli.core.mission_creation_rollback import _coord_rollback_orphans_scaffold, _CoordCreateRollbackContext
-
-    _init_git_repo(tmp_path)
-    subprocess.run(["git", "branch", "kitty/mission-kept-01KAAAAA"], cwd=tmp_path, capture_output=True, check=True)
-
-    def _ctx(branch: str, *, created: bool) -> _CoordCreateRollbackContext:
-        return _CoordCreateRollbackContext(
-            repo_root=tmp_path, mission_slug_formatted="m-01KAAAAA", mid8="01KAAAAA", coordination_branch=branch, coordination_branch_created=created
-        )
-
-    assert _coord_rollback_orphans_scaffold(None) is False
-    assert _coord_rollback_orphans_scaffold(_ctx("kitty/mission-gone-01KAAAAA", created=False)) is False
-    assert _coord_rollback_orphans_scaffold(_ctx("kitty/mission-kept-01KAAAAA", created=True)) is False
-    assert _coord_rollback_orphans_scaffold(_ctx("kitty/mission-gone-01KAAAAA", created=True)) is True
-
-
-def test_create_commit_rejection_is_recognised_through_the_cause_chain() -> None:
-    """#7494: a rejected scaffold commit is recognised, wrapped or bare; other failures are not."""
-    from specify_cli.core.mission_creation import ScaffoldCommitFailedError
-    from specify_cli.core.mission_creation_rollback import _failure_is_create_commit_rejection
-
-    def _wrapped(inner: BaseException) -> BaseException:
-        try:
-            try:
-                raise inner
-            except BaseException as exc:
-                raise RuntimeError("outer") from exc
-        except RuntimeError as outer:
-            return outer
-
-    assert _failure_is_create_commit_rejection(ScaffoldCommitFailedError("hook aborted")) is True
-    assert _failure_is_create_commit_rejection(_wrapped(ScaffoldCommitFailedError("hook aborted"))) is True
-    assert _failure_is_create_commit_rejection(RuntimeError("injected MissionCreated persistence failure")) is False
-    assert _failure_is_create_commit_rejection(OSError("no space left on device")) is False
+    assert _scaffolds(tmp_path) == [other.name]

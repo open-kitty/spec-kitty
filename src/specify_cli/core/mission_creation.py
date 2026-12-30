@@ -95,8 +95,6 @@ from specify_cli.core.mission_creation_decisions import (
     is_abandoned as is_abandoned,
     is_same_mission_type as is_same_mission_type,
     meta_flag_patch as meta_flag_patch,
-    orphan_scaffold_candidates as orphan_scaffold_candidates,
-    plan_orphan_scaffold_removal as plan_orphan_scaffold_removal,
     protected_mint_applies as protected_mint_applies,
     target_is_protected as target_is_protected,
 )
@@ -243,12 +241,12 @@ from specify_cli.core.mission_creation_rollback import (
     _list_coordination_branches as _list_coordination_branches,
     _rev_parse_or_none as _rev_parse_or_none,
     _path_is_tracked_by_git as _path_is_tracked_by_git,
-    _coord_rollback_orphans_scaffold as _coord_rollback_orphans_scaffold,
     _failure_chain_has as _failure_chain_has,
-    _failure_is_create_commit_rejection as _failure_is_create_commit_rejection,
     _failure_is_disposable_create_refusal as _failure_is_disposable_create_refusal,
-    _plan_orphan_scaffold_removal as _plan_orphan_scaffold_removal,
-    _remove_orphan_mission_scaffolds as _remove_orphan_mission_scaffolds,
+    _remove_failed_create_scaffold as _remove_failed_create_scaffold,
+    _SCAFFOLD_BRANCH_KEYS as _SCAFFOLD_BRANCH_KEYS,
+    _branch_is_gone as _branch_is_gone,
+    _scaffold_is_orphaned as _scaffold_is_orphaned,
     _CoordCreateRollbackContext as _CoordCreateRollbackContext,
     CreateRollbackJournal as CreateRollbackJournal,
     _CREATE_OWNED as _CREATE_OWNED,
@@ -312,15 +310,18 @@ def create_mission_core(
     commit_to_target: bool = False,
     allow_duplicate: bool = False,
     topology_source: TopologySource | None = None,
+    rollback_journal: CreateRollbackJournal | None = None,
 ) -> MissionCreationResult:
     """Create a new mission, restoring git state if creation fails (FR-011).
 
     Failure-atomic wrapper around :func:`_create_mission_core_impl`. It captures
-    the operator's branch/checkout, the pre-existing coordination branches, and
-    the pre-existing ``kitty-specs/`` scaffolds *before* any mutation. On ANY
+    the operator's branch/checkout and the pre-existing coordination branches
+    *before* any mutation. On ANY
     failure it restores the original checkout, deletes the orphan coordination
-    branch the aborted run minted (#3339). Disposable commit refusals also
-    remove newly created untracked scaffolds; diagnostic failures retain them.
+    branch the aborted run minted (#3339). It also removes the new, untracked
+    scaffold nothing can resume, or that a disposable refusal left. A caller with
+    a rollback of its own passes ``rollback_journal`` and re-applies
+    :func:`_remove_failed_create_scaffold` to it afterwards.
     See :func:`_create_mission_core_impl` for the full parameter contract.
     """
     return _create_mission_core_failure_atomic(
@@ -341,6 +342,7 @@ def create_mission_core(
         commit_to_target=commit_to_target,
         allow_duplicate=allow_duplicate,
         topology_source=topology_source,
+        _rollback_journal=rollback_journal,
     )
 
 
@@ -365,6 +367,7 @@ def _create_mission_core_failure_atomic(
     topology_source: TopologySource | None = None,
     _mission_id: str | None = None,
     _created_at: str | None = None,
+    _rollback_journal: CreateRollbackJournal | None = None,
 ) -> MissionCreationResult:
     """The failure-atomic body of :func:`create_mission_core` (#5634).
 
@@ -385,12 +388,6 @@ def _create_mission_core_failure_atomic(
     original_commit: str | None = None
     original_index_tree: str | None = None
     pre_existing_coordination_branches: frozenset[str] = frozenset()
-    pre_existing_scaffolds: frozenset[str] = frozenset()
-    if rollback_root is not None:
-        # Snapshot the scaffold set even when the path is not a git repo: the
-        # scaffold is written to disk regardless, so the orphan is possible
-        # regardless (#4035).
-        pre_existing_scaffolds = _list_mission_scaffolds(rollback_root)
     if rollback_root is not None and is_git_repo(rollback_root):
         original_branch = get_current_branch(rollback_root)
         original_commit_result = subprocess.run(
@@ -412,11 +409,10 @@ def _create_mission_core_failure_atomic(
         pre_existing_coordination_branches = _list_coordination_branches(rollback_root)
 
     # T032/FR-002a: ``_create_mission_core_impl`` mints ``mission_slug_formatted``
-    # and ``mid8`` internally, so this journal is how it reports the
-    # coordination surface it materialized back to this failure-atomic wrapper
-    # -- recorded as soon as the coordination branch name is known, before
-    # the seed or the creation-events commit can fail.
-    rollback_journal = CreateRollbackJournal()
+    # and ``mid8`` internally, so this journal is how it reports the scaffold and
+    # the coordination surface back to this failure-atomic wrapper -- each
+    # recorded as soon as its name is known, before anything later can fail.
+    rollback_journal = _rollback_journal if _rollback_journal is not None else CreateRollbackJournal()
     try:
         return _create_mission_core_impl(
             repo_root,
@@ -444,20 +440,9 @@ def _create_mission_core_failure_atomic(
         # Re-raised below; the rollback is pure cleanup and must not swallow or
         # replace the original failure (that is why we re-raise unconditionally).
         if rollback_root is not None:
-            # Plan before rollback restores the index and branch ref; indexed
+            # Judge tracking before rollback restores the index; indexed
             # scaffold content must remain available for diagnosis.
-            # A rejected commit of a create that minted a coordination branch
-            # (#7494) is planned too, and kept below unless the rollback
-            # deletes the branch its ``meta.json`` names.
-            disposable_refusal = _failure_is_disposable_create_refusal(_create_exc)
-            commit_rejected = _failure_is_create_commit_rejection(_create_exc)
-            planned_scaffold_removal: tuple[Path, ...] = ()
-            if disposable_refusal or commit_rejected:
-                planned_scaffold_removal = _plan_orphan_scaffold_removal(
-                    rollback_root,
-                    mission_slug=mission_slug,
-                    pre_existing_scaffolds=pre_existing_scaffolds,
-                )
+            rollback_journal.forget_tracked_scaffold(rollback_root)
             _restore_git_state_after_failed_create(
                 rollback_root,
                 original_branch=original_branch,
@@ -466,16 +451,9 @@ def _create_mission_core_failure_atomic(
                 pre_existing_coordination_branches=pre_existing_coordination_branches,
                 coord_rollback=rollback_journal.coord,
             )
-            # #4035: git state alone is not the whole side effect. On a
-            # disposable commit refusal the on-disk scaffold outlives the failed
-            # create and turns the documented recovery into a second mission,
-            # so it goes too. Other failure classes keep theirs (see
-            # ``_failure_is_disposable_create_refusal``). A rejected commit
-            # goes only once the rollback deleted the coordination branch its
-            # ``meta.json`` names; otherwise the probe can still resume it.
-            if not disposable_refusal and not _coord_rollback_orphans_scaffold(rollback_journal.coord):
-                planned_scaffold_removal = ()
-            _remove_orphan_mission_scaffolds(planned_scaffold_removal)
+            # #4035: git state alone is not the whole side effect. An orphaned
+            # scaffold turns the retry into a second mission, or blocks it.
+            _remove_failed_create_scaffold(rollback_journal.scaffold_dir, disposable=_failure_is_disposable_create_refusal(_create_exc))
         raise
 
 
@@ -695,6 +673,8 @@ def _create_mission_core_impl(
     # ``_build_create_meta`` (#3474), so the two can never drift.
     mid8 = resolve_mid8("", mission_id=mission_id)
     mission_slug_formatted = mission_dir_name(mission_slug, mid8=mid8)
+    if _rollback_journal is not None:
+        _rollback_journal.record_scaffold(write_root / KITTY_SPECS_DIR / mission_slug_formatted)
 
     scaffold = _scaffold_mission_dir(
         write_root=write_root,

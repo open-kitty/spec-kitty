@@ -21,9 +21,9 @@ Patched façade names:
       read-back mismatch, is retired with the read-back: the write service validates the row,
       WP15.)
 
-Rows 9 and 10 call private helpers directly (``_plan_orphan_scaffold_removal``,
-``_rollback_coordination_surface``); the pure decision cores sit behind
-those seams.
+Row 10 calls a private helper directly (``_rollback_coordination_surface``); the pure
+decision core sits behind that seam. (The old row 9, the slug-pattern scaffold planner,
+is retired with it: the rollback records the one directory it made.)
 """
 
 from __future__ import annotations
@@ -326,23 +326,6 @@ class TestDuplicateAndRollbackBranches:
 
         assert "already exists and is not abandoned: row-eight-ABCDEFGH (mid8 ABCDEFGH)" in str(excinfo.value)
         assert sorted(p.name for p in (repo / _SPECS).iterdir()) == ["row-eight-ABCDEFGH"]
-
-    def test_row9_orphan_planning_skips_same_prefix_neighbour(self, tmp_path: Path) -> None:
-        """Row 9: ``task-list`` plans ``task-list-<mid8>`` but never ``task-list-api-<mid8>``."""
-        repo = _init_repo_with_target(tmp_path, target_branch=_TOPIC, protected_primary=True)
-        own = repo / _SPECS / "task-list-01ABCDEF"
-        neighbour = repo / _SPECS / "task-list-api-01ABCDEF"
-        for scaffold in (own, neighbour):
-            scaffold.mkdir(parents=True)
-            (scaffold / "spec.md").write_text("untracked scaffold\n", encoding="utf-8")
-
-        planned = mission_creation._plan_orphan_scaffold_removal(
-            repo,
-            mission_slug="task-list",
-            pre_existing_scaffolds=frozenset(),
-        )
-
-        assert planned == (own,)
 
     def test_row10_coord_rollback_without_anchor_leaves_reused_branch_alone(self, tmp_path: Path) -> None:
         """Row 10: a reused (not created) coordination branch with no recorded pre-seed tip is

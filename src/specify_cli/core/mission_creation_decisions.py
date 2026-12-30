@@ -53,8 +53,6 @@ __all__ = [
     "is_same_mission_type",
     "lanes_create_refused",
     "meta_flag_patch",
-    "orphan_scaffold_candidates",
-    "plan_orphan_scaffold_removal",
     "protected_mint_applies",
     "target_is_protected",
 ]
@@ -297,33 +295,6 @@ def is_abandoned(
 # ---------------------------------------------------------------------------
 # Failed-create rollback
 # ---------------------------------------------------------------------------
-
-
-def orphan_scaffold_candidates(
-    *,
-    post_names: frozenset[str],
-    pre_names: frozenset[str],
-    mission_slug: str,
-) -> tuple[str, ...]:
-    """New ``kitty-specs/`` names this create may have written, sorted.
-
-    ``mission_slug_formatted`` is ``<slug>-<mid8>``, so match the stem and
-    never a same-prefixed neighbour ("task-list" must not match
-    "task-list-api-01ABCDEF").
-    """
-    return tuple(name for name in sorted(post_names - pre_names) if name == mission_slug or re.fullmatch(re.escape(mission_slug) + r"-[0-9A-Za-z]{8}", name))
-
-
-def plan_orphan_scaffold_removal(
-    *,
-    post_names: frozenset[str],
-    pre_names: frozenset[str],
-    mission_slug: str,
-    tracked: frozenset[str],
-) -> tuple[str, ...]:
-    """The candidate scaffolds a failed create may delete: those git does not track."""
-    candidates = orphan_scaffold_candidates(post_names=post_names, pre_names=pre_names, mission_slug=mission_slug)
-    return tuple(name for name in candidates if name not in tracked)
 
 
 @dataclass(frozen=True, slots=True)
