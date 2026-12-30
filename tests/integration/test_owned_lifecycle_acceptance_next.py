@@ -379,6 +379,7 @@ class TestFr022CoordinationTwin:
         assert payload.get("error_code") is None
         assert payload["kind"] != "blocked", payload
 
+    @pytest.mark.usefixtures("real_events")
     def test_advance_after_create_materialises_the_coordination_worktree_and_is_not_an_error(
         self, make_owned_checkouts: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -531,6 +532,7 @@ class TestFr003ExactlyOneValidation:
         assert result.exit_code == 0, result.output
         assert len(validation_count) == 1, f"observed {len(validation_count)} validations"
 
+    @pytest.mark.usefixtures("real_events")
     def test_advance_validates_exactly_once(
         self,
         owned_checkouts: OwnedCheckouts,
@@ -667,6 +669,7 @@ class TestUs3As6FactNotReDerived:
 
         _assert_as6_contract(outcome, owned_checkouts)
 
+    @pytest.mark.usefixtures("real_events")
     def test_mutation_a_reintroduced_rederivation_is_detected(
         self,
         owned_checkouts: OwnedCheckouts,

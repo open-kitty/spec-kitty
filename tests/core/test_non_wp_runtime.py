@@ -167,10 +167,10 @@ def test_plan_without_indexed_runtime_is_judged_by_its_committed_record(tmp_path
 
 
 @pytest.mark.parametrize("complete", [True, False], ids=["cache-reaches-end", "cache-short-of-end"])
-def test_a_run_the_record_holds_no_start_of_is_judged_by_its_cache(tmp_path: Path, complete: bool) -> None:
-    """#8497's documented limit: a run started before the record existed has no recorded
-    MissionRunStarted and continues from its local cache. accept judges it by that cache, as
-    next does; the cache is held to the record only once the record holds the run."""
+def test_a_run_the_record_does_not_hold_is_refused_whatever_its_cache_says(tmp_path: Path, complete: bool) -> None:
+    """A cache is no evidence of a run the ledger does not hold: accept refuses by name, as next does."""
+    from specify_cli.acceptance import AcceptanceError
+
     root, mission_dir, slug = _plan(tmp_path, complete=complete)
     # The Mission's id now names a ledger that holds no run, while its run cache stays.
     meta_path, runs_path = mission_dir / "meta.json", root / ".kittify" / "runtime" / "feature-runs.json"
@@ -180,9 +180,8 @@ def test_a_run_the_record_holds_no_start_of_is_judged_by_its_cache(tmp_path: Pat
         path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
     start_ledger(mission_dir)
     _commit(root)
-    summary = collect_feature_summary(root, slug, mutate_matrix=False)
-    assert summary.ok is complete, summary.to_dict()
-    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues) is not complete
+    with pytest.raises(AcceptanceError, match="PROGRESSION_HISTORY_DIVERGED"):
+        collect_feature_summary(root, slug, mutate_matrix=False)
 
 
 def test_retyped_metadata_cannot_borrow_plan_runtime_acceptance(tmp_path: Path) -> None:
