@@ -148,7 +148,12 @@ def default_events_ledger(request: pytest.FixtureRequest, monkeypatch: pytest.Mo
         _switch, _renew = switch, switch
         if _REAL_FIXTURE in request.fixturenames:
             switch()
+        # The stub pair outlives the test: what this test supplies must not answer the next one, whatever the order.
+        served = [dict(stub.served) for stub in (stubs.write, stubs.read)]
+        refusals = [dict(stub.refusals) for stub in (stubs.write, stubs.read)]
         try:
             yield
         finally:
             _switch = _renew = None
+            for stub, before, refused in zip((stubs.write, stubs.read), served, refusals, strict=True):
+                stub.served, stub.refusals = before, refused
