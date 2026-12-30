@@ -563,3 +563,20 @@ def test_missions_from_an_earlier_release_get_one_notice_with_their_number_and_n
     payload = json.loads(again.stdout)
     assert "unfinished_missions" not in payload and payload["earlier_release_missions"] == 0
     assert not any("earlier Spec Kitty release" in line for line in payload["warnings"])
+
+
+def test_upgrade_removes_the_dashboard_banner_3_2_7_left_untracked_and_asks_for_no_commit_of_it(tmp_path: Path) -> None:
+    """3.2.7 never ignored ``.kittify/preflight-warning.json``: it is removed, and nothing is left to review."""
+    project, env = _released_project(tmp_path)
+    banner = project / ".kittify" / "preflight-warning.json"
+    banner.write_text('{"blocked_reason": "project charter is not initialized"}', encoding="utf-8")
+    assert "?? .kittify/preflight-warning.json" in git(project, env, "status", "--porcelain").stdout
+
+    result = _cli(project, env, "upgrade")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not banner.exists()
+    output = _flat(result)
+    assert "Removed .kittify/preflight-warning.json" in output
+    assert output.count("preflight-warning.json") == 1, "the removed file is named once, and never as left to commit"
+    assert "preflight-warning.json" not in git(project, env, "status", "--porcelain").stdout

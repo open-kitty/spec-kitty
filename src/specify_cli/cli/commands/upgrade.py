@@ -709,8 +709,13 @@ def _changed_but_dirty_before(project_path: Path, baseline: set[str] | None, bef
             return None, []
         note = f"{dirty} files had uncommitted changes before this run; none of them was committed. If this run changed one, the change is in your working tree."
         return note, []
+    from specify_cli.git.baseline_commit import git_status_paths
+
     after = _fingerprints(project_path, baseline) or {}
-    touched = sorted(path for path, digest in before.items() if after.get(path) != digest)
+    # A file the run removed that git no longer lists (an untracked file, for example the
+    # banner the retired dashboard left) leaves nothing to review or commit: do not name it.
+    still_listed = git_status_paths(project_path)
+    touched = sorted(path for path, digest in before.items() if after.get(path) != digest and (still_listed is None or path in still_listed))
     if not touched:
         return None, []
     note = (
