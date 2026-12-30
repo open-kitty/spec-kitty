@@ -4552,7 +4552,7 @@ pages:
     - {slug: "clean-up-stale-worktrees", text: "Clean Up Stale Worktrees", level: 3}
     - {slug: "worktree-vocabulary", text: "Worktree Vocabulary", level: 2}
     - {slug: "lane-checkouts-hide-stored-status-files", text: "Lane checkouts hide stored status files", level: 2}
-    - {slug: "consolidate-reads-git-state-through-a-run-scoped-cache", text: "Consolidate reads git state through a run-scoped cache", level: 2}
+    - {slug: "every-command-reads-git-state-through-a-run-scoped-cache", text: "Every command reads git state through a run-scoped cache", level: 2}
     - {slug: "common-issues", text: "Common Issues", level: 2}
     - {slug: "worktree-already-exists", text: "\"Worktree already exists\"", level: 3}
     - {slug: "branch-is-already-checked-out", text: "\"Branch is already checked out\"", level: 3}
