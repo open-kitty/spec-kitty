@@ -15,6 +15,7 @@ import pytest
 
 from specify_cli.consolidation import wp_evidence
 from specify_cli.status import StatusEvent
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -45,6 +46,7 @@ def _repo(tmp_path: Path, *, mission_branch: str | None = _BRANCH) -> Path:
     meta: dict[str, object] = {"mission_slug": _SLUG, "topology": "single_branch", "target_branch": "main"}
     if mission_branch is not None:
         meta["mission_branch"] = mission_branch
+    ensure_recorded_lifecycle(repo / "kitty-specs" / _SLUG)
     _commit(repo, f"kitty-specs/{_SLUG}/meta.json", json.dumps(meta), "seed")
     if mission_branch is not None:
         _git(repo, "checkout", "-q", "-b", mission_branch)

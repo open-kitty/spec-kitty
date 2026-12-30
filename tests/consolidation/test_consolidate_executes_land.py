@@ -25,7 +25,7 @@ from specify_cli.status import read_status_events, resolve_status_read
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.status_seed import recorded_facts
 from tests.consolidation.characterization_support import _ensure_bootstrapped_home
-from tests.consolidation.test_commit_to_target_stamp_characterization import consolidate
+from tests.consolidation.test_commit_to_target_consolidation import consolidate
 from tests.integration.single_branch_window_support import TARGET, Mission, build_and_approve, build_template, cli_env, tip
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]

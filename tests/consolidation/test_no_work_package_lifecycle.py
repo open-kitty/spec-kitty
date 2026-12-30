@@ -60,7 +60,7 @@ def test_consolidate_refuses_before_it_writes(tmp_path: Path, code: str) -> None
     runs = {
         "dry-run": ("--dry-run",),
         "real": (),
-        "attest": ("--attest-approved-reviewed", "WP01", "--attest-reason", "reviewed by hand"),
+        "attest": ("--attest-canceled-superseded", "WP01", "--attest-reason", "checked by hand"),
     }
     for name, extra in runs.items():
         result = run_terminus(mission, ["consolidate", "--mission", mission.slug, *extra])

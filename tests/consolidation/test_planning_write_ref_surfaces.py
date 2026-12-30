@@ -37,6 +37,7 @@ from specify_cli.status import read_events
 from specify_cli.status.models import Lane
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, clear_workspace_resolution_caches, resolve_workspace_for_wp
 from tests._support.git_cli import git_out
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -126,6 +127,7 @@ def _explicit_mission(tmp_path: Path) -> tuple[Path, Path]:
         "created_at": "2026-11-26T00:00:00+00:00",
     }
     (mission / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    ensure_recorded_lifecycle(mission)
     for wp_id, mode, owned in ((_WP, "planning_artifact", _OWNED), ("WP02", "code_change", "src/**")):
         (mission / "tasks" / f"{wp_id}-work.md").write_text(
             f"---\nwork_package_id: {wp_id}\ntitle: {wp_id}\ndependencies: []\nexecution_mode: {mode}\nowned_files:\n- {owned}\n---\n# {wp_id}\n",
