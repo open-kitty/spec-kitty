@@ -358,7 +358,8 @@ The plan names the implementer, so it can also stand on a reviewer's row when th
 reviewer named no profile: read `profile` together with `profile_source`.
 A command that names no agent repeats the agent, and its profile and source when the
 work package's newest row by that agent, move or note, names a profile in the same
-role. A later row by that agent under another profile, or under none, ends that. `model` comes from the
+role. A later row by that agent under another profile, or under none, ends that,
+also when the claim named its profile in a compact `--agent`. `model` comes from the
 compact value and is `null` when it gives none.
 
 **Role.** `reviewer` for a hop into `in_review`, `approved` or `done`, for any

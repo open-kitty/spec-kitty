@@ -293,31 +293,32 @@ def test_a_replayed_profile_keeps_the_source_its_row_recorded(tmp_path: Path) ->
     assert actor_from_option("codex::renata", "reviewer", recorded=True)["profile_source"] == "unknown"
 
 
-def test_a_replayed_bare_agent_is_who_its_newest_row_says(tmp_path: Path) -> None:
-    """A profile named with ``--profile`` is not part of the served agent string, so the newest row says it (#6721)."""
+@pytest.mark.parametrize("served", ["claude", "claude::ivan"], ids=["profile-named-by-a-flag", "compact-claim"])
+def test_a_replayed_agent_is_who_its_newest_row_says(tmp_path: Path, served: str) -> None:
+    """The served agent string is who claimed the work; the newest row says who has it now (#6721, #8764)."""
 
     def by(profile: str | None, role: str = "implementer") -> dict[str, str | None]:
         return compose_status_actor(
             role=role, tool="claude", binding=ResolvedBinding(agent_profile=profile, profile_source=ProfileSource.FLAG if profile else None)
         )
 
-    def replay(*moves: dict[str, str | None], note: dict[str, str | None] | None = None, identity: str = "claude") -> tuple[str, str]:
+    def replay(*moves: dict[str, str | None], note: dict[str, str | None] | None = None) -> tuple[str, str]:
         """The rows in order; *note* is the newest and, as a resume does, moves nothing."""
         ids = iter(f"01ROLE0000000000000000000{n}" for n in range(1, 9))
         transitions = [replace(_event(actor), event_id=next(ids)) for actor in moves]
         notes = [InnerStateChanged(next(ids), "WP01", "2026-01-01T00:00:00+00:00", note, WPInnerStateDelta(note="resumed"))] if note else []
-        return recorded_identity(EventStream(transitions, notes), "WP01", identity, "implementer")
+        return recorded_identity(EventStream(transitions, notes), "WP01", served, "implementer")
 
     unnamed = ("claude", "unknown")
     plan = with_planned_profile(by(None), _planning(tmp_path, "agent_profile: python-pedro\n"), "WP01")
     assert isinstance(plan, dict)
 
+    assert replay(by("ivan")) == ("claude::ivan", "flag")
     assert replay(by("ivan"), by("jenny")) == ("claude::jenny", "flag")
     assert replay(by("ivan"), note=by("jenny")) == ("claude::jenny", "flag")
     # Whoever took the work up since is not the earlier agent, and a plan is not a name.
     assert replay(by("ivan"), by(None)) == replay(by("ivan"), plan) == replay(by("ivan"), note=by(None)) == unnamed
     assert replay(by("ivan"), by("renata", "reviewer")) == unnamed
-    assert replay(by("ivan"), identity="claude:opus") == ("claude:opus", "unknown")
 
 
 def _event(actor: dict[str, str | None]) -> StatusEvent:

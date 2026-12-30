@@ -1034,8 +1034,8 @@ def mark_status(
         # When IDs repeat across work packages:
         spec-kitty agent tasks mark-status T001 --wp WP02 --status skipped
 
-        # Naming the agent that did the work (default tool: user):
-        spec-kitty agent tasks mark-status T001 --status done --agent claude
+        # Naming the agent that did the work, profile included (default tool: user):
+        spec-kitty agent tasks mark-status T001 --status done --agent claude::java-jenny
     """
     # WP08 (#2116): thin orchestrator. The Typer command declares the CLI surface
     # (WP01 golden byte-identity) and delegates to the CORELESS ``_do_mark_status``,

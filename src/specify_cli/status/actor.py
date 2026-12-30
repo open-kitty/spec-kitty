@@ -282,32 +282,29 @@ def actor_from_option(
 
 
 def recorded_identity(stream: EventStream, wp_id: str, identity: str, role: str) -> tuple[str, ProfileSource]:
-    """*identity*, read back from the record, with the profile *wp_id*'s rows recorded for it and where that came from.
+    """*identity*, read back from the record, as *wp_id*'s newest row by its tool describes it, and where that profile came from.
 
-    A Mission's row serves the agent as its tool alone when ``--profile`` or a dispatch named the
-    profile. The newest row by that tool, move or note, then says who it was. It must name a profile
-    and be in *role*: a resume by somebody else, or by nobody named, is a note, and repeating an
-    older claim over it would record one agent's work as another's, who could then approve it.
-    Otherwise nobody described this actor and *identity* comes back as it was given.
-    A recorded seed or a value that is no compact identity is returned whole.
+    The served agent string is who claimed the work: its tool alone when ``--profile`` or a dispatch
+    named the profile, and unchanged when somebody else resumes it. The newest row by that tool, move
+    or note, is the latest the record says about who has the work. Repeating the older claim would record one agent's work as
+    another's, who could then approve it (#8764). A row in another *role* does not describe this
+    actor, so only the tool is repeated then; likewise nobody is named when that row names no profile.
+    A recorded seed, a value that is no compact identity and a tool with no row come back as given.
     """
     if identity.startswith(MIGRATION_ACTOR_PREFIX) or len(identity.split(":")) > _COMPACT_AGENT_SEGMENTS:
         return identity, ProfileSource.UNKNOWN
+    tool = (actor_full_identity(identity) or "").partition(":")[0]
     # Record order is ``event_id`` order, across moves and notes.
     rows: list[StatusEvent | InnerStateChanged] = [*stream.transitions, *stream.annotations]
     rows.sort(key=lambda row: row.event_id, reverse=True)
-    actors = [row.actor for row in rows if row.wp_id == wp_id and isinstance(row.actor, Mapping)]
-    wanted = actor_full_identity(identity) or ""
-    tool, _, rest = wanted.partition(":")
-    model, _, profile = rest.partition(":")
-    if not profile:
-        newest = next((actor for actor in actors if actor.get("tool") == tool), {})
-        described = (actor_full_identity(newest) or "") if newest.get("role") == role else ""
-        if not described or described.endswith(":") or (model and not described.startswith(f"{tool}:{model}:")):
-            return identity, ProfileSource.UNKNOWN
-        identity = wanted = described
-    source = next((actor.get("profile_source") for actor in actors if actor_full_identity(actor) == wanted), None)
-    return identity, ProfileSource(source) if source else ProfileSource.UNKNOWN
+    newest = next((row.actor for row in rows if row.wp_id == wp_id and isinstance(row.actor, Mapping) and row.actor.get("tool") == tool), None)
+    if newest is None:
+        return identity, ProfileSource.UNKNOWN
+    if newest.get("role") != role:
+        return tool, ProfileSource.UNKNOWN
+    described = actor_full_identity(newest) or tool
+    source = None if described.endswith(":") else newest.get("profile_source")
+    return described.rstrip(":"), ProfileSource(source) if source else ProfileSource.UNKNOWN
 
 
 def with_planned_profile(actor: ActorField, feature_dir: Path, wp_id: str) -> ActorField:
