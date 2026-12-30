@@ -2450,6 +2450,7 @@ pages:
     - {slug: "amendment-2026-11-25-the-squash-forecast-does-not-re-judge-the-mission-branch-commit-by-commit-7854-7855", text: "Amendment 2026-11-25: the squash forecast does not re-judge the Mission branch commit by commit (#7854, #7855)", level: 2}
     - {slug: "amendment-2026-11-26-the-reviewed-merge-trust-model-and-fail-closed-merge-probes-7630-5604", text: "Amendment 2026-11-26: the reviewed-merge trust model and fail-closed merge probes (#7630, #5604)", level: 2}
     - {slug: "amendment-2026-12-22-the-squash-landing-keeps-the-target-s-changes-7862", text: "Amendment 2026-12-22: the squash landing keeps the target's changes (#7862)", level: 2}
+    - {slug: "amendment-2026-12-30-kept-out-work-is-what-the-recorded-lifecycle-declares-8702", text: "Amendment 2026-12-30: kept-out work is what the recorded lifecycle declares (#8702)", level: 2}
   - path: "docs/adr/3.x/2026-09-29-1-requirement-id-grammar-single-authority.md"
     title: "ADR: one requirement-ID grammar, one authority"
     divio_type: "none"
@@ -2639,6 +2640,7 @@ pages:
     - {slug: "amendment-2026-12-28-b-the-interim-owned-file-and-review-independence-checks-are-retired-for-every-definition-8630", text: "Amendment 2026-12-28 b: the interim owned-file and review-independence checks are retired for every definition (#8630)", level: 2}
     - {slug: "amendment-2026-12-28-c-the-evidence-window-is-the-recorded-work-window-planning-lanes-record-it-and-an-authored-empty-owned-files-owes-no-implementation-8630", text: "Amendment 2026-12-28 c: the evidence window is the recorded work window, planning lanes record it, and an authored empty `owned_files` owes no implementation (#8630)", level: 2}
     - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
+    - {slug: "amendment-2026-12-30-the-bound-reads-the-recorded-lifecycle-and-every-acceptance-stamps-8702", text: "Amendment 2026-12-30: the bound reads the recorded lifecycle, and every acceptance stamps (#8702)", level: 2}
   - path: "docs/adr/4.x/2026-10-05-1-bare-slug-coordination-directory-alias.md"
     title: "ADR: a bare-slug coordination Mission has one exact directory alias set, and one directory on the target"
     divio_type: "none"
@@ -2735,6 +2737,7 @@ pages:
     - {slug: "decision", text: "Decision", level: 2}
     - {slug: "considered-options", text: "Considered Options", level: 2}
     - {slug: "consequences", text: "Consequences", level: 2}
+    - {slug: "amendment-2026-12-30-decision-6-is-withdrawn-8702", text: "Amendment 2026-12-30: decision 6 is withdrawn (#8702)", level: 2}
   - path: "docs/adr/4.x/2026-10-08-1-serialise-run-dir-advance.md"
     title: "ADR: advancing a mission run is serialised by a per-run-dir lock and a caller-step compare-and-swap"
     divio_type: "none"
@@ -3291,6 +3294,7 @@ pages:
     - {slug: "amendment-2026-12-22-8392-a-self-heal-refusal-opens-the-claim-s-window-at-the-pre-resolution-base", text: "Amendment 2026-12-22 (#8392): a self-heal refusal opens the claim's window at the pre-resolution base", level: 2}
     - {slug: "references", text: "References", level: 2}
     - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
+    - {slug: "amendment-2026-12-30-window-stamps-are-read-on-every-topology-from-what-the-recorded-steps-move-8702", text: "Amendment 2026-12-30: window stamps are read on every topology, from what the recorded steps move (#8702)", level: 2}
   - path: "docs/adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md"
     title: "ADR: distribution moves from PyPI to GitHub Releases and a Pages simple index"
     divio_type: "none"
@@ -3463,6 +3467,7 @@ pages:
     - {slug: "spec-kitty-agent-tasks", text: "spec-kitty agent tasks", level: 2}
     - {slug: "spec-kitty-agent-tasks-add-history", text: "spec-kitty agent tasks add-history", level: 2}
     - {slug: "spec-kitty-agent-tasks-check-terminability", text: "spec-kitty agent tasks check-terminability", level: 2}
+    - {slug: "spec-kitty-agent-tasks-discontinue", text: "spec-kitty agent tasks discontinue", level: 2}
     - {slug: "spec-kitty-agent-tasks-finalize-tasks", text: "spec-kitty agent tasks finalize-tasks", level: 2}
     - {slug: "spec-kitty-agent-tasks-list-dependents", text: "spec-kitty agent tasks list-dependents", level: 2}
     - {slug: "spec-kitty-agent-tasks-list-tasks", text: "spec-kitty agent tasks list-tasks", level: 2}
@@ -3742,6 +3747,7 @@ pages:
     - {slug: "spec-kitty-migrate-repin-hooks", text: "spec-kitty migrate repin-hooks", level: 2}
     - {slug: "spec-kitty-mission", text: "spec-kitty mission", level: 2}
     - {slug: "spec-kitty-mission-add", text: "spec-kitty mission add", level: 2}
+    - {slug: "spec-kitty-mission-cancel", text: "spec-kitty mission cancel", level: 2}
     - {slug: "spec-kitty-mission-close", text: "spec-kitty mission close", level: 2}
     - {slug: "spec-kitty-mission-current", text: "spec-kitty mission current", level: 2}
     - {slug: "spec-kitty-mission-follow-up", text: "spec-kitty mission follow-up", level: 2}
@@ -3754,6 +3760,7 @@ pages:
     - {slug: "spec-kitty-mission-switch", text: "spec-kitty mission switch", level: 2}
     - {slug: "spec-kitty-mission-type", text: "spec-kitty mission-type", level: 2}
     - {slug: "spec-kitty-mission-type-add", text: "spec-kitty mission-type add", level: 2}
+    - {slug: "spec-kitty-mission-type-cancel", text: "spec-kitty mission-type cancel", level: 2}
     - {slug: "spec-kitty-mission-type-close", text: "spec-kitty mission-type close", level: 2}
     - {slug: "spec-kitty-mission-type-current", text: "spec-kitty mission-type current", level: 2}
     - {slug: "spec-kitty-mission-type-follow-up", text: "spec-kitty mission-type follow-up", level: 2}
@@ -4368,6 +4375,7 @@ pages:
     - {slug: "what-this-release-refuses", text: "What this release refuses", level: 2}
     - {slug: "accepted-but-not-acted-on-in-this-release", text: "Accepted but not acted on in this release", level: 2}
     - {slug: "transition-actions", text: "Transition actions", level: 2}
+    - {slug: "what-may-be-incorporated", text: "What may be incorporated", level: 2}
     - {slug: "missions-recorded-without-a-lifecycle", text: "Missions recorded without a lifecycle", level: 2}
     - {slug: "reading-the-recorded-definition", text: "Reading the recorded definition", level: 2}
     - {slug: "upgrade-notes", text: "Upgrade notes", level: 2}
@@ -8069,6 +8077,7 @@ pages:
     - {slug: "coordination-missions-clearing-the-record-before-a-re-run-is-optional", text: "Coordination Missions: clearing the record before a re-run is optional", level: 3}
     - {slug: "an-un-attributable-verdict-after-merging-a-dependency-branch", text: "An `un-attributable` verdict after merging a dependency branch", level: 3}
     - {slug: "a-lane-changed-after-its-work-package-was-approved", text: "A lane changed after its work package was approved", level: 3}
+    - {slug: "a-branch-holds-work-nobody-said-may-land", text: "A branch holds work nobody said may land", level: 3}
     - {slug: "a-merge-on-an-approved-lane-was-never-reviewed", text: "A merge on an approved lane was never reviewed", level: 3}
     - {slug: "two-approved-lanes-conflict-stale-lane", text: "Two approved lanes conflict (stale lane)", level: 3}
     - {slug: "a-branch-moved-without-a-record", text: "A branch moved without a record", level: 3}
