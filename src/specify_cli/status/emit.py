@@ -417,8 +417,13 @@ def discontinued_refusal(wp_id: str) -> str:
     )
 
 
-def _refuse_a_discontinued_move(snapshot: StatusSnapshot, wp_id: str) -> None:
-    """Refuse every move, a forced one too, of a work package an operator discontinued: only the operator takes it up again."""
+def _refuse_a_stopped_move(snapshot: StatusSnapshot, feature_dir: Path, wp_id: str) -> None:
+    """Refuse every move, a forced one too, of work an operator stopped: the work package or the whole Mission. Only the operator takes it up again."""
+    from specify_cli.status.lifecycle import cancelled_mission_refusal  # noqa: PLC0415 -- lifecycle imports the read side of this package
+
+    refusal = cancelled_mission_refusal(feature_dir)
+    if refusal is not None:
+        raise TransitionError(refusal)
     if is_discontinued(snapshot.work_packages.get(wp_id)):
         raise TransitionError(discontinued_refusal(wp_id))
 
@@ -1200,7 +1205,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
 
         # Step 2: read the served status once (NFR-004); ``from_lane`` and the dependency verdict both come from it.
         snapshot = _reduce_write_surface(canonical_feature_dir)
-        _refuse_a_discontinued_move(snapshot, request.wp_id)
+        _refuse_a_stopped_move(snapshot, canonical_feature_dir, request.wp_id)
         from_lane = _derive_from_lane(canonical_feature_dir, request.wp_id, snapshot=snapshot)
 
         # Step 3: the dependency verdict, in-lock, against the write surface
@@ -1370,7 +1375,7 @@ def emit_status_transition_batch(
         # One reduce of the write surface (NFR-004) feeds both the batch's
         # starting ``from_lane`` and its in-lock dependency verdict (FR-013).
         snapshot = _reduce_write_surface(feature_dir)
-        _refuse_a_discontinued_move(snapshot, wp_id)
+        _refuse_a_stopped_move(snapshot, feature_dir, wp_id)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
         lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)

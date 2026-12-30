@@ -163,6 +163,8 @@ class BoundRefusal:
     canceled_wp: str | None = None
     #: ``RESOLUTION_MERGE_UNREVIEWED`` only: every own path equals one parent's committed entry (a one-sided resolution).
     kept_one_side: bool = False
+    #: A window refusal only: the work package the commit belongs to, and its state, when that work is kept out of the landing.
+    kept_out: tuple[str, str] | None = None
 
     def render(self, mission_slug: str) -> str:
         """The operator-facing text of this one refusal, led by ``<CODE>: `` like the other claim refusals."""

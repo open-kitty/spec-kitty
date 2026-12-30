@@ -60,6 +60,7 @@ class MissionRowType(enum.StrEnum):
     TASKS_COMPLETED = "TasksCompleted"
     WP_CREATED = "WPCreated"
     REVIEWER_SELF_APPROVAL = "ReviewerSelfApproval"
+    MISSION_CANCELLED = "MissionCancelled"
     MISSION_REOPENED = "MissionReopened"
     FOLLOW_UP_RECORDED = "FollowUpRecorded"
     DECISION_POINT_OPENED = "DecisionPointOpened"

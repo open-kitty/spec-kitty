@@ -137,9 +137,11 @@ __all__ = [
     "PINNED_PACK_OF",
     "SPECIMEN_MISSION_TYPE",
     "SPECIMEN_PACK_ROOT",
+    "SWAPPED_NAMES",
     "pinned_as",
     "pinned_definitions",
     "record_mission_type",
+    "record_renamed",
     "record_without_lifecycle",
     "record_without_path_conventions",
     "strip_lifecycle",
@@ -292,6 +294,34 @@ def record_with_edges(feature_dir: Path, *edges: tuple[str, str]) -> None:
             if state["id"] in {source for source, _target in edges}:
                 state.pop("terminal", None)
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        record_mission_type(feature_dir, source=definition)
+
+
+#: Foundation states under one another's names: what is accepted is called ``blocked``, what landed ``approved``,
+#: what is kept out of the landing ``done``, and what is on hold ``canceled``. Core still limits a lifecycle to its
+#: own state names, so a permutation is the furthest a name can be from what the state means.
+SWAPPED_NAMES: Mapping[str, str] = {"approved": "blocked", "done": "approved", "canceled": "done", "blocked": "canceled"}
+
+
+def record_renamed(feature_dir: Path, names: Mapping[str, str] = SWAPPED_NAMES) -> None:
+    """Record the software-dev that :func:`ensure_recorded_lifecycle` records, its lifecycle states renamed by ``names``.
+
+    The declarations stay on the states they are about: only the names move, in the lifecycle, its guards'
+    configuration and the steps that refer to it.
+    """
+
+    def renamed(value: object) -> object:
+        if isinstance(value, dict):
+            return {key: renamed(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [renamed(item) for item in value]
+        return names.get(value, value) if isinstance(value, str) else value
+
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        definition = Path(staging) / "software-dev"
+        shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
+        for path in (*(definition / "lifecycles").glob("*.lifecycle.yaml"), definition / "software-dev.mission-type.yaml"):
+            path.write_text(yaml.safe_dump(renamed(yaml.safe_load(path.read_text(encoding="utf-8"))), sort_keys=False, allow_unicode=True), encoding="utf-8")
         record_mission_type(feature_dir, source=definition)
 
 

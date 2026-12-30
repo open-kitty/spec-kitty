@@ -16,6 +16,7 @@ from kernel.clock import UTC, Clock, DEFAULT_CLOCK, datetime, from_epoch, parse_
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status.lifecycle_events import (
     FOLLOW_UP_RECORDED,
+    MISSION_CANCELLED,
     MISSION_REOPENED,
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
@@ -23,6 +24,9 @@ from specify_cli.status.progress import compute_weighted_progress
 from specify_cli.status.standing import has_ended
 from specify_cli.status.wp_state import wp_state_for
 
+
+#: Refusal code of any work on a Mission an operator cancelled.
+MISSION_CANCELLED_CODE = "MISSION_CANCELLED"
 
 MISSION_RECENT_COMPLETION_WINDOW_DAYS = 3
 MISSION_STALE_THRESHOLD_DAYS = 14
@@ -203,8 +207,32 @@ def _ledger_rows(feature_dir: Path, event_types: tuple[str, ...], repo_root: Pat
 
 
 def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
-    """The Mission's ``MissionReopened`` and ``FollowUpRecorded`` rows, in record order (:func:`served_lifecycle_rows`)."""
-    return served_lifecycle_rows(feature_dir, (MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
+    """The Mission's ``MissionCancelled``, ``MissionReopened`` and ``FollowUpRecorded`` rows, in record order (:func:`served_lifecycle_rows`)."""
+    return served_lifecycle_rows(feature_dir, (MISSION_CANCELLED, MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
+
+
+def _standing_cancellation(rows: tuple[PostMissionRow, ...]) -> PostMissionRow | None:
+    """The ``MissionCancelled`` row no later re-open lifted, in record order; ``None`` when the Mission is not cancelled."""
+    newest = next((row for row in reversed(rows) if row.event_type in (MISSION_CANCELLED, MISSION_REOPENED)), None)
+    return newest if newest is not None and newest.event_type == MISSION_CANCELLED else None
+
+
+def cancelled_mission_refusal(feature_dir: Path) -> str | None:
+    """Why no work of this Mission goes on, when an operator cancelled it; else ``None``.
+
+    *feature_dir* may be any copy of the Mission's directory: the Mission is found the way its status is.
+    A Mission whose ledger the service does not hold was never cancelled; every other read refusal propagates.
+    """
+    from specify_cli.status._mission_home import mission_home
+
+    home = mission_home(feature_dir, "meta.json")
+    cancellation = _standing_cancellation(served_lifecycle_rows(home, (MISSION_CANCELLED, MISSION_REOPENED)))
+    if cancellation is None:
+        return None
+    return (
+        f"[{MISSION_CANCELLED_CODE}] {cancellation.payload.actor} cancelled Mission {home.name} on {cancellation.at}: {cancellation.payload.reason} "
+        f'Its work does not go on. To take it up again, an operator records it: spec-kitty mission reopen {home.name} --reason "<why>"'
+    )
 
 
 def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
@@ -285,9 +313,13 @@ def _classify_state(
     active_wp_count: int,
     terminal_wp_count: int,
     age_days: int | None,
+    is_cancelled: bool = False,
     is_reopened: bool = False,
     landed_without_work_packages: bool = False,
 ) -> tuple[str, str | None, str]:
+    if is_cancelled:
+        return ("cancelled", None, "An operator cancelled the Mission; its work does not go on.")
+
     # FR-002 crux: a re-open event postdating the last merge marker makes the
     # mission actionable again regardless of WP terminality. The event is the
     # single authority here — WP lanes are NOT mutated by a re-open (D-A2).
@@ -320,11 +352,11 @@ def _classify_state(
 
 
 # States in which a mission counts as having *reached completion* — i.e. all
-# work packages are terminal. These are the classifier outputs that mean
+# work packages are terminal, or an operator cancelled it. These are the classifier outputs that mean
 # "all-WPs-terminal" (see ``_classify_state``). ``merged_at`` in ``meta.json``
 # is treated as an independent completion signal alongside these (see
 # ``is_mission_completed``).
-_COMPLETED_LIFECYCLE_STATES = frozenset({"recently_completed", "archived"})
+_COMPLETED_LIFECYCLE_STATES = frozenset({"recently_completed", "archived", "cancelled"})
 
 
 def is_mission_merged(feature_dir: Path) -> bool:
@@ -367,7 +399,8 @@ def is_mission_completed(
 
     * ``merged_at`` is present in ``meta.json`` (an explicit merge marker), OR
     * ``derive_mission_lifecycle`` classifies it as completed
-      (``recently_completed`` / ``archived`` — i.e. every WP is terminal).
+      (``recently_completed`` / ``archived`` — i.e. every WP is terminal — or
+      ``cancelled``: an operator ended the Mission).
 
     Fail-closed: any state that is not provably completed returns ``False``.
 
@@ -456,6 +489,7 @@ def derive_mission_lifecycle(
         active_wp_count=active_wp_count,
         terminal_wp_count=terminal_wp_count,
         age_days=age_days,
+        is_cancelled=_standing_cancellation(post_mission_events) is not None,
         is_reopened=is_reopened,
         landed_without_work_packages=total_wps == 0 and last_merge_at is not None and _iterates_no_work_packages(feature_dir),
     )

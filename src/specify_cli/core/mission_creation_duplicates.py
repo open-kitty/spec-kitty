@@ -60,7 +60,7 @@ def _prior_mission_is_abandoned(
     """Classify a same-key prior mission as abandoned (#4033 research.md D-2).
 
     Abandoned = discarded (``meta["discarded_at"]`` stamped by
-    ``mission close --discard``), OR canceled (every recorded work package sits in the
+    ``mission close --discard``), OR cancelled by an operator, OR canceled (every recorded work package sits in the
     ``CANCELED`` lane), OR genesis / no lifecycle progress -- the status
     event log carries zero work-package transitions AND the spec was never
     committed to git, i.e. the prior mission was never actually worked, so a
@@ -86,12 +86,14 @@ def _prior_mission_is_abandoned(
     """
     from specify_cli.core import mission_creation as _mc
 
-    from specify_cli.status import StoreError, ends_unlanded, materialize_snapshot, recorded_standing
+    from specify_cli.status import StoreError, cancelled_mission_refusal, ends_unlanded, materialize_snapshot, recorded_standing
 
     if meta is not None and meta.get("discarded_at"):
         return True  # `mission close --discard` stamped the mission: explicitly abandoned
 
     try:
+        if cancelled_mission_refusal(feature_dir) is not None:
+            return True
         snapshot = materialize_snapshot(feature_dir)
     except StoreError:
         return False

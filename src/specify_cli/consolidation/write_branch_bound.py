@@ -493,6 +493,9 @@ def _effective_windows(windows: Sequence[ApprovalWindow], effective: Mapping[str
 def _window_finding(refusal: BoundRefusal) -> str:
     sha = refusal.commits[0][:_SHORT_SHA]
     where = f"commit {sha} ('{refusal.path}') on branch '{refusal.branch}' ({refusal.lane_id})"
+    if refusal.kept_out is not None:
+        wp_id, state = refusal.kept_out
+        where = f"{where} is work of {wp_id}, which is in {state!r} and is kept out of the landing; it"
     if refusal.precedes_approvals:
         return (
             f"{where} was committed before {refusal.wp_ids[0]}'s review window opened, and no work package's newest approval "

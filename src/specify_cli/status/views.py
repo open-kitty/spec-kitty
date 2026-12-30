@@ -115,13 +115,14 @@ def format_post_mission_events(
     each ``{event_id, event_type, at, payload}``) and produces one line per event in
     the mission lifecycle/history surface:
 
+    * ``MissionCancelled`` → ``cancelled by <actor> — <reason> (<when>)``
     * ``MissionReopened`` → ``re-opened by <actor> — <reason> (<when>)``
     * ``FollowUpRecorded`` → ``follow-up <commit <sha> | PR #<n>> by <actor> (<when>)``
 
     Returns an empty list when there are no post-mission events, so callers can
     skip the section entirely.
     """
-    from .lifecycle_events import FOLLOW_UP_RECORDED, MISSION_REOPENED
+    from .lifecycle_events import FOLLOW_UP_RECORDED, MISSION_CANCELLED, MISSION_REOPENED
 
     lines: list[str] = []
     for event in post_mission_events:
@@ -130,7 +131,9 @@ def format_post_mission_events(
         event_type = event.get("event_type")
         payload = event.get("payload")
         payload = payload if isinstance(payload, dict) else {}
-        if event_type == MISSION_REOPENED:
+        if event_type == MISSION_CANCELLED:
+            lines.append(f"cancelled by {payload.get('actor') or 'unknown'} — {payload.get('reason') or ''} ({event.get('at') or ''})")
+        elif event_type == MISSION_REOPENED:
             actor = payload.get("reopened_by") or "unknown"
             reason = payload.get("reason") or ""
             when = payload.get("reopened_at") or event.get("at") or ""

@@ -15,6 +15,10 @@ The acts are read back with :mod:`specify_cli.status.operator_acts`. A later mov
 an attestation: it was about the work package as it stood. Nothing but the operator's opposite act ends a
 **discontinuation** (:func:`record_discontinuation`): the work package keeps its last authored state, its work
 is not handed out and is refused at ``consolidate`` while it is live on a branch, and its moves are refused.
+
+The **whole Mission** is cancelled (:func:`cancel_mission`) with a ``MissionCancelled`` row, which has no member
+for the authority the act was made under. No work package moves; every status move, start, acceptance and
+consolidation of the Mission is refused until an operator re-opens it.
 """
 
 from __future__ import annotations
@@ -31,19 +35,32 @@ from specify_cli.status import (
     InnerStateChanged,
     Standing,
     WPInnerStateDelta,
+    actor_identity_str,
+    cancelled_mission_refusal,
+    emit_mission_cancelled,
+    feature_status_lock,
     is_discontinued,
+    is_mission_merged,
     materialize_snapshot,
+    mission_lock_key,
     read_lane_head,
     recorded_standing,
+    unfinished_wp_ids,
 )
 
-__all__ = ["DiscontinuationRefused", "authorise", "record_discontinuation", "record_operator_act"]
+__all__ = ["DiscontinuationRefused", "MissionCancellationRefused", "authorise", "cancel_mission", "record_discontinuation", "record_operator_act"]
 
 
 class DiscontinuationRefused(StructuredError):
     """A discontinuation, or its reversal, that says nothing about the work package as it stands. Nothing is recorded."""
 
     error_code = "DISCONTINUATION_REFUSED"
+
+
+class MissionCancellationRefused(StructuredError):
+    """A cancellation that says nothing about the Mission as it stands. Nothing is recorded."""
+
+    error_code = "MISSION_CANCELLATION_REFUSED"
 
 
 def authorise(acts: Iterable[str], actor: authority.Actor, repo_root: Path) -> tuple[authority.AuthorityDecision, ...]:
@@ -121,3 +138,30 @@ def _discontinuation_refusal(row: Mapping[str, object] | None, wp_id: str, reaso
     if recorded_standing(row) is Standing.LANDED:
         return f"{wp_id}'s work has landed. Discontinuing it would not take the work back: revert the change instead."
     return None
+
+
+def cancel_mission(*, repo_root: Path, feature_dir: Path, reason: str, actor: authority.Actor) -> tuple[str, authority.AuthorityDecision]:
+    """Record that an operator cancelled the Mission; the row's ``event_id`` and the authority it was made under.
+
+    Cancelling an undertaking always takes the operator's authority, whatever its recorded definition says
+    (Charter ADR-0097, decision 6). The Mission's status lock is held, so no move is recorded between the
+    check and the row. Raises :class:`MissionCancellationRefused` for a missing reason, a Mission that
+    landed, and one already cancelled.
+    """
+    if not reason.strip():
+        raise MissionCancellationRefused("Give the reason with --reason.")
+    with feature_status_lock(repo_root, mission_lock_key(feature_dir, repo_root=repo_root)):
+        if is_mission_merged(feature_dir):
+            raise MissionCancellationRefused(f"{feature_dir.name} has landed. Cancelling it would not take the work back: revert the change instead.")
+        if cancelled_mission_refusal(feature_dir) is not None:
+            raise MissionCancellationRefused(f"{feature_dir.name} is already cancelled.")
+        (decision,) = authorise([f"cancelling Mission {feature_dir.name}"], actor, repo_root)
+        event_id: str = emit_mission_cancelled(
+            feature_dir,
+            repo_root,
+            reason=reason.strip(),
+            cancelled_by=actor_identity_str(decision.actor),
+            unfinished_wp_ids=unfinished_wp_ids(materialize_snapshot(feature_dir).work_packages),
+        )
+    authority.settle_step([decision])
+    return event_id, decision

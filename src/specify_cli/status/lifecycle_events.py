@@ -64,6 +64,7 @@ TASKS_STARTED: str = MissionRowType.TASKS_STARTED.value
 TASKS_COMPLETED: str = MissionRowType.TASKS_COMPLETED.value
 WP_CREATED: str = MissionRowType.WP_CREATED.value
 REVIEWER_SELF_APPROVAL: str = MissionRowType.REVIEWER_SELF_APPROVAL.value
+MISSION_CANCELLED: str = MissionRowType.MISSION_CANCELLED.value
 MISSION_REOPENED: str = MissionRowType.MISSION_REOPENED.value
 FOLLOW_UP_RECORDED: str = MissionRowType.FOLLOW_UP_RECORDED.value
 
@@ -403,6 +404,19 @@ def emit_mission_reopened(
         cleared_merge=dict(cleared_merge) if cleared_merge is not None else None,
     )
     return _record(feature_dir, repo_root, MissionRowType.MISSION_REOPENED, payload, actor=reopened_by, at=at)
+
+
+def emit_mission_cancelled(feature_dir: Path, repo_root: Path, *, reason: str, cancelled_by: str, unfinished_wp_ids: Sequence[str]) -> str:
+    """Write that an operator cancelled the Mission; its ``event_id``.
+
+    The caller decides whether it may (:func:`specify_cli.coordination.operator_act.cancel_mission`). The
+    row has no member for the authority the act was made under. *unfinished_wp_ids* are the work packages
+    the cancellation stopped; none of them moves.
+    """
+    from openkitty_events_mission_write_client import MissionCancelledPayload
+
+    payload = MissionCancelledPayload(actor=cancelled_by, reason=reason, cancelled_wp_ids=list(unfinished_wp_ids))
+    return _record(feature_dir, repo_root, MissionRowType.MISSION_CANCELLED, payload, actor=cancelled_by)
 
 
 def _follow_up_payload(follow_up_type: str, *, mission_slug: str, commit_sha: str | None, pr_number: int | None, recorded_by: str) -> Any:

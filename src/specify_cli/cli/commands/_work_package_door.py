@@ -22,13 +22,16 @@ def require_work_package_lifecycle(mission_dir: Path, command: str) -> RecordedL
     Raises ``ActionContextError`` carrying the code its message leads with:
     ``MISSION_HAS_NO_WORK_PACKAGES`` for a Mission whose definition declares no lifecycle;
     ``MISSION_DEFINITION_NOT_FOUND`` for one that recorded no definition; the definition
-    error's own code for a record that cannot be read or no longer matches its fingerprint.
+    error's own code for a record that cannot be read or no longer matches its fingerprint;
+    ``MISSION_CANCELLED`` for a Mission an operator cancelled. The status write asks that again
+    under the Mission's lock, so a cancellation recorded meanwhile still stops the move.
     """
     from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle
     from runtime.next.mission_definition import MissionDefinitionError
+    from specify_cli.status import MISSION_CANCELLED_CODE, cancelled_mission_refusal
 
     try:
-        return recorded_work_package_lifecycle(mission_dir)
+        lifecycle = recorded_work_package_lifecycle(mission_dir)
     except MissionHasNoWorkPackagesError as exc:
         raise ActionContextError(exc.error_code, str(MissionHasNoWorkPackagesError(exc.mission, f"`{command}`"))) from exc
     except MissionDefinitionError as exc:
@@ -36,3 +39,7 @@ def require_work_package_lifecycle(mission_dir: Path, command: str) -> RecordedL
             exc.error_code,
             f"[{exc.error_code}] `{command}` refused: the Mission's recorded definition cannot be read. Nothing was written. {exc}",
         ) from exc
+    cancelled = cancelled_mission_refusal(mission_dir)
+    if cancelled is not None:
+        raise ActionContextError(MISSION_CANCELLED_CODE, cancelled)
+    return lifecycle

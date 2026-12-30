@@ -399,6 +399,15 @@ def _consume_pre_resolution_base(repo_root: Path, mission_slug: str, wp_id: str)
     clear_pre_resolution_base(repo_root, mission_slug, wp_id)
 
 
+def _refuse_stopped_work(feature_dir: Path, wp_id: str, *, discontinued: bool) -> None:
+    """Refuse to start or resume work an operator stopped: the whole Mission or this work package."""
+    from specify_cli.status.lifecycle import cancelled_mission_refusal  # noqa: PLC0415 -- lifecycle imports the read side of this package
+
+    refusal = cancelled_mission_refusal(feature_dir) or (discontinued_refusal(wp_id) if discontinued else None)
+    if refusal is not None:
+        raise WorkPackageStartRejected(refusal)
+
+
 def start_implementation_status(
     *,
     feature_dir: Path,
@@ -441,8 +450,7 @@ def start_implementation_status(
             wp_id=wp_id,
             repo_root=repo_root,
         )
-        if current.discontinued:
-            raise WorkPackageStartRejected(discontinued_refusal(wp_id))
+        _refuse_stopped_work(feature_dir, wp_id, discontinued=current.discontinued)
         current_lane = current.lane
         current_actor = current.actor
 
@@ -609,8 +617,7 @@ def start_review_status(
             wp_id=wp_id,
             repo_root=repo_root,
         )
-        if current.discontinued:
-            raise WorkPackageStartRejected(discontinued_refusal(wp_id))
+        _refuse_stopped_work(feature_dir, wp_id, discontinued=current.discontinued)
         current_lane = current.lane
         current_actor = current.actor
         current_role = current.role

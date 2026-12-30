@@ -1456,6 +1456,77 @@ def _refuse_ledger_write(exc: StructuredError, *, json_output: bool) -> NoReturn
     raise typer.Exit(1) from exc
 
 
+@app.command("cancel")
+def cancel_cmd(
+    handle: Annotated[
+        str,
+        typer.Argument(help="Mission handle: mission_id (ULID), mid8, or slug."),
+    ],
+    reason: Annotated[
+        str,
+        typer.Option("--reason", help="Why the Mission is cancelled (required, recorded)."),
+    ],
+    actor: Annotated[
+        str | None,
+        typer.Option("--actor", help="Who cancels it (default: detected from the environment)."),
+    ] = None,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="Emit a JSON envelope instead of a rich panel."),
+    ] = False,
+) -> None:
+    """Cancel a whole Mission: an operator's decision that its work does not go on.
+
+    The decision is recorded in the Mission's ledger. No work package moves and no branch or worktree is
+    touched; every later status move, start, acceptance and consolidation is refused with
+    ``MISSION_CANCELLED``. ``spec-kitty mission reopen`` takes the Mission up again;
+    ``spec-kitty mission close --discard`` removes its branches and worktrees.
+
+    A landed Mission, and one with a consolidation in progress, cannot be cancelled. Until the project's
+    Charter names a source of authority Core can ask, the operator's authority is asserted: anyone who can
+    run this command and gives a reason can cancel the Mission.
+    """
+    from specify_cli.consolidation import has_active_consolidation
+    from specify_cli.coordination.operator_act import cancel_mission
+    from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous  # noqa: PLC0415
+    from specify_cli.status import build_system_actor
+
+    repo_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
+    try:
+        resolved = _resolve_mission_handle(repo_root, handle)
+    except MissionSelectorAmbiguous as exc:
+        _emit_selector_error(exc, json_output=json_output)
+        raise typer.Exit(1) from exc
+    slug = resolved.mission_slug
+    if has_active_consolidation(repo_root, resolved.mission_id):
+        _emit_mission_error(
+            f"[red]Error:[/red] a consolidation of {escape(slug)} is not finished, so part of its work may already have landed. "
+            f"Finish it (spec-kitty consolidate --resume) or undo it (spec-kitty consolidate --abort --mission {escape(slug)}), then cancel the Mission.",
+            code="consolidation_in_progress",
+            json_output=json_output,
+        )
+        raise typer.Exit(1)
+    try:
+        event_id, decision = cancel_mission(
+            repo_root=repo_root, feature_dir=resolved.feature_dir, reason=reason, actor=build_system_actor(actor or _detect_actor())
+        )
+    except StructuredError as exc:
+        _refuse_ledger_write(exc, json_output=json_output)
+    if json_output:
+        console.emit_json(
+            {
+                "result": "cancelled",
+                "mission_id": resolved.mission_id,
+                "mission_slug": slug,
+                "reason": reason.strip(),
+                "event_id": event_id,
+                "authority": decision.to_output(),
+            }
+        )
+        return
+    console.print(f"[green]✓[/green] Mission {escape(slug)} is cancelled: its work does not go on ({escape(decision.line())})")
+
+
 @app.command("reopen")
 def reopen_cmd(
     handle: Annotated[
@@ -1471,7 +1542,7 @@ def reopen_cmd(
         typer.Option("--json", help="Emit a JSON envelope instead of a rich panel."),
     ] = False,
 ) -> None:
-    """Re-open a merged/closed mission, returning it to an actionable state (FR-002).
+    """Re-open a merged, closed or cancelled mission, returning it to an actionable state (FR-002).
 
     Appends a ``MissionReopened`` lifecycle event (the authority for
     actionability — ``derive_mission_lifecycle`` reports the ``reopened``
@@ -1491,7 +1562,8 @@ def reopen_cmd(
         clear_merge_metadata,
         snapshot_merge_metadata,
     )
-    from specify_cli.status import emit_mission_reopened, is_mission_completed
+    from specify_cli.coordination.operator_act import authorise
+    from specify_cli.status import build_system_actor, cancelled_mission_refusal, emit_mission_reopened, is_mission_completed
 
     project_root = get_project_root_or_exit(json_output=json_output)
     repo_root = _resolve_primary_repo_root(project_root)
@@ -1537,7 +1609,7 @@ def reopen_cmd(
         _emit_mission_error(
             "[red]Error:[/red] cannot re-open: mission "
             f"[bold]{resolved.mission_slug}[/bold] has not completed/merged.\n"
-            "[dim]Remediation: a mission can only be re-opened after it has "
+            "[dim]Remediation: a mission can only be re-opened after it was cancelled, has "
             "merged or all its work packages are terminal.[/dim]",
             code="mission_not_completed",
             json_output=json_output,
@@ -1569,6 +1641,9 @@ def reopen_cmd(
     # error rather than an unhandled traceback (#4870 follow-up).
     cleared = snapshot_merge_metadata(meta)
     try:
+        if cancelled_mission_refusal(resolved.feature_dir) is not None:
+            # An operator ended the Mission, so taking it up again is an operator's act too.
+            authorise([f"re-opening cancelled Mission {resolved.mission_slug}"], build_system_actor(_detect_actor()), repo_root)
         event_id = emit_mission_reopened(
             resolved.feature_dir,
             repo_root,

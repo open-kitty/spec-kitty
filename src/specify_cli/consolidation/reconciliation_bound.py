@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +20,7 @@ from specify_cli.consolidation.approved_bound import (
     approval_stamp,
     approval_stamps,
     check_lane,
+    stamp_of,
     commits_beyond,
     content_commits,
     merges_beyond,
@@ -28,9 +29,9 @@ from specify_cli.consolidation.approved_bound import (
     unreviewed_merge_candidates,
     unreviewed_resolution_merges,
 )
-from specify_cli.consolidation.git_probes import GitProbeError, resolve_commit
+from specify_cli.consolidation.git_probes import GitProbeError, commits_in_range, resolve_commit
 from specify_cli.consolidation.reconciliation_authorship import own_approval_stamps
-from specify_cli.consolidation.wp_attribution import GapEntry, merges_in_canceled_windows
+from specify_cli.consolidation.wp_attribution import GapEntry, approval_window_open_stamp, merges_in_canceled_windows
 from specify_cli.consolidation.write_branch_bound import (
     bind_lane_predicates,
     check_lane_windows,
@@ -300,6 +301,23 @@ def _canceled_window_exempt(scope: _LaneScope, lane: ExecutionLane) -> frozenset
     return frozenset(scope.canceled_commits.get(lane.lane_id, frozenset()))
 
 
+def _kept_out_author(scope: _LaneScope, sha: str) -> tuple[str, str] | None:
+    """The work package kept out of the landing whose recorded work *sha* lies in, with its state; else ``None``.
+
+    Its work runs from the head its window opened at to the newest head recorded for it. This only names
+    the author in a refusal already decided: a head this clone does not hold names nobody.
+    """
+    for wp_id in sorted(scope.excluded):
+        opened = approval_window_open_stamp(scope.events, wp_id, scope.states) or scope.claim_base
+        head = next((stamp for event in reversed(scope.events) if event.wp_id == wp_id and (stamp := stamp_of(event)) is not None), None)
+        try:
+            if head is not None and sha in commits_in_range(scope.repo_root, opened, head):
+                return wp_id, str(scope.work_packages[wp_id]["lane"])
+        except GitProbeError:
+            continue
+    return None
+
+
 def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: str) -> _LaneVerdict:
     """Judge one code lane by its work-package windows (FR-007), or by today's stamp bound when every window is a gap.
 
@@ -350,6 +368,7 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
         canceled_exempt=_canceled_window_exempt(scope, lane),
         dependency_exempt=scope.dependency_commits,
     )
+    tier_two = tuple(replace(refusal, kept_out=_kept_out_author(scope, refusal.commits[0])) for refusal in tier_two)
     return _LaneVerdict(tier_one=tier_one, tier_two=tier_two, gaps=gaps, unreviewed=_unreviewed_lane_merges(scope, lane, branch=branch, tip=tip, tier_one=tier_one))
 
 

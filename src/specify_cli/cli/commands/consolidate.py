@@ -1338,6 +1338,21 @@ def run_consolidate(options: ConsolidateOptions) -> None:
         _run_consolidate_in_scope(options)
 
 
+def _refuse_a_cancelled_mission(repo_root: Path, mission_slug: str, *, json_output: bool) -> None:
+    """Refuse every landing of a Mission an operator cancelled: fresh, resumed and forecast, with or without work packages."""
+    from mission_runtime import MissionArtifactKind, placement_seam
+    from specify_cli.status import MISSION_CANCELLED_CODE, cancelled_mission_refusal
+
+    refusal = cancelled_mission_refusal(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA))
+    if refusal is None:
+        return
+    if json_output:
+        print(json.dumps({"spec_kitty_version": cli_version(), "error": refusal, "error_code": MISSION_CANCELLED_CODE}))
+    else:
+        console.print(f"Error: {refusal}", markup=False, soft_wrap=True)
+    raise typer.Exit(1)
+
+
 def _lands_without_work_packages(repo_root: Path, mission_slug: str) -> bool:
     from specify_cli.consolidation.undertaking_landing import lands_without_work_packages
 
@@ -1529,6 +1544,9 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
             remove_worktree=remove_worktree,
             json_output=json_output,
         )
+
+    if resolved_mission:
+        _refuse_a_cancelled_mission(repo_root, resolved_mission, json_output=json_output)
 
     if resolved_mission and _lands_without_work_packages(repo_root, resolved_mission):
         _land_undertaking_or_exit(repo_root, resolved_mission, resolved_target_branch, dry_run=dry_run, json_output=json_output)

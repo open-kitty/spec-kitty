@@ -22,7 +22,7 @@ from specify_cli.decisions.store import load_index
 from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError, MissionDefinitionNotFoundError, present_patterns
 from specify_cli.mission_metadata import locked_update_meta, record_acceptance, resolve_mission_identity
-from specify_cli.status import CanonicalStatusNotFoundError, Standing, ends_unlanded, is_finished
+from specify_cli.status import CanonicalStatusNotFoundError, Standing, cancelled_mission_refusal, ends_unlanded, is_finished
 from specify_cli.core.constants import PLAN_FILENAME, SPEC_FILENAME, TASKS_FILENAME
 from specify_cli.status import StoreError
 
@@ -1491,7 +1491,8 @@ def collect_feature_summary(
         owned=owned,
     )
 
-    activity_issues: list[str] = []
+    cancelled = cancelled_mission_refusal(feature_dir)
+    activity_issues: list[str] = [] if cancelled is None else [cancelled]
     skipped_checks: list[AcceptanceCheckDiagnostic] = []
     blocked_checks: list[AcceptanceCheckDiagnostic] = []
 
