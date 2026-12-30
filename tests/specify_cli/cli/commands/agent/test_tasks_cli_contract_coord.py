@@ -572,7 +572,7 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
         code, text, _ = _invoke(["move-task", "WP01", "--to", "for_review", "--mission", fd.name, "--no-auto-commit"])
     out["review_currency_refuse"] = Scenario(code, text)
 
-    # for_review -> in_progress force (backward rewind sets review_ref=force-override).
+    # for_review -> in_progress force (a backward rewind that cites no review).
     fd = _simple_mission(mkdir(), f"rewind-{_MID8}")
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review")])
     with setup_mocked_env(fd.parent.parent, mission_slug=fd.name, extra_patches=_REVIEW_GATE_BYPASS):

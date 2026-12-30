@@ -3,7 +3,7 @@ title: Definition-Driven Execution
 description: "How Core runs a Mission Type's work-package lifecycle: which step a work package belongs to, when a step is left, which built-in guards exist, and what this release refuses."
 doc_status: active
 kind: Explanation
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for pack authors and the Lead Developer reader.
@@ -174,8 +174,8 @@ A Mission with a recorded lifecycle keeps four of Core's own checks on every mov
 
 1. `genesis` is never a move's target, forced or not.
 2. A forced move names an actor and a reason.
-3. A move on one of the review-feedback edges (`REVIEW_REF_REQUIRED_EDGES`) cites its review feedback,
-   forced or not.
+3. An unforced move on one of the review-feedback edges (`REVIEW_REF_REQUIRED_EDGES`) cites its
+   review feedback. A forced one records the review it cites, or none.
 4. Every unforced move out of `in_review` carries a structured review result, consistent with its
    evidence and its review reference.
 

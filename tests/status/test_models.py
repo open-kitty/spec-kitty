@@ -234,6 +234,12 @@ class TestStatusEvent:
         assert event.from_lane is Lane.PLANNED
         assert event.to_lane is Lane.CLAIMED
 
+    def test_from_dict_reads_a_row_without_execution_mode(self, sample_status_event: StatusEvent) -> None:
+        """The Events contract makes ``execution_mode`` optional; a row without it is read, not refused."""
+        d = sample_status_event.to_dict()
+        del d["execution_mode"]
+        assert StatusEvent.from_dict(d).execution_mode is None
+
     def test_ulid_pattern_matches_event_id(self, sample_status_event: StatusEvent) -> None:
         assert ULID_PATTERN.match(sample_status_event.event_id)
 

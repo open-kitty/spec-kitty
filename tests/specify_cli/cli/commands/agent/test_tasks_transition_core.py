@@ -903,7 +903,7 @@ def test_issue_matrix_blocker_refuses() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
+def test_for_review_to_in_progress_force_cites_no_review() -> None:
     plan = build_transition_plan(
         old_lane="for_review",
         target_lane="in_progress",
@@ -913,7 +913,7 @@ def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
         lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_force is True
-    assert plan.emit_review_ref == "force-override"
+    assert plan.emit_review_ref is None
     assert plan.transition_targets == ["in_progress"]
 
 

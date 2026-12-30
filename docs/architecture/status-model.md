@@ -3,7 +3,7 @@ title: 'Status Model: Operator Documentation'
 description: 'Operator reference for the Spec Kitty status model: the Mission ledger in the Events services, the work-package state machine, --mission selection and mission_id identity.'
 doc_status: active
 kind: Explanation
-updated: '2026-12-29T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/system-architect
   guidance_text: Written for the System Architect reader.
@@ -250,7 +250,7 @@ approved    -> canceled
 blocked     -> canceled
 ```
 
-**Force override**: Any transition can be forced with `--force --actor <name> --reason <text>`. Forced transitions from terminal states (done, canceled) are allowed. All force events carry a full audit trail. One refusal is not force-overridable: a rewind into `in_progress` from `for_review`, `in_review` or `approved` must carry a `review_ref` whether or not it is forced — see [Forced rewinds out of review](#forced-rewinds-out-of-review).
+**Force override**: Any transition can be forced with `--force --actor <name> --reason <text>`. Forced transitions from terminal states (done, canceled) are allowed. All force events carry a full audit trail. Force moves only along an edge the Mission's recorded lifecycle declares. A forced rewind out of review records the review it cites, or none — see [Forced rewinds out of review](#forced-rewinds-out-of-review).
 
 ### Guard Conditions
 
@@ -266,35 +266,32 @@ blocked     -> canceled
 | `approved -> in_progress` | Review feedback reference required | "Missing review feedback reference" |
 | `approved -> planned` | Review feedback reference required | "Missing review feedback reference" |
 | `in_progress -> planned` | Reason required | "Transition in_progress -> planned requires reason" |
-| `in_review -> in_progress` | `review_ref` required (rail: the status emit path derives it from `review_result.reference` when no `--review-ref` was given) | a forced rewind without one: "Transition in_review -> in_progress requires review_ref: ..."; an unforced one is refused by the `in_review` review_result guard |
-| `for_review -> in_progress` (forced) | `review_ref` required — force does **not** override it | "Transition for_review -> in_progress requires review_ref: ..." |
-| `approved -> in_progress` (forced) | `review_ref` required — force does **not** override it | "Transition approved -> in_progress requires review_ref: ..." |
+| `in_review -> in_progress` (unforced) | `review_ref` required (the status emit path derives it from `review_result.reference` when no `--review-ref` was given) | "Transition requires review_ref (review feedback reference)" |
+| `for_review -> in_progress` (unforced) | `review_ref` required | "Transition requires review_ref (review feedback reference)" |
 | Any forced transition | Actor AND reason required | "Force transitions require actor and reason" |
 
 ### Forced rewinds out of review
 
-`for_review` has no backward edge in the lane graph, so `for_review -> in_progress` is
-reachable **only** by force. That makes the force gate the only gate on the edge, and a
-force carrying nothing but `--reason` used to append a
-`for_review -> in_progress` event with `review_ref: null` — an event `status validate`
-refuses (`for_review->in_progress without review_ref`). Because a ledger is append-only, the
-row was permanent. The `approved -> in_progress` reopen had the same defect on its forced arm (#6955).
+An unforced rewind into `in_progress` from `for_review`, `in_review` or `approved` must cite the
+review it acts on. That rule is Core's own (`wp_state.integrity_refusal`); the edge set is
+`REVIEW_REF_REQUIRED_EDGES`: `for_review -> in_progress` (#6514), `approved -> in_progress` (#6955)
+and `in_review -> in_progress` (#7080). A `migration:` actor is exempt, because it reconstructs state.
 
-The requirement is therefore **force-insurmountable**. `--force --reason` still overrides a
-missing edge or a guard, but it cannot override this: a rewind out of review must cite the
-review feedback it is rewinding.
+`--force --reason` lifts the rule. A forced move records the pointer the caller gave, or no
+`review_ref` when there is none: the Events write contract makes the field optional, and the row's
+`force`, actor and reason say who rewound the work package and why (#8739).
 
-| Writer | Supplies the pointer how |
+| Writer | `review_ref` it records |
 |---|---|
-| `spec-kitty agent status emit --to in_progress` | the caller's `--review-ref <ref>`, or — since #7080 — the `reference` of the structured `--review-result-json` outcome; a request with neither is refused |
-| `spec-kitty agent tasks move-task --to in_progress` | the supplied review-feedback file, `force-override` (the command's own sentinel for an operator rewind, set for both the explicit `--force` form and the auto-promoted backward move, and since #6955 for the forced `approved -> in_progress` reopen), or the structured review result's `reference` |
-| `spec-kitty agent action implement` (implementer of record or `--force --note` withdrawal) | `force-override`, the same sentinel |
+| `spec-kitty agent status emit --to in_progress` | the caller's `--review-ref <ref>`, or the `reference` of the structured `--review-result-json` outcome (#7080), or none when forced; an unforced request with neither is refused |
+| `spec-kitty agent tasks move-task --to in_progress` | the supplied review-feedback file on the `approved` reopen, or the structured review result's `reference`, or none; without a pointer the command forces the move |
+| `spec-kitty agent action implement` (implementer of record or `--force --note` withdrawal) | none |
 
-A supplied `--review-feedback-file` on the `approved` reopen always wins over the sentinel:
-the row records the file path, and the move is force-free unless the caller explicitly
+With a `--review-feedback-file`, the `approved` reopen is force-free unless the caller explicitly
 passed `--force` (the reopen is still not a rejected verdict and mints no rejection review
-cycle). `force-override` is a marker, not a path: no reader resolves it to an artifact, and
-the implementer projection reads it as an operator rewind, never as a reviewer verdict.
+cycle). The implementer projection reads a rewind that cites no review as implementing work, never
+as a reviewer's verdict: whoever forced it cannot approve the result as an independent reviewer. It
+reads `force-override`, the marker earlier development builds recorded there, the same way.
 
 The generic doors (`agent status emit`, the batch and coordination
 shells) get the derivation from `status/transition_pipeline.py::prepare_transition`, the
@@ -305,16 +302,6 @@ only this edge, and it fills an **absent** pointer only: a caller's `--review-re
 recorded unchanged, a pointer that disagrees with `review_result.reference` is refused by
 the consistency guard on an unforced move (a forced move skips that guard, as before), and
 a blank or non-string structured reference is not a pointer.
-
-The edge set (`REVIEW_REF_REQUIRED_EDGES`) holds the edges whose persisted events the
-shared `spec_kitty_events` contract gates on `review_ref`: `for_review -> in_progress`
-(#6514), `approved -> in_progress` (#6955) and `in_review -> in_progress` (#7080). A
-`migration:` actor is exempt from the write-path refusal (it reconstructs state; same
-precedent as the #5446 note rule), though the auditor still reports such a row. A forced
-`approved -> planned` rewind is likewise outside this family: the sentinel fill follows the
-edge set and the evidence-gated reopen arm covers only `in_progress`, so that row still
-records `force: true` with `review_ref: null` — a forced rewind out of review does not by
-itself imply a pointer.
 
 A refused command exits non-zero, names `review_ref` and `--review-ref`, and records nothing. The rule is
 evaluated during validation, before the move is sent to the write service.

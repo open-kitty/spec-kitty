@@ -121,8 +121,8 @@ def test_wp03_log_as_recorded_fails_closed() -> None:
     rewinder's own submission cannot complete the claim it rewound, so the same-tool approval stays refused."""
     events = [
         *_wp03_until_review(),
-        _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, CARLA_AS_REVIEWER, force=True, review_ref="force-override"),
-        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, CARLA, force=True, review_ref="force-override"),
+        _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, CARLA_AS_REVIEWER, force=True),
+        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, CARLA, force=True),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, CARLA),
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA),
     ]
@@ -175,7 +175,7 @@ def test_a_forcers_own_submission_cannot_complete_the_claim_it_rewound() -> None
     """S4: a same-tool reviewer forces a rewind and submits; the bare implementer stays unproven."""
     events = [
         *_wp03_until_review(),
-        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True, review_ref="force-override"),
+        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, RENATA),
     ]
     assert implementer_identities(events, "WP03") == ("claude::", "claude::reviewer-renata")
@@ -221,7 +221,7 @@ def test_a_third_identitys_forced_rewind_does_not_become_the_implementer_of_reco
         _ev(Lane.PLANNED, Lane.CLAIMED, claim),
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, claim),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, claim),
-        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, intruder, force=True, review_ref="force-override"),
+        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, intruder, force=True),
     ]
     assert latest_implementer_identity(events, "WP03") == "claude::python-pedro"
     # The original implementer still cannot approve its own work...
@@ -236,7 +236,7 @@ def test_a_forced_same_tool_rewind_with_another_profile_does_not_replace_the_cla
     claim = _actor("claude", "python-pedro", "implementer")
     events = [
         _ev(Lane.PLANNED, Lane.CLAIMED, claim),
-        _ev(Lane.APPROVED, Lane.IN_PROGRESS, RENATA, force=True, review_ref="force-override"),
+        _ev(Lane.APPROVED, Lane.IN_PROGRESS, RENATA, force=True),
     ]
     assert latest_implementer_identity(events, "WP03") == "claude::python-pedro"
     assert implementer_identities(events, "WP03") == ("claude::python-pedro", "claude::reviewer-renata")
@@ -246,7 +246,7 @@ def test_a_forced_rewind_that_agrees_with_a_bare_claim_is_kept_beside_it() -> No
     """S4: a forced rewind by a same-tool reviewer never fills the claim, so the bare implementer stays unproven."""
     events = [
         *_wp03_until_review(),
-        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True, review_ref="force-override"),
+        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True),
     ]
     assert implementer_identities(events, "WP03") == ("claude::", "claude::reviewer-renata")
     assert not independent_of_implementers(implementer_identities(events, "WP03"), "claude:sonnet:implementer-ivan")
@@ -274,7 +274,7 @@ def test_an_unforced_unblock_does_not_wipe_the_forced_reopener(unblocker: str) -
     events = [
         _ev(Lane.PLANNED, Lane.CLAIMED, a),
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, a),
-        _ev(Lane.APPROVED, Lane.IN_PROGRESS, x, force=True, review_ref="force-override"),
+        _ev(Lane.APPROVED, Lane.IN_PROGRESS, x, force=True),
         _ev(Lane.IN_PROGRESS, Lane.BLOCKED, x),
         _ev(Lane.BLOCKED, Lane.IN_PROGRESS, x if unblocker == "X" else a),
     ]
@@ -364,7 +364,7 @@ def test_the_implementer_completes_its_bare_claim_after_pulling_its_work_back() 
         _ev(Lane.PLANNED, Lane.CLAIMED, BARE_IMPL),
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, BARE_IMPL),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, BARE_IMPL),
-        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True, review_ref="force-override"),
+        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude:sonnet:implementer-ivan"),
     ]
     assert implementer_identities(events, "WP03") == ("claude:sonnet:implementer-ivan",)
@@ -381,7 +381,7 @@ def test_a_forced_claim_never_ends_a_pending_cycle() -> None:
         _ev(Lane.PLANNED, Lane.CLAIMED, "implement-command"),
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, "implement-command"),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, a),
-        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, x, force=True, review_ref="force-override"),
+        _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, x, force=True),
     ]
     identities = implementer_identities(events, "WP03")
     assert identities == ("claude::python-pedro", "codex::operator-olga")
@@ -393,6 +393,6 @@ def test_a_less_specific_pull_back_by_the_implementer_adds_nothing() -> None:
     events = [
         _ev(Lane.PLANNED, Lane.CLAIMED, BARE_IMPL),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude:sonnet:implementer-ivan"),
-        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True, review_ref="force-override"),
+        _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True),
     ]
     assert implementer_identities(events, "WP03") == ("claude:sonnet:implementer-ivan",)

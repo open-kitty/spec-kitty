@@ -53,11 +53,11 @@ logger = logging.getLogger(__name__)
 #: still present in older event logs (#2267).
 REVIEW_FEEDBACK_SENTINELS = frozenset({"force-override", "action-review-claim", "workflow-review-claim"})
 
-#: The operator-rewind marker (#6955): a sanctioned, non-resolvable ``review_ref``
-#: meaning "an operator drove this rewind", NOT "a reviewer sent it back" and not a
-#: review claim. Readers that classify a lane event as a *reviewer act* must exclude
-#: it -- an approved-reopen forced by the operator is an implementing claim, not a
-#: reviewer verdict (``status.review_roles``).
+#: The operator-rewind marker (#6955): "an operator drove this rewind", not a review.
+#: Core no longer writes it (#8739: a forced move that cites no review records no
+#: ``review_ref``), but a row recorded earlier can hold it and a caller can type it.
+#: ``status.review_roles`` must not take it for a reviewer's verdict: the operator who
+#: forced the rewind would then pass as independent of the work.
 OPERATOR_REWIND_SENTINEL = "force-override"
 
 

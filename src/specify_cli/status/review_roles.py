@@ -76,12 +76,12 @@ def _is_reviewer_rework_verdict(event: StatusEvent) -> bool:
     The retrospective signal reads another variant of "what counts as a reviewer verdict":
     ``review.rejection_signal.is_documented_review_rejection`` (#2267).
 
-    The operator-rewind sentinel (``force-override``) is NOT a reviewer verdict
-    (#6955): it means "an operator forced this rewind", so the actor *is* the
-    implementer of record for the rework that follows. Reading it as a reviewer
-    verdict made a forced ``approved -> in_progress`` reopen invisible to this
-    projection, which in turn made a later approval by the same actor look like an
-    independent review. The review-claim markers in the same sentinel set stay
+    A forced rewind that cites no review has no ``review_ref`` and is NOT a reviewer
+    verdict: its actor *is* the implementer of record for the rework that follows. The
+    ``force-override`` marker, which Core recorded there before #8739, means the same
+    (#6955). Reading either as a reviewer verdict hides a forced
+    ``approved -> in_progress`` reopen from this projection, and a later approval by the
+    same actor looks like an independent review. The review-claim markers in the same sentinel set stay
     counted -- they are reviewer acts (``test_review_roles`` pins the legacy
     review-claim case).
     """

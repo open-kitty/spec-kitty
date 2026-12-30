@@ -6,7 +6,7 @@ acceptance are pinned on ``agent status emit`` in
 ``tests/status/test_forced_rewind_requires_review_ref.py``
 (``test_invalid_forced_rewind_is_refused_before_append`` and
 ``test_pointer_carrying_forced_rewind_still_appends``). This module keeps the other half:
-``move-task``'s own rewind, which supplies its ``force-override`` sentinel, now along Open Packs
+``move-task``'s own rewind, which cites no review when it has none (#8739), along Open Packs
 v0.6.0's declared withdraw edge; force crosses only declared edges (FR-009). The second
 generic door this module once drove, the orchestrator API's ``transition``, was retired with
 that interface (#8569).
@@ -52,7 +52,7 @@ def test_move_task_rewind_from_for_review_walks_the_declared_withdraw_edge(tmp_p
 
     v0.6.0 authors the operator's withdrawal (``for_review -> in_progress``, event ``withdraw``,
     ``authority: operator``, guarded by ``review-ref``). ``move-task``'s rewind lands along that
-    declared edge with its ``force-override`` sentinel, and the edge's operator authority is
+    declared edge with no ``review_ref``, and the edge's operator authority is
     decided at the move (asserted while no resolver answers).
     """
     from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
@@ -65,7 +65,7 @@ def test_move_task_rewind_from_for_review_walks_the_declared_withdraw_edge(tmp_p
     assert result.exit_code == 0, result.output
     last = _last_move(m)
     assert (last["from_lane"], last["to_lane"]) == ("for_review", "in_progress")
-    assert last["review_ref"] == "force-override"
+    assert last.get("review_ref") is None
     assert '"kind": "operator"' in result.output and "the edge for_review -> in_progress" in result.output
 
 
@@ -95,4 +95,4 @@ def test_move_task_explicit_force_rewind_lands_on_the_declared_edge_only(tmp_pat
     assert result.exit_code == 0, result.output
     last = _last_move(m)
     assert (last["from_lane"], last["to_lane"]) == ("for_review", "in_progress")
-    assert last["review_ref"] == "force-override"
+    assert last.get("review_ref") is None

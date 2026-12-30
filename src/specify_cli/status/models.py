@@ -570,7 +570,7 @@ class StatusEvent:
     # JSONL uncorrupted; see :data:`ActorField` / :func:`decode_actor`.
     actor: ActorField
     force: bool
-    execution_mode: str  # "worktree" or "direct_repo"
+    execution_mode: str | None  # "worktree" or "direct_repo"; optional in the Events contract
     reason: str | None = None
     # Provenance discriminator for the human ``reason`` (FR-001, mission
     # completion-terminal-state). ``"operator"`` iff the reason was authored by
@@ -643,7 +643,7 @@ class StatusEvent:
             # a scalar is coerced to ``str`` (decode_actor guards the trap).
             actor=decode_actor(data["actor"]),
             force=data["force"],
-            execution_mode=data["execution_mode"],
+            execution_mode=data.get("execution_mode"),
             reason=data.get("reason"),
             # None for legacy events written before reason_source existed (NFR-002).
             reason_source=data.get("reason_source"),

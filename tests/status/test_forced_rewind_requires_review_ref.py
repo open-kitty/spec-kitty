@@ -3,8 +3,8 @@
 #6514: a forced ``for_review -> in_progress`` once appended a row with ``review_ref: null``
 that ``agent status validate`` then refused for good. The requirement is Core's integrity check
 on an unforced rewind (``status.wp_state.integrity_refusal``). A forced one bridges the authored
-``review-ref`` guard of its declared edge (Operator ruling, 26 Dec 2026) and records the
-operator-rewind marker, because the Events contract requires a pointer forced or not. No force crosses an undeclared edge (FR-009,
+``review-ref`` guard of its declared edge (Operator ruling, 26 Dec 2026) and records no
+``review_ref`` when it cites no review (#8739): the Events 13 write contract makes it optional. No force crosses an undeclared edge (FR-009,
 ``tests/status/test_recorded_lifecycle_legality.py``).
 """
 
@@ -15,8 +15,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from spec_kitty_events import StatusTransitionPayload
-from spec_kitty_events import validate_transition as validate_wire_transition
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
@@ -137,7 +135,7 @@ def repo_in_gated_lane(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[
 @pytest.mark.regression
 def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(repo_in_gated_lane: tuple[Path, str]) -> None:
     """The lifecycle declares ``-> in_progress`` from this lane under its ``review-ref`` guard: force bridges that guard,
-    and the row records the operator-rewind marker, so the Events contract and ``agent status validate`` accept it."""
+    and the row says it cites no review. The write service takes it and ``agent status validate`` passes (#8739)."""
     repo, lane = repo_in_gated_lane
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
     rows_before = len(_rows(feature_dir))
@@ -148,11 +146,7 @@ def test_a_forced_gated_rewind_on_a_declared_edge_yields_to_its_authored_guard(r
     assert len(_rows(feature_dir)) == rows_before + 1
     appended = _lane_rows(_rows(feature_dir))[-1]
     assert (appended["from_lane"], appended["to_lane"], appended["force"]) == (lane, "in_progress", True)
-    assert appended["review_ref"] == "force-override"
-    contract = validate_wire_transition(
-        StatusTransitionPayload.model_validate({key: appended[key] for key in StatusTransitionPayload.model_fields if key in appended})
-    )
-    assert contract.valid, contract.violations
+    assert appended.get("review_ref") is None
     payload = json.loads(_invoke(repo, ["validate", "--mission", _MISSION_SLUG, "--json"]).stdout)
     assert payload["errors"] == [], payload
 
@@ -164,7 +158,7 @@ def test_pointer_carrying_gated_rewind_still_appends(repo_in_gated_lane: tuple[P
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG
     before = len(_rows(feature_dir))
 
-    result = _forced_rewind(repo, "--review-ref", "force-override")
+    result = _forced_rewind(repo, "--review-ref", "review-cycle://WP01/1")
 
     assert result.exit_code == 0, result.stdout
     assert json.loads(result.stdout)["to_lane"] == "in_progress"
@@ -173,7 +167,7 @@ def test_pointer_carrying_gated_rewind_still_appends(repo_in_gated_lane: tuple[P
     appended = _lane_rows(rows)[-1]
     assert (appended["from_lane"], appended["to_lane"]) == (lane, "in_progress")
     assert appended["force"] is True
-    assert appended["review_ref"] == "force-override"
+    assert appended["review_ref"] == "review-cycle://WP01/1"
     _assert_validate_clean(repo)
 
 
@@ -194,8 +188,6 @@ def _ctx(**overrides: object):
     ("from_lane", "to_lane"),
     [
         ("for_review", "in_progress"),
-        # #6955: a pointerless forced rewind from `approved` also recorded a row
-        # hosted sync rejects.
         ("approved", "in_progress"),
         # #7080 closed the #6955 deferral. ``in_review -> in_progress`` is admitted here
         # only when the request carries a pointer, and the status emit path now derives
@@ -232,8 +224,8 @@ def test_requires_review_ref_excludes_every_other_edge(from_lane: str, to_lane: 
     assert requires_review_ref(from_lane, to_lane) is False
 
 
-@pytest.mark.parametrize("review_ref", ["force-override", "review-cycle://WP01/1"])
-def test_a_forced_rewind_with_a_pointer_is_admitted(review_ref: str) -> None:
+@pytest.mark.parametrize("review_ref", [None, "review-cycle://WP01/1"])
+def test_a_forced_rewind_is_admitted_with_or_without_a_pointer(review_ref: str | None) -> None:
     assert _decide("for_review", "in_progress", _ctx(review_ref=review_ref)) == (True, None)
 
 
@@ -256,26 +248,15 @@ def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str
     assert error is not None and "review_ref" in error
 
 
-def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> None:
-    """#6514: the backward move is promoted to a forced rewind, so it must cite one.
+@pytest.mark.parametrize("old_lane", ["for_review", "approved"])
+@pytest.mark.parametrize("target_lane", ["in_progress", "planned"])
+@pytest.mark.parametrize("explicit_force", [False, True])
+def test_a_forced_plan_with_no_review_cites_none(old_lane: str, target_lane: str, explicit_force: bool) -> None:
+    """#8739: ``move-task`` forces the rewind either way, and a review it does not have is not made up."""
+    plan = _plan(old_lane, target_lane, force=explicit_force)
 
-    Before this, ``move-task`` set the ``force-override`` sentinel only for an explicit
-    ``--force``. An unforced ``for_review -> in_progress`` was auto-promoted to
-    ``emit_force=True`` with ``review_ref=None`` -- the same row ``status validate``
-    refuses. Both force routes now carry the one sentinel.
-    """
-    from specify_cli.cli.commands.agent.tasks_transition_core import build_transition_plan
-
-    for explicit_force in (False, True):
-        plan = build_transition_plan(
-            old_lane="for_review",
-            target_lane="in_progress",
-            force=explicit_force,
-            review_feedback_pointer=None,
-            note_text=None,
-        )
-        assert plan.emit_force is True, f"force={explicit_force}: the rewind is no longer forced"
-        assert plan.emit_review_ref == "force-override", f"force={explicit_force}: no pointer on a forced rewind"
+    assert plan.emit_force is True
+    assert plan.emit_review_ref is None
 
 
 @pytest.mark.parametrize("review_ref", [0, 5, ["ref"], {"ref": 1}, 3.5])
@@ -325,35 +306,6 @@ def test_migration_actor_is_exempt_from_the_requirement() -> None:
     assert _decide("for_review", "in_progress", GuardContext(actor="codex")) == (False, "Transition requires review_ref (review feedback reference)")
 
 
-def test_move_task_for_review_to_planned_is_not_given_the_sentinel_by_the_edge_rule() -> None:
-    """The #6514 sentinel fill follows the owning edge set, not a wider copy of it.
-
-    ``for_review -> planned`` is not in ``REVIEW_REF_REQUIRED_EDGES`` (the validator does not
-    flag it). An explicit ``--force`` still gets ``force-override`` from the command's
-    long-standing rule; an auto-promoted move gets none from the new rule.
-    """
-    from specify_cli.cli.commands.agent.tasks_transition_core import build_transition_plan
-
-    def plan(force: bool):
-        return build_transition_plan(
-            old_lane="for_review",
-            target_lane="planned",
-            force=force,
-            review_feedback_pointer=None,
-            note_text="reset",
-        )
-
-    assert plan(True).emit_review_ref == "force-override"
-    auto = plan(False)
-    assert auto.emit_force is True
-    assert auto.emit_review_ref is None
-
-
-# ---------------------------------------------------------------------------
-# #6955: the emitter, the local set and the pinned contract must agree
-# ---------------------------------------------------------------------------
-
-
 def _plan(old_lane: str, target_lane: str = "in_progress", *, pointer: str | None = None, force: bool = False):
     from specify_cli.cli.commands.agent.tasks_transition_core import build_transition_plan
 
@@ -367,94 +319,13 @@ def _plan(old_lane: str, target_lane: str = "in_progress", *, pointer: str | Non
     )
 
 
-@pytest.mark.parametrize("old_lane", ["for_review", "approved"])
-def test_emitted_forced_family_rewind_cites_the_sentinel(old_lane: str) -> None:
-    """#6955: a forced rewind with no pointer still emits a wire-valid row."""
-    plan = _plan(old_lane)
-
-    assert plan.emit_force is True
-    assert plan.emit_review_ref == "force-override"
-
-
 def test_approved_reopen_with_a_pointer_stays_force_free_and_cites_it(tmp_path: Path) -> None:
-    """The #6845 arm, unchanged: usable evidence wins over the sentinel."""
+    """The #6845 arm, unchanged: usable evidence needs no force."""
     pointer = str(tmp_path / "review-feedback.md")
     plan = _plan("approved", pointer=pointer)
 
     assert plan.emit_force is False
     assert plan.emit_review_ref == pointer
-
-
-def _wire_payload(from_lane: str, to_lane: str, *, force: bool, review_ref: str | None, reason: str = "rewind"):
-    from spec_kitty_events.status import ExecutionMode, Lane, StatusTransitionPayload
-
-    return StatusTransitionPayload(
-        mission_slug=_MISSION_SLUG,
-        wp_id="WP01",
-        from_lane=Lane(from_lane),
-        to_lane=Lane(to_lane),
-        actor="codex",
-        force=force,
-        reason=reason,
-        execution_mode=ExecutionMode("direct_repo"),
-        review_ref=review_ref,
-        evidence=None,
-    )
-
-
-def test_local_edge_set_equals_the_contract_members_it_claims() -> None:
-    """`SC-003`/`FR-009`: one local set, holding exactly the contract's gated family.
-
-    The per-member half is the non-vacuity control: each member is proven to be a
-    real requirement of the *pinned dependency* (a pointerless payload is rejected,
-    its sentinel-carrying twin accepted), so the local set cannot be narrowed
-    without this failing -- and a member added beyond the contract fails here too.
-
-    #6955 pinned this as two members with ``in_review -> in_progress`` deliberately
-    absent, because the emit path did not turn a structured ``review_result`` into
-    a ``review_ref`` (follow-up #7080). That derivation now exists, so the third
-    member is here: the deferral flipped deliberately, in the pin that guarded it.
-    """
-    from spec_kitty_events.status import validate_transition
-
-    from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
-
-    expected = {
-        ("for_review", "in_progress"),
-        ("approved", "in_progress"),
-        ("in_review", "in_progress"),
-    }
-    assert {(from_lane.value, to_lane.value) for from_lane, to_lane in REVIEW_REF_REQUIRED_EDGES} == expected
-
-    for from_lane, to_lane in sorted(expected):
-        assert validate_transition(_wire_payload(from_lane, to_lane, force=True, review_ref=None)).valid is False, (
-            f"{from_lane} -> {to_lane}: the pinned contract no longer requires a review_ref, so the local set is now wider than the contract"
-        )
-        assert validate_transition(_wire_payload(from_lane, to_lane, force=True, review_ref="force-override")).valid is True
-
-
-def test_the_contract_is_the_released_pin_not_a_local_patch() -> None:
-    """`FR-009`: the fix conforms the payload; it never edits or re-pins the dependency."""
-    from importlib.metadata import version
-    from pathlib import Path
-
-    import spec_kitty_events
-    from packaging.requirements import Requirement
-    from packaging.version import Version
-
-    installed = version("spec-kitty-events")
-    package_path = Path(spec_kitty_events.__file__).resolve()
-    assert "site-packages" in package_path.parts, f"spec_kitty_events is not the installed package: {package_path}"
-
-    declared = [
-        Requirement(line.strip().strip(",").strip('"'))
-        for line in (Path("pyproject.toml").read_text(encoding="utf-8").splitlines())
-        if "spec-kitty-events" in line and line.strip().startswith('"')
-    ]
-    assert declared, "pyproject.toml no longer declares spec-kitty-events"
-    assert any(Version(installed) in req.specifier for req in declared), (
-        f"installed spec-kitty-events {installed} is outside the declared range {[str(r.specifier) for r in declared]}"
-    )
 
 
 @pytest.mark.parametrize("old_lane", ["for_review", "approved"])
@@ -477,10 +348,8 @@ def test_the_planner_reads_no_io_on_the_gated_family(old_lane: str, monkeypatch:
     pointer = str(tmp_path / "review-feedback.md")
     plan = _plan(old_lane, pointer=pointer)
 
-    # ``approved`` reads the supplied pointer; ``for_review``/``in_review`` take the
-    # sentinel (their pointer arms are the rejection writer's). Either way, the plan
-    # is produced with a wire-valid pointer and no I/O.
-    assert plan.emit_review_ref in (pointer, "force-override")
+    # Only the ``approved`` reopen cites the supplied pointer; ``for_review``'s is the rejection writer's.
+    assert plan.emit_review_ref == (pointer if old_lane == "approved" else None)
 
 
 # ---------------------------------------------------------------------------
@@ -497,12 +366,12 @@ def test_force_bridges_the_authored_review_ref_guard_on_the_added_edges(from_lan
 
 
 # ---------------------------------------------------------------------------
-# #7080: the contract's third gated rewind, ``in_review -> in_progress``
+# #7080: the third gated rewind, ``in_review -> in_progress``
 #
 # Its evidence is a STRUCTURED review result, which the status emit path never
 # turned into a ``review_ref`` (#6955 deferred the edge for exactly this reason).
 # The pointerless refusal is covered by the gated-lane fixture above; these pin
-# that the structured reference becomes the recorded, wire-valid pointer.
+# that the structured reference becomes the recorded pointer.
 # ---------------------------------------------------------------------------
 
 _REVIEW_RESULT_JSON = json.dumps({"reviewer": "reviewer-renata", "verdict": "changes_requested", "reference": "review-cycle://WP01/7"})
@@ -513,37 +382,13 @@ def repo_in_in_review(tmp_path: Path) -> Path:
     return _repo_at(tmp_path, "in_review")
 
 
-def _assert_wire_valid(row: dict) -> None:
-    """Rebuild the recorded row as the shared wire payload and validate it (#7080).
-
-    Hosted sync enforces this contract, so a row it rejects is a row that never
-    propagates. This is the issue's own complaint, not a proxy.
-    """
-    from spec_kitty_events.status import ExecutionMode, Lane, StatusTransitionPayload, validate_transition
-
-    payload = StatusTransitionPayload(
-        mission_slug=row["mission_slug"],
-        wp_id=row["wp_id"],
-        from_lane=Lane(row["from_lane"]),
-        to_lane=Lane(row["to_lane"]),
-        actor=row["actor"] if isinstance(row["actor"], str) else "unknown",
-        force=row["force"],
-        reason=row["reason"],
-        execution_mode=ExecutionMode(row["execution_mode"]),
-        review_ref=row["review_ref"],
-        evidence=None,
-    )
-    result = validate_transition(payload)
-    assert result.valid is True, (row, getattr(result, "violations", None))
-
-
 @pytest.mark.regression
 @pytest.mark.parametrize("force", [True, False], ids=["forced", "review-loop"])
-def test_structured_review_result_threads_the_pointer_onto_the_wire(repo_in_in_review: Path, force: bool) -> None:
-    """#7080: the recorded row cites the structured review's reference and validates.
+def test_structured_review_result_threads_the_pointer_onto_the_row(repo_in_in_review: Path, force: bool) -> None:
+    """#7080: the recorded row cites the structured review's reference.
 
-    Before the fix the forced request appended ``review_ref: null`` -- wire-invalid
-    even though the caller had supplied a reference in structured form. The unforced
+    Before the fix the forced request appended ``review_ref: null`` although the
+    caller had supplied a reference in structured form. The unforced
     arm is the ordinary review loop (the legitimate write #6955 was protecting): the
     reviewer rejects and the structured result is the only evidence.
     """
@@ -565,5 +410,4 @@ def test_structured_review_result_threads_the_pointer_onto_the_wire(repo_in_in_r
     assert (appended["from_lane"], appended["to_lane"]) == ("in_review", "in_progress")
     assert appended["force"] is force
     assert appended["review_ref"] == "review-cycle://WP01/7", appended
-    _assert_wire_valid(appended)
     _assert_validate_clean(repo_in_in_review)

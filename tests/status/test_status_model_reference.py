@@ -1,9 +1,7 @@
 """The status reference states the gated rewind family (#6955, #6514).
 
 Docs rot silently. These are grep-level pins on the published reference page: if a
-future edit drops the force-insurmountable requirement, the writer table, or the
-reason it cannot be corrected afterwards, this fails instead of the
-operator learning about it from a dropped sync.
+future edit drops the gated rewinds or the writer table, this fails.
 """
 
 from __future__ import annotations
@@ -32,24 +30,16 @@ def test_the_page_names_the_gated_family(page: str) -> None:
     from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
 
     assert "Forced rewinds out of review" in page
-    assert "force-insurmountable" in page
     for from_lane, to_lane in sorted(REVIEW_REF_REQUIRED_EDGES):
         spelling = f"`{from_lane.value} -> {to_lane.value}`"
         assert spelling in page, f"{spelling} missing from the reference page"
 
 
 def test_the_page_states_which_each_writer_supplies(page: str) -> None:
-    """Every write door is named with the pointer it records, sentinel included."""
-    assert "force-override" in page
+    """Every write door is named with the pointer it records."""
     for writer in (
         "spec-kitty agent status emit --to in_progress",
         "spec-kitty agent tasks move-task --to in_progress",
         "spec-kitty agent action implement",
     ):
         assert writer in page, writer
-
-
-def test_the_page_says_a_recorded_rewind_without_a_pointer_was_permanent(page: str) -> None:
-    """Why the requirement cannot be forced past: a ledger is append-only, so the row cannot be corrected."""
-    assert "a ledger is append-only" in page
-    assert "#6955" in page

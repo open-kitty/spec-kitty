@@ -762,12 +762,11 @@ class TestDocumentedRejectionSignal:
         moves = [
             ("planned", "in_progress", {}),
             ("in_progress", "for_review", {}),
-            # ``move-task --force`` without feedback stamps the ``force-override``
-            # sentinel (tasks_transition_core); it is not a feedback pointer.
+            # ``move-task --force`` without feedback cites no review.
             (
                 "for_review",
                 "planned",
-                {"actor": "user", "force": True, "reason": "start over", "review_ref": "force-override"},
+                {"actor": "user", "force": True, "reason": "start over"},
             ),
             ("planned", "in_progress", {}),
             ("in_progress", "for_review", {}),

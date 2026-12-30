@@ -28,26 +28,14 @@ _REVIEWER_APPROVAL_REQUIRED = "Transition to approved/done requires evidence (re
 _DEPENDENCIES_UNSATISFIED = "Transition {source} -> {target} blocked: unsatisfied dependencies (force with reason to override)"
 _REVIEW_REF_REQUIRED = "Transition requires review_ref (review feedback reference)"
 
-#: Edges whose persisted events the status schema validator refuses without a
-#: ``review_ref``. ONE owning definition, consumed by the write path
-#: (:func:`integrity_refusal`, on an unforced move), by the auditor
-#: (``status.validate.validate_event_schema``) and by the emitter
-#: (``tasks_transition_core.build_transition_plan``'s sentinel fill) -- see
-#: :func:`requires_review_ref`. Force may bridge a guard; it does not record a rewind
-#: that names no review.
+#: Rewinds out of review that must cite the review they act on, unless forced. The rule is
+#: Core's own (:func:`integrity_refusal`): the Events write contract makes ``review_ref``
+#: optional, and a forced rewind that cites no review records none (#8739).
 #:
-#: Every edge in this set also needs a writer that supplies a
-#: pointer, or the gate refuses legitimate writes:
-#:
-#: - ``for_review -> in_progress`` (#6514): every door has a pointer to cite --
-#:   the caller's ``--review-ref`` or the command's ``force-override`` sentinel.
-#: - ``approved -> in_progress`` (#6955): the reopen cites an operator-supplied
-#:   feedback file or the same ``force-override`` sentinel.
-#: - ``in_review -> in_progress`` (#7080): its evidence is a STRUCTURED
-#:   ``review_result``, whose ``reference`` ``prepare_transition`` records as the
-#:   event's ``review_ref`` when the caller supplied none, so the gate does not
-#:   refuse the ordinary review loop. Do not remove that derivation without
-#:   removing the member.
+#: An unforced move on ``in_review -> in_progress`` carries its evidence as a STRUCTURED
+#: ``review_result``, whose ``reference`` ``prepare_transition`` records as the event's
+#: ``review_ref`` when the caller supplied none (#7080). Do not remove that derivation
+#: without removing the member, or the ordinary review loop is refused.
 REVIEW_REF_REQUIRED_EDGES: frozenset[tuple[Lane, Lane]] = frozenset(
     {
         (Lane.FOR_REVIEW, Lane.IN_PROGRESS),
@@ -58,18 +46,14 @@ REVIEW_REF_REQUIRED_EDGES: frozenset[tuple[Lane, Lane]] = frozenset(
 
 
 def requires_review_ref(from_lane: Lane | str, to_lane: Lane | str) -> bool:
-    """True when an event on this edge must carry a ``review_ref``.
+    """True when an unforced move on this edge must cite a ``review_ref``.
 
     A plain membership test over :data:`REVIEW_REF_REQUIRED_EDGES` (#6514, #6955, #7080),
-    tolerant of
-    raw lane strings (the auditor reads decoded event dicts). It answers only
-    *which* edges carry the requirement; *whether a given request satisfies it*
-    is :func:`has_review_ref`, which the writer (:func:`integrity_refusal`)
-    and the auditor (``status.validate.validate_event_schema``) both read.
+    tolerant of raw lane strings. It answers only *which* edges carry the requirement;
+    *whether a given request satisfies it* is :func:`has_review_ref`.
 
     An unknown lane string is not a member (``Lane(...)`` raises ``ValueError``),
-    so a malformed lane never makes this predicate raise; the schema validator's
-    canonical-lane finding already covers that case.
+    so a malformed lane never makes this predicate raise.
     """
     try:
         return (Lane(from_lane), Lane(to_lane)) in REVIEW_REF_REQUIRED_EDGES
@@ -80,9 +64,8 @@ def requires_review_ref(from_lane: Lane | str, to_lane: Lane | str) -> bool:
 def has_review_ref(review_ref: object) -> bool:
     """True when *review_ref* is a usable pointer: a non-blank string.
 
-    The single definition of "the requirement is satisfied", so the writer and the
-    auditor cannot disagree on whitespace or on a non-string that a corrupt log may
-    carry. A value that is not a string is not a pointer.
+    The single definition of "the requirement is satisfied", so its
+    readers cannot disagree on whitespace or on a non-string. A value that is not a string is not a pointer.
     """
     return isinstance(review_ref, str) and bool(review_ref.strip())
 
@@ -493,8 +476,8 @@ def integrity_refusal(source: Lane, target: Lane, ctx: TransitionInputs) -> str 
     2. **Force needs an actor and a reason** (:func:`_check_force`).
     3. **An unforced move on a ``REVIEW_REF_REQUIRED_EDGES`` edge cites its review feedback**
        (:func:`has_review_ref`); a ``migration:`` actor is exempt. Force bridges a declared
-       edge's guards, the authored ``review-ref`` guard included, and the pipeline records
-       the operator-rewind marker on it (``transition_pipeline._wire_review_ref``); an undeclared edge is refused forced or not (FR-009).
+       edge's guards, the authored ``review-ref`` guard included, and a forced
+       move that cites no review records none (#8739); an undeclared edge is refused forced or not (FR-009).
     4. **Every unforced exit from ``in_review``** carries a ``review_result``
        (:func:`_check_review_result`) **consistent** with the evidence and the
        ``review_ref`` (:func:`_check_review_result_consistency`).

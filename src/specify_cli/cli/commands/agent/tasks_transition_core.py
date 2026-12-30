@@ -82,12 +82,10 @@ from specify_cli.status import (
     GuardContext,
     Lane,
     lifecycle_allows_edge,
-    requires_review_ref,
     resolve_lane_alias,
     validate_transition,
 )
 from specify_cli.status import _actor_key, is_latest_implementer, is_participant, is_stand_in
-from specify_cli.review.cycle import OPERATOR_REWIND_SENTINEL, is_operator_rewind_sentinel
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
@@ -291,8 +289,6 @@ def build_transition_plan(
     emit_review_ref: str | None = None
     if (is_review_rejection_edge(old_lane, target_lane) or _is_approved_reopen(old_lane, target_lane)) and review_feedback_pointer:
         emit_review_ref = review_feedback_pointer
-    elif old_lane == Lane.FOR_REVIEW and resolve_lane_alias(target_lane) in (Lane.IN_PROGRESS, Lane.PLANNED) and force:
-        emit_review_ref = OPERATOR_REWIND_SENTINEL
 
     # A review rollback records which review sent the work back (#3307): a structured
     # ``review_result`` that carries a reference gives the row its ``review_ref``.
@@ -330,28 +326,11 @@ def build_transition_plan(
         emit_force = not legal_force_free
         original_reason = None if emit_reason is None or emit_reason.startswith("move-task: ") else emit_reason
         reason_parts = [f"backward rewind: {old_lane} -> {canonical_lane}"]
-        if review_feedback_pointer and not is_operator_rewind_sentinel(review_feedback_pointer):
+        if review_feedback_pointer:
             reason_parts.append(review_feedback_pointer)
         if original_reason:
             reason_parts.append(original_reason)
         emit_reason = ": ".join(reason_parts)
-
-    # #6514: whenever this plan EMITS force on a review-rewind edge it must carry a
-    # ``review_ref`` -- ``force-override`` is this command's established sentinel for an
-    # operator-driven rewind (``review.cycle.REVIEW_FEEDBACK_SENTINELS``). Until #6514 the
-    # sentinel was set only for an explicit ``--force``; an auto-promoted backward move
-    # (the branch above) emitted ``force=True`` with no pointer, which is the same row
-    # ``spec-kit status validate`` refuses (``for_review->in_progress without
-    # review_ref``). Filling it here, after ``emit_force`` is final, keeps the two force
-    # routes on one sentinel instead of two behaviours.
-    #
-    # #6955: the fill follows the owning edge set, so widening it to cover the
-    # ``approved -> in_progress`` reopen made this arm apply to that edge too -- the row that used to record
-    # ``force=True`` with ``review_ref: null``, which the status validator refuses. The
-    # command's forced behaviour is unchanged; only the pointer on the wire is, and it
-    # now matches what ``start_implementation_status`` already emits on this hop.
-    if emit_review_ref is None and emit_force and requires_review_ref(old_lane, canonical_lane):
-        emit_review_ref = OPERATOR_REWIND_SENTINEL
 
     transition_targets = _planned_hops(old_lane, canonical_lane, force=emit_force)
 
@@ -914,13 +893,15 @@ def _effective_note_text(req: MoveTaskRequest) -> tuple[str | None, bool]:
 
 
 def _approval_evidence(req: MoveTaskRequest) -> dict[str, Any] | None:
-    if req.target_lane not in _APPROVAL_LANES:
+    # The shell first plans without a reference and resolves one before the emit pass:
+    # no reference yet means no evidence yet, never a stand-in for one.
+    if req.target_lane not in _APPROVAL_LANES or not req.effective_approval_ref:
         return None
     return {
         "review": {
             "reviewer": req.effective_reviewer,
             "verdict": Lane.APPROVED,
-            "reference": req.effective_approval_ref or "force-override",
+            "reference": req.effective_approval_ref,
         },
     }
 

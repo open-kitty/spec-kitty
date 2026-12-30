@@ -57,13 +57,13 @@ def test_legacy_review_claim_for_review_to_in_progress_is_skipped() -> None:
     assert latest_implementer_actor(events, "WP01") == IMPL
 
 
-def test_forced_approved_reopen_with_the_operator_sentinel_is_counted() -> None:
-    """#6955: the operator-rewind sentinel is not a reviewer verdict.
+@pytest.mark.parametrize("review_ref", [None, "force-override"], ids=["cites-no-review", "older-row-marker"])
+def test_forced_approved_reopen_is_counted(review_ref: str | None) -> None:
+    """#6955, #8739: a rewind that cites no review is not a reviewer verdict.
 
-    ``approved -> in_progress`` without feedback now records ``force-override``
-    (the payload the pinned wire contract admits). Reading that marker as a
-    reviewer verdict hid the re-opener from this projection, so their own later
-    approval looked like an independent review.
+    Reading it as one hides the re-opener from this projection, so their own later
+    approval looks like an independent review. Rows written before #8739 carry the
+    ``force-override`` marker instead of no ``review_ref``.
     """
     reworker = "codex:gpt-5:implementer-ivan:implementer"
     events = [
@@ -72,7 +72,7 @@ def test_forced_approved_reopen_with_the_operator_sentinel_is_counted() -> None:
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, IMPL),
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, REVW),
         _ev(Lane.IN_REVIEW, Lane.APPROVED, REVW),
-        _ev(Lane.APPROVED, Lane.IN_PROGRESS, reworker, review_ref="force-override"),
+        _ev(Lane.APPROVED, Lane.IN_PROGRESS, reworker, review_ref=review_ref),
     ]
     assert latest_implementer_actor(events, "WP01") == reworker
 

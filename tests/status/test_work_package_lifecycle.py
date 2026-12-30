@@ -542,10 +542,7 @@ def test_operator_force_with_note_leaves_any_review_lane(tmp_path: Path, lane: L
     assert last.reason == "Operator force: reviewer is gone"
     assert last.force is True
     assert last.actor == "gemini"
-    if lane == Lane.FOR_REVIEW:
-        # #6514: the pointerless variant of this edge is now refused, so the
-        # withdrawal of record cites the force-override sentinel like move-task does.
-        assert last.review_ref == "force-override"
+    assert last.review_ref is None  # it withdraws the review and cites none (#8739)
 
 
 def _record_foundation_lifecycle(feature_dir: Path, tmp_path: Path) -> None:
