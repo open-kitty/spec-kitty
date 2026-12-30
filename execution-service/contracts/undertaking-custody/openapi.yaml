@@ -1,0 +1,640 @@
+openapi: 3.1.0
+info:
+  title: Undertaking Custody API
+  version: 0.1.0
+  license:
+    name: EUPL-1.2-or-later
+    identifier: EUPL-1.2+
+  summary: Read-only access to the authored material a repository holds for its undertakings.
+  description: >-
+    CANDIDATE contract, for evaluation. It may change before 1.0.0; every change is recorded in
+    CHANGELOG.md beside this file.
+
+
+    The service answers which undertakings a repository holds, which authored artefacts each
+    holds, what an artefact says now or at an identified revision, and which revisions it has.
+    It is read-only: it writes nothing to the repository, takes no lock in it and executes nothing.
+    It serves no status, no history of work and no governance; those are Events' and Charter's.
+
+
+    An undertaking is addressed by its identity (today a Mission's `mission_id`), never by a
+    path, a branch or the directory a caller runs in. An artefact is addressed by the
+    `artefactId` its listing issued. No request or answer carries a path of the host.
+
+
+    Committed material is the default. A working draft (a file changed in a working place and
+    not committed) is served only when the request names the workspace, and every answer says
+    which of the two it is (`state`).
+
+
+    The service listens on 127.0.0.1 only, on a port the operating system picks, and publishes
+    that port with a random bearer token in the endpoint file of its state directory. Every
+    route takes the token. LAUNCH.md beside this file is the process contract: the command
+    line, the state directory, the endpoint file, readiness, the stop and the exit codes. The
+    handshake, health and shutdown routes have the shapes of Events' `service-launch` contract.
+
+
+    Every non-2xx body is an RFC 9457 problem (`application/problem+json`) with a stable `code`.
+    Consumers branch on `code`, never on `title` or `detail`.
+servers:
+  - url: /api/v1
+tags:
+  - name: Service
+    description: Identity, health and shutdown, as in Events' service-launch contract.
+  - name: Undertakings
+    description: Which undertakings the repository holds, and where each one's current material is.
+  - name: Artefacts
+    description: The authored material of one undertaking.
+security:
+  - serviceToken: []
+paths:
+  /handshake:
+    get:
+      operationId: handshake
+      tags: [Service]
+      summary: What the running service is.
+      responses:
+        '200':
+          description: The service's identity.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Handshake' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+  /health:
+    get:
+      operationId: health
+      tags: [Service]
+      summary: Whether the service serves requests or drains.
+      responses:
+        '200':
+          description: The service's health.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+  /shutdown:
+    post:
+      operationId: shutdown
+      tags: [Service]
+      summary: Ask the service to drain and exit.
+      description: Answers 202 before it exits, removes its endpoint file and exits 0.
+      responses:
+        '202': { description: The service drains and exits. }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+  /openapi.yaml:
+    get:
+      operationId: getContract
+      tags: [Service]
+      summary: The contract document the service was built with.
+      responses:
+        '200':
+          description: This document.
+          content:
+            application/yaml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+  /undertakings:
+    get:
+      operationId: listUndertakings
+      tags: [Undertakings]
+      summary: A page of the undertakings the repository holds.
+      description: >-
+        One entry per identity found on any local branch or remote-tracking branch, newest
+        `undertakingId` first. An undertaking is listed whether or not any branch that holds it
+        is checked out. An entry whose current material cannot be told apart is listed with
+        `resolution: ambiguous` and no `source`; it is not left out.
+      parameters:
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/PageCursor' }
+      responses:
+        '200':
+          description: A page of undertakings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UndertakingPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /undertakings/{undertakingId}:
+    get:
+      operationId: getUndertaking
+      tags: [Undertakings]
+      summary: One undertaking, with every ref that holds it.
+      parameters:
+        - { $ref: '#/components/parameters/UndertakingId' }
+      responses:
+        '200':
+          description: >-
+            The undertaking. `holders` lists every ref that holds it, so a consumer can resolve
+            an ambiguous one by naming a `ref`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UndertakingDetail' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /undertakings/{undertakingId}/artefacts:
+    get:
+      operationId: listArtefacts
+      tags: [Artefacts]
+      summary: The eligible artefacts of one undertaking.
+      description: >-
+        Committed material: at the current revision, or at the one `ref` or `revision` names.
+        With `workspace`, the material as it stands in that working place, drafts included.
+        Artefacts that are not eligible (a dot segment, a symbolic link, a credential-like name,
+        Events' own records) are not listed. An artefact that is held but cannot be served as
+        text is listed with `readable: false` and the `unreadableReason`.
+      parameters:
+        - { $ref: '#/components/parameters/UndertakingId' }
+        - { $ref: '#/components/parameters/Ref' }
+        - { $ref: '#/components/parameters/Revision' }
+        - { $ref: '#/components/parameters/Workspace' }
+      responses:
+        '200':
+          description: The listing, with the source it was read from.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtefactListing' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SourceAmbiguous' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /undertakings/{undertakingId}/artefacts/content:
+    get:
+      operationId: getArtefactContent
+      tags: [Artefacts]
+      summary: The bytes of one artefact.
+      description: >-
+        The artefact's bytes, with a media type. The answer's headers carry its provenance:
+        `Custody-State`, `Custody-Revision`, `Custody-Ref`, `Custody-Selection`,
+        `Custody-Content-Hash`, and `Custody-Workspace` for a draft. `ETag` is the content
+        hash, so `If-None-Match` answers 304 for unchanged bytes.
+      parameters:
+        - { $ref: '#/components/parameters/UndertakingId' }
+        - { $ref: '#/components/parameters/ArtefactId' }
+        - { $ref: '#/components/parameters/Ref' }
+        - { $ref: '#/components/parameters/Revision' }
+        - { $ref: '#/components/parameters/Workspace' }
+      responses:
+        '200':
+          description: The artefact's bytes.
+          headers:
+            Custody-State: { $ref: '#/components/headers/CustodyState' }
+            Custody-Revision: { $ref: '#/components/headers/CustodyRevision' }
+            Custody-Ref: { $ref: '#/components/headers/CustodyRef' }
+            Custody-Selection: { $ref: '#/components/headers/CustodySelection' }
+            Custody-Content-Hash: { $ref: '#/components/headers/CustodyContentHash' }
+            Custody-Workspace: { $ref: '#/components/headers/CustodyWorkspace' }
+            ETag:
+              schema: { type: string }
+              description: The content hash, quoted.
+          content:
+            text/markdown: { schema: { type: string } }
+            text/plain: { schema: { type: string } }
+            application/json: { schema: { type: string } }
+            application/yaml: { schema: { type: string } }
+            text/csv: { schema: { type: string } }
+        '304': { description: The bytes equal the `If-None-Match` hash. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/Refused' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SourceAmbiguous' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/NotText' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /undertakings/{undertakingId}/artefacts/revisions:
+    get:
+      operationId: listArtefactRevisions
+      tags: [Artefacts]
+      summary: The committed revisions of one artefact, newest first.
+      description: >-
+        The commits that changed the artefact, in the history of the current source or of the
+        `ref` named. Each can be passed as `revision` to the listing and the content route. The
+        history does not follow a rename of the artefact. Working drafts are not revisions.
+      parameters:
+        - { $ref: '#/components/parameters/UndertakingId' }
+        - { $ref: '#/components/parameters/ArtefactId' }
+        - { $ref: '#/components/parameters/Ref' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+          description: The most revisions to return.
+        - name: after
+          in: query
+          schema: { $ref: '#/components/schemas/RevisionId' }
+          description: Return revisions older than this one; the `next` of the previous page.
+      responses:
+        '200':
+          description: A page of revisions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevisionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/Refused' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/SourceAmbiguous' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /undertakings/{undertakingId}/workspaces:
+    get:
+      operationId: listWorkspaces
+      tags: [Artefacts]
+      summary: The working places that hold the undertaking, and their uncommitted drafts.
+      description: >-
+        One entry per working place (a Git working tree of the repository) whose files include
+        the undertaking, with the artefacts that differ there from the commit it has checked
+        out. A working place is named by an opaque `workspaceId`, never by its path.
+      parameters:
+        - { $ref: '#/components/parameters/UndertakingId' }
+      responses:
+        '200':
+          description: The working places and their drafts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceListing' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/RequestRefused' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: >-
+        The random token the service wrote to its endpoint file (mode 0600 in its 0700 state
+        directory). It is never logged and never echoed in a body.
+  parameters:
+    UndertakingId:
+      name: undertakingId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UndertakingId' }
+    ArtefactId:
+      name: artefact
+      in: query
+      required: true
+      schema: { $ref: '#/components/schemas/ArtefactId' }
+      description: The `artefactId` a listing issued.
+    Ref:
+      name: ref
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 255 }
+      description: >-
+        A full ref name a holder entry issued (`refs/heads/...` or `refs/remotes/...`). Read from
+        that ref's tip instead of the current source. Not with `revision` or `workspace`.
+    Revision:
+      name: revision
+      in: query
+      schema: { $ref: '#/components/schemas/RevisionId' }
+      description: >-
+        Read the material as committed at this revision. It must be reachable from a branch or
+        remote-tracking branch of the repository. Not with `ref` or `workspace`.
+    Workspace:
+      name: workspace
+      in: query
+      schema: { $ref: '#/components/schemas/WorkspaceId' }
+      description: >-
+        Read the material as it stands in this working place, uncommitted changes included. Not
+        with `ref` or `revision`.
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    PageCursor:
+      name: pageCursor
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+      description: The `next` of the previous page.
+  headers:
+    CustodyState:
+      schema: { $ref: '#/components/schemas/MaterialState' }
+    CustodyRevision:
+      schema: { $ref: '#/components/schemas/RevisionId' }
+      description: The commit the bytes were read at; for a draft, the commit its working place has checked out.
+    CustodyRef:
+      schema: { type: string }
+      description: The ref the source was resolved from. Absent when a `revision` was named.
+    CustodySelection:
+      schema: { $ref: '#/components/schemas/Selection' }
+    CustodyContentHash:
+      schema: { $ref: '#/components/schemas/ContentHash' }
+    CustodyWorkspace:
+      schema: { $ref: '#/components/schemas/WorkspaceId' }
+      description: Present only for a working draft.
+  responses:
+    TokenInvalid:
+      description: The bearer token is missing or wrong (`token_invalid`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RequestRefused:
+      description: The Host, Origin or Sec-Fetch-Site guard refused the request, before the bearer check (`request_refused`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Refused:
+      description: >-
+        `request_refused` (the guard), or `artefact_refused`: the artefact is not eligible. The
+        problem's `reason` says why (`dot_segment`, `symbolic_link`, `credential_name`,
+        `events_record`, `not_a_file`, `outside_undertaking`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    BadRequest:
+      description: >-
+        `revision_invalid` (not a full commit id), `ref_invalid`, `artefact_invalid`,
+        `page_cursor_invalid`, or `selector_conflict` (more than one of `ref`, `revision`,
+        `workspace`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: >-
+        `undertaking_not_found` (no branch holds this identity), `artefact_not_found` (the
+        undertaking holds no such artefact at that source), `revision_unavailable` (the commit is
+        not in the repository, is not reachable from any branch, or does not hold the
+        undertaking), `ref_not_found` (no such ref, or it does not hold the undertaking), or
+        `workspace_not_found`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    SourceAmbiguous:
+      description: >-
+        `undertaking_source_ambiguous`: several branches hold different material for the
+        undertaking and none supersedes the others. `candidates` lists them; repeat the request
+        with `ref`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Problem' }
+              - type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    items: { $ref: '#/components/schemas/Holder' }
+    TooLarge:
+      description: '`artefact_too_large`: the artefact is over the read cap (2 MiB).'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotText:
+      description: '`artefact_not_text`: the artefact is not UTF-8 text.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: >-
+        `content_inaccessible` (the repository names the object but cannot supply it: a partial
+        clone, a damaged object, a working file that cannot be read), `repository_unavailable`
+        (the repository cannot be opened or read), or `service_draining`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    UndertakingId:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+      description: The undertaking's identity. Today a Mission's `mission_id` (a ULID).
+    ArtefactId:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: >-
+        Names one artefact within its undertaking, stable across revisions. Issued by a listing;
+        a consumer passes it back unchanged and does not build one.
+      examples: [spec.md, tasks/WP01-custody-index.md]
+    RevisionId:
+      type: string
+      pattern: '^[0-9a-f]{40}$'
+      description: A Git commit id.
+    WorkspaceId:
+      type: string
+      pattern: '^[0-9a-f]{16}$'
+      description: An opaque name of one working place of the repository. It reveals no path.
+    ContentHash:
+      type: string
+      pattern: '^sha256:[0-9a-f]{64}$'
+      description: The SHA-256 of the artefact's bytes.
+    MaterialState:
+      type: string
+      enum: [committed, working]
+      description: >-
+        `committed`: the bytes of a commit. `working`: the bytes of a file in a working place,
+        which may differ from every commit and may change or vanish without a revision.
+    Selection:
+      type: string
+      enum: [only, supersedes, recorded-branch, requested]
+      description: >-
+        Why this source. `only`: every holder has the same material. `supersedes`: the others
+        did not change the material since they forked. `recorded-branch`: several changed it,
+        and this is the branch the undertaking's own record names. `requested`: the request
+        named the `ref`, `revision` or `workspace`.
+    Holder:
+      type: object
+      additionalProperties: false
+      required: [ref, revision, current]
+      properties:
+        ref: { type: string, description: 'A full ref name: `refs/heads/...` or `refs/remotes/...`.' }
+        revision: { $ref: '#/components/schemas/RevisionId', description: The ref's tip. }
+        current:
+          type: boolean
+          description: Whether this ref holds the current material.
+    Source:
+      type: object
+      additionalProperties: false
+      required: [state, revision, selection]
+      description: Where an answer's material came from.
+      properties:
+        state: { $ref: '#/components/schemas/MaterialState' }
+        revision:
+          $ref: '#/components/schemas/RevisionId'
+          description: The commit read; for `working`, the commit the working place has checked out.
+        committedAt: { type: string, format: date-time, description: The commit time of `revision`. }
+        ref: { type: [string, 'null'], description: The ref the source was resolved from; null when a `revision` was named. }
+        selection: { $ref: '#/components/schemas/Selection' }
+        workspace: { $ref: '#/components/schemas/WorkspaceId' }
+    UndertakingSummary:
+      type: object
+      additionalProperties: false
+      required: [undertakingId, arrangement, handle, resolution]
+      properties:
+        undertakingId: { $ref: '#/components/schemas/UndertakingId' }
+        arrangement:
+          type: string
+          enum: [mission]
+          description: The kind of arrangement the identity belongs to. Only Missions today.
+        handle: { type: string, description: The undertaking's human handle (a Mission's slug). }
+        title: { type: [string, 'null'], description: Its display name, from its own record at the source. }
+        type: { type: [string, 'null'], description: The Mission Type its record names. }
+        createdAt: { type: [string, 'null'], format: date-time }
+        resolution:
+          type: string
+          enum: [resolved, ambiguous]
+        source:
+          oneOf:
+            - { $ref: '#/components/schemas/Source' }
+            - { type: 'null' }
+    UndertakingDetail:
+      allOf:
+        - { $ref: '#/components/schemas/UndertakingSummary' }
+        - type: object
+          required: [holders]
+          properties:
+            holders:
+              type: array
+              items: { $ref: '#/components/schemas/Holder' }
+    UndertakingPage:
+      type: object
+      additionalProperties: false
+      required: [items, next]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UndertakingSummary' }
+        next: { type: [string, 'null'], description: The cursor of the next page; null on the last. }
+    Artefact:
+      type: object
+      additionalProperties: false
+      required: [artefactId, kind, mediaType, size, readable]
+      properties:
+        artefactId: { $ref: '#/components/schemas/ArtefactId' }
+        kind:
+          type: [string, 'null']
+          description: >-
+            What the undertaking's recorded definition calls this artefact. Null when the
+            definition does not declare it or the undertaking records none.
+        mediaType: { type: string, examples: [text/markdown] }
+        size: { type: integer, minimum: 0, description: Bytes. }
+        contentHash:
+          oneOf:
+            - { $ref: '#/components/schemas/ContentHash' }
+            - { type: 'null' }
+          description: Null when the artefact is not readable.
+        readable: { type: boolean }
+        unreadableReason:
+          type: [string, 'null']
+          enum: [artefact_not_text, artefact_too_large, content_inaccessible, null]
+        draft:
+          type: [string, 'null']
+          enum: [added, modified, null]
+          description: >-
+            Only in a `working` listing: how the file differs from the commit its working place
+            has checked out. Null when it does not.
+    ArtefactListing:
+      type: object
+      additionalProperties: false
+      required: [undertakingId, source, artefacts]
+      properties:
+        undertakingId: { $ref: '#/components/schemas/UndertakingId' }
+        source: { $ref: '#/components/schemas/Source' }
+        artefacts:
+          type: array
+          items: { $ref: '#/components/schemas/Artefact' }
+    Revision:
+      type: object
+      additionalProperties: false
+      required: [revision, committedAt, change]
+      properties:
+        revision: { $ref: '#/components/schemas/RevisionId' }
+        committedAt: { type: string, format: date-time }
+        authoredAt: { type: string, format: date-time }
+        author: { type: string, description: The commit author's name. No e-mail address is served. }
+        summary: { type: string, description: The first line of the commit message. }
+        change:
+          type: string
+          enum: [added, modified, deleted]
+        contentHash:
+          oneOf:
+            - { $ref: '#/components/schemas/ContentHash' }
+            - { type: 'null' }
+          description: The artefact's content at this revision; null when deleted or not readable.
+        size: { type: [integer, 'null'] }
+    RevisionPage:
+      type: object
+      additionalProperties: false
+      required: [undertakingId, artefactId, source, items, next]
+      properties:
+        undertakingId: { $ref: '#/components/schemas/UndertakingId' }
+        artefactId: { $ref: '#/components/schemas/ArtefactId' }
+        source: { $ref: '#/components/schemas/Source' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Revision' }
+        next:
+          oneOf:
+            - { $ref: '#/components/schemas/RevisionId' }
+            - { type: 'null' }
+    Workspace:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, ref, revision, drafts]
+      properties:
+        workspaceId: { $ref: '#/components/schemas/WorkspaceId' }
+        ref: { type: [string, 'null'], description: The branch checked out there; null when detached. }
+        revision: { $ref: '#/components/schemas/RevisionId', description: The commit checked out there. }
+        drafts:
+          type: array
+          description: The eligible artefacts that differ from `revision` in this working place.
+          items:
+            type: object
+            additionalProperties: false
+            required: [artefactId, change]
+            properties:
+              artefactId: { $ref: '#/components/schemas/ArtefactId' }
+              change: { type: string, enum: [added, modified, deleted] }
+              modifiedAt: { type: [string, 'null'], format: date-time }
+    WorkspaceListing:
+      type: object
+      additionalProperties: false
+      required: [undertakingId, workspaces]
+      properties:
+        undertakingId: { $ref: '#/components/schemas/UndertakingId' }
+        workspaces:
+          type: array
+          items: { $ref: '#/components/schemas/Workspace' }
+    Handshake:
+      type: object
+      additionalProperties: false
+      required: [protocolVersions, serviceVersion, instanceId, repositoryId]
+      properties:
+        protocolVersions:
+          type: array
+          minItems: 1
+          items: { type: integer, minimum: 1 }
+        serviceVersion: { type: string }
+        instanceId: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
+        repositoryId:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            The lowercase hex SHA-256 of the real path of the `--root` the service was started
+            on, written with forward slashes: the digest Events' services answer for the same root.
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, instanceId]
+      properties:
+        status: { type: string, enum: [ready, draining] }
+        instanceId: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
+    Problem:
+      type: object
+      required: [title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string }
+        code: { type: string, description: A stable machine-readable code. Consumers branch on it. }
+        reason: { type: string, description: Why, for a code that has reasons. }
