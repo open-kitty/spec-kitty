@@ -131,10 +131,12 @@ def _short(sha: str) -> str:
 
 
 def _move_back(wp_id: str, mission_slug: str, *, landed: bool) -> str:
-    from specify_cli.consolidation.approved_bound import move_back_command
+    from specify_cli.consolidation.approved_bound import FEEDBACK_FILE_HINT, move_back_command
 
     command = move_back_command(wp_id, mission_slug)
-    return f'{command} --force --note "<why>"' if landed else command
+    if landed:
+        command = f'{command} --force --note "<why>"'
+    return f"{command} ({FEEDBACK_FILE_HINT})"
 
 
 def _check_wp_may_incorporate(row: Mapping[str, Any] | None, states: WorkStates, wp_id: str, mission_slug: str) -> None:

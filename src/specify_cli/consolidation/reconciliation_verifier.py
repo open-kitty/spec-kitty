@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from pathlib import Path
 
-from specify_cli.consolidation.approved_bound import move_back_command
+from specify_cli.consolidation.approved_bound import FEEDBACK_FILE_HINT, move_back_command
 from specify_cli.consolidation.git_probes import (
     GitProbeError,
     blob_id_at,
@@ -270,7 +270,7 @@ def _re_review_hint(merges: Sequence[UnreviewedMerge], mission_slug: str | None)
     review = "have the merge's resolution reviewed and approved again by an independent reviewer (the new approval must reach the merge)"
     if mission_slug:
         commands = "; ".join(move_back_command(wp_id, mission_slug) for wp_id in wp_ids)
-        route = f"Route: send {subject} back for rework ({commands}), {review}, then re-run spec-kitty consolidate --mission {mission_slug}."
+        route = f"Route: send {subject} back for rework ({commands}), {review}, then re-run spec-kitty consolidate --mission {mission_slug}. {FEEDBACK_FILE_HINT}"
     else:
         route = f"Route: send {subject} back for rework, {review}, then re-run the consolidation."
     return " ".join([*sentences, route])

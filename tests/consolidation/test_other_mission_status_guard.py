@@ -265,7 +265,7 @@ def test_recovery_for_a_lane_carried_change_undoes_it_on_the_lane_and_reviews_ag
     assert recovery.startswith("approved lane lane-a (WP01) carries this change")
     steps = re.findall(r"`([^`]+)`", recovery)
     assert steps == [
-        f"spec-kitty agent tasks move-task WP01 --to in_progress --mission {OWN}",
+        f"spec-kitty agent tasks move-task WP01 --to in_progress --mission {OWN} --review-feedback-file <file>",
         f"spec-kitty agent action implement WP01 --mission {OWN} --agent <agent>",
         f"git checkout main -- {rel}",
         f'spec-kitty safe-commit {rel} -m "Undo the change to another Mission\'s status file" --to-branch kitty/mission-{OWN}-lane-a',

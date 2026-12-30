@@ -158,8 +158,10 @@ def _reapprove_through_the_printed_recovery(project: LanesProject, refusal: str)
     """Run the move-back commands the refusal printed, then approve each work package again through the production status shell."""
     printed = re.findall(r"^\s+(spec-kitty agent tasks move-task .*)$", refusal, flags=re.MULTILINE)
     assert len(printed) == len(project.lane_ids), refusal
+    feedback = project.repo.parent / "what-to-review.md"
+    feedback.write_text("Review the commit the upgrade made on the lane.\n", encoding="utf-8")
     for command in printed:
-        argv = shlex.split(command)
+        argv = shlex.split(command.replace("<file>", shlex.quote(str(feedback))))
         moved = project.run(*argv[1:])
         assert moved.returncode == 0, f"the printed recovery command failed: {command}\n{_output(moved)}"
     for wp_id in project.lane_wps.values():

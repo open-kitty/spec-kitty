@@ -12,7 +12,7 @@ the target branch (git checkout <target> -- <path>) and commit". That fails twic
 The recovery now depends on where the change sits and whether the target has the path. Each case
 below drives the REAL CLI in an isolated HOME on a real git repository, makes ``consolidate``
 refuse, parses the commands out of the printed recovery, runs them in order (the only stand-ins
-are ``<agent>`` and the independent reviewer's approval, which a person performs), and checks
+are ``<agent>``, ``<file>`` and the independent reviewer's approval, which a person performs), and checks
 that the next ``consolidate`` lands with nothing lost:
 
 * :func:`test_lane_carried_change_recovers_as_printed` -- an approved lane modified (or added)
@@ -159,9 +159,12 @@ def _recovery_commands(output: str, path: str) -> list[str]:
 
 
 def _run(mission: _Mission, command: str, cwd: Path, agent: str) -> subprocess.CompletedProcess[str]:
-    """Run one printed command exactly as printed, with ``<agent>`` filled in; ``spec-kitty`` is the real CLI."""
-    assert "<" not in command.replace("<agent>", ""), f"unfilled placeholder in printed command: {command}"
-    argv = shlex.split(command.replace("<agent>", agent))
+    """Run one printed command exactly as printed, with ``<agent>`` and ``<file>`` filled in; ``spec-kitty`` is the real CLI."""
+    feedback = mission.repo.parent / "what-to-review.md"
+    feedback.write_text("Undo the change to the other Mission's status file.\n", encoding="utf-8")
+    filled = command.replace("<agent>", agent).replace("<file>", shlex.quote(str(feedback)))
+    assert "<" not in filled, f"unfilled placeholder in printed command: {command}"
+    argv = shlex.split(filled)
     if argv[0] == "spec-kitty":
         argv = [*_CLI, *argv[1:]]
     proc = subprocess.run(argv, cwd=cwd, env=mission.env, capture_output=True, text=True, timeout=400)

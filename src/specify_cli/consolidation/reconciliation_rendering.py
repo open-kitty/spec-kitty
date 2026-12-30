@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from specify_cli.consolidation.approved_bound import move_back_command
+from specify_cli.consolidation.approved_bound import FEEDBACK_FILE_HINT, move_back_command
 from specify_cli.consolidation.canceled_attestation import ATTEST_FLAG, ATTEST_REASON_FLAG
 from specify_cli.consolidation.reconciliation_claim_types import _GAP_ABSENT, CanceledDependencyContent, MissingApprovedContent, RevertedTargetChange
 from specify_cli.consolidation.reconciliation_other_mission import OtherMissionStatusChange
@@ -125,7 +125,7 @@ def other_mission_status_recovery(change: OtherMissionStatusChange, rerun: str, 
         f"(4) `spec-kitty agent tasks move-task {wp} --to for_review --mission {mission} --agent <agent>` "
         f"and have an independent reviewer approve {wp} again{others}, "
         + (f"(5) `{_clear_record(change)}` (clears this rolled-back attempt's record, so the re-run starts fresh), (6) " if clear_record else "(5) ")
-        + f"`{rerun}`"
+        + f"`{rerun}`. {FEEDBACK_FILE_HINT}"
     )
 
 

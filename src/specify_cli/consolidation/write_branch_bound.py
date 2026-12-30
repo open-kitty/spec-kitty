@@ -38,6 +38,7 @@ from pathlib import Path
 from specify_cli.status import StatusEvent, WindowGap, WindowOpen, WorkStates, window_open_of
 
 from .approved_bound import (
+    FEEDBACK_FILE_HINT,
     BoundRefusal,
     BoundRefusalCode,
     check_lane_effective,
@@ -550,6 +551,7 @@ def _window_block(windows: Sequence[BoundRefusal], mission_slug: str) -> list[st
         lines.extend(kept_out_lines([refusal for refusal in windows if not refusal.precedes_approvals]))
         lines.append(f"Recovery: Send {', '.join(wp_ids)} back for review and approve it again; the new approval then covers the commit:")
         lines.extend(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission_slug)}" for wp_id in wp_ids)
+        lines.append(FEEDBACK_FILE_HINT)
     if any(refusal.precedes_approvals for refusal in windows):
         lines.append(f"Recovery: {_PRE_WINDOW_RECOVERY}")
     lines.append("Then re-run spec-kitty consolidate.")

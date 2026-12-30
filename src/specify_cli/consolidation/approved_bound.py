@@ -176,7 +176,7 @@ def _short(sha: str | None) -> str:
 
 
 #: What ``<file>`` in :func:`move_back_command` holds; printed with it.
-_FEEDBACK_FILE_HINT = "Write in <file> what the new review must cover."
+FEEDBACK_FILE_HINT = "Write in <file> what the new review must cover."
 
 
 def move_back_command(wp_id: str, mission_slug: str) -> str:
@@ -210,7 +210,7 @@ def _send_back_recovery(wp_ids: Sequence[str], mission: str, purpose: str) -> li
     return [
         f"Recovery: send {', '.join(wp_ids)} back for review so {purpose}:",
         *(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission)}" for wp_id in wp_ids),
-        _FEEDBACK_FILE_HINT,
+        FEEDBACK_FILE_HINT,
         f"Then approve {pronoun} again and re-run spec-kitty consolidate.",
     ]
 
@@ -318,7 +318,7 @@ def _unreviewed_merge_block(group: Sequence[BoundRefusal], mission: str, term: _
         *findings[1:],
         f"Recovery: send {', '.join(wp_ids)} back for review:",
         *(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission)}" for wp_id in wp_ids),
-        _FEEDBACK_FILE_HINT,
+        FEEDBACK_FILE_HINT,
         'A work package that is already done needs --force --note "<why>" on that command.',
         f"Resolve the conflict if needed, submit for review, and have an independent reviewer approve again: the new approval must reach merge {merges}.",
     ]

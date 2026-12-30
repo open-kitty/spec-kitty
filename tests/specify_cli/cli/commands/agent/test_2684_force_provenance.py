@@ -27,15 +27,8 @@ Genuine-force positive control (persisted ``force`` truthfully ``True``):
   in_progress``) — non-vacuous: fails loudly if T007
   over-suppresses (silent provenance loss the other way).
 
-Truthful-force control (force-free-legal, but no CLI flag reaches its evidence):
-
-* ``approved -> in_progress`` — force-free-legal WITH a ``review_ref``, but the
-  caller-side seam that threads that ref lives in ``tasks_move_task.py`` (WP06-
-  owned) and no CLI flag reaches it, so the persisted force is truthfully ``True``
-  (T009 edge case: "force-free-legal edge but the caller omits evidence →
-  persisted force truthy (honest)"). Its evidence-supplied flip is proven at the
-  plan layer in
-  ``test_tasks_transition_core.py::test_non_force_backward_with_evidence_is_force_free``.
+``approved -> in_progress`` is force-free with a review to cite and refused without one (#8742):
+``test_tasks_backward_emit.py::test_a_reopen_without_a_review_is_refused_and_the_printed_command_reopens_it``.
 """
 
 from __future__ import annotations
@@ -218,45 +211,3 @@ def test_genuine_force_over_a_declared_guard_persists_force_truthy(tmp_path: Pat
 
     assert result.exit_code == 0, f"forced move failed:\n{result.output}"
     assert _persisted_force(feature_dir, wp_id) is True, "withdrawing from review via --force must persist force=True (genuine bypass)"
-
-
-# ---------------------------------------------------------------------------
-# Truthful-force control: force-free-legal edge whose evidence seam no CLI flag
-# reaches (the two ``in_review -> *`` edges were re-pointed force-free above once
-# WP06 threaded their ``review_result``; ``approved -> in_progress`` remains here).
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "starting_lane, target",
-    [
-        ("approved", "in_progress"),  # review_ref seam is caller-side; no CLI flag reaches it
-    ],
-)
-def test_wp02_window_edges_persist_force_truthy(tmp_path: Path, starting_lane: str, target: str) -> None:
-    """This edge is force-free-legal WITH a ``review_ref``, but the review_ref seam
-    is caller-side (``tasks_move_task.py``, WP06-owned) and no CLI flag reaches it,
-    so the persisted ``force`` is truthfully ``True`` — honest, not a false stamp.
-    (The two ``in_review -> *`` edges, which WP06 threads force-free, now live in
-    ``test_evidence_gated_backward_edge_persists_force_free``.)"""
-    mission_slug = f"prov-{starting_lane}-{target}"
-    wp_id = "WP05"
-    feature_dir = _seed_wp_in_lane(tmp_path, mission_slug=mission_slug, wp_id=wp_id, lane=starting_lane)
-    args = [
-        "move-task",
-        wp_id,
-        "--to",
-        target,
-        "--mission",
-        mission_slug,
-        "--no-auto-commit",
-    ]
-    if target == "planned":
-        args += ["--review-feedback-file", str(_feedback_file(tmp_path))]
-
-    result = _invoke(tmp_path, mission_slug, args)
-
-    assert result.exit_code == 0, f"move-task failed:\n{result.output}"
-    assert _persisted_force(feature_dir, wp_id) is True, (
-        f"{starting_lane} -> {target}: WP02 threads no force-free evidence, so the persisted force is honestly True (WP06 flips it)"
-    )
