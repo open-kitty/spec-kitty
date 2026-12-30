@@ -261,3 +261,8 @@ runs were repeated. The gallery transcripts are unchanged except for generated i
 
 Repeated once more on #8744's head `447f6c813b`, after #8745 landed: all seventeen transcripts match the
 evening's except for generated ids, times and process ids.
+
+And on the version that landed (`f3dd6a598d`, squashed to `main` as `ef99e35605`), with #8752 and the lander's
+last fixes: all seventeen runs end as before. The fifteen `glaze-trial` and `museum-show` transcripts match. The
+two `research-inquiry` ones differ in one thing: `mission-events.jsonl` and its two `.gitattributes` lines are no
+longer there, because #8752 retired that file.
