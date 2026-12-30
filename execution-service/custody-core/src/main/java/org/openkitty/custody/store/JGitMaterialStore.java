@@ -7,27 +7,33 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ObjectReader;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
+import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.AndTreeFilter;
 import org.eclipse.jgit.treewalk.filter.PathFilter;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
 import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.SystemReader;
 import org.openkitty.custody.Lru;
 
 /**
@@ -80,7 +86,7 @@ public final class JGitMaterialStore implements MaterialStore {
       } else {
         throw new RootRefused("the root is no Git repository");
       }
-      neverProbe(gitDir);
+      isolateFromHost();
       Repository repository = new FileRepositoryBuilder().setGitDir(gitDir.toFile()).setMustExist(true).build();
       // In memory only (never saved): read the commit-graph file when the repository has one.
       repository.getConfig().setBoolean("core", null, "commitGraph", true);
@@ -99,33 +105,111 @@ public final class JGitMaterialStore implements MaterialStore {
   }
 
   /**
-   * JGit measures a file system's timestamp resolution by creating a probe file in the directory it reads, here the
-   * repository, and saves the result in the user's JGit configuration. This service writes nothing to the repository, so
-   * the measurement is answered up front with JGit's own conservative fallback. The field is private to JGit; when a later
-   * JGit renames it this does nothing, and LAUNCH.md's "writes nothing" then needs another route.
+   * Cuts JGit off from the host's Git configuration. JGit's own reader runs {@code git} to find the system configuration,
+   * reads the user's {@code ~/.gitconfig}, and measures a file system's timestamp resolution by creating a probe file in
+   * the directory it reads (here: the repository), saving the result under the user's XDG configuration directory. This
+   * service executes nothing and writes nothing outside its state directory, so JGit is given empty in-memory
+   * configurations that answer the timestamp question up front, and sees no environment variable. The reader is
+   * process-wide, as JGit's is.
    */
-  @SuppressWarnings("unchecked")
-  private static void neverProbe(Path gitDir) {
-    try {
-      java.lang.reflect.Field cache = FS.FileStoreAttributes.class.getDeclaredField("attributeCache");
-      cache.setAccessible(true);
-      ((java.util.Map<java.nio.file.FileStore, FS.FileStoreAttributes>) cache.get(null))
-          .putIfAbsent(Files.getFileStore(gitDir), FS.FileStoreAttributes.FALLBACK_FILESTORE_ATTRIBUTES);
-    } catch (ReflectiveOperationException | IOException | RuntimeException unsupported) {
-      // Reading still works; JGit may then probe once per file system.
+  public static void isolateFromHost() {
+    if (!(SystemReader.getInstance() instanceof Isolated)) {
+      SystemReader.setInstance(new Isolated(SystemReader.getInstance()));
+    }
+  }
+
+  private static final class Isolated extends SystemReader.Delegate {
+
+    Isolated(SystemReader host) {
+      super(host);
+    }
+
+    @Override
+    public String getenv(String variable) {
+      return null;
+    }
+
+    @Override
+    public FileBasedConfig openSystemConfig(Config parent, FS fs) {
+      return new NoFile(parent, fs);
+    }
+
+    @Override
+    public FileBasedConfig openUserConfig(Config parent, FS fs) {
+      return new NoFile(parent, fs);
+    }
+
+    @Override
+    public FileBasedConfig openJGitConfig(Config parent, FS fs) {
+      return new NoFile(parent, fs);
+    }
+  }
+
+  /** A configuration with no file behind it: nothing is loaded, nothing is saved. */
+  private static final class NoFile extends FileBasedConfig {
+
+    NoFile(Config parent, FS fs) {
+      super(parent, null, fs);
+    }
+
+    @Override
+    public void load() {
+      // nothing to read
+    }
+
+    @Override
+    public void save() {
+      // nothing is written
+    }
+
+    @Override
+    public boolean isOutdated() {
+      return false;
+    }
+
+    /**
+     * Every file system is answered with a coarse timestamp resolution, so JGit never measures one. Coarse is the safe
+     * side: JGit reads a ref file again when it changed within this interval of being read.
+     */
+    @Override
+    public String getString(String section, String subsection, String name) {
+      if ("filesystem".equals(section) && ("timestampResolution".equals(name) || "minRacyThreshold".equals(name))) {
+        return "2 seconds";
+      }
+      return super.getString(section, subsection, name);
+    }
+
+    @Override
+    public String toString() {
+      return "NoFile";
     }
   }
 
   @Override
-  public List<RefTip> tips() {
+  public Refs refs() {
     try {
       List<RefTip> tips = new ArrayList<>();
+      Set<String> defaults = new LinkedHashSet<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
-        if (!ref.isSymbolic() && ref.getObjectId() != null) {
+        if (ref.isSymbolic()) {
+          String target = ref.getTarget().getName();
+          int remoteEnd = ref.getName().length() - "HEAD".length();
+          // refs/remotes/<remote>/HEAD -> refs/remotes/<remote>/<branch>: the remote's default branch.
+          if (ref.getName().startsWith(REMOTES) && ref.getName().endsWith("/HEAD") && target.startsWith(ref.getName().substring(0, remoteEnd))) {
+            defaults.add(HEADS + target.substring(remoteEnd));
+            defaults.add(target);
+          }
+        } else if (ref.getObjectId() != null) {
           tips.add(new RefTip(ref.getName(), ref.getObjectId().name()));
         }
       }
-      return tips;
+      if (mainWorkingTree == null) {
+        Ref head = repository.getRefDatabase().exactRef(Constants.HEAD);
+        if (head != null && head.isSymbolic() && head.getTarget().getName().startsWith(HEADS)) {
+          defaults.add(head.getTarget().getName());
+        }
+      }
+      return new Refs(tips, List.copyOf(defaults));
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
     }
@@ -136,18 +220,20 @@ public final class JGitMaterialStore implements MaterialStore {
     try (RevWalk walk = new RevWalk(repository)) {
       RevCommit commit = walk.parseCommit(ObjectId.fromString(commitId));
       List<String> parents = Stream.of(commit.getParents()).map(RevCommit::name).toList();
+      // A commit object need not name an author; JGit then answers null.
+      PersonIdent author = commit.getAuthorIdent();
       return Optional.of(
           new CommitInfo(
               commit.name(),
               commit.getTree().name(),
               parents,
               commit.getCommitTime(),
-              commit.getAuthorIdent().getWhenAsInstant().getEpochSecond(),
-              commit.getAuthorIdent().getName(),
+              author == null ? null : Long.valueOf(author.getWhenAsInstant().getEpochSecond()),
+              author == null ? null : author.getName(),
               commit.getShortMessage()));
     } catch (MissingObjectException | IncorrectObjectTypeException e) {
       return Optional.empty();
-    } catch (IOException e) {
+    } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the commit cannot be read", e);
     }
   }
@@ -259,11 +345,12 @@ public final class JGitMaterialStore implements MaterialStore {
   }
 
   @Override
-  public List<String> history(String tipCommit, String path, String after, int limit) {
+  public Optional<List<String>> history(String tipCommit, String path, String after, int limit) {
     // The history below a commit never changes, so a page of it is kept by the commit it starts from.
-    return histories.get(tipCommit + "\0" + path + "\0" + after + "\0" + limit, key -> walkHistory(tipCommit, path, after, limit));
+    return Optional.ofNullable(histories.get(tipCommit + "\0" + path + "\0" + after + "\0" + limit, key -> walkHistory(tipCommit, path, after, limit)));
   }
 
+  /** Null when {@code after} is given and the walk never meets it. */
   private List<String> walkHistory(String tipCommit, String path, String after, int limit) {
     try (RevWalk walk = new RevWalk(repository)) {
       walk.markStart(walk.parseCommit(ObjectId.fromString(tipCommit)));
@@ -280,8 +367,8 @@ public final class JGitMaterialStore implements MaterialStore {
           collecting = true;
         }
       }
-      return List.copyOf(commits);
-    } catch (IOException e) {
+      return collecting ? List.copyOf(commits) : null;
+    } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the history cannot be read", e);
     }
   }
@@ -303,7 +390,8 @@ public final class JGitMaterialStore implements MaterialStore {
           // The file names the working tree's .git file; its parent is the working tree.
           Path dotGit = entry.resolve(Files.readString(gitdirFile, StandardCharsets.UTF_8).trim()).normalize();
           Path root = dotGit.getParent();
-          if (root != null && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+          // Only a working tree whose own .git file points back at this entry is one of the repository's.
+          if (root != null && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) && pointsBack(dotGit, root, entry)) {
             places.add(place(root, entry.resolve(Constants.HEAD)));
           }
         }
@@ -312,6 +400,14 @@ public final class JGitMaterialStore implements MaterialStore {
       }
     }
     return places;
+  }
+
+  private static boolean pointsBack(Path dotGit, Path root, Path entry) {
+    try {
+      return Files.isRegularFile(dotGit, LinkOption.NOFOLLOW_LINKS) && pointer(dotGit, root).toRealPath().equals(entry.toRealPath());
+    } catch (IOException | RuntimeException unreadable) {
+      return false;
+    }
   }
 
   private WorkingPlace place(Path root, Path headFile) {

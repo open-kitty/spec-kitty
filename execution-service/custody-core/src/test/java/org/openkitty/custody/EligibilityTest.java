@@ -48,6 +48,19 @@ class EligibilityTest {
     assertThat(Eligibility.refusalByName(id)).isEqualTo(Optional.empty());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"", ".", "..", ".git", "../x", "a/b", "a\\b", "a\u0000b"})
+  void aNameThatIsNoPlainSegmentIsNeverMadeAPath(String name) {
+    assertThat(Eligibility.safeSegment(name)).isFalse();
+  }
+
+  @Test
+  void aPlainNameIsASafeSegment() {
+    assertThat(Eligibility.safeSegment("kitty-specs")).isTrue();
+    assertThat(Eligibility.safeSegment("a..b")).isTrue();
+    assertThat(Eligibility.safeSegment(null)).isFalse();
+  }
+
   @Test
   void theMediaTypeComesFromTheExtension() {
     assertThat(Eligibility.mediaType("spec.md")).isEqualTo("text/markdown");

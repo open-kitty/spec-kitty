@@ -31,6 +31,15 @@ public final class Eligibility {
 
   private Eligibility() {}
 
+  /**
+   * Whether a name read from the store or from a directory may be one path segment: not empty, not {@code .} or
+   * {@code ..}, no dot name, and no separator or NUL inside it. A Git tree can carry an entry named {@code ../x}; such an
+   * entry is never turned into a path.
+   */
+  public static boolean safeSegment(String name) {
+    return name != null && !name.isEmpty() && !name.startsWith(".") && name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('\0') < 0;
+  }
+
   /** Whether the text is a well-formed artefact id at all: relative, forward slashes, no empty, {@code .} or {@code ..} segment. */
   public static boolean wellFormed(String id) {
     if (id == null || id.isEmpty() || id.length() > MAX_ID_LENGTH || id.startsWith("/") || id.endsWith("/")) {

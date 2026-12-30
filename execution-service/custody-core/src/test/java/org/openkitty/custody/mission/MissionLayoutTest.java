@@ -1,0 +1,59 @@
+package org.openkitty.custody.mission;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import org.openkitty.custody.Arrangement.Kinds;
+import org.openkitty.custody.mission.MissionLayout.DeclaredArtefacts;
+
+/** What the Mission layout reads from repository content it does not control. */
+class MissionLayoutTest {
+
+  private static Kinds kinds(String... keysAndPatterns) {
+    StringBuilder yaml = new StringBuilder("expected_output_artifacts:\n");
+    for (int i = 0; i < keysAndPatterns.length; i += 2) {
+      yaml.append("- artifact_key: ").append(keysAndPatterns[i]).append("\n  path_pattern: '").append(keysAndPatterns[i + 1]).append("'\n");
+    }
+    return DeclaredArtefacts.read(yaml.toString().getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void aDeclaredPatternNamesTheArtefactsItMatches() {
+    Kinds kinds = kinds("spec", "spec.md", "wp", "tasks/WP*.md", "contracts", "contracts/", "deep", "research/**/notes-*.md");
+    assertThat(kinds.kindOf("spec.md")).isEqualTo("spec");
+    assertThat(kinds.kindOf("tasks/spec.md")).isNull();
+    assertThat(kinds.kindOf("tasks/WP01-a.md")).isEqualTo("wp");
+    assertThat(kinds.kindOf("tasks/WP01/review.md")).isNull();
+    assertThat(kinds.kindOf("tasks/README.md")).isNull();
+    assertThat(kinds.kindOf("contracts/a/b.yaml")).isEqualTo("contracts");
+    assertThat(kinds.kindOf("contracts")).isNull();
+    assertThat(kinds.kindOf("research/notes-1.md")).isEqualTo("deep");
+    assertThat(kinds.kindOf("research/a/b/notes-1.md")).isEqualTo("deep");
+    assertThat(kinds.kindOf("research/a/b/other.md")).isNull();
+  }
+
+  @Test
+  void aHostilePatternCannotStallAListing() {
+    // The shape that makes a backtracking regular expression exponential: many stars, then a miss at the very end.
+    String pattern = "*a".repeat(120) + "b";
+    Kinds kinds = kinds("slow", pattern, "deep", "**/".repeat(100) + "x");
+    String name = "a".repeat(500);
+    assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf(name)).isNull());
+    assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf("a/".repeat(200) + "y")).isNull());
+    assertThat(kinds("long", "x".repeat(300)).kindOf("x".repeat(300))).isNull();
+  }
+
+  @Test
+  void aRecordContributesBoundedTextAndOnlyWithAUlid() {
+    String meta = "{\"mission_id\":\"01JZZZZZZZZZZZZZZZZZ000001\",\"friendly_name\":\"" + "t".repeat(5000) + "\",\"target_branch\":\"main\"}";
+    var mission = MissionLayout.parse(meta.getBytes(StandardCharsets.UTF_8), "dir").orElseThrow();
+    assertThat(mission.record().handle()).isEqualTo("dir");
+    assertThat(mission.record().title()).hasSize(512);
+    assertThat(mission.record().recordedTarget()).isEqualTo("main");
+    assertThat(MissionLayout.parse("{\"mission_id\":\"not-a-ulid\"}".getBytes(StandardCharsets.UTF_8), "dir")).isEmpty();
+    assertThat(MissionLayout.parse("[".getBytes(StandardCharsets.UTF_8), "dir")).isEmpty();
+  }
+}

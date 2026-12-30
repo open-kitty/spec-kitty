@@ -11,8 +11,8 @@ import java.util.Optional;
  */
 public interface MaterialStore extends AutoCloseable {
 
-  /** The tip of every local branch and remote-tracking branch, read now. Symbolic refs are left out. */
-  List<RefTip> tips();
+  /** The refs, read now. */
+  Refs refs();
 
   /** The commit, or empty when the id names no commit of the store. */
   Optional<CommitInfo> commit(String commitId);
@@ -35,8 +35,11 @@ public interface MaterialStore extends AutoCloseable {
 
   boolean reachableFromAny(String commitId, Collection<String> tipCommits);
 
-  /** The commits that changed the path, newest first, in the history of {@code tipCommit}; those older than {@code after} when it is given. */
-  List<String> history(String tipCommit, String path, String after, int limit);
+  /**
+   * The commits that changed the path, newest first, in the history of {@code tipCommit}; those older than {@code after}
+   * when it is given. Empty when {@code after} is given and is not one of those commits.
+   */
+  Optional<List<String>> history(String tipCommit, String path, String after, int limit);
 
   /** The working trees of the store, with what each has checked out. */
   List<WorkingPlace> workingPlaces();
@@ -45,6 +48,13 @@ public interface MaterialStore extends AutoCloseable {
   void close();
 
   record RefTip(String ref, String commit) {}
+
+  /**
+   * The tip of every local branch and remote-tracking branch (symbolic refs left out), and the full names of the refs
+   * that are the repository's default branch: the branch each remote's {@code HEAD} names, as the remote-tracking ref and
+   * as the local branch of that name; for a bare repository, the branch its own {@code HEAD} names. Empty when none is known.
+   */
+  record Refs(List<RefTip> tips, List<String> defaultBranchRefs) {}
 
   enum EntryKind {
     FILE,
@@ -55,7 +65,8 @@ public interface MaterialStore extends AutoCloseable {
 
   record Entry(String name, EntryKind kind, String id) {}
 
-  record CommitInfo(String id, String treeId, List<String> parents, long committedAtEpochSecond, long authoredAtEpochSecond, String author, String summary) {}
+  /** {@code authoredAtEpochSecond} and {@code author} are null when the commit names no author. */
+  record CommitInfo(String id, String treeId, List<String> parents, long committedAtEpochSecond, Long authoredAtEpochSecond, String author, String summary) {}
 
   /** {@code branch} is null when the head is detached; {@code head} is null when nothing is checked out. */
   record WorkingPlace(Path root, String branch, String head) {}

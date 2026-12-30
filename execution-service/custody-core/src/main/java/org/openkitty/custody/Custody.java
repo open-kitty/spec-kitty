@@ -40,6 +40,7 @@ import org.openkitty.custody.store.MaterialStore.Entry;
 import org.openkitty.custody.store.MaterialStore.EntryKind;
 import org.openkitty.custody.store.MaterialStore.MaterialMissing;
 import org.openkitty.custody.store.MaterialStore.RefTip;
+import org.openkitty.custody.store.MaterialStore.Refs;
 
 /**
  * Read-only undertaking custody: which undertakings the store holds, which artefacts each holds, what an artefact says now
@@ -63,7 +64,7 @@ public final class Custody {
   private final MaterialStore store;
   private final Arrangement arrangement;
   private final WorkingPlaces workingPlaces;
-  private final Lru<List<RefTip>, Snapshot> snapshots = new Lru<>(2);
+  private final Lru<Refs, Snapshot> snapshots = new Lru<>(2);
   private final Lru<String, BlobFacts> blobFacts = new Lru<>(50_000);
   private final Lru<String, List<Artefact>> listings = new Lru<>(2_000);
 
@@ -93,33 +94,39 @@ public final class Custody {
   /** What the refs held at one reading. Immutable but for the resolutions, which are derived from it lazily. */
   private static final class Snapshot {
     final List<RefTip> tips;
+    final List<String> defaultBranchRefs;
     final Map<String, List<State>> states;
     final List<String> newestFirst;
     final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     final Map<String, Boolean> reachable = new ConcurrentHashMap<>();
 
-    Snapshot(List<RefTip> tips, Map<String, List<State>> states) {
-      this.tips = tips;
+    Snapshot(Refs refs, Map<String, List<State>> states) {
+      this.tips = refs.tips();
+      this.defaultBranchRefs = refs.defaultBranchRefs();
       this.states = states;
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
     }
   }
 
   private Snapshot snapshot() {
-    List<RefTip> tips = store.tips().stream().sorted(CurrentResolver.PREFERENCE).toList();
-    return snapshots.get(tips, this::assemble);
+    Refs read = store.refs();
+    return snapshots.get(new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs()), this::assemble);
   }
 
-  private Snapshot assemble(List<RefTip> tips) {
+  private Snapshot assemble(Refs refs) {
     Map<String, Map<Located, List<RefTip>>> found = new HashMap<>();
-    for (RefTip tip : tips) {
-      arrangement
-          .undertakingsAt(tip.commit())
-          .forEach((id, located) -> found.computeIfAbsent(id, key -> new LinkedHashMap<>()).computeIfAbsent(located, key -> new ArrayList<>()).add(tip));
+    for (RefTip tip : refs.tips()) {
+      Map<String, Located> held;
+      try {
+        held = arrangement.undertakingsAt(tip.commit());
+      } catch (MaterialMissing unreadable) {
+        continue; // one branch whose tip cannot be read does not take the others down; it holds nothing we can serve
+      }
+      held.forEach((id, located) -> found.computeIfAbsent(id, key -> new LinkedHashMap<>()).computeIfAbsent(located, key -> new ArrayList<>()).add(tip));
     }
     Map<String, List<State>> states = new HashMap<>();
     found.forEach((id, byState) -> states.put(id, byState.entrySet().stream().map(entry -> new State(entry.getKey(), List.copyOf(entry.getValue()))).toList()));
-    return new Snapshot(tips, states);
+    return new Snapshot(refs, states);
   }
 
   private List<State> statesOf(Snapshot snapshot, String undertakingId) {
@@ -134,9 +141,16 @@ public final class Custody {
     return snapshot.outcomes.computeIfAbsent(
         undertakingId,
         id ->
-            CurrentResolver.resolve(
-                snapshot.states.get(id),
-                (a, b) -> store.mergeBase(a, b).map(base -> arrangement.undertakingsAt(base).get(id))));
+            CurrentResolver.resolve(snapshot.states.get(id), snapshot.defaultBranchRefs, (a, b) -> materialAtFork(id, a, b)));
+  }
+
+  /** The undertaking's material at the merge base of two commits; a history that cannot be read proves nothing. */
+  private Optional<Located> materialAtFork(String undertakingId, String commitA, String commitB) {
+    try {
+      return store.mergeBase(commitA, commitB).map(base -> arrangement.undertakingsAt(base).get(undertakingId));
+    } catch (MaterialMissing unreadable) {
+      return Optional.empty();
+    }
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -365,11 +379,8 @@ public final class Custody {
     if (committed == null) {
       return ADDED;
     }
-    try {
-      return committed.kind() == EntryKind.FILE && committed.id().equals(WorkingPlaces.gitBlobId(file)) ? null : MODIFIED;
-    } catch (CustodyException unreadable) {
-      return MODIFIED; // it cannot be shown to equal the committed file
-    }
+    // A file that could not be read cannot be shown to equal the committed one.
+    return committed.kind() == EntryKind.FILE && committed.id().equals(file.gitBlobId()) ? null : MODIFIED;
   }
 
   private List<Artefact> workingArtefacts(Held held) {
@@ -380,22 +391,16 @@ public final class Custody {
       if (!eligible(file.artefactId())) {
         continue;
       }
-      String hash = null;
-      String unreadable = null;
-      try {
-        byte[] bytes = WorkingPlaces.read(file);
-        if (bytes == null) {
-          unreadable = TOO_LARGE;
-        } else if (Eligibility.isText(bytes)) {
-          hash = Eligibility.sha256(bytes);
-        } else {
-          unreadable = NOT_TEXT;
-        }
-      } catch (CustodyException unreadableFile) {
-        unreadable = INACCESSIBLE;
-      }
-      String draft = difference(file, committed.get(file.artefactId()));
-      artefacts.add(new Artefact(file.artefactId(), kinds.kindOf(file.artefactId()), Eligibility.mediaType(file.artefactId()), file.size(), hash, unreadable == null, unreadable, draft));
+      artefacts.add(
+          new Artefact(
+              file.artefactId(),
+              kinds.kindOf(file.artefactId()),
+              Eligibility.mediaType(file.artefactId()),
+              file.size(),
+              file.contentHash(),
+              file.unreadableReason() == null,
+              file.unreadableReason(),
+              difference(file, committed.get(file.artefactId()))));
     }
     return artefacts;
   }
@@ -404,8 +409,7 @@ public final class Custody {
     requireEligible(artefactId);
     if (selector.workspace() != null) {
       Held held = workspace(undertakingId, selector.workspace());
-      byte[] bytes = WorkingPlaces.read(workingPlaces.file(held, artefactId));
-      return served(bytes, artefactId, working(held));
+      return served(workingPlaces.read(held, artefactId), artefactId, working(held));
     }
     Origin origin = origin(undertakingId, selector);
     Entry entry = heldFile(origin.located(), artefactId);
@@ -451,7 +455,11 @@ public final class Custody {
     if (now.isPresent() && now.get().kind() != EntryKind.FILE) {
       throw CustodyException.refused(now.get().kind() == EntryKind.SYMLINK ? Eligibility.SYMBOLIC_LINK : Eligibility.NOT_A_FILE);
     }
-    List<String> commits = store.history(origin.source().revision(), path, after, limit + 1);
+    Optional<List<String>> page = store.history(origin.source().revision(), path, after, limit + 1);
+    if (page.isEmpty() && store.history(origin.source().revision(), path, null, 1).filter(any -> !any.isEmpty()).isEmpty()) {
+      throw CustodyException.of(Code.ARTEFACT_NOT_FOUND, "the undertaking holds no such artefact at that source");
+    }
+    List<String> commits = page.orElseThrow(() -> CustodyException.of(Code.REVISION_INVALID, "after is not a revision of this artefact at this source"));
     if (commits.isEmpty() && after == null) {
       throw CustodyException.of(Code.ARTEFACT_NOT_FOUND, "the undertaking holds no such artefact at that source");
     }
@@ -474,7 +482,7 @@ public final class Custody {
     return new Revision(
         commitId,
         instant(commit.committedAtEpochSecond()),
-        instant(commit.authoredAtEpochSecond()),
+        commit.authoredAtEpochSecond() == null ? null : instant(commit.authoredAtEpochSecond()),
         commit.author(),
         commit.summary(),
         change,

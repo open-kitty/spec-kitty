@@ -48,9 +48,15 @@ public final class MissionLayout implements Arrangement {
   private static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Map<String, Located> NO_UNDERTAKINGS = Map.of();
+  private static final String NO_ROOT = "";
+  /** What a record may contribute to an answer: a name or a title, not a document. */
+  private static final int MAX_TEXT = 512;
+  private static final int MAX_PATTERNS = 512;
+  private static final int MAX_PATTERN_LENGTH = 256;
 
   private final MaterialStore store;
-  private final Lru<String, Map<String, Located>> byCommit = new Lru<>(20_000);
+  /** Commit to the id of its {@code kitty-specs} tree; the undertakings are kept once per tree, however many commits share it. */
+  private final Lru<String, String> rootTreeOfCommit = new Lru<>(50_000);
   private final Lru<String, Map<String, Located>> byRootTree = new Lru<>(1_024);
   private final Lru<String, Optional<Identified>> byDirectory = new Lru<>(100_000);
   private final Lru<String, Optional<Identified>> byRecordBlob = new Lru<>(20_000);
@@ -70,21 +76,18 @@ public final class MissionLayout implements Arrangement {
 
   @Override
   public Map<String, Located> undertakingsAt(String commitId) {
-    return byCommit.get(
-        commitId,
-        id ->
-            store
-                .commit(id)
-                .flatMap(commit -> store.entry(commit.treeId(), ROOT))
-                .filter(root -> root.kind() == EntryKind.TREE)
-                .map(root -> byRootTree.get(root.id(), this::readRoot))
-                .orElse(NO_UNDERTAKINGS));
+    String rootTree =
+        rootTreeOfCommit.get(
+            commitId,
+            id -> store.commit(id).flatMap(commit -> store.entry(commit.treeId(), ROOT)).filter(root -> root.kind() == EntryKind.TREE).map(Entry::id).orElse(NO_ROOT));
+    return rootTree.equals(NO_ROOT) ? NO_UNDERTAKINGS : byRootTree.get(rootTree, this::readRoot);
   }
 
   private Map<String, Located> readRoot(String rootTreeId) {
     Map<String, Located> found = new HashMap<>();
     for (Entry directory : store.children(rootTreeId)) {
-      if (directory.kind() != EntryKind.TREE) {
+      // A tree entry's name is repository content: one that is no plain segment (`..`, `a/b`, a dot name) is never a path.
+      if (directory.kind() != EntryKind.TREE || !Eligibility.safeSegment(directory.name())) {
         continue;
       }
       // Keyed by name and tree: the handle falls back to the directory's name.
@@ -136,7 +139,12 @@ public final class MissionLayout implements Arrangement {
 
   private static String text(JsonNode node, String key) {
     JsonNode value = node == null ? null : node.get(key);
-    return value != null && value.isString() && !value.asString().isBlank() ? value.asString() : null;
+    if (value == null || !value.isString() || value.asString().isBlank()) {
+      return null;
+    }
+    String text = value.asString();
+    // A copy, cut to size: the parsed document is not kept alive by a substring of it.
+    return new String(text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text);
   }
 
   private static String dateTime(String value) {
@@ -153,7 +161,8 @@ public final class MissionLayout implements Arrangement {
 
   @Override
   public Optional<String> withheld(String artefactId) {
-    return EVENTS_RECORDS.contains(artefactId) ? Optional.of(EVENTS_RECORD) : Optional.empty();
+    // Case-insensitively: on a case-insensitive file system STATUS.JSON names the same file.
+    return EVENTS_RECORDS.contains(artefactId.toLowerCase(java.util.Locale.ROOT)) ? Optional.of(EVENTS_RECORD) : Optional.empty();
   }
 
   @Override
@@ -184,7 +193,9 @@ public final class MissionLayout implements Arrangement {
     try (Stream<Path> directories = Files.list(root)) {
       for (Path directory : directories.sorted().toList()) {
         Path record = directory.resolve(RECORD);
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) || !Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Eligibility.safeSegment(directory.getFileName().toString())
+            || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+            || !Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) {
           continue;
         }
         if (Files.size(record) > Eligibility.MAX_BYTES) {
@@ -222,7 +233,7 @@ public final class MissionLayout implements Arrangement {
    */
   static final class DeclaredArtefacts implements Kinds {
 
-    private record Declared(String key, Pattern pattern) {}
+    private record Declared(String key, String[] pattern) {}
 
     private final List<Declared> declared;
 
@@ -242,8 +253,14 @@ public final class MissionLayout implements Arrangement {
 
     private static void collect(Object node, List<Declared> declared) {
       if (node instanceof Map<?, ?> map) {
-        if (map.get("artifact_key") instanceof String key && map.get("path_pattern") instanceof String pattern && !pattern.isBlank()) {
-          declared.add(new Declared(key, glob(pattern)));
+        if (declared.size() < MAX_PATTERNS
+            && map.get("artifact_key") instanceof String key
+            && map.get("path_pattern") instanceof String pattern
+            && !pattern.isBlank()
+            && pattern.length() <= MAX_PATTERN_LENGTH
+            && key.length() <= MAX_PATTERN_LENGTH) {
+          // A trailing slash names a directory: everything below it.
+          declared.add(new Declared(key, (pattern.endsWith("/") ? pattern + "*/**" : pattern).split("/", -1)));
         }
         map.values().forEach(value -> collect(value, declared));
       } else if (node instanceof List<?> list) {
@@ -251,31 +268,70 @@ public final class MissionLayout implements Arrangement {
       }
     }
 
-    /** {@code *} matches within one segment, {@code **} across segments, a trailing {@code /} everything below the directory. */
-    private static Pattern glob(String pattern) {
-      StringBuilder regex = new StringBuilder();
-      String body = pattern.endsWith("/") ? pattern + "**" : pattern;
-      for (int i = 0; i < body.length(); i++) {
-        char c = body.charAt(i);
-        if (c == '*') {
-          boolean deep = i + 1 < body.length() && body.charAt(i + 1) == '*';
-          regex.append(deep ? ".*" : "[^/]*");
-          i += deep ? 1 : 0;
-        } else {
-          regex.append(Pattern.quote(String.valueOf(c)));
-        }
-      }
-      return Pattern.compile(regex.toString());
-    }
-
     @Override
     public String kindOf(String artefactId) {
+      String[] path = artefactId.split("/", -1);
       for (Declared entry : declared) {
-        if (entry.pattern().matcher(artefactId).matches()) {
+        if (matches(entry.pattern(), path)) {
           return entry.key();
         }
       }
       return null;
+    }
+
+    /**
+     * A glob over path segments: a {@code **} segment matches any number of segments, a {@code *} within a segment any
+     * run of characters. The pattern is repository content, so it is matched with the two-pointer algorithm (one
+     * remembered star, no recursion, no regular expression): time is bounded by pattern length times path length.
+     */
+    static boolean matches(String[] pattern, String[] path) {
+      int p = 0;
+      int s = 0;
+      int star = -1;
+      int resume = 0;
+      while (s < path.length) {
+        if (p < pattern.length && pattern[p].equals("**")) {
+          star = p++;
+          resume = s;
+        } else if (p < pattern.length && segmentMatches(pattern[p], path[s])) {
+          p++;
+          s++;
+        } else if (star >= 0) {
+          p = star + 1;
+          s = ++resume;
+        } else {
+          return false;
+        }
+      }
+      while (p < pattern.length && pattern[p].equals("**")) {
+        p++;
+      }
+      return p == pattern.length;
+    }
+
+    private static boolean segmentMatches(String pattern, String text) {
+      int p = 0;
+      int t = 0;
+      int star = -1;
+      int resume = 0;
+      while (t < text.length()) {
+        if (p < pattern.length() && pattern.charAt(p) == '*') {
+          star = p++;
+          resume = t;
+        } else if (p < pattern.length() && pattern.charAt(p) == text.charAt(t)) {
+          p++;
+          t++;
+        } else if (star >= 0) {
+          p = star + 1;
+          t = ++resume;
+        } else {
+          return false;
+        }
+      }
+      while (p < pattern.length() && pattern.charAt(p) == '*') {
+        p++;
+      }
+      return p == pattern.length();
     }
   }
 }

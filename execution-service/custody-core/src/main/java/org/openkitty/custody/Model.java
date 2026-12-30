@@ -20,6 +20,7 @@ public final class Model {
     ONLY("only"),
     SUPERSEDES("supersedes"),
     RECORDED_BRANCH("recorded-branch"),
+    DEFAULT_BRANCH("default-branch"),
     REQUESTED("requested");
 
     private final String wire;
