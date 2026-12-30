@@ -1,7 +1,7 @@
-"""AST pin: consolidation reads the status log through one door (#7578, ruling Q8; vocabulary #7667).
+"""AST pin: consolidation reads the status log through one door (#7578, #8630; vocabulary #7667).
 
-``commit_to_target_stamps.consolidation_events`` drops the window stamps of a commit-to-target
-``single_branch`` Mission. A reader that scans ``consolidation/`` for raw status reads must find
+``shared_branch_stamps.consolidation_events`` drops the window stamps of a planning
+lane, whose branch is shared. A reader that scans ``consolidation/`` for raw status reads must find
 only the door itself and the readers below, each allowlisted with the reason it needs the raw log.
 A new raw reader fails here until it routes through the door or is allowlisted.
 
@@ -55,7 +55,7 @@ _EVENT_TYPES = frozenset({"StatusEvent", "EventStream"})
 #: The parameter names through which a helper receives status events.
 _EVENT_PARAMS = frozenset({"events", "event", "load_events"})
 #: The primitives that read a window stamp off an event.
-_STAMP_SEEDS = frozenset({"stamp_of", "window_open_of", "window_opener_events", "parse_wp_window", "LANE_HEAD_KEY", "WP_WINDOW_KEY"})
+_STAMP_SEEDS = frozenset({"stamp_of", "act_head", "window_open_of", "window_opener_events", "parse_wp_window", "LANE_HEAD_KEY", "WP_WINDOW_KEY"})
 #: Raw stamp keys a module could spell instead of using a helper.
 _STAMP_KEYS = ("lane_head", "wp_window")
 
@@ -87,7 +87,7 @@ _STAMP_HELPER_FLOOR = frozenset(
 )
 
 #: The door, relative to ``consolidation/``.
-_DOOR = "commit_to_target_stamps.py"
+_DOOR = "shared_branch_stamps.py"
 #: Readers of window stamps: each must call the door, never a raw reader.
 _STAMP_READERS = ("reconciliation_closed_world.py",)
 #: Reads the history once and serves it twice: through the door's rule, and as recorded for the planning lane's credit window (#7860).

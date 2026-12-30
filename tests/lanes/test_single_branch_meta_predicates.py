@@ -1,7 +1,7 @@
 """The pure ``meta.json`` readings of a ``single_branch`` Mission's branches (#7578).
 
 :func:`single_branch_branches` is the one reading the lane-head stamp (``status.lane_head``) and the
-consolidation window-stamp filter (``consolidation.commit_to_target_stamps``) share;
+consolidation window-stamp filter (``consolidation.shared_branch_stamps``) share;
 :func:`is_commit_to_target_meta` is the commit-to-target predicate built on it.
 """
 

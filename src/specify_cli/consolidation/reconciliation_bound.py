@@ -332,7 +332,7 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
             is_bookkeeping=scope.is_bookkeeping,
             tip=tip,
         )
-        tier_one = () if found is None else (found,)
+        tier_one: tuple[BoundRefusal, ...] = () if found is None else (found,)
         return _LaneVerdict(tier_one=tier_one, gaps=gaps, unreviewed=_unreviewed_lane_merges(scope, lane, branch=branch, tip=tip, tier_one=tier_one))
     others = [stamp for lane_id, stamps in scope.stamps_by_lane.items() if lane_id != lane.lane_id for stamp in stamps]
     tier_one, tier_two = check_lane_windows(

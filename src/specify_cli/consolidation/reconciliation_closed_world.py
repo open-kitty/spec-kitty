@@ -275,7 +275,7 @@ def _mission_work_reaches(
 
 def _recorded_lane_heads(feature_dir: Path, lanes_manifest: LanesManifest | None) -> frozenset[str] | None:
     """Every ``lane_head`` stamp ANY work package of the Mission recorded (canceled and removed ones included), or ``None`` when the log is unreadable."""
-    from specify_cli.consolidation.commit_to_target_stamps import consolidation_events
+    from specify_cli.consolidation.shared_branch_stamps import consolidation_events
     from specify_cli.status import StoreError
 
     try:

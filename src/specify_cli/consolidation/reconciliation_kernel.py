@@ -200,7 +200,7 @@ class _ClaimEventLog:
         """The events in append order, or ``None`` when the log cannot be read (then use :meth:`unreadable`)."""
         if self._events is None and self._error is None:
             # Lazy import: keeps this module import-light, as in ``build_approved_wp_set``.
-            from specify_cli.consolidation.commit_to_target_stamps import without_shared_branch_stamps
+            from specify_cli.consolidation.shared_branch_stamps import without_shared_branch_stamps
             from specify_cli.status import StoreError, read_event_stream
 
             try:
@@ -209,7 +209,7 @@ class _ClaimEventLog:
                 self._error = exc
             else:
                 self._recorded = stream.transitions
-                # #7578 (ruling Q8): window stamps of a shared branch are not consolidation input.
+                # #8630: window stamps of a shared branch are not consolidation input.
                 self._events = without_shared_branch_stamps(self._recorded, self._feature_dir, self._lanes_manifest)
                 self._annotations = without_shared_branch_stamps(stream.annotations, self._feature_dir, self._lanes_manifest)
         return self._events
