@@ -73,7 +73,7 @@ _PRELUDE = [
 _PROTECTION_ON_MAIN = [
     "symbolic-ref HEAD",
     "rev-parse --verify --quiet refs/heads/main",
-    "symbolic-ref refs/remotes/origin/HEAD",
+    "symbolic-ref --quiet refs/remotes/origin/HEAD",
 ]
 # The failure-atomic rollback that follows every refusal.
 _ROLLBACK = [
@@ -113,7 +113,7 @@ EXPECTED: dict[str, list[str]] = {
     "target_without_commit": [
         *_PRELUDE,
         "symbolic-ref HEAD",
-        "symbolic-ref refs/remotes/origin/HEAD",
+        "symbolic-ref --quiet refs/remotes/origin/HEAD",
         _RELEASE_PROBE,
         *_ROLLBACK,
     ],
@@ -237,7 +237,7 @@ def test_branch_exists_stops_at_branch_probe(tmp_path: Path, monkeypatch: pytest
 #: ``ProtectionPolicy.resolve`` and ``resolve_primary_branch(bias=False)`` from
 #: an unprotected ``topic`` checkout (identified with temporary trace markers).
 _POLICY_PROBE = "symbolic-ref --quiet --short refs/remotes/origin/HEAD"
-_PRIMARY_PROBE = "symbolic-ref refs/remotes/origin/HEAD"
+_PRIMARY_PROBE = "symbolic-ref --quiet refs/remotes/origin/HEAD"
 #: ``resolve_primary_branch``'s own probe, the one git command that marks a resolution.
 _RESOLUTION_MARK = _PRIMARY_PROBE
 

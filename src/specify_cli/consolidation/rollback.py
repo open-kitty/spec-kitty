@@ -460,6 +460,7 @@ def _live_tip(repo_root: Path, branch: str) -> str | None:
             text=True,
             check=False,
         ),
+        store_if=lambda answer: answer.returncode in (0, 1),  # 1: no such branch; any other code is a git that failed
     )
     sha = result.stdout.strip()
     return sha if result.returncode == 0 and sha else None

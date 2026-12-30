@@ -462,12 +462,13 @@ def _remote_default_branch(repo_root: Path) -> str | None:
 def _read_remote_default_branch(repo_root: Path) -> tuple[str | None, bool]:
     """Spawn git for :func:`_remote_default_branch` (uncached).
 
-    Returns ``(branch, definitive)``. Only a remote lookup that failed while ``origin``
-    is configured is not definitive: it may be a transient network failure.
+    Returns ``(branch, definitive)``. Two answers are not definitive: a remote lookup that
+    failed while ``origin`` is configured (it may be a transient network failure), and a
+    config read that failed for any reason but an unset key.
     """
     import subprocess  # local import keeps module-level deps minimal
 
-    def _run(args: list[str]) -> str | None:
+    def _run(args: list[str]) -> tuple[int, str]:
         result = subprocess.run(
             ["git", *args],
             cwd=repo_root,
@@ -477,15 +478,14 @@ def _read_remote_default_branch(repo_root: Path) -> tuple[str | None, bool]:
             errors="replace",
             check=False,
         )
-        if result.returncode != 0:
-            return None
-        return result.stdout.strip() or None
+        return result.returncode, result.stdout.strip() if result.returncode == 0 else ""
 
-    symbolic_ref = _run(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])
-    if symbolic_ref and "/" in symbolic_ref:
+    _, symbolic_ref = _run(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])
+    if "/" in symbolic_ref:
         return symbolic_ref.rsplit("/", 1)[1], True
-    if _run(["config", "--get", "remote.origin.url"]) is None:
-        return None, True
+    code, url = _run(["config", "--get", "remote.origin.url"])
+    if not url:
+        return None, code in (0, 1)  # 1: the key is unset; any other code is a git that failed
 
     # The one remote contact here is the kernel owner's; it adds the timeout and
     # no-prompt environment this call lacked, and yields ``None`` on any failure.

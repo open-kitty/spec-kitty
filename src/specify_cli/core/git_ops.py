@@ -306,7 +306,7 @@ def _origin_head_branch(repo_root: Path) -> str | None:
             "refs/remotes/origin/HEAD",
             "symbolic-ref",
             lambda: subprocess.run(
-                ["git", "symbolic-ref", "refs/remotes/origin/HEAD"],
+                ["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -315,6 +315,7 @@ def _origin_head_branch(repo_root: Path) -> str | None:
                 timeout=5,
                 check=False,
             ),
+            store_if=lambda answer: answer.returncode in (0, 1),  # 1: no such symbolic ref; any other code is a git that failed
         )
     except subprocess.TimeoutExpired:
         return None

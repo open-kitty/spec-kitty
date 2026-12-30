@@ -545,6 +545,7 @@ def _git_config_get(repo_root: Path, key: str) -> str | None:
         ),
         depends=Depends(config=True),
         env=env,
+        store_if=lambda answer: answer.returncode in (0, 1),  # 1: the key is unset; any other code is a git that failed
     )
     if result.returncode != 0:
         return None

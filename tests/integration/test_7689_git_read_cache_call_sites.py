@@ -126,8 +126,12 @@ def test_current_branch_follows_a_checkout(repo: Path, spawns: GitSpawns) -> Non
         (_repo_supports_transactions, True),
         (lambda repo: _local_branch_exists(repo, "side"), True),
         (lambda repo: _target_ref_exists(repo, "side"), True),
+        (lambda repo: _live_tip(repo, "side") is not None, True),
+        (lambda repo: _git_config_get(repo, "core.bare"), "false"),
+        (_origin_head_branch, "trunk"),
+        (_remote_default_branch, "trunk"),  # the protected-branch check reads it twice, so that one failure cannot let a commit through
     ],
-    ids=["current-branch", "supports-transactions", "local-branch", "target-ref"],
+    ids=["current-branch", "supports-transactions", "local-branch", "target-ref", "live-tip", "config", "origin-head", "remote-default-branch"],
 )
 def test_a_failed_git_is_asked_again(repo: Path, read: Callable[[Path], object], answer: object) -> None:
     """One failed git must not decide the rest of the command."""
@@ -137,6 +141,8 @@ def test_a_failed_git_is_asked_again(repo: Path, read: Callable[[Path], object],
             raise subprocess.CalledProcessError(128, argv)
         return subprocess.CompletedProcess(argv, 128, "", "fatal: transient")
 
+    _git(repo, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+    _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     with git_read_cache_scope():
         with mock.patch("subprocess.run", failing):
             assert not read(repo)
