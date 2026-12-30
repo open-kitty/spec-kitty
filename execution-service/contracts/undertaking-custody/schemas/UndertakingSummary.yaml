@@ -31,8 +31,9 @@ properties:
     type: string
     enum: [resolved, ambiguous]
     description: >-
-      `resolved`: the rules chose one source. `ambiguous`: several branches hold different material
-      and no rule settles which is current; the consumer names one with `ref`.
+      `resolved`: the rules chose one source. `ambiguous`: no rule settles which material is current,
+      because branches hold different material or one that counts cannot be read; the consumer names
+      a branch with `ref`.
   source:
     oneOf:
       - $ref: Source.yaml

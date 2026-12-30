@@ -32,5 +32,6 @@ properties:
     items:
       $ref: Holder.yaml
     description: >-
-      One branch for each state the rules could not choose between, each with an `artefacts` link.
+      One branch for each state the rules could not choose between, each with an `artefacts` link;
+      only branches that would answer, so there may be one or none.
       Present only with `undertaking_source_ambiguous`.

@@ -1,7 +1,9 @@
 description: >-
-  `undertaking_source_ambiguous`: several branches hold different material for the undertaking and
-  no rule settles which is current. `candidates` lists one branch for each; follow a candidate's
-  `artefacts` link.
+  `undertaking_source_ambiguous`: no rule settles which material is current. Several branches hold
+  different material for the undertaking, or a branch that counts (the default branch, or one the
+  undertaking's record names) cannot be read or holds the identity in two directories. `candidates`
+  lists the branches that can be read, one for each state; follow a candidate's `artefacts` link.
+  It is empty when the request itself named a commit that holds the identity twice.
 content:
   application/problem+json:
     schema:

@@ -124,6 +124,35 @@ class HostileRepositoryTest {
   }
 
   @Test
+  void aSmallTreeThatNamesVeryManyFilesIsRefusedAndTheOthersStillAnswer() throws Exception {
+    // Four levels of the same sixty entries: 13 million files in a few kilobytes.
+    String blob = git.raw(Constants.OBJ_BLOB, "x".getBytes(StandardCharsets.UTF_8));
+    FileMode mode = FileMode.REGULAR_FILE;
+    String level = blob;
+    for (int depth = 0; depth < 4; depth++) {
+      TreeFormatter tree = new TreeFormatter();
+      for (int i = 10; i < 70; i++) {
+        tree.append("n" + i, mode, ObjectId.fromString(level));
+      }
+      level = git.raw(Constants.OBJ_TREE, tree.toByteArray());
+      mode = FileMode.TREE;
+    }
+    String id = ulid(6);
+    TreeFormatter mission = new TreeFormatter();
+    mission.append("deep", FileMode.TREE, ObjectId.fromString(level));
+    mission.append("meta.json", FileMode.REGULAR_FILE, ObjectId.fromString(git.raw(Constants.OBJ_BLOB, meta(id, "bomb", null, null).getBytes(StandardCharsets.UTF_8))));
+    TreeFormatter specs = new TreeFormatter();
+    specs.append("bomb", FileMode.TREE, ObjectId.fromString(git.raw(Constants.OBJ_TREE, mission.toByteArray())));
+    TreeFormatter root = new TreeFormatter();
+    root.append("kitty-specs", FileMode.TREE, ObjectId.fromString(git.raw(Constants.OBJ_TREE, specs.toByteArray())));
+    git.ref(MAIN, git.raw(Constants.OBJ_COMMIT, ("tree " + git.raw(Constants.OBJ_TREE, root.toByteArray()) + "\nauthor A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\ncrafted\n").getBytes(StandardCharsets.UTF_8)));
+    start();
+
+    assertThat(service.problem(503, "/undertakings/" + id + "/artefacts").get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=meta.json").statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void aLinkInAWorkingTreeIsNeverFollowed() throws Exception {
     String id = ulid(3);
     String linked = ulid(4);

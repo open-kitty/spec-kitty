@@ -67,7 +67,7 @@ public final class CustodyException extends RuntimeException {
     return new CustodyException(
         Code.UNDERTAKING_SOURCE_AMBIGUOUS,
         null,
-        "several branches hold different material and no rule settles which is current; follow the artefacts link of a candidate",
+        "no rule settles which material is current: several branches hold different material, or a branch that counts cannot be read or holds this identity twice; follow the artefacts link of a candidate",
         Objects.requireNonNull(undertakingId, "undertakingId"),
         List.copyOf(candidates));
   }

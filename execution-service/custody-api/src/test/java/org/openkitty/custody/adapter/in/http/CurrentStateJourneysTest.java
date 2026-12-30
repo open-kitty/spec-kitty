@@ -5,11 +5,13 @@ import static org.openkitty.custody.testsupport.GitFixture.meta;
 import static org.openkitty.custody.testsupport.GitFixture.ulid;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.eclipse.jgit.lib.Constants;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -308,5 +310,82 @@ class CurrentStateJourneysTest {
       }
     }
     throw new AssertionError("no spec.md in " + listing);
+  }
+
+  // Material that cannot be read ---------------------------------------------------------------------------------------
+
+  /** A commit whose tree, or whose parent, the repository names and does not have. */
+  private String damaged(String tree, String parent) throws Exception {
+    String text = "tree " + tree + "\n" + (parent == null ? "" : "parent " + parent + "\n") + "author A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\ndamaged\n";
+    return git.raw(Constants.OBJ_COMMIT, text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static final String NO_SUCH_OBJECT = "1234567890".repeat(4);
+
+  @Test
+  void aDefaultBranchThatCannotBeReadIsNotAnsweredFromAnotherBranch() throws Exception {
+    String id = ulid(720);
+    String fork = git.commit(MAIN, null, Map.of("kitty-specs/dark/meta.json", meta(id, "dark", null, "main"), "kitty-specs/dark/spec.md", "stale\n"));
+    git.ref("refs/heads/feature", fork);
+    String now = git.commit(MAIN, null, Map.of("kitty-specs/dark/spec.md", "what main says\n"));
+    git.ref(MAIN, damaged(NO_SUCH_OBJECT, now));
+    start();
+
+    String root = "/undertakings/" + id;
+    assertThat(service.json("/undertakings").get("items").get(0).get("resolution").asString()).isEqualTo("ambiguous");
+    JsonNode refused = service.problem(409, root + "/artefacts/content?artefact=spec.md");
+    assertThat(refused.get("code").asString()).isEqualTo("undertaking_source_ambiguous");
+    assertThat(refused.get("candidates")).hasSize(1);
+    assertThat(service.get(root + "/artefacts/content?artefact=spec.md&ref=refs/heads/feature").body()).isEqualTo("stale\n");
+    assertThat(service.problem(503, root + "/artefacts?ref=" + MAIN).get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(service.problem(503, "/undertakings/" + ulid(721)).get("code").asString()).isEqualTo("content_inaccessible");
+
+    git.ref(MAIN, now);
+    git.ref(ORIGIN_MAIN, now);
+    assertThat(service.get(root + "/artefacts/content?artefact=spec.md").body()).isEqualTo("what main says\n");
+  }
+
+  @Test
+  void aHistoryThatCannotBeReadProvesNothing() throws Exception {
+    // The target's past holds main's exact state, so main looks superseded; whether main moved on from the target cannot be read.
+    String id = ulid(722);
+    git.commit("refs/heads/release", base, Map.of("kitty-specs/cut/meta.json", meta(id, "cut", null, "release"), "kitty-specs/cut/spec.md", "one\n"));
+    String tree = git.repository().parseCommit(git.repository().resolve("refs/heads/release")).getTree().name();
+    git.commit("refs/heads/release", null, Map.of("kitty-specs/cut/spec.md", "two\n"));
+    git.ref(MAIN, damaged(tree, NO_SUCH_OBJECT));
+    start();
+
+    assertThat(service.problem(409, "/undertakings/" + id + "/artefacts").get("candidates")).hasSize(2);
+  }
+
+  @Test
+  void twoDirectoriesThatClaimOneIdentityAreNotChosenBetween() throws Exception {
+    String id = ulid(723);
+    String fork = git.commit(MAIN, null, Map.of("kitty-specs/b-first/meta.json", meta(id, "first", null, "main")));
+    git.ref("refs/heads/feature", fork);
+    String twice = git.commit(MAIN, null, Map.of("kitty-specs/a-copy/meta.json", meta(id, "copy", null, "main")));
+    start();
+
+    String artefacts = "/undertakings/" + id + "/artefacts";
+    JsonNode refused = service.problem(409, artefacts);
+    assertThat(refused.get("candidates")).hasSize(1);
+    assertThat(refused.get("candidates").get(0).get("ref").asString()).isEqualTo("refs/heads/feature");
+    assertThat(service.problem(409, artefacts + "?ref=" + MAIN).get("candidates")).isEmpty();
+    assertThat(service.problem(409, artefacts + "?revision=" + twice).get("candidates")).isEmpty();
+    assertThat(service.json(artefacts + "?ref=refs/heads/feature").get("artefacts")).hasSize(1);
+  }
+
+  @Test
+  void aRevisionFromBeforeTheDirectoryHadAnIdentityHasNoLinkThatWouldNotAnswer() throws Exception {
+    String id = ulid(724);
+    git.commit(MAIN, null, Map.of("kitty-specs/late/meta.json", "{}", "kitty-specs/late/spec.md", "before\n"));
+    git.commit(MAIN, null, Map.of("kitty-specs/late/meta.json", meta(id, "late", null, "main"), "kitty-specs/late/spec.md", "after\n"));
+    start();
+
+    JsonNode items = service.json("/undertakings/" + id + "/artefacts/revisions?artefact=spec.md").get("items");
+    assertThat(items).hasSize(2);
+    assertThat(items.get(0).get("_links").get("content").get("href").asString()).isNotEmpty();
+    assertThat(items.get(1).get("_links")).isEmpty();
+    assertThat(items.get(1).get("contentHash").asString()).isNotEmpty();
   }
 }

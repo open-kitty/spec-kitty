@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
 import org.openkitty.custody.adapter.out.mission.MissionLayout.DeclaredArtefacts;
@@ -44,6 +45,15 @@ class MissionLayoutTest {
     assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf(name)).isEmpty());
     assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf("a/".repeat(200) + "y")).isEmpty());
     assertThat(kinds("long", "x".repeat(300)).kindOf("x".repeat(300))).isEmpty();
+  }
+
+  @Test
+  void aMalformedDefinitionDeclaresNothingAndFailsNothing() {
+    String declared = "expected_output_artifacts:\n- artifact_key: spec\n  path_pattern: spec.md\n";
+    assertThat(DeclaredArtefacts.read((declared + "steps: &loop\n- *loop\n").getBytes(StandardCharsets.UTF_8)).kindOf("spec.md")).contains("spec");
+    for (String value : List.of("!!int abc", "!!float abc", "!!timestamp abc", "!!binary '*'", "!!set [a]", "[")) {
+      assertThat(DeclaredArtefacts.read((declared + "order: " + value + "\n").getBytes(StandardCharsets.UTF_8)).kindOf("spec.md")).as(value).isEmpty();
+    }
   }
 
   @Test

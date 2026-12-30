@@ -109,3 +109,18 @@ Changes made after the second review (30 December 2026), still 0.3.0:
 - LAUNCH.md: `--idle-timeout` has a range (1 to 31536000) and is checked before anything is created; the embedded
   server works in `<state-dir>/server-work/`, removed at the stop; `--working-drafts` is refused (exit 1) on a platform
   without directory handles; JVM options given by whoever starts the process are outside the contract.
+
+Changes made after the landing review (30 December 2026), still 0.3.0:
+
+- **Material that cannot be read is never passed over.** When the default branch, or a branch the undertaking's record
+  names, cannot be read, the undertaking is `ambiguous` and its artefact routes answer
+  `409 undertaking_source_ambiguous`; `ref` still names a branch that can be read. The same holds for a history that
+  cannot be read, where it would have decided. An identity no readable branch holds is `503 content_inaccessible`, not
+  `404`, while the default branch cannot be read.
+- **An identity two directories of one commit claim** is refused in the same way, also when `ref` or `revision` names
+  that commit. Before, the first directory by name was served.
+- `candidates` can hold one branch or none: only branches that would answer are listed.
+- A `Revision` has no `artefacts` and no `content` link when that commit does not hold the undertaking, as before the
+  directory recorded its identity. Those links answered `404`.
+- An undertaking with more than 50,000 entries, or more than 8 million characters of paths, is not listed
+  (`503 content_inaccessible`). A Mission Type definition that cannot be read gives `kind: null`, not `500`.

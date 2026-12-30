@@ -219,8 +219,7 @@ exclude = [
     "acceptance-jvm/**",
     "tests/scenarios/**",
     # The candidate undertaking custody service is a Gradle project released on its own line
-    # (.github/workflows/execution-service-release.yml). Without this entry its LICENSE ships: the
-    # bare `LICENSE` include above is gitignore-style and matches at any depth.
+    # (.github/workflows/execution-service-release.yml) and never part of the source distribution.
     "execution-service/**",
     # The contract tree (now only the core-owned client fixtures, #6915) is CI-only. The bare `README.md` / `CHANGELOG.md`
     # include entries above are gitignore-style, so a nested README.md or CHANGELOG.md would otherwise ship in the sdist.

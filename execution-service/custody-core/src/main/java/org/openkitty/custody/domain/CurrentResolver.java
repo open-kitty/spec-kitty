@@ -29,6 +29,9 @@ import org.openkitty.custody.domain.Model.Selection;
  *   <li>No declared line: the same among all states; one left is current ({@code supersedes}), otherwise ambiguous.
  * </ol>
  *
+ * <p>A ref whose material is not known (it cannot be read, or holds the identity twice) and that is on the declared line
+ * leaves the source ambiguous: what it holds could be current. One the line does not name decides nothing.
+ *
  * <p>State A is <em>superseded</em> by state B when at least one of these says so and neither says that B is superseded
  * by A, over every pair of their witnesses (the commits at which the refs of the line hold them):
  *
@@ -103,7 +106,9 @@ public final class CurrentResolver {
 
   /**
    * The undertaking's material at each merge base of two commits: one entry for every merge base, empty where that
-   * commit does not hold the undertaking. No entry when the two share no history or it cannot be read.
+   * commit does not hold the undertaking. No entry when the two share no history.
+   *
+   * <p>Throws {@link EvidenceUnreadable} when the history or a merge base cannot be read.
    */
   @FunctionalInterface
   public interface Forks {
@@ -112,11 +117,20 @@ public final class CurrentResolver {
 
   /**
    * Whether the history of the material at a commit holds a state: the same directory with the same tree, at that commit
-   * or at an ancestor of it.
+   * or at an ancestor of it. Throws {@link EvidenceUnreadable} when that history cannot be read.
    */
   @FunctionalInterface
   public interface Past {
     boolean held(String tipCommit, Located state);
+  }
+
+  /** A proof the rule asked for cannot be given. It is not "no": the two states it was about are not decided. */
+  public static final class EvidenceUnreadable extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    public EvidenceUnreadable(Throwable cause) {
+      super("the history cannot be read", cause);
+    }
   }
 
   /** Which holders of a state the rule is about: the declared line, or every holder when there is none. */
@@ -127,7 +141,12 @@ public final class CurrentResolver {
 
   private static final Line ALL = (state, holder) -> true;
 
-  public static Outcome resolve(List<State> states, Standing standing, Forks forks, Past past) {
+  /** @param unknown the full names of the refs whose material is not known */
+  public static Outcome resolve(List<State> states, Collection<String> unknown, Standing standing, Forks forks, Past past) {
+    List<UndertakingRecord> naming = namingRecords(states, standing);
+    if (unknown.stream().anyMatch(ref -> standing.defaultBranchRefs().contains(ref) || naming.stream().anyMatch(record -> names(record, ref, standing)))) {
+      return new Ambiguous(states);
+    }
     if (states.size() == 1) {
       return new Resolved(states.get(0), Selection.ONLY, reported(states.get(0), standing));
     }
@@ -152,12 +171,17 @@ public final class CurrentResolver {
    * does not, each state's own record names the branches that put that state on the line.
    */
   private static Line declaredLine(List<State> states, Standing standing) {
-    List<UndertakingRecord> ofDefault =
-        states.stream().filter(state -> onDefaultBranch(state, standing).isPresent()).map(state -> state.located().record()).toList();
-    if (ofDefault.isEmpty()) {
+    if (states.stream().noneMatch(state -> onDefaultBranch(state, standing).isPresent())) {
       return (state, holder) -> names(state.located().record(), holder.ref(), standing);
     }
+    List<UndertakingRecord> ofDefault = namingRecords(states, standing);
     return (state, holder) -> standing.defaultBranchRefs().contains(holder.ref()) || ofDefault.stream().anyMatch(record -> names(record, holder.ref(), standing));
+  }
+
+  /** The copies of the record whose branch names count: those on the default branch, or every state's when it holds none. */
+  private static List<UndertakingRecord> namingRecords(List<State> states, Standing standing) {
+    List<State> onDefault = states.stream().filter(state -> onDefaultBranch(state, standing).isPresent()).toList();
+    return (onDefault.isEmpty() ? states : onDefault).stream().map(state -> state.located().record()).toList();
   }
 
   /** Whether the record names the ref as its target branch or its Mission branch. */
@@ -169,7 +193,8 @@ public final class CurrentResolver {
    * The states another state supersedes. For a pair of states every pair of their witnesses is asked, by both proofs and
    * in both directions, before anything is concluded: one of the two is superseded only when some evidence says so and
    * none says the opposite. A pair with more witnesses than its share of the budgets is not decided at all, because a
-   * conclusion from some of the witnesses could be contradicted by the others.
+   * conclusion from some of the witnesses could be contradicted by the others; nor is one of which some evidence cannot
+   * be read.
    */
   private static Set<State> superseded(List<State> states, Line line, Forks forks, Past past) {
     Set<State> superseded = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -187,18 +212,22 @@ public final class CurrentResolver {
         }
         boolean oneIsEarlier = false;
         boolean otherIsEarlier = false;
-        for (String myTip : mine) {
-          for (String theirTip : theirs) {
-            List<Optional<Located>> atForks = forks.materialAt(myTip, theirTip);
-            oneIsEarlier |= allAre(atForks, one.located());
-            otherIsEarlier |= allAre(atForks, other.located());
+        try {
+          for (String myTip : mine) {
+            for (String theirTip : theirs) {
+              List<Optional<Located>> atForks = forks.materialAt(myTip, theirTip);
+              oneIsEarlier |= allAre(atForks, one.located());
+              otherIsEarlier |= allAre(atForks, other.located());
+            }
           }
-        }
-        for (String theirTip : theirs) {
-          oneIsEarlier |= past.held(theirTip, one.located());
-        }
-        for (String myTip : mine) {
-          otherIsEarlier |= past.held(myTip, other.located());
+          for (String theirTip : theirs) {
+            oneIsEarlier |= past.held(theirTip, one.located());
+          }
+          for (String myTip : mine) {
+            otherIsEarlier |= past.held(myTip, other.located());
+          }
+        } catch (EvidenceUnreadable unknown) {
+          continue; // what could not be read might say the opposite of what was
         }
         if (oneIsEarlier && !otherIsEarlier) {
           superseded.add(one);

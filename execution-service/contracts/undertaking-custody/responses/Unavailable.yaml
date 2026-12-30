@@ -1,6 +1,7 @@
 description: >-
   `service_draining` (the service is stopping), `repository_unavailable` (the repository cannot be
-  read), or `content_inaccessible` (the repository names an object and cannot supply it).
+  read), or `content_inaccessible` (the repository names an
+  object and cannot supply it, or a tree has more entries than the service reads).
 content:
   application/problem+json:
     schema:

@@ -3,6 +3,7 @@ package org.openkitty.custody.application.port.out;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.openkitty.custody.domain.Located;
 
 /**
@@ -14,8 +15,14 @@ public interface Arrangement {
   /** The contract's name of the arrangement, such as {@code mission}. */
   String name();
 
-  /** The undertakings a commit holds, by identity. Empty when the commit holds none. */
+  /**
+   * The undertakings a commit holds, by identity. Empty when the commit holds none; {@link MaterialStore.MaterialMissing}
+   * when it cannot be read. An identity it holds twice is answered with one of the two, and is in {@link #contestedAt}.
+   */
   Map<String, Located> undertakingsAt(String commitId);
+
+  /** The identities more than one directory of a commit claims: which of them is the undertaking cannot be told. */
+  Set<String> contestedAt(String commitId);
 
   /** Why the arrangement withholds an artefact that is otherwise eligible (another service's record); empty when it does not. */
   Optional<String> withheld(String artefactId);
@@ -23,7 +30,7 @@ public interface Arrangement {
   /** What the undertaking's recorded definition calls its artefacts, read from the undertaking's own tree. */
   Kinds kindsOf(String undertakingTreeId);
 
-  /** The undertaking's directory in a working tree, relative to its root, when the files on disk hold the identity. */
+  /** The undertaking's directory in a working tree, relative to its root, when exactly one directory on disk holds the identity. */
   Optional<String> locateOnDisk(Path workingTreeRoot, String undertakingId);
 
   /** What a definition calls an artefact; empty when it declares none. */

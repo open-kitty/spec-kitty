@@ -79,6 +79,9 @@ public final class WorkingPlaces implements WorkingTrees {
       }
       Optional<Located> committed;
       try {
+        if (arrangement.contestedAt(place.head().get()).contains(undertakingId)) {
+          continue; // two directories claim the identity: which of them is the undertaking cannot be told
+        }
         committed = Optional.ofNullable(arrangement.undertakingsAt(place.head().get()).get(undertakingId));
       } catch (MaterialStore.MaterialMissing unreadable) {
         continue;

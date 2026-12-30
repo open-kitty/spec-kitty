@@ -51,11 +51,15 @@ call() { # <curl args...> <href>
 import json, subprocess, sys
 e = json.load(open(sys.argv[1]))
 *args, href = sys.argv[2:]
+if not href.startswith("/"):
+    sys.exit("custody: an href starts with /")  # anything else could name another host, and the token goes along
 cfg = 'header = "Authorization: Bearer %s"\n' % e["token"]
-r = subprocess.run(["curl", "-sS", "-K", "-", *args, "http://127.0.0.1:%d%s" % (e["port"], href)], input=cfg.encode())
+r = subprocess.run(["curl", "-q", "-sS", "-g", "--noproxy", "*", "-K", "-", *args, "http://127.0.0.1:%d%s" % (e["port"], href)], input=cfg.encode())
 sys.exit(r.returncode)
 P
 }
+
+answers() { [ -f "$STATE/endpoint.json" ] && call -o /dev/null -f --max-time 5 /api/v1/health 2>/dev/null; }
 
 cmd=${1:-}; shift || true
 case "$cmd" in
@@ -64,15 +68,20 @@ case "$cmd" in
     extra=(); repo=""
     for a in "$@"; do case "$a" in --working-drafts) extra+=("$a");; *) repo=$a;; esac; done
     locate "$repo"
-    if [ -f "$STATE/endpoint.json" ] && call -o /dev/null -f /api/v1/health 2>/dev/null; then echo "already running for $ROOT"; exit 0; fi
+    if answers; then
+      drafts=$(python3 -I -c 'import json, sys; print("on" if json.load(open(sys.argv[1]))["working_drafts"] else "off")' "$STATE/endpoint.json")
+      [ "${#extra[@]}" = 0 ] || [ "$drafts" = on ] || die "already running for $ROOT with working drafts off; custody stop it first"
+      echo "already running for $ROOT (working drafts $drafts)"; exit 0
+    fi
     j=$(jar); mkdir -p "$(dirname "$STATE")"
     nohup "$(java_bin)" -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" "${extra[@]}" >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
-    for _ in $(seq 1 60); do [ -f "$STATE/endpoint.json" ] && break; sleep 0.25; done
-    [ -f "$STATE/endpoint.json" ] || die "did not start; see ${STATE%/*}/spec-kitty-custody-service.log"
+    # An endpoint file alone proves nothing: one that crashed leaves its own behind.
+    for _ in $(seq 1 60); do answers && break; sleep 0.25; done
+    answers || die "did not start; see ${STATE%/*}/spec-kitty-custody-service.log"
     echo "running for $ROOT"; call /api/v1/build; echo ;;
   get)    href=${1:?href}; locate "${2:-}"; call "$href" ;;
   head)   href=${1:?href}; locate "${2:-}"; call -D - "$href" ;;
-  status) locate "${1:-}"; if [ -f "$STATE/endpoint.json" ]; then call /api/v1; echo; else echo "not running for $ROOT"; fi ;;
-  stop)   locate "${1:-}"; [ -f "$STATE/endpoint.json" ] || { echo "not running for $ROOT"; exit 0; }; call -o /dev/null -X POST /api/v1/shutdown; echo "stopping" ;;
+  status) locate "${1:-}"; if answers; then call /api/v1; echo; else echo "not running for $ROOT"; fi ;;
+  stop)   locate "${1:-}"; answers || { echo "not running for $ROOT"; exit 0; }; call -o /dev/null -X POST /api/v1/shutdown; echo "stopping" ;;
   *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -11,7 +11,10 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +29,7 @@ import org.openkitty.custody.domain.UndertakingRecord;
 import org.openkitty.custody.application.port.out.MaterialStore;
 import org.openkitty.custody.application.port.out.MaterialStore.Entry;
 import org.openkitty.custody.application.port.out.MaterialStore.EntryKind;
+import org.openkitty.custody.application.port.out.MaterialStore.MaterialMissing;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -52,7 +56,7 @@ public final class MissionLayout implements Arrangement {
 
   private static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  private static final Map<String, Located> NO_UNDERTAKINGS = Map.of();
+  private static final Held NOTHING = new Held(Map.of(), Set.of());
   private static final String NO_ROOT = "";
   /** What a record may contribute to an answer: a name or a title, not a document. */
   private static final int MAX_TEXT = 512;
@@ -62,7 +66,7 @@ public final class MissionLayout implements Arrangement {
   private final MaterialStore store;
   /** Commit to the id of its {@code kitty-specs} tree; the undertakings are kept once per tree, however many commits share it. */
   private final Lru<String, String> rootTreeOfCommit = new Lru<>(50_000);
-  private final Lru<String, Map<String, Located>> byRootTree = new Lru<>(1_024);
+  private final Lru<String, Held> byRootTree = new Lru<>(1_024);
   private final Lru<String, Optional<Identified>> byDirectory = new Lru<>(100_000);
   private final Lru<String, Optional<Identified>> byRecordBlob = new Lru<>(20_000);
   private final Lru<String, Kinds> kindsByTree = new Lru<>(20_000);
@@ -74,6 +78,9 @@ public final class MissionLayout implements Arrangement {
 
   record Identified(String missionId, UndertakingRecord record) {}
 
+  /** What one {@code kitty-specs} tree holds, and which identities more than one of its directories claims. */
+  private record Held(Map<String, Located> undertakings, Set<String> contested) {}
+
   @Override
   public String name() {
     return "mission";
@@ -81,15 +88,29 @@ public final class MissionLayout implements Arrangement {
 
   @Override
   public Map<String, Located> undertakingsAt(String commitId) {
+    return heldAt(commitId).undertakings();
+  }
+
+  @Override
+  public Set<String> contestedAt(String commitId) {
+    return heldAt(commitId).contested();
+  }
+
+  private Held heldAt(String commitId) {
     String rootTree =
         rootTreeOfCommit.get(
             commitId,
-            id -> store.commit(id).flatMap(commit -> store.entry(commit.treeId(), ROOT)).filter(root -> root.kind() == EntryKind.TREE).map(Entry::id).orElse(NO_ROOT));
-    return rootTree.equals(NO_ROOT) ? NO_UNDERTAKINGS : byRootTree.get(rootTree, this::readRoot);
+            id -> {
+              // A commit that is not there is not a commit that holds nothing.
+              String tree = store.commit(id).orElseThrow(() -> new MaterialMissing("the commit cannot be read", null)).treeId();
+              return store.entry(tree, ROOT).filter(root -> root.kind() == EntryKind.TREE).map(Entry::id).orElse(NO_ROOT);
+            });
+    return rootTree.equals(NO_ROOT) ? NOTHING : byRootTree.get(rootTree, this::readRoot);
   }
 
-  private Map<String, Located> readRoot(String rootTreeId) {
+  private Held readRoot(String rootTreeId) {
     Map<String, Located> found = new HashMap<>();
+    Set<String> contested = new HashSet<>();
     for (Entry directory : store.children(rootTreeId)) {
       // A tree entry's name is repository content: one that is no plain segment (`..`, `a/b`, a dot name) is never a path.
       if (directory.kind() != EntryKind.TREE || !Eligibility.safeSegment(directory.name())) {
@@ -97,9 +118,11 @@ public final class MissionLayout implements Arrangement {
       }
       // Keyed by name and tree: the handle falls back to the directory's name.
       Optional<Identified> identified = byDirectory.get(directory.id() + "/" + directory.name(), key -> identify(directory));
-      identified.ifPresent(mission -> found.putIfAbsent(mission.missionId(), new Located(ROOT + "/" + directory.name(), directory.id(), mission.record())));
+      identified
+          .filter(mission -> found.putIfAbsent(mission.missionId(), new Located(ROOT + "/" + directory.name(), directory.id(), mission.record())) != null)
+          .ifPresent(mission -> contested.add(mission.missionId()));
     }
-    return Map.copyOf(found);
+    return new Held(Map.copyOf(found), Set.copyOf(contested));
   }
 
   private Optional<Identified> identify(Entry directory) {
@@ -187,6 +210,7 @@ public final class MissionLayout implements Arrangement {
       return Optional.empty();
     }
     byte[] needle = undertakingId.getBytes(StandardCharsets.US_ASCII);
+    Optional<String> found = Optional.empty();
     try (Stream<Path> directories = Files.list(root)) {
       for (Path directory : directories.sorted().toList()) {
         Path record = directory.resolve(RECORD);
@@ -201,13 +225,16 @@ public final class MissionLayout implements Arrangement {
         byte[] bytes = Files.readAllBytes(record);
         String name = directory.getFileName().toString();
         if (contains(bytes, needle) && parse(bytes, name).filter(mission -> mission.missionId().equals(undertakingId)).isPresent()) {
-          return Optional.of(ROOT + "/" + name);
+          if (found.isPresent()) {
+            return Optional.empty();
+          }
+          found = Optional.of(ROOT + "/" + name);
         }
       }
     } catch (IOException unreadable) {
       return Optional.empty();
     }
-    return Optional.empty();
+    return found;
   }
 
   private static boolean contains(byte[] haystack, byte[] needle) {
@@ -241,14 +268,20 @@ public final class MissionLayout implements Arrangement {
     static Kinds read(byte[] definitionYaml) {
       List<Declared> declared = new ArrayList<>();
       try {
-        collect(new Yaml(new SafeConstructor(new LoaderOptions())).load(new String(definitionYaml, StandardCharsets.UTF_8)), declared);
-      } catch (YAMLException unreadable) {
+        Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(new String(definitionYaml, StandardCharsets.UTF_8));
+        collect(document, declared, Collections.newSetFromMap(new IdentityHashMap<>()));
+      } catch (YAMLException | IllegalArgumentException | ClassCastException unreadable) {
+        // The parser lets a value that is not of the type it is tagged with escape as the converter's own exception.
         return Kinds.NONE;
       }
       return declared.isEmpty() ? Kinds.NONE : new DeclaredArtefacts(List.copyOf(declared));
     }
 
-    private static void collect(Object node, List<Declared> declared) {
+    /** @param seen the collections already read: an alias can make a document contain itself */
+    private static void collect(Object node, List<Declared> declared, Set<Object> seen) {
+      if ((node instanceof Map<?, ?> || node instanceof List<?>) && !seen.add(node)) {
+        return;
+      }
       if (node instanceof Map<?, ?> map) {
         if (declared.size() < MAX_PATTERNS
             && map.get("artifact_key") instanceof String key
@@ -259,9 +292,9 @@ public final class MissionLayout implements Arrangement {
           // A trailing slash names a directory: everything below it.
           declared.add(new Declared(key, (pattern.endsWith("/") ? pattern + "*/**" : pattern).split("/", -1)));
         }
-        map.values().forEach(value -> collect(value, declared));
+        map.values().forEach(value -> collect(value, declared, seen));
       } else if (node instanceof List<?> list) {
-        list.forEach(value -> collect(value, declared));
+        list.forEach(value -> collect(value, declared, seen));
       }
     }
 

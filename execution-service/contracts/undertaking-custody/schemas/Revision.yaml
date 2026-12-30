@@ -2,7 +2,8 @@ title: Revision
 description: >-
   One commit that changed an artefact. Relations: `artefacts` (the undertaking's artefacts at this
   revision) and `content` (the artefact as committed then; absent when the revision deleted it or
-  it is not readable).
+  it is not readable). Both are absent when the commit does not hold the undertaking, as before its
+  directory recorded an identity.
 type: object
 additionalProperties: false
 required: [revision, committedAt, summary, change, contentHash, size, _links]
@@ -40,4 +41,4 @@ properties:
     description: The artefact's size in bytes at this revision; null when deleted.
   _links:
     $ref: Links.yaml
-    description: '`artefacts`, and `content` when the artefact can be read at this revision.'
+    description: '`artefacts` when the commit holds the undertaking, and `content` when the artefact can also be read there.'

@@ -129,6 +129,15 @@ is the earlier one **and none says that B is**:
   trees are remembered for one directory, the oldest dropped first; a state
   beyond that is not found.
 
+**What cannot be read is not absent.** A ref of the declared line whose tip
+cannot be read, or that holds the identity in two directories, leaves the
+undertaking ambiguous, whatever the other refs hold. An unreadable ref the
+line does not name decides nothing: one damaged branch does not take the
+others down. (A ref only its own unreadable record would name cannot be told
+from one nothing names.) A history that cannot be read leaves the pair of
+states it was asked for undecided. Neither answer is kept, so an object
+supplied later counts at the next request.
+
 A contradiction leaves the pair undecided: neither is dropped on account of
 the other. That is the case when main merged a branch and then went back to
 what it had (the branch's state is in main's past, and main's state is in the
@@ -287,7 +296,8 @@ records (Wayfinder Q9).
 - **Tying a review to a revision** needs an Events fact that names a commit
   (`lane_head` on approval is one); the service does not join them.
 - **SHA-256 Git repositories and partial clones**: JGit reads neither fully;
-  a missing object is answered `content_inaccessible`.
+  a missing object is answered `content_inaccessible`, or leaves the source
+  ambiguous where it would have decided which one is current.
 - **Hard links in a working tree are served.** A working file is refused when
   it is a symbolic link or lies behind one; a hard link to a file outside the
   repository is indistinguishable from a regular file and is served.

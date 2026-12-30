@@ -11,11 +11,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
@@ -23,6 +26,7 @@ import org.openkitty.custody.application.port.out.WorkingTrees;
 import org.openkitty.custody.application.port.out.WorkingTrees.DiskFile;
 import org.openkitty.custody.application.port.out.WorkingTrees.Held;
 import org.openkitty.custody.domain.CurrentResolver.Ambiguous;
+import org.openkitty.custody.domain.CurrentResolver.EvidenceUnreadable;
 import org.openkitty.custody.domain.CurrentResolver.Outcome;
 import org.openkitty.custody.domain.CurrentResolver.Resolved;
 import org.openkitty.custody.domain.Located;
@@ -90,70 +94,118 @@ public final class Custody implements UndertakingCustody {
     final Standing standing;
     final Map<String, List<State>> states;
     final List<String> newestFirst;
+    /** The refs whose tip cannot be read: what they hold is not known, which is not that they hold nothing. */
+    final Set<String> unreadable;
+    /** By identity, the refs whose commit holds it in more than one directory. */
+    final Map<String, Set<String>> contested;
     final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     final Map<String, Boolean> reachable = new ConcurrentHashMap<>();
 
-    Snapshot(Refs refs, Map<String, List<State>> states) {
+    Snapshot(Refs refs, Map<String, List<State>> states, Set<String> unreadable, Map<String, Set<String>> contested) {
       this.tips = refs.tips();
       this.standing = new Standing(refs.defaultBranchRefs(), refs.defaultRemote());
       this.states = states;
+      this.unreadable = unreadable;
+      this.contested = contested;
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
+    }
+
+    boolean contested(String undertakingId, String ref) {
+      return contested.getOrDefault(undertakingId, Set.of()).contains(ref);
+    }
+
+    Set<String> unknown(String undertakingId) {
+      Set<String> unknown = new HashSet<>(unreadable);
+      unknown.addAll(contested.getOrDefault(undertakingId, Set.of()));
+      return unknown;
     }
   }
 
   private Snapshot snapshot() {
     Refs read = store.refs();
-    return snapshots.get(new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.historyExtent()), this::assemble);
+    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.historyExtent());
+    return snapshots
+        .peek(refs)
+        .orElseGet(
+            () -> {
+              Snapshot assembled = assemble(refs);
+              // One with an unreadable branch is not kept: the object may be supplied later, and the refs do not change then.
+              if (assembled.unreadable.isEmpty()) {
+                snapshots.put(refs, assembled);
+              }
+              return assembled;
+            });
   }
 
   private Snapshot assemble(Refs refs) {
     Map<String, Map<Located, List<RefTip>>> found = new HashMap<>();
+    Set<String> unreadable = new HashSet<>();
+    Map<String, Set<String>> contested = new HashMap<>();
     for (RefTip tip : refs.tips()) {
       Map<String, Located> held;
       try {
         held = arrangement.undertakingsAt(tip.commit());
-      } catch (MaterialMissing unreadable) {
-        continue; // one branch whose tip cannot be read does not take the others down; it holds nothing we can serve
+        arrangement.contestedAt(tip.commit()).forEach(id -> contested.computeIfAbsent(id, key -> new HashSet<>()).add(tip.ref()));
+      } catch (MaterialMissing missing) {
+        unreadable.add(tip.ref()); // it does not take the others down, but where it counts it is not passed over either
+        continue;
       }
       held.forEach((id, located) -> found.computeIfAbsent(id, key -> new LinkedHashMap<>()).computeIfAbsent(located, key -> new ArrayList<>()).add(tip));
     }
     Map<String, List<State>> states = new HashMap<>();
     found.forEach((id, byState) -> states.put(id, byState.entrySet().stream().map(entry -> new State(entry.getKey(), List.copyOf(entry.getValue()))).toList()));
-    return new Snapshot(refs, states);
+    return new Snapshot(refs, states, unreadable, contested);
   }
 
   private List<State> statesOf(Snapshot snapshot, String undertakingId) {
     return Optional.ofNullable(snapshot.states.get(undertakingId))
         .filter(held -> UNDERTAKING_ID.matcher(undertakingId).matches())
-        .orElseThrow(() -> CustodyException.of(Code.UNDERTAKING_NOT_FOUND, "no branch holds this identity"));
+        .orElseThrow(
+            () ->
+                UNDERTAKING_ID.matcher(undertakingId).matches() && snapshot.standing.defaultBranchRefs().stream().anyMatch(snapshot.unreadable::contains)
+                    ? CustodyException.of(Code.CONTENT_INACCESSIBLE, "the default branch cannot be read, and no other branch holds this identity")
+                    : CustodyException.of(Code.UNDERTAKING_NOT_FOUND, "no branch that can be read holds this identity"));
   }
 
   private Outcome outcome(Snapshot snapshot, String undertakingId) {
-    return snapshot.outcomes.computeIfAbsent(
-        undertakingId,
-        id ->
-            CurrentResolver.resolve(snapshot.states.get(id), snapshot.standing, (a, b) -> materialAtForks(id, a, b), this::heldInThePast));
+    Outcome known = snapshot.outcomes.get(undertakingId);
+    if (known != null) {
+      return known;
+    }
+    boolean[] evidenceMissing = {false};
+    Outcome outcome =
+        CurrentResolver.resolve(
+            snapshot.states.get(undertakingId),
+            snapshot.unknown(undertakingId),
+            snapshot.standing,
+            (a, b) -> evidence(evidenceMissing, () -> materialAtForks(undertakingId, a, b)),
+            (tip, state) -> evidence(evidenceMissing, () -> store.heldInHistory(tip, state.path(), state.treeId())));
+    if (!evidenceMissing[0]) {
+      snapshot.outcomes.put(undertakingId, outcome); // otherwise the missing object may be supplied later
+    }
+    return outcome;
   }
 
-  /**
-   * Whether the material's history at a commit holds the state: the directory of that name with that tree. In a history
-   * that cannot be read, nothing is proven.
-   */
-  private boolean heldInThePast(String tipCommit, Located state) {
+  /** What the store proves; a history it cannot read is told to the rule as unknown, never as "no". */
+  private static <T> T evidence(boolean[] missing, Supplier<T> proof) {
     try {
-      return store.heldInHistory(tipCommit, state.path(), state.treeId());
+      return proof.get();
     } catch (MaterialMissing unreadable) {
-      return false;
+      missing[0] = true;
+      throw new EvidenceUnreadable(unreadable);
     }
   }
 
-  /** The undertaking's material at every merge base of two commits; a history that cannot be read proves nothing. */
+  /** The undertaking's material at every merge base of two commits. */
   private List<Optional<Located>> materialAtForks(String undertakingId, String commitA, String commitB) {
-    try {
-      return store.mergeBases(commitA, commitB).stream().map(base -> Optional.ofNullable(arrangement.undertakingsAt(base).get(undertakingId))).toList();
-    } catch (MaterialMissing unreadable) {
-      return List.of();
+    List<Optional<Located>> atForks = new ArrayList<>();
+    for (String base : store.mergeBases(commitA, commitB)) {
+      if (arrangement.contestedAt(base).contains(undertakingId)) {
+        throw new EvidenceUnreadable(null); // it holds the identity twice: which of the two was meant cannot be told
+      }
+      atForks.add(Optional.ofNullable(arrangement.undertakingsAt(base).get(undertakingId)));
     }
+    return atForks;
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -243,14 +295,20 @@ public final class Custody implements UndertakingCustody {
     }
     List<State> states = statesOf(snapshot, undertakingId);
     if (selector.ref().isPresent()) {
-      return atRef(states, selector.ref().get());
+      return atRef(snapshot, undertakingId, states, selector.ref().get());
     }
     return switch (outcome(snapshot, undertakingId)) {
       case Resolved resolved ->
           new Origin(resolved.current().located(), committed(resolved.ref().commit(), Optional.of(resolved.ref().ref()), resolved.selection()));
       case Ambiguous ambiguous ->
           throw CustodyException.ambiguous(
-              undertakingId, ambiguous.candidates().stream().map(state -> CurrentResolver.reported(state, snapshot.standing)).map(named -> new Holder(named.ref(), named.commit(), false)).toList());
+              undertakingId,
+              ambiguous.candidates().stream()
+                  .map(state -> CurrentResolver.reported(state, snapshot.standing))
+                  // A branch that holds the identity twice would refuse in turn: no way on.
+                  .filter(named -> !snapshot.contested(undertakingId, named.ref()))
+                  .map(named -> new Holder(named.ref(), named.commit(), false))
+                  .toList());
     };
   }
 
@@ -260,6 +318,9 @@ public final class Custody implements UndertakingCustody {
     }
     Optional<Located> located =
         UNDERTAKING_ID.matcher(undertakingId).matches() && store.commit(revision).isPresent() ? reachable(snapshot, revision, undertakingId) : Optional.empty();
+    if (located.isPresent() && arrangement.contestedAt(revision).contains(undertakingId)) {
+      throw CustodyException.ambiguous(undertakingId, List.of());
+    }
     return new Origin(
         located.orElseThrow(
             () -> CustodyException.of(Code.REVISION_UNAVAILABLE, "the commit is not in the repository, is not reachable from any branch, or does not hold the undertaking")),
@@ -277,9 +338,15 @@ public final class Custody implements UndertakingCustody {
     return reachable ? located : Optional.empty();
   }
 
-  private Origin atRef(List<State> states, String ref) {
+  private Origin atRef(Snapshot snapshot, String undertakingId, List<State> states, String ref) {
     if (ref.length() > MAX_REF_LENGTH || !(ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/"))) {
       throw CustodyException.of(Code.REF_INVALID, "a ref is a full name: refs/heads/... or refs/remotes/...");
+    }
+    if (snapshot.unreadable.contains(ref)) {
+      throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "the branch cannot be read");
+    }
+    if (snapshot.contested(undertakingId, ref)) {
+      throw CustodyException.ambiguous(undertakingId, List.of());
     }
     for (State state : states) {
       for (RefTip holder : state.holders()) {
@@ -505,11 +572,21 @@ public final class Custody implements UndertakingCustody {
       throw CustodyException.of(Code.ARTEFACT_NOT_FOUND, "the undertaking holds no such artefact at that source");
     }
     boolean more = commits.size() > limit;
-    List<Revision> items = commits.subList(0, more ? limit : commits.size()).stream().map(commit -> revision(commit, path)).toList();
+    List<Revision> items = commits.subList(0, more ? limit : commits.size()).stream().map(commit -> revision(commit, path, held(undertakingId, commit, origin.located().path()))).toList();
     return new RevisionPage(undertakingId, artefactId, origin.source(), items, more ? Optional.of(items.get(items.size() - 1).revision()) : Optional.empty());
   }
 
-  private Revision revision(String commitId, String path) {
+  /** Whether a commit holds the undertaking in that directory, and in no other. */
+  private boolean held(String undertakingId, String commitId, String directory) {
+    try {
+      Located then = arrangement.undertakingsAt(commitId).get(undertakingId);
+      return then != null && then.path().equals(directory) && !arrangement.contestedAt(commitId).contains(undertakingId);
+    } catch (MaterialMissing unreadable) {
+      return false;
+    }
+  }
+
+  private Revision revision(String commitId, String path, boolean held) {
     CommitInfo commit = store.commit(commitId).orElseThrow(() -> CustodyException.of(Code.CONTENT_INACCESSIBLE, "the commit cannot be read"));
     Optional<Entry> entry = store.entry(commit.treeId(), path).filter(found -> found.kind() == EntryKind.FILE);
     Change change;
@@ -528,7 +605,8 @@ public final class Custody implements UndertakingCustody {
         commit.summary(),
         change,
         facts.flatMap(BlobFacts::contentHash),
-        facts.map(BlobFacts::size));
+        facts.map(BlobFacts::size),
+        held);
   }
 
   // ------------------------------------------------------------------------------------------------------------------

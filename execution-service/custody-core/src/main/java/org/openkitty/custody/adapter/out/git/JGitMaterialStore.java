@@ -49,6 +49,9 @@ public final class JGitMaterialStore implements MaterialStore {
 
   private static final String HEADS = "refs/heads/";
   private static final String REMOTES = "refs/remotes/";
+  /** The most entries, and characters of their paths, one listing of a tree holds: a small crafted tree can name millions. */
+  private static final int MAX_ENTRIES = 50_000;
+  private static final int MAX_PATH_CHARACTERS = 8_000_000;
 
   private final Repository repository;
   private final Path gitDir;
@@ -323,8 +326,14 @@ public final class JGitMaterialStore implements MaterialStore {
       walk.addTree(ObjectId.fromString(treeId));
       walk.setRecursive(recursive);
       List<Entry> entries = new ArrayList<>();
+      long characters = 0;
       while (walk.next()) {
-        entries.add(new Entry(walk.getPathString(), kind(walk.getFileMode(0)), walk.getObjectId(0).name()));
+        String path = walk.getPathString();
+        characters += path.length();
+        if (entries.size() == MAX_ENTRIES || characters > MAX_PATH_CHARACTERS) {
+          throw new MaterialMissing("the tree has more entries than are read", null);
+        }
+        entries.add(new Entry(path, kind(walk.getFileMode(0)), walk.getObjectId(0).name()));
       }
       return entries;
     } catch (IOException e) {

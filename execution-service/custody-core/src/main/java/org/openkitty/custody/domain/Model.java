@@ -174,7 +174,11 @@ public final class Model {
     }
   }
 
-  /** No author when the commit records none; no hash or size when the revision deleted the artefact or it cannot be read. */
+  /**
+   * No author when the commit records none; no hash or size when the revision deleted the artefact or it cannot be read.
+   * {@code held}: whether the commit holds the undertaking there, so that it can be asked for at this revision; a commit
+   * from before the directory recorded its identity does not.
+   */
   public record Revision(
       String revision,
       String committedAt,
@@ -183,7 +187,8 @@ public final class Model {
       String summary,
       Change change,
       Optional<String> contentHash,
-      Optional<Long> size) {
+      Optional<Long> size,
+      boolean held) {
     public Revision {
       Objects.requireNonNull(revision, "revision");
       Objects.requireNonNull(committedAt, "committedAt");

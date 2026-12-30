@@ -88,7 +88,7 @@ public interface MaterialStore extends AutoCloseable {
   /** {@code branch} is empty when the head is detached; {@code head} is empty when nothing is checked out. */
   record WorkingPlace(Path root, Optional<String> branch, Optional<String> head) {}
 
-  /** The store names an object and cannot supply it: a partial clone, a damaged object. */
+  /** The store names an object and cannot supply it: a partial clone, a damaged object, a tree with too many entries to read. */
   final class MaterialMissing extends RuntimeException {
     private static final long serialVersionUID = 1L;
 

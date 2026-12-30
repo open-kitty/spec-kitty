@@ -197,8 +197,10 @@ final class Bodies {
   private static Map<String, Object> revision(String undertakingId, String artefactId, Revision revision) {
     Pin then = Pin.revision(revision.revision());
     Map<String, Object> links = links();
-    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, then)));
-    if (revision.change() != Change.DELETED && revision.contentHash().isPresent()) {
+    if (revision.held()) {
+      links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, then)));
+    }
+    if (revision.held() && revision.change() != Change.DELETED && revision.contentHash().isPresent()) {
       links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, artefactId, then)));
     }
     Map<String, Object> body = new LinkedHashMap<>();

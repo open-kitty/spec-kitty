@@ -36,6 +36,11 @@ class CurrentResolverTest {
   /** The trees the material had along the history of a commit, by that commit. */
   private final Map<String, List<String>> pasts = new HashMap<>();
 
+  /** The refs whose material is not known, and the commits whose history cannot be read. */
+  private List<String> unknown = List.of();
+
+  private List<String> unreadableHistories = List.of();
+
   private final AtomicInteger mergeBasesAsked = new AtomicInteger();
   private final AtomicInteger historiesAsked = new AtomicInteger();
 
@@ -80,6 +85,7 @@ class CurrentResolverTest {
   private Outcome outcome(Standing standing, State... states) {
     return CurrentResolver.resolve(
         List.of(states),
+        unknown,
         standing,
         (a, b) -> {
           mergeBasesAsked.incrementAndGet();
@@ -87,6 +93,9 @@ class CurrentResolverTest {
         },
         (tip, state) -> {
           historiesAsked.incrementAndGet();
+          if (unreadableHistories.contains(tip)) {
+            throw new CurrentResolver.EvidenceUnreadable(null);
+          }
           return pasts.getOrDefault(tip, List.of()).contains(state.treeId());
         });
   }
@@ -277,6 +286,33 @@ class CurrentResolverTest {
     past("b", "two", "one");
     Ambiguous outcome = undecided(ORIGIN_ONLY, state(one, "refs/heads/main", "a"), state(two, "refs/remotes/origin/main", "b"));
     assertThat(outcome.candidates()).extracting(State::located).containsExactly(one, two);
+  }
+
+  @Test
+  void aBranchThatCountsAndCannotBeReadLeavesTheSourceAmbiguousAndAnyOtherDecidesNothing() {
+    State only = state(material("t", "kitty/mission", "release"), "refs/heads/feature", "f");
+    for (String ref : List.of("refs/heads/main", "refs/remotes/origin/main", "refs/heads/release", "refs/remotes/origin/kitty/mission")) {
+      unknown = List.of(ref);
+      assertThat(undecided(ORIGIN_MAIN, only).candidates()).as(ref).containsExactly(only);
+    }
+    unknown = List.of("refs/heads/stray", "refs/remotes/fork/main");
+    assertThat(resolve(ORIGIN_MAIN, only).current()).isEqualTo(only);
+    // The default branch's record is the one that names; a feature branch's own names then do not count.
+    unknown = List.of("refs/heads/release");
+    assertThat(resolve(ORIGIN_MAIN, state(material("t", null, "main"), "refs/heads/main", "m"), only).selection()).isEqualTo(Selection.DEFAULT_BRANCH);
+  }
+
+  @Test
+  void aHistoryThatCannotBeReadIsNotAHistoryThatSaysNo() {
+    // Each state is in the other's past, which is a contradiction; with one of the two histories unreadable it still is one.
+    Located one = material("one", null, "main");
+    Located two = material("two", null, "main");
+    past("a", "one", "two");
+    past("b", "two", "one");
+    for (String commit : List.of("a", "b")) {
+      unreadableHistories = List.of(commit);
+      assertThat(undecided(ORIGIN_ONLY, state(one, "refs/heads/main", "a"), state(two, "refs/remotes/origin/main", "b")).candidates()).hasSize(2);
+    }
   }
 
   @Test
