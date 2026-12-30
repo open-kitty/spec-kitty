@@ -10,11 +10,19 @@ Every run is the real command in its own process. What is pinned here:
 * ``--dry-run`` writes nothing, in the project or the home folder;
 * ``--json`` answers with one object: versions, changes, kept files, warnings, the commit;
 * a project that records no version is refused and told what to do; the floor, too-new and
-  unreadable-metadata refusals keep their exit codes; an option that went with the migration
-  chain is an ordinary usage error; every refusal leaves the project untouched;
+  unreadable-metadata refusals keep their exit codes; every refusal leaves the project untouched
+  (the options that went with the migration chain are usage errors of the command's own
+  parser: ``tests/runtime/test_upgrade_preview_bootstrap.py``);
+* on a Mission branch the recovery names the branch the Mission lands on, and says to commit
+  or stash first;
 * a file the user edited is kept and named, and the run exits 0;
-* a link that leads outside the project, and a damaged manifest, stop the run before the
-  release is recorded and before anything is committed.
+* a link that leads outside the project, a linked agent file and a damaged manifest stop the
+  run before the release is recorded and before anything is committed; the two links stop it
+  before the first write;
+* a commit git refuses is reported with git's reason and the files it left, and a later run
+  names the managed files that are still uncommitted;
+* a commit that could not put the user's staged work back exits 1 with its code and says
+  where that work is.
 """
 
 from __future__ import annotations
@@ -307,20 +315,34 @@ def test_a_no_version_refusal_names_commands_that_exist_and_the_fix_works(tmp_pa
     assert _recorded_version(project) == get_version()
 
 
-@pytest.mark.parametrize(
-    "option",
-    [("--target", "4.0.0"), ("--plan-json",), ("--no-worktrees",), ("--include-worktree", "x"), ("--all-worktrees",), ("--in-flight", "salvage")],
-    ids=lambda option: option[0],
-)
-def test_an_option_that_went_with_the_migration_chain_is_a_usage_error(tmp_path: Path, option: tuple[str, ...]) -> None:
+def test_the_mission_branch_recovery_names_the_branch_the_mission_lands_on_and_says_to_commit_first(tmp_path: Path) -> None:
+    """Consolidation exempts only commits the Mission's *target* reaches, so the recovery must name that branch."""
     project, env = _released_project(tmp_path)
+    mission = project / "kitty-specs" / "demo-01ABCDEF"
+    mission.mkdir(parents=True)
+    meta = {"mission_slug": "demo-01ABCDEF", "mission_branch": "kitty/mission-demo-01ABCDEF", "target_branch": "develop"}
+    (mission / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    git(project, env, "add", "-A")
+    git(project, env, "commit", "-qm", "a Mission that lands on develop")
+    git(project, env, "switch", "-qc", "kitty/mission-demo-01ABCDEF")
     before = (_tree(project), _git_state(project, env))
 
-    result = _cli(project, env, "upgrade", *option)
+    refused = _cli(project, env, "upgrade", "--json")
 
-    assert result.returncode == 2, result.stdout + result.stderr
-    assert "No such option" in _flat(result)
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    payload = json.loads(refused.stdout)
+    text = " ".join(payload["errors"])
+    assert payload["error_code"] == "UPGRADE_ON_MISSION_BRANCH"
+    assert "git switch develop" in text and "git merge develop" in text and "git merge main" not in text
+    # `git merge` stops over a staged file the merge would write, so the recovery starts with this.
+    assert text.index("commit or stash your work") < text.index("git switch develop")
     assert (_tree(project), _git_state(project, env)) == before
+
+    # A record that cannot be read names no branch: the recovery falls back to the primary branch.
+    (mission / "meta.json").write_text("{ not json", encoding="utf-8")
+    git(project, env, "commit", "-qam", "the record is damaged")
+    fallback = _flat(_cli(project, env, "upgrade"))
+    assert "git merge main" in fallback and "commit or stash your work" in fallback
 
 
 def test_upgrade_under_dot_worktrees_is_refused_and_points_at_the_root_checkout(tmp_path: Path) -> None:
@@ -395,3 +417,120 @@ def test_a_damaged_manifest_stops_the_run_names_the_file_and_commits_nothing(tmp
     assert git(project, env, "rev-parse", "HEAD").stdout == head
     assert _recorded_version(project) == "3.2.7"
     assert (project / _EDITED_PROFILE).read_bytes() == edited_profile, "the edited copy is still there"
+
+
+def test_a_linked_agent_file_stops_the_run_before_the_first_write_and_names_the_fix(tmp_path: Path) -> None:
+    project, env = _released_project(tmp_path)
+    _add_codex_as_3_2_7_left_it(project, env)  # Codex reads the root AGENTS.md
+    (project / "CLAUDE.md").write_text("# What the team tells every agent\n", encoding="utf-8")
+    (project / "AGENTS.md").unlink(missing_ok=True)
+    (project / "AGENTS.md").symlink_to("CLAUDE.md")
+    git(project, env, "add", "-A")
+    git(project, env, "commit", "-qm", "the team links AGENTS.md to CLAUDE.md")
+    before = (_tree(project), _git_state(project, env))
+
+    result = _cli(project, env, "upgrade", "--json")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["error_code"] == "UPGRADE_INCOMPLETE"
+    assert "AGENTS.md is a link" in payload["errors"][0] and "Replace the link with a plain copy" in payload["errors"][0]
+    assert (_tree(project), _git_state(project, env)) == before, "the refusal came before the first write of the step"
+
+    # The named fix gets the project through.
+    (project / "AGENTS.md").unlink()
+    (project / "AGENTS.md").write_bytes((project / "CLAUDE.md").read_bytes())
+    git(project, env, "commit", "-qam", "a plain copy")
+    fixed = _cli(project, env, "upgrade")
+    assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+    assert _recorded_version(project) == get_version()
+
+
+def test_a_refused_commit_gives_gits_reason_and_the_files_left_uncommitted_are_named_until_committed(tmp_path: Path) -> None:
+    project, env = _released_project(tmp_path)
+    hook = project / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'the team hook says no' >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    head = git(project, env, "rev-parse", "HEAD").stdout
+
+    refused = _cli(project, env, "upgrade")
+
+    # The project is upgraded; only the commit did not happen.
+    assert refused.returncode == 0, refused.stdout + refused.stderr
+    assert git(project, env, "rev-parse", "HEAD").stdout == head
+    assert _recorded_version(project) == get_version()
+    output = _flat(refused)
+    assert "could not be committed" in output and "the team hook says no" in output
+    assert ".gitignore" in output.split("commit them yourself:")[-1], "the files left in the working tree are named"
+    assert "Committed" not in output
+
+    # A later run changes nothing more, so its commit rule picks nothing up: it must still name them.
+    hook.unlink()
+    again = _cli(project, env, "upgrade", "--json")
+    assert again.returncode == 0, again.stdout + again.stderr
+    payload = json.loads(again.stdout)
+    assert payload["commit"] is None and git(project, env, "rev-parse", "HEAD").stdout == head
+    named = [line for line in payload["warnings"] if "still have uncommitted changes" in line]
+    assert len(named) == 1
+    for path in (".gitignore", ".gitattributes", _METADATA):
+        assert path in named[0]
+
+    # Once the user commits them, nothing is left to name.
+    git(project, env, "add", ".gitignore", ".gitattributes", ".kittify")
+    git(project, env, "commit", "-qm", "the upgrade's files")
+    clean = json.loads(_cli(project, env, "upgrade", "--json").stdout)
+    assert not [line for line in clean["warnings"] if "still have uncommitted changes" in line]
+
+
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_a_commit_that_could_not_restore_the_staged_work_exits_1_and_says_where_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], as_json: bool
+) -> None:
+    """#4888: the user's staged work sits in a stash, so the run must not end as a success.
+
+    In this process, because the failure cannot be staged from outside: the commit helper
+    (the boundary) is made to fail the way it does when it cannot put the staging back.
+    """
+    import typer
+
+    from specify_cli.cli.commands.upgrade import upgrade
+    from specify_cli.git import baseline_commit
+    from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
+
+    project, _env = _released_project(tmp_path)
+
+    def cannot_restore(*_args: object, **_kwargs: object) -> None:
+        raise SafeCommitRecoveryFailed("the stash could not be applied", orphan_stash_ref="stash@{0}", commit_sha="abc1234")
+
+    monkeypatch.setattr(baseline_commit, "commit_touched_checkout", cannot_restore)
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("COLUMNS", "400")
+
+    with pytest.raises(typer.Exit) as stopped:
+        upgrade(
+            dry_run=False,
+            force=False,
+            json_output=as_json,
+            verbose=False,
+            cli=False,
+            project=False,
+            yes=False,
+            no_nag=False,
+            agent_check=False,
+            agent_choice=None,
+            agent_latest=None,
+        )
+
+    assert stopped.value.exit_code == 1
+    out = capsys.readouterr().out
+    if as_json:
+        payload = json.loads(out)
+        assert payload["success"] is False and payload["error_code"] == "SAFE_COMMIT_RECOVERY_FAILED"
+        text = " ".join(payload["errors"])
+        assert payload["commit"] == "abc1234" and payload["version_after"] == get_version()
+    else:
+        text = " ".join(out.split())
+        assert "Error: SAFE_COMMIT_RECOVERY_FAILED" in text
+    assert "Commit abc1234 did land." in text
+    assert "stash@{0}" in text and "git stash pop --index stash@{0}" in text

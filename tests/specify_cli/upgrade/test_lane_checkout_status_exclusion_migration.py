@@ -292,7 +292,7 @@ def test_can_apply_refuses_while_a_lane_holds_lane_only_events(tmp_path: Path) -
     assert not ok
     assert "01M6QY1MLANEONLY0000000003" in reason
     assert "lane-a" in reason
-    assert "spec-kitty upgrade" in reason
+    assert "spec-kitty doctor sparse-checkout --fix" in reason and "spec-kitty upgrade" not in reason
 
 
 def test_refused_lane_is_retried_on_next_upgrade_once_reconciled(tmp_path: Path) -> None:
@@ -348,7 +348,7 @@ def test_doctor_names_lanes_lacking_the_exclusion_with_a_remedy(tmp_path: Path) 
     assert set(findings) == {"lane-a", "lane-b"}
     assert all(finding.code == LANE_STATUS_NOT_EXCLUDED for finding in findings.values())
     assert "01M6QY1MLANEONLY0000000005" in findings["lane-b"].detail
-    assert "spec-kitty upgrade" in findings["lane-b"].remedy
+    assert "doctor sparse-checkout --fix" in findings["lane-b"].remedy and "spec-kitty upgrade" not in findings["lane-b"].remedy
     assert "doctor sparse-checkout --fix" in findings["lane-a"].remedy
     assert not _sparse_on(_lane(repo, "lane-a")), "a report changes nothing"
 

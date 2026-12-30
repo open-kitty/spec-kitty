@@ -151,7 +151,7 @@ spec-kitty agent config sync
 - It does not create any commits.
 - It does not run `pipx ensurepath` or modify your shell PATH.
 - It does not contact PyPI or any other network resource.
-- It does not run migrations — that is the job of `spec-kitty upgrade`.
+- It runs no migration chain. On an existing project it runs the same converging step as `spec-kitty upgrade`.
 
 ## Examples
 

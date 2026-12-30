@@ -66,12 +66,14 @@ only the three branch-level destinations themselves.*
 ## Upgrade and project-global state
 
 `spec-kitty upgrade` writes project-global state (`.kittify/metadata.yaml`, `.gitattributes`)
-on the branch checked out in the repository root checkout, and in linked worktrees on
-ordinary branches. It skips every
-[integrating worktree](../context/execution.md#integrating-worktree): a worktree on a
-`kitty/mission-…` mission, lane or coordination branch, or on a branch that cannot be read.
-So an upgrade run from the repository root checkout adds no upgrade commit to a lane, mission
-or coordination branch; a lane keeps its pre-upgrade copy until it is consolidated. Where a pre-fix upgrade already left
+once, on the branch checked out in the checkout it is run in, and visits no other checkout.
+It refuses, before any write, a checkout under `.worktrees/` (`UPGRADE_IN_WORKTREE`), a
+`kitty/mission-…` Mission, lane or coordination branch (`UPGRADE_ON_MISSION_BRANCH`) and a
+detached HEAD (`UPGRADE_ON_DETACHED_HEAD`). So an upgrade adds no upgrade commit to a lane,
+Mission or coordination branch, in an
+[integrating worktree](../context/execution.md#integrating-worktree) or anywhere else. A
+Mission in flight gets the upgrade by merging its target branch after the upgrade ran there;
+a lane keeps its pre-upgrade copy until then. Where a pre-fix upgrade already left
 divergent copies, the integration sites resolve the generated `.kittify/metadata.yaml` to a
 fixed side. See [ADR 2026-10-04-4](../adr/4.x/2026-10-04-4-upgrade-writes-project-global-state-once.md)
 and the [recovery runbook](../operations/upgrade-with-live-lanes-recovery.md).

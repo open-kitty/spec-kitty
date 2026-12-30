@@ -796,6 +796,7 @@ def converge_existing_project(
             ".gitattributes is a link, and Spec Kitty does not write through one. Replace it with a plain file, "
             "then re-run `spec-kitty init` or `spec-kitty upgrade`"
         )
+    _refuse_linked_agent_file(project_path)
     report = ConvergenceReport(dry_run=dry_run)
     report.version_before = report.version_after = recorded_project_version(project_path)
     selected: list[str] = []
@@ -830,6 +831,38 @@ def converge_existing_project(
             assert _console is not None
             _console.print(line, markup=False, highlight=False, soft_wrap=True)
     return report
+
+
+#: How the session-presence writers word their refusal of a link (``observe_presence_path``).
+_LINK_REFUSAL_PREFIX = "Refusing unowned symlink: "
+
+
+def _refuse_linked_agent_file(project_path: Path) -> None:
+    """Refuse, before the first write of the step, an agent file that is a link (for example ``ln -s CLAUDE.md AGENTS.md``).
+
+    The refresh of the generated agent files refuses such a link, but it runs after
+    ``.gitignore`` and ``.gitattributes`` were written. This asks the same repair for its
+    plan first (preparing it writes nothing) and reads the same verdict from it, so the
+    refusal changes nothing and names the fix. Anything else the plan cannot do is left
+    to the refresh step itself, which runs after the steps that may put it right.
+
+    Raises:
+        ValueError: an agent file Spec Kitty writes, or a folder on the way to it, is a link.
+        AgentConfigError: the agent configuration cannot be read.
+    """
+    if no_cli_managed_agents(load_agent_config(project_path)):
+        return
+    try:
+        diagnostics = _prepared_surface_repairs(project_path).diagnostics
+    except ValueError:
+        return  # an unreadable manifest: the refresh step reports it, with the fix
+    for diagnostic in diagnostics:
+        if diagnostic.severity == "error" and diagnostic.message.startswith(_LINK_REFUSAL_PREFIX):
+            name = diagnostic.message.removeprefix(_LINK_REFUSAL_PREFIX)
+            raise ValueError(
+                f"{name} is a link, and Spec Kitty does not write through one. Nothing was changed. Replace the link with a plain "
+                "copy of what it points to, then re-run `spec-kitty init` or `spec-kitty upgrade`"
+            )
 
 
 def _record_release(project_path: Path, report: ConvergenceReport) -> None:

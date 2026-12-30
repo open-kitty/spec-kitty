@@ -232,7 +232,7 @@ Status is never read from a lane worktree. Every reader goes through the one sta
 
 A lane worktree is a full checkout except for the Mission's `status.events.jsonl` and `status.json`, which a managed sparse exclusion keeps out. Every new lane checkout gets it from `lanes/lane_checkout.py::open_lane_checkout`. Isolation of code is otherwise enforced by lane computation, ownership metadata, workspace context and consolidation guards, and agents stay inside the files owned by the active WP and lane.
 
-Lane worktrees that already exist are brought in line by the clone-local migration `4.0.0rc8_lane_checkout_status_exclusion` (run by `spec-kitty upgrade`). It finds them through the git worktree registry and reports one outcome per worktree:
+Lane worktrees that already exist are brought in line by `spec-kitty doctor sparse-checkout --fix` (`spec-kitty upgrade` no longer touches lane worktrees). It finds them through the git worktree registry and decides one outcome per worktree:
 
 | Outcome | Meaning |
 |---------|---------|
@@ -243,7 +243,7 @@ Lane worktrees that already exist are brought in line by the clone-local migrati
 | `already_excluded` | Nothing to do |
 | `skipped_legacy_mission` | A genuinely-legacy Mission (no coordination branch, no stored topology, not flattened) writes its status into the lane checkout, so the lane is left untouched |
 
-While any lane is `refused_lane_only_events` or `skipped_mid_operation`, the migration is skipped and selected again on the next upgrade. `spec-kitty doctor sparse-checkout` reports each such lane as `LANE_STATUS_NOT_EXCLUDED` with its remedy: for lane-only events, record each transition on the status surface with `spec-kitty agent tasks move-task`, discard the lane copy's change to the two status files, then run `spec-kitty upgrade`.
+A lane that is `refused_lane_only_events` or `skipped_mid_operation` is left as it is. `spec-kitty doctor sparse-checkout` reports each such lane as `LANE_STATUS_NOT_EXCLUDED` with its remedy: for lane-only events, record each transition on the status surface with `spec-kitty agent tasks move-task`, discard the lane copy's change to the two status files, then run `spec-kitty doctor sparse-checkout --fix`.
 
 ## Consolidate reads git state through a run-scoped cache
 

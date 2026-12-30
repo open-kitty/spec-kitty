@@ -22,14 +22,17 @@ Project mode, in order:
 2. Converge the project. A file the user edited is kept and named; that is not a
    failure (exit 0). Unfinished Missions that record no Mission Type definition are
    named; they stop nothing.
-3. Commit what the step changed (see :func:`_commit_changes` for the rule).
+3. Commit what the step changed (see :func:`_commit_changes` for the rule). A commit git
+   refuses is reported with git's reason and the files it left; managed files that still
+   have uncommitted changes at the end are named.
 
 ``--dry-run`` writes nothing and says what a real run would change. ``--json`` prints
 one small object (:func:`_payload`).
 
 Exit codes:
   0  Done, nothing to do, or a completed ``--dry-run``
-  1  A refusal of step 1 that has no code of its own, or a step that could not finish
+  1  A refusal of step 1 that has no code of its own, a step that could not finish, or a
+     commit that could not put your staged changes back (``SAFE_COMMIT_RECOVERY_FAILED``)
   2  ``--cli`` with ``--project``; a hidden agent operation with a preview or guidance
   5  Project is too new for this CLI (not bypassable)
   6  Project metadata cannot be read
@@ -413,6 +416,9 @@ class _CommitOutcome:
     sha: str | None = None
     paths: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    #: Set when the commit step failed in a way the user must act on (their staged work was moved).
+    error_code: str | None = None
+    errors: list[str] = field(default_factory=list)
 
 
 def _payload(
@@ -483,6 +489,42 @@ def _inside_work_tree(project_path: Path) -> bool:
     return _git(project_path, "rev-parse", "--is-inside-work-tree") == "true"
 
 
+def _recorded_target_branch(project_path: Path, branch: str) -> str | None:
+    """The ``target_branch`` the Mission of *branch* records in its ``meta.json``, when exactly one can be read.
+
+    *branch* is a Mission, coordination or lane branch. The Mission is found among the
+    ``kitty-specs/*/meta.json`` files of this checkout: one that names the branch
+    (``mission_branch`` or ``coordination_branch``), or whose folder or slug is the one
+    the branch name carries. ``None`` when no Mission matches, when the matches disagree,
+    when a file cannot be read, or when the recorded target is itself a Mission branch:
+    the caller then names the primary branch.
+    """
+    from specify_cli.lanes.branch_naming import parse_mission_slug_from_branch
+
+    parsed = parse_mission_slug_from_branch(branch)
+    if parsed is None:
+        return None
+    names = {parsed.slug} | ({f"{parsed.slug}-{parsed.mid8_token}"} if parsed.mid8_token else set())
+    targets: set[str] = set()
+    for meta_path in sorted((project_path / "kitty-specs").glob("*/meta.json")):
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(meta, dict):
+            continue
+        names_the_branch = branch in (meta.get("mission_branch"), meta.get("coordination_branch"))
+        if not names_the_branch and meta_path.parent.name not in names and meta.get("mission_slug") not in names:
+            continue
+        target = meta.get("target_branch")
+        if isinstance(target, str) and target.strip():
+            targets.add(target.strip())
+    if len(targets) != 1:
+        return None
+    target = targets.pop()
+    return None if target == branch or parse_mission_slug_from_branch(target) is not None else target
+
+
 def _refuse_unusable_checkout(project_path: Path, *, dry_run: bool, json_output: bool, version: str | None) -> None:
     """Refuse a checkout the step must not write or commit in. Nothing has been changed when this exits.
 
@@ -490,9 +532,14 @@ def _refuse_unusable_checkout(project_path: Path, *, dry_run: bool, json_output:
       files this step writes (skills, git settings) belong to the repository root checkout.
     * **A Mission, lane or coordination branch**: a commit a tool makes there sits outside
       every review of the Mission, and consolidation refuses such content. The recovery
-      printed is the one consolidation accepts: upgrade on the primary branch, then merge
-      it into the Mission branch (commits the target reaches are exempt there). The work
-      packages' state is not read, so this holds whatever state the Mission is in.
+      printed is the one consolidation accepts: upgrade on the branch the Mission lands on
+      (the ``target_branch`` its ``meta.json`` records; the primary branch when that cannot
+      be read), then merge it into the Mission branch. Consolidation exempts only commits
+      the *target* reaches, so naming the primary branch for a Mission that targets another
+      branch would leave the upgrade commit as Mission content. The recovery starts with
+      "commit or stash your work": ``git merge`` refuses over a staged file the merge would
+      write. The work packages' state is not read, so this holds whatever state the Mission
+      is in.
     * **A detached HEAD** has no branch for the commit. A dry run writes nothing, so it
       runs there.
     """
@@ -514,15 +561,20 @@ def _refuse_unusable_checkout(project_path: Path, *, dry_run: bool, json_output:
         return
     branch = get_current_branch(resolved)
     if branch is not None and parse_mission_slug_from_branch(branch) is not None:
-        primary = resolve_primary_branch(resolved, current_branch=branch, bias=False)
-        if parse_mission_slug_from_branch(primary) is not None:
-            primary = "<primary-branch>"  # the resolver's last resort is the current branch
+        target = _recorded_target_branch(resolved, branch)
+        where = f"{target}, the branch this Mission lands on"
+        if target is None:
+            where = "the primary branch"
+            target = resolve_primary_branch(resolved, current_branch=branch, bias=False)
+            if parse_mission_slug_from_branch(target) is not None:
+                target = "<primary-branch>"  # the resolver's last resort is the current branch
         _refuse(
             f"{UPGRADE_ON_MISSION_BRANCH}: {branch} is a Mission branch, and a commit `spec-kitty upgrade` made here would sit outside "
-            "every review of that Mission. Nothing was changed. Upgrade on the primary branch, then merge it into this branch "
+            f"every review of that Mission. Nothing was changed. First commit or stash your work here (`git merge` stops when a staged "
+            f"file is in its way). Then upgrade on {where}, and merge it into this branch "
             "(keep the merge free of edits of its own: resolve any conflict without changing content):",
             code=UPGRADE_ON_MISSION_BRANCH,
-            remedy=(f"git switch {primary}", "spec-kitty upgrade", f"git switch {branch}", f"git merge {primary}"),
+            remedy=(f"git switch {target}", "spec-kitty upgrade", f"git switch {branch}", f"git merge {target}"),
             **refuse,
         )
     if branch is None and not dry_run:
@@ -575,12 +627,47 @@ def _refuse_ineligible_project(project_path: Path, *, dry_run: bool, json_output
 
 
 def _render_recovery_failed(exc: Exception) -> str:
-    """Say plainly whether the commit landed and where any stashed staging went (#4888)."""
+    """Say plainly whether the commit landed, where the user's staged work is and how to get it back (#4888)."""
     sha = getattr(exc, "commit_sha", None)
     stash = getattr(exc, "orphan_stash_ref", None)
+    code = getattr(exc, "error_code", "SAFE_COMMIT_RECOVERY_FAILED")
     landed = f"Commit {sha} did land." if sha else "No commit landed."
-    restore = f" Your staged changes were stashed at {stash!r}; restore them with `git stash pop --index {stash}`." if stash else ""
-    return f"Committing the upgrade changes could not restore your staging: {exc}. {landed}{restore}"
+    if stash:
+        restore = (
+            f" The changes you had staged before this run are in the git stash at {stash!r} and are no longer staged; "
+            f"get them back with `git stash pop --index {stash}`."
+        )
+    else:
+        restore = " Check `git status` and stage again anything that is missing before your next commit."
+    return f"{code}: the project was upgraded, but committing the upgrade changes could not restore your staging: {exc}. {landed}{restore}"
+
+
+#: Tracked files Spec Kitty manages at a fixed place: the three root files it writes, and its own folder.
+_MANAGED_FILES = frozenset({".gitignore", ".gitattributes", "AGENTS.md"})
+_MANAGED_FOLDER = ".kittify/"
+
+
+def _managed_files_still_uncommitted(project_path: Path, already_named: set[str]) -> str | None:
+    """The note naming managed files that have uncommitted changes when the run ends and that no other note names.
+
+    An earlier run that could not finish, or whose commit failed, leaves such files
+    changed; a later run does not change them again, so its commit rule (changed now,
+    clean before the run) never picks them up. Without this note they stay uncommitted
+    and unmentioned.
+    """
+    from specify_cli.git.baseline_commit import git_status_paths
+
+    status = git_status_paths(project_path)
+    if not status:
+        return None
+    left = sorted(path for path in status if path not in already_named and (path in _MANAGED_FILES or path.startswith(_MANAGED_FOLDER)))
+    if not left:
+        return None
+    return (
+        "These files Spec Kitty manages still have uncommitted changes, and this run did not commit them: "
+        + ", ".join(left)
+        + ". Review them and commit them yourself."
+    )
 
 
 #: Above this many files with uncommitted changes, they are not fingerprinted one by one.
@@ -613,21 +700,23 @@ def _fingerprints(project_path: Path, baseline: set[str] | None) -> dict[str, st
     return prints
 
 
-def _changed_but_dirty_before(project_path: Path, baseline: set[str] | None, before: dict[str, str | None] | None) -> str | None:
-    """The note naming files this run changed that already had uncommitted changes, so were not committed."""
+def _changed_but_dirty_before(project_path: Path, baseline: set[str] | None, before: dict[str, str | None] | None) -> tuple[str | None, list[str]]:
+    """The note naming files this run changed that already had uncommitted changes, so were not committed, and those files."""
     if before is None:
         dirty = len([path for path in (baseline or ()) if path not in getattr(baseline, "ignored", frozenset())])
         if not dirty:
-            return None
-        return f"{dirty} files had uncommitted changes before this run; none of them was committed. If this run changed one, the change is in your working tree."
+            return None, []
+        note = f"{dirty} files had uncommitted changes before this run; none of them was committed. If this run changed one, the change is in your working tree."
+        return note, []
     after = _fingerprints(project_path, baseline) or {}
     touched = sorted(path for path, digest in before.items() if after.get(path) != digest)
     if not touched:
-        return None
-    return (
+        return None, []
+    note = (
         "This run changed these files, but they already had uncommitted changes before it, so they were not committed "
         "(your changes and this run's are both in the working tree; review and commit them yourself): " + ", ".join(touched)
     )
+    return note, touched
 
 
 def _commit_changes(
@@ -653,35 +742,62 @@ def _commit_changes(
     branch is committed to, as before: the committer holds the one capability for this
     bookkeeping.
     """
-    from specify_cli.git.baseline_commit import BASELINE_UNAVAILABLE_WARNING, commit_touched_checkout, prepare_upgrade_commit_files, should_auto_commit
-    from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
+    from specify_cli.git.baseline_commit import BASELINE_UNAVAILABLE_WARNING, prepare_upgrade_commit_files, should_auto_commit
 
     outcome = _CommitOutcome()
     if not _inside_work_tree(project_path):
         return outcome
+    named: set[str] = set()
     if baseline is None:
         outcome.notes.append(BASELINE_UNAVAILABLE_WARNING)
-        return outcome
-    pending = [path.as_posix() for path in prepare_upgrade_commit_files(project_path, baseline)]
-    left_dirty = _changed_but_dirty_before(project_path, baseline, dirty_before)
-    if left_dirty:
-        outcome.notes.append(left_dirty)
-    if not pending:
-        return outcome
-    if not should_auto_commit(project_path, dry_run=False):
-        outcome.notes.append(_LEFT_UNCOMMITTED_BY_CONFIG)
-        return outcome
+    else:
+        pending = [path.as_posix() for path in prepare_upgrade_commit_files(project_path, baseline)]
+        left_dirty, touched = _changed_but_dirty_before(project_path, baseline, dirty_before)
+        if left_dirty:
+            outcome.notes.append(left_dirty)
+            named.update(touched)
+        if pending and not should_auto_commit(project_path, dry_run=False):
+            outcome.notes.append(_LEFT_UNCOMMITTED_BY_CONFIG)
+        elif pending:
+            _commit_pending(project_path, baseline, pending, outcome, versions=(version_before or "unknown", version_after or "unknown"))
+            named.update(outcome.paths if outcome.paths else pending)
+    still_uncommitted = _managed_files_still_uncommitted(project_path, named)
+    if still_uncommitted:
+        outcome.notes.append(still_uncommitted)
+    return outcome
+
+
+def _commit_pending(project_path: Path, baseline: set[str], pending: list[str], outcome: _CommitOutcome, *, versions: tuple[str, str]) -> None:
+    """Make the one commit of the *pending* files and record what happened in *outcome*.
+
+    Three ways it can go wrong, kept apart. The commit helper could not put the user's
+    staged work back (``SafeCommitRecoveryFailed``): an error with its own code, because
+    the user must act to get that work back (#4888). Git or the commit door refused the
+    commit: a note that carries the refusal's own words (git's stderr included) and names
+    the files left in the working tree. A skip before the commit was tried: its note.
+    """
+    from specify_cli.git.baseline_commit import commit_touched_checkout
+    from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
+
     try:
-        committed, paths, warning = commit_touched_checkout(project_path, baseline, version_before or "unknown", version_after or "unknown")
+        committed, paths, warning = commit_touched_checkout(project_path, baseline, *versions, raise_commit_failure=True)
     except SafeCommitRecoveryFailed as exc:
-        outcome.notes.append(_render_recovery_failed(exc))
-        return outcome
+        outcome.error_code = exc.error_code
+        outcome.errors.append(_render_recovery_failed(exc))
+        outcome.sha = exc.commit_sha
+        return
+    except Exception as exc:  # every refusal of the commit is reported with its own reason, never as a traceback
+        reason = " ".join(str(exc).split())
+        outcome.notes.append(
+            f"The files this upgrade changed could not be committed: {reason.rstrip('.')}. They are in your working tree; "
+            "fix the cause, then review and commit them yourself: " + ", ".join(pending)
+        )
+        return
     if warning:
         outcome.notes.append(warning)
     if committed:
         outcome.paths = list(paths)
         outcome.sha = _git(project_path, "rev-parse", "HEAD")
-    return outcome
 
 
 def _converge(project_path: Path, *, dry_run: bool, json_output: bool) -> ConvergenceReport:
@@ -723,7 +839,9 @@ def _render_human(report: ConvergenceReport, commit: _CommitOutcome, *, dry_run:
         return
     for note in commit.notes:
         console.print(note, style="yellow", markup=False, highlight=False, soft_wrap=True)
-    if commit.sha:
+    for error in commit.errors:
+        console.print(f"Error: {error}", style="red", markup=False, highlight=False, soft_wrap=True)
+    if commit.sha and commit.paths:
         console.print(f"Committed {len(commit.paths)} file(s) this upgrade changed ({commit.sha[:10]}).", style="cyan", markup=False, highlight=False)
     if not report.changed and not commit.paths:
         console.print(f"Project is already at Spec Kitty {version}; nothing to change.", style="green", markup=False, highlight=False)
@@ -771,13 +889,22 @@ def _run_project_mode(project_path: Path, *, dry_run: bool, json_output: bool) -
         else _commit_changes(project_path, baseline, version_before=report.version_before, version_after=report.version_after, dirty_before=dirty_before)
     )
     if json_output:
-        print(
-            json.dumps(
-                _payload(success=True, dry_run=dry_run, version_before=report.version_before, version_after=report.version_after, report=report, commit=commit)
-            )
+        answer = _payload(
+            success=not commit.errors,
+            dry_run=dry_run,
+            version_before=report.version_before,
+            version_after=report.version_after,
+            report=report,
+            commit=commit,
+            error_code=commit.error_code,
+            errors=tuple(commit.errors),
         )
+        print(json.dumps(answer))
     else:
         _render_human(report, commit, dry_run=dry_run)
+    if commit.errors:
+        # The project is upgraded, but the user's staged work was moved: never exit 0 over that (#4888).
+        raise typer.Exit(1)
 
 
 def upgrade(
@@ -806,7 +933,8 @@ def upgrade(
 
     Nothing is committed when the project is not in a git repository or when
     ``auto_commit`` is disabled; the changes stay in the working tree and the reason is
-    printed. Files that had uncommitted changes before the run are never committed.
+    printed. Files that had uncommitted changes before the run are never committed. When
+    git refuses the commit, its reason and the files left uncommitted are printed.
 
     ``--cli`` shows how to upgrade the CLI itself and works outside a project; outside a
     project the bare command does the same. ``--cli`` and ``--project`` together exit 2.
@@ -817,8 +945,10 @@ def upgrade(
          (UPGRADE_FLOOR_REFUSED), one that records no version, one recorded at a later
          release than this CLI, a worktree under ``.worktrees/`` (UPGRADE_IN_WORKTREE),
          a Mission branch (UPGRADE_ON_MISSION_BRANCH; the recovery is printed), a
-         detached HEAD (UPGRADE_ON_DETACHED_HEAD); or a step that could not finish
-         (UPGRADE_INCOMPLETE: the release is not recorded and nothing is committed)
+         detached HEAD (UPGRADE_ON_DETACHED_HEAD); a step that could not finish
+         (UPGRADE_INCOMPLETE: the release is not recorded and nothing is committed); or
+         an upgrade whose commit could not put your staged changes back
+         (SAFE_COMMIT_RECOVERY_FAILED: the message says where they are)
       2  ``--cli`` with ``--project``
       5  Project is too new for this CLI (not bypassable)
       6  Project metadata cannot be read

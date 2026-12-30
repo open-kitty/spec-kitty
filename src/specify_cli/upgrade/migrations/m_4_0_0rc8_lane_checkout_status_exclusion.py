@@ -117,7 +117,8 @@ class LaneCheckoutMigrationItem:
         return f"{line} - {self.reason}" if self.reason else line
 
 
-_UPGRADE_REMEDY = "then run `spec-kitty upgrade`"
+#: `spec-kitty upgrade` no longer touches lane worktrees; the doctor command applies the exclusion.
+_FIX_REMEDY = "then run `spec-kitty doctor sparse-checkout --fix`"
 
 
 def lane_exclusion_remedy(item: LaneCheckoutMigrationItem) -> str:
@@ -126,15 +127,15 @@ def lane_exclusion_remedy(item: LaneCheckoutMigrationItem) -> str:
         return (
             "record each transition the lane copy holds on the status surface (spec-kitty agent tasks move-task), "
             f"discard the lane copy's change to the Mission's status.events.jsonl and status.json "
-            f"(git -C {item.worktree} checkout -- <file>), {_UPGRADE_REMEDY}"
+            f"(git -C {item.worktree} checkout -- <file>), {_FIX_REMEDY}"
         )
     if item.outcome == LaneCheckoutOutcome.SKIPPED_MID_OPERATION:
-        return f"finish or abort the merge, rebase or cherry-pick in {item.worktree}, {_UPGRADE_REMEDY}"
+        return f"finish or abort the merge, rebase or cherry-pick in {item.worktree}, {_FIX_REMEDY}"
     if item.outcome == LaneCheckoutOutcome.REFUSED_SPARSE_CONE:
-        return f"switch {item.worktree} to a non-cone sparse checkout (git sparse-checkout set --no-cone ...) or disable it, {_UPGRADE_REMEDY}"
+        return f"switch {item.worktree} to a non-cone sparse checkout (git sparse-checkout set --no-cone ...) or disable it, {_FIX_REMEDY}"
     if item.outcome == LaneCheckoutOutcome.FAILED:
-        return f"fix the git error reported for {item.worktree}, {_UPGRADE_REMEDY}"
-    return "run `spec-kitty doctor sparse-checkout --fix` (or `spec-kitty upgrade`)"
+        return f"fix the git error reported for {item.worktree}, {_FIX_REMEDY}"
+    return "run `spec-kitty doctor sparse-checkout --fix`"
 
 
 def lane_checkouts_lacking_exclusion(project_path: Path, *, fix: bool) -> tuple[LaneCheckoutMigrationItem, ...]:

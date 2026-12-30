@@ -399,6 +399,10 @@ The upgrade prints what it found but does not change, and `--json` carries the s
 Edited copies of retired skills or dropped diagramming guides are kept and reported; the upgrade
 still exits 0.
 
+The upgrade does not touch a project's `.agent/workflows/` folder. Antigravity stopped reading it and
+Spec Kitty no longer writes to it, so the `spec-kitty.<command>.md` files there are unused: delete them by
+hand when you no longer want them.
+
 ---
 
 ## 3. Re-author governance and template overrides

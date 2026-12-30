@@ -486,8 +486,8 @@ def commit_touched_checkout(
     (#7612, see ``safe_commit``). ``raise_commit_failure`` re-raises ANY failure of
     ``safe_commit`` instead of flattening it to the generic skip warning, which
     changes this function's ``(committed, paths, warning)`` contract: pass it only
-    with ``allow_root_commit``, from a caller that renders every exception itself
-    (init's root commit). The skip returns before ``safe_commit`` (no mutation
+    from a caller that renders every exception itself (init's root commit, with
+    ``allow_root_commit``; ``upgrade``, which prints git's own reason). The skip returns before ``safe_commit`` (no mutation
     history, branch detection, detached HEAD) still return a warning.
 
     The commit-set is the porcelain diff against *baseline_paths* (captured

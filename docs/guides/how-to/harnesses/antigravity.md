@@ -61,15 +61,10 @@ This invocation remains provisional until a live Antigravity smoke test is recor
 
 ## Upgrading from the workflow files
 
-`spec-kitty upgrade` moves each Spec Kitty-generated `.agent/workflows/spec-kitty.<command>.md`
-file into its own backup folder and installs the command skills:
-
-```text
-.kittify/backups/antigravity-workflows/.backup-<timestamp>/.agent/workflows/spec-kitty.<command>.md
-```
-
-Files Spec Kitty did not generate, and the `.agent/` folders, stay where they are. The CLI also
-removes the unedited `spec-kitty.*.md` files it once wrote into `~/.agent/workflows/`. See
+`spec-kitty upgrade` installs the command skills. It leaves the project's `.agent/workflows/`
+folder as it is and archives nothing: the `spec-kitty.<command>.md` files there are unused, and
+you can delete them by hand. In your home folder, the CLI removes the unedited
+`spec-kitty.*.md` files it once wrote into `~/.agent/workflows/`. See
 [Command skills renamed for the Agent Skills specification](../../../migrations/command-skill-hyphen-names.md).
 
 ## Verification status

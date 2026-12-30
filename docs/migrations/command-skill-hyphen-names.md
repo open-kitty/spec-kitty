@@ -87,15 +87,11 @@ deletes a path it lists. `doctor skills --json` reports these paths under the `l
 
 ## Antigravity workflow files
 
-- **In the project.** `spec-kitty upgrade` moves each Spec Kitty-generated
-  `.agent/workflows/spec-kitty.<command>.md` file into its own backup folder:
-
-  ```text
-  .kittify/backups/antigravity-workflows/.backup-<timestamp>/.agent/workflows/spec-kitty.<command>.md
-  ```
-
-  Files Spec Kitty did not generate, and the `.agent/` folders themselves, stay where they are.
-  When Antigravity is configured, the same step installs its command skills.
+- **In the project.** `spec-kitty upgrade` leaves the `.agent/workflows/` folder as it is: it
+  moves and archives nothing there. Antigravity no longer reads the folder and Spec Kitty no
+  longer writes to it, so the `spec-kitty.<command>.md` files in it are unused. Delete them by
+  hand when you no longer want them (`git rm .agent/workflows/spec-kitty.*.md` where they are
+  tracked). When Antigravity is configured, `spec-kitty upgrade` installs its command skills.
 - **In your home folder.** The CLI removes the `~/.agent/workflows/spec-kitty.*.md` files it
   wrote, when they are unedited. Edited files and the folder stay.
 
