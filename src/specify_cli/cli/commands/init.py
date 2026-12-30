@@ -844,11 +844,13 @@ def _refuse_linked_agent_file(project_path: Path) -> None:
     The refresh of the generated agent files refuses such a link, but it runs after
     ``.gitignore`` and ``.gitattributes`` were written. This asks the same repair for its
     plan first (preparing it writes nothing) and reads the same verdict from it, so the
-    refusal changes nothing and names the fix. Anything else the plan cannot do is left
-    to the refresh step itself, which runs after the steps that may put it right.
+    refusal changes nothing and names the fix. Only a linked *file* is refused here. A
+    linked agent folder (a shared ``.windsurf/``) keeps its own handling: the steps before
+    the refresh say they left it alone. Anything else the plan cannot do is left to the
+    refresh step itself, which runs after the steps that may put it right.
 
     Raises:
-        ValueError: an agent file Spec Kitty writes, or a folder on the way to it, is a link.
+        ValueError: an agent file Spec Kitty writes is a link.
         AgentConfigError: the agent configuration cannot be read.
     """
     if no_cli_managed_agents(load_agent_config(project_path)):
@@ -860,6 +862,8 @@ def _refuse_linked_agent_file(project_path: Path) -> None:
     for diagnostic in diagnostics:
         if diagnostic.severity == "error" and diagnostic.message.startswith(_LINK_REFUSAL_PREFIX):
             name = diagnostic.message.removeprefix(_LINK_REFUSAL_PREFIX)
+            if (project_path / name).is_dir():
+                continue
             raise ValueError(
                 f"{name} is a link, and Spec Kitty does not write through one. Nothing was changed. Replace the link with a plain "
                 "copy of what it points to, then re-run `spec-kitty init` or `spec-kitty upgrade`"

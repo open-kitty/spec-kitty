@@ -4473,17 +4473,20 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
  refreshed, files earlier releases generated and this one does not are removed
  where
  Spec Kitty can prove it wrote them, and the release is recorded in
- ``.kittify/metadata.yaml``. A file you edited is kept and named. Missions that
- record
- no Mission Type definition are named; nothing is changed in them. A second run
- finds
- nothing to change and makes no commit.
+ ``.kittify/metadata.yaml``. A file you edited is kept and named. When the run
+ brings
+ the project across from an earlier release, one notice says how many Missions
+ that
+ release created: they are kept as an archive, and nothing is changed in them.
+ A second
+ run finds nothing to change and makes no commit.
 
  Nothing is committed when the project is not in a git repository or when
  ``auto_commit`` is disabled; the changes stay in the working tree and the
  reason is
  printed. Files that had uncommitted changes before the run are never
- committed.
+ committed. When
+ git refuses the commit, its reason and the files left uncommitted are printed.
 
  ``--cli`` shows how to upgrade the CLI itself and works outside a project;
  outside a
@@ -4498,9 +4501,11 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
       release than this CLI, a worktree under ``.worktrees/``
  (UPGRADE_IN_WORKTREE),
       a Mission branch (UPGRADE_ON_MISSION_BRANCH; the recovery is printed), a
-      detached HEAD (UPGRADE_ON_DETACHED_HEAD); or a step that could not finish
+      detached HEAD (UPGRADE_ON_DETACHED_HEAD); a step that could not finish
       (UPGRADE_INCOMPLETE: the release is not recorded and nothing is
- committed)
+ committed); or
+      an upgrade whose commit could not put your staged changes back
+      (SAFE_COMMIT_RECOVERY_FAILED: the message says where they are)
    2  ``--cli`` with ``--project``
    5  Project is too new for this CLI (not bypassable)
    6  Project metadata cannot be read
