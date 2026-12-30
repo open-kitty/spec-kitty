@@ -96,9 +96,8 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
       force-added look-alike could match it (#5723);
     * a repo-ROOT ``.kittify/`` file that spec-kitty itself writes and no work
       package authors (:func:`_is_tool_written_kittify_file`): a target-owned
-      state surface (``.kittify/metadata.yaml``), the tracked migration ledger,
-      and what the self-bookkeeping authority names. Any other ``.kittify/``
-      file, such as ``.kittify/config.yaml`` or a governance file, is content
+      state surface (``.kittify/metadata.yaml``) and what the self-bookkeeping
+      authority names. Any other ``.kittify/`` file, such as ``.kittify/config.yaml`` or a governance file, is content
       (#5723);
     * a repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan or
       ``kitty-ops/lifecycle/<ULID>.json`` lifecycle record (:data:`_KITTY_OPS_ROOT_RECORD`, #7346);
@@ -148,9 +147,9 @@ def _is_tool_written_kittify_file(path: str) -> bool:
     target-owned state surface (:func:`~specify_cli.state.contract.is_target_owned_path`,
     ``.kittify/metadata.yaml``) and the self-bookkeeping
     authority (:func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`). The first
-    is what a ``spec-kitty upgrade`` commit carries; an upgrade may commit on a
-    ``single_branch`` Mission branch inside an open work-package window (operator decision of
-    11 Dec 2026 on #8041), and that commit must not become unattributable content. The caller
+    is what a ``spec-kitty upgrade`` commit carries. ``upgrade`` refuses to run on a Mission
+    branch, but a commit an earlier version made there must not become unattributable
+    content (#8041). The caller
     has already anchored *path* at the repository root.
     """
     # Function-local: this module imports nothing from the coordination or state packages at its top.

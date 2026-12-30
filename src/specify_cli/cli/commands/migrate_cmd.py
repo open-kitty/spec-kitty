@@ -722,8 +722,7 @@ def backfill_merge_commit_cmd(
 def _run_restamp_single_branch(repo_root: Path, *, dry_run: bool, json_output: bool, mission: str | None) -> None:
     """``--restamp-single-branch`` arm of ``backfill-topology`` (#5100 IC-02).
 
-    Calls the same :func:`~specify_cli.migration.backfill_topology.restamp_single_branch_with_code_lanes`
-    the forward migration ``m_4_0_0rc5_single_branch_code_lanes_restamp`` drives
+    Calls :func:`~specify_cli.migration.backfill_topology.restamp_single_branch_with_code_lanes`
     -- re-stamps every ``single_branch`` mission whose ``lanes.json`` has a
     code lane (Invariant T-1 violation) to ``topology: lanes``. Kept as its
     own function so the command entry point stays simple (Sonar complexity).

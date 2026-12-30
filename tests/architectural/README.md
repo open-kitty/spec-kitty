@@ -1,6 +1,6 @@
-# Architectural Test Suite — 5-Axis Model
+# Architectural Test Suite — 4-Axis Model
 
-The architectural tests in this directory enforce a **5-axis model** of the
+The architectural tests in this directory enforce a **4-axis model** of the
 spec-kitty architecture. Reading the gates collectively gives a faithful
 one-page architecture description:
 
@@ -9,19 +9,18 @@ one-page architecture description:
 > mediates HTTP; emitter-adapter mediates cross-cutting events). Surfaces
 > declared as facades or schemas must match implementation reality (parity).
 > Operator-authored vocabularies are closed and SSOT-pinned. Every shipped
-> module has a runtime caller; every released version has a migration path.
+> module has a runtime caller.
 > Dependency manifests are exact and exclude retired packages. Process
 > artifacts (markers, safety, compat shims) follow uniform conventions.*
 
-## The 5 Axes
+## The 4 Axes
 
 | Axis | What it enforces | Representative gates |
 |---|---|---|
 | **1. Layer direction** | `kernel ← doctrine ← charter ← specify_cli`; no upward imports | `test_layer_rules.py`, `test_runtime_charter_doctrine_boundary.py` |
 | **2. Surface completeness** | Schemas/facades match implementation reality; declared surfaces are exhaustive | `test_artifact_selection_completeness.py`, `test_activation_registry_schema.py`, `test_all_declarations_required.py`, `test_charter_facades_reexport_offering.py` |
 | **3. Closed-vocabulary integrity** | Operator-authored vocabularies are closed and SSOT-pinned | `test_template_governance_payload_contract.py`, `test_trigger_registry_coverage.py` |
-| **4. Lifecycle presence** | Every release has a migration | `test_migration_chain_integrity.py` |
-| **5. Dependency hygiene** | Manifests are exact; cross-cutting boundaries mediated; no retired packages; lock drift prevented | `test_compat_shims.py`, `test_shared_package_boundary.py`, `test_pyproject_shape.py`, `test_uv_lock_pin_drift.py`, `test_events_tracker_public_imports.py` |
+| **4. Dependency hygiene** | Manifests are exact; cross-cutting boundaries mediated; no retired packages; lock drift prevented | `test_compat_shims.py`, `test_shared_package_boundary.py`, `test_pyproject_shape.py`, `test_uv_lock_pin_drift.py`, `test_events_tracker_public_imports.py` |
 
 ## Gate Index
 
@@ -47,11 +46,7 @@ Gates are ordered alphabetically within each axis group.
 - **`test_no_prompt_filtering_added.py`** — Asserts no new prompt-filtering logic has been added outside the declared filter registry; guards the closed-vocabulary contract for prompt behavior.
 - **`test_trigger_registry_coverage.py`** — Confirms every trigger key used in workflow sequences is registered in the trigger registry.
 
-### Axis 4 — Lifecycle Presence
-
-No gate sits on this axis at present: the migration chain it guarded was deleted (ADR `2026-12-30-1`).
-
-### Axis 5 — Dependency Hygiene
+### Axis 4 — Dependency Hygiene
 
 - **`test_compat_shims.py`** — Confirms every compat shim under `src/specify_cli/` is registered, follows the naming convention, and has a target removal version declared.
 - **`test_events_tracker_public_imports.py`** — Confirms `spec-kitty-events` is consumed only via its public `spec_kitty_events.*` import surface. No private-module access. (The name predates the tracker retirement, ADR 2026-12-17-1.)

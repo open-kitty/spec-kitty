@@ -23,9 +23,7 @@ Three signals, one per ``OwnershipProof.kind``:
 * ``canonical_content`` — the file carries the package version marker
   (``<!-- spec-kitty-command-version: -->`` — the only command marker syntax,
   used in ``.md`` and inside ``.toml`` prompt bodies alike) or byte-matches a
-  supplied shipped canonical. Modeled on
-  ``m_4_0_0rc8_stamp_globalize_commands._is_generated_file`` and
-  ``m_2_0_7._matches_package_default``.
+  supplied shipped canonical.
 
 :class:`AnyProver` composes provers in order (first non-``None`` proof wins) so
 a dual-signal site expresses its fallback as data, not call-site branching.

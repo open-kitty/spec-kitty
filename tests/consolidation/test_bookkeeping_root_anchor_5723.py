@@ -3,8 +3,8 @@
 Bookkeeping paths are exempt from the gate's content checks and from the approval-stamp bound,
 so the definition decides what may land without review. It covers the Mission's own
 repository-root ``kitty-specs/<slug>/`` directory and the ``.kittify/`` files spec-kitty itself
-writes and no work package authors (a target-owned state surface, the tracked migration ledger
-an upgrade commit carries, and what ``coordination.coherence.is_self_bookkeeping_churn`` names).
+writes and no work package authors (a target-owned state surface
+and what ``coordination.coherence.is_self_bookkeeping_churn`` names).
 A look-alike source path, an operator-authored ``.kittify/`` file, and a file force-added under the
 coordination worktree's nested checkout path are content. The end-to-end
 outcome is pinned by ``tests/terminus/test_p0_repro_5723_bookkeeping_exemption.py``.

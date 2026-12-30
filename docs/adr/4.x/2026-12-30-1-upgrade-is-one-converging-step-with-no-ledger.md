@@ -12,7 +12,8 @@ updated: '2026-12-30T00:00:00Z'
 
 **Status:** Accepted (2026-12-30). It records the Operator's rulings of 29 and 30 December 2026
 (Operation Shattered Glass III); the wording of this record is reviewed at the landing of the
-change that carries it.
+change that carries it. The Operator confirmed on 30 December 2026 that ADR `2026-11-08-1` is
+superseded.
 
 **Date:** 2026-12-30
 

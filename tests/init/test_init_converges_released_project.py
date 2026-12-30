@@ -502,7 +502,7 @@ def _leave_dashboard_state(project: Path, pid: int) -> None:
 def test_init_stops_the_dashboard_3_2_7_left_running_and_removes_its_two_files(tmp_path: Path) -> None:
     """The dashboard is gone from this release: its server would run on, and git shows its banner file."""
     project, env = _released_project(tmp_path)
-    server = _sleeper("specify_cli.dashboard._server_main")
+    server = _sleeper("specify_cli.dashboard._server_main", str(project.resolve()), "9237", "token")
     # The real server is a daemon nobody waits for. This one is the test's child, so it is
     # reaped here as soon as it ends; unreaped, its PID would still read as a live process.
     reaper = threading.Thread(target=server.wait, daemon=True)
@@ -528,17 +528,22 @@ def test_init_stops_the_dashboard_3_2_7_left_running_and_removes_its_two_files(t
     assert "dashboard" not in again.stdout
 
 
-def test_init_never_stops_another_program_that_now_holds_the_recorded_pid(tmp_path: Path) -> None:
-    """A PID is reused after a reboot: only a command line that names the dashboard server is stopped."""
+@pytest.mark.parametrize(
+    "marker",
+    [(), ("specify_cli.dashboard._server_main", "/the/original/project", "9237", "token")],
+    ids=["another program", "the dashboard of the project this one was copied from"],
+)
+def test_init_never_stops_a_process_that_is_not_this_projects_dashboard(tmp_path: Path, marker: tuple[str, ...]) -> None:
+    """A PID is reused after a reboot, and a copied project carries the original's record."""
     project, env = _released_project(tmp_path)
-    bystander = _sleeper()
+    bystander = _sleeper(*marker)
     try:
         _leave_dashboard_state(project, bystander.pid)
 
         result = _init(project, env)
 
         assert result.returncode == 0, result.stdout + result.stderr
-        assert bystander.poll() is None, "a process that is not the dashboard server keeps running"
+        assert bystander.poll() is None, "a process that is not this project's dashboard keeps running"
     finally:
         bystander.kill()
     assert not (project / _DASHBOARD_META).exists()

@@ -181,7 +181,7 @@ The `[tool.mutmut]` section controls the sandbox. Relevant knobs:
 | Key | Purpose |
 |---|---|
 | `paths_to_mutate` | Which directories under `src/` get mutated |
-| `do_not_mutate` | Files exempted — currently `version_utils.py` (contains the mutmut trampoline) and `upgrade/migrations/` (idempotent, not meaningfully testable via mutation) |
+| `do_not_mutate` | Files exempted — currently `version_utils.py` (contains the mutmut trampoline) |
 | `also_copy` | Extra files/dirs copied into `mutants/` sandbox (contracts, docs, architecture are already included) |
 | `pytest_add_cli_args` | Appended to pytest invocation in sandbox — includes `-m "not non_sandbox and not flaky and ..."` deselection |
 | `max_children` | Number of parallel mutant workers |

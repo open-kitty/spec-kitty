@@ -10,7 +10,9 @@ both (:func:`remove_retired_dashboard_state`).
 A dashboard server started by 3.2.7 runs until it is stopped, and
 ``.kittify/.dashboard`` is the only record of its PID. Before that file goes, the
 recorded process is stopped when its command line proves it is the dashboard
-server. When it cannot be stopped (permission denied), the file is kept and a
+server of this project: 3.2.7 starts it with the project directory as an argument.
+The record alone does not prove that, because a copied project carries the record
+of the original. When it cannot be stopped (permission denied), the file is kept and a
 warning names the PID and port, so the operator can stop it by hand.
 
 Both are package-managed paths, removed through the ownership guard. A link is
@@ -57,7 +59,7 @@ def remove_retired_dashboard_state(project_path: Path, *, dry_run: bool = False)
         if path.is_symlink() or not path.is_file():
             continue
         if rel == _DASHBOARD_META_RELPATH:
-            stopped, message = _stop_recorded_server(path, dry_run=dry_run)
+            stopped, message = _stop_recorded_server(project_path, path, dry_run=dry_run)
             if message:
                 (state.changes if stopped else state.warnings).append(message)
             if not stopped:
@@ -80,9 +82,10 @@ def _recorded_pid(meta_path: Path) -> int | None:
     if len(lines) < 4:
         return None
     try:
-        return int(lines[3])
+        pid = int(lines[3])
     except ValueError:
         return None
+    return pid if pid > 0 else None
 
 
 def _recorded_port(meta_path: Path) -> str:
@@ -93,20 +96,26 @@ def _recorded_port(meta_path: Path) -> str:
     return lines[1] if len(lines) >= 2 else "unknown"
 
 
-def _stop_recorded_server(meta_path: Path, *, dry_run: bool) -> tuple[bool, str]:
-    """Stop the dashboard server recorded in *meta_path*.
+def _is_dashboard_of(project_path: Path, cmdline: list[str]) -> bool:
+    """True when *cmdline* is the 3.2.7 dashboard server started for *project_path*."""
+    return any(_SERVER_MODULE in part for part in cmdline) and str(project_path.resolve()) in cmdline
+
+
+def _stop_recorded_server(project_path: Path, meta_path: Path, *, dry_run: bool) -> tuple[bool, str]:
+    """Stop the dashboard server of *project_path* recorded in *meta_path*.
 
     Returns ``(may_remove_meta, message)``. The metadata file may go when no
-    dashboard server is running under the recorded PID (none recorded, process
-    gone, or the PID now belongs to another program) or when the server was
-    stopped. It stays when a running server could not be stopped.
+    dashboard server of this project is running under the recorded PID (none
+    recorded, process gone, or the PID belongs to another program or to another
+    project's dashboard) or when the server was stopped. It stays when a running
+    server could not be stopped.
     """
     pid = _recorded_pid(meta_path)
     if pid is None:
         return True, ""
     try:
         process = psutil.Process(pid)
-        if not any(_SERVER_MODULE in part for part in process.cmdline()):
+        if not _is_dashboard_of(project_path, process.cmdline()):
             return True, ""
         if dry_run:
             return True, f"Would stop the running dashboard server (PID {pid})"

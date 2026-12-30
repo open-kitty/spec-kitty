@@ -596,24 +596,10 @@ def _init_seed_attribute_lines() -> set[str]:
     return {line for line in written if _MERGE_ATTRIBUTES_LINE.match(line)}
 
 
-def test_init_seed_is_superset_of_registry_merge_drivers() -> None:
-    """T013b (fresh repos): every driver in ``_MERGE_DRIVERS`` MUST also be seeded
-    by ``init`` into ``.gitattributes`` — else a freshly ``init``-ed repo never
-    activates the driver and re-inherits #2709 for that artifact. RED when a
-    registry driver has no matching init constant."""
-    missing = _registry_attribute_lines() - _init_seed_attribute_lines()
-    assert not missing, (
-        "Merge driver(s) declared in specify_cli.lanes.consolidation._MERGE_DRIVERS but NOT "
-        "seeded by the init command (fresh repos re-inherit #2709 — no .gitattributes "
-        "mapping). init writes the lines of "
-        f"specify_cli.lanes.consolidation.merge_driver_attribute_lines: {sorted(missing)}"
-    )
-
-
 def test_init_seed_matches_the_registry_exactly() -> None:
     """#6416: ``init`` writes exactly the registry's merge lines, no more, no fewer.
 
-    A line ``init`` writes that no registry driver declares is an unowned mapping, which
-    the merge attribute guard refuses when a merge is judged.
+    A driver ``init`` leaves out never works in a fresh repository (#2709). A line
+    ``init`` writes that no registry driver declares is an unowned mapping, which the merge attribute guard refuses when a merge is judged.
     """
     assert _init_seed_attribute_lines() == _registry_attribute_lines()

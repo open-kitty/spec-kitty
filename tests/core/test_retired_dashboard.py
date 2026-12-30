@@ -1,10 +1,10 @@
 """What the converging step does with the retired dashboard's runtime state when it cannot act (#5530).
 
 The command-level cases (a running server is stopped, another program on the recorded PID
-is left alone, a link is not followed) are in
-``tests/init/test_init_converges_released_project.py``. The two here need a process this
+or the dashboard of another project is left alone, a link is not followed) are in
+``tests/init/test_init_converges_released_project.py``. Two here need a process this
 user may not stop, and a dry run against a live server; a stand-in for ``psutil.Process``
-gives both.
+gives both. The third holds a damaged record.
 """
 
 from __future__ import annotations
@@ -27,12 +27,13 @@ _BANNER = ".kittify/preflight-warning.json"
 class _FakeProcess:
     """Stands in for ``psutil.Process`` so a test controls what the PID looks like."""
 
-    def __init__(self, *, deny: bool = False) -> None:
+    def __init__(self, project: Path, *, deny: bool = False) -> None:
+        self._project = project
         self._deny = deny
         self.terminated = False
 
     def cmdline(self) -> list[str]:
-        return [sys.executable, "-m", "specify_cli.dashboard._server_main"]
+        return [sys.executable, "-m", "specify_cli.dashboard._server_main", str(self._project.resolve()), "9237", "token"]
 
     def terminate(self) -> None:
         if self._deny:
@@ -53,7 +54,7 @@ def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: _FakeProce
 
 
 def test_server_that_cannot_be_stopped_keeps_its_record_and_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = _project(tmp_path, monkeypatch, _FakeProcess(deny=True))
+    project = _project(tmp_path, monkeypatch, _FakeProcess(tmp_path, deny=True))
 
     state = remove_retired_dashboard_state(project)
 
@@ -64,7 +65,7 @@ def test_server_that_cannot_be_stopped_keeps_its_record_and_warns(tmp_path: Path
 
 
 def test_dry_run_names_the_server_it_would_stop_and_removes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    server = _FakeProcess()
+    server = _FakeProcess(tmp_path)
     project = _project(tmp_path, monkeypatch, server)
 
     state = remove_retired_dashboard_state(project, dry_run=True)
@@ -73,3 +74,14 @@ def test_dry_run_names_the_server_it_would_stop_and_removes_nothing(tmp_path: Pa
     assert (project / _META).exists() and (project / _BANNER).exists()
     assert "Would stop the running dashboard server (PID 4242)" in state.changes
     assert any(change.startswith(f"Would remove {_BANNER}") for change in state.changes)
+
+
+def test_damaged_record_does_not_stop_the_upgrade(tmp_path: Path) -> None:
+    """A negative PID names no process; psutil refuses it with an error that must not escape."""
+    (tmp_path / ".kittify").mkdir()
+    (tmp_path / _META).write_text("http://127.0.0.1:9237\n9237\ntoken\n-1\n", encoding="utf-8")
+
+    state = remove_retired_dashboard_state(tmp_path)
+
+    assert not (tmp_path / _META).exists()
+    assert not state.warnings and not state.errors
