@@ -218,8 +218,8 @@ def require_read_ledger(overview: MissionOverview, mission_id: str) -> None:
     count = overview.unparseable_lines
     raise StatusReadRefused(
         CoreReadCode.LEDGER_UNPARSEABLE,
-        f"{what} could not be read: its ledger (kitty-events/{mission_id}/status.events.jsonl) holds {count or 'some'} unparseable line(s), "
-        "for example the conflict markers of a merge; repair them by hand",
+        f"{what} could not be read: its ledger (kitty-events/{mission_id}/status.events.jsonl) holds {count or 'some'} unparseable line(s); "
+        "repair them by hand (a merge can leave its conflict markers there)",
         unparseable_lines=count,
     )
 
