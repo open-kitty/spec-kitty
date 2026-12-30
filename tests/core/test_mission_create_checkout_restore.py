@@ -192,7 +192,7 @@ def test_failed_create_restores_owned_checkout_ref_and_index(tmp_path: Path) -> 
     assert restored_tip == original_tip
     assert staged_after == staged_before
     assert list((primary / "kitty-specs").glob("owned-late-failure-*")) == []
-    assert len(list((linked / "kitty-specs").glob("owned-late-failure-*"))) == 1
+    assert list((linked / "kitty-specs").glob("owned-late-failure-*")) == []
 
 
 def test_restore_helper_switches_back_and_deletes_new_branches(tmp_path: Path) -> None:

@@ -1066,17 +1066,24 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(
     ],
 )
 def test_interrupt_after_the_scaffold_commit_leaves_one_mission_on_retry(tmp_path: Path, create_flags: list[str]) -> None:
-    """A failure once the scaffold is committed: the rollback takes the commit back, so the folder is judged afterwards."""
+    """A failure once the scaffold is committed: the rollback takes the commit back, so the folder is judged afterwards.
+
+    A hook that stages everything also stages the create's own ``spec.md``, which is nobody else's file.
+    """
     _init_repo(tmp_path)
     _check_out_feature_branch_with_main_primary(tmp_path, "develop")
     create_args = ["create", "--mission-type", "software-dev", "late-abort", *create_flags, "--json"]
     create_args += _mission_summary_args("Late Abort")
 
+    def _stage_everything_then_abort(*_args: object, **_kwargs: object) -> None:
+        _git(tmp_path, "add", "-A")
+        raise KeyboardInterrupt
+
     runner = CliRunner()
     # Distinct mid8s: a quick retry would otherwise reuse the first folder name and hide a leftover.
     identities = patch("specify_cli.core.mission_creation._mint_mission_id", side_effect=["01KAAAAAAAAAAAAAAAAAAAAAAA", "01KBBBBBBBBBBBBBBBBBBBBBBB"])
     with identities, patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
-        with patch("specify_cli.core.mission_creation._build_create_result", side_effect=KeyboardInterrupt):
+        with patch("specify_cli.core.mission_creation._build_create_result", side_effect=_stage_everything_then_abort):
             interrupted = runner.invoke(mission_app, create_args)
         retry = runner.invoke(mission_app, create_args)
 

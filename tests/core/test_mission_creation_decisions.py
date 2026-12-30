@@ -253,9 +253,6 @@ def test_is_abandoned_with_a_live_mission_branch(
 # Failed-create rollback
 # ---------------------------------------------------------------------------
 
-_PRE = frozenset({"old-mission-01AAAAAA", "task-list-01OLDOLD1"})
-_POST = _PRE | {"task-list-01ABCDEF", "task-list", "task-list-api-01ABCDEF", "unrelated-01ABCDEF"}
-
 
 @pytest.mark.parametrize(
     ("created", "pre_seed_tip", "needs"),

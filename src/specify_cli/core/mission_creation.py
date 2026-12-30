@@ -451,7 +451,9 @@ def _create_mission_core_failure_atomic(
             )
             # #4035: git state alone is not the whole side effect. An orphaned
             # scaffold turns the retry into a second mission, or blocks it.
-            _remove_failed_create_scaffold(rollback_journal.scaffold_dir, disposable=_failure_is_disposable_create_refusal(_create_exc))
+            # Without a ledger no later command can take the Mission up, whichever branches survive.
+            disposable = not rollback_journal.ledger_started or _failure_is_disposable_create_refusal(_create_exc)
+            _remove_failed_create_scaffold(rollback_journal.scaffold_dir, disposable=disposable)
         raise
 
 
@@ -763,6 +765,8 @@ def _create_mission_core_impl(
         normalized_friendly_name=normalized_friendly_name,
         spec_file=scaffold.spec_file,
     )
+    if _rollback_journal is not None:
+        _rollback_journal.ledger_started = True
 
     commit_outcome = _commit_create_scaffold(
         scaffold=scaffold,

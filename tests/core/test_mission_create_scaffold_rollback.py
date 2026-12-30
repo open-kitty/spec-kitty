@@ -226,13 +226,11 @@ def test_tracking_probe_launch_failure_preserves_scaffold(tmp_path: Path, monkey
     assert scaffold.exists()
 
 
-@pytest.mark.parametrize(("topology", "kept"), [(MissionTopology.SINGLE_BRANCH, 1), (MissionTopology.COORD, 0)], ids=["consistent", "deleted-coord-branch"])
-def test_persistence_failure_keeps_only_a_consistent_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology, kept: int) -> None:
-    """The ``MissionCreated`` write fails, which is not a commit refusal.
+@pytest.mark.parametrize("topology", [MissionTopology.SINGLE_BRANCH, MissionTopology.COORD])
+def test_a_create_that_started_no_ledger_leaves_no_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: MissionTopology) -> None:
+    """The ``MissionCreated`` write fails: a scaffold without a ledger cannot be resumed and refused every retry.
 
-    A scaffold whose branches all survive the rollback stays for
-    ``agent mission check-prerequisites``; one naming the coordination branch the
-    rollback deleted goes.
+    ``single_branch`` on its target mints no branch, so every branch its scaffold names survives.
     """
     _init_git_repo(tmp_path)
 
@@ -243,15 +241,14 @@ def test_persistence_failure_keeps_only_a_consistent_scaffold(tmp_path: Path, mo
     with pytest.raises(Exception, match="MissionCreated could not be recorded"):
         create_mission_core(
             tmp_path,
-            "keep-for-probe",
+            "no-ledger",
             topology=topology,
-            # No Mission branch is minted for it, so its scaffold names only the surviving target.
             commit_to_target=topology is MissionTopology.SINGLE_BRANCH,
             allow_worktree_context=True,
-            **{"mission": "software-dev", **_mission_summary("keep-for-probe")},
+            **{"mission": "software-dev", **_mission_summary("no-ledger")},
         )
 
-    assert len(_scaffolds(tmp_path)) == kept, _scaffolds(tmp_path)
+    assert _scaffolds(tmp_path) == []
 
 
 def test_failure_before_meta_removes_only_this_creates_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

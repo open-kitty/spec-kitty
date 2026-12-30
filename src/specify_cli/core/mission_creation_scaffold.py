@@ -197,7 +197,7 @@ def _scaffold_mission_dir(
         )
     if rollback_journal is not None:
         # Before the first write: what a failed create may remove.
-        rollback_journal.record_scaffold(feature_dir, scaffold_paths)
+        rollback_journal.record_scaffold(feature_dir, (*scaffold_paths, feature_dir / "spec.md"))
     feature_dir.mkdir(parents=True, exist_ok=True)
 
     (feature_dir / "checklists").mkdir(exist_ok=True)

@@ -167,7 +167,7 @@ def _remove_failed_create_scaffold(scaffold_dir: Path | None, *, disposable: boo
     what the rollback left decides, both which branches it deleted and whether
     git still tracks the folder. A failure after the scaffold commit leaves it
     untracked again once that commit is taken back. ``disposable`` marks a
-    refusal whose untracked scaffold goes regardless. ``scaffold_dir`` is the
+    failure whose untracked scaffold goes regardless: such a refusal, or no ledger. ``scaffold_dir`` is the
     journal's: new in this create. The guard still refuses a path outside a git
     checkout. Best-effort: it never masks the original failure.
     """
@@ -231,8 +231,10 @@ class CreateRollbackJournal:
     coord: _CoordCreateRollbackContext | None = None
     #: The scaffold directory this create made and may remove, or ``None``.
     scaffold_dir: Path | None = None
-    #: The files this create itself hands to git from that directory.
+    #: The files this create itself writes there.
     own_paths: tuple[Path, ...] = ()
+    #: Whether the Mission's ledger was started; a scaffold without one cannot be resumed.
+    ledger_started: bool = False
 
     def record_scaffold(self, scaffold_dir: Path, own_paths: tuple[Path, ...]) -> None:
         """Record the scaffold before it is written; a directory already there is not this create's."""
