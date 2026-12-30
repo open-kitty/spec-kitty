@@ -288,7 +288,7 @@ Reconciliation refused (fail-closed) at claim time, before any change: LANE_MOVE
 
 | Code | What happened | What to do |
 |---|---|---|
-| `LANE_MOVED_AFTER_APPROVAL` | A commit was made on the lane after the WP was approved | Send the WP back with the printed `spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug> --review-feedback-file <file>` (`<file>` says what the new review must cover), have it reviewed, approve it again, then re-run `consolidate`. This also applies to a fix made after approval |
+| `LANE_MOVED_AFTER_APPROVAL` | A commit was made on the lane after the WP was approved | Send the WP back with the printed `spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug> --review-feedback-file <file>` (`<file>` says why the work goes back), have it reviewed, approve it again, then re-run `consolidate`. This also applies to a fix made after approval |
 | `APPROVAL_STAMP_NOT_ON_LANE` | The lane was rewritten (amended or rebased) after approval | Same: send the WP back and approve it again |
 | `APPROVAL_STAMP_MISSING` | The approval recorded no lane commit. The lane branch was missing, for example | Same: send the WP back and approve it again |
 
@@ -329,7 +329,7 @@ A merge commit on an approved lane resolved something itself (typically a confli
 spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug> --review-feedback-file <file>
 ```
 
-Write in `<file>` what the new review must cover.
+Say in `<file>` why the work goes back. Only its path is recorded, so also tell the implementer and the reviewer.
 
 A work package that is already done needs `--force --note "<why>"` on that command. Resolve the conflict if needed: to bring a sibling lane in at its approval stamp, run `spec-kitty agent action implement <WP> --mission <slug> --incorporate <lane> --agent <agent>`, which stops on a conflict with exit code 3 and leaves the merge for you to resolve and commit in the checkout it names. Then move the work package to `for_review`, have an independent reviewer approve it again (the new approval must reach the merge), and re-run `spec-kitty consolidate --mission <slug>`. No attestation lifts this code. A merge made inside a canceled work package's window stays refused after a new approval: rebuild the lane without it.
 

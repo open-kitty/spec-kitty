@@ -136,7 +136,7 @@ def _move_back(wp_id: str, mission_slug: str, *, landed: bool) -> str:
     command = move_back_command(wp_id, mission_slug)
     if landed:
         command = f'{command} --force --note "<why>"'
-    return f"{command} ({FEEDBACK_FILE_HINT})"
+    return f"{command}\n{FEEDBACK_FILE_HINT}"
 
 
 def _check_wp_may_incorporate(row: Mapping[str, Any] | None, states: WorkStates, wp_id: str, mission_slug: str) -> None:

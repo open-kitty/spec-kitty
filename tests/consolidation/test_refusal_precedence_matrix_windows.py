@@ -224,7 +224,7 @@ SNAPSHOTS: dict[str, str] = {
             ),
             "Recovery: send WP01 back for review so the new content is reviewed:",
             "  spec-kitty agent tasks move-task WP01 --to in_progress --mission terminus-01M6Y9P3 --review-feedback-file <file>",
-            "Write in <file> what the new review must cover.",
+            "Say in <file> why the work goes back; only its path is recorded, so also tell the implementer and the reviewer.",
             "Then approve it again and re-run spec-kitty consolidate.",
             (
                 "LANE_MOVED_AFTER_APPROVAL: commit <sha> ('src/pkg/between.py') on branch 'kitty/mission-terminus-01M6Y9P3-lane-b' "

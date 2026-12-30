@@ -357,7 +357,8 @@ def _output_error(
         render = render or _tasks.RealRender()
         print(render.json_envelope(diagnostic if diagnostic is not None else {"error": error_message}))
     else:
-        _tasks.console.print(f"[red]Error:[/red] {error_message}")
+        # Unwrapped: a refusal may print commands to paste.
+        _tasks.console.print(f"[red]Error:[/red] {error_message}", soft_wrap=True)
 
 
 def _refuse_unparseable_agent(json_output: bool, agent: str | None) -> None:

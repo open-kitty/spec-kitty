@@ -365,7 +365,8 @@ def test_re_review_hint_for_one_merge() -> None:
         "so it authors nothing until a review approves it. "
         f"Route: send the work package back for rework ({move_back_command('WP01', SLUG)}), have the merge's resolution reviewed "
         "and approved again by an independent reviewer (the new approval must reach the merge), "
-        f"then re-run spec-kitty consolidate --mission {SLUG}. Write in <file> what the new review must cover."
+        f"then re-run spec-kitty consolidate --mission {SLUG}. "
+        "Say in <file> why the work goes back; only its path is recorded, so also tell the implementer and the reviewer."
     )
 
 

@@ -58,7 +58,7 @@ def test_patched_console_intercepts_output_error() -> None:
     """``tasks.console`` route: ``_output_error`` human leg prints via it."""
     with patch(f"{_TASKS}.console") as console_mock:
         tasks._output_error(False, "boom")
-    console_mock.print.assert_called_once_with("[red]Error:[/red] boom")
+    console_mock.print.assert_called_once_with("[red]Error:[/red] boom", soft_wrap=True)
 
 
 def test_patched_console_intercepts_output_result() -> None:

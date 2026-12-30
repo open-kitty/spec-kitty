@@ -297,8 +297,7 @@ counts as implementing.
 The generic doors (`agent status emit`, the batch and coordination
 shells) get the derivation from `status/transition_pipeline.py::prepare_transition`, the
 validation/event-build function they all go through; `move-task` keeps its own copy in
-`build_transition_plan`, because its force decision needs the pointer before the request
-exists. The derivation applies to every exit that carries a structured review result, not
+`build_transition_plan`, because it needs the pointer before the request exists. The derivation applies to every exit that carries a structured review result, not
 only this edge, and it fills an **absent** pointer only: a caller's `--review-ref` is
 recorded unchanged, a pointer that disagrees with `review_result.reference` is refused by
 the consistency guard on an unforced move (a forced move skips that guard, as before), and

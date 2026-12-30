@@ -176,13 +176,13 @@ def _short(sha: str | None) -> str:
 
 
 #: What ``<file>`` in :func:`move_back_command` holds; printed with it.
-FEEDBACK_FILE_HINT = "Write in <file> what the new review must cover."
+FEEDBACK_FILE_HINT = "Say in <file> why the work goes back; only its path is recorded, so also tell the implementer and the reviewer."
 
 
 def move_back_command(wp_id: str, mission_slug: str) -> str:
     """The command that sends *wp_id* of *mission_slug* back to ``in_progress`` for rework and re-review.
 
-    The move must cite a review (the lifecycle's ``review-ref`` guard, #8742): ``<file>`` says what to review again.
+    The move must cite a review (the lifecycle's ``review-ref`` guard, #8742): ``<file>`` stands for that review.
     """
     return f"spec-kitty agent tasks move-task {wp_id} --to in_progress --mission {mission_slug} --review-feedback-file <file>"
 
