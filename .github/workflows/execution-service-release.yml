@@ -11,12 +11,8 @@
 # match, and this workflow runs on nothing else. The release is never marked "latest", so the
 # repository's latest release stays a Core release.
 #
-# One version: the Gradle project's own. The build is not told the tag's version; the tag must name
-# the version the build produced, or nothing is published.
-# TODO(execution-service): execution-service/build.gradle.kts sets `version = "0.1.0-SNAPSHOT"` and
-# takes no version property, and a tag push refuses a -SNAPSHOT version, so no custody-v* tag can be
-# published yet. The first release sets the version in the build (a release pull request, as
-# spec-kitty-events does) or gives the build a version property; decide which, then drop this note.
+# One version: the tag's. The build is given it as -Pcustody.version (without one the build is
+# 0.1.0-SNAPSHOT), and the assemble step refuses when the jar it wrote does not carry it.
 #
 # A manual run (workflow_dispatch) is a rehearsal: it builds and assembles the assets under the tag
 # it is given (a -SNAPSHOT version included) and uploads them as the artifact
@@ -112,11 +108,13 @@ jobs:
       # rebuild of the same commit can be compared with the released jar.
       - name: Build and test
         working-directory: execution-service
+        env:
+          VER: ${{ steps.tag.outputs.ver }}
         run: |
           set -euo pipefail
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
-          ./gradlew --no-daemon build
+          ./gradlew --no-daemon "-Pcustody.version=$VER" build
       - name: Assemble the release assets
         env:
           VER: ${{ steps.tag.outputs.ver }}
@@ -125,7 +123,7 @@ jobs:
           jar="execution-service/custody-api/build/libs/undertaking-custody-api-$VER.jar"
           contract="execution-service/custody-api/build/contract/openapi.yaml"
           if [ ! -f "$jar" ]; then
-            echo "::error::the build did not write $jar: the tag's version ($VER) is not the Gradle project's version"
+            echo "::error::the build did not write $jar: the build did not take the tag's version ($VER)"
             ls execution-service/custody-api/build/libs
             exit 1
           fi
