@@ -349,8 +349,7 @@ a pinned SHA to run them. That clause no longer holds:
   there is no shared file to prove it for. `kernel.event_log_append` and `kernel.locks` stay: Core's own logs
   (run journals, Op records) use them, and no Java writer shares those.
 
-**Consequence for spec-kitty-events.** Its `lock-interop` job runs the peer at the Core SHA recorded in
-`service/core-pin.json`. It keeps working until that pin moves to a Core commit without the peer; the job is
-retired there when it does. Nothing in Core depends on it.
+**No consequence for spec-kitty-events.** Its `lock-interop` job and its Core pin (`service/core-pin.json`) were
+already retired there (spec-kitty-events#436, on the Operator's ruling), so nothing runs the peer any more.
 
 The rest of D-7 stands.

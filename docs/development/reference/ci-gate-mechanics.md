@@ -890,8 +890,8 @@ are the contract check.
 
 ### Mission Status API workflow
 
-Retired with core's copy of the service (#6915): the Mission Status API's build, native legs,
-lock-interop job and release run in `spec-kitty-events` (`.github/workflows/service.yml`,
+Retired with core's copy of the service (#6915): the Mission Status API's build, native legs
+and release run in `spec-kitty-events` (`.github/workflows/service.yml`,
 `service-release.yml`). Core's nightly corpus compare against the pinned binary was retired with
 the Python reference reader at the Events 13 cut.
 
