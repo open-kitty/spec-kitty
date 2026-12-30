@@ -56,8 +56,8 @@ REVIEW_FEEDBACK_SENTINELS = frozenset({"force-override", "action-review-claim", 
 #: The operator-rewind marker (#6955): "an operator drove this rewind", not a review.
 #: Core no longer writes it (#8739: a forced move that cites no review records no
 #: ``review_ref``), but a row recorded earlier can hold it and a caller can type it.
-#: ``status.review_roles`` must not take it for a reviewer's verdict: the operator who
-#: forced the rewind would then pass as independent of the work.
+#: ``status.review_roles`` must not take it for a reviewer's verdict: it would then leave
+#: the operator who forced the rewind out of the implementers it lists.
 OPERATOR_REWIND_SENTINEL = "force-override"
 
 

@@ -289,9 +289,11 @@ and `in_review -> in_progress` (#7080). A `migration:` actor is exempt, because 
 
 With a `--review-feedback-file`, the `approved` reopen is force-free unless the caller explicitly
 passed `--force` (the reopen is still not a rejected verdict and mints no rejection review
-cycle). The implementer projection reads a rewind that cites no review as implementing work, never
-as a reviewer's verdict: whoever forced it cannot approve the result as an independent reviewer. It
-reads `force-override`, the marker earlier development builds recorded there, the same way.
+cycle). The implementer projection (`status/review_roles.py`) counts whoever forces a rewind that
+cites no review as an implementer, never as a reviewer giving a verdict. It reads `force-override`,
+the marker earlier development builds recorded there, the same way. That projection does not refuse
+an approval: the recorded lifecycle's `review-independent` guard does, by the acts the lifecycle
+counts as implementing.
 
 The generic doors (`agent status emit`, the batch and coordination
 shells) get the derivation from `status/transition_pipeline.py::prepare_transition`, the
