@@ -1086,6 +1086,39 @@ def test_interrupt_after_the_scaffold_commit_leaves_one_mission_on_retry(tmp_pat
     assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
 
 
+@pytest.mark.parametrize("commit_it", [False, True], ids=["staged", "committed"])
+@pytest.mark.parametrize(
+    "create_flags",
+    [
+        pytest.param(["--topology", "coord"], id="coord"),
+        pytest.param(["--topology", "lanes", "--start-branch", "feat/late-abort"], id="start-branch"),
+    ],
+)
+def test_interrupted_create_keeps_a_file_someone_else_gave_git(tmp_path: Path, create_flags: list[str], commit_it: bool) -> None:
+    """A hook or another actor staged or committed a file into the new folder: the rollback must not delete it."""
+    _init_repo(tmp_path)
+    _check_out_feature_branch_with_main_primary(tmp_path, "develop")
+    create_args = ["create", "--mission-type", "software-dev", "late-abort", *create_flags, "--json"]
+    create_args += _mission_summary_args("Late Abort")
+    foreign: list[Path] = []
+
+    def _add_foreign_file_then_abort(*_args: object, **_kwargs: object) -> None:
+        note = next((tmp_path / "kitty-specs").glob("late-abort-*")) / "theirs.md"
+        note.write_text("theirs\n", encoding="utf-8")
+        _git(tmp_path, "add", str(note))
+        if commit_it:
+            _git(tmp_path, "commit", "-m", "theirs", "--", str(note))
+        foreign.append(note)
+        raise KeyboardInterrupt
+
+    root = patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path)
+    with root, patch("specify_cli.core.mission_creation._build_create_result", side_effect=_add_foreign_file_then_abort):
+        interrupted = CliRunner().invoke(mission_app, create_args)
+
+    assert interrupted.exit_code != 0, interrupted.output
+    assert foreign[0].read_text(encoding="utf-8") == "theirs\n"
+
+
 @pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])
 def test_create_of_an_unsupplied_mission_type_is_refused_with_its_code(tmp_path: Path, json_output: bool) -> None:
     """A Mission Type the project does not supply is refused at the CLI, carrying its stable code (FR-004, NFR-003)."""

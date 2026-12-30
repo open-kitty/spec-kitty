@@ -231,11 +231,32 @@ class CreateRollbackJournal:
     coord: _CoordCreateRollbackContext | None = None
     #: The scaffold directory this create made and may remove, or ``None``.
     scaffold_dir: Path | None = None
+    #: The files this create itself hands to git from that directory.
+    own_paths: tuple[Path, ...] = ()
 
     def record_scaffold(self, scaffold_dir: Path) -> None:
         """Record the scaffold before it is written; a directory already there is not this create's."""
         if not scaffold_dir.exists():
             self.scaffold_dir = scaffold_dir
+
+    def release_scaffold_holding_others_files(self, own_paths: tuple[Path, ...]) -> None:
+        """Give up the scaffold if git holds a file in it that this create did not write.
+
+        Call it BEFORE any rollback: restoring the index forgets that someone
+        (a hook, another actor) staged or committed the file. A failed probe
+        gives the scaffold up too.
+        """
+        scaffold_dir = self.scaffold_dir
+        if scaffold_dir is None or not scaffold_dir.is_dir():
+            return
+        own = {path.relative_to(scaffold_dir).as_posix() for path in own_paths}
+        try:
+            held = tracked_paths(scaffold_dir)
+        except (GitCommandError, OSError):
+            self.scaffold_dir = None
+            return
+        if any(path.as_posix().split(f"{scaffold_dir.name}/", 1)[-1] not in own for path in held):
+            self.scaffold_dir = None
 
     def record_coord(self, ctx: _CoordCreateRollbackContext) -> None:
         """Record the coordination surface; the first record wins, as the list holder's ``[0]`` did."""
