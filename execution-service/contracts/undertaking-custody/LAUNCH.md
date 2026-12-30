@@ -29,7 +29,7 @@ reads, logs or serves. It reads no Git configuration of the user or the system
 and runs no `git` program.
 
 A heap of `-Xmx256m` (before `-jar`) is recommended. It was measured to serve a
-repository of about 970 undertakings and 590 branches at about 480 MB resident.
+repository of about 970 undertakings and 590 branches at about 520 MB resident.
 
 - `--root` names the repository: its main working tree, or a bare repository.
   A linked working tree is refused (exit 1): the root must be the same from

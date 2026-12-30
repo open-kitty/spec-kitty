@@ -9,8 +9,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -53,11 +55,17 @@ public final class JGitMaterialStore implements MaterialStore {
   private final Path mainWorkingTree;
   private final Lru<String, Optional<String>> mergeBases = new Lru<>(50_000);
   private final Lru<String, Optional<List<String>>> histories = new Lru<>(2_000);
+  /** The parents of the commits asked about, for merge bases; read once and kept, where a walk costs as much for every pair. */
+  private final Ancestry ancestry;
+
+  /** By the directory whose children are followed: for Missions, one. */
+  private final Map<String, DirectoryPast> pasts = new HashMap<>();
 
   private JGitMaterialStore(Repository repository, Path gitDir, Path mainWorkingTree) {
     this.repository = repository;
     this.gitDir = gitDir;
     this.mainWorkingTree = mainWorkingTree;
+    this.ancestry = new Ancestry(repository, (reader, commit, number, parents) -> {});
   }
 
   /** The root is refused: it is no repository, or it is a linked working tree. The message carries no path. */
@@ -312,13 +320,11 @@ public final class JGitMaterialStore implements MaterialStore {
     return mergeBases.get(
         key,
         k -> {
-          try (RevWalk walk = new RevWalk(repository)) {
-            walk.setRevFilter(RevFilter.MERGE_BASE);
-            walk.markStart(walk.parseCommit(ObjectId.fromString(commitA)));
-            walk.markStart(walk.parseCommit(ObjectId.fromString(commitB)));
-            RevCommit base = walk.next();
-            return base == null ? Optional.empty() : Optional.of(base.name());
-          } catch (IOException e) {
+          try {
+            synchronized (ancestry) {
+              return ancestry.mergeBase(ObjectId.fromString(commitA), ObjectId.fromString(commitB)).map(ObjectId::name);
+            }
+          } catch (IOException | RuntimeException e) {
             throw new MaterialMissing("the history cannot be read", e);
           }
         });
@@ -371,6 +377,21 @@ public final class JGitMaterialStore implements MaterialStore {
         }
       }
       return collecting ? Optional.of(List.copyOf(commits)) : Optional.empty();
+    } catch (IOException | RuntimeException e) {
+      throw new MaterialMissing("the history cannot be read", e);
+    }
+  }
+
+  @Override
+  public boolean heldInHistory(String tipCommit, String path, String treeId) {
+    int slash = path.lastIndexOf('/');
+    String directory = slash < 0 ? "" : path.substring(0, slash);
+    DirectoryPast past;
+    synchronized (pasts) {
+      past = pasts.computeIfAbsent(directory, key -> new DirectoryPast(repository, key));
+    }
+    try {
+      return past.held(ObjectId.fromString(tipCommit), path.substring(slash + 1), ObjectId.fromString(treeId));
     } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the history cannot be read", e);
     }

@@ -1,10 +1,15 @@
 title: Selection
 description: >-
-  Why this source, in the order the rules are asked. `only`: every holder has the same material.
-  `recorded-branch`: this is the branch the undertaking's own record names, its target branch first
-  and its Mission branch second. `default-branch`: the record names no branch that holds the
-  undertaking, and this is the repository's default branch. `supersedes`: none of those holds it,
-  and the other holders did not change the material since they forked. `requested`: the request
-  named the `ref`, `revision` or `workspace`.
+  Why this source. `only`: every holder has the same material. Otherwise the choice is among the
+  states held by the declared line, which is the repository's default branch and the target branch
+  and Mission branch the undertaking's own record names: `default-branch` when the current state is
+  on the default branch, `recorded-branch` when it is on a recorded branch only. In both, every
+  other state of the declared line is superseded by this one: its branch did not change the
+  material since it forked, or this source's history holds that exact state and changed it since
+  (a branch that was landed by squash). `supersedes`: no declared branch holds the undertaking, and
+  this state supersedes every other. `requested`: the request named the `ref`, `revision` or
+  `workspace`. When the states of the declared line cannot be ordered so, nothing is selected and
+  the answer is `undertaking_source_ambiguous`. When several refs hold the current state, the
+  `ref` named is the default branch, then the recorded target, then the recorded Mission branch.
 type: string
 enum: [only, recorded-branch, default-branch, supersedes, requested]

@@ -97,8 +97,9 @@ follow "$WORKSPACES" | jq '.workspaces[] | {workspaceId, drafts, artefacts: ._li
 follow /api/v1/shutdown -X POST              # 202; the service removes endpoint.json and exits 0
 ```
 
-The current material of an undertaking is taken from the branch its own record names as its target, then its Mission
-branch, then the repository's default branch, then from history. When none of these settles it, the list shows
+The current material of an undertaking is chosen among what the repository's default branch and the target and Mission
+branches its own record names hold: the state that the others are an earlier form of (unchanged since they forked, or
+landed by squash and changed since). When that does not single one out, the service does not guess: the list shows
 `resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous`; each holder of the
 undertaking, and each candidate of the refusal, links to the artefacts as that branch holds them.
 

@@ -42,6 +42,12 @@ public interface MaterialStore extends AutoCloseable {
    */
   Optional<List<String>> history(String tipCommit, String path, Optional<String> after, int limit);
 
+  /**
+   * Whether the directory at {@code path} had the tree {@code treeId} at {@code tipCommit} or at an ancestor of it. A
+   * store may remember a bounded number of the trees a directory had; a tree beyond its bound is answered as not held.
+   */
+  boolean heldInHistory(String tipCommit, String path, String treeId);
+
   /** The working trees of the store, with what each has checked out. */
   List<WorkingPlace> workingPlaces();
 

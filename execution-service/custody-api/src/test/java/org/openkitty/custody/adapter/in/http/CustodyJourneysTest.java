@@ -504,18 +504,25 @@ class CustodyJourneysTest {
     String target = "refs/heads/target-iota";
     String metaJson = meta(id, "iota", "kitty/mission-iota", "target-iota");
     String trunk = git.commit(target, base, files("unrelated.txt", "trunk\n"));
-    // The Mission branch holds the work as it was authored; the target holds the squash of it, with a different tree.
-    git.commit("refs/heads/kitty/mission-iota", trunk, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "as authored\n", "kitty-specs/iota/scratch.md", "wip\n"));
-    String landed = git.commit(target, null, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "as landed\n"));
-    // A later branch off the target edits the material: under the first rule it superseded the target.
+    // The Mission branch holds the work in two commits; the target holds the squash of it, then a later change.
+    git.commit("refs/heads/kitty/mission-iota", trunk, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "a first draft\n"));
+    git.commit("refs/heads/kitty/mission-iota", null, files("kitty-specs/iota/spec.md", "as authored\n"));
+    git.commit(target, null, files("unrelated.txt", "the target moved meanwhile\n"));
+    String squash = git.commit(target, null, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "as authored\n"));
+    String landed = git.commit(target, null, files("kitty-specs/iota/spec.md", "changed after landing\n"));
+    // A later branch off the target edits the material: no record names it, so it does not matter.
     git.commit("refs/heads/aaa-wip-iota", landed, files("kitty-specs/iota/spec.md", "someone's snapshot\n"));
 
     JsonNode detail = service.json("/undertakings/" + id);
     assertThat(detail.get("source").get("selection").asString()).isEqualTo("recorded-branch");
     assertThat(detail.get("source").get("ref").asString()).isEqualTo(target);
     assertThat(detail.get("source").get("revision").asString()).isEqualTo(landed);
-    assertThat(service.get(content(id, "spec.md", "")).body()).isEqualTo("as landed\n");
+    assertThat(service.get(content(id, "spec.md", "")).body()).isEqualTo("changed after landing\n");
     assertThat(detail.get("holders")).hasSize(3);
+    // The history is the target's: the squash and the change after it, not the Mission branch's two commits.
+    JsonNode revisions = service.json("/undertakings/" + id + "/artefacts/revisions?artefact=spec.md").get("items");
+    assertThat(revisions).hasSize(2);
+    assertThat(revisions.get(1).get("revision").asString()).isEqualTo(squash);
   }
 
   @Test

@@ -80,3 +80,12 @@ Working drafts become opt-in at launch. Breaking for a 0.2.0 consumer that reads
 - **The endpoint file** gained the required boolean `working_drafts`, last, so a launcher can see what it started.
 - The revisions route answers `403 working_drafts_disabled` for `workspace` on an instance without working drafts, and
   `400 selector_conflict` on one with them, as before.
+- **Which source is current changed again**, after a run on real data: the rule of 0.2.0 asked the recorded target
+  branch first, and so answered from a pull-request branch that had been landed by squash and still existed, instead of
+  from what the default branch holds now. The values of `Selection` are unchanged; their meaning is in its description.
+  The choice is now among the states held by the default branch and by the target and Mission branches the record
+  names. A state is dropped when another supersedes it: unchanged since the fork, or (new) present as an exact earlier
+  state in the other's history. One state left is current, `default-branch` when the default branch holds it and
+  `recorded-branch` otherwise; more than one is `409 undertaking_source_ambiguous` with those as candidates, where
+  0.2.0 picked by branch order. Among several refs with the current material, `source.ref` names the default branch
+  first, so `/revisions` shows its history.

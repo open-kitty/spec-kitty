@@ -131,7 +131,19 @@ public final class Custody implements UndertakingCustody {
     return snapshot.outcomes.computeIfAbsent(
         undertakingId,
         id ->
-            CurrentResolver.resolve(snapshot.states.get(id), snapshot.defaultBranchRefs, (a, b) -> materialAtFork(id, a, b)));
+            CurrentResolver.resolve(snapshot.states.get(id), snapshot.defaultBranchRefs, (a, b) -> materialAtFork(id, a, b), this::heldInThePast));
+  }
+
+  /**
+   * Whether the material's history at a commit holds the state: the directory of that name with that tree. In a history
+   * that cannot be read, nothing is proven.
+   */
+  private boolean heldInThePast(String tipCommit, Located state) {
+    try {
+      return store.heldInHistory(tipCommit, state.path(), state.treeId());
+    } catch (MaterialMissing unreadable) {
+      return false;
+    }
   }
 
   /** The undertaking's material at the merge base of two commits; a history that cannot be read proves nothing. */
@@ -237,7 +249,7 @@ public final class Custody implements UndertakingCustody {
           new Origin(resolved.current().located(), committed(resolved.ref().commit(), Optional.of(resolved.ref().ref()), resolved.selection()));
       case Ambiguous ambiguous ->
           throw CustodyException.ambiguous(
-              undertakingId, ambiguous.candidates().stream().map(state -> new Holder(state.holders().get(0).ref(), state.holders().get(0).commit(), false)).toList());
+              undertakingId, ambiguous.candidates().stream().map(state -> CurrentResolver.reported(state, snapshot.defaultBranchRefs)).map(named -> new Holder(named.ref(), named.commit(), false)).toList());
     };
   }
 

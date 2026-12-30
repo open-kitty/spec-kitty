@@ -50,7 +50,7 @@ reserves for the Architect; the build does not wait for it.
 | D6 | **The launcher code is re-implemented here, not shared.** Follow-up: ask Events to publish `service/launcher` as a library (bears on wayfinder#165). | The library is not published. Copying one small module is cheaper today than a release dependency; it is duplication and is recorded as such. | Replace with the published library. |
 | D7 | **Identity is `mission_id`**, read from the committed `meta.json` of each `kitty-specs/<dir>/`, across all local and remote-tracking branches (ES-5). The route says `undertakings`; the answer says `arrangement: mission`. | The Architect's answer to Q2: the Undertaking's own identity; `mission_id` is today's addressing identifier. The index is built from refs, never from a working tree or the directory a caller stands in. | Another arrangement adds another index adapter. |
 | D8 | **Revision = Git commit id. Content identity = SHA-256 of the bytes** (ES-4). | Both are verifiable by the consumer and need no new record. | — |
-| D9 | **Which state is current: the recorded target branch, then the recorded Mission branch, then the default branch, then the state a trivial three-way merge would keep, else refused.** Revised 30 December 2026 after review; see below. | Hundreds of branches carry a stale copy of a finished Mission, and a squash-landed Mission leaves a Mission branch that history cannot order against its target. The record names where the Mission lands; that is asked first. The first version asked history first and let an unrelated branch that edited the material win. | The rule is one class. |
+| D9 | **Which state is current: among the states the declared line holds (the default branch, and the target and Mission branches the record names), the one the others do not supersede; with no declared line, the same among all states; else refused.** Revised twice on 30 December 2026 after runs on real data; see below. | Hundreds of branches carry a stale copy of a finished Mission, and work is landed by squash, which leaves a branch that no merge base orders against the branch it landed on. The first version asked history first and let an unrelated branch that edited the material win. The second asked the recorded target first and so served a landed pull-request branch that still existed, instead of what the default branch holds now: 70 undertakings of spec-kitty. No ordering of branch names is right for both an in-flight target and a landed one; what orders them is which one holds the other's state in its past. | The rule is one class. |
 | D10 | **Refs are read again on every request; only content-addressed data is cached** (ES-6). | Agents move branches and edit files directly. A commit, tree or blob never changes, so caching by object id cannot serve stale material. | — |
 | D11 | **Committed Git objects only, by default. Working drafts are served only when the launcher opts in (`--working-drafts`), then only on request and marked.** Rewritten 30 December 2026; see below. | Inspecting committed objects and reading mutable files of a working tree are two guarantees with different security and consistency obligations (Architect, 30 December 2026). The first is what every consumer needs; the second is useful and carries obligations this increment does not meet in full. | One switch at launch; the working-tree adapter is one class behind one port. |
 | D12 | **Text only, capped at 2 MiB, bytes with a media type.** | #455 asked for decoded text, the later requirements for bytes; UTF-8 bytes with a media type serve both. | Raise the cap or add types. |
@@ -61,49 +61,77 @@ reserves for the Architect; the build does not wait for it.
 ### What "current" means (D9)
 
 An undertaking's material may be present on many refs: its Mission branch, lane
-branches, the target branch after landing, and every branch forked since.
+branches, the target branch after landing, a pull-request branch that was
+squash-landed and never deleted, and every branch forked since.
 
 1. **Holders** are the local branches and remote-tracking branches whose tip
    holds the undertaking. Holders with the same content are one **state**.
-2. One state: it is current (`only`).
-3. **Recorded target.** The states held by the branch their own `meta.json`
-   records as `target_branch` (`refs/heads/<name>` or
-   `refs/remotes/*/<name>`). If any state qualifies, the choice is among those
-   states only (`recorded-branch`).
-4. Else **recorded Mission branch**: the same with `mission_branch`
-   (`recorded-branch`).
-5. Else **default branch**: the states held by the repository's default
-   branch, which is the branch `refs/remotes/<remote>/HEAD` points at, as a
-   local branch or that remote's; in a bare repository, the branch `HEAD`
-   points at. A repository that names none skips this step
-   (`default-branch`).
-6. Else **supersession** over all states (`supersedes`): a state is superseded
-   when, at a merge base of one of its holders and a holder of another state,
-   the material equals the first state. That branch did not change the
-   material since it forked; the other did.
-7. Otherwise the service refuses with `undertaking_source_ambiguous` and lists
-   the candidate refs; the consumer names one with `ref=`.
+   One state: it is current (`only`).
+2. **The declared line** is the refs that hold the undertaking and are
+   - the repository's default branch (the branch `refs/remotes/<remote>/HEAD`
+     points at, as a local branch or that remote's; in a bare repository, the
+     branch `HEAD` points at),
+   - the `target_branch` named by the record of the state the ref holds, or
+   - the `mission_branch` named by that record,
 
-In steps 3 to 5, when the qualifying refs hold more than one state (a local
-branch and its remote-tracking branch that differ, for example), supersession
-is applied among those states only. One left: it is current, with that step's
-selection. Otherwise the answer is ambiguous, with those states as candidates.
+   each as `refs/heads/<name>` and `refs/remotes/*/<name>`.
+3. **Among the states the declared line holds**, every state that another of
+   them supersedes is dropped. One left: it is current, with selection
+   `default-branch` when the default branch holds it and `recorded-branch`
+   otherwise. More than one left: the service refuses with
+   `undertaking_source_ambiguous` and those states as candidates. There is no
+   further tie-break: a refusal is preferred over a plausible guess. A branch
+   outside the declared line never takes part, whatever it did to the material.
+4. **No declared line** (no ref of step 2 holds the undertaking): supersession
+   among all states. One left: it is current (`supersedes`). Otherwise the
+   service refuses in the same way.
 
-The landed place comes first because a Mission that was squash-landed leaves
-its Mission branch behind with content the target never saw as a commit;
-history alone cannot tell which of the two is newer, and an unrelated branch
-that edited the material must not win over the recorded target.
+**Superseded.** State A is superseded by state B when either is shown:
 
-Supersession does not depend on branch names. Holders are tried by distinct tip
-commit, the step's own refs first and then in commit-id order, until one pair
-proves supersession or all are tried, within 64 merge-base computations for
-one resolution, divided evenly among the pairs of states. A pair that runs out
-is not superseded, so the answer errs towards ambiguous.
+- *Unchanged since the fork.* At a merge base of a holder of A and a holder of
+  B, the material equals A. A's branch did not change the material since it
+  forked; B's did.
+- *In the other's past.* A's exact state, the same directory name with the
+  same tree, appears in the history of the material on a holder of B: B's
+  branch once held exactly what A holds, and changed it since. This is what a
+  squash or rebase landing leaves behind, where the merge base is older than
+  the material and proves nothing. At most 500 trees are remembered for one
+  directory, the oldest dropped first; a state beyond that is not proven.
 
-When several refs hold the current state, the answer names the recorded target
-branch if it is among them, then the recorded Mission branch, then the default
-branch, then a local branch before a remote-tracking one, by name. The material
-is the same on each.
+When every state is superseded by another (the material was changed and
+changed back), none is ruled out and the answer is ambiguous between them.
+
+An in-flight target branch ahead of the default branch is current by the first
+proof (the default branch's copy is as it was at the fork). A landed branch
+that still exists is superseded by the second (the default branch holds its
+state in its past). Two declared branches that both changed the material, with
+neither state in the other's past, are refused. So is a Mission branch left
+behind with content the squash on its target never had.
+
+Supersession does not depend on branch names. For a pair of states, holders
+are tried by distinct tip commit, the declared line's refs first and then in
+commit-id order: first the merge base of the two first witnesses, then the
+history of the material on each state's witnesses, then the merge bases of the
+further witnesses. One resolution asks for at most 64 merge bases and 16
+histories, divided evenly among the pairs of states. A pair that runs out is
+not decided, so the answer errs towards ambiguous.
+
+Both proofs are answered from memory. The service reads the parents of every
+commit once, and with them the commits at which each undertaking's directory
+took a new tree; a tip that was not seen before is read down to the commits
+already known. This is content-addressed data (D10): a commit never changes.
+A history walk filtered to one directory was measured first, as the rule was
+first written: it cost about as much for each undertaking as this reading
+costs for all of them (on spec-kitty, 142 seconds for the first listing of
+969 undertakings against 2.5). When two commits have several merge bases, the
+one used is the common ancestor farthest from the root.
+
+When several refs hold the current state, the answer names the default branch
+if it is among them, then the recorded target branch, then the recorded
+Mission branch, then a local branch before a remote-tracking one, by name;
+within one name, the local branch first. The material is the same on each, but
+`/revisions` walks the history of the ref named, so the default branch's
+history is shown when it holds the state.
 
 Every answer says which ref and commit it came from and which rule selected it
 (`only`, `recorded-branch`, `default-branch`, `supersedes`, `requested`).
