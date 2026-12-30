@@ -52,6 +52,11 @@ _KITTY_OPS_ROOT_RECORD = ROOT_KITTY_OPS_RECORD_RE
 _SERVICE_STORAGE_FILE = re.compile(rf"{re.escape(STORAGE_DIRECTORY)}/(?:\.gitignore|[0-9A-HJKMNP-TV-Z]{{26}}/(?:mission|status)\.events\.jsonl)")
 
 
+def is_service_storage_file(path: str) -> bool:
+    """Whether *path* (repository-relative) is a ledger file of the Events services' storage (:data:`_SERVICE_STORAGE_FILE`)."""
+    return _SERVICE_STORAGE_FILE.fullmatch(path) is not None
+
+
 def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | None) -> bool:
     """True when *path* is the MISSION's OWN planning/toolchain surface.
 
@@ -133,7 +138,7 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
         return True
     if _is_nested_alias_coordination_file(normalized, mission_slug, planning_prefix):
         return True
-    return bool(_KITTY_OPS_ROOT_RECORD.fullmatch(normalized) or _SERVICE_STORAGE_FILE.fullmatch(normalized))
+    return bool(_KITTY_OPS_ROOT_RECORD.fullmatch(normalized) or is_service_storage_file(normalized))
 
 
 def _is_tool_written_kittify_file(path: str) -> bool:

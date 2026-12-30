@@ -635,6 +635,8 @@ def test_phase_commit_baseline_assert_failure_exits(tmp_path: Path) -> None:
 def test_phase_commit_recovered_safe_commit_does_not_restore(tmp_path: Path) -> None:
     run = _make_run(tmp_path)
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"o"}
+    run.baseline_meta_path = tmp_path / "meta.json"
+    run.baseline_meta_path.write_text("{}", encoding="utf-8")
     recovered = phase_bookkeeping.SafeCommitRecoveryFailed("recovered")
     recovered.commit_sha = "abc123"
     with (

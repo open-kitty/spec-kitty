@@ -132,6 +132,7 @@ def test_record_then_commit_then_assert_ordering(tmp_path: Path) -> None:
 
     def _record_baseline(*_a: object, **_k: object) -> Path:
         events.append("record")
+        (tmp_path / "meta.json").write_text("{}", encoding="utf-8")
         return tmp_path / "meta.json"
 
     with (
@@ -221,6 +222,8 @@ def test_commit_failure_restores_then_reraises(tmp_path: Path) -> None:
     restored: list[dict[Path, bytes | None]] = []
     run = _make_run(tmp_path)
     run.final_bookkeeping_snapshots = {tmp_path / "x": b"orig"}
+    run.baseline_meta_path = tmp_path / "meta.json"
+    run.baseline_meta_path.write_text("{}", encoding="utf-8")
 
     boom = RuntimeError("commit failed")
     with (

@@ -222,6 +222,7 @@ class TestRefuseRestoresTarget:
         run = _build_run(repo, target="main", pre_sha=pre_sha)
         _force_verdict(monkeypatch, VerifyResult.passed())
         monkeypatch.setattr(phase_gate, "_assert_squash_projected_content_landed", lambda _run: None)
+        monkeypatch.setattr(phase_gate, "_refuse_work_withdrawn_during_the_run", lambda _run: None)
 
         ex._phase_reconcile_before_teardown(run)
 

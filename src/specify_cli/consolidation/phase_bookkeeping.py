@@ -443,7 +443,8 @@ def _phase_commit_and_assert(run: _MergeRunState) -> None:
     files_to_commit = [path for path in files_to_commit if path.exists()]
     files_to_commit.extend(_fold_alias_directory(run))
 
-    has_bookkeeping_changes = _paths_have_status_changes(run.main_repo, files_to_commit)
+    # An empty list is "nothing to commit": asked about no path, git status answers for the whole checkout.
+    has_bookkeeping_changes = bool(files_to_commit) and _paths_have_status_changes(run.main_repo, files_to_commit)
     if has_bookkeeping_changes:
         try:
             commit_merge_bookkeeping(

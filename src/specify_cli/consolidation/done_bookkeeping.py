@@ -50,6 +50,12 @@ def _current_status(repo_root: Path, mission_slug: str, owned: OwnedCheckout | N
     return materialize_status(resolve_status_read(repo_root, mission_slug, owned=owned))
 
 
+def current_wp_lanes(repo_root: Path, mission_slug: str) -> dict[str, str]:
+    """Each work package's state as the ledger holds it now; a status that cannot be read is refused."""
+    snapshot = _current_status(repo_root, mission_slug, None)
+    return {wp_id: str(state.get("lane", "")) for wp_id, state in snapshot.work_packages.items() if isinstance(state, dict)}
+
+
 def acceptably_canceled_wp_ids(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> set[str]:
     """WP IDs at an acceptable *canceled* ending on the resolved status surface (COORD, or the owned checkout's own surface when *owned* is given).
 
@@ -611,6 +617,7 @@ def _record_merged_wps_done_for_merge(
 
 __all__ = [
     "acceptably_canceled_wp_ids",
+    "current_wp_lanes",
     "_resolve_merge_actor",
     "_record_merged_wps_done_for_merge",
 ]

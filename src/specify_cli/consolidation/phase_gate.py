@@ -231,6 +231,30 @@ def _print_moved_target_next_steps(run: _MergeRunState, target: str, live: str |
         console.print(line, markup=False, soft_wrap=True)
 
 
+def _refuse_work_withdrawn_during_the_run(run: _MergeRunState) -> None:
+    """Refuse a landing whose work package was canceled or sent back after the claim was built.
+
+    The claim is read once, before the first mutation, and the gate judges the target against it. A
+    work package withdrawn since then is still approved in that claim. The ``typer.Exit(1)`` lands in
+    the driver's rollback door, so its content does not stay on the target.
+    """
+    from specify_cli.consolidation.done_bookkeeping import current_wp_lanes
+    from specify_cli.status import Lane
+
+    lanes = current_wp_lanes(run.main_repo, run.mission_slug)
+    withdrawn = {wp_id: lanes.get(wp_id, "") for wp_id in run.all_wp_ids if lanes.get(wp_id) not in {Lane.APPROVED.value, Lane.DONE.value}}
+    if not withdrawn:
+        return
+    named = ", ".join(f"{wp_id} is {lane or 'not recorded'}" for wp_id, lane in sorted(withdrawn.items()))
+    console.print(
+        f"\n[red]Error:[/red] Consolidation refused: work was withdrawn while it ran ({escape(named)}). "
+        f"Its content must not land. Once every work package is approved or canceled, run "
+        f"`spec-kitty consolidate --mission {escape(run.mission_slug)}` again.",
+        soft_wrap=True,
+    )
+    raise typer.Exit(1)
+
+
 def _phase_reconcile_before_teardown(run: _MergeRunState) -> None:
     """S-D gate: verify the merge outcome by tree reachability BEFORE any teardown.
 
@@ -265,6 +289,7 @@ def _phase_reconcile_before_teardown(run: _MergeRunState) -> None:
             result = verify_already_landed(run.main_repo, run.lanes_manifest.target_branch, run.lanes_manifest.mission_branch, claim)
     run.reconciliation_result = result
     if result.is_pass:
+        _refuse_work_withdrawn_during_the_run(run)
         _refuse_target_moved_during_verification(run, verified_sha)
         _assert_squash_projected_content_landed(run)
         # P3: checked again right before the anchor, so a move during the
