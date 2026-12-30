@@ -1,0 +1,165 @@
+package org.openkitty.custody.api;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
+import org.eclipse.jgit.dircache.DirCache;
+import org.eclipse.jgit.dircache.DirCacheBuilder;
+import org.eclipse.jgit.dircache.DirCacheEditor;
+import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.ObjectReader;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+
+/**
+ * A real Git repository in a temporary directory. Commits are written straight to the object database and a ref, as another
+ * process would land them: no working tree is touched unless a test asks for a checkout.
+ */
+final class GitFixture implements AutoCloseable {
+
+  /** A path committed as a symbolic link to the target. */
+  record Link(String target) {}
+
+  final Path root;
+  private final Git git;
+  private long clock = Instant.parse("2026-12-01T10:00:00Z").getEpochSecond();
+
+  private GitFixture(Path root, Git git) {
+    this.root = root;
+    this.git = git;
+  }
+
+  static GitFixture init(Path root) throws Exception {
+    return new GitFixture(root, Git.init().setDirectory(root.toFile()).setInitialBranch("main").call());
+  }
+
+  /** A valid ULID, distinct per number; a larger number is a newer identity. */
+  static String ulid(int number) {
+    return String.format("01JZZZZZZZZZZZZZZZZZ%06d", number);
+  }
+
+  static String meta(String missionId, String slug, String missionBranch, String targetBranch) {
+    return "{\n  \"mission_id\": \"" + missionId + "\",\n  \"mission_slug\": \"" + slug + "\",\n  \"friendly_name\": \"" + slug + " title\",\n"
+        + "  \"mission_type\": \"software-dev\",\n  \"created_at\": \"2026-11-30T09:00:00+00:00\",\n"
+        + "  \"mission_branch\": " + quoted(missionBranch) + ",\n  \"target_branch\": " + quoted(targetBranch) + "\n}\n";
+  }
+
+  private static String quoted(String value) {
+    return value == null ? "null" : "\"" + value + "\"";
+  }
+
+  /**
+   * Commits onto a ref: the parent is the ref's tip, or {@code startPoint} when the ref does not exist yet (null for a root
+   * commit); a null ref writes the commit and points nothing at it. A content is a String, a byte[] or a {@link Link}. Returns the commit id.
+   */
+  String commit(String ref, String startPoint, Map<String, Object> changes) throws IOException {
+    return commitWith(git.getRepository(), ref, startPoint, changes);
+  }
+
+  /** The same, through a second handle on the repository: what another process does while the service runs. */
+  String commitFromOutside(String ref, Map<String, Object> changes) throws IOException {
+    try (Repository other = new FileRepositoryBuilder().setGitDir(root.resolve(".git").toFile()).build()) {
+      return commitWith(other, ref, null, changes);
+    }
+  }
+
+  private String commitWith(Repository repository, String ref, String startPoint, Map<String, Object> changes) throws IOException {
+    ObjectId parent = ref == null ? null : repository.resolve(ref);
+    if (parent == null && startPoint != null) {
+      parent = repository.resolve(startPoint);
+    }
+    try (ObjectInserter inserter = repository.newObjectInserter();
+        ObjectReader reader = repository.newObjectReader();
+        RevWalk walk = new RevWalk(reader)) {
+      DirCache index = DirCache.newInCore();
+      if (parent != null) {
+        DirCacheBuilder builder = index.builder();
+        builder.addTree(new byte[0], 0, reader, walk.parseCommit(parent).getTree());
+        builder.finish();
+      }
+      DirCacheEditor editor = index.editor();
+      for (Map.Entry<String, Object> change : changes.entrySet()) {
+        Object content = change.getValue();
+        boolean link = content instanceof Link;
+        byte[] bytes =
+            switch (content) {
+              case byte[] raw -> raw;
+              case Link target -> target.target().getBytes(StandardCharsets.UTF_8);
+              default -> content.toString().getBytes(StandardCharsets.UTF_8);
+            };
+        ObjectId blob = inserter.insert(Constants.OBJ_BLOB, bytes);
+        editor.add(
+            new DirCacheEditor.PathEdit(change.getKey()) {
+              @Override
+              public void apply(DirCacheEntry entry) {
+                entry.setFileMode(link ? FileMode.SYMLINK : FileMode.REGULAR_FILE);
+                entry.setObjectId(blob);
+              }
+            });
+      }
+      editor.finish();
+      CommitBuilder commit = new CommitBuilder();
+      commit.setTreeId(index.writeTree(inserter));
+      if (parent != null) {
+        commit.setParentId(parent);
+      }
+      clock += 60;
+      PersonIdent author = new PersonIdent("Test Author", "author@example.invalid", Instant.ofEpochSecond(clock), ZoneOffset.UTC);
+      commit.setAuthor(author);
+      commit.setCommitter(author);
+      commit.setMessage("change " + String.join(", ", changes.keySet()) + "\n\nbody\n");
+      ObjectId id = inserter.insert(commit);
+      inserter.flush();
+      if (ref != null) {
+        RefUpdate update = repository.updateRef(ref);
+        update.setNewObjectId(id);
+        update.setForceUpdate(true);
+        update.update();
+      }
+      return id.name();
+    }
+  }
+
+  /** Points a ref at a commit. */
+  void ref(String ref, String commit) throws IOException {
+    RefUpdate update = git.getRepository().updateRef(ref);
+    update.setNewObjectId(ObjectId.fromString(commit));
+    update.setForceUpdate(true);
+    update.update();
+  }
+
+  /** Writes the checked-out branch's files to the main working tree. */
+  void checkout() throws Exception {
+    git.reset().setMode(ResetType.HARD).call();
+  }
+
+  /** Adds a linked working tree on a new branch, as `git worktree add` lays it out, and returns its root. */
+  Path linkedWorktree(Path at, String branch) throws IOException {
+    Path admin = root.resolve(".git/worktrees/" + at.getFileName());
+    java.nio.file.Files.createDirectories(admin);
+    java.nio.file.Files.createDirectories(at);
+    java.nio.file.Files.writeString(admin.resolve("gitdir"), at.resolve(".git") + "\n");
+    java.nio.file.Files.writeString(admin.resolve("commondir"), "../..\n");
+    java.nio.file.Files.writeString(admin.resolve("HEAD"), "ref: refs/heads/" + branch + "\n");
+    java.nio.file.Files.writeString(at.resolve(".git"), "gitdir: " + admin + "\n");
+    return at;
+  }
+
+  @Override
+  public void close() {
+    git.close();
+  }
+}
