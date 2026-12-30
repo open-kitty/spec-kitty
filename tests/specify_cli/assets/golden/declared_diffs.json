@@ -656,6 +656,27 @@
       }
     },
     {
+      "kind": "edited",
+      "selector": "*/skills/spk-admin-upgrade/SKILL.md",
+      "reason": "f232fbc75b (#8723): `upgrade` runs one converging step, so the skill no longer calls its output a migration report",
+      "files": [
+        "claude:home/.claude/skills/spk-admin-upgrade/SKILL.md",
+        "claude:project/.claude/skills/spk-admin-upgrade/SKILL.md",
+        "codex:home/.agents/skills/spk-admin-upgrade/SKILL.md",
+        "codex:project/.agents/skills/spk-admin-upgrade/SKILL.md",
+        "opencode:home/.agents/skills/spk-admin-upgrade/SKILL.md",
+        "opencode:project/.agents/skills/spk-admin-upgrade/SKILL.md"
+      ],
+      "expected_sha256": {
+        "claude:home/.claude/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a",
+        "claude:project/.claude/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a",
+        "codex:home/.agents/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a",
+        "codex:project/.agents/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a",
+        "opencode:home/.agents/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a",
+        "opencode:project/.agents/skills/spk-admin-upgrade/SKILL.md": "2f5ad5e00a79ca91caf30d407b77dccc41ec9047a838ea958d4462032d95561a"
+      }
+    },
+    {
       "kind": "ended",
       "selector": "*/.kittify/missions/*",
       "reason": "Core bundles no Mission Type definition; definitions are supplied explicitly (ADR-0007 I-2, FR-003)",
