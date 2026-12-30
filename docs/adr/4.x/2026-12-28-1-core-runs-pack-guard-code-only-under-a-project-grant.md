@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-12-28'
-updated: '2026-12-28T18:40:00Z'
+updated: '2026-12-30T10:00:00Z'
 ---
 
 # Core runs pack-supplied guard code only under a project grant
@@ -137,6 +137,26 @@ activation grant execution to the packs it serves. The Operator reversed that th
    access. Supply (`mission-type add`, `init`) prints a notice for each, in its human and JSON
    output (`runtime/next/definition_notices.py`). The codes are
    `GUARD_NETWORK_LIMIT_NOT_ENFORCED` and `GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED`.
+
+7. **The user is told before pack code runs** (Amendment 2026-12-30). Each time Core is about to
+   start a pack's code (an asset guard, or a transition's `run` action), it prints a warning on
+   stderr that names the pack, the script, and the file that holds the permission
+   (`src/specify_cli/status/guards/run_warning.py`). It is printed on every run, so nothing has
+   to be remembered per clone, and stdout, `--json` output included, is unchanged. It is a
+   warning: it asks nothing and refuses nothing.
+
+## Amendment 2026-12-30: the repository grant stands, and the user is warned
+
+The Operator ruled on 30 December 2026: "go for the repository based grant, because that will
+make teamwork a lot easier and allow people to do cross-platform development with the same
+provisioned scripts. I would, however, like to warn the user about what is going on."
+
+- This record supersedes [ADR 2026-08-13-4](../3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers.md),
+  which kept consent in the user's home and let a repository file only pin a hash. Issue #2540,
+  its implementation, is superseded with it.
+- Decision 7 is added. The Operator chose a warning on every run over one per clone.
+- What the superseded record asked for and this one leaves open is tracked elsewhere: the
+  run-time grant check (#8643), grants for existing Missions (#8636) and confinement (#2541).
 
 ## Consequences
 

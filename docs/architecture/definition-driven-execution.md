@@ -332,6 +332,7 @@ are listed under "Still to come".
 - **Asset guards.** `asset:` guards run from packs the project granted execution (`--trust-assets`,
   `mission-type grant`), in a child process with a minimal environment and a timeout. Network limits
   are recorded, not enforced, and the guard runs with the user's file access (both reported as notices at supply).
+  Core warns on stderr each time before it runs pack code, naming the pack, the script and the file that allows it.
 - **One reading policy everywhere.** Some readers still read an unreadable or altered record as a
   Mission without Work Packages, rather than refusing it by name. Each answers a question, and a move it
   leads to is refused when it is made:

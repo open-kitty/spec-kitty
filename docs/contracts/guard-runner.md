@@ -3,7 +3,7 @@ title: Guard runner (guard/1)
 description: 'Core''s side of Charter''s guard/1 interface: how an asset guard is invoked and how its result maps to passed, failed, unavailable or unauthorised.'
 doc_status: active
 kind: Reference
-updated: '2026-12-28T12:00:00Z'
+updated: '2026-12-30T10:00:00Z'
 related:
 - contracts
 ---
@@ -23,6 +23,10 @@ This is Core's side of Charter's released guard/1 interface (`contract-packs-v0.
 - stderr: the first 64 KiB is kept and the rest discarded, with no effect on the outcome. Its last non-blank line, shortened to 500 characters, is added to the cause when the outcome is `unavailable` for an exit code or malformed output.
 - `parameters`: the generic facts `repository_root`, `mission_directory`, `work_package_id` and `workspace`, each left out when the caller does not hold it. A step transition supplies only `repository_root` and `mission_directory`.
 - The process runs in its own group or session. It is killed as a tree at `limits.timeout_seconds` (default 30 s; the definition allows 1 s to 86 400 s and Core sets no ceiling), so Core's wait ends within the limit plus 2 s. A grandchild that escaped the group is not killed; only the wait is bounded.
+
+## Announcement
+
+Each time Core is about to start a pack's code, it first prints a warning on stderr naming the pack, the script and the file that holds the grant. Nothing is asked, and stdout is unchanged. A guard that has no grant is not run and not announced.
 
 ## Outcomes
 

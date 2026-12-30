@@ -144,6 +144,8 @@ message names the supply command.
   so a lifecycle such as a research inquiry's (`proposed`, `investigating`, `challenged`, ...) cannot be run yet.
   A guard implemented by an `asset:` runs only with an execution grant (`--trust-assets` at supply, or
   `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
+  The grant is a file in the repository, so anyone who checks it out has it too. Spec Kitty prints a warning before
+  each run, naming the pack, the script and that file.
 - **Open Packs foundation 4.1.0's `software-dev` needs Spec Kitty 4.0.0rc10 or later.** It references the
   `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with `MISSION_DEFINITION_UNSUPPORTED_FIELD`
   naming `work_package_lifecycle`. With those releases, supply `software-dev` from an earlier Open Packs release.

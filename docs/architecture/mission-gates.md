@@ -21,7 +21,8 @@ related:
 > definition, trust and severity ADRs ([2026-08-13-2](../adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts.md),
 > [-4](../adr/3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers.md),
 > [-6](../adr/3.x/2026-08-13-6-gate-outcomes-carry-severity-operator-strategy-decides-effect.md))
-> were amended and **Accepted** together on 2026-09-27; [-3](../adr/3.x/2026-08-13-3-gate-execution-targets-through-kernel-surface-selector.md)
+> were amended and **Accepted** together on 2026-09-27; -4 was superseded on 2026-12-30 by
+> [2026-12-28-1](../adr/4.x/2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md); [-3](../adr/3.x/2026-08-13-3-gate-execution-targets-through-kernel-surface-selector.md)
 > and [-5](../adr/3.x/2026-08-13-5-local-daemon-amortizes-doctrine-parse-and-caches-gate-verdicts.md)
 > keep their own status. This page is the design of record, not a description of shipped
 > behaviour: today the only gate is the `spec-kitty-pre-review` code gate, and every gate fault
@@ -42,7 +43,7 @@ named-Python-handler registry.
 | **What a gate is** | A first-class doctrine `gate` artefact kind (declarative YAML), reusable by id, tiered like every other kind. | [-2](../adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts.md) |
 | **What the check is** | Code shipped as an `asset` (inert blob, resolved by id), run as an allowlisted `interpreter` plus an `args` list (no shell string). | [-2](../adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts.md) |
 | **Where it runs** | An `executionTarget` surface selector (doctrine-owned token set) resolved through the existing stamped `GateExecutionContext` via the topology placement seam's `execute_dir` verb. | [-3](../adr/3.x/2026-08-13-3-gate-execution-targets-through-kernel-surface-selector.md) |
-| **Whether it may run** | Trust: built-in trusted by install position; org/project packs are trust-on-first-use, keyed on the operator coordinate plus a locally computed hash of the executable surface. Consent lives in the user home; the repo may only pin hashes. Release signing is deferred. | [-4](../adr/3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers.md) |
+| **Whether it may run** | The project's grant, committed to the repository, for one pack at one revision. Core warns on stderr each time before pack code runs. This replaced the trust-on-first-use design of [-4](../adr/3.x/2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers.md). | [2026-12-28-1](../adr/4.x/2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md) |
 | **What its outcome does** | The outcome carries a typed severity (`BLOCKING`/`RECOVERABLE`/`WARN`/`INFO`); the operator's error-handling strategy (`block_above(threshold)` in `.kittify`) decides the CLI effect. The default blocks at `BLOCKING` only; trust/tamper outcomes are always `BLOCKING`. | [-6](../adr/3.x/2026-08-13-6-gate-outcomes-carry-severity-operator-strategy-decides-effect.md) |
 | **How fast (later)** | *Open.* Parse-amortization is sound (content-addressed parse cache, no daemon); a deterministic *verdict* cache is contested and held open. | [-5](../adr/3.x/2026-08-13-5-local-daemon-amortizes-doctrine-parse-and-caches-gate-verdicts.md) |
 

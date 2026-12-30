@@ -1,11 +1,11 @@
 ---
 title: 'ADR: Executable doctrine runs only from trusted publishers (built-in trusted by position; TOFU for the rest)'
 description: 'Gate assets run only from trusted packs: built-in by install position; others via a user-home TOFU store keyed on a local executable-surface hash. Untrusted is BLOCKING.'
-status: Accepted
-doc_status: active
+status: Superseded
+doc_status: superseded
 kind: ADR
 date: '2026-08-13'
-updated: '2026-08-13T00:00:00Z'
+updated: '2026-12-30T10:00:00Z'
 related:
 - architecture/mission-gates
 - adr/3.x/2026-08-13-2-gates-are-declarative-asset-backed-doctrine-artefacts
@@ -13,9 +13,14 @@ related:
 ---
 # Executable doctrine runs only from trusted publishers
 
+> **Superseded** by [ADR 2026-12-28-1](../4.x/2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md) (Operator ruling, 30 December 2026). The permission
+> for a pack's code to run is a grant committed to the repository, not consent kept in the
+> user's home, and Core warns the user each time before such code runs. Nothing described here
+> was built.
+
 **Filename:** `2026-08-13-4-executable-doctrine-runs-only-from-trusted-publishers.md`
 
-**Status:** Accepted (2026-09-27, amended in place)
+**Status:** Superseded by ADR 2026-12-28-1 (2026-12-30); accepted 2026-09-27, amended in place
 
 **Date:** 2026-08-13 (proposed) · 2026-09-27 (amended and accepted)
 
