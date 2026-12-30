@@ -17,6 +17,12 @@ import org.openkitty.custody.domain.Model.WorkspaceListing;
  */
 public interface UndertakingCustody {
 
+  /**
+   * Whether working drafts are served. When they are not, {@link #workspaces} and every request that names a workspace
+   * are refused with {@code working_drafts_disabled}, and no file of a working tree is opened, listed or examined.
+   */
+  boolean workingDrafts();
+
   /** One page of undertakings, newest identity first; {@code cursor} is the {@code next} of the page before. */
   UndertakingPage undertakings(int pageSize, Optional<String> cursor);
 

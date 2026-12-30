@@ -148,6 +148,11 @@ public final class Custody implements UndertakingCustody {
   // ------------------------------------------------------------------------------------------------------------------
 
   @Override
+  public boolean workingDrafts() {
+    return workingPlaces.enabled();
+  }
+
+  @Override
   public UndertakingPage undertakings(int pageSize, Optional<String> cursor) {
     if (cursor.filter(given -> !UNDERTAKING_ID.matcher(given).matches()).isPresent()) {
       throw CustodyException.of(Code.PAGE_CURSOR_INVALID, "the cursor is not one this service issued");
@@ -273,7 +278,14 @@ public final class Custody implements UndertakingCustody {
     throw CustodyException.of(Code.REF_NOT_FOUND, "no such ref, or it does not hold the undertaking");
   }
 
+  private void requireWorkingDrafts() {
+    if (!workingPlaces.enabled()) {
+      throw WorkingTrees.disabled();
+    }
+  }
+
   private Held workspace(String undertakingId, String workspaceId) {
+    requireWorkingDrafts();
     if (UNDERTAKING_ID.matcher(undertakingId).matches() && WORKSPACE_ID.matcher(workspaceId).matches()) {
       for (Held held : workingPlaces.holding(undertakingId)) {
         if (held.workspaceId().equals(workspaceId)) {
@@ -410,6 +422,9 @@ public final class Custody implements UndertakingCustody {
 
   @Override
   public Content content(String undertakingId, String artefactId, Selector selector) {
+    if (selector.workspace().isPresent()) {
+      requireWorkingDrafts();
+    }
     requireEligible(artefactId);
     if (selector.workspace().isPresent()) {
       Held held = workspace(undertakingId, selector.workspace().get());
@@ -448,10 +463,10 @@ public final class Custody implements UndertakingCustody {
 
   @Override
   public RevisionPage revisions(String undertakingId, String artefactId, Selector selector, int limit, Optional<String> after) {
-    requireEligible(artefactId);
     if (selector.workspace().isPresent()) {
-      throw CustodyException.of(Code.SELECTOR_CONFLICT, "a workspace has no revisions");
+      throw workingPlaces.enabled() ? CustodyException.of(Code.SELECTOR_CONFLICT, "a workspace has no revisions") : WorkingTrees.disabled();
     }
+    requireEligible(artefactId);
     if (after.filter(given -> !REVISION_ID.matcher(given).matches()).isPresent()) {
       throw CustodyException.of(Code.REVISION_INVALID, "after is the next of the previous page: a full commit id");
     }
@@ -502,6 +517,7 @@ public final class Custody implements UndertakingCustody {
 
   @Override
   public WorkspaceListing workspaces(String undertakingId) {
+    requireWorkingDrafts();
     statesOfOrOnDisk(undertakingId);
     List<Workspace> workspaces = new ArrayList<>();
     for (Held held : workingPlaces.holding(undertakingId)) {

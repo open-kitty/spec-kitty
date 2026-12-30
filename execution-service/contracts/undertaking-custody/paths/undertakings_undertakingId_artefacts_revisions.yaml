@@ -6,7 +6,8 @@ get:
     The commits that changed the artefact, in the history of the current source, of the `ref` named
     or of the `revision` named. Each links to the artefact's content and to the undertaking's
     artefacts as committed then. The history does not follow a rename of the artefact. Working
-    drafts are not revisions, so `workspace` is refused here (`selector_conflict`).
+    drafts are not revisions, so `workspace` is refused here: `selector_conflict`, or
+    `working_drafts_disabled` when the instance was started without working drafts.
   parameters:
     - $ref: ../parameters/UndertakingId.yaml
     - $ref: ../parameters/Artefact.yaml

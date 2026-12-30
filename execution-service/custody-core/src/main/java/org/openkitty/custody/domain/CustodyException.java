@@ -18,6 +18,7 @@ public final class CustodyException extends RuntimeException {
     PAGE_CURSOR_INVALID("page_cursor_invalid"),
     SELECTOR_CONFLICT("selector_conflict"),
     ARTEFACT_REFUSED("artefact_refused"),
+    WORKING_DRAFTS_DISABLED("working_drafts_disabled"),
     UNDERTAKING_NOT_FOUND("undertaking_not_found"),
     ARTEFACT_NOT_FOUND("artefact_not_found"),
     REVISION_UNAVAILABLE("revision_unavailable"),

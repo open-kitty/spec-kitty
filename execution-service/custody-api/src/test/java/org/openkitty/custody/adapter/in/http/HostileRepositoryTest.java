@@ -30,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * A repository's content and its working trees are not the service's to trust: a tree entry can be named anything, and a
  * working tree can hold links to anywhere. Nothing of that may reach a file outside the undertaking, and reading may not
- * change the repository.
+ * change the repository. These scenarios run with working drafts on, where a working tree is read at all;
+ * {@link CommittedOnlyTest} runs them against the default start.
  */
 class HostileRepositoryTest {
 
@@ -59,7 +60,7 @@ class HostileRepositoryTest {
   }
 
   private void start() throws Exception {
-    service = RunningService.start(git.root, temp.resolve("state"));
+    service = RunningService.start(git.root, temp.resolve("state"), "--working-drafts");
   }
 
   private List<String> listedIds() throws Exception {

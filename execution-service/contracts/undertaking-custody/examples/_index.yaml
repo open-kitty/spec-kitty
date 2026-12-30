@@ -13,6 +13,7 @@ files:
   - Problem.token-invalid.yaml
   - Problem.too-large.yaml
   - Problem.undertaking-not-found.yaml
+  - Problem.working-drafts-disabled.yaml
   - RevisionPage.history.yaml
   - UndertakingDetail.resolved.yaml
   - UndertakingPage.first.yaml

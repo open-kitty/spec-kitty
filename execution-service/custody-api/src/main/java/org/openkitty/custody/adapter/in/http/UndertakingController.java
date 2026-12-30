@@ -3,6 +3,7 @@ package org.openkitty.custody.adapter.in.http;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
+import org.openkitty.custody.application.port.out.WorkingTrees;
 import org.openkitty.custody.application.port.in.UndertakingCustody.Selector;
 import org.openkitty.custody.adapter.in.http.Hrefs.Pin;
 import java.util.Optional;
@@ -39,7 +40,11 @@ class UndertakingController {
     this.custody = Objects.requireNonNull(custody, "custody");
   }
 
-  private static Selector selector(String ref, String revision, String workspace) {
+  /** A request that names a workspace is refused outright when working drafts are off, whatever else it names. */
+  private Selector selector(String ref, String revision, String workspace) {
+    if (workspace != null && !custody.workingDrafts()) {
+      throw WorkingTrees.disabled();
+    }
     return new Selector(Optional.ofNullable(ref), Optional.ofNullable(revision), Optional.ofNullable(workspace));
   }
 
@@ -50,12 +55,12 @@ class UndertakingController {
     }
     int size = bounded("pageSize", pageSize);
     Optional<String> cursor = Optional.ofNullable(pageCursor);
-    return Bodies.page(custody.undertakings(size, cursor), size, cursor);
+    return Bodies.page(custody.undertakings(size, cursor), size, cursor, custody.workingDrafts());
   }
 
   @GetMapping("/{undertakingId}")
   Map<String, Object> get(@PathVariable String undertakingId) {
-    return Bodies.detail(custody.undertaking(undertakingId));
+    return Bodies.detail(custody.undertaking(undertakingId), custody.workingDrafts());
   }
 
   @GetMapping("/{undertakingId}/artefacts")
@@ -65,7 +70,7 @@ class UndertakingController {
       @RequestParam(required = false) String revision,
       @RequestParam(required = false) String workspace) {
     Selector selector = selector(ref, revision, workspace);
-    return Bodies.listing(custody.artefacts(undertakingId, selector), selector);
+    return Bodies.listing(custody.artefacts(undertakingId, selector), selector, custody.workingDrafts());
   }
 
   @GetMapping("/{undertakingId}/artefacts/content")
@@ -114,10 +119,10 @@ class UndertakingController {
       @RequestParam(required = false) String workspace,
       @RequestParam(required = false) String limit,
       @RequestParam(required = false) String after) {
+    Selector selector = selector(ref, revision, workspace);
     if (workspace != null) {
       throw CustodyException.of(Code.SELECTOR_CONFLICT, "revisions are those of the current source, of a ref or of a revision; a workspace has none");
     }
-    Selector selector = selector(ref, revision, null);
     int size = bounded("limit", limit);
     Optional<String> from = Optional.ofNullable(after);
     return Bodies.revisions(custody.revisions(undertakingId, required(artefact), selector, size, from), selector, size, from);

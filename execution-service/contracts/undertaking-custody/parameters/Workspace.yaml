@@ -2,6 +2,7 @@ name: workspace
 in: query
 description: >-
   Read the material as it stands in this working place, uncommitted changes included. Not with
-  `ref` or `revision`.
+  `ref` or `revision`. Refused with 403 `working_drafts_disabled` when the instance was started
+  without working drafts.
 schema:
   $ref: ../schemas/WorkspaceId.yaml

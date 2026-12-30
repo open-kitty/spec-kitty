@@ -9,7 +9,7 @@ the two differ, this page says so.
 ## Start
 
 ```
-java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>]
+java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>] [--working-drafts]
 ```
 
 One other form prints which build this is and exits 0:
@@ -44,6 +44,15 @@ repository of about 970 undertakings and 590 branches at about 480 MB resident.
   others can reach.
 - `--idle-timeout`: seconds without a request before the service drains and
   exits. Default 1800.
+- `--working-drafts`: a switch without a value. Absent (the default), the
+  service reads committed Git objects only: it opens, lists and stats no file
+  of any working tree, the workspaces route and every request with `workspace`
+  answer 403 `working_drafts_disabled`, and no answer links to a working place.
+  Present, the service also lists working places and serves uncommitted drafts
+  when a request names the workspace. The switch holds for this start only: it
+  is not recorded in `binding.json`, and the next start decides again. The
+  endpoint file (`working_drafts`) and the API root
+  (`capabilities.workingDrafts`) say which it is. Given twice, exit 2.
 
 **Difference from Events:** there is no `--storage-dir`. The repository is the
 store, and the service writes nothing to it: no file, no ref, no lock, no
@@ -69,14 +78,16 @@ stops:
   "pid": 12345,
   "protocol_versions": [1],
   "started_at": "2026-12-30T12:00:00+00:00",
-  "contract": { "name": "undertaking-custody", "version": "0.1.0" }
+  "contract": { "name": "undertaking-custody", "version": "0.3.0" },
+  "working_drafts": false
 }
 ```
 
 Its form is [`schemas/EndpointFile.yaml`](./schemas/EndpointFile.yaml).
 
-**Difference from Events:** no `storage_dir` key. The keys present have Events'
-names, order and forms.
+**Difference from Events:** no `storage_dir` key, and `working_drafts` added
+last: whether this instance was started with `--working-drafts`. The other keys
+have Events' names, order and forms.
 
 ## Readiness
 

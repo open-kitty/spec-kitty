@@ -6,16 +6,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 /** The command line of LAUNCH.md: {@code serve --root <abs dir> --state-dir <abs path> [--idle-timeout <seconds>]}. Anything else is a usage error. */
-public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout) {
+public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout, boolean workingDrafts) {
 
   public static final Duration DEFAULT_IDLE_TIMEOUT = Duration.ofSeconds(1800);
 
   public static final String USAGE =
-      "usage: undertaking-custody-api serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>]\n       undertaking-custody-api --version";
+      "usage: undertaking-custody-api serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>] [--working-drafts]\n       undertaking-custody-api --version";
 
   private static final String ROOT = "--root";
   private static final String STATE_DIR = "--state-dir";
   private static final String IDLE_TIMEOUT = "--idle-timeout";
+  private static final String WORKING_DRAFTS = "--working-drafts";
 
   /** The command line is not the form of LAUNCH.md. */
   public static final class UsageException extends RuntimeException {
@@ -33,9 +34,18 @@ public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout)
     String root = null;
     String stateDirectory = null;
     String idleTimeout = null;
+    boolean workingDrafts = false;
     for (int i = 1; i < argv.length; i++) {
       String flag = argv[i];
       String value;
+      if (flag.equals(WORKING_DRAFTS)) {
+        // A switch: it takes no value, and it is per start (the binding does not record it).
+        if (workingDrafts) {
+          throw new UsageException(WORKING_DRAFTS + " is given more than once");
+        }
+        workingDrafts = true;
+        continue;
+      }
       int equals = flag.indexOf('=');
       if (flag.startsWith("--") && equals > 0) {
         value = flag.substring(equals + 1);
@@ -59,7 +69,7 @@ public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout)
     if (!Files.isDirectory(rootPath)) {
       throw new UsageException(ROOT + " is not a directory");
     }
-    return new ServeOptions(rootPath, absolute(STATE_DIR, stateDirectory), idle(idleTimeout));
+    return new ServeOptions(rootPath, absolute(STATE_DIR, stateDirectory), idle(idleTimeout), workingDrafts);
   }
 
   private static String once(String flag, String before, String value) {

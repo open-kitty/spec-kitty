@@ -49,7 +49,7 @@ class CustodyJourneysTest {
     git = GitFixture.init(Files.createDirectory(temp.resolve("repo")));
     base = git.commit(MAIN, null, Map.of("README.md", "a repository\n"));
     git.checkout();
-    service = RunningService.start(git.root, temp.resolve("state"));
+    service = RunningService.start(git.root, temp.resolve("state"), "--working-drafts");
   }
 
   @AfterAll

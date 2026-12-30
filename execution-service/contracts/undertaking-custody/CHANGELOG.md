@@ -65,3 +65,18 @@ Alignment with the conventions of the Events and Charter contracts. Breaking for
   `schemas/EndpointFile.yaml` for the endpoint file. At least one example per response schema, taken from the service's
   output (two problems that cannot be captured are written by hand and say so).
 - LAUNCH.md: `--version`.
+
+## 0.3.0 (candidate, 30 December 2026)
+
+Working drafts become opt-in at launch. Breaking for a 0.2.0 consumer that reads drafts or follows `workspaces`.
+
+- **Committed material only, by default.** A default start reads committed Git objects and opens, lists or stats no
+  file of any working tree. `GET /undertakings/{undertakingId}/workspaces` and any request with `workspace` answer
+  `403` with the new code `working_drafts_disabled`, and no answer carries a `workspaces` relation or a link with
+  `workspace=`. The `workspaces` relation of an undertaking and of an artefact listing is therefore optional.
+- **Opt-in.** `serve ... --working-drafts` gives the behaviour of 0.2.0 unchanged. The switch holds for one start; it is
+  not recorded in `binding.json`.
+- **The API root says which.** New required `capabilities` (`Capabilities`, closed) with the boolean `workingDrafts`.
+- **The endpoint file** gained the required boolean `working_drafts`, last, so a launcher can see what it started.
+- The revisions route answers `403 working_drafts_disabled` for `workspace` on an instance without working drafts, and
+  `400 selector_conflict` on one with them, as before.

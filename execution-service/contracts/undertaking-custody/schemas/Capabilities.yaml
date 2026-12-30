@@ -1,0 +1,16 @@
+title: Capabilities
+description: >-
+  What this instance was started to do. It is fixed for the life of the instance: a capability
+  changes only by starting the service again.
+type: object
+additionalProperties: false
+required: [workingDrafts]
+properties:
+  workingDrafts:
+    type: boolean
+    description: >-
+      Whether this instance reads working places. `false` (the default start): it serves committed
+      Git objects only and opens no file of any working tree; the workspaces route and every
+      request with `workspace` answer 403 `working_drafts_disabled`, and no answer carries a
+      `workspaces` relation or a link with `workspace=`. `true` (started with `--working-drafts`):
+      uncommitted drafts are listed and served when a request names the workspace.

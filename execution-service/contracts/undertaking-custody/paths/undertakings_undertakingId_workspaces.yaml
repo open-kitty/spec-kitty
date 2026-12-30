@@ -5,7 +5,8 @@ get:
   description: >-
     One entry per working place (a Git working tree of the repository) whose files include the
     undertaking, with the artefacts that differ there from the commit it has checked out. A working
-    place is named by an opaque `workspaceId`, never by its path.
+    place is named by an opaque `workspaceId`, never by its path. Answered only by an instance
+    started with `--working-drafts`; otherwise 403 `working_drafts_disabled`, and nothing links here.
   parameters:
     - $ref: ../parameters/UndertakingId.yaml
   responses:

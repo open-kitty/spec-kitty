@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, started without --working-drafts, 30 December 2026.
+value:
+  type: about:blank
+  title: Forbidden
+  status: 403
+  detail: this service was started without working drafts; it serves committed material only
+  code: working_drafts_disabled

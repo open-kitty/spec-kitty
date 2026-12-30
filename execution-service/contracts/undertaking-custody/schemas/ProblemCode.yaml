@@ -21,6 +21,7 @@ enum:
   - page_cursor_invalid
   - selector_conflict
   - artefact_refused
+  - working_drafts_disabled
   - undertaking_not_found
   - artefact_not_found
   - revision_unavailable

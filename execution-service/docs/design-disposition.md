@@ -52,7 +52,7 @@ reserves for the Architect; the build does not wait for it.
 | D8 | **Revision = Git commit id. Content identity = SHA-256 of the bytes** (ES-4). | Both are verifiable by the consumer and need no new record. | — |
 | D9 | **Which state is current: the recorded target branch, then the recorded Mission branch, then the default branch, then the state a trivial three-way merge would keep, else refused.** Revised 30 December 2026 after review; see below. | Hundreds of branches carry a stale copy of a finished Mission, and a squash-landed Mission leaves a Mission branch that history cannot order against its target. The record names where the Mission lands; that is asked first. The first version asked history first and let an unrelated branch that edited the material win. | The rule is one class. |
 | D10 | **Refs are read again on every request; only content-addressed data is cached** (ES-6). | Agents move branches and edit files directly. A commit, tree or blob never changes, so caching by object id cannot serve stale material. | — |
-| D11 | **Working drafts are served only on request and marked.** The default answer is committed material. | The commission asks for the distinction; the local assessment proposed exactly this. | — |
+| D11 | **Committed Git objects only, by default. Working drafts are served only when the launcher opts in (`--working-drafts`), then only on request and marked.** Rewritten 30 December 2026; see below. | Inspecting committed objects and reading mutable files of a working tree are two guarantees with different security and consistency obligations (Architect, 30 December 2026). The first is what every consumer needs; the second is useful and carries obligations this increment does not meet in full. | One switch at launch; the working-tree adapter is one class behind one port. |
 | D12 | **Text only, capped at 2 MiB, bytes with a media type.** | #455 asked for decoded text, the later requirements for bytes; UTF-8 bytes with a media type serve both. | Raise the cap or add types. |
 | D13 | **An ineligible artefact is refused with its reason, not answered as absent** (Wayfinder Q8, open). | "Never a guess." A consumer shows a better message for "refused: credential name" than for "not found". The names refused are ones the listing already withholds. | One status code. |
 | D14 | **Hexagonal packages under `org.openkitty.custody`** (Operator, 30 December 2026: the root package stays `org.openkitty`): `domain` (the answers, the current-state rule, eligibility), `application` (the use cases, `port/in`, `port/out`), `adapter/out/git` (JGit), `adapter/out/mission` (the only code that knows where a Mission keeps its files), `adapter/out/workingtree`, `adapter/in/http`, `launch`, `config`. One ArchUnit test pins it. | The Events services' structure. The rules pinned are the ones whose breach would cost something: a domain that needs a framework, a second place that knows Core's directory layout, transport shapes in the domain. | Packages are names; the two Gradle modules already keep the domain free of Spring at compile time. |
@@ -107,6 +107,67 @@ is the same on each.
 
 Every answer says which ref and commit it came from and which rule selected it
 (`only`, `recorded-branch`, `default-branch`, `supersedes`, `requested`).
+
+### Committed by default, drafts by opt-in (D11)
+
+A default start reads committed Git objects and nothing else of the repository's
+content. The working-tree adapter is not constructed: the port is filled by an
+object that refuses. The service opens, lists and stats no file of any working
+tree; `GET .../workspaces` and any request with `workspace` answer 403
+`working_drafts_disabled`; no answer carries a `workspaces` relation or a link
+with `workspace=`. The API root says which start it is
+(`capabilities.workingDrafts`), and so does the endpoint file
+(`working_drafts`).
+
+Why the default is off: a committed object is immutable and addressed by its
+content, so an answer from it can be verified and cannot be changed under the
+reader. A working tree is whatever its users and tools last wrote there. Reading
+it means following names on a file system that others control (links, forged
+worktree entries), and answering from a state no one committed to. The reviews
+of this increment found their serious defect there. A consumer that needs only
+what was committed should not carry that exposure.
+
+`serve ... --working-drafts` turns drafts on for that start; it is not recorded
+in `binding.json`, so the next start decides again. With drafts on, the
+protections of the fix pass apply (no link is followed, a working place is one
+Git lists for this repository, a file is opened without following links and
+checked after opening), and these obligations **remain unmet**:
+
+- **Hard links are served.** A hard link in a working tree is a regular file to
+  the service; it serves the bytes, wherever else the file is also named.
+- **No sparse-checkout awareness.** A file absent because of a sparse checkout
+  is reported as a deleted draft.
+- **No line-ending conversion.** A draft is compared with the committed blob
+  byte for byte; a checkout that converts line endings shows every such file as
+  a draft.
+- **Reads race with writers.** The service takes no lock. A file being written
+  while it is read may be returned half written, and a listing and a later read
+  may see different states. The content hash of the answer is of the bytes
+  served, not of any state a writer intended.
+
+A launcher that turns drafts on accepts these for that instance.
+
+### Two guarantees, kept apart
+
+**(a) An identified revision is retrievable while a ref reaches it.** A request
+that names a `revision` is answered while a branch or remote-tracking branch of
+the repository reaches that commit. When the last such ref is deleted, the
+service answers `revision_unavailable`, even though the objects may still exist
+in the object database: an unreachable object is no longer under any custody
+arrangement, and Git may remove it at any time.
+
+**(b) Preserving the material a review or a decision was made on is not
+provided by this service.** Today it depends on Git retention in the
+repository: the commit staying reachable, through a landed branch, a tag or a
+kept ref. Deleting the only branch that reached a reviewed revision ends its
+retrieval, as (a) says.
+
+No second store is introduced to close the distance between the two. Which
+retention arrangement consumers need is an open question for them. Ocelle
+Studio's wording is "as it was when a phase was reviewed": whether that means
+the revision id recorded at the review (enough when the commit stays reachable),
+or a kept ref per review, or something else, is theirs to say before anything is
+built.
 
 ### Eligibility
 

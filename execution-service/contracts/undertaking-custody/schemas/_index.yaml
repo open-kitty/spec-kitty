@@ -4,6 +4,7 @@ files:
   - ArtefactId.yaml
   - ArtefactListing.yaml
   - Build.yaml
+  - Capabilities.yaml
   - Change.yaml
   - ContentHash.yaml
   - Draft.yaml

@@ -5,11 +5,14 @@ description: >-
   RFC 8631).
 type: object
 additionalProperties: false
-required: [build, _links]
+required: [build, capabilities, _links]
 properties:
   build:
     $ref: Build.yaml
     description: Which build is running.
+  capabilities:
+    $ref: Capabilities.yaml
+    description: What this instance was started to do.
   _links:
     $ref: Links.yaml
     description: The links a client starts from.

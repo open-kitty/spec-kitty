@@ -1,7 +1,7 @@
 title: UndertakingSummary
 description: >-
-  One undertaking and where its current material is. Relations: `self`, `workspaces`, and
-  `artefacts` when the source is resolved. An ambiguous undertaking has no `artefacts` relation:
+  One undertaking and where its current material is. Relations: `self`, `artefacts` when the
+  source is resolved, and `workspaces` when the instance serves working drafts. An ambiguous undertaking has no `artefacts` relation:
   its detail lists the holders, each with its own.
 type: object
 additionalProperties: false
@@ -40,4 +40,4 @@ properties:
     description: The current source; null exactly when `resolution` is `ambiguous`.
   _links:
     $ref: Links.yaml
-    description: '`self`, `workspaces`, and `artefacts` when resolved.'
+    description: '`self`, `artefacts` when resolved, `workspaces` when working drafts are enabled.'

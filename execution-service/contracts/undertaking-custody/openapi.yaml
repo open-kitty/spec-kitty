@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Undertaking Custody API
-  version: 0.2.0
+  version: 0.3.0
   license:
     name: EUPL-1.2-or-later
     identifier: EUPL-1.2+
@@ -20,7 +20,8 @@ info:
     The API is REST with hypermedia (HATEOAS), in the pattern of Charter's ADR-0007. A client starts
     at the API root, `GET /api/v1`, and follows the `_links` of each answer: to the undertakings,
     to one undertaking, to its artefacts, to an artefact's content and revisions, to the material
-    at an earlier revision, and to the working places and their drafts. A client never builds a
+    at an earlier revision, and, when the instance serves them, to the working places and their
+    drafts. A client never builds a
     URL from parts; the query parameters are documented so that a link can be understood, not so
     that it is assembled. Content answers are raw bytes and carry their links in an RFC 8288 `Link`
     header.
@@ -31,9 +32,13 @@ info:
     listing issued. No request or answer carries a path of the host.
 
 
-    Committed material is the default. A working draft (a file changed in a working place and not
-    committed) is served only when the request names the workspace, and every answer says which of
-    the two it is (`state`).
+    Committed material is all the service reads unless its launcher opts in. Started as it is by
+    default, it reads committed Git objects only and opens, lists or stats no file of any working
+    tree. Started with `--working-drafts`, it also serves a working draft (a file changed in a
+    working place and not committed), only when the request names the workspace, and every answer
+    says which of the two it is (`state`). The API root says which start this is
+    (`capabilities.workingDrafts`); without it, the workspaces route and any request with
+    `workspace` answer 403 `working_drafts_disabled` and no answer links to a working place.
 
 
     The service listens on 127.0.0.1 only, on a port the operating system picks, and publishes that

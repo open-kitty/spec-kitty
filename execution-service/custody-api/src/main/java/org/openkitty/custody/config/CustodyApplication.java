@@ -15,6 +15,7 @@ import org.openkitty.custody.application.Custody;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
 import org.openkitty.custody.application.port.out.Arrangement;
 import org.openkitty.custody.application.port.out.MaterialStore;
+import org.openkitty.custody.application.port.out.WorkingTrees;
 import org.openkitty.custody.launch.BuildIdentity;
 import org.openkitty.custody.adapter.in.http.RequestGuardFilter;
 import org.openkitty.custody.launch.Launcher;
@@ -104,7 +105,9 @@ public class CustodyApplication {
   UndertakingCustody custody(ServiceRuntime runtime) {
     MaterialStore store = runtime.launch().store();
     Arrangement arrangement = new MissionLayout(store);
-    return new Custody(store, arrangement, new WorkingPlaces(store, arrangement));
+    // Without the launcher's opt-in the working-tree adapter is not constructed: nothing can reach a working file.
+    WorkingTrees workingTrees = runtime.launch().options().workingDrafts() ? new WorkingPlaces(store, arrangement) : WorkingTrees.DISABLED;
+    return new Custody(store, arrangement, workingTrees);
   }
 
   /** When the server is bound: refuse any binding but loopback, then publish the endpoint file. */

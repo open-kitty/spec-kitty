@@ -72,12 +72,14 @@ class HypermediaJourneyTest {
       Files.writeString(root.resolve("kitty-specs/linked/notes.md"), "never committed\n", StandardCharsets.UTF_8);
       Files.delete(root.resolve("kitty-specs/linked/old.md"));
 
-      try (RunningService service = RunningService.start(root, temp.resolve("state"))) {
+      try (RunningService service = RunningService.start(root, temp.resolve("state"), "--working-drafts")) {
         // The one address a consumer knows.
         JsonNode api = service.json("");
         assertThat(service.json("/")).isEqualTo(api);
         assertThat(api.get("_links").propertyNames()).containsExactly("self", "undertakings", "handshake", "health", "build", "service-desc");
         assertThat(service.followJson(link(api, "self"))).isEqualTo(api);
+        assertThat(api.get("capabilities").get("workingDrafts").asBoolean()).isTrue();
+        assertThat(service.endpoint.get("working_drafts").asBoolean()).isTrue();
 
         // Which build runs: the root says it, the build route says the same, and the handshake's version is the build's.
         BuildIdentity build = BuildIdentity.packaged();

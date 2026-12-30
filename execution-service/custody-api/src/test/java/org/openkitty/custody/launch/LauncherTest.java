@@ -57,6 +57,8 @@ class LauncherTest {
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--server.address=0.0.0.0"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "0"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--storage-dir", state.toString()},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "--working-drafts"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "true"},
         }) {
       Prepared prepared = prepare(argv);
       assertThat(prepared.launch()).isEmpty();
@@ -123,7 +125,8 @@ class LauncherTest {
     // The file's form is the contract's (schemas/EndpointFile.yaml); its key order is Events', which a schema cannot say.
     ContractValidator contract = ContractValidator.packaged();
     assertThat(contract.errors(ContractValidator.moduleFile("schemas/EndpointFile.yaml"), Files.readString(endpointFile, StandardCharsets.UTF_8))).isEmpty();
-    assertThat(endpoint.propertyNames()).containsExactly("schema_version", "host", "port", "token", "instance_id", "pid", "protocol_versions", "started_at", "contract");
+    assertThat(endpoint.propertyNames()).containsExactly("schema_version", "host", "port", "token", "instance_id", "pid", "protocol_versions", "started_at", "contract", "working_drafts");
+    assertThat(endpoint.get("working_drafts").asBoolean()).as("drafts are off unless the launcher asks").isFalse();
     assertThat(endpoint.get("port").asInt()).isNotEqualTo(18999);
     assertThat(endpoint.get("contract").get("version").asString()).isEqualTo(contract.document().get("info").get("version").asString());
 

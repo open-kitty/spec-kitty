@@ -10,10 +10,13 @@ It answers, over a published HTTP contract and independently of any checkout or 
 - the revisions of an artefact;
 - for every answer, where it came from: the ref, the commit, and whether it is committed material or a working draft.
 
+By default it reads committed Git objects only and opens no file of any working tree. Uncommitted drafts are served
+only by an instance started with `--working-drafts`.
+
 It writes nothing to the repository, executes nothing, and serves no status and no governance: those are Events' and
 Charter's.
 
-**Status: candidate.** The contract is version 0.2.0 and may change before 1.0.0. Nothing here is released.
+**Status: candidate.** The contract is version 0.3.0 and may change before 1.0.0. Nothing here is released.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
 - The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
@@ -61,6 +64,10 @@ java -Xmx256m -jar custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT
 The service binds `127.0.0.1` on a port the operating system picks and publishes it, with a random bearer token, in
 `$STATE/endpoint.json` (mode 0600). It stops after 30 minutes without a request, on `POST /shutdown`, or on `SIGTERM`.
 
+Add `--working-drafts` to also list working places and serve uncommitted drafts. Without it the service answers
+`403 working_drafts_disabled` to any request for them and links to none; the API root says which it is
+(`capabilities.workingDrafts`).
+
 ## A walkthrough
 
 A client knows one address, the API root, and follows the links of each answer. It never builds a URL.
@@ -70,7 +77,7 @@ PORT=$(jq -r .port "$STATE/endpoint.json")
 TOKEN=$(jq -r .token "$STATE/endpoint.json")
 follow() { curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT$1" "${@:2}"; }   # $1 is a link's href
 
-follow /api/v1 | jq '{build, links: (._links | keys)}'          # the root: which build, and where to go
+follow /api/v1 | jq '{build, capabilities, links: (._links | keys)}'   # the root: which build, what it serves, where to go
 LIST=$(follow /api/v1 | jq -r '._links.undertakings.href')
 follow "$LIST" | jq '.items[] | {handle, resolution, self: ._links.self.href}'
 
@@ -83,6 +90,7 @@ follow <a content link> -D -                 # the bytes; provenance in the Cust
 follow <a revisions link> | jq '.items[] | {revision, committedAt, change, content: ._links.content.href}'
 follow <the content link of an older revision>                  # the artefact as committed then
 
+# Only on an instance started with --working-drafts (otherwise there is no such link):
 WORKSPACES=$(follow "$ONE" | jq -r '._links.workspaces.href')
 follow "$WORKSPACES" | jq '.workspaces[] | {workspaceId, drafts, artefacts: ._links.artefacts.href}'   # uncommitted drafts
 
@@ -96,9 +104,11 @@ undertaking, and each candidate of the refusal, links to the artefacts as that b
 
 ## Limits of this increment
 
-Text artefacts only, up to 2 MiB. History follows the selected ref and does not follow renames. A working draft is
-compared with the checked-out commit byte for byte (no line-ending conversion, no sparse-checkout awareness). SHA-256
-repositories and partial clones are not supported. A hard link in a working tree is served as the regular file it is.
+Text artefacts only, up to 2 MiB. History follows the selected ref and does not follow renames. SHA-256 repositories
+and partial clones are not supported. A revision is retrievable while a branch or remote-tracking branch reaches it;
+the service keeps nothing of its own. With `--working-drafts`: a draft is compared with the checked-out commit byte
+for byte (no line-ending conversion, no sparse-checkout awareness), a hard link in a working tree is served as the
+regular file it is, and a read may meet a file mid-write.
 Titles, handles, author names, commit summaries and artefact bytes are repository content: treat them as untrusted. See the design disposition for what is open.
 
 ## Licence

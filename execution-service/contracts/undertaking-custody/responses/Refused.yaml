@@ -1,7 +1,9 @@
 description: >-
   `request_refused`: the Host, Origin or Sec-Fetch-Site guard refused the request, before the bearer
   check. On the content and revisions routes also `artefact_refused`: the artefact is not eligible,
-  and `reason` says why.
+  and `reason` says why. On the workspaces route, and on any route asked with `workspace`,
+  `working_drafts_disabled`: this instance was started without working drafts
+  (`capabilities.workingDrafts` of the API root is false) and serves committed material only.
 content:
   application/problem+json:
     schema:
@@ -9,3 +11,5 @@ content:
     examples:
       artefact-refused:
         $ref: ../examples/Problem.artefact-refused.yaml
+      working-drafts-disabled:
+        $ref: ../examples/Problem.working-drafts-disabled.yaml

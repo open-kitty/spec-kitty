@@ -1,9 +1,14 @@
-summary: Output of the service on the spec-kitty repository, 30 December 2026.
+summary: >-
+  Output of the service on the spec-kitty repository, 30 December 2026, with `capabilities` as a default
+  start answers it. The examples that carry a `workspaces` relation are of an instance started with
+  --working-drafts.
 value:
   build:
     version: 0.1.0-SNAPSHOT
     commit_sha: b9f235662aa68ba9525bc073ec407ace786cb006-dirty
     build_date: '2026-12-30T11:37:12Z'
+  capabilities:
+    workingDrafts: false
   _links:
     self:
       href: /api/v1
