@@ -76,7 +76,16 @@ from specify_cli.review.lane_test_invocation import (
     workspace_lane_test_invocation,
 )
 from specify_cli.mission import get_deliverables_path, get_mission_type
-from specify_cli.status import FORCE_NOTE_HINT, ActorRole, Lane, StoreError, WorkPackageClaimConflict, WorkPackageStartRejected, read_wp_frontmatter
+from specify_cli.status import (
+    FORCE_NOTE_HINT,
+    ActorRole,
+    Lane,
+    StoreError,
+    TransitionError,
+    WorkPackageClaimConflict,
+    WorkPackageStartRejected,
+    read_wp_frontmatter,
+)
 from specify_cli.status import UNBOUNDED_LOCK_WAIT, mission_write_lock
 from specify_cli import status as _status_facade
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
@@ -184,7 +193,7 @@ def warn_shared_workspace_writers(main_repo_root: Path, mission_slug: str, wp_id
 
     Advisory only: the commands have no JSON mode, so the lines are human output. An
     ``OSError``, ``ValueError``, ``RuntimeError`` (an unreadable status ref or worktree
-    registry) or ``StoreError`` from the probe degrades to no warning. A
+    registry), ``StoreError`` or ``TransitionError`` (an unreadable recorded definition) from the probe degrades to no warning. A
     ``StatusReadPathNotFound``, such as ``CoordinationBranchDeleted`` for a deleted
     coordination branch, is not caught and escapes to the command.
     """
@@ -193,7 +202,7 @@ def warn_shared_workspace_writers(main_repo_root: Path, mission_slug: str, wp_id
     writers: list[SharedWorkspaceWriter]
     try:
         writers = shared_workspace_writers(main_repo_root, mission_slug, wp_id, workspace, agent)
-    except (OSError, ValueError, RuntimeError, StoreError):
+    except (OSError, ValueError, RuntimeError, StoreError, TransitionError):
         logger.debug("shared-workspace probe failed for %s/%s", mission_slug, wp_id, exc_info=True)
         return []
     lines = [writer.warning() for writer in writers]

@@ -225,6 +225,8 @@ def in_progress_wps_in_write_checkout(
     skipped: it never rendered here before this scan existed either, and one
     bad mission's metadata must not block every OTHER mission's implement. So is
     a mission without a ledger, whose work packages hold no recorded state here.
+    A mission in this checkout whose recorded definition cannot be read refuses with
+    ``WRITE_CHECKOUT_OCCUPIED``: without it nothing says which states mean work is going on.
 
     *exclude* removes one ``(mission_slug, wp_id)`` pair from the result --
     the caller's own WP, so resuming a WP it already holds ``in_progress``
@@ -232,6 +234,17 @@ def in_progress_wps_in_write_checkout(
     """
     occupied = _writers_in_write_checkout(repo_root, write_checkout, writers=_working, exclude=exclude)
     return [(writer.mission_slug, writer.wp_id) for writer in occupied]
+
+
+def _unknown_occupant(feature_dir: Path, write_checkout: Path, cause: Exception) -> Exception:
+    """The refusal for a Mission in this checkout whose lifecycle cannot say whether an agent is working."""
+    from specify_cli.lanes.implement_support import WriteCheckoutOccupiedError
+
+    return WriteCheckoutOccupiedError(
+        f"Mission {feature_dir.name} works in the shared write checkout at {write_checkout}, and its recorded "
+        f"definition cannot be read, so Core cannot tell whether an agent is working there: {cause} "
+        f"Restore {feature_dir / 'mission-type'}, then retry."
+    )
 
 
 def _writers_in_write_checkout(
@@ -264,9 +277,11 @@ def _writers_in_write_checkout(
             if not repo_root_wp_ids:
                 continue
             snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
+            if repo_root_wp_ids.isdisjoint(snapshot.work_packages):
+                continue  # no move is recorded, so no agent has started here
             writing = writers(recorded_work_states(mission.feature_dir))
-        except TransitionError:
-            continue  # a Mission whose recorded definition cannot be read can move no work package, so none writes here
+        except TransitionError as exc:
+            raise _unknown_occupant(mission.feature_dir, write_checkout, exc) from exc
         except StatusReadRefused as refusal:
             if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
                 continue
