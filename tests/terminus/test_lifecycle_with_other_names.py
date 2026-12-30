@@ -8,6 +8,7 @@ excluded or refuse what is accepted. Driven through the REAL CLI and the real Ev
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -117,17 +118,23 @@ def test_accepted_work_lands_and_excluded_work_stays_out(tmp_path: Path) -> None
     assert "not a finished state" not in accepted.stdout + accepted.stderr
 
 
+def _discontinue(mission: CoordMission, wp: str) -> None:
+    done = run_terminus(mission, ["agent", "tasks", "discontinue", wp, "--mission", mission.slug, "--reason", "scope removed"])
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(("stop", "state"), [pytest.param(_exclude, EXCLUDED, id="excluded"), pytest.param(_discontinue, ACCEPTED, id="discontinued")])
 @pytest.mark.parametrize("arrangement", ["shared_lane", "wp02_depends_on_wp01"])
-def test_excluded_work_an_accepted_branch_carries_is_refused(tmp_path: Path, arrangement: str) -> None:
+def test_work_kept_out_that_an_accepted_branch_carries_is_refused(tmp_path: Path, arrangement: str, stop: Callable[[CoordMission, str], None], state: str) -> None:
     mission = _mission(tmp_path, **{arrangement: True})
     before = mission.rev("develop")
-    _exclude(mission, "WP01")
+    stop(mission, "WP01")
 
     code, output = _consolidate(mission)
 
     assert code != 0, output
     if arrangement == "wp02_depends_on_wp01":
-        assert "is work of WP01, which is in 'done' and is kept out of the landing" in output, output
+        assert f"is work of WP01, which is in {state!r} and is kept out of the landing" in output, output
     assert "WP01" in output
     assert (mission.rev("develop"), _state(mission, "WP02")) == (before, (ACCEPTED, Standing.ACCEPTED))
 
