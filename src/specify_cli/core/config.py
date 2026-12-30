@@ -184,6 +184,18 @@ def user_global_path_for_project_path(agent_key: str, project_rel: str) -> Path:
     return Path.home().joinpath(*parts)
 
 
+def agent_user_folders() -> frozenset[Path]:
+    """Return every agent's own user-global folder (``~/.cursor``, ``~/.agents``), retired agent folders included."""
+    return frozenset(
+        user_global_path_for_project_path(key, project_rel).parent
+        for key in AGENT_COMMAND_CONFIG.keys() | AGENT_SKILL_CONFIG.keys()
+        for project_rel in (
+            *((AGENT_COMMAND_CONFIG[key]["dir"],) if key in AGENT_COMMAND_CONFIG else ()),
+            *(AGENT_SKILL_CONFIG.get(key, {}).get("skill_roots") or ()),
+        )
+    )
+
+
 def configured_slash_agents(agent_keys: Iterable[str]) -> tuple[str, ...]:
     """Return the slash-command agents among *agent_keys*, in input order, without duplicates.
 
@@ -263,6 +275,7 @@ __all__ = [
     "SCRIPT_TYPE_CHOICES",
     "DEFAULT_TEMPLATE_REPO",
     "AGENT_COMMAND_CONFIG",
+    "agent_user_folders",
     "configured_slash_agents",
     "IDE_AGENTS",
     "SKILL_CLASS_SHARED",

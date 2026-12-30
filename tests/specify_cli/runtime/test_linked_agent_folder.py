@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -74,25 +75,35 @@ def test_a_link_that_does_not_reach_a_directory_is_refused(home: Path, tmp_path:
     assert f"Asset parent is not a directory: {home / '.cursor'}" in _refusal("cursor")
 
 
-def test_a_link_below_the_agent_folder_is_never_written_through(home: Path, tmp_path: Path) -> None:
-    (home / ".cursor").mkdir()
-    commands = _link(home / ".cursor" / "commands", tmp_path / "elsewhere")
-    (home / ".claude" / "skills").mkdir(parents=True)
-    skill = _link(home / ".claude" / "skills" / "spk-start-here", tmp_path / "elsewhere-skill")
+def test_another_linked_folder_above_the_files_is_refused(home: Path, tmp_path: Path) -> None:
+    elsewhere = _link(home / ".config", tmp_path / "elsewhere")
 
-    ac.ensure_global_agent_commands(agent_keys=["cursor"])
-    ensure_global_agent_skills()
-
-    assert list(commands.iterdir()) == []
-    assert list(skill.iterdir()) == []
+    assert f"Asset parent is not a directory: {home / '.config'}" in _refusal("opencode")
+    assert list(elsewhere.iterdir()) == []
 
 
-def test_two_agent_folders_reaching_one_directory_are_refused(home: Path) -> None:
-    (home / ".claude").mkdir()
-    (home / ".cursor").symlink_to(home / ".claude", target_is_directory=True)
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a directory this user cannot search")
+def test_a_users_own_unreachable_link_does_not_stop_the_write(home: Path, tmp_path: Path) -> None:
+    private = tmp_path / "private"
+    commands = home / ".cursor" / "commands"
+    commands.mkdir(parents=True)
+    _link(commands / "team", private / "team")
+    private.chmod(0)
+    try:
+        ac.ensure_global_agent_commands(agent_keys=["cursor"])
+    finally:
+        private.chmod(0o700)
 
-    assert "Two agent folders are the same directory" in _refusal("cursor")
-    assert list((home / ".claude").iterdir()) == []
+    assert (commands / "spec-kitty.specify.md").is_file()
+
+
+@pytest.mark.parametrize(("linked", "agent", "shared"), [(".cursor", "cursor", ".claude"), (".windsurf", "windsurf", ".agent")])
+def test_two_agent_folders_reaching_one_directory_are_refused(home: Path, linked: str, agent: str, shared: str) -> None:
+    (home / shared).mkdir()
+    (home / linked).symlink_to(home / shared, target_is_directory=True)
+
+    assert "Two agent folders are the same directory" in _refusal(agent)
+    assert list((home / shared).iterdir()) == []
 
 
 @pytest.mark.parametrize("moved", ["link", "link behind the link"])
