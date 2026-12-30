@@ -44,7 +44,7 @@ _MERGE_KEYS = r"^merge\."
 _ALREADY_INITIALIZED = "Already Initialized"
 _INSTALLED_LINE = "Installed clone-local merge-driver settings"
 _CLI_TIMEOUT = 300
-_MIN_DRIVER_KEYS = 14  # 7 registered drivers x (name + driver); see lanes.consolidation._MERGE_DRIVERS
+_MIN_DRIVER_KEYS = 12  # 6 registered drivers x (name + driver); see lanes.consolidation._MERGE_DRIVERS
 
 
 _BASE_TRACE = "## Plan\n\nbase\n"

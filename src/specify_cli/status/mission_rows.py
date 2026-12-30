@@ -70,8 +70,6 @@ class MissionRowType(enum.StrEnum):
     MISSION_RUN_STARTED = "MissionRunStarted"
     NEXT_STEP_ISSUED = "NextStepIssued"
     NEXT_STEP_AUTO_COMPLETED = "NextStepAutoCompleted"
-    DECISION_INPUT_REQUESTED = "DecisionInputRequested"
-    DECISION_INPUT_ANSWERED = "DecisionInputAnswered"
     MISSION_RUN_COMPLETED = "MissionRunCompleted"
     STEP_TRANSITION_REFUSED = "StepTransitionRefused"
     RETROSPECTIVE_CAPTURED = "RetrospectiveCaptured"

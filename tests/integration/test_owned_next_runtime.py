@@ -634,6 +634,7 @@ class TestFr008RuntimeWalk:
         assert follow_up.mission_state == "implement", "the run must have advanced past the unadvanced decision"
         snap.assert_unchanged(before, snap.take(), tolerate_status_mutex_for=checkouts.mission_slug)
 
+    @pytest.mark.usefixtures("real_events")
     def test_resolution_failure_leaves_run_state_untouched_and_propagates(
         self,
         make_owned_checkouts,
@@ -732,6 +733,7 @@ class TestOwnedRunIdentity:
         assert list(index) == [checkouts.mission_id]
         assert index[checkouts.mission_id]["mission_id"] == checkouts.mission_id
 
+    @pytest.mark.usefixtures("real_events")
     def test_unbound_legacy_run_is_adopted_under_the_verified_fact(self, owned_checkouts, monkeypatch) -> None:
         """A run recorded before identity could be read from P (keyed
         ``legacy-<slug>``) is adopted, not wedged on: the validated fact IS the
@@ -739,7 +741,7 @@ class TestOwnedRunIdentity:
         import json
 
         from runtime.next.runtime_bridge import get_or_start_run
-        from runtime.next.runtime_bridge_io import _existing_run_ref
+        from runtime.next.runtime_bridge_io import _existing_run_ref, _record_run_started
 
         checkouts = owned_checkouts
         _provision_charter(checkouts)
@@ -748,13 +750,16 @@ class TestOwnedRunIdentity:
         # R, where only the definition is recorded (no meta.json, so no identity: the run
         # is keyed ``legacy-<slug>``). The release that left such a run committed no
         # progression record, and today's start refuses a record it cannot place without
-        # the fact (#8518), so the seed starts it as that release did: no record row.
+        # the fact (#8518), so the seed starts it without one and then records it with the fact:
+        # a run the ledger does not hold is refused, not adopted.
         record_mission_type(checkouts.repository_root / "kitty-specs" / checkouts.mission_slug)
         with monkeypatch.context() as seeding:
             seeding.setattr("runtime.next.runtime_bridge_io._record_run_started", lambda *_args, **_kwargs: None)
             legacy = get_or_start_run(checkouts.mission_slug, checkouts.owned_root, "software-dev")
         index_path = checkouts.owned_root / ".kittify" / "runtime" / "feature-runs.json"
         assert list(json.loads(index_path.read_text(encoding="utf-8"))) == [f"legacy-{checkouts.mission_slug}"]
+
+        _record_run_started(legacy, checkouts.owned_root, checkouts.mission_slug, fact)
 
         # Query mode adopts in memory only and never persists.
         existing = _existing_run_ref(checkouts.mission_slug, checkouts.owned_root, "software-dev", owned=fact)

@@ -70,6 +70,10 @@ _DEFAULT_RETRY_AFTER_S = 1.0
 #: Per-request timeouts (connect, read): the service acknowledges a durable write, so reads get time.
 REQUEST_TIMEOUT_S = (3.05, 30.0)
 
+#: The command that shows whether a write whose answer was lost was recorded, by the rows it wrote.
+_CHECK_WORK_PACKAGES = "spec-kitty agent tasks status"
+_CHECK_MISSION_ROWS = "spec-kitty events tail --log mission --mission <slug>"
+
 T = TypeVar("T")
 EndpointProvider = Callable[[], ServiceEndpoint]
 #: Answers the Charter activation id a write names its project by, ``None`` for a project without Charter.
@@ -139,16 +143,27 @@ class StatusWriteRefused(StructuredError):
     """A write the service refused (or Core could not complete), as one named Core outcome.
 
     ``code`` is the :class:`CoreWriteCode`; ``events_code`` and ``reason`` are the contract's values as
-    the service sent them (``None`` when nothing was answered). The message never carries the token.
+    the service sent them (``None`` when nothing was answered). ``outcome_unknown`` is true when a request
+    went out and no answer came back: the write may be recorded. The message never carries the token.
     """
 
-    def __init__(self, code: CoreWriteCode, message: str, *, events_code: str | None = None, reason: str | None = None, status: int | None = None) -> None:
+    def __init__(
+        self,
+        code: CoreWriteCode,
+        message: str,
+        *,
+        events_code: str | None = None,
+        reason: str | None = None,
+        status: int | None = None,
+        outcome_unknown: bool = False,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.error_code = code.value
         self.events_code = events_code
         self.reason = reason
         self.status = status
+        self.outcome_unknown = outcome_unknown
 
     def __str__(self) -> str:
         return f"{self.args[0]}\nError code: {self.error_code}."
@@ -301,6 +316,7 @@ class EventsWriteClient:
             lambda api, sent_at, activation_id: api.missions.record_mission_rows(
                 mission_id, WRITE_PROTOCOL_MAJOR, sent_at, request, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
+            _CHECK_MISSION_ROWS,
         )
         return tuple(ack.event_ids)
 
@@ -314,17 +330,18 @@ class EventsWriteClient:
 
     # -- one logical write --------------------------------------------------------------------------
 
-    def _write(self, what: str, idempotency_key: str, call: Callable[[Any, str, str | None], T]) -> T:
+    def _write(self, what: str, idempotency_key: str, call: Callable[[Any, str, str | None], T], check: str = _CHECK_WORK_PACKAGES) -> T:
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise StatusWriteRefused(CoreWriteCode.KEY_MISSING, f"{what} was not sent: every write carries one Idempotency-Key per logical write")
         activation_id = self._activation()
-        return self._send(what, lambda api, sent_at: call(api, sent_at, activation_id))
+        return self._send(what, lambda api, sent_at: call(api, sent_at, activation_id), check)
 
-    def _send(self, what: str, call: Callable[[Any, str], T]) -> T:
+    def _send(self, what: str, call: Callable[[Any, str], T], check: str = _CHECK_WORK_PACKAGES) -> T:
         """Send *call* until it is acknowledged, a refusal no retry can change arrives, or the attempts run out."""
         import openkitty_events_mission_write_client as client
 
         last_transport: str | None = None
+        sent = False
         token_reread = False
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
@@ -343,10 +360,12 @@ class EventsWriteClient:
                 # A lost response: the request may or may not have been recorded. The same key and rows
                 # are safe to resend; the service recognises the retry before its continuity checks.
                 last_transport = type(exc).__name__
+                sent = sent or not isinstance(exc, urllib3.exceptions.ConnectTimeoutError | urllib3.exceptions.NewConnectionError)
+        outcome = f"It may already be recorded: check with `{check}` before you try again." if sent else "No connection was made, so nothing was sent."
         raise StatusWriteRefused(
             CoreWriteCode.SERVICE_UNREACHABLE,
-            f"{what} got no answer from the write service after {MAX_ATTEMPTS} attempts ({last_transport}). "
-            "It may already be recorded: check with `spec-kitty agent tasks status` before you try again.",
+            f"{what} got no answer from the write service after {MAX_ATTEMPTS} attempts ({last_transport}). {outcome}",
+            outcome_unknown=sent,
         )
 
     def _before_retry(self, problem: _Problem) -> bool:

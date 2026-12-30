@@ -186,6 +186,17 @@ def test_an_unreachable_service_is_a_named_failure_after_the_bounded_attempts(sc
         seam.record_transition_unit(_MISSION, _UNIT, idempotency_key=_KEY)
     assert excinfo.value.code is CoreWriteCode.SERVICE_UNREACHABLE
     assert len(api.calls) == write_module.MAX_ATTEMPTS
+    assert excinfo.value.outcome_unknown and "may already be recorded" in str(excinfo.value)
+
+
+@pytest.mark.fast
+def test_a_service_no_connection_reached_was_sent_nothing(scripted: Any) -> None:
+    refused = urllib3.exceptions.NewConnectionError(None, "refused")  # type: ignore[arg-type]
+    seam, _, _, _ = scripted([refused] * write_module.MAX_ATTEMPTS)
+    with pytest.raises(StatusWriteRefused) as excinfo:
+        seam.record_transition_unit(_MISSION, _UNIT, idempotency_key=_KEY)
+    assert not excinfo.value.outcome_unknown
+    assert "nothing was sent" in str(excinfo.value)
 
 
 @pytest.mark.fast

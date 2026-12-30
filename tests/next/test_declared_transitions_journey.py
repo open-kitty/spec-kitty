@@ -19,13 +19,19 @@ event, which advances.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -125,7 +131,10 @@ class _Mission:
         self.repo, self.env, self.slug = repo, env, slug
 
     def advance(self, *event: str, expect_rc: int = 0) -> dict[str, Any]:
-        args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", "success"]
+        return self.report("success", *event, expect_rc=expect_rc)
+
+    def report(self, result: str, *event: str, expect_rc: int = 0) -> dict[str, Any]:
+        args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", result]
         if event:
             args += ["--event", event[0]]
         proc = _run(self.repo, self.env, *args)
@@ -367,6 +376,113 @@ def test_an_advance_that_cannot_be_recorded_is_refused_and_changes_nothing(missi
     assert mission.record() == recorded
 
     mission.env[url] = reachable
+    assert mission.advance()["step_id"] == "assess"
+
+
+@contextmanager
+def _write_proxy(mission: _Mission, *, before: Callable[[], None] = lambda: None, answer: bool = True, deliver: bool = True) -> Iterator[None]:
+    """Put a proxy between *mission* and the write service: it runs *before* ahead of the first Mission-row
+    write, forwards every request, and drops the answer to every such write when *answer* is false,
+    or the write itself when *deliver* is false."""
+    from specify_cli.services.addressed import ADDRESS_ENV
+
+    url = ADDRESS_ENV["write-service"][0]
+    upstream = urlsplit(mission.env[url])
+    pending = [before]
+
+    class Forward(BaseHTTPRequestHandler):
+        def _forward(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            write = self.path.endswith("/mission-rows")
+            if write and pending:
+                pending.pop()()
+            if write and not deliver:
+                self.close_connection = True
+                return
+            assert upstream.hostname is not None
+            service = http.client.HTTPConnection(upstream.hostname, upstream.port, timeout=30)
+            service.request(self.command, self.path, body, {k: v for k, v in self.headers.items() if k.lower() not in {"host", "connection"}})
+            served = service.getresponse()
+            content = served.read()
+            if write and not answer:
+                self.close_connection = True
+                return
+            self.send_response(served.status)
+            for name in ("Content-Type", "Retry-After"):
+                if served.headers.get(name):
+                    self.send_header(name, served.headers[name])
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        do_GET = do_POST = _forward
+
+        def log_message(self, *_args: Any) -> None:
+            """Keep the test output quiet."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Forward)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    mission.env[url] = f"http://127.0.0.1:{server.server_port}"
+    try:
+        yield
+    finally:
+        mission.env[url] = upstream.geturl()
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("result", ["failed", "blocked", "success"])
+def test_a_report_the_mission_has_moved_past_is_refused_and_leaves_the_record_sound(mission: _Mission, tmp_path: Path, result: str) -> None:
+    """Two performers stand at ``collect``; the peer's advance lands while this report is on its way.
+
+    The service checks the position only on a row that moves it, so without the expected last row a late
+    ``failed`` would be recorded against the step the peer reached, and no later ``next`` could replay the run.
+    """
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _commit_all(mission.repo, "register")
+    peer = _clone(mission, tmp_path / "peer")
+    peer.env = dict(mission.env)  # the peer reaches the service directly
+    reached: list[Any] = []
+
+    with _write_proxy(mission, before=lambda: reached.append(peer.advance()["step_id"])):
+        refused = mission.report(result, expect_rc=1)
+
+    assert reached == ["assess"]
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "MISSION_STEP_MOVED"), refused
+    assert "nothing was advanced" in refused["reason"]
+    assert _completed(mission) == ["collect"], "only the peer's completion is recorded"
+    assert mission.query()["step_id"] == "assess"
+    assert mission.advance("sufficient")["step_id"] == "write-up"
+
+
+def test_an_advance_whose_answer_is_lost_is_found_in_the_ledger_and_goes_on(mission: _Mission) -> None:
+    """The service recorded the advance and its answer never arrived. The command reads the ledger back and
+    hands out the step it reached, so the caller has nothing to repeat."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+
+    with _write_proxy(mission, answer=False):
+        assert mission.advance()["step_id"] == "assess"
+
+    assert _completed(mission) == ["collect"], "recorded once"
+    assert mission.query()["step_id"] == "assess"
+
+
+def test_an_advance_nobody_can_confirm_is_reported_as_unknown(mission: _Mission) -> None:
+    """The write went out, no answer came, and the ledger does not show it: it may still arrive. The
+    refusal claims neither outcome and sends the caller to a query, never to repeat its result."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+
+    with _write_proxy(mission, deliver=False):
+        refused = mission.advance(expect_rc=1)
+
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "EVENTS_SERVICE_UNREACHABLE"), refused
+    reason = refused["reason"]
+    assert "is unknown" in reason and "without a result first" in reason, reason
+    assert "nothing was advanced" not in reason and "The run was not advanced" not in reason, reason
+    assert mission.query()["step_id"] == "collect"
     assert mission.advance()["step_id"] == "assess"
 
 

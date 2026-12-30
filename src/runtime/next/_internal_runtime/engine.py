@@ -26,6 +26,7 @@ from kernel.clock import now_utc_iso
 from runtime.next.run_lock import run_cursor_lock
 from runtime.next._internal_runtime.events import (
     MISSION_RUN_COMPLETED,
+    STEP_TRANSITION_REFUSED,
     MISSION_RUN_STARTED,
     NEXT_STEP_AUTO_COMPLETED,
     NEXT_STEP_ISSUED,
@@ -71,9 +72,17 @@ class TransitionEventNotDeclaredError(TransitionEventError):
 
 
 class StepTransitionNoGuardPassesError(TransitionEventError):
-    """Of the issued step's transitions on the reported event, none has guards that all pass."""
+    """Of the issued step's transitions on the reported event, none has guards that all pass.
+
+    ``step_id``, ``event`` and ``outcomes`` (every guard judged, as :attr:`GuardVerdict.outcomes`)
+    say what was refused, for :func:`refused_transition_row`.
+    """
 
     error_code = "STEP_TRANSITION_NO_GUARD_PASSES"
+
+    def __init__(self, message: str, *, step_id: str, event: str | None, outcomes: tuple[dict[str, Any], ...] = ()) -> None:
+        super().__init__(message)
+        self.step_id, self.event, self.outcomes = step_id, event, outcomes
 
 
 class StepTransitionAmbiguousError(TransitionEventError):
@@ -97,7 +106,7 @@ class GuardVerdict:
 
     #: What keeps the transition from being taken; empty when every blocking guard on it passes.
     refusals: tuple[str, ...] = ()
-    #: Each guard's outcome in the write contract's ``GuardOutcome`` shape, recorded with the transition when it is taken.
+    #: Each guard's outcome in the write contract's ``GuardOutcome`` shape, recorded with the transition taken, or with its refusal.
     outcomes: tuple[dict[str, Any], ...] = ()
 
 
@@ -120,15 +129,18 @@ def choose_by_guards(check: TransitionGuardCheck) -> TransitionChooser:
     """
 
     def choose(step_id: str, event: str | None, candidates: tuple[PromptTransition, ...]) -> PromptTransition:
-        verdicts = [(candidate, check(step_id, event, candidate).refusals if candidate.guards else ()) for candidate in candidates]
-        passing = [candidate for candidate, findings in verdicts if not findings]
+        verdicts = [(candidate, check(step_id, event, candidate) if candidate.guards else GuardVerdict()) for candidate in candidates]
+        passing = [candidate for candidate, verdict in verdicts if not verdict.refusals]
         if len(passing) == 1:
             return passing[0]
         on = f"event {event!r}" if event else "no event"
         if not passing:
-            detail = "; ".join(f"to {candidate.to!r}: {'; '.join(findings)}" for candidate, findings in verdicts)
+            detail = "; ".join(f"to {candidate.to!r}: {'; '.join(verdict.refusals)}" for candidate, verdict in verdicts)
             raise StepTransitionNoGuardPassesError(
-                f"Step '{step_id}' is left on {on} by {len(candidates)} guarded transition(s), and the guards of none pass ({detail})."
+                f"Step '{step_id}' is left on {on} by {len(candidates)} guarded transition(s), and the guards of none pass ({detail}).",
+                step_id=step_id,
+                event=event,
+                outcomes=tuple(outcome for _candidate, verdict in verdicts for outcome in verdict.outcomes),
             )
         targets = ", ".join(repr(candidate.to) for candidate in passing)
         raise StepTransitionAmbiguousError(
@@ -362,6 +374,21 @@ def journal_rows(run_dir: Path) -> list[tuple[str, dict[str, Any]]]:
     return rows
 
 
+def journal_holds(run_dir: Path, recorded: RecordedRows) -> bool:
+    """Whether the run's journal holds exactly the *recorded* rows (:func:`_row_key`), no more and no fewer."""
+    return [_row_key(t, p) for t, p in journal_rows(run_dir)] == [_row_key(t, p) for t, p in recorded]
+
+
+def refuse_unrecorded_run(run_dir: Path) -> None:
+    """Refuse a local run whose Mission's ledger holds no run at all: the ledger is the authority, not the cache."""
+    if journal_rows(run_dir):
+        raise RecordedHistoryDiverged(
+            "This clone holds a run of the Mission, but the Mission's ledger records none: the ledger lost its rows, or a development "
+            "build of 4.0 wrote them elsewhere. Nothing was advanced. If the rows can be recovered, restore the Mission's ledger. "
+            "Otherwise remove .kittify/runtime and run next again: the Mission then starts at its first step."
+        )
+
+
 #: The cursor fields a replay of the record determines; a cache whose ``state.json`` differs
 #: in any of them is not the record's run, whatever its journal says.
 _CURSOR_FIELDS: tuple[str, ...] = ("issued_step_id", "completed_steps", "position", "blocked_reason")
@@ -557,9 +584,7 @@ def defer_cache_to_record(
 
     Under the run's cursor lock, so the record is read and compared against a cache no
     advance is writing: ``read_recorded`` is called inside it. A record holding no run
-    leaves the cache as it is (a Mission started before the record existed), and its
-    template (``load_template``: the recorded definition and where it came from) is then
-    never read. A record of
+    refuses a cache that holds one (:func:`refuse_unrecorded_run`). A record of
     another run raises :class:`RecordedHistoryDiverged`; otherwise the cache is rebuilt
     whenever :func:`cache_against_record` says so.
     """
@@ -567,6 +592,7 @@ def defer_cache_to_record(
     with run_cursor_lock(run_dir):
         recorded = read_recorded()
         if not recorded:
+            refuse_unrecorded_run(run_dir)
             return
         recorded_run = recorded[0][1].get("run_id")
         if recorded_run != run_ref.run_id:
@@ -817,6 +843,23 @@ def _move_payload(snapshot: MissionRunSnapshot, agent_id: str, from_step: str | 
         "event": event or DEFAULT_EVENT,
     }
     return payload | ({"guard_outcomes": list(guard_outcomes)} if isinstance(guard_outcomes, tuple) and guard_outcomes else {})
+
+
+def refused_transition_row(run_id: str, agent_id: str, refused: StepTransitionNoGuardPassesError) -> tuple[str, dict[str, Any]] | None:
+    """The ``StepTransitionRefused`` row of *refused*, ``(event_type, payload)``; ``None`` when no guard was judged.
+
+    It moves nothing, so it is no progression row: it is in no journal, and no replay reads it.
+    """
+    if not refused.outcomes:
+        return None
+    payload = {
+        "run_id": run_id,
+        "from_step": refused.step_id,
+        "event": refused.event or DEFAULT_EVENT,
+        "actor": _actor(agent_id),
+        "guard_outcomes": list(refused.outcomes),
+    }
+    return STEP_TRANSITION_REFUSED, payload
 
 
 def _advance_rows(plan: AdvancePlan, agent_id: str) -> list[_Row]:

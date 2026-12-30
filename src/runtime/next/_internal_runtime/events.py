@@ -31,6 +31,7 @@ from runtime.next.event_bridge import (
 # resolves under `mypy --strict` (otherwise `attr-defined` flags the indirected names).
 __all__ = [
     "MISSION_RUN_COMPLETED",
+    "STEP_TRANSITION_REFUSED",
     "MISSION_RUN_STARTED",
     "NEXT_STEP_AUTO_COMPLETED",
     "NEXT_STEP_ISSUED",
@@ -47,6 +48,7 @@ MISSION_RUN_STARTED: str = MissionRowType.MISSION_RUN_STARTED.value
 NEXT_STEP_ISSUED: str = MissionRowType.NEXT_STEP_ISSUED.value
 NEXT_STEP_AUTO_COMPLETED: str = MissionRowType.NEXT_STEP_AUTO_COMPLETED.value
 MISSION_RUN_COMPLETED: str = MissionRowType.MISSION_RUN_COMPLETED.value
+STEP_TRANSITION_REFUSED: str = MissionRowType.STEP_TRANSITION_REFUSED.value
 
 #: A progression row's payload, in the write contract's shape for its type.
 RowPayload = Mapping[str, Any]

@@ -493,6 +493,7 @@ from specify_cli.status.guards import (
 # of Mission rows (record_mission_event, mission_history below).
 from specify_cli.status.mission_rows import MissionRowRefused, MissionRowType
 from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+from specify_cli.status.write_client import CoreWriteCode, StatusWriteRefused
 
 
 def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
@@ -550,12 +551,13 @@ def record_mission_events(
     events: "Sequence[tuple[MissionRowType, Mapping[str, Any]]]",
     *,
     actor: str,
+    idempotency_key: str | None = None,
     expected_previous_event_id: str | None = None,
 ) -> None:
     """Write Mission-level rows as one ordered group, all or nothing (:func:`.mission_rows.record_mission_events`)."""
     from .mission_rows import record_mission_events as _record_mission_events
 
-    _record_mission_events(feature_dir, repo_root, events, actor=actor, expected_previous_event_id=expected_previous_event_id)
+    _record_mission_events(feature_dir, repo_root, events, actor=actor, idempotency_key=idempotency_key, expected_previous_event_id=expected_previous_event_id)
 
 
 def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[MissionRowType]" = (), *, order: str = "asc", limit: int | None = None) -> "History":
@@ -622,6 +624,8 @@ __all__ = [
     "require_project_activation",
     "MissionRowRefused",
     "CoreReadCode",
+    "CoreWriteCode",
+    "StatusWriteRefused",
     "StatusReadRefused",
     "work_package_row_definition",
     # Transition actions (Charter ADR-0096): the executor's public face for consolidation.

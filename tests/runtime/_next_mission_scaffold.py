@@ -216,7 +216,7 @@ def recorded_walk(repo_root: Path, mission_slug: str, run_ref: Any, *, owned: An
     """
     from runtime.next.progression_record import progression_recorder
 
-    return progression_recorder(repo_root, mission_slug, actor="fixture-setup", owned=owned)
+    return progression_recorder(repo_root, mission_slug, Path(run_ref.run_dir), actor="fixture-setup", owned=owned)
 
 
 def advance_to_step(

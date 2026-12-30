@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from tests._support.progression import progression_rows
+from tests._support.progression import progression_rows, refused_transitions
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("real_events")]
 
@@ -132,6 +132,9 @@ class _Mission:
     def progression(self) -> list[tuple[str, dict[str, Any]]]:
         return progression_rows(self.repo, self.slug)
 
+    def refusals(self) -> list[dict[str, Any]]:
+        return refused_transitions(self.repo, self.slug)
+
     def journal(self) -> str:
         (run_dir,) = (self.repo / ".kittify" / "runtime" / "runs").iterdir()
         return (run_dir / "run.events.jsonl").read_text(encoding="utf-8")
@@ -199,7 +202,7 @@ def test_the_transition_whose_guards_pass_is_taken_and_recorded(tmp_path: Path) 
         pytest.param(_PASSES, _PASSES, "STEP_TRANSITION_AMBIGUOUS", id="both-pass"),
     ],
 )
-def test_a_guarded_branch_that_does_not_choose_exactly_one_is_refused_with_nothing_written(tmp_path: Path, to_revisit: str, to_conclude: str, code: str) -> None:
+def test_a_guarded_branch_that_does_not_choose_exactly_one_is_refused_and_moves_nothing(tmp_path: Path, to_revisit: str, to_conclude: str, code: str) -> None:
     mission = _create(tmp_path, to_revisit, to_conclude)
     _at_decide(mission)
     recorded, journal = mission.progression(), mission.journal()
@@ -210,4 +213,17 @@ def test_a_guarded_branch_that_does_not_choose_exactly_one_is_refused_with_nothi
     assert "'decide'" in refused["reason"] and "'revisit'" in refused["reason"] and "'conclude'" in refused["reason"]
     assert mission.journal() == journal, "the run did not advance"
     assert mission.progression() == recorded, "no progression row was recorded"
+    assert mission.query()["step_id"] == "decide"
+
+    # Guards that none passed are recorded with their outcomes, once; an ambiguous branch is a fault of the definition, not a verdict.
+    refusals = mission.refusals()
+    if code == "STEP_TRANSITION_AMBIGUOUS":
+        assert refusals == []
+        return
+    (refusal,) = refusals
+    assert (refusal["from_step"], refusal["event"], refusal["actor"]["actor_id"]) == ("decide", "settle", "claude")
+    assert refusal["run_id"] == recorded[0][1]["run_id"]
+    assert [(outcome["guard"], outcome["result"]) for outcome in refusal["guard_outcomes"]] == [(to_revisit, "fail"), (to_conclude, "fail")]
+    # The row moved nothing: the run is still rebuilt from the ledger to the step it stands at.
+    shutil.rmtree(mission.repo / ".kittify" / "runtime")
     assert mission.query()["step_id"] == "decide"

@@ -73,6 +73,7 @@ from runtime.next._internal_runtime import (
     RecordedHistoryDiverged,
     cache_against_record,
     defer_cache_to_record,
+    refuse_unrecorded_run,
     restore_mission_run,
     run_started_row,
     start_mission_run,
@@ -628,6 +629,7 @@ def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root:
     """
     recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, owned))
     if not recorded:
+        refuse_unrecorded_run(Path(run_ref.run_dir))
         return False
     if recorded[0][1].get("run_id") != run_ref.run_id:
         raise RecordedHistoryDiverged(f"The Mission's committed record carries run {recorded[0][1].get('run_id')}; this clone's cache holds run {run_ref.run_id}.")
@@ -644,8 +646,8 @@ def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_r
     it, or it was edited), the cache is rebuilt from the record
     (:func:`~runtime.next._internal_runtime.engine.defer_cache_to_record`): a step the
     record holds completed is never completed again. A cache and record that disagree
-    raise ``PROGRESSION_HISTORY_DIVERGED``. A Mission with no record (one started
-    before the record existed) keeps its cache.
+    raise ``PROGRESSION_HISTORY_DIVERGED``, and so does a cache holding a run the record
+    does not hold at all.
     """
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
     defer_cache_to_record(
@@ -826,6 +828,7 @@ def _cache_behind_record(run_dir: Path, recorded: list[tuple[str, dict[str, Any]
     for a caller holding the run directory and the recorded rows.
     """
     if not recorded:
+        refuse_unrecorded_run(run_dir)
         return False
     if recorded[0][1].get("run_id") != run_dir.name:
         raise RecordedHistoryDiverged(f"The Mission's committed record carries run {recorded[0][1].get('run_id')}; this clone's cache holds run {run_dir.name}.")

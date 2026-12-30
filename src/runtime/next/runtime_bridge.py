@@ -1062,8 +1062,24 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     return None
 
 
+def _record_refused_transition(ctx: DecideNextContext, exc: Exception) -> str:
+    """Record a refusal by a step's guards in the Mission's ledger; what the answer must add when that fails.
+
+    The refusal stands either way: the record only says that it happened, and why.
+    """
+    try:
+        _progression_record.record_refused_transition(ctx.repo_root, ctx.mission_slug, ctx.run_ref.run_id, exc, actor=ctx.agent, owned=ctx.owned)
+    except (StructuredError, OSError, ValueError, RuntimeError) as failure:
+        return f" The refusal itself could not be recorded: {failure}"
+    return ""
+
+
 def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
-    """The ``blocked`` Decision for a reported event no declared transition takes; nothing was advanced."""
+    """The ``blocked`` Decision for an advance that was refused, or whose outcome is unknown (it then says so).
+
+    A refusal by the step's guards is recorded in the Mission's ledger first (:func:`_record_refused_transition`).
+    """
+    unrecorded = _record_refused_transition(ctx, exc)
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
             kind=DecisionKind.blocked,
@@ -1072,7 +1088,7 @@ def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decisio
             mission=ctx.mission_type,
             mission_state=ctx.current_step_id or "unknown",
             timestamp=ctx.now,
-            reason=f"{exc} The run was not advanced.",
+            reason=str(exc) if isinstance(exc, _progression_record.ProgressionOutcomeUnknown) else f"{exc} The run was not advanced.{unrecorded}",
             progress=ctx.progress,
             origin=ctx.origin,
             run_id=ctx.run_ref.run_id,
@@ -1521,7 +1537,8 @@ def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> 
 
 def _progression_recorder(ctx: DecideNextContext, authority: Mapping[str, str] | None = None) -> _progression_record.ProgressionRecorderCall:
     """The recorder of this Mission's progression in its ledger; ``authority`` is what the step left was left under."""
-    return _progression_record.progression_recorder(ctx.repo_root, ctx.mission_slug, actor=ctx.agent, owned=ctx.owned, authority=authority)
+    run_dir = Path(ctx.run_ref.run_dir)
+    return _progression_record.progression_recorder(ctx.repo_root, ctx.mission_slug, run_dir, actor=ctx.agent, owned=ctx.owned, authority=authority)
 
 
 def _dn_advance_engine(

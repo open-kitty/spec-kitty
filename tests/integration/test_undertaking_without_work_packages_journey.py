@@ -250,14 +250,17 @@ def _run_to_end(project: _Project) -> None:
     assert project.advance("approve")["kind"] == "terminal"
 
 
-def _record_run_under_a_new_id(project: _Project, *payloads: tuple[MissionRowType, dict[str, Any]]) -> None:
-    """Give the Mission an id whose ledger holds *payloads*: what a ledger put back, or joined from two clones, serves."""
+def _record_run_under_a_new_id(project: _Project, *payloads: tuple[MissionRowType, dict[str, Any]], ledger: bool = True) -> None:
+    """Give the Mission an id whose ledger holds *payloads*: what a ledger put back, or joined from two clones, serves.
+
+    With *ledger* false the id has no ledger at all."""
     mission_dir = project.repo / "kitty-specs" / project.slug
     meta = _meta(project)
     (mission_dir / "meta.json").write_text(json.dumps(meta | {"mission_id": new_mission_id()}, indent=2) + "\n", encoding="utf-8")
     index = project.repo / ".kittify" / "runtime" / "feature-runs.json"
     index.write_text(index.read_text(encoding="utf-8").replace(meta["mission_id"], _meta(project)["mission_id"]), encoding="utf-8")
-    start_ledger(mission_dir)
+    if ledger:
+        start_ledger(mission_dir)
     if payloads:
         record_mission_events(mission_dir, project.repo, payloads, actor="fixture")
     project.commit("the Mission's ledger is another one")
@@ -295,6 +298,25 @@ def test_accept_judges_the_record_not_a_local_cache_that_departs_from_it(project
 
     project.refused("PROGRESSION_HISTORY_DIVERGED", *_accept(project))
     assert not _meta(project).get("accepted_at")
+
+
+@pytest.mark.parametrize(("ledger", "code"), [(True, "PROGRESSION_HISTORY_DIVERGED"), (False, "MISSION_LEDGER_NOT_FOUND")])
+def test_a_local_run_never_stands_in_for_a_record_that_is_gone(project: _Project, ledger: bool, code: str) -> None:
+    """The local cache reached the end, but the ledger holds no run, or there is no ledger: ``next`` and accept refuse."""
+    _run_to_end(project)
+    _record_run_under_a_new_id(project, ledger=ledger)
+
+    project.refused(code, *_accept(project))
+    project.refused(code, "next", "--mission", project.slug, "--agent", "claude", "--result", "success", "--json")
+    assert not _meta(project).get("accepted_at")
+
+
+def test_landing_names_a_missing_ledger_not_an_unfinished_undertaking(project: _Project) -> None:
+    _run_to_end(project)
+    project.ok(*_accept(project))
+    _record_run_under_a_new_id(project, ledger=False)
+
+    project.refused("MISSION_LEDGER_NOT_FOUND", "consolidate", "--mission", project.slug)
 
 
 def test_accept_judges_by_a_record_that_moved_ahead_of_the_local_cache(project: _Project) -> None:

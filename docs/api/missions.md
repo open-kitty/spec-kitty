@@ -131,23 +131,26 @@ committed), says where the Mission stands. An advance records these rows:
 | `NextStepIssued` | a step handed to a performer (`step_id`, `agent_id`), the step it came from and the event taken |
 | `NextStepAutoCompleted` | a step completed, with its `result` |
 | `MissionRunCompleted` | the run reached its definition's `end` |
+| `StepTransitionRefused` | a step not left because none of its guards passed, with each guard's outcome; it moves nothing |
 
 Reaching `end` is not acceptance, which is recorded by `spec-kitty accept`.
 
 - **Recorded, or not advanced.** `next` records an advance's rows as one group before it moves
   the run. If they cannot be recorded, nothing is advanced, and `next` fails with the refusal's
   own code (`MISSION_LEDGER_NOT_FOUND`, `EVENTS_SERVICE_UNREACHABLE`, ...) or with
-  `PROGRESSION_RECORD_UNWRITABLE`.
-- **One performer takes a step.** The write service checks the step an advance leaves against
-  the Mission's recorded position. Of two performers at the same ledger, the second is refused
-  with `MISSION_STEP_MOVED`, and of two starting the same Mission at once, one is refused. The
+  `PROGRESSION_RECORD_UNWRITABLE`. When the write service's answer is lost, `next` looks for the
+  rows in the ledger and goes on if they are there. If they are not, it says that the outcome is
+  unknown: run `next` without a result to see where the Mission stands before you repeat one.
+- **One performer takes a step.** An advance is recorded only on top of the progression it was
+  planned from. Of two performers at the same ledger, the second is refused
+  with `MISSION_STEP_MOVED`, whatever result it reports, and of two starting the same Mission at once, one is refused. The
   refused performer runs `next` again and continues from the record.
 - **A clone continues the record.** A clone that has the Mission's ledger but has never run it
   rebuilds the run from it, with the same `run_id` and issued step. A query answers from the
   record without writing anything. A clone whose cache is behind the record follows the record.
 - **The record is the authority over the local cache.** The cache is rebuilt whenever the record
   explains the difference, for example after a crash between writing the two. A cache holding rows
-  the record lacks is refused with `PROGRESSION_HISTORY_DIVERGED`, and a history that does not
+  the record lacks, or a run it does not hold, is refused with `PROGRESSION_HISTORY_DIVERGED`, and a history that does not
   replay against the recorded definition with `PROGRESSION_HISTORY_INVALID`. Nothing is advanced
   in either case.
 - **One run per Mission.** A ledger holding more than one `MissionRunStarted` for the Mission (two
