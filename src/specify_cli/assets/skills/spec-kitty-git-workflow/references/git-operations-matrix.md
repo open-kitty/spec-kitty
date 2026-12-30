@@ -10,10 +10,7 @@ command agents are expected to run.
 | `git branch <mission-branch> <target-branch>` | First lane allocation for a feature | `lanes/worktree_allocator.py` | `_ensure_mission_branch()` |
 | `git worktree add -b <lane-branch> <path> <mission-branch>` | `spec-kitty implement WP##` when lane worktree missing | `lanes/worktree_allocator.py` | `_create_lane_worktree()` |
 | `safe_commit(paths=[<each file under kitty-specs/<mission>/>])` (exact files; a directory is refused) | Before worktree creation (auto-commit) | `cli/commands/implement_planning_commit.py`, `git/commit_helpers.py` | `BookkeepingTransaction` / `safe_commit()` |
-| `git stash` | Lane transition safe-commit | `git/commit_helpers.py` | `safe_commit()` |
-| `git add <wp-file>` | Lane transition safe-commit | `git/commit_helpers.py` | `safe_commit()` |
-| `git commit -m "chore: Start WP##..."` | Lane transition safe-commit | `git/commit_helpers.py` | `safe_commit()` |
-| `git stash pop` | Lane transition safe-commit | `git/commit_helpers.py` | `safe_commit()` |
+| `safe_commit(paths=[<the claim's files>])` | `spec-kitty implement WP##` claims a work package | `git/commit_helpers.py` | `safe_commit()` |
 | `git worktree add --detach <path> <target-branch>` | Target-branch merge workspace creation | `lanes/consolidation.py` | `_merge_refs_detached()` |
 | `git merge --no-ff <lane-branch>` | Lane merged into mission branch | `lanes/consolidation.py` | `merge_lane_into_mission()` |
 | `git merge --no-ff <mission-branch>` | Mission merged into target branch | `lanes/consolidation.py` | `_merge_refs_detached()` |
@@ -34,6 +31,7 @@ command agents are expected to run.
 |---|---|---|
 | `git add <files>` | After writing implementation code | Stage deliverables |
 | `git commit -m "feat(WP##): ..."` | After implementation work | Record changes |
+| `git add kitty-events && git commit` | With the Mission's other files, in the repository root | The status ledger reaches another clone only through git |
 | `git rebase <mission-branch>` | When the lane is stale relative to the mission branch | Resync the lane before review or merge |
 | `git add -- <resolved files> && git rebase --continue` | During rebase conflict resolution | Complete rebase with only the files you resolved |
 | `git push origin <branch>` | When explicitly asked by user | Publish changes |

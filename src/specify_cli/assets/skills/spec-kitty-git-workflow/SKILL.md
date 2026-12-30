@@ -22,7 +22,7 @@ break the workflow.
 
 ## The Core Boundary
 
-**Python handles infrastructure git** — worktrees, status commits, lane
+**Python handles infrastructure git** — worktrees, claim commits, lane
 consolidation, cleanup. **Agents handle content git** — implementation commits, rebases,
 conflict resolution.
 
@@ -30,7 +30,8 @@ conflict resolution.
 |---|---|---|
 | `git worktree add` | Python | `spec-kitty implement WP##` |
 | `git commit` (planning artifacts) | Python | Before worktree creation |
-| `git commit` (status events) | Python | Every lifecycle command, on the resolved status surface (never a lane branch) |
+| `git commit` (the claim's own files) | Python | `spec-kitty implement WP##` |
+| `git commit` (`kitty-events/`, the status ledger) | **Agent** | With the Mission's other files, in the repository root |
 | `git commit` (implementation code) | **Agent** | After writing code in worktree |
 | Auto-rebase (stale lane refresh) | Python | `spec-kitty consolidate`, and the lane sync point `spec-kitty agent action implement` runs |
 | Lane consolidation (lane → mission → target) | Python | `spec-kitty consolidate` (local only; no `--push`) |
@@ -83,28 +84,21 @@ safe_commit(paths=["kitty-specs/042-mission/spec.md", "kitty-specs/042-mission/p
 **Controlled by:** `auto_commit: true` in `.kittify/config.yaml` (default: true).
 Can be disabled per-command with `--no-auto-commit`.
 
-### 3. Lane Transition Auto-Commits
+### 3. Claim Commits
 
-When a WP moves to `in_progress` or `for_review`, Python uses the **safe-commit
-pattern** to commit only the WP frontmatter file:
+When `spec-kitty implement WP##` claims a work package, Python commits the
+claim's own changes, such as the workspace stamp in the work-package file. It
+uses the **safe-commit pattern**: only the named files are committed, and your
+own staged changes stay as they were. A later status move commits nothing.
 
-- Moving to in_progress: `"chore: Start WP01 implementation [claude]"`
-- Moving to for_review: `"chore: Start WP01 review [claude]"`
+### 4. Status (Recorded, Not Committed)
 
-**The safe-commit pattern** prevents accidentally committing agent
-work-in-progress:
-1. Stash current staging area
-2. Stage only the target files (WP frontmatter, status artifacts)
-3. Commit
-4. Pop stash to restore previous staging
-
-### 4. Status Event Log (Written by the CLI)
-
-Every lifecycle command writes its status event to the resolved status surface
-(the coordination branch for coordination topologies, otherwise the Mission
-branch) and commits it there itself. Lane checkouts carry no status files.
-Status files are never committed by hand; read status with
-`spec-kitty agent tasks status --mission <slug>`.
+Every status move is recorded in the Mission's ledger, under `kitty-events/` in
+the repository root. No command commits that folder. **Commit `kitty-events/`
+with the Mission's other files**: another clone gets the status only through
+git. Until it is committed, `git stash`, `git reset --hard` or switching
+branches can take the ledger back to an older state. Never edit a ledger by
+hand; read status with `spec-kitty agent tasks status --mission <slug>`.
 
 ### 5. Consolidation
 
@@ -197,7 +191,7 @@ auto_commit: true    # default
 
 When `true`, spec-kitty auto-commits:
 - Planning artifacts before worktree creation
-- WP frontmatter on lane transitions (in_progress, for_review)
+- The files a work-package claim changes
 
 When `false`, agents must commit everything manually.
 
@@ -220,7 +214,7 @@ Per-command override: `--no-auto-commit` flag on `spec-kitty implement`.
 
 3. FOR REVIEW
    spec-kitty agent tasks move-task WP01 --to for_review
-   → auto-commit: "chore: Start WP01 review"
+   → status recorded in kitty-events/; nothing is committed
    → reviewer checks the diff
 
 4. CONSOLIDATED

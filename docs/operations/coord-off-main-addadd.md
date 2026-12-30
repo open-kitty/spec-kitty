@@ -66,9 +66,7 @@ hand-constructing it.)
 git -C .worktrees/<slug>-<mid8>-coord reset --hard <target-branch>
 git -C .worktrees/<slug>-<mid8>-coord checkout <old-coord-tip> -- \
   kitty-specs/<mission>/acceptance-matrix.json \
-  kitty-specs/<mission>/issue-matrix.json \
-  kitty-specs/<mission>/status.events.jsonl \
-  kitty-specs/<mission>/status.json
+  kitty-specs/<mission>/issue-matrix.json
 git -C .worktrees/<slug>-<mid8>-coord commit -m "chore(coord): re-base coordination strand onto <target-branch> + restore lifecycle"
 ```
 

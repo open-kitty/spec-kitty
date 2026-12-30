@@ -977,7 +977,7 @@ report if any changed path is outside the WP's owned files (never land edits to
 `.github/`, `Makefile`, `pyproject.toml` or hook configs unless the WP owns
 them), commit the owned paths yourself with `spec-kitty safe-commit <paths>`
 (explicit paths only), then rerun the lifecycle command from the
-repository-root checkout so its transactional status commit can complete.
+repository-root checkout.
 
 **Stale WP (in_progress but no agent activity)**: Before assuming the agent
 hung or is flaky, rule out host sleep — it produces the identical symptom

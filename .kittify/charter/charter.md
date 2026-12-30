@@ -430,7 +430,7 @@ Decided, and being built by Mission `authored-states-and-asset-guards-01MAPJKZ`:
 writes status only through the Events read and write services and their released clients. The CLI
 launches both, bounded by a configured root, and never addresses ledger files, their location or
 their persistence, which the services own (Operator rulings, 25 Dec 2026). Today both services are
-pinned and no command uses them yet: the CLI reads and writes `status.events.jsonl` directly. The
+pinned and no command uses them yet: the CLI records and reads status through the Events services. The
 client side that stays in core: the EventBridge port, the service launcher and the pinned clients.
 `make dev-setup` fetches the pinned extras only, CI jobs fetch through the `sync-services`
 action, and `release.yml` verifies the service pins before it builds. Core holds no copy of

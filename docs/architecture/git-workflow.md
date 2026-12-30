@@ -25,7 +25,8 @@ Understanding this boundary matters because crossing it causes breakage. An agen
 |---|---|---|
 | `git worktree add` | Python | `spec-kitty agent action implement WP## --agent <name>` |
 | `git commit` (planning artifacts) | Python | Before worktree creation |
-| `git commit` (lane transitions) | Python | WP moves to doing / for_review |
+| `git commit` (the claim's own files) | Python | `spec-kitty implement WP##` claims a work package |
+| `git commit` (`kitty-events/`, the status ledger) | **Agent** | With the Mission's other files, in the repository root |
 | `git commit` (implementation code) | **Agent** | After writing code in worktree |
 | `git rebase` (stale lane sync) | **Agent** | When the mission branch advanced and the lane must resync |
 | `git merge` (lane into mission, mission into target) | Python | `spec-kitty consolidate` |
@@ -125,16 +126,9 @@ chore: Planning artifacts for 042-feature
 
 This ensures planning work is preserved before the worktree branches off.
 
-### Lane Transition Commits
+### Claim Commits
 
-When a WP moves to `doing` or `for_review`, Python uses the **safe-commit pattern**:
-
-1. Stash the current staging area
-2. Stage only the target files (WP frontmatter, status artifacts)
-3. Commit with a message like `chore: Start WP01 review [claude]`
-4. Pop the stash to restore previous staging
-
-This prevents accidentally committing agent work-in-progress alongside the lane change.
+When `spec-kitty implement WP##` claims a work package, Python commits the claim's own changes, such as the workspace stamp in the work-package file. It uses the **safe-commit pattern**: only the named files are committed, so work in progress stays out of it.
 
 ### Status moves commit nothing
 
@@ -147,7 +141,7 @@ A lane move is recorded in the Mission's ledger by the Events write service. It 
 auto_commit: true    # default
 ```
 
-When `false`, spec-kitty commits nothing for you: committing planning artifacts and lane transitions is the agent's job.
+When `false`, spec-kitty commits nothing for you: committing planning artifacts and claims is the agent's job.
 
 Per-command override: `--no-auto-commit` on `spec-kitty implement`. With auto-commit off, `implement` still records the claim in the ledger, then stages the files the auto-commit would have committed, less `.kittify/config.yaml` (the WP file, `meta.json`), without committing them. It says "changes staged only", or "changes left unstaged" with a warning when staging fails. The next `implement --no-auto-commit` claim does not treat these uncommitted claim writes as uncommitted planning edits, so consecutive claims need no commit in between. Any other uncommitted planning edit still blocks the claim.
 

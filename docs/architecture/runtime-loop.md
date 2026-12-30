@@ -177,7 +177,7 @@ Something is preventing the mission from advancing. The `reason` field explains 
 | Missing artifacts (spec.md, plan.md) | Run the planning workflow first |
 | Upstream WP not done | Implement or review the upstream WP |
 | Review feedback not addressed | Re-implement, address feedback, move back to for_review |
-| Stale agent (WP stuck in doing) | Move WP to planned with `--force`, then re-dispatch |
+| Stale agent (WP stuck in `in_progress`) | Move WP to planned with `--force`, then re-dispatch |
 | Circular dependencies | Edit WP frontmatter to break the cycle, re-run finalize-tasks |
 
 ### `terminal` -- Mission complete

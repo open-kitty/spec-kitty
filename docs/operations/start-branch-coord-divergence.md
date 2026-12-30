@@ -31,13 +31,6 @@ re-captures `planning_commit_sha` against the tip *before* its own commit —
 a self-inconsistent loop. Root cause: [Coord-branch bookkeeping split-brain
 root-cause](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/archive/plans/engineering-notes/coord-splitbrain-rootcause.md).
 
-**Contributing footgun:** never `git add` `status.json` /
-`status.events.jsonl` on the primary branch of a coord-topology mission —
-they are coord-authority under this topology. `status.json` has no merge
-driver, so it is the first hard conflict layer if you do. Note that
-`finalize-tasks` itself commits `status.*` to primary under coord topology —
-that is a known split-brain seed, not something you did wrong.
-
 ## No shipped `--fix` for this case
 
 There is no `doctor` subcommand for coord/primary divergence of this shape.
@@ -56,19 +49,11 @@ use that instead of hand-constructing it.)
 git -C .worktrees/<slug>-<mid8>-coord merge <start-branch>
 ```
 
-Spec Kitty's union merge drivers auto-reconcile `status.events.jsonl`,
-`issue-matrix.json`, and `meta.json`; `lanes.json` auto-merges, or resolve
+Spec Kitty's merge drivers auto-reconcile `issue-matrix.json` and
+`meta.json`; `lanes.json` auto-merges, or resolve
 with `git checkout --theirs -- lanes.json` if it doesn't. Coord now CONTAINS
 the planning commit, so the next lane seed is a no-op merge and allocation
 succeeds.
-
-Disable the sync fan-out while you work through claims — it hangs after the
-local state persists, and claims already take 60-120s each on a
-coord-topology mission:
-
-```bash
-SPEC_KITTY_SYNC_DISABLE=1 spec-kitty agent action implement WP## --mission <handle> --agent <agent>
-```
 
 ## Related
 

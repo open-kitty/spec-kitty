@@ -62,15 +62,14 @@ the mission you care about, or restore unrelated missions with
 
 Safe when the divergence is a clean base-rebase (the working/planning branch
 moved to a newer base, nothing has published off the stale coord tip) and the
-discarded coord commits are re-bootstrappable status-seed events — step 4
-below re-creates them. Not safe if the coord branch carries commits that
-exist nowhere else.
+discarded coord commits hold no work of their own. Work-package status is not
+on that branch: it is in the ledger under `kitty-events/`. Not safe if the
+coord branch carries commits that exist nowhere else.
 
 1. Clean the failed-claim residue on the working checkout:
 
    ```bash
-   git checkout -- kitty-specs/<mission>/meta.json kitty-specs/<mission>/status.events.jsonl kitty-specs/<mission>/tasks/WP##*.md
-   rm -f kitty-specs/<mission>/status.json
+   git checkout -- kitty-specs/<mission>/meta.json kitty-specs/<mission>/tasks/WP##*.md
    ```
 
 2. Remove the stale lane worktree and branch:
@@ -92,12 +91,10 @@ exist nowhere else.
    `git reset --hard` is a destructive operation — get explicit operator
    sign-off before running it, the same as a force-push.
 
-4. Re-seed status. The WP-`planned` seed events live only on the stale coord
-   branch (as `chore: status transition WP##` commits), and the reset in
-   step 3 discards them. Re-run finalize to re-bootstrap:
+4. Check the status, which the reset does not touch:
 
    ```bash
-   spec-kitty agent mission finalize-tasks --mission <handle> --json
+   spec-kitty agent tasks status --mission <handle>
    ```
 
    Verify the board shows the expected number of `planned` WPs.

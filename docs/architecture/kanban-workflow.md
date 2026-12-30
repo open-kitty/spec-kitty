@@ -53,7 +53,7 @@ canceled   (reachable from planned, claimed, in_progress, for_review, in_review,
 **Meaning**: An agent has claimed this work package but has not yet started a workspace.
 
 **How it gets here**:
-- Agent claims WP with `spec-kitty agent tasks move-task WP01 --to doing --assignee claude`
+- Agent claims WP with `spec-kitty agent tasks move-task WP01 --to claimed --assignee claude`
 - Guard: requires actor identity
 
 **What happens**:
@@ -225,8 +225,8 @@ Any transition not in the 27 allowed pairs can still be performed with `--force`
    lane: planned
 
 2. Agent claims WP
-   spec-kitty agent tasks move-task WP01 --to doing --assignee claude
-   lane: claimed (resolved from "doing" alias at input, but actual transition is planned -> claimed)
+   spec-kitty agent tasks move-task WP01 --to claimed --assignee claude
+   lane: claimed
 
 3. Agent creates workspace
    spec-kitty agent action implement WP01 --agent <name>
@@ -413,14 +413,14 @@ The Python API (`show_kanban_status()`) displays all 9 lanes as separate columns
 ### Agents Move Work Forward
 
 Agents are responsible for:
-- `planned -> claimed` (or `doing` alias) - Claiming a WP to work on
+- `planned -> claimed` - Claiming a WP to work on
 - `claimed -> in_progress` - Starting work in a workspace
 - `in_progress -> for_review` - Signaling completion
 
 Commands:
 ```bash
 # Claim a WP
-spec-kitty agent tasks move-task WP01 --to doing --assignee claude
+spec-kitty agent tasks move-task WP01 --to claimed --assignee claude
 
 # Mark complete
 spec-kitty agent tasks move-task WP01 --to for_review --note "Implementation complete"
