@@ -57,7 +57,7 @@ spec-kitty upgrade --json
 The step:
 
 1. Reads `.kittify/config.yaml` to learn which agents you have configured. Agents you removed stay removed.
-2. Brings `.gitignore` and `.gitattributes` to what a new project gets. Whole-folder ignore lines an earlier Spec Kitty wrote (`.claude/`, `.agents/skills/`, ...) are replaced by lines for Spec Kitty's generated files only; every line Spec Kitty cannot recognise as its own is kept. The command lists files that git now shows.
+2. Brings `.gitignore` and `.gitattributes` to what a new project gets. Whole-folder ignore lines an earlier Spec Kitty wrote (`.claude/`, `.agents/skills/`, ...) are replaced by lines for Spec Kitty's generated files only; every line Spec Kitty cannot recognize as its own is kept. The command lists files that git now shows.
 3. Removes files earlier releases generated and this one does not (agent profile copies, the `charter` command skill), where a manifest proves Spec Kitty wrote the bytes on disk. Generated `spec-kitty.*` command files inside the project are moved to `.kittify/backups/project-command-files/`.
 4. Refreshes the generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) of the configured agents, in the project and in your home agent folders.
 5. Records the release (and, where it is missing, the project schema) in `.kittify/metadata.yaml`. This is the last write: a run that could not finish does not record the release.

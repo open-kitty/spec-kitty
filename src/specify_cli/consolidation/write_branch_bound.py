@@ -54,9 +54,7 @@ _SHORT_SHA = 7
 _COMMAND_INDENT = "  "
 #: The ``for_review`` refusal for a commit :func:`submission_refusals` finds in no possible window (#8525).
 COMMIT_IN_NO_REVIEW_WINDOW = "COMMIT_IN_NO_REVIEW_WINDOW"
-_TOOL_COMMIT_HINT = (
-    "A commit a tool made on the Mission branch is content too: recover from it the same way."
-)
+_TOOL_COMMIT_HINT = "A commit a tool made on the Mission branch is content too: recover from it the same way."
 
 
 @dataclass(frozen=True)
