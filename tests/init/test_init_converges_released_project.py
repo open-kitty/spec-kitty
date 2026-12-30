@@ -60,6 +60,8 @@ _EDITED_PROFILE = ".claude/agents/python-pedro.md"
 _RETIRED_ATTRIBUTE_LINE = "kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"
 #: What 3.2.7 wrote for the status and decision logs; the driver it names is gone.
 _RETIRED_EVENT_LOG_MAPPING = " merge=spec-kitty-event-log"
+#: What 3.2.7 wrote for the log whose rows now live in the Mission's ledger.
+_RETIRED_MISSION_LOG_LINE = "kitty-specs/**/mission-events.jsonl linguist-generated=true"
 #: Command files as releases before 3.1.2 wrote them into the project. The agent folder
 #: was git-ignored, so a clone that did not run the 3.1.2 step itself still holds them.
 _GENERATED_COMMAND = ".claude/commands/spec-kitty.implement.md"
@@ -206,7 +208,8 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     attributes_after = _lines(project / ".gitattributes")
     # Every line that was there is kept, in order, except the retired mappings; the newer
     # driver lines are added once each.
-    retired = [line for line in attributes_before if line == _RETIRED_ATTRIBUTE_LINE or line.endswith(_RETIRED_EVENT_LOG_MAPPING)]
+    retired = [line for line in attributes_before if line in (_RETIRED_ATTRIBUTE_LINE, _RETIRED_MISSION_LOG_LINE) or line.endswith(_RETIRED_EVENT_LOG_MAPPING)]
+    assert _RETIRED_MISSION_LOG_LINE in retired
     assert len(retired) > 1, "the 3.2.7 fixture maps no log to the retired event-log driver"
     kept_before = [line for line in attributes_before if line not in retired]
     assert attributes_after[: len(kept_before)] == kept_before

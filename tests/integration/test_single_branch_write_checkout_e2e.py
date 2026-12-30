@@ -13,8 +13,7 @@ guard that keeps only what no cheaper test pins:
   refusals and resume (#5459), and write-checkout occupancy across missions,
   including the refusal's ``move-task`` remedy (#5680), and
 - the claim accepting ``spec-kitty next``'s own uncommitted bookkeeping
-  (a new ``kitty-ops/lifecycle/<ulid>.json`` file per Op record, #7003, and the
-  Mission's tracked ``mission-events.jsonl``) while a real
+  (a new ``kitty-ops/lifecycle/<ulid>.json`` file per Op record, #7003) while a real
   operator edit beside it still refuses (#5930).
 
 The finalize lane shape, the implement refusals (wrong branch, occupancy,
@@ -284,14 +283,11 @@ def _next(mission_slug: str, expected_wp: str) -> None:
 def _assert_next_bookkeeping_dirty(repo: Path, slug: str) -> None:
     """Non-vacuity guard: ``next`` really left its own bookkeeping uncommitted.
 
-    #5938: ``next`` now commits its ``mission-events.jsonl`` row in the
-    repository root checkout too, so the bookkeeping it leaves behind is its
-    ``kitty-ops/`` Op record alone.
+    Its progression is in the ledger, so what it leaves behind is its ``kitty-ops/`` Op record alone.
     """
     status = _git(repo, "status", "--porcelain")
     assert "kitty-ops/" in status, status
-    assert f"kitty-specs/{slug}/mission-events.jsonl" not in status, status
-    assert f"kitty-specs/{slug}/mission-events.jsonl" in _git(repo, "show", "--name-only", "--format=", "HEAD")
+    assert f"kitty-specs/{slug}/" not in status, status
 
 
 def test_action_implement_accepts_next_bookkeeping(agent_loop_mission: tuple[Path, str, Path]) -> None:
@@ -309,7 +305,6 @@ def test_action_implement_accepts_next_bookkeeping(agent_loop_mission: tuple[Pat
     assert "kitty-ops/" in _git(repo, "status", "--porcelain")
     committed = _git(repo, "diff", "--name-only", after_next, "HEAD")
     assert "kitty-ops/" not in committed
-    assert "mission-events.jsonl" not in committed
 
 
 def test_accept_does_not_count_next_bookkeeping_as_dirt(agent_loop_mission: tuple[Path, str, Path]) -> None:
@@ -341,12 +336,7 @@ def test_cli_implement_accepts_next_bookkeeping(agent_loop_mission: tuple[Path, 
 
 
 def test_next_loop_claims_the_next_wp_after_residue_is_committed(agent_loop_mission: tuple[Path, str, Path]) -> None:
-    """#5930 SC-002: the next loop claims the next WP once earlier residue is committed.
-
-    #5938: ``next`` now commits its ``mission-events.jsonl`` row, so the
-    tracked-and-modified form of that file no longer arises here; the claim
-    gate's exemption for it is still pinned by the gate's own unit tests.
-    """
+    """#5930 SC-002: the next loop claims the next WP once earlier residue is committed."""
     repo, slug, _ = agent_loop_mission
     _next(slug, "WP01")
     _assert_setup_ok("action implement WP01", _action_implement("WP01", slug))
@@ -360,11 +350,10 @@ def test_next_loop_claims_the_next_wp_after_residue_is_committed(agent_loop_miss
 
     _next(slug, "WP02")
     # #7003 (8f3149ae5b): an Op lifecycle record is one NEW file (``kitty-ops/lifecycle/<ulid>.json``), never an
-    # append to a shared log, so no ``kitty-ops/`` path is tracked-and-modified again. #5938: ``next`` now
-    # commits its appended ``mission-events.jsonl`` row itself, so the tracked file is not left modified either;
-    # what remains is the new-file form, untracked.
+    # append to a shared log, so no ``kitty-ops/`` path is tracked-and-modified again: what remains is the new-file
+    # form, untracked.
     modified = _git(repo, "status", "--porcelain", "--untracked-files=no")
-    assert f"kitty-specs/{slug}/mission-events.jsonl" not in modified, modified
+    assert f"kitty-specs/{slug}/" not in modified, modified
     assert "?? kitty-ops/lifecycle/" in _git(repo, "status", "--porcelain"), "next left no per-record lifecycle file"
     result = _action_implement("WP02", slug)
     assert result.exit_code == 0, result.output

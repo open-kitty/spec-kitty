@@ -3,7 +3,7 @@
 
 This script enforces the canonical-producer non-negotiable (C-007 in
 `docs/architecture/spec-kitty-mission-workflow.md`): all lifecycle event payloads must be
-constructed through the canonical `spec_kitty_events` pydantic models, not
+constructed through the canonical generated Events client models, not
 assembled by hand as `dict[str, Any]` shapes.
 
 The rule operationalizes the post-rc14->rc22 drift-class intervention
@@ -71,7 +71,7 @@ the hand-rolled shape is legitimate.
                            would be tautological.
    * ``exception-flow`` -- the test feeds a deliberately non-canonical /
                            malformed / legacy event shape into a defensive or
-                           exception code path. A ``spec_kitty_events.*Payload``
+                           exception code path. A generated Events client
                            model cannot represent the shape (that's the point),
                            so a raw fixture is the correct unit-under-test
                            input.
@@ -449,7 +449,7 @@ class _CanonicalProducerVisitor(ast.NodeVisitor):
                     message=(
                         "hand-rolled event dict (keys event_type+payload) "
                         "outside a canonical model call -- construct via "
-                        "spec_kitty_events.lifecycle.*Payload or another "
+                        "a generated Events client model or another "
                         "canonical model"
                     ),
                 )

@@ -36,6 +36,7 @@ import yaml
 
 from runtime.next._internal_runtime import engine as _engine
 from runtime.next._internal_runtime import planner as _planner
+from runtime.next._internal_runtime import GuardVerdict
 from runtime.next._internal_runtime.schema import MissionPolicySnapshot, MissionRunSnapshot, MissionRuntimeError, MissionTemplate
 from runtime.next import runtime_bridge_retrospective as _retrospective
 
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from runtime.next._internal_runtime import MissionRunRef, NextDecision, ProgressionRecorder
-    from runtime.next._internal_runtime.engine import AdvancePlan, ResultType
+    from runtime.next._internal_runtime.engine import AdvancePlan, ResultType, TransitionGuardCheck
     from runtime.next._internal_runtime.events import RuntimeEventEmitter
     from mission_runtime import OwnedCheckout
     from runtime.next._internal_runtime.schema import PromptTransition, PromptTransitionGuard
@@ -175,8 +176,8 @@ def _asset_step_verdict(
     return site.memo[key], recorded
 
 
-def _step_guard_findings(agent: str | None, step_id: str, event: str | None, transition: PromptTransition, site: StepGuardSite | None = None) -> tuple[str, ...]:
-    """Why ``transition`` of ``step_id`` may not be taken, by its guards (empty when it may).
+def _step_guard_verdict(agent: str | None, step_id: str, event: str | None, transition: PromptTransition, site: StepGuardSite | None = None) -> GuardVerdict:
+    """How the guards of ``transition`` of ``step_id`` judge it: why it may not be taken (empty when it may), and each outcome.
 
     Built-in guards are evaluated by Core's builtins (``specify_cli.status.guards``:
     ``evaluate``, then ``decide``) against what a step transition supplies. That is
@@ -228,7 +229,19 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
         outcomes.append(evaluate(entry, definition, inputs))
     _allowed, refusals = decide(outcomes)
     assets = {guard.ref for guard in transition.guards if asset_reference(guard.implemented_by) is not None}
-    return tuple(_named(outcome, coded=outcome.guard in assets) for outcome in refusals)
+    return GuardVerdict(
+        refusals=tuple(_named(outcome, coded=outcome.guard in assets) for outcome in refusals),
+        outcomes=tuple(_recorded_outcome(outcome) for outcome in outcomes),
+    )
+
+
+def _recorded_outcome(outcome: GuardOutcome) -> dict[str, Any]:
+    """*outcome* as the write contract records it (``GuardOutcome``); a guard that never ran is ``indeterminate`` there."""
+    from specify_cli.status import GuardResult
+
+    result = outcome.result if outcome.result in (GuardResult.PASS, GuardResult.FAIL) else GuardResult.INDETERMINATE
+    findings = [{"message": message} for message in (outcome.cause, *outcome.findings) if message]
+    return {"guard": outcome.guard, "result": result.value, "blocking": outcome.blocking} | ({"findings": findings} if findings else {})
 
 
 def _named(outcome: GuardOutcome, *, coded: bool) -> str:
@@ -240,7 +253,7 @@ def _named(outcome: GuardOutcome, *, coded: bool) -> str:
     return f"[{outcome.refusal_code}] {detail}" if coded and outcome.refusal_code else detail
 
 
-def step_guard_check(agent: str | None, site: StepGuardSite | None = None) -> Callable[[str, str | None, PromptTransition], tuple[str, ...]]:
+def step_guard_check(agent: str | None, site: StepGuardSite | None = None) -> TransitionGuardCheck:
     """The guard check a ``next`` by ``agent`` injects into the engine (``guard_check``).
 
     The engine takes the one transition on the reported event whose guards pass under
@@ -249,8 +262,8 @@ def step_guard_check(agent: str | None, site: StepGuardSite | None = None) -> Ca
     is where asset guards run (:class:`StepGuardSite`); one site shares their verdicts.
     """
 
-    def check(step_id: str, event: str | None, transition: PromptTransition) -> tuple[str, ...]:
-        return _step_guard_findings(agent, step_id, event, transition, site)
+    def check(step_id: str, event: str | None, transition: PromptTransition) -> GuardVerdict:
+        return _step_guard_verdict(agent, step_id, event, transition, site)
 
     return check
 

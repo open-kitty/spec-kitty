@@ -224,7 +224,6 @@ from .wp_status_metadata import (
 # The canonical renderer of a ``StatusEvent`` as its ``WPStatusChanged`` payload
 # (#6449): the mission-state dry-run builds the payload through the contract model
 # instead of hand-shaping a second dict.
-from .wire_payload import build_status_event_payload
 from .wp_review import (
     review_override_of,
     resolve_snapshot_review,
@@ -545,6 +544,20 @@ def record_mission_event(
     return event_id
 
 
+def record_mission_events(
+    feature_dir: Path,
+    repo_root: Path,
+    events: "Sequence[tuple[MissionRowType, Mapping[str, Any]]]",
+    *,
+    actor: str,
+    expected_previous_event_id: str | None = None,
+) -> None:
+    """Write Mission-level rows as one ordered group, all or nothing (:func:`.mission_rows.record_mission_events`)."""
+    from .mission_rows import record_mission_events as _record_mission_events
+
+    _record_mission_events(feature_dir, repo_root, events, actor=actor, expected_previous_event_id=expected_previous_event_id)
+
+
 def mission_history(repo_root: Path, mission_id: str, event_types: "Sequence[MissionRowType]" = (), *, order: str = "asc", limit: int | None = None) -> "History":
     """The Mission's rows as served, in record order (:func:`.mission_rows.mission_history`)."""
     from .mission_rows import mission_history as _mission_history
@@ -603,6 +616,7 @@ __all__ = [
     "created_missions",
     "mission_history",
     "record_mission_event",
+    "record_mission_events",
     "mission_home",
     "require_mission_ledger",
     "require_project_activation",
@@ -747,7 +761,6 @@ __all__ = [
     "WPView",
     "reconstruct_wp_view",
     "resolved_group_from_state",
-    "build_status_event_payload",
     "review_override_of",
     "read_event_stream",
     "OwnedFilesDeclaration",

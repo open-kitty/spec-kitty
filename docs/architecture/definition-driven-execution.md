@@ -345,8 +345,6 @@ are listed under "Still to come".
   (`LIFECYCLE_NOT_RECORDABLE`). Tracked in #8538.
 - **Planning steps.** `analyze` and `tasks` are still keyed by step id (`STEP_GUARDS`). This is a named
   residual, #8447.
-- **Guard outcomes.** Guard outcomes on step transitions are not recorded yet. They wait on a carrier
-  in Events (spec-kitty-events #393).
 - **The CLI verbs.** `agent action implement` and `agent action review` still pick a work package by
   fixed states when none is named (implement: `planned`, then `in_progress`; review: `for_review`) and
   print the incumbent approve and reject commands (`mission_runtime/resolution.py`). They do not yet

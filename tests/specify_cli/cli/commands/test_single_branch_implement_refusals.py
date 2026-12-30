@@ -614,24 +614,22 @@ def test_review_lock_in_write_checkout_is_not_dirty(repo: Path) -> None:
 _OPS_FILE = "kitty-ops/lifecycle.jsonl"
 
 
-def _write_bookkeeping(repo: Path, mission_slug: str, *, ops_file: str = _OPS_FILE) -> None:
-    log = repo / "kitty-specs" / mission_slug / "mission-events.jsonl"
-    for path in (repo / ops_file, log):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('{"n": 1}\n', encoding="utf-8")
+def _write_bookkeeping(repo: Path, *, ops_file: str = _OPS_FILE) -> None:
+    path = repo / ops_file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"n": 1}\n', encoding="utf-8")
 
 
 def _form_collapsed_untracked(repo: Path, mission_slug: str) -> None:
-    _write_bookkeeping(repo, mission_slug)
+    _write_bookkeeping(repo)
 
 
 def _form_tracked_modified(repo: Path, mission_slug: str) -> None:
-    _write_bookkeeping(repo, mission_slug)
+    _write_bookkeeping(repo)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "commit bookkeeping")
-    for rel in (_OPS_FILE, f"kitty-specs/{mission_slug}/mission-events.jsonl"):
-        with (repo / rel).open("a", encoding="utf-8") as handle:
-            handle.write('{"n": 2}\n')
+    with (repo / _OPS_FILE).open("a", encoding="utf-8") as handle:
+        handle.write('{"n": 2}\n')
 
 
 def _form_partly_tracked_ops(repo: Path, mission_slug: str) -> None:
@@ -640,7 +638,7 @@ def _form_partly_tracked_ops(repo: Path, mission_slug: str) -> None:
     archived.write_text("{}\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "archived op record")
-    _write_bookkeeping(repo, mission_slug, ops_file="kitty-ops/op-closures.jsonl")
+    _write_bookkeeping(repo, ops_file="kitty-ops/op-closures.jsonl")
 
 
 @pytest.mark.parametrize(
@@ -663,7 +661,7 @@ def test_operator_edit_beside_next_bookkeeping_still_refuses_naming_only_the_edi
     """The exemption is not "any dirt": the refusal lists only the operator file (#5930)."""
     mission_slug = "impl-next-bookkeeping-edit"
     _build_mission(repo, mission_slug, "01JMPKNEXTBXXKKEEP00002000")
-    _write_bookkeeping(repo, mission_slug)
+    _write_bookkeeping(repo)
     (repo / "README.md").write_text("operator edit\n", encoding="utf-8")
     ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
 

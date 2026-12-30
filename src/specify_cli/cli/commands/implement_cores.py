@@ -312,24 +312,6 @@ def _drop_if(paths: Iterable[str], predicate: Callable[[str], bool]) -> list[str
     return [p for p in paths if not predicate(p)]
 
 
-def _is_coord_legacy_mission_event_log(repo_rel: str, coord_branch_for_filter: str | None) -> bool:
-    """True only for the retained direct-child event log on coord topology.
-
-    ``mission-events.jsonl`` is legacy observability, not planning input. A
-    retained primary copy may coexist with the newer coord-owned stream, so a
-    coord claim must leave this exact path untouched rather than trying to
-    stage or reconcile either stream. Keep this exception local to the claim
-    guard; globally classifying the filename as status/residue could make it
-    discardable by unrelated consumers. The caller must also prove the path is
-    still untracked before applying the exception.
-    """
-    if coord_branch_for_filter is None:
-        return False
-    from specify_cli.mission_v1.events import is_mission_event_log_path
-
-    return is_mission_event_log_path(repo_rel)
-
-
 def _status_paths_for_commit(entries: list[_PorcelainEntry], coord_branch_for_filter: str | None) -> list[str]:
     """The mission-directory paths to commit from ``git status`` entries.
 
@@ -704,17 +686,10 @@ def resolve_planning_artifact_staging(
     if structural:
         return PlanningArtifactStagingPlan(structural=structural, files_to_commit=[], status_paths_to_commit=[])
 
-    untracked_legacy_event_log_paths = {
-        entry.path for entry in entries if entry.xy == "??" and _is_coord_legacy_mission_event_log(entry.path, coord_branch_for_filter)
-    }
-
     def _self_write(repo_rel: str) -> bool:
         return _is_self_write_only_diff(repo_root, repo_rel, coord_branch_for_filter, git=git)
 
-    status_paths = _drop_if(
-        _status_paths_for_commit(entries, coord_branch_for_filter),
-        lambda p: p in untracked_legacy_event_log_paths,
-    )
+    status_paths = _status_paths_for_commit(entries, coord_branch_for_filter)
     if not auto_commit:
         status_paths = _drop_if(status_paths, _self_write)
     files_to_commit = list(status_paths)
@@ -733,7 +708,7 @@ def resolve_planning_artifact_staging(
         files_to_commit.extend(
             _drop_if(
                 extra_file_paths,
-                lambda p: is_status_state_path(p) or is_dossier_snapshot(p) or is_decisions_runtime_lock(p) or p in untracked_legacy_event_log_paths,
+                lambda p: is_status_state_path(p) or is_dossier_snapshot(p) or is_decisions_runtime_lock(p),
             )
         )
     files_to_commit = list(dict.fromkeys(files_to_commit))

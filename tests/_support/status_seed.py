@@ -139,11 +139,22 @@ def replace_status_rows(feature_dir: Path, rows: Iterable[Mapping[str, Any]]) ->
 
 
 def edit_status_rows(feature_dir: Path, edit: Callable[[dict[str, Any]], dict[str, Any] | None]) -> None:
-    """Record the Mission's history again with *edit* applied to each row (``None`` keeps the row)."""
+    """Record the Mission's history again with *edit* applied to each status row (``None`` keeps the row).
+
+    The rows of its run (``next``'s progression) are recorded again as they were.
+    """
+    from runtime.next.progression_record import recorded_run_rows
+    from specify_cli.status import MissionRowType, record_mission_events
+
     original = status_rows(feature_dir)
     edited = [edit(dict(row)) or row for row in original]
-    if edited != original:
-        replace_status_rows(feature_dir, edited)
+    if edited == original:
+        return
+    repo_root = feature_dir.parent.parent
+    run = recorded_run_rows(repo_root, feature_dir.name, mission_id=_mission_id(feature_dir))
+    replace_status_rows(feature_dir, edited)
+    if run:
+        record_mission_events(feature_dir, repo_root, [(MissionRowType(kind), payload) for kind, payload in run], actor="fixture")
 
 
 #: What a fixture's row need not say (the service mints the event id; the mission slug is the Mission's own).

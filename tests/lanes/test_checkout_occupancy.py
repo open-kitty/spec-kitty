@@ -497,20 +497,10 @@ def _modified_ops_file(repo: Path) -> None:
     _append_line(repo, "kitty-ops/lifecycle.jsonl")
 
 
-def _untracked_log(repo: Path) -> None:
-    _commit_file(repo, f"kitty-specs/{_SLUG}/meta.json")
-    _write_file(repo, f"kitty-specs/{_SLUG}/mission-events.jsonl")
-
-
-def _modified_log(repo: Path) -> None:
-    _commit_file(repo, f"kitty-specs/{_SLUG}/mission-events.jsonl")
-    _append_line(repo, f"kitty-specs/{_SLUG}/mission-events.jsonl")
-
-
 @pytest.mark.parametrize(
     "setup",
-    [_collapsed_ops_dir, _modified_ops_file, _untracked_log, _modified_log],
-    ids=["ops-collapsed-dir", "ops-tracked-modified", "log-untracked", "log-tracked-modified"],
+    [_collapsed_ops_dir, _modified_ops_file],
+    ids=["ops-collapsed-dir", "ops-tracked-modified"],
 )
 def test_dirty_paths_real_claim_list_accepts_next_bookkeeping(tmp_path: Path, setup: Callable[[Path], None]) -> None:
     repo = tmp_path / "repo"
@@ -533,16 +523,16 @@ def _sibling_spec(repo: Path) -> str:
     return f"kitty-specs/{_SLUG}/spec.md"
 
 
-def _log_backup(repo: Path) -> str:
+def _unlisted_mission_file(repo: Path) -> str:
     _commit_file(repo, f"kitty-specs/{_SLUG}/meta.json")
-    _write_file(repo, f"kitty-specs/{_SLUG}/mission-events.jsonl.bak")
-    return f"kitty-specs/{_SLUG}/mission-events.jsonl.bak"
+    _write_file(repo, f"kitty-specs/{_SLUG}/notes.jsonl")
+    return f"kitty-specs/{_SLUG}/notes.jsonl"
 
 
-def _other_mission_log(repo: Path) -> str:
+def _other_mission_file(repo: Path) -> str:
     _commit_file(repo, f"kitty-specs/{_OTHER_SLUG}/meta.json")
-    _write_file(repo, f"kitty-specs/{_OTHER_SLUG}/mission-events.jsonl")
-    return f"kitty-specs/{_OTHER_SLUG}/mission-events.jsonl"
+    _write_file(repo, f"kitty-specs/{_OTHER_SLUG}/notes.jsonl")
+    return f"kitty-specs/{_OTHER_SLUG}/notes.jsonl"
 
 
 def _operator_file(repo: Path) -> str:
@@ -552,8 +542,8 @@ def _operator_file(repo: Path) -> str:
 
 @pytest.mark.parametrize(
     "offender",
-    [_lookalike_ops, _sibling_spec, _log_backup, _other_mission_log, _operator_file],
-    ids=["lookalike-ops", "same-mission-spec", "log-backup", "other-mission-log", "operator-file"],
+    [_lookalike_ops, _sibling_spec, _unlisted_mission_file, _other_mission_file, _operator_file],
+    ids=["lookalike-ops", "same-mission-spec", "unlisted-mission-file", "other-mission-file", "operator-file"],
 )
 def test_dirty_paths_real_claim_list_still_refuses_look_alikes(tmp_path: Path, offender: Callable[[Path], str]) -> None:
     """Each offender sits beside the accepted bookkeeping; a sibling is committed first
@@ -562,7 +552,6 @@ def test_dirty_paths_real_claim_list_still_refuses_look_alikes(tmp_path: Path, o
     _init_repo(repo)
     _write_file(repo, "kitty-ops/lifecycle.jsonl")
     _commit_file(repo, f"kitty-specs/{_SLUG}/meta.json")
-    _write_file(repo, f"kitty-specs/{_SLUG}/mission-events.jsonl")
     offending_path = offender(repo)
 
     assert dirty_paths(repo, owned_prefixes=_owned_status_prefixes(_SLUG)) == [offending_path]

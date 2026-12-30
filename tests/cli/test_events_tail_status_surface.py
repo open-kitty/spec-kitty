@@ -18,7 +18,7 @@ from ulid import ULID
 from specify_cli.cli.commands import events as events_cli
 from specify_cli.status import StatusEvent, read_events, served_status
 from tests._factories.coord_mission import COORD_TOPOLOGIES, CoordMission, make_coord_mission
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -88,8 +88,8 @@ def test_the_stream_prints_a_row_recorded_after_it_started(coord: CoordMission, 
 
     follow = served_status.follow_served_rows
 
-    def _following(feature_dir: Path, *, after: str | None = None) -> Iterator[dict[str, object]]:
-        return follow(feature_dir, after=after, sleep_fn=_record_one)
+    def _following(feature_dir: Path, kind: str, *, after: str | None = None) -> Iterator[dict[str, object]]:
+        return follow(feature_dir, kind, after=after, sleep_fn=_record_one)
 
     monkeypatch.setattr(events_cli, "follow_served_rows", _following)
 
@@ -97,6 +97,16 @@ def test_the_stream_prints_a_row_recorded_after_it_started(coord: CoordMission, 
 
     assert rows[:-1] == everything
     assert rows[-1]["wp_id"] == "WP77"
+
+
+def test_the_mission_kind_prints_the_missions_own_rows(coord: CoordMission) -> None:
+    start_ledger(coord.root_mission_dir)
+
+    rows = _rows(_tail(coord.repo_root, coord.mission_dir_name, "--log", "mission", "--json", "--once"))
+
+    assert rows[0]["event_type"] == "MissionCreated"
+    assert all("event_id" in row and "wp_id" not in row for row in rows)
+    assert _rows(_tail(coord.repo_root, coord.mission_dir_name, "--log", "mission", "--json", "--once", "--from-event", str(rows[0]["event_id"]))) == rows[1:]
 
 
 def test_the_default_output_is_one_readable_line_per_row(coord: CoordMission) -> None:

@@ -229,9 +229,8 @@ def test_landed_mission_terminal_neither_materializes_nor_reports(tmp_path: Path
     """A landed Mission's terminal run leaves its coordination worktree alone (FR-004, SC-003).
 
     Its status home is the consolidated target (the read door's ``CONSOLIDATED_TARGET``), so
-    locating its event log must not materialize or restore the coordination worktree, and with
-    nothing materialized there is nothing to report. No ``MissionNextInvoked`` row is written
-    (retired, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
+    a terminal ``next`` must not materialize or restore the coordination worktree, and with
+    nothing materialized there is nothing to report.
     """
     repo, slug, coord_root, coord_mission_dir = _landed_coord_mission(tmp_path, arm, cell)
 
@@ -244,9 +243,6 @@ def test_landed_mission_terminal_neither_materializes_nor_reports(tmp_path: Path
         assert not coord_root.exists(), "a landed Mission's coordination worktree was materialized"
     else:
         assert not coord_mission_dir.exists(), "a landed Mission's empty coordination worktree was restored"
-    row_log = repo / "kitty-specs" / slug / "mission-events.jsonl"
-    rows = [json.loads(line) for line in row_log.read_text(encoding="utf-8").splitlines()] if row_log.is_file() else []
-    assert not any(row.get("type") == "MissionNextInvoked" for row in rows), "a retired MissionNextInvoked row was written"
 
 
 def _tree_files(root: Path) -> set[Path]:
@@ -257,10 +253,8 @@ def _tree_files(root: Path) -> set[Path]:
 def test_landed_mission_with_a_retained_materialized_worktree_writes_to_primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arm: str) -> None:
     """A landed Mission whose coordination worktree is retained and still materialized (``--retain-worktrees``).
 
-    The door reads its status from the consolidated target (``CONSOLIDATED_TARGET``), so the
-    event log is located in the PRIMARY Mission directory, never in the retained coordination
-    worktree; nothing is reported and nothing is created there. No ``MissionNextInvoked`` row is
-    written (retired, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
+    The door reads its status from the consolidated target (``CONSOLIDATED_TARGET``), so
+    nothing is reported and nothing is created in the retained coordination worktree.
     """
     repo, slug, coord_root, coord_mission_dir = _landed_coord_mission(tmp_path, arm, MATERIALIZED)
     assert coord_mission_dir.is_dir()
@@ -271,9 +265,6 @@ def test_landed_mission_with_a_retained_materialized_worktree_writes_to_primary(
     payload = json.loads(stdout)
     assert payload["kind"] == "terminal", payload
     assert "remediation" not in payload
-    row_log = repo / "kitty-specs" / slug / "mission-events.jsonl"
-    rows = [json.loads(line) for line in row_log.read_text(encoding="utf-8").splitlines()] if row_log.is_file() else []
-    assert not any(row.get("type") == "MissionNextInvoked" for row in rows), "a retired MissionNextInvoked row was written"
     assert _tree_files(coord_root) == coord_files_before, "the retained coordination worktree was written to"
 
 

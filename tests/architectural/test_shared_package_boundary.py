@@ -11,11 +11,7 @@ pytestmark = pytest.mark.architectural
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
-# post-convergence-governance-01M1TMPH / WP03 (D6): drop the retired ``doctrine`` shim
-# (src/doctrine.py — src/doctrine/ has 0 tracked files, so it scanned vacuously) and add the
-# real live top-level packages ``mission_runtime`` + ``glossary`` so the retired-import scan
-# covers every production root, not a stale subset.
-_PRODUCTION_ROOTS = tuple(_SRC / name for name in ("specify_cli", "runtime", "charter", "glossary", "kernel", "mission_runtime"))
+_PRODUCTION_ROOTS = tuple(_SRC / name for name in ("specify_cli", "runtime", "kernel", "mission_runtime"))
 
 
 def _forbidden_imports(roots: tuple[Path, ...], prefix: str) -> list[str]:
@@ -49,12 +45,17 @@ def _assert_live_negative_import_guard(
     assert _forbidden_imports((planted,), forbidden_prefix)
 
     clean = tmp_path / "clean.py"
-    clean.write_text("from spec_kitty_events import Event\n", encoding="utf-8")
+    clean.write_text("from openkitty_events_mission_write_client import ApiClient\n", encoding="utf-8")
     assert _forbidden_imports((clean,), forbidden_prefix) == []
 
 
 def test_production_never_imports_retired_runtime_package(tmp_path: Path) -> None:
     _assert_live_negative_import_guard(tmp_path, "spec_kitty_runtime")
+
+
+def test_production_never_imports_the_retired_events_package(tmp_path: Path) -> None:
+    """Core reaches Events through its services and their generated clients, never the Python package (WP08)."""
+    _assert_live_negative_import_guard(tmp_path, "spec_kitty_events")
 
 
 def test_production_never_imports_retired_vendored_events(tmp_path: Path) -> None:

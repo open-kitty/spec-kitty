@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Resolve the ``spec-kitty-events`` revision the warmup environment must carry.
+"""Resolve the Events revision the warmup environment must carry.
+
+Core installs two clients spec-kitty-events generates from its ledger contracts and releases
+together (:data:`EVENTS_PACKAGES`), so one version names both; two different ones are refused.
 
 ``.github/actions/warmup`` builds one editable test environment per run and keys its
 dependency cache on the revision it resolved. That revision used to be an input with
-an explicit default, which drifted from ``uv.lock`` (``>=11.3.0,<12``) and became a
+an explicit default, which drifted from ``uv.lock`` and became a
 second authority that lied: ``uv sync --frozen`` installs the locked version whatever
 the input said, so the cache key advertised an environment nobody built. This script
 is the one resolver instead:
@@ -15,15 +18,13 @@ is the one resolver instead:
   resolving it from the lock would make it a no-op.
 
 Full mode follows the resolution configuration ``pyproject.toml`` declares rather than
-a fixed host (#8398). It used to ask PyPI's JSON API, which stopped carrying
-``spec-kitty-events`` at 12.0.0 (GitHub Releases only, served by core's release index;
-ADR 2026-04-25-1 Amendment 2026-12-17): it resolved 11.5.0, outside the declared
-``>=12.0.0,<13``, and every nightly full-mode warm-up failed. Now the candidate indexes are
+a fixed host (#8398). Events releases on GitHub only and core's release
+index serves it (ADR 2026-04-25-1 Amendment 2026-12-17). The candidate indexes are
 the ``[[tool.uv.index]]`` entries in declaration order, then PyPI unless an index is marked
 ``default`` (``explicit`` indexes serve only pinned sources, of which core has none), and
 the first index that lists the package is the only one consulted: uv's default
 ``first-index`` strategy. Among that index's non-yanked final releases the newest that
-satisfies the ``[project].dependencies`` specifier wins, the same answer ``uv lock
+satisfies the ``[project].dependencies`` specifier of both clients wins, the same answer ``uv lock
 --upgrade-package`` gives the nightly ``events-latest`` lane.
 
 It prints exactly the version to stdout and a stable ``WARMUP_*`` code on stderr,
@@ -44,7 +45,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-EVENTS_PACKAGE = "spec-kitty-events"
+EVENTS_PACKAGES = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 PYPI_SIMPLE_URL = "https://pypi.org/simple/"
 
 WARMUP_MODE_INVALID = "WARMUP_MODE_INVALID"
@@ -77,14 +78,14 @@ class EventsRevError(RuntimeError):
         self.code = code
 
 
-def _version(value: Any, source: str, code: str) -> str:
-    """*value* as a usable revision, or a coded refusal naming *source*."""
+def _version(value: Any, source: str, code: str, package: str) -> str:
+    """*value* as a usable revision of *package*, or a coded refusal naming *source*."""
     if not isinstance(value, str) or not _VERSION_RE.fullmatch(value):
-        raise EventsRevError(code, f"{source} does not record a usable {EVENTS_PACKAGE} version: {value!r}")
+        raise EventsRevError(code, f"{source} does not record a usable {package} version: {value!r}")
     return value
 
 
-def locked_version(lock_path: Path = _DEFAULT_LOCK, *, package: str = EVENTS_PACKAGE) -> str:
+def locked_version(lock_path: Path, package: str) -> str:
     """The version *lock_path* locks for *package* — the one a frozen sync installs."""
     path = Path(lock_path)
     try:
@@ -100,7 +101,7 @@ def locked_version(lock_path: Path = _DEFAULT_LOCK, *, package: str = EVENTS_PAC
             WARMUP_EVENTS_UNLOCKED,
             f"{path} locks no {package}; pr mode has no revision to install (run `uv lock` in the checkout)",
         )
-    versions = {_version(entry.get("version"), str(path), WARMUP_EVENTS_INVALID) for entry in entries}
+    versions = {_version(entry.get("version"), str(path), WARMUP_EVENTS_INVALID, package) for entry in entries}
     if len(versions) > 1:
         names = ", ".join(sorted(versions))
         raise EventsRevError(WARMUP_EVENTS_INVALID, f"{path} locks {package} at more than one version ({names}); the warmup environment cannot name one revision")
@@ -141,7 +142,7 @@ def candidate_indexes(pyproject: dict[str, Any]) -> list[str]:
     return [url if url.endswith("/") else f"{url}/" for url in urls]
 
 
-def requirement_specifiers(pyproject: dict[str, Any], package: str = EVENTS_PACKAGE) -> list[tuple[str, tuple[int, ...]]]:
+def requirement_specifiers(pyproject: dict[str, Any], package: str) -> list[tuple[str, tuple[int, ...]]]:
     """The version bounds ``[project].dependencies`` declares for *package*."""
     for requirement in pyproject.get("project", {}).get("dependencies", []):
         match = _REQUIREMENT_NAME_RE.fullmatch(str(requirement).split(";", 1)[0])
@@ -176,7 +177,7 @@ def _satisfies(version: tuple[int, ...], specifiers: Sequence[tuple[str, tuple[i
     return all(checks[op](version, bound) for op, bound in specifiers)
 
 
-def listed_final_versions(page: str, package: str = EVENTS_PACKAGE) -> set[str]:
+def listed_final_versions(page: str, package: str) -> set[str]:
     """Final-release versions a PEP 503 project page offers, yanked files left out."""
     prefix = _normalize(package)
     versions: set[str] = set()
@@ -208,27 +209,39 @@ def _fetch_index_page(url: str) -> str | None:
         raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"cannot read {url}: {exc}") from exc
 
 
-def latest_allowed_version(
-    pyproject_path: Path = _DEFAULT_PYPROJECT,
-    *,
-    package: str = EVENTS_PACKAGE,
-    fetch: Fetcher | None = None,
-) -> str:
-    """The newest final release of *package* that the project's index and requirement allow."""
-    pyproject = _read_pyproject(pyproject_path)
+def allowed_versions(pyproject: dict[str, Any], package: str, reader: Fetcher) -> set[str]:
+    """The final releases of *package* that the project's index and requirement allow (never empty)."""
     specifiers = requirement_specifiers(pyproject, package)
-    reader = _fetch_index_page if fetch is None else fetch
     for index in candidate_indexes(pyproject):
         url = f"{index}{_normalize(package)}/"
         page = reader(url)
         if page is None:
             continue  # not on this index; uv moves on to the next one
-        allowed = [v for v in listed_final_versions(page, package) if _satisfies(_release(v), specifiers)]
+        allowed = {v for v in listed_final_versions(page, package) if _satisfies(_release(v), specifiers)}
         if not allowed:
             # first-index: uv does not fall through once an index lists the project.
             raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"{url} lists no final {package} release that pyproject.toml allows")
-        return max(allowed, key=_release)
+        return allowed
     raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"no index pyproject.toml declares lists {package}")
+
+
+def locked_revision(lock_path: Path = _DEFAULT_LOCK) -> str:
+    """The one version *lock_path* locks both clients at."""
+    locked = {package: locked_version(lock_path, package) for package in EVENTS_PACKAGES}
+    if len(set(locked.values())) > 1:
+        names = ", ".join(f"{package} {version}" for package, version in locked.items())
+        raise EventsRevError(WARMUP_EVENTS_INVALID, f"{lock_path} locks the Events clients at different versions ({names}); they are released together")
+    return next(iter(locked.values()))
+
+
+def latest_allowed_revision(pyproject_path: Path = _DEFAULT_PYPROJECT, *, fetch: Fetcher | None = None) -> str:
+    """The newest final release both clients have that the project's index and requirement allow."""
+    pyproject = _read_pyproject(pyproject_path)
+    reader = _fetch_index_page if fetch is None else fetch
+    shared = set.intersection(*(allowed_versions(pyproject, package, reader) for package in EVENTS_PACKAGES))
+    if not shared:
+        raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"no release pyproject.toml allows carries both {' and '.join(EVENTS_PACKAGES)}")
+    return max(shared, key=_release)
 
 
 def resolve(
@@ -240,9 +253,9 @@ def resolve(
 ) -> str:
     """The revision *mode* requires: the lock's version for ``pr``, the newest allowed release for ``full``."""
     if mode == "pr":
-        return locked_version(lock_path)
+        return locked_revision(lock_path)
     if mode == "full":
-        return latest_allowed_version(pyproject_path, fetch=fetch)
+        return latest_allowed_revision(pyproject_path, fetch=fetch)
     raise EventsRevError(WARMUP_MODE_INVALID, f"unknown warmup mode {mode!r} (expected one of: {', '.join(_MODES)})")
 
 

@@ -3,13 +3,11 @@
 Mission ``design-phase-orchestrator-api-01M1HE6M``, WP02. The side effects of a
 ``next`` invocation -- ``pair_previous_lifecycle_record`` and
 ``write_issuance_lifecycle_record`` -- live in one extracted, shared seam
-(``runtime.next.next_invocation_lifecycle``), beside ``mission_event_log_write``,
-which locates the Mission event log ``next`` commits. The third effect, a
-``MissionNextInvoked`` row, is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
+(``runtime.next.next_invocation_lifecycle``).
 
 :func:`assert_lifecycle_seam_effects` is a caller-agnostic regression helper
-that fails if a caller stops writing the issuance-lifecycle-record store, or
-writes a ``MissionNextInvoked`` row again. Its answer-path callers (``next --answer`` and
+that fails if a caller stops writing the issuance-lifecycle-record store or the
+advance's rows. Its answer-path callers (``next --answer`` and
 the orchestrator-api ``answer-decision`` verb) were retired with the runtime
 decision-input mechanism (ruling (c), 20 December 2026); the advancing
 ``next --result`` path drives it now.
@@ -28,20 +26,19 @@ import pytest
 from typer.testing import CliRunner
 
 from runtime.next.next_invocation_lifecycle import (
-    mission_event_log_write,
     pair_previous_lifecycle_record,
     write_issuance_lifecycle_record,
 )
 
 from specify_cli import app as cli_app
 from specify_cli.invocation.lifecycle import read_lifecycle_records
-from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
 
 from tests.runtime._next_mission_scaffold import direct_on_main_meta
 from tests._factories import provision_test_charter
+from tests._support.progression import progression_rows
 from tests._support.status_seed import start_ledger
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("real_events")]
 
 runner = CliRunner()
 
@@ -50,68 +47,50 @@ runner = CliRunner()
 # and so ruff does not flag the seam import as unused.
 _SEAM_FUNCTIONS: tuple[Callable[..., Any], ...] = (
     pair_previous_lifecycle_record,
-    mission_event_log_write,
     write_issuance_lifecycle_record,
 )
 
 _MISSION_SLUG = "042-lifecycle-seam-feature"
 
 
-def _event_log_rows(feature_dir: Path) -> list[dict[str, Any]]:
-    log = feature_dir / MISSION_EVENTS_FILE
-    if not log.is_file():
-        return []
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
 _MISSION_TYPE = "lifecycle-seam-mission"
 
 
 def assert_lifecycle_seam_effects(
-    feature_dir: Path,
     repo_root: Path,
     mission_slug: str,
     run_action: Callable[[], None],
 ) -> None:
-    """Assert ``run_action`` exercised the lifecycle-seam side effects, and wrote no retired row.
+    """Assert ``run_action`` exercised the lifecycle-seam side effects.
 
     ``run_action``: zero-arg callable performing the action under test.
 
-    Snapshots the mission-events log and the issuance-lifecycle-record store
+    Snapshots the Mission's recorded rows and the issuance-lifecycle-record store
     before and after ``run_action()``, then asserts (via plain ``assert`` --
     this repo's pytest-native style, no bool return) that:
 
-    1. ``mission-events.jsonl`` gained rows (the progression record), none of
-       them a retired ``MissionNextInvoked`` row.
+    1. The Mission's ledger gained progression rows.
     2. The count of paired (``completed``/``failed``) lifecycle records
        increased (``pair_previous_lifecycle_record`` paired an outstanding
        ``started`` record).
     3. The count of ``started`` lifecycle records increased
        (``write_issuance_lifecycle_record`` wrote a new issuance record).
 
-    A failing assertion here points directly at which seam effect regressed -- mission_slug is accepted for symmetry with a
-    future caller that needs it to scope its own read, even though the CLI
-    path here reads via ``repo_root``/``feature_dir`` alone.
+    A failing assertion here points directly at which seam effect regressed.
     """
-    del mission_slug  # accepted for shape-symmetry
-
-    events_before = _event_log_rows(feature_dir)
+    rows_before = progression_rows(repo_root, mission_slug)
     records_before = read_lifecycle_records(repo_root)
     paired_before = sum(1 for r in records_before if r.phase != "started")
     started_before = sum(1 for r in records_before if r.phase == "started")
 
     run_action()
 
-    events_after = _event_log_rows(feature_dir)
+    rows_after = progression_rows(repo_root, mission_slug)
     records_after = read_lifecycle_records(repo_root)
     paired_after = sum(1 for r in records_after if r.phase != "started")
     started_after = sum(1 for r in records_after if r.phase == "started")
 
-    new_events = events_after[len(events_before) :]
-    assert new_events, "expected the advance to append its progression rows to mission-events.jsonl"
-    assert not any(e.get("type") == "MissionNextInvoked" for e in new_events), (
-        f"MissionNextInvoked is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4); new mission-events.jsonl entries: {new_events!r}"
-    )
+    assert len(rows_after) > len(rows_before), "expected the advance to record its progression rows"
     assert paired_after > paired_before, (
         f"expected pair_previous_lifecycle_record to pair an outstanding `started` record (paired count {paired_before} -> {paired_after})"
     )
@@ -188,7 +167,6 @@ class TestNextAdvanceLifecycleSeamEffects:
         repo_root = _scaffold_project(tmp_path, mission_slug=_MISSION_SLUG, mission_type=_MISSION_TYPE)
         _write_three_step_mission(repo_root, _MISSION_TYPE, _MISSION_SLUG)
         monkeypatch.chdir(repo_root)
-        feature_dir = repo_root / "kitty-specs" / _MISSION_SLUG
         agent = "wp02-seam-test"
 
         # --- setup: issue `step_one`, so an outstanding `started` record exists
@@ -209,7 +187,7 @@ class TestNextAdvanceLifecycleSeamEffects:
             assert advance_result.exit_code == 0, advance_result.output
             assert json.loads(advance_result.stdout)["kind"] == "step"
 
-        assert_lifecycle_seam_effects(feature_dir, repo_root, _MISSION_SLUG, run_action)
+        assert_lifecycle_seam_effects(repo_root, _MISSION_SLUG, run_action)
 
 
 # ---------------------------------------------------------------------------
@@ -473,14 +451,3 @@ class TestSeamFunctionsFailClosedBranches:
 
         # Must not raise -- the lifecycle log is observability only.
         write_issuance_lifecycle_record("agent", mission_slug, tmp_path, decision)
-
-    def test_mission_event_log_write_degrades_to_none_on_exception(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        # WP06 (FR-009): resolved through the status write seam; an unresolvable Mission degrades to None.
-        monkeypatch.setattr(
-            "runtime.next.next_invocation_lifecycle.placement_seam",
-            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("boom")),
-        )
-        decision = SimpleNamespace(kind="query", action=None, wp_id=None, mission_state=None, mission="no-such-mission")
-
-        # Must not raise -- locating the log never breaks ``next``.
-        assert mission_event_log_write("no-such-mission", tmp_path, decision) is None

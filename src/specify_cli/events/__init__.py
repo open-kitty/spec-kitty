@@ -1,13 +1,1 @@
-"""Event log integration package.
-
-Public API:
-    EventAdapter: Adapter for spec-kitty-events library integration.
-    HAS_LIBRARY: Whether the optional spec-kitty-events library is installed.
-"""
-
-from .adapter import EventAdapter, HAS_LIBRARY
-
-__all__ = [
-    "EventAdapter",
-    "HAS_LIBRARY",
-]
+"""The write-service client behind Core's work-package transition port, and the decision log wrap."""

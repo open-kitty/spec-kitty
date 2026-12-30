@@ -2220,7 +2220,6 @@ _COMPOSITE_ROUTING: dict[str, _CompositeRoute] = {
         "specify-cli-rest",
         ("tests/specify_cli/session_presence",),
     ),
-    "mission_v1": ("platform", "specify-cli-rest", ("tests/specify_cli/mission_v1",)),
     "mission_loader": ("platform", "specify-cli-rest", ("tests/unit/mission_loader",)),
     "events": ("platform", "specify-cli-rest", ("tests/specify_cli/events",)),
     "paths": ("platform", "specify-cli-rest", ("tests/paths",)),

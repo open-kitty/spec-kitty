@@ -14,6 +14,7 @@ import pytest
 
 from specify_cli.mission_loader import run_custom_mission
 from tests._support.mission_definition import record_mission_type, write_definition
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit]
 
@@ -70,10 +71,14 @@ def test_a_key_other_than_the_recorded_definition_id_is_refused(tmp_path: Path) 
     assert (result.exit_code, result.envelope["error_code"]) == (2, "MISSION_TYPE_CONFLICT")
 
 
+@pytest.mark.usefixtures("real_events")
 def test_the_recorded_definition_starts_the_run(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     mission_dir = _mission(repo, "m1", "acme")
     record_mission_type(mission_dir, "acme", source=write_definition(tmp_path / "acme", "acme", ("draft", "review")))
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    (mission_dir / "meta.json").write_text(json.dumps({**meta, "mission_id": "01KVNQWDGERZ0000000000000A"}), encoding="utf-8")
+    start_ledger(mission_dir)
 
     result = run_custom_mission("acme", "m1", repo)
 

@@ -35,7 +35,6 @@ from mission_runtime import MissionArtifactKind, placement_seam
 # path never loads them (tests/specify_cli/next/test_next_import_footprint.py).
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
-    from runtime.next.next_invocation_lifecycle import MissionEventLogWrite
     from runtime.next.decision import AnalysisCurrency, AnalysisVerdict, Decision
     from specify_cli.context.mission_resolver import MissionListing
     from specify_cli.decisions.models import DecisionError
@@ -390,12 +389,6 @@ def _decide_and_pair(
     return decision
 
 
-#: The code of an advance whose progression record is not committed (Operator ruling of 23 Dec 2026).
-_PROGRESSION_RECORD_UNCOMMITTED = "PROGRESSION_RECORD_UNCOMMITTED"
-#: The code of an advance refused because its record could never be committed where it is written.
-_PROGRESSION_RECORD_UNCOMMITTABLE = "PROGRESSION_RECORD_UNCOMMITTABLE"
-
-
 def _dispatch_advancing_mode(
     agent: str,
     mission_slug: str,
@@ -413,59 +406,14 @@ def _dispatch_advancing_mode(
     catch and the lifecycle pairing, :func:`_decide_and_pair`; lifecycle write,
     owned-checkout commit, and decision printing) so ``next_step`` stays a thin router.
     """
-    if owned is None:
-        _commit_pending_progression_or_exit(agent, mission_slug, repo_root, json_output)
     decision = _decide_and_pair(agent, mission_slug, result, repo_root, json_output, owned=owned, **({} if event is None else {"event": event}))
-    # A refusal because the log cannot be committed where it is written (a protected branch,
-    # a detached HEAD) wrote nothing to it, so there is nothing to commit. ``next`` writes no
-    # row of its own there: MissionNextInvoked is retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4).
-    # An owned checkout commits its own changeset below.
-    uncommittable = getattr(decision, "error_code", None) == _PROGRESSION_RECORD_UNCOMMITTABLE
-    event_log = None if uncommittable or owned is not None else _mission_event_log_write(mission_slug, repo_root, decision)
-    recorded = bool(getattr(decision, "progression_recorded", False))
-    if owned is None and recorded and (event_log is None or not event_log.should_commit):
-        # The advance recorded progression, but where it went cannot be committed from here:
-        # never report it as a durable success, under --json included.
-        decision.error_code = _PROGRESSION_RECORD_UNCOMMITTED
-        _print_decision(decision, json_output, owned=owned)
-        print(
-            "Error: PROGRESSION_RECORD_UNCOMMITTED: this advance's progression record was written but its location "
-            "could not be resolved for a commit, so the advance is not durable. The next `next` commits it before "
-            "advancing, or refuses.",
-            file=sys.stderr,
-        )
-        raise typer.Exit(1)
-    if owned is None and event_log is not None and event_log.should_commit:
-        # #5938: commit the log where it was written; the owned path commits its own changeset below.
-        from specify_cli.mission_v1.events import commit_event_row
+    if owned is None and str(getattr(decision, "kind", "")) == "terminal":
+        # Reaching the definition's end writes the retrospective record; the owned path commits its own changeset below.
+        from specify_cli.cli.commands._end_of_run_commit import commit_end_of_run_files
 
-        from specify_cli.mission_v1.events import end_of_run_paths
-
-        # Reaching the definition's end also writes the retrospective capture's files beside the
-        # record; they are committed with it, so the next command finds a clean checkout.
-        at_end = recorded and str(getattr(decision, "kind", "")) == "terminal"
-        committed = commit_event_row(
-            Path(str(repo_root)),
-            mission_slug,
-            event_log,
-            warn=lambda message: print(f"Warning: {message}", file=sys.stderr),
-            required=recorded,
-            extra_paths=end_of_run_paths(event_log.log_path, event_log.surface_root) if at_end else (),
-        )
-        if not committed:
-            # The advance is recorded in the working copy of the Mission's progression
-            # record but not committed: say so and fail, never report a silent success. The
-            # step stays issued (the next ``next`` commits the record before advancing), and
-            # the JSON names the failure, so an agent loop reading only stdout sees it too.
-            decision.error_code = _PROGRESSION_RECORD_UNCOMMITTED
-            _print_decision(decision, json_output, owned=owned)
-            print(
-                f"Error: PROGRESSION_RECORD_UNCOMMITTED: this advance is recorded in {event_log.log_path} and in the run's local cache, "
-                "but the record could not be committed, so the advance is not durable. The next `next` commits it before advancing, "
-                "or refuses; commit it yourself to clear it.",
-                file=sys.stderr,
-            )
-            raise typer.Exit(1)
+        warning = commit_end_of_run_files(Path(str(repo_root)), mission_slug)
+        if warning is not None:
+            print(f"Warning: {warning}", file=sys.stderr)
 
     # WP05 (#843): write the `started` lifecycle record AFTER the decision is
     # finalised but BEFORE returning to the agent, so the record exists iff
@@ -500,48 +448,6 @@ def _dispatch_advancing_mode(
 
     if decision.kind == "blocked":
         raise typer.Exit(1)
-
-
-def _commit_pending_progression_or_exit(agent: str, mission_slug: str, repo_root: object, json_output: bool) -> None:
-    """Commit an earlier advance's uncommitted progression record before advancing again, or refuse.
-
-    An advance whose record was written but not committed failed, and said so; the
-    run's cache already holds it. Committing those rows first, rather than advancing
-    past them, keeps the record whole and never writes a transition twice. When the
-    commit still fails nothing is advanced, and the refusal is a ``blocked`` decision
-    naming the commit's own cause (Operator ruling of 23 Dec 2026).
-    """
-    from kernel.clock import now_utc_iso
-    from runtime.next.decision import Decision, DecisionKind
-    from runtime.next.next_invocation_lifecycle import pending_mission_event_log
-    from specify_cli.mission_v1.events import commit_event_row, has_uncommitted_progression
-
-    root = Path(str(repo_root))
-    write = pending_mission_event_log(root, mission_slug)
-    if write is None or not write.should_commit or not has_uncommitted_progression(write.log_path, write.surface_root):
-        return
-    causes: list[str] = []
-    if commit_event_row(root, mission_slug, write, warn=causes.append, required=True):
-        return
-    reason = (
-        f"{write.log_path} holds an earlier advance whose record is not committed, so nothing was advanced"
-        + (f": {'; '.join(causes)}" if causes else "")
-        + ". Commit it, then run next again."
-    )
-    decision = Decision(
-        kind=DecisionKind.blocked,
-        agent=agent,
-        mission_slug=mission_slug,
-        mission="",
-        mission_state="unknown",
-        timestamp=now_utc_iso(),
-        reason=reason,
-        error_code=_PROGRESSION_RECORD_UNCOMMITTED,
-    )
-    _print_decision(decision, json_output, owned=None)
-    if not json_output:
-        print(f"Error: PROGRESSION_RECORD_UNCOMMITTED: {reason}", file=sys.stderr)
-    raise typer.Exit(1)
 
 
 def _commit_owned_next_mutations(owned: OwnedCheckout) -> None:
@@ -1239,17 +1145,6 @@ def _run_query_mode(
                 print(f"  Next: {next_step}", file=sys.stderr)
         raise typer.Exit(1) from exc
     _print_decision(decision, json_output, owned=owned)
-
-
-def _mission_event_log_write(mission_slug: str, repo_root: object, decision: object) -> MissionEventLogWrite | None:
-    """Where the Mission's ``mission-events.jsonl`` is written, through the shared seam.
-
-    A private, patchable module-level name, like ``_pair_previous_lifecycle_record``
-    above; the implementation is ``runtime.next.next_invocation_lifecycle.mission_event_log_write``.
-    """
-    from runtime.next.next_invocation_lifecycle import mission_event_log_write
-
-    return mission_event_log_write(mission_slug, repo_root, decision)
 
 
 def _print_decision(

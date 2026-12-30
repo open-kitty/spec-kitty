@@ -1,7 +1,7 @@
 """The structured status actor and its readers (#6400, FR-004, FR-006, FR-012..FR-014).
 
 Phase split (operator decision 2026-10-27, spec C-006): writers emit the 4-key actor
-``{tool, role, profile, model}`` that ``spec_kitty_events`` 11's diary decoder accepts;
+``{tool, role, profile, model}`` that the Events services accept;
 the WP-frontmatter fill and ``profile_source`` on the wire wait for the events release.
 
 * :func:`build_status_actor` — exactly four keys; ``profile`` from the dispatch binding,
@@ -19,7 +19,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from spec_kitty_events.diary import decode_actor as diary_decode_actor
 
 from specify_cli.status.actor import ActorRole, actor_from_option, build_status_actor, build_system_actor, compose_status_actor, role_for_hop, role_for_wp
 from specify_cli.status.emit import build_resolved_actor, build_self_asserting_actor
@@ -152,12 +151,11 @@ def test_build_status_actor_empty_tool_segment_raises() -> None:
         (None, "claude:opus:seg:reviewer"),
     ],
 )
-def test_build_status_actor_is_what_both_decoders_accept(binding: ResolvedBinding | None, agent: str | None) -> None:
-    """Every written actor is the 4-key shape the events diary decoder (every status read) accepts."""
+def test_build_status_actor_is_what_the_decoder_accepts(binding: ResolvedBinding | None, agent: str | None) -> None:
+    """Every written actor is the 4-key shape the decoder accepts."""
     actor = build_status_actor(role="implementer", agent=agent, fallback_tool="user", binding=binding)
     assert set(actor) == _FOUR_KEYS
     assert decode_actor(actor) == actor
-    assert diary_decode_actor(actor) == actor
 
 
 def test_delegating_builders_emit_the_four_key_value() -> None:
@@ -262,18 +260,6 @@ def test_decode_actor_round_trips_the_five_key_dict() -> None:
     decoded = decode_actor(value)
     assert decoded == value
     assert decoded is not value
-
-
-def test_package_decoder_accepts_the_five_key_dict_the_cli_decoder_accepts() -> None:
-    """``spec_kitty_events`` 11.5.0 accepts the 5-key actor too (events #263), so both readers agree.
-
-    The floor rose to 11.5.0 for #7794. Writers still emit the 4-key shape until
-    #6721 lets them write ``profile_source``.
-    """
-    value = {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "flag", "model": None}
-
-    assert decode_actor(value) == value
-    assert diary_decode_actor(value) == value
 
 
 def test_decode_actor_accepts_legacy_four_key_dict_and_strings() -> None:

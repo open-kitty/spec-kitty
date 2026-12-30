@@ -21,8 +21,7 @@ that subpackage carries no ``lifecycle_record``/``issuance`` concept), and
 not inlined into a caller's own command layer (which the operator ruling
 rejected). ``runtime.next``
 modules already freely import ``specify_cli.*`` domain modules
-(``decision.py`` imports ``specify_cli.mission_metadata`` and
-``specify_cli.mission_v1.events``; ``runtime_bridge.py`` imports
+(``decision.py`` and ``runtime_bridge.py`` import
 ``specify_cli.mission_metadata``) -- this module's imports below follow that
 same established precedent, per the charter's Internal Runtime Boundary
 ("Runtime code used by ``spec-kitty next`` ... should live inside this
@@ -34,41 +33,30 @@ inlined homes -- same parameters, same best-effort/fail-closed
 typed ``object`` so callers need not import ``Decision``; attributes are read
 with ``getattr`` and ``repo_root`` is coerced to a ``Path``.
 
-The third side effect, a ``MissionNextInvoked`` row appended to the Mission's
-``mission-events.jsonl``, is retired: the Events 13 contract has no variant for
-it (Operator ruling, Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4). That log
-still holds the Mission's progression record
-(:mod:`runtime.next.progression_record`); :func:`mission_event_log_write` names
-where it is written so ``next`` can commit it.
+The third side effect, a ``MissionNextInvoked`` row, is retired: the Events 13
+contract has no variant for it (Operator ruling, Decision Moment
+01MASGC7MC7G20RYWWD1AMAYW4). A run's progression goes to the Mission's ledger
+(:mod:`runtime.next.progression_record`); what the end of a run writes beside it is
+committed by the CLI (``specify_cli.cli.commands._end_of_run_commit``).
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 # interim-locked-append: this refusal type retires with kernel.event_log_append at #6193.
-from mission_runtime import MissionArtifactKind, OwnedCheckout, TopologySurface, mission_context_for, placement_seam
-
-from runtime.next.decision import DecisionKind
+from mission_runtime import MissionArtifactKind, OwnedCheckout, mission_context_for
 
 from specify_cli.core.paths import MissionMetaReadError
 
 if TYPE_CHECKING:
     from specify_cli.invocation.record import ProfileInvocationRecord
-    from specify_cli.status import StatusReadSurface
 
 logger = logging.getLogger(__name__)
 
-#: Decision kinds that can answer for a landed Mission and so ask the status read door for the row's directory.
-_LANDED_CAPABLE_KINDS = frozenset({DecisionKind.terminal.value, DecisionKind.blocked.value})
-
 __all__ = [
-    "MissionEventLogWrite",
-    "mission_event_log_write",
-    "pending_mission_event_log",
     "pair_previous_lifecycle_record",
     "write_issuance_lifecycle_record",
 ]
@@ -259,138 +247,3 @@ def write_issuance_lifecycle_record(
     except OSError:
         # Lifecycle log is observability; failures must not break `next`.
         return
-
-
-def _consolidated_target_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path | None:
-    """The status read door's ``CONSOLIDATED_TARGET`` directory of a landed Mission, else ``None``.
-
-    A Mission the door cannot read (not found, an unreadable ref or worktree registry) is
-    ``None`` too: the status write seam then gives the row its own outcome, as it did before the
-    door answered the landed question (#7539).
-    """
-    from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
-    from mission_runtime import StatusReadPathNotFound
-    from specify_cli.status import StatusReadSource, resolve_status_read
-
-    try:
-        surface: StatusReadSurface = resolve_status_read(repo_root, mission_slug, owned=owned)
-    except (StatusReadPathNotFound, FileNotFoundError, WorktreeRegistryUnavailable) as exc:
-        logger.debug("event log of %r: the read door cannot answer (%s); using the write seam", mission_slug, exc)
-        return None
-    landed_dir: Path | None = surface.path if surface.source is StatusReadSource.CONSOLIDATED_TARGET else None
-    return landed_dir
-
-
-@dataclass(frozen=True)
-class MissionEventLogWrite:
-    """Where the Mission's ``mission-events.jsonl`` is written, for ``next`` to commit it (#5938).
-
-    ``next`` commits the log where it is written, because nothing else ever
-    would and ``consolidate`` refuses to tear down a worktree holding an
-    untracked file (``MERGE_UNSAFE_WORKTREE_DIRTY``).
-    """
-
-    log_path: Path
-    surface_root: Path
-    in_coordination_worktree: bool
-    #: A landed Mission's log is the PRIMARY directory's on its target branch;
-    #: nothing commits it there (post-landing writes have their own surfaces).
-    mission_landed: bool = False
-
-    @property
-    def should_commit(self) -> bool:
-        """Commit the log where it was written, unless the Mission has landed (#5938)."""
-        return not self.mission_landed
-
-
-def _mission_event_log_dir(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None, *, may_be_landed: bool) -> tuple[Path, Path, bool, bool]:
-    """The Mission directory whose ``mission-events.jsonl`` ``next`` commits.
-
-    runtime-status-read-door WP06 (FR-009): an in-flight Mission's log is a WRITE, so it resolves
-    through the status write seam (``write_dir``), which materializes an unmaterialized
-    coordination worktree or restores an empty one; the read projection it used before pointed at
-    an absent directory in those cells and the row was dropped. The advancing run reports that
-    materialization (FR-003).
-
-    A landed Mission is the exception (review cycle 2, SC-003): its status source is the
-    consolidated target, consolidation tore its coordination checkout down, and ``next`` answers
-    it with a terminal decision before the decision-log wrap. The read door decides that
-    (``CONSOLIDATED_TARGET``, checked before any coordination probe; #7539: no second landed
-    derivation here), and the log is that directory's, the PRIMARY Mission directory; no
-    coordination worktree is materialized or restored for it.
-
-    Only a ``terminal`` or ``blocked`` decision can name a landed Mission (the merged
-    short-circuit and the completed-primary terminal; a ``blocked`` one when an owned call finds
-    the coordination checkout torn down, which is answered before the terminal check), so only
-    those ask the door. A ``step`` goes straight to the write seam, so an in-flight invocation
-    reads the door once, in its decision (#7539).
-
-    Returns ``(mission_dir, surface_root, in_coordination_worktree, landed)``:
-    the directory to append to, the root of the checkout that holds it, whether
-    that checkout is the coordination worktree, and whether the Mission has
-    landed (#5938: ``next`` commits the log where it was written, unless landed).
-    """
-    landed_dir = _consolidated_target_dir(repo_root, mission_slug, owned) if may_be_landed else None
-    if landed_dir is not None:
-        return landed_dir, repo_root, False, True
-    location = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
-    return location.path, location.surface_root, location.surface is TopologySurface.COORD, False
-
-
-def pending_mission_event_log(repo_root: Path, mission_slug: str) -> MissionEventLogWrite | None:
-    """The in-flight Mission's event log as its checkout holds it, read without mutating anything.
-
-    Resolved through the one status read door: only a log in a checkout can hold rows
-    an earlier advance failed to commit, so a ref-sourced Mission (an unmaterialized
-    coordination worktree) has none here and answers ``None``, as does a Mission the
-    door cannot resolve. Nothing is materialized or restored.
-    """
-    import subprocess
-
-    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
-    from specify_cli.status import resolve_status_read
-
-    try:
-        surface = resolve_status_read(repo_root, mission_slug)
-    except Exception as exc:  # noqa: BLE001 -- the decision that follows reports an unresolvable Mission itself
-        logger.debug("event log unresolvable for %s: %s", mission_slug, exc)
-        return None
-    if surface.path is None:
-        return None
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=surface.path, capture_output=True, text=True, check=False)
-    if top.returncode != 0:
-        return None
-    surface_root = Path(top.stdout.strip())
-    in_coordination = surface_root.resolve() != Path(repo_root).resolve()
-    return MissionEventLogWrite(surface.path / MISSION_EVENTS_FILE, surface_root, in_coordination)
-
-
-def mission_event_log_write(
-    mission_slug: str,
-    repo_root: object,
-    decision: object,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> MissionEventLogWrite | None:
-    """Where the Mission's ``mission-events.jsonl`` is written after ``decision``, for ``next`` to commit it.
-
-    Nothing is appended here. Best-effort: a Mission directory that cannot be
-    resolved, or a log that does not exist, is ``None`` (warning-logged for the
-    former) -- locating the log must never break ``next`` itself.
-    """
-    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
-
-    # WP09/FR-001 (kind-correct): ``mission-events.jsonl`` is an append-only
-    # per-mission event log, a coordination-kind file -- routed through the seam on ``STATUS_STATE``
-    # rather than the kind-blind resolver (NFR-001).
-    repo_root_path = Path(str(repo_root)) if not isinstance(repo_root, Path) else repo_root
-    try:
-        may_be_landed = str(getattr(decision, "kind", "")) in _LANDED_CAPABLE_KINDS
-        feature_dir, surface_root, in_coordination_worktree, landed = _mission_event_log_dir(repo_root_path, mission_slug, owned, may_be_landed=may_be_landed)
-    except Exception as exc:  # best-effort: never break ``next``
-        logger.warning("event log of mission %r not located: %s: %s", mission_slug, type(exc).__name__, exc)
-        return None
-    log_path = feature_dir / MISSION_EVENTS_FILE
-    if not log_path.is_file():
-        return None
-    return MissionEventLogWrite(log_path, surface_root, in_coordination_worktree, mission_landed=landed)

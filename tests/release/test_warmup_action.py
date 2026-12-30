@@ -44,6 +44,7 @@ pytestmark = [pytest.mark.fast]
 ROOT = Path(__file__).resolve().parents[2]
 ACTION_PATH = ROOT / ".github" / "actions" / "warmup" / "action.yml"
 WORKFLOWS = ROOT / ".github" / "workflows"
+_EVENTS_CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 RESOLVER_RELPATH = "scripts/ci/warmup_events_rev.py"
 
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -224,7 +225,7 @@ def test_the_resolver_reads_the_lock_in_pr_mode() -> None:
 
 
 def test_cache_key_derives_from_uv_lock_and_the_resolved_events_rev() -> None:
-    """data-model E8: cache key = hash(uv.lock + resolved spec_kitty_events rev)."""
+    """data-model E8: cache key = hash(uv.lock + resolved Events client rev)."""
     with_ = _setup_uv_step()["with"]
     assert with_["cache-dependency-glob"] == "uv.lock", "a frozen sync is determined by uv.lock; a broader glob would also re-key on files the install ignores"
     suffix = str(with_["cache-suffix"])
@@ -282,7 +283,7 @@ def test_pr_mode_uses_the_frozen_lock_and_full_mode_upgrades_the_resolved_releas
     assert str(sync.get("env", {}).get("WARMUP_MODE")) == "${{ inputs.mode }}", "the sync must receive the mode"
     assert '"$WARMUP_MODE" = "full"' in run, "the sync must branch on the mode"
     assert "--frozen" in run, "pr mode installs exactly what uv.lock pins"
-    assert "--upgrade-package" in run and "spec-kitty-events" in run, "full mode resolves the latest release as an upstream-drift signal"
+    assert all(f'--upgrade-package "{client}==$rev"' in run for client in _EVENTS_CLIENTS), "full mode resolves the latest release as an upstream-drift signal"
     full_branch = run.split('"$WARMUP_MODE" = "full"', 1)[1].split("else", 1)[0]
     assert "git checkout -- uv.lock" in full_branch, "full mode must leave the tracked uv.lock as committed (a rewritten lock dirties the source)"
     assert str(sync.get("env", {}).get("RESOLVED_REV")) == "${{ steps.resolve-rev.outputs.resolved-events-rev }}", (
@@ -303,7 +304,7 @@ def test_the_built_environment_is_verified_against_the_resolved_revision() -> No
     verify = _single_step(lambda step: "verify" in str(step.get("id", "")).lower())
     run = str(verify["run"])
     assert "importlib.metadata" in run, "the check must read the installed distribution's version"
-    assert "spec-kitty-events" in run
+    assert all(client in run for client in _EVENTS_CLIENTS)
     assert str(verify.get("env", {}).get("RESOLVED_REV")) == "${{ steps.resolve-rev.outputs.resolved-events-rev }}", (
         "the resolved rev reaches the verify step through the environment, never interpolated into its shell body"
     )

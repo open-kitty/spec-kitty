@@ -158,7 +158,7 @@ jobs:
       # Never in the unmatched loop.
       dependency_audit: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dependency_audit }}
       # Reducer-lock group (#6238): non-src, like mission_state above. Fanned out via
-      # gate_selection.DEPENDENCY_MODULE_FANOUT to every module the spec_kitty_events import census routes,
+      # gate_selection.DEPENDENCY_MODULE_FANOUT to every module the Events client import census routes,
       # and gates `tests (events consumers)` (#6605). Never in the unmatched loop.
       reducer_lock: ${{ ((inputs.mode == 'full' || steps.push-base.outputs.full == 'true') || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.reducer_lock }}
       # Lifecycle-command group (#6166): non-src (the glob is **/-prefixed, not src/..., so it is not
@@ -266,7 +266,6 @@ jobs:
               - 'src/specify_cli/git/**'
               - 'src/specify_cli/invocation/**'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/mission_v1/**'
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/task_utils/**'
             post_merge:
@@ -367,9 +366,9 @@ jobs:
               - 'src/specify_cli/template/**'
               - 'src/specify_cli/workspace/**'
             # Reducer-lock group (#6238): NON-src, so it can never mask an unmapped src/** change. A
-            # uv.lock-only bump (the spec-kitty-events 10.4.6 bump, #6205) changes the reducer yet
+            # uv.lock-only Events bump (#6205) once changed the reducer yet
             # selected neither the upgrade nor the status shard. Fanned out by
-            # gate_selection.DEPENDENCY_MODULE_FANOUT, derived from the spec_kitty_events import census
+            # gate_selection.DEPENDENCY_MODULE_FANOUT, derived from the Events client import census
             # (#6605; outside the pack census). It also gates the `tests (events consumers)` job (#6605).
             # Operator ruling (decision 01M4XV6HM7WHEB2B8QG67N29HT): pyproject.toml is NOT listed, so a
             # manifest rename or non-version edit never triggers the upgrade shards.
@@ -1630,10 +1629,9 @@ jobs:
             tests/contract/test_pinned_service_assets.py
 
   # The events consumers (#6605, operator ruling 2026-10-25): a uv.lock change also runs the
-  # spec-kitty-events consumer tests that no module shard owns -- the reducer-verdict pins
-  # (tests/migration), the consumer contract and the resolved-version envelope pin. All three are
-  # out_of_matrix_test_dirs, so before this job they ran only nightly, and the 10.4.0/10.4.2/10.4.4
-  # bumps reached main green (#5195, #6084, #6094). Gated on `reducer_lock` alone (uv.lock; pyproject.toml
+  # events consumer tests that no module shard owns (tests/migration, an out_of_matrix_test_dirs
+  # entry), so before this job they ran only nightly, and Events bumps that broke them reached
+  # main green (#5195, #6084, #6094). Gated on `reducer_lock` alone (uv.lock; pyproject.toml
   # stays out, decision 01M4XV6HM7WHEB2B8QG67N29HT: `uv-lock` reds a range edit that would change the
   # lock without committing it). Any lock change runs it, not only an events bump: ~20 s of tests, and
   # no second, content-inspecting router authority. The path list is gate_selection.EVENTS_CONSUMER_PR_PATHS,
@@ -1659,9 +1657,7 @@ jobs:
       - name: Run tests
         run: |
           uv run --frozen --no-sync pytest -rs -m "not stress and not timing" -n 4 --dist loadfile \
-            tests/migration \
-            tests/contract/spec_kitty_events_consumer \
-            tests/contract/test_events_envelope_matches_resolved_version.py
+            tests/migration
 
   # The runtime-home path-literal guard (#6879). tests/audit/test_no_legacy_path_literals.py fails
   # the build when a global-state module hand-rolls `Path.home() / ".spec-kitty"` instead of deriving

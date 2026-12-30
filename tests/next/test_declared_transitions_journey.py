@@ -13,8 +13,7 @@ What is verified is the consumer's contract: the issued step names the events
 that may complete it; a success that names none, or names one the step does not
 declare, is refused with a named code and leaves the run where it was; a
 declared event takes its transition, back-edges included; ``end`` is the
-terminal; and the run's journal records which event each decision was answered
-with. The positive control for every refusal is the same call with the right
+terminal; and the Mission's ledger records which event each step was left on. The positive control for every refusal is the same call with the right
 event, which advances.
 """
 
@@ -31,8 +30,9 @@ from typing import Any
 import pytest
 
 from tests._support.mission_definition import write_definition
+from tests._support.progression import events_taken, progression_rows
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("stubbed_events")]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("real_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _TYPE = "evidence-review"
@@ -145,6 +145,9 @@ class _Mission:
         lines = (run_dir / "run.events.jsonl").read_text(encoding="utf-8").splitlines()
         return [json.loads(line) for line in lines]
 
+    def record(self) -> list[tuple[str, dict[str, Any]]]:
+        return progression_rows(self.repo, self.slug)
+
 
 def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION, *, source: Path | None = None) -> _Mission:
     repo = tmp_path / "repo"
@@ -216,14 +219,10 @@ def test_a_mission_follows_its_declared_transitions_to_end(mission: _Mission) ->
     assert done["kind"] == "terminal", done
     assert mission.advance()["kind"] == "terminal"
 
-    rows = mission.journal()
-    answers = [row["payload"]["answer"] for row in rows if row["event_type"] == "DecisionInputAnswered"]
-    assert answers == ["gather_more", "sufficient", "revise", "approve"]
-    asked = {row["payload"]["decision_id"]: row["payload"] for row in rows if row["event_type"] == "DecisionInputRequested"}
-    answered = [row["payload"]["decision_id"] for row in rows if row["event_type"] == "DecisionInputAnswered"]
-    assert all(decision_id in asked for decision_id in answered)
-    assert [asked[d]["step_id"] for d in answered] == ["assess", "assess", "authorize", "authorize"]
-    assert [row["event_type"] for row in rows].count("MissionRunCompleted") == 1
+    rows = mission.record()
+    assert events_taken(rows) == [("assess", "gather_more"), ("assess", "sufficient"), ("authorize", "revise"), ("authorize", "approve")]
+    assert [kind for kind, _ in rows].count("MissionRunCompleted") == 1
+    assert [row["event_type"] for row in mission.journal()] == [kind for kind, _ in rows], "the clone's journal is a copy of the record"
 
 
 def test_an_event_needs_a_success_and_a_step_left_on_no_event_takes_none(mission: _Mission) -> None:
@@ -289,11 +288,6 @@ def test_steps_named_gathering_and_output_need_no_hand_written_events(tmp_path: 
     assert mission.advance("approve", expect_rc=0)["step_id"] == "output"  # report.md not yet written
     mission.produce("report.md")
     assert mission.advance("approve")["kind"] == "terminal"
-    assert not (mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl").exists() or all(
-        json.loads(line).get("type") not in ("source_documented", "gate_passed")
-        for line in (mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl").read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    )
 
 
 def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tmp_path: Path) -> None:
@@ -309,323 +303,145 @@ def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tm
     assert completed == ["frame"]
 
 
-def _progression(log: Path) -> list[tuple[str, dict[str, Any]]]:
-    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return [(row["type"], row["payload"]) for row in rows]
+def _commit_all(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", message)
 
 
-def test_a_fresh_clone_continues_from_the_committed_progression_record(mission: _Mission, tmp_path: Path) -> None:
-    """Architect ruling A (23 Dec 2026): the committed ``mission-events.jsonl`` is authoritative;
-    the clone-local run is a cache rebuilt from it, not a new history."""
+def _clone(mission: _Mission, target: Path) -> _Mission:
+    """A second checkout of the Mission on the same Events services, with no run of its own."""
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    _git(mission.repo, "clone", "-q", "--branch", branch, str(mission.repo), str(target))
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        _git(target, *args)
+    assert not (target / ".kittify" / "runtime").exists()
+    return _Mission(target, mission.env, mission.slug)
+
+
+def _at_assess(mission: _Mission) -> None:
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
+    _commit_all(mission.repo, "register")
     assert mission.advance()["step_id"] == "assess"
+
+
+def test_a_fresh_checkout_on_the_same_service_continues_the_recorded_run(mission: _Mission, tmp_path: Path) -> None:
+    """Architect ruling A (23 Dec 2026): the Mission's history is authoritative; the
+    clone-local run is a cache rebuilt from it, not a new history."""
+    _at_assess(mission)
     assert mission.advance("gather_more")["step_id"] == "collect"
     assert mission.advance()["step_id"] == "assess"
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    status = subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=mission.repo, capture_output=True, text=True, check=True)
-    assert status.stdout == "", "every advance's record is committed"
-    recorded = _progression(log)
-    assert [event_type for event_type, _ in recorded][:2] == ["MissionRunStarted", "NextStepIssued"]
-    assert {payload["mission_slug"] for _, payload in recorded} == {mission.slug}
-    assert [p["answer"] for t, p in recorded if t == "DecisionInputAnswered"] == ["gather_more"]
+    recorded = mission.record()
+    assert [kind for kind, _ in recorded][:2] == ["MissionRunStarted", "NextStepIssued"]
+    assert events_taken(recorded) == [("assess", "gather_more")]
+    tree = subprocess.run(["git", "ls-files", "--others", "--cached", "kitty-specs"], cwd=mission.repo, capture_output=True, text=True, check=True)
+    assert "mission-events.jsonl" not in tree.stdout, "Core keeps no second ledger beside the Events one"
 
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    clone = tmp_path / "clone"
-    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
-    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
-        _git(clone, *args)
-    assert not (clone / ".kittify" / "runtime").exists()
-    fresh = _Mission(clone, mission.env, mission.slug)
-
+    fresh = _clone(mission, tmp_path / "clone")
     assert fresh.query()["step_id"] == "assess"
     assert fresh.advance("sufficient")["step_id"] == "write-up"
-    (run_dir,) = (clone / ".kittify" / "runtime" / "runs").iterdir()
+    (run_dir,) = (fresh.repo / ".kittify" / "runtime" / "runs").iterdir()
     assert run_dir.name == recorded[0][1]["run_id"], "the clone continues the recorded run, not a new one"
-    clone_rows = _progression(clone / "kitty-specs" / mission.slug / "mission-events.jsonl")
-    assert clone_rows[: len(recorded)] == recorded
-    assert [t for t, _ in clone_rows].count("MissionRunStarted") == 1
+    rows = fresh.record()
+    assert rows[: len(recorded)] == recorded
+    assert [kind for kind, _ in rows].count("MissionRunStarted") == 1
 
 
-def test_an_advance_whose_record_cannot_be_written_is_refused_and_changes_nothing(mission: _Mission) -> None:
+def test_an_advance_that_cannot_be_recorded_is_refused_and_changes_nothing(mission: _Mission) -> None:
+    """The write service cannot be reached: the run's journal and cursor stay as they were."""
+    from specify_cli.services.addressed import ADDRESS_ENV
+
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    log.unlink()
-    log.mkdir()  # the record cannot be appended to
+    (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
+    cached = {name: (run_dir / name).read_bytes() for name in ("run.events.jsonl", "state.json")}
+    recorded = mission.record()
+    url = ADDRESS_ENV["write-service"][0]
+    reachable = mission.env[url]
+    mission.env[url] = "http://127.0.0.1:9"  # the discard port: nothing listens
 
     refused = mission.advance(expect_rc=1)
-    # The commit door is asked first, and it cannot commit a directory: nothing is written.
-    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTABLE")
-    journal = [row["event_type"] for row in mission.journal()]
-    assert journal.count("NextStepAutoCompleted") == 0, "the cache did not advance either"
+    assert refused["kind"] == "blocked" and refused["error_code"].startswith("EVENTS_SERVICE_"), refused
+    assert "nothing was advanced" in refused["reason"]
+    assert {name: (run_dir / name).read_bytes() for name in cached} == cached
+    assert mission.record() == recorded
 
-    log.rmdir()
-    _git(mission.repo, "checkout", "--", str(log))
+    mission.env[url] = reachable
     assert mission.advance()["step_id"] == "assess"
 
 
-def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_written(tmp_path: Path) -> None:
-    """Operator ruling of 23 Dec 2026: an advance whose record the protected-branch policy would
-    refuse to commit is not progression. The commit door's preflight refuses it, nothing is
-    recorded or advanced, and the diagnostic names the routes that do work. The control is the
-    same Mission marked ``commit_to_target``, which the policy admits."""
-    from tests.runtime._next_mission_scaffold import direct_on_main_meta, scaffold_software_dev
-
-    repo = tmp_path / "repo"
-    slug = "042-on-main"
-    scaffold_software_dev(repo, slug, with_spec=True)
-    meta = repo / "kitty-specs" / slug / "meta.json"
-    # The Mission keeps the identity its ledger is recorded under.
-    mission_id = json.loads(meta.read_text(encoding="utf-8"))["mission_id"]
-    meta.write_text(json.dumps({"mission_type": "software-dev", "mission_id": mission_id}), encoding="utf-8")
-    _git(repo, "commit", "-qam", "a Mission recorded on main without commit_to_target")
-    env = _env(tmp_path)
-    mission = _Mission(repo, env, slug)
-
-    refused = mission.advance(expect_rc=1)
-    assert refused["error_code"] == "PROGRESSION_RECORD_UNCOMMITTABLE", refused
-    assert "--commit-to-target" in refused["reason"]
-    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists(), "nothing is written"
-
-    meta.write_text(json.dumps({**direct_on_main_meta("software-dev"), "mission_id": mission_id}), encoding="utf-8")
-    _git(repo, "commit", "-qam", "commit_to_target")
-    assert mission.advance()["kind"] == "step"
-    log = repo / "kitty-specs" / slug / "mission-events.jsonl"
-    assert subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=repo, capture_output=True, text=True, check=True).stdout == ""
-
-
-def test_a_clone_whose_cache_is_behind_the_committed_record_follows_the_record(mission: _Mission, tmp_path: Path) -> None:
-    """The record is the authority, the cache only a cache: a clone that pulls another clone's
-    advances answers and continues from the record, never from its own stale cache, and
-    the record stays replayable."""
+def test_a_checkout_whose_cache_is_behind_the_record_follows_the_record(mission: _Mission, tmp_path: Path) -> None:
+    """A checkout answers and continues from what another performer recorded, never from its
+    own stale cache. No branch is exchanged for it: both read the same service."""
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-
-    other = tmp_path / "other"
-    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(other))
-    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
-        _git(other, *args)
-    peer = _Mission(other, mission.env, mission.slug)
+    _commit_all(mission.repo, "register")
+    peer = _clone(mission, tmp_path / "peer")
     assert peer.advance()["step_id"] == "assess"
     assert peer.advance("sufficient")["step_id"] == "write-up"
 
-    # The first clone's cache still stands at collect; it pulls the peer's record.
-    _git(mission.repo, "pull", "-q", "--no-rebase", str(other), branch)
+    # This checkout's cache still stands at collect.
     assert mission.query()["step_id"] == "write-up"
     assert mission.advance()["step_id"] == "write-up"  # held by its blocking output, at the recorded position
     mission.produce("report.md")
     assert mission.advance()["step_id"] == "authorize"
 
 
-def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_completed_twice(mission: _Mission, tmp_path: Path) -> None:
+def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_completed_twice(mission: _Mission) -> None:
     """``state.json`` is a cache of the record's cursor, never an authority over it.
 
-    The crash window: an advance appended its rows to the record and the journal, then died
-    before writing ``state.json`` and before its commit. The next advance commits the
-    pending rows and continues from the record; it does not complete ``collect`` again.
-    Then a hand-edited cursor (a later position than the record's) is overridden. A fresh
-    clone of the result still replays."""
+    The crash window: an advance recorded its rows, then died before writing ``state.json``.
+    The next advance continues from the record; it does not complete ``collect`` again. Then a
+    hand-edited cursor (a later position than the record's) is overridden."""
     assert mission.advance()["step_id"] == "collect"
     (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
     before = (run_dir / "state.json").read_text(encoding="utf-8")
     mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
     assert mission.advance()["step_id"] == "assess"
-    # The crash: the cursor never moved past ``collect`` and the record's commit never happened.
     (run_dir / "state.json").write_text(before, encoding="utf-8")
-    _git(mission.repo, "reset", "-q", "HEAD~1")
     assert mission.query()["step_id"] == "assess", "a query answers from the record, not the stale cursor"
     assert mission.advance("sufficient")["step_id"] == "write-up"
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    completed = [p["step_id"] for t, p in _progression(log) if t == "NextStepAutoCompleted"]
-    assert completed == ["collect", "assess"], "the crashed advance's step is completed once"
+    assert _completed(mission) == ["collect", "assess"], "the crashed advance's step is completed once"
 
-    # A cursor edited to a later position than the record's is overridden by the record.
     state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
     state.update(issued_step_id="authorize", position="authorize", completed_steps=[*state["completed_steps"], "write-up"])
     (run_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
     assert mission.query()["step_id"] == "write-up"
     mission.produce("report.md")
     assert mission.advance()["step_id"] == "authorize"
-    assert [p["step_id"] for t, p in _progression(log) if t == "NextStepAutoCompleted"] == ["collect", "assess", "write-up"]
-
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    clone = tmp_path / "clone"
-    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
-    assert _Mission(clone, mission.env, mission.slug).query()["step_id"] == "authorize"
+    assert _completed(mission) == ["collect", "assess", "write-up"]
 
 
-def _hook(repo: Path, *, fails: bool) -> None:
-    hook = repo / ".git" / "hooks" / "pre-commit"
-    if not fails:
-        hook.unlink(missing_ok=True)
-        return
-    hook.write_text("#!/bin/sh\necho 'pre-commit: refused for the test' >&2\nexit 1\n", encoding="utf-8")
-    hook.chmod(0o755)
+def _completed(mission: _Mission) -> list[str]:
+    return [payload["step_id"] for kind, payload in mission.record() if kind == "NextStepAutoCompleted"]
 
 
-def test_a_record_that_lost_rows_the_cache_holds_is_refused_not_committed_with_a_gap(mission: _Mission) -> None:
-    """The record's commit fails, and the user discards its uncommitted rows. The cache now
-    holds rows the record lacks: the next advance is refused ``PROGRESSION_HISTORY_DIVERGED``
-    and names the remediation, instead of committing a record with rows missing."""
-    assert mission.advance()["step_id"] == "collect"
-    mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    _hook(mission.repo, fails=True)
-    mission.advance(expect_rc=1)
-    _hook(mission.repo, fails=False)
-    _git(mission.repo, "checkout", "--", str(log))
-    committed = _progression(log)
+def test_a_cache_holding_rows_the_ledger_lacks_is_refused(mission: _Mission) -> None:
+    """The checkout was given a ledger that lacks this run's last rows. The next advance is
+    refused ``PROGRESSION_HISTORY_DIVERGED`` and names the remedy, instead of recording a
+    history with rows missing."""
+    _at_assess(mission)
+    (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
+    journal = run_dir / "run.events.jsonl"
+    rows = journal.read_text(encoding="utf-8").splitlines()
+    extra = json.loads(rows[-1])
+    extra["payload"].update(from_step="assess", event="sufficient", step_id="write-up")
+    journal.write_text("\n".join([*rows, json.dumps(extra)]) + "\n", encoding="utf-8")
+    recorded = mission.record()
 
     refused = mission.advance("sufficient", expect_rc=1)
     assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_DIVERGED"), refused
-    assert "mission-events.jsonl" in refused["reason"] and ".kittify/runtime" in refused["reason"]
-    assert _progression(log) == committed, "no progression is recorded past the gap"
+    assert ".kittify/runtime" in refused["reason"]
+    assert mission.record() == recorded, "no progression is recorded past the gap"
 
 
-def test_an_uncommitted_record_is_committed_before_the_next_advance_and_each_row_once(mission: _Mission) -> None:
-    """Operator ruling of 23 Dec 2026: an advance whose record could not be committed is
-    committed by the next ``next`` before it advances, or that ``next`` is refused
-    ``PROGRESSION_RECORD_UNCOMMITTED`` and advances nothing. Once the commit can succeed,
-    the advance proceeds and every recorded row reaches git history exactly once."""
+def test_two_checkouts_starting_one_mission_share_the_run_the_first_recorded(mission: _Mission, tmp_path: Path) -> None:
+    peer = _clone(mission, tmp_path / "peer")
     assert mission.advance()["step_id"] == "collect"
-    mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    _hook(mission.repo, fails=True)
-    uncommitted = mission.advance(expect_rc=1)  # recorded in the working copy, not committed
-    # The step is issued in the cache, and the JSON names why the advance is not durable.
-    assert (uncommitted["kind"], uncommitted["step_id"], uncommitted["error_code"]) == ("step", "assess", "PROGRESSION_RECORD_UNCOMMITTED"), uncommitted
-    pending = _progression(log)
-
-    refused = mission.advance("sufficient", expect_rc=1)
-    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTED"), refused
-    assert _progression(log) == pending, "a refused advance records nothing"
-
-    _hook(mission.repo, fails=False)
-    assert mission.advance("sufficient")["step_id"] == "write-up"
-    added = subprocess.run(
-        ["git", "log", "-p", "--format=", "--", str(log.relative_to(mission.repo))], cwd=mission.repo, capture_output=True, text=True, check=True
-    ).stdout.splitlines()
-    progression = [line[1:] for line in added if line.startswith("+{")]
-    assert len(progression) == len(set(progression)), "each progression row is committed once"
-    completed = [json.loads(row)["payload"]["step_id"] for row in progression if '"NextStepAutoCompleted"' in row]
-    assert completed == ["assess", "collect"], "git log lists newest first: collect, then assess, each once"
-    status = subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=mission.repo, capture_output=True, text=True, check=True)
-    assert status.stdout == ""
-
-
-def _clone(source: Path, target: Path, branch: str) -> None:
-    _git(source.parent, "clone", "-q", "--branch", branch, str(source), str(target))
-    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
-        _git(target, *args)
-
-
-def test_two_clones_records_union_through_the_merge_driver_and_two_runs_are_refused(mission: _Mission, tmp_path: Path) -> None:
-    """Operator ruling of 23 Dec 2026 ("Add a merge driver"). Two clones each start the Mission.
-    Merged without the driver, the log conflicts and its markers are refused
-    ``PROGRESSION_RECORD_MALFORMED``, never skipped. Merged with it, both clones' rows are
-    unioned and the reader refuses the two runs ``PROGRESSION_HISTORY_MULTIPLE_RUNS``:
-    one run never silently wins."""
-    (mission.repo / ".gitattributes").write_text("kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events\n", encoding="utf-8")
-    _git(mission.repo, "add", ".gitattributes")
-    _git(mission.repo, "commit", "-qm", "attributes")
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    first, second = tmp_path / "first", tmp_path / "second"
-    _clone(mission.repo, first, branch)
-    _clone(mission.repo, second, branch)
-    ours, theirs = _Mission(first, mission.env, mission.slug), _Mission(second, mission.env, mission.slug)
-    assert ours.advance()["step_id"] == "collect"
-    assert theirs.advance()["step_id"] == "collect"
-    log = first / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    theirs_log = second / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    ours_rows, theirs_rows = log.read_text(encoding="utf-8").splitlines(), theirs_log.read_text(encoding="utf-8").splitlines()
-
-    # No driver configured: git's own merge conflicts and leaves its markers in the log.
-    pulled = subprocess.run(["git", "pull", "-q", "--no-rebase", str(second), branch], cwd=first, capture_output=True, text=True, check=False)
-    assert pulled.returncode != 0 and "<<<<<<<" in log.read_text(encoding="utf-8")
-    proc = _run(first, mission.env, "next", "--mission", mission.slug, "--json")
-    assert _json(proc.stdout)["error_code"] == "PROGRESSION_RECORD_MALFORMED", proc.stdout
-    _git(first, "merge", "--abort")
-
-    _git(first, "config", "merge.spec-kitty-mission-events.driver", f"{sys.executable} -m specify_cli merge-driver-mission-events %O %A %B")
-    _git(first, "pull", "-q", "--no-rebase", str(second), branch)
-    merged = log.read_text(encoding="utf-8").splitlines()
-    assert set(merged) == set(ours_rows) | set(theirs_rows) and len(merged) == len(set(merged)), "both clones' rows, each once"
-    assert [json.loads(row)["type"] for row in merged].count("MissionRunStarted") == 2
-
-    proc = _run(first, mission.env, "next", "--mission", mission.slug, "--json")
-    assert _json(proc.stdout)["error_code"] == "PROGRESSION_HISTORY_MULTIPLE_RUNS", proc.stdout
-    refused = ours.advance(expect_rc=1)
-    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_MULTIPLE_RUNS"), refused
-
-
-def test_an_advance_on_a_detached_head_is_refused_and_leaves_the_log_untouched(mission: _Mission) -> None:
-    """The commit door refuses a detached HEAD: the advance is refused
-    ``PROGRESSION_RECORD_UNCOMMITTABLE`` and, as the refusal says, nothing is written to the
-    Mission's log. Back on the branch it advances."""
-    assert mission.advance()["step_id"] == "collect"
-    mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    _git(mission.repo, "checkout", "-q", "--detach")
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    before = log.read_text(encoding="utf-8")
-
-    refused = mission.advance(expect_rc=1)
-    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTABLE"), refused
-    assert "nothing was advanced" in refused["reason"] and ".." not in refused["reason"]
-    assert log.read_text(encoding="utf-8") == before
-
-    _git(mission.repo, "checkout", "-q", branch)
-    assert mission.advance()["step_id"] == "assess"
-
-
-def test_two_clones_advancing_one_run_are_refused_at_merge_whatever_the_clocks(mission: _Mission, tmp_path: Path) -> None:
-    """Both clones stand at ``assess`` of one run. The first takes the back-edge (gather_more,
-    collect, assess); the second, later by the clock, answers ``sufficient``. A union of the two
-    could replay cleanly into a history neither clone made, so the merge driver refuses it in
-    either direction: the merge stays conflicted, the driver names the run, and the log holds
-    conflict markers that ``next`` refuses rather than reads past."""
-    (mission.repo / ".gitattributes").write_text("kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events\n", encoding="utf-8")
-    _git(mission.repo, "add", ".gitattributes")
-    _git(mission.repo, "commit", "-qm", "attributes")
-    assert mission.advance()["step_id"] == "collect"
-    mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    assert mission.advance()["step_id"] == "assess"
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    run_id = _progression(mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl")[0][1]["run_id"]
-    first, second = tmp_path / "first", tmp_path / "second"
-    for clone in (first, second):
-        _clone(mission.repo, clone, branch)
-        _git(clone, "config", "merge.spec-kitty-mission-events.driver", f"{sys.executable} -m specify_cli merge-driver-mission-events %O %A %B")
-    ahead, behind = _Mission(first, mission.env, mission.slug), _Mission(second, mission.env, mission.slug)
-    assert ahead.advance("gather_more")["step_id"] == "collect"
-    assert ahead.advance()["step_id"] == "assess"
-    assert behind.advance("sufficient")["step_id"] == "write-up"
-
-    for into, source in ((first, second), (second, first)):
-        log = into / "kitty-specs" / mission.slug / "mission-events.jsonl"
-        pulled = subprocess.run(["git", "pull", "--no-rebase", "--no-edit", str(source), branch], cwd=into, capture_output=True, text=True, check=False)
-        assert pulled.returncode != 0, pulled.stdout + pulled.stderr
-        assert run_id in pulled.stdout + pulled.stderr, "the refusal names the run both clones advanced"
-        assert "<<<<<<<" in log.read_text(encoding="utf-8")
-        proc = _run(into, mission.env, "next", "--mission", mission.slug, "--json")
-        assert _json(proc.stdout)["error_code"] == "PROGRESSION_RECORD_MALFORMED", proc.stdout
-        _git(into, "merge", "--abort")
+    peer.advance()
+    assert [kind for kind, _ in mission.record()].count("MissionRunStarted") == 1
+    runs = {next((m.repo / ".kittify" / "runtime" / "runs").iterdir()).name for m in (mission, peer)}
+    assert len(runs) == 1
 
 
 def test_a_journal_behind_the_record_is_rebuilt_even_when_the_cursor_is_current(mission: _Mission) -> None:
@@ -638,14 +454,11 @@ def test_a_journal_behind_the_record_is_rebuilt_even_when_the_cursor_is_current(
     journal = run_dir / "run.events.jsonl"
     behind = journal.read_text(encoding="utf-8")
     mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
     assert mission.advance()["step_id"] == "assess"
     journal.write_text(behind, encoding="utf-8")
 
     assert mission.advance("sufficient")["step_id"] == "write-up"
-    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
-    assert [row["event_type"] for row in mission.journal()] == [t for t, _ in _progression(log)], "the journal holds the record"
+    assert [row["event_type"] for row in mission.journal()] == [kind for kind, _ in mission.record()], "the journal holds the record"
     mission.produce("report.md")
     assert mission.advance()["step_id"] == "authorize"
 
@@ -656,32 +469,19 @@ _NEXT_SPELLED = _DEFINITION.replace("  - to: write-up\n    event: sufficient\n",
 def test_the_next_event_spelled_out_is_the_transition_on_no_event_live_and_on_replay(tmp_path: Path) -> None:
     """Charter ADR-0050: an absent event counts as ``next``; the reader records ``event: next`` as no event (#8524).
 
-    A performer may report the spelling (``--event next``): it is taken live, recorded as the answer
-    ``next``, and a fresh clone replays that answer to the same step, as a plain success would be.
+    A performer may report the spelling (``--event next``): it is taken live and recorded as ``next``,
+    and a fresh checkout replays it to the same step, as a plain success would be.
     """
     assert "event: next" in _NEXT_SPELLED
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     mission = _create(tmp_path / "a", definition=_NEXT_SPELLED)
-    assert mission.advance()["step_id"] == "collect"
-    mission.produce("register.md")
-    _git(mission.repo, "add", "-A")
-    _git(mission.repo, "commit", "-qm", "register")
-    assert mission.advance()["step_id"] == "assess"
-
+    _at_assess(mission)
     assert mission.advance("next")["step_id"] == "write-up"
-    recorded = _progression(mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl")
-    assert [p["answer"] for t, p in recorded if t == "DecisionInputAnswered"] == ["next"]
-
-    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
-    clone = tmp_path / "clone"
-    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
-    assert _Mission(clone, mission.env, mission.slug).query()["step_id"] == "write-up"
+    kind, taken = mission.record()[-1]
+    assert (kind, taken["from_step"], taken["event"], taken["step_id"]) == ("NextStepIssued", "assess", "next", "write-up")
+    assert _clone(mission, tmp_path / "clone").query()["step_id"] == "write-up"
 
     plain = _create(tmp_path / "b", definition=_NEXT_SPELLED)
-    plain.advance()
-    plain.produce("register.md")
-    _git(plain.repo, "add", "-A")
-    _git(plain.repo, "commit", "-qm", "register")
-    plain.advance()
+    _at_assess(plain)
     assert plain.advance()["step_id"] == "write-up"

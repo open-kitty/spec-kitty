@@ -339,9 +339,10 @@ deploy did not run or failed, or the index check or the install check failed.
    differs from its checksum file. If the release's own files differ, stop and hand the
    decision to the operator (usually: delete the broken assets, cut the next version).
 
-### Listing a new spec-kitty-events release on the index
+### Listing a new Events release on the index
 
-The release index also serves `spec-kitty-events` from its own GitHub Releases (ADR
+The release index also serves Events' generated clients (and the `spec-kitty-events` package earlier CLI
+releases need) from its own GitHub Releases (ADR
 `2026-12-15-1`, Amendment 2026-12-17). Nothing rebuilds the index when Events publishes a
 release: it is rebuilt by the next docs deploy (a docs push to `main`, a Core release, or a manual
 dispatch). To list a new Events release right away:
@@ -355,7 +356,7 @@ dispatch). To list a new Events release right away:
    ```bash
    gh release download vX.Y.Z --repo open-kitty/spec-kitty-events -p SHA256SUMS -D /tmp/events
    python3 scripts/release/build_simple_index.py check --index-url https://open-kitty.github.io/spec-kitty/simple/ \
-     --project spec-kitty-events --sums /tmp/events/SHA256SUMS --timeout 0
+     --project openkitty-events-mission-write-client --sums /tmp/events/SHA256SUMS --timeout 0
    ```
    A file whose GitHub digest differs from `SHA256SUMS` is left off the index, with a warning in
    the deploy log; hand that to the operator.

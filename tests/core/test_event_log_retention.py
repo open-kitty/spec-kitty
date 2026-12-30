@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import record_mission_type
-from tests._support.status_seed import seed_status_rows
+from tests._support.status_seed import seed_status_rows, start_ledger
 from kernel.clock import UTC, datetime, now_utc, timedelta
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import LockNotAcquired, machine_file_lock
@@ -54,10 +54,10 @@ from specify_cli.state.retention import (
 
 NOW = datetime(2026, 10, 27, 12, 0, tzinfo=UTC)
 DONE_SLUG = "001-done-mission"
-DONE_ID = "01DONE0000000000000000000A"
+DONE_ID = "01D0NE0000000000000000000A"
 OPEN_SLUG = "002-open-mission"
-OPEN_ID = "01OPEN0000000000000000000B"
-UNKNOWN_ID = "01GONE0000000000000000000C"
+OPEN_ID = "010PEN0000000000000000000B"
+UNKNOWN_ID = "01G0NE0000000000000000000C"
 GLOSSARY_DIR = Path(".kittify/events/glossary")
 LIMITS_NO_KEEP = RetentionLimits(keep_runs=0, max_age_days=30, source="default")
 TRACKED_FILES = (
@@ -229,10 +229,12 @@ def test_newest_keep_runs_are_kept_and_the_rest_of_an_old_completed_mission_are_
 
 @pytest.mark.unit
 @pytest.mark.fast
+@pytest.mark.usefixtures("real_events")
 def test_a_run_started_by_the_real_writer_becomes_a_candidate(project: Path) -> None:
     """DS-H1: ``next`` records no Mission in ``state.json``; the run index links it."""
     from runtime.next import runtime_bridge_io
 
+    start_ledger(project / "kitty-specs" / DONE_SLUG)
     run_ref = runtime_bridge_io.get_or_start_run(DONE_SLUG, project, "software-dev")
     run_dir = Path(run_ref.run_dir)
     snapshot = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
@@ -286,13 +288,11 @@ def _all_wps_done_unmerged_mission(repo: Path) -> Path:
 @pytest.mark.fast
 def test_a_run_of_a_completed_but_unmerged_mission_is_eligible_only_once_it_finished(project: Path) -> None:
     """DS-M2: a run is pruned when its Mission is merged or the run itself finished."""
-    from spec_kitty_events.mission_next import MISSION_RUN_COMPLETED
-
     _all_wps_done_unmerged_mission(project)
     unfinished = _run(project, slug=FINISHED_SLUG, mission_id=FINISHED_ID, age_days=60)
     finished = _run(project, slug=FINISHED_SLUG, mission_id=FINISHED_ID, age_days=61)
     with (finished / "run.events.jsonl").open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"event_type": MISSION_RUN_COMPLETED, "payload": {}}) + "\n")
+        handle.write(json.dumps({"event_type": "MissionRunCompleted", "payload": {}}) + "\n")
     _set_age(finished, 61)
     log = _glossary_log(project, FINISHED_ID, 60)
 
@@ -421,10 +421,12 @@ def test_an_unindexed_run_linked_only_by_its_recorded_input_slug_follows_its_mis
 
 @pytest.mark.unit
 @pytest.mark.fast
+@pytest.mark.usefixtures("real_events")
 def test_a_run_started_by_the_real_writer_follows_its_mission_after_its_index_entry_is_lost(project: Path) -> None:
     """The reported defect, end to end: a real run whose ``feature-runs.json`` entry is gone."""
     from runtime.next import runtime_bridge_io
 
+    start_ledger(project / "kitty-specs" / DONE_SLUG)
     run_ref = runtime_bridge_io.get_or_start_run(DONE_SLUG, project, "software-dev")
     run_dir = Path(run_ref.run_dir)
     run_index.save_index(project, {})  # the entry was replaced or removed

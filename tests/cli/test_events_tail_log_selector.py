@@ -199,7 +199,6 @@ def test_file_kind_json_is_byte_identical_to_prechange_shape(tmp_path: Path) -> 
     ("kind", "relative"),
     [
         ("decisions", Path("kitty-specs") / MISSION_SLUG / "decisions.events.jsonl"),
-        ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
     ],

@@ -1,23 +1,22 @@
 ---
 title: Events in core
-description: 'Contributor rules for writing and reading event logs in core today, what not to do, and how to adopt a new spec-kitty-events release without a red nightly.'
+description: 'Contributor rules for writing and reading event logs in core today, what not to do, and how to adopt a new Events release.'
 doc_status: active
 kind: Reference
-updated: '2026-11-01T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
 related:
 - architecture/event-ledger-writers-and-readers
 - architecture/status-model
-- development/how-to/contract-pinning
 - adr/4.x/2026-10-14-1-event-native-core-one-canonical-event-writer
 ---
 
 # Events in core
 
 > **When you need this page.** Your change appends to an event log, reads one, or bumps
-> `spec-kitty-events`. The map of every writer and reader, and the gaps against the
+> the Events release. The map of every writer and reader, and the gaps against the
 > ADRs, is in [Event ledger writers and readers](../../architecture/event-ledger-writers-and-readers.md).
 > This page is the short version: what to call, what not to do.
 
@@ -34,8 +33,8 @@ retrospective rows. The other logs below still append locally until the service 
 |---|---|---|
 | A work package lane transition | `emit_status_transition_transactional` (`coordination/status_transition.py`); it falls back to the flat shell `emit_status_transition` (`status/emit.py`) for a Mission without coordination topology | calling the write service yourself |
 | An inner-state annotation | `emit_inner_state_changed` (`status/emit.py`) | calling the write service yourself |
-| A glossary fact | `glossary.events.append_event` (`glossary.events`), which writes through `spec_kitty_events.persistence.append_event` | a hand-built dict (removed in 4.0.0) |
-| A new kind of fact | Ask first. The fact needs a model in `spec-kitty-events` before core writes it (ADR 2026-10-14-1 D-4). Write it through `spec_kitty_events.persistence.append_event` | a new `*.jsonl` file with a core-owned row shape |
+| A Mission-level row (lifecycle, decision, retrospective, `next` progression) | `record_mission_rows` or `record_mission_events` (`status/mission_rows.py`) | a local log |
+| A new kind of fact | Ask first. The fact needs a row type in Events' `mission-write` contract before core writes it (ADR 2026-10-14-1 D-4). Record it through `status/mission_rows.py` | a new `*.jsonl` file with a core-owned row shape |
 
 Rules:
 
@@ -92,8 +91,7 @@ Until the Java write service owns a log (#6193), an append to it goes through on
   no trailing newline. Only the glossary logs repair it: the contract writer moves the
   fragment to a `.torn` sidecar (quarantine) and retries. Every other log refuses with
   `EVENT_LOG_TORN_TAIL` until the bytes are cut by hand: the run journal
-  (`run.events.jsonl`, so `spec-kitty next` stops for that run), `decisions.events.jsonl`,
-  `mission-events.jsonl`, the `kitty-ops/` trails, index, closure spine, lifecycle and
+  (`run.events.jsonl`, so `spec-kitty next` stops for that run), `decisions.events.jsonl`, the `kitty-ops/` trails, index, closure spine, lifecycle and
   propagation-error logs, the policy audit log, the mission archive log and the charter
   encoding provenance log. Writers that already treat an I/O error as non-fatal (the Op
   index, the propagation-error log, the encoding provenance log) log a warning and drop
@@ -135,40 +133,25 @@ Until the Java write service owns a log (#6193), an append to it goes through on
 - **Mission Status Read API:** a consumer reads it across its contract
   (the `mission-status` contract in spec-kitty-events `contracts/`, bundled in the pinned release), never ledger files or CLI internals.
 
-## Adopting a new `spec-kitty-events` release
+## Adopting a new Events release
 
-The library ships reducer behaviour changes in **patch** releases, and three recent bumps
-(10.4.0 in September, 10.4.2 and 10.4.6 in October) went red on `main` in tests the bump PR
-never ran (the history is in the
-[architecture page](../../architecture/event-ledger-writers-and-readers.md#why-event-changes-are-risky)).
-Do these in one PR:
+Core consumes Events as two pinned services and the two clients Events generates from their
+contracts. They move together: the clients are strict within a major. Do these in one PR:
 
-1. **Read before you bump.** Read the library's `CHANGELOG.md`, `COMPATIBILITY.md` and its
-   `docs/changelog/*diary*` entries. Flag any change to a reducer, a validator, the
-   envelope or a symbol core imports.
-2. **Bump with the repo tooling.** `uv lock --upgrade-package spec-kitty-events`; update the
-   `pyproject.toml` range if the floor moves (pinned by `tests/architectural/test_pyproject_shape.py`)
-   and `.kittify/release/shared-package-compatibility.json`. Follow
-   [Contract pinning](../how-to/contract-pinning.md).
-3. **Commit the envelope snapshot in the same PR.**
-   `uv run python scripts/snapshot_events_envelope.py --force`, then run
-   `tests/contract/test_events_envelope_matches_resolved_version.py`.
-4. **Run the event consumers, including the ones a lock-only change does not select per PR**, and record
-   the counts in the PR:
-   `tests/status tests/consolidation tests/migration tests/contract/spec_kitty_events_consumer tests/next tests/decisions tests/specify_cli/decisions tests/specify_cli/migration tests/ci/test_reducer_lock_census.py tests/upgrade/test_mission_corpus_recovery.py`.
-   This is the targeted blast radius of the bump, not a whole-repo run.
-5. **A/B any reducer change.** Run the reducer-pinning tests on the same tree with the
-   old and new versions, and write the delta in the PR body. A changed verdict is a
-   decision for the reviewer, never an `xfail` added after the PR lands.
-6. **Leave the Java read API to its own repository.** Core no longer holds a conformance corpus for
-   it: the read service is built, checked against the reducer and released in spec-kitty-events, and
-   Core pins the release (`pins/read-service.source.yaml`).
-7. **Never import a private symbol** (`spec_kitty_events._*` or `module._name`). If you
-   need one, ask upstream for a public API first.
+1. **Read before you bump.** Read the release's changelog and its contract changes. A changed
+   refusal or fold is a behaviour change for Core.
+2. **Bump the service pins** with `spec-kitty service vendor` ([Service pins](../how-to/service-pins.md)).
+3. **Bump both clients** to the same release:
+   `uv lock --upgrade-package openkitty-events-mission-status-client --upgrade-package openkitty-events-mission-write-client`,
+   and update `.kittify/release/shared-package-compatibility.json`. Move the `pyproject.toml` range only for a new
+   major. `scripts/release/check_shared_package_drift.py` refuses clients and pins of different releases.
+4. **Run the consumers.** A `uv.lock` change selects the module shards that import the clients
+   (`tests/ci/test_reducer_lock_census.py` derives them). Locally, start with
+   `tests/status tests/next tests/runtime tests/consolidation`.
+5. **Never import a private symbol of a client** (`tests/architectural/test_events_tracker_public_imports.py`).
 
 ## See also
 
 - [Event ledger writers and readers](../../architecture/event-ledger-writers-and-readers.md): the full map and gap table.
 - [Status model](../../architecture/status-model.md): lanes, guards and CLI commands.
-- [Contract pinning](../how-to/contract-pinning.md) and [Consumer census](../how-to/consumer-census.md).
-- `spec-kitty-events` `docs/api/ledger-write-contract.md`: the `persistence.append_event` contract.
+- [Service pins](../how-to/service-pins.md) and [Consumer census](../how-to/consumer-census.md).

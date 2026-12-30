@@ -8,9 +8,8 @@ agent and operator commands (FR-004). ``status.emit.build_resolved_actor`` and
 Phase split (operator decision 2026-10-27, spec C-006): writers emit the 4-key actor
 ``{tool, role, profile, model}``. ``profile`` comes only from the dispatch binding
 (``--invocation-id`` or ``--profile``) or the profile segment of a compact ``--agent``,
-else ``None``. Both decoders accept the fifth key ``profile_source``: this one
-(:func:`~specify_cli.status.models.decode_actor`) and, since the ``spec_kitty_events``
-11.5.0 floor, ``diary.decode_actor`` too. The WP-frontmatter fill and ``profile_source``
+else ``None``. The decoder (:func:`~specify_cli.status.models.decode_actor`) accepts the fifth key
+``profile_source``. The WP-frontmatter fill and ``profile_source``
 on the wire are #6721.
 
 * ``role`` comes from the action (:func:`role_for_hop`), never from the profile (FR-006).

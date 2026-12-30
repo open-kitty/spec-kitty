@@ -195,6 +195,7 @@ class TestGetOrStartRun:
         feature_dir2.mkdir(parents=True)
         (feature_dir2 / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
         record_mission_type(feature_dir2)
+        start_ledger(feature_dir2)
 
         from runtime.next.runtime_bridge import get_or_start_run
 
@@ -202,7 +203,8 @@ class TestGetOrStartRun:
         run2 = get_or_start_run("043-other-feature", repo_root, "software-dev")
         assert run1.run_id != run2.run_id
 
-    def test_feature_runs_index_persisted(self, tmp_path: Path) -> None:
+    def test_a_mission_without_an_identity_starts_no_run(self, tmp_path: Path) -> None:
+        """A Mission is recorded under its ``mission_id``; without one its run cannot be, so none is kept."""
         repo_root = _scaffold_project(tmp_path)
 
         meta_path = repo_root / "kitty-specs" / "042-test-feature" / "meta.json"
@@ -210,16 +212,15 @@ class TestGetOrStartRun:
         del meta["mission_id"]
         meta_path.write_text(json.dumps(meta), encoding="utf-8")
 
+        from runtime.next.progression_record import ProgressionRecordUnwritable
         from runtime.next.runtime_bridge import get_or_start_run
         from runtime.next.runtime_bridge_io import _feature_runs_path, load_feature_runs
 
-        get_or_start_run("042-test-feature", repo_root, "software-dev")
-        index = load_feature_runs(_feature_runs_path(repo_root))
-        # WP05 / FR-016 (C-003): the index is keyed by mission_id; a mission
-        # without one (removed above) lands under ``legacy-<slug>``
-        # and the bare slug is never a key.
-        assert set(index) == {"legacy-042-test-feature"}
-        assert "run_id" in index["legacy-042-test-feature"]
+        with pytest.raises(ProgressionRecordUnwritable) as refused:
+            get_or_start_run("042-test-feature", repo_root, "software-dev")
+        assert refused.value.error_code == "MISSION_ROW_NO_MISSION_ID"
+        assert load_feature_runs(_feature_runs_path(repo_root)) == {}
+        assert list((repo_root / ".kittify" / "runtime" / "runs").iterdir()) == []
 
     def test_feature_runs_index_includes_mission_id_and_slug(self, tmp_path: Path) -> None:
         """FR-028: feature-runs.json entries must include mission_id and mission_slug (WP06)."""

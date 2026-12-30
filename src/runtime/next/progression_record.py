@@ -1,281 +1,164 @@
-"""A Mission's authoritative progression record: its committed ``mission-events.jsonl``.
+"""A Mission's authoritative progression record: its run rows in the Events ledger.
 
-The Architect's ruling of 23 December 2026 (Crossroads Undertaking II, A): an
-undertaking's progression is recorded in the Mission's committed
-``mission-events.jsonl``; the clone-local run journal under
-``.kittify/runtime/runs/`` may remain a reconstructible execution cache, never
-the sole authority. The record reuses the Events library's ``mission_next``
-payload contracts, whose semantics fit each fact the run engine states:
+The Mission's own history is the authority over where its run stands; the clone-local
+run journal under ``.kittify/runtime/runs/`` is a reconstructible execution cache, never
+the sole authority (Architect ruling of 23 December 2026, Crossroads Undertaking II, A).
+Events owns that history: every row is written through the write service and read back
+through the read service (:mod:`specify_cli.status.mission_rows`), in the write contract's
+own types, so Core keeps no second ledger for ``next``:
 
-* a step issued: ``NextStepIssued``;
-* the question an issued step leaves open, and the declared event that answered
-  it: ``DecisionInputRequested`` (its ``options`` are the step's declared
-  events) and ``DecisionInputAnswered``;
-* a step completed with its result: ``NextStepAutoCompleted``;
-* the step transition taken (from step, to step, event; FR-006, plan D1): the
-  step left is the ``NextStepAutoCompleted``, the event the ``DecisionInputAnswered``
-  written with it (none: ``next``), and the step gone to the ``NextStepIssued`` that
-  follows it, or ``MissionRunCompleted`` for the definition's end. Where guards chose
-  the transition, a replay takes it from these rows and never judges the guards again
-  (``engine.recorded_transition_target``). The guards' outcomes are not recorded: the
-  ``mission_next`` payloads are closed (``extra="forbid"``) and Events has no carrier
-  for them yet (spec-kitty-events #393, with #390);
-* the definition's terminal reached: ``MissionRunCompleted``; and the run begun:
-  ``MissionRunStarted``.
+* the run begun: ``MissionRunStarted``;
+* a step completed, with its result: ``NextStepAutoCompleted``;
+* the transition taken: ``NextStepIssued``, from ``from_step`` on ``event`` to ``step_id``,
+  or ``MissionRunCompleted`` for the definition's end. The row carries the outcomes of the
+  transition's guards, so a replay takes a guarded branch from it and never judges the
+  guards again (``engine.recorded_move``). The service checks ``from_step`` against the
+  Mission's recorded position, so two performers cannot both take the same step.
 
 Acceptance is not here; it has its own record (``meta.json``'s acceptance).
 
 Two guarantees, each the engine's (:data:`~runtime.next._internal_runtime.engine.ProgressionRecorder`):
-an advance's rows are appended here BEFORE the engine writes its own journal and
-cursor, and if they cannot be appended the advance does not happen
-(:class:`ProgressionRecordUnwritable`). And a clone that holds the committed
-history but no run of its own rebuilds that run from it
-(:func:`recorded_run_rows`), instead of silently starting a new history.
-
-Rows use the log's existing envelope (``type``, ``timestamp``, ``mission``,
-``payload``); the payload is the canonical Events model, dumped. ``next`` writes
-no other row there (``MissionNextInvoked`` is retired, Decision Moment
-01MASGC7MC7G20RYWWD1AMAYW4); rows an earlier release wrote are skipped.
+an advance's rows are recorded here BEFORE the engine writes its own journal and
+cursor, and if they cannot be recorded the advance does not happen
+(:class:`ProgressionRecordUnwritable`). And a clone with no run of its own rebuilds the
+run from the recorded history (:func:`recorded_run_rows`), instead of silently starting
+a new one.
 """
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from kernel.clock import now_utc_iso
-from kernel.event_log_append import append_event_log_lines
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import MissionRuntimeError
-from specify_cli.mission_v1.events import MISSION_EVENTS_FILE as _MISSION_EVENTS_FILE
-from specify_cli.mission_v1.events import mission_event_log_commit_refusal
-from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES, MISSION_RUN_STARTED
+from specify_cli.core.errors import StructuredError
+from specify_cli.status import CoreReadCode, MissionRowType, StatusReadRefused, mission_history, record_mission_events
 
 __all__ = [
     "ProgressionRecordUnwritable",
     "ProgressionRecorderCall",
     "progression_recorder",
+    "record_run_start",
     "recorded_run_rows",
-    "run_rows_from_log",
 ]
 
+#: The row types a run is rebuilt from.
+_RUN_ROW_TYPES = (
+    MissionRowType.MISSION_RUN_STARTED,
+    MissionRowType.NEXT_STEP_ISSUED,
+    MissionRowType.NEXT_STEP_AUTO_COMPLETED,
+    MissionRowType.MISSION_RUN_COMPLETED,
+)
+#: The row types that name the authority the step they leave was left under (its ``role``, ADR-0097 decision 5).
+_AUTHORITY_ROW_TYPES = frozenset(_RUN_ROW_TYPES[1:])
 
-#: The Mission's committed event log; its one authority is ``specify_cli.mission_v1.events``.
-_LOG_NAME: str = str(_MISSION_EVENTS_FILE)
+_Rows = list[tuple[str, dict[str, Any]]]
 
 
 class ProgressionRecordUnwritable(MissionRuntimeError):
-    """The Mission's progression record could not be appended; the advance was not made."""
+    """The advance could not be recorded in the Mission's ledger; it was not made.
+
+    ``error_code`` is the refusal's own code when the cause carries one
+    (``MISSION_LEDGER_NOT_FOUND``, ``MISSION_STEP_MOVED``, ``EVENTS_SERVICE_UNREACHABLE``, ...).
+    """
 
     error_code = "PROGRESSION_RECORD_UNWRITABLE"
 
-
-class ProgressionRecordUncommittable(ProgressionRecordUnwritable):
-    """The record could be appended but never committed where it is written (the commit door refuses); not advanced."""
-
-    error_code = "PROGRESSION_RECORD_UNCOMMITTABLE"
-
-
-class ProgressionRecordMalformed(RecordedHistoryError):
-    """The Mission's log holds a line that is not a JSON object (a conflict marker, a torn write); never skipped."""
-
-    error_code = "PROGRESSION_RECORD_MALFORMED"
+    def __init__(self, mission_slug: str, cause: Exception) -> None:
+        super().__init__(f"The progression of {mission_slug} could not be recorded, so nothing was advanced: {cause}")
+        if isinstance(cause, StructuredError):
+            self.error_code = cause.error_code
 
 
 class ProgressionHistoryMultipleRuns(RecordedHistoryError):
-    """The Mission's record holds more than one ``MissionRunStarted`` (two clones' histories merged); never guessed at."""
+    """The Mission's ledger holds more than one ``MissionRunStarted``; one run is never chosen silently."""
 
     error_code = "PROGRESSION_HISTORY_MULTIPLE_RUNS"
 
 
-def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
-    """Where the record is appended: the Mission's status-state directory (coordination-aware)."""
-    return placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path / _LOG_NAME
-
-
-def _read_log_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None, surface: Any = None) -> str:
-    """The record's text at the Mission's one status read source (ADR 2026-11-06-2); ``""`` when absent.
-
-    The door decides the source: a Mission directory in a checkout, or a committed ref
-    (an unmaterialized coordination worktree reads its coordination branch).
-    """
-    from specify_cli.coordination import status_service
-    from specify_cli.status import resolve_status_read
-
-    if surface is None:
-        surface = resolve_status_read(repo_root, mission_slug, owned=owned)
-    if surface.path is not None:
-        log = surface.path / _LOG_NAME
-        return log.read_text(encoding="utf-8") if log.is_file() else ""
-    assert surface.ref is not None
-    read = status_service.read_status_ref(surface.repo_root, surface.ref, f"kitty-specs/{surface.mission_dir_name}/{_LOG_NAME}")
-    return "" if read.data is None else read.data.decode("utf-8", errors="replace")
-
-
 class ProgressionRecorderCall:
-    """A :data:`~runtime.next._internal_runtime.engine.ProgressionRecorder` that remembers whether it wrote.
+    """A :data:`~runtime.next._internal_runtime.engine.ProgressionRecorder` that remembers whether it wrote."""
 
-    ``recorded`` is true once a row was appended, so the caller knows the
-    operation produced progression that must reach a commit.
-    """
-
-    def __init__(self, record: Callable[[list[tuple[str, dict[str, Any]]]], None]) -> None:
+    def __init__(self, record: Callable[[_Rows], None]) -> None:
         self._record = record
         self.recorded = False
 
-    def __call__(self, rows: list[tuple[str, dict[str, Any]]]) -> None:
+    def __call__(self, rows: _Rows) -> None:
         self._record(rows)
         self.recorded = self.recorded or bool(rows)
+
+
+def _record(repo_root: Path, mission_slug: str, rows: _Rows, *, actor: str, owned: OwnedCheckout | None, expected_previous_event_id: str | None = None) -> None:
+    """Record *rows* as one group; any failure raises :class:`ProgressionRecordUnwritable`."""
+    try:
+        home = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+        events = [(MissionRowType(event_type), payload) for event_type, payload in rows]
+        record_mission_events(home, repo_root, events, actor=actor, expected_previous_event_id=expected_previous_event_id)
+    except Exception as exc:
+        raise ProgressionRecordUnwritable(mission_slug, exc) from exc
 
 
 def progression_recorder(
     repo_root: Path,
     mission_slug: str,
-    mission_type: str,
     *,
-    mission_id: str | None,
+    actor: str,
     owned: OwnedCheckout | None = None,
+    authority: Mapping[str, str] | None = None,
 ) -> ProgressionRecorderCall:
     """The recorder an advance of ``mission_slug`` hands the engine.
 
-    It appends each row, naming the Mission (``mission_id``, ``mission_slug``)
-    where the engine left them unset, in one locked append. Any failure to
-    resolve the log or append to it raises :class:`ProgressionRecordUnwritable`.
+    It records the advance's rows as one ordered group, all or nothing. ``authority`` is the
+    authority the step left was left under, carried by each row of the advance.
     """
 
-    def record(rows: list[tuple[str, dict[str, Any]]]) -> None:
-        try:
-            location = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
-            log = location.path / _LOG_NAME
-        except Exception as exc:
-            raise ProgressionRecordUnwritable(
-                f"The progression record of {mission_slug} ({_LOG_NAME}) has no place to be written, so nothing was advanced: {type(exc).__name__}: {exc}"
-            ) from exc
-        # An owned checkout commits its own changeset; every other caller's log is committed
-        # through the commit door, which is asked first: a record that could never be
-        # committed is never written, and the progression is refused (Operator ruling,
-        # 23 Dec 2026: a working-copy row is not durable Mission history).
-        refusal = None if owned is not None else mission_event_log_commit_refusal(repo_root, mission_slug, log, location.surface_root)
-        if refusal is not None:
-            raise ProgressionRecordUncommittable(
-                f"The progression record of {mission_slug} ({log}) could not be committed where it is written, so nothing was advanced: "
-                f"{refusal.rstrip('.')}. Record the Mission on a branch its writes may reach: a Mission created by "
-                "`spec-kitty agent mission create` works on its own topic branch, and `--commit-to-target` lets a "
-                "single_branch Mission's writes reach its own target."
-            )
-        try:
-            lines = [
-                json.dumps(
-                    {
-                        "type": event_type,
-                        "timestamp": now_utc_iso(),
-                        "mission": mission_type,
-                        "payload": {**payload, "mission_id": payload.get("mission_id") or mission_id, "mission_slug": payload.get("mission_slug") or mission_slug},
-                    },
-                    sort_keys=True,
-                )
-                for event_type, payload in rows
-            ]
-            append_event_log_lines(log, lines)
-        except Exception as exc:
-            raise ProgressionRecordUnwritable(
-                f"The progression record of {mission_slug} ({_LOG_NAME}) could not be written, so nothing was advanced: {type(exc).__name__}: {exc}"
-            ) from exc
+    def record(rows: _Rows) -> None:
+        if authority is not None:
+            rows = [(kind, {**payload, "authority": dict(authority)} if kind in _AUTHORITY_ROW_TYPES else payload) for kind, payload in rows]
+        _record(repo_root, mission_slug, rows, actor=actor, owned=owned)
 
     return ProgressionRecorderCall(record)
 
 
-def recorded_run_rows(
-    repo_root: Path,
-    mission_slug: str,
-    *,
-    mission_id: str | None,
-    owned: OwnedCheckout | None = None,
-    for_write: bool = False,
-    surface: Any = None,
-) -> list[tuple[str, dict[str, Any]]]:
-    """The recorded rows of the Mission's latest run, from its ``MissionRunStarted`` on; empty when none.
+def record_run_start(repo_root: Path, mission_slug: str, row: tuple[str, dict[str, Any]], *, mission_id: str | None, owned: OwnedCheckout | None) -> None:
+    """Record a new run's ``MissionRunStarted``, only while the Mission has no run.
 
-    Only progression rows (the Events ``mission_next`` types) of this Mission are
-    read: other rows of the log (an earlier release's ``MissionNextInvoked``), rows of another
-    Mission and blank lines are skipped. A missing log means no recorded history.
-
-    Two refusals, both :class:`~runtime.next._internal_runtime.engine.RecordedHistoryError`
-    subclasses, so a caller that reports a coded refusal for a history that does not
-    replay reports these the same way:
-
-    * a line that is not a JSON object (a merge's conflict markers, a torn write)
-      raises :class:`ProgressionRecordMalformed` (``PROGRESSION_RECORD_MALFORMED``);
-    * more than one ``MissionRunStarted`` of this Mission (two clones' histories
-      unioned by the ``mission-events.jsonl`` merge driver) raises
-      :class:`ProgressionHistoryMultipleRuns` (``PROGRESSION_HISTORY_MULTIPLE_RUNS``).
-
-    A valid single-run log returns exactly what it did before these refusals.
-
-    ``for_write``: the caller is about to record (a run start); the log is read
-    where it will be written, through the write seam, which materializes a
-    coordination worktree the way the record's own append would, so a run is
-    never started beside a committed history it could not see. A read-only caller
-    (a query) reads through the status read door, a checkout or a committed ref,
-    and answers "no history" when the door cannot answer, writing nothing. A
-    caller that already holds the door's answer passes it as ``surface``.
+    The write names the last row this check saw, so of two performers starting the same
+    Mission at once one is refused (``MISSION_ROW_MOVED``) instead of recording a second run.
     """
-    if for_write:
-        try:
-            text = _write_log(repo_root, mission_slug, owned).read_text(encoding="utf-8")
-        except (OSError, ValueError):
-            text = ""
-    else:
-        try:
-            text = _read_log_text(repo_root, mission_slug, owned, surface)
-        except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; a door that cannot answer is "no history here"
-            return []
-    return run_rows_from_log(text, mission_slug, mission_id=mission_id)
+    try:
+        history = mission_history(repo_root, mission_id).rows if mission_id else ()
+    except StatusReadRefused as exc:
+        raise ProgressionRecordUnwritable(mission_slug, exc) from exc
+    if any(item.row.actual_instance.event_type == MissionRowType.MISSION_RUN_STARTED for item in history):
+        raise ProgressionRecordUnwritable(mission_slug, RuntimeError("another performer started its run meanwhile; run next again to join it"))
+    _record(repo_root, mission_slug, [row], actor="system", owned=owned, expected_previous_event_id=history[-1].event_id if history else None)
 
 
-def run_rows_from_log(text: str, mission_slug: str, *, mission_id: str | None) -> list[tuple[str, dict[str, Any]]]:
-    """The latest run's progression rows of ``mission_slug`` in the log ``text`` (see :func:`recorded_run_rows`)."""
-    rows: list[tuple[str, dict[str, Any]]] = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            entry = None
-        if not isinstance(entry, dict):
-            raise ProgressionRecordMalformed(
-                f"Line {number} of the progression record of {mission_slug} ({_LOG_NAME}) is not a JSON object "
-                f"({line[:40]!r}); a merge left conflict markers or a write was torn. Nothing was read or advanced. "
-                "Resolve the file to one JSON object per line (the `spec-kitty merge-driver-mission-events` merge "
-                "driver unions both sides' rows), commit it, then run next again."
-            )
-        if entry.get("type") not in MISSION_NEXT_EVENT_TYPES:
-            continue
-        payload = entry.get("payload")
-        if not isinstance(payload, dict) or not _names_mission(payload, mission_slug, mission_id):
-            continue
-        rows.append((str(entry["type"]), payload))
-    starts = [index for index, (event_type, _payload) in enumerate(rows) if event_type == MISSION_RUN_STARTED]
-    if not starts:
+def recorded_run_rows(repo_root: Path, mission_slug: str, *, mission_id: str | None) -> _Rows:
+    """The recorded rows of the Mission's run, ``(event_type, payload)`` from its ``MissionRunStarted`` on; empty when none.
+
+    A Mission with no ledger has no recorded run. Any other read the service refuses
+    propagates (:class:`~specify_cli.status.read_client.StatusReadRefused`): a history that
+    could not be read is never reported as one that is not there. More than one
+    ``MissionRunStarted`` raises :class:`ProgressionHistoryMultipleRuns`.
+    """
+    if mission_id is None:
         return []
-    if len(starts) > 1:
-        runs = ", ".join(str(rows[index][1].get("run_id")) for index in starts)
+    try:
+        history = mission_history(repo_root, mission_id, _RUN_ROW_TYPES)
+    except StatusReadRefused as refused:
+        if refused.code is CoreReadCode.LEDGER_NOT_FOUND:
+            return []
+        raise
+    rows = [(str(row.event_type), row.payload.to_dict()) for row in (item.row.actual_instance for item in history.rows)]
+    runs = [str(payload["run_id"]) for event_type, payload in rows if event_type == MissionRowType.MISSION_RUN_STARTED]
+    if len(runs) > 1:
         raise ProgressionHistoryMultipleRuns(
-            f"The progression record of {mission_slug} ({_LOG_NAME}) holds {len(starts)} runs ({runs}): two clones "
-            "each started or advanced the Mission and their records were merged. Nothing was advanced; one run is "
-            "never chosen silently. Keep one run's rows in mission-events.jsonl (remove the other's, its "
-            "MissionRunStarted included), commit it, remove .kittify/runtime, then run next again."
+            f"The ledger of {mission_slug} holds {len(runs)} runs ({', '.join(runs)}): two clones each started the Mission "
+            "and their histories were joined. Nothing was advanced; one run is never chosen silently."
         )
-    latest = rows[starts[-1] :]
-    run_id = latest[0][1].get("run_id")
-    return [row for row in latest if row[1].get("run_id") == run_id]
-
-
-def _names_mission(payload: dict[str, Any], mission_slug: str, mission_id: str | None) -> bool:
-    if mission_id is not None and payload.get("mission_id") is not None:
-        return bool(payload.get("mission_id") == mission_id)
-    return bool(payload.get("mission_slug") == mission_slug)
+    return [row for row in rows if row[1].get("run_id") == runs[0]] if runs else []

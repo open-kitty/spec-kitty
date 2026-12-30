@@ -24,23 +24,13 @@ from pydantic import BaseModel, ConfigDict
 from kernel.event_log_append import append_event_log_lines
 from kernel.clock import now_utc_iso
 from runtime.next.run_lock import run_cursor_lock
-from spec_kitty_events.mission_next import (
-    DECISION_INPUT_ANSWERED,
-    DECISION_INPUT_REQUESTED,
-    DecisionInputAnsweredPayload,
-    DecisionInputRequestedPayload,
-    MissionRunCompletedPayload,
-    MissionRunStartedPayload,
-    NextStepAutoCompletedPayload,
-    NextStepIssuedPayload,
-    RuntimeActorIdentity,
-)
 from runtime.next._internal_runtime.events import (
     MISSION_RUN_COMPLETED,
     MISSION_RUN_STARTED,
     NEXT_STEP_AUTO_COMPLETED,
     NEXT_STEP_ISSUED,
     NullEmitter,
+    RowPayload,
     RuntimeEventEmitter,
 )
 from runtime.next._internal_runtime.planner import plan_next
@@ -100,15 +90,25 @@ class StepTransitionAmbiguousError(TransitionEventError):
 #: facts guards read); a replay uses one that reads the record instead.
 TransitionChooser = Callable[[str, str | None, tuple[PromptTransition, ...]], PromptTransition]
 
-#: Judges one guarded transition for :func:`choose_by_guards`: the findings that keep it from
-#: being taken, empty when every blocking guard on it passes.
-TransitionGuardCheck = Callable[[str, str | None, PromptTransition], tuple[str, ...]]
+
+@dataclass(frozen=True)
+class GuardVerdict:
+    """How the guards of one transition judged it."""
+
+    #: What keeps the transition from being taken; empty when every blocking guard on it passes.
+    refusals: tuple[str, ...] = ()
+    #: Each guard's outcome in the write contract's ``GuardOutcome`` shape, recorded with the transition when it is taken.
+    outcomes: tuple[dict[str, Any], ...] = ()
 
 
-def _guards_not_evaluated(_step_id: str, _event: str | None, transition: PromptTransition) -> tuple[str, ...]:
+#: Judges one guarded transition for :func:`choose_by_guards`.
+TransitionGuardCheck = Callable[[str, str | None, PromptTransition], GuardVerdict]
+
+
+def _guards_not_evaluated(_step_id: str, _event: str | None, transition: PromptTransition) -> GuardVerdict:
     """A caller that injects no guard check cannot show a guarded transition passes, so it does not."""
     names = ", ".join(guard.ref for guard in transition.guards)
-    return (f"its guards ({names}) were not evaluated by this caller",)
+    return GuardVerdict(refusals=(f"its guards ({names}) were not evaluated by this caller",))
 
 
 def choose_by_guards(check: TransitionGuardCheck) -> TransitionChooser:
@@ -120,7 +120,7 @@ def choose_by_guards(check: TransitionGuardCheck) -> TransitionChooser:
     """
 
     def choose(step_id: str, event: str | None, candidates: tuple[PromptTransition, ...]) -> PromptTransition:
-        verdicts = [(candidate, check(step_id, event, candidate) if candidate.guards else ()) for candidate in candidates]
+        verdicts = [(candidate, check(step_id, event, candidate).refusals if candidate.guards else ()) for candidate in candidates]
         passing = [candidate for candidate, findings in verdicts if not findings]
         if len(passing) == 1:
             return passing[0]
@@ -269,11 +269,10 @@ def _load_frozen_template(run_dir: Path) -> MissionTemplate:
     return load_mission_template_file(frozen_path)
 
 
-def run_started_row(run_id: str, mission_key: str, *, mission_id: str | None, mission_slug: str | None) -> tuple[str, dict[str, Any]]:
+def run_started_row(run_id: str, mission_key: str, *, mission_slug: str | None) -> tuple[str, dict[str, Any]]:
     """The ``MissionRunStarted`` row of a run: started by the system, for ``mission_key``."""
-    actor = RuntimeActorIdentity(actor_id="system", actor_type="service", provider=None, model=None, tool=None)
-    payload = MissionRunStartedPayload(run_id=run_id, mission_type=mission_key, actor=actor, mission_id=mission_id, mission_slug=mission_slug)
-    return MISSION_RUN_STARTED, payload.model_dump(mode="json")
+    actor = {"actor_id": "system", "actor_type": "service"}
+    return MISSION_RUN_STARTED, {"run_id": run_id, "mission_type": mission_key, "actor": actor, "mission_slug": mission_slug}
 
 
 def start_mission_run(
@@ -296,8 +295,7 @@ def start_mission_run(
 
     runs_dir = _runtime_runs_dir(run_store)
     run_id = uuid4().hex
-    _event_type, started = run_started_row(run_id, template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
-    payload = MissionRunStartedPayload.model_validate(started)
+    _event_type, started = run_started_row(run_id, template.mission.key, mission_slug=mission_slug)
     run_dir = runs_dir / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
 
@@ -318,8 +316,8 @@ def start_mission_run(
         mission_slug=mission_slug,
     )
     _write_snapshot(run_dir, snapshot)
-    _append_event(run_dir, MISSION_RUN_STARTED, payload.model_dump(mode="json"))
-    emitter.emit_mission_run_started(payload)
+    _append_event(run_dir, MISSION_RUN_STARTED, started)
+    emitter.emit_mission_run_started(started)
 
     return MissionRunRef(
         run_id=run_id,
@@ -348,7 +346,7 @@ class RecordedHistoryDiverged(RecordedHistoryError):
 
 def _row_key(event_type: str, payload: Mapping[str, Any]) -> tuple[object, ...]:
     """What identifies a progression row across the cache and the record (not its timestamps or envelope)."""
-    return (event_type, payload.get("run_id"), payload.get("step_id"), payload.get("decision_id"), payload.get("answer"), payload.get("result"))
+    return (event_type, payload.get("run_id"), payload.get("from_step"), payload.get("event"), payload.get("step_id"), payload.get("result"))
 
 
 def journal_rows(run_dir: Path) -> list[tuple[str, dict[str, Any]]]:
@@ -366,7 +364,7 @@ def journal_rows(run_dir: Path) -> list[tuple[str, dict[str, Any]]]:
 
 #: The cursor fields a replay of the record determines; a cache whose ``state.json`` differs
 #: in any of them is not the record's run, whatever its journal says.
-_CURSOR_FIELDS: tuple[str, ...] = ("issued_step_id", "pending_decision_id", "completed_steps", "position", "blocked_reason")
+_CURSOR_FIELDS: tuple[str, ...] = ("issued_step_id", "completed_steps", "position", "blocked_reason")
 
 
 def cache_against_record(
@@ -386,9 +384,8 @@ def cache_against_record(
       ``state.json`` does not hold the record's cursor (an advance crashed after journaling
       and before writing it, or the file was edited). The cache never overrides the record.
 
-    A journal holding rows the record lacks (the record's uncommitted rows were discarded,
-    for instance by ``git checkout`` of the log after a failed commit) raises
-    :class:`RecordedHistoryDiverged`: continuing would commit a record with rows missing.
+    A journal holding rows the record lacks (the ledger was put back to an earlier state)
+    raises :class:`RecordedHistoryDiverged`: continuing would build on a record with rows missing.
     So does a journal that departs from the record. A record that does not replay raises
     :class:`RecordedHistoryError`.
     """
@@ -399,18 +396,16 @@ def cache_against_record(
         if cache_keys[: len(record_keys)] == record_keys:
             raise RecordedHistoryDiverged(
                 f"The run's local cache holds {len(cache_keys) - len(record_keys)} progression row(s) the Mission's "
-                "progression record (mission-events.jsonl) does not: the record lost rows an earlier advance wrote "
-                "(for instance its uncommitted rows were discarded after a failed commit). Nothing was advanced, so "
-                "a record with rows missing is never committed. If the discarded rows can be recovered (for instance "
-                "with `git stash pop`), restore them to mission-events.jsonl and commit it; if the record is right, "
-                "remove this clone's run cache (.kittify/runtime) so the run is rebuilt from the record, and repeat "
-                "the advance whose rows were lost. Then run next again."
+                "ledger does not: the ledger lost rows an earlier advance recorded (for instance it was put back to an "
+                "earlier state). Nothing was advanced. If the rows can be recovered, restore the Mission's ledger; if the "
+                "ledger is right, remove this clone's run cache (.kittify/runtime) so the run is rebuilt from it, and "
+                "repeat the advance whose rows were lost. Then run next again."
             )
         raise RecordedHistoryDiverged(
-            "The run's local cache and the Mission's committed progression record disagree "
+            "The run's local cache and the Mission's ledger disagree "
             f"({len(cache_keys)} cached rows, {len(record_keys)} recorded, differing from row "
             f"{next(i for i, (a, b) in enumerate(zip(cache_keys, record_keys, strict=False)) if a != b) + 1}); nothing was advanced. "
-            "Reconcile the record (mission-events.jsonl) by hand, then remove .kittify/runtime to rebuild the run from it."
+            "If the ledger is right, remove .kittify/runtime to rebuild the run from it."
         )
     if len(cache_keys) < len(record_keys):
         return "rebuild"
@@ -452,54 +447,51 @@ def recorded_cursor(
 def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnapshot, rows: RecordedRows) -> MissionRunSnapshot:
     """The cursor a run reaches by replaying its recorded rows from ``snapshot`` (pure).
 
-    The same rules as a live advance: an issued step, the decision it asks, the
-    event that answers it, and a completion that takes the step's declared
-    transition (:func:`apply_result`). Where guards chose that transition, they are
+    The same rules as a live advance: an issued step, and a completion that takes the
+    step's declared transition (:func:`apply_result`) on the event the move after it
+    records (:func:`recorded_move`). Where guards chose that transition, they are
     not evaluated again: the record says which was taken (:func:`_recorded_choice`).
     Rows of another run are skipped. A row that
     cannot be replayed (a completion with no step issued, an event no transition
     takes) raises :class:`RecordedHistoryError`: a history that disagrees with its
     recorded definition is refused, never guessed at.
     """
-    answer: str | None = None
     rows = [row for row in rows if row[1].get("run_id") == snapshot.run_id]
     for index, (event_type, payload) in enumerate(rows):
         if event_type == NEXT_STEP_ISSUED:
             snapshot = snapshot.model_copy(update={"issued_step_id": payload["step_id"], "blocked_reason": None})
-        elif event_type == DECISION_INPUT_REQUESTED:
-            snapshot = snapshot.model_copy(update={"pending_decision_id": payload["decision_id"]})
-        elif event_type == DECISION_INPUT_ANSWERED:
-            answer = payload["answer"]
         elif event_type == NEXT_STEP_AUTO_COMPLETED:
             if snapshot.issued_step_id != payload["step_id"]:
                 raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} while {snapshot.issued_step_id!r} was issued.")
+            move = recorded_move(rows[index + 1 :]) if payload["result"] == "success" else None
+            event = None if move is None or move.event == DEFAULT_EVENT else move.event
             try:
-                chosen = _recorded_choice(rows[index + 1 :])
-                snapshot, _completed = apply_result(snapshot, payload["result"], template=template, event=answer, choose=chosen)
+                snapshot, _completed = apply_result(snapshot, payload["result"], template=template, event=event, choose=_recorded_choice(move))
             except TransitionEventError as exc:
                 raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} does not replay: {exc}") from exc
-            answer = None
     return snapshot
 
 
-def recorded_transition_target(rows_after_completion: RecordedRows) -> str | None:
-    """Where the record says a completed step went: the step issued next, or :data:`END` for a run completed.
+@dataclass(frozen=True)
+class RecordedMove:
+    """A step transition as the record states it: the step left, the event, and where it went (:data:`END` for the end)."""
 
-    The transition taken (from step, to step, event) is recorded in the existing
-    ``mission_next`` shapes (FR-006, plan D1): ``NextStepAutoCompleted`` names the step
-    left, the ``DecisionInputAnswered`` before it the event (none: ``next``), and the
-    next ``NextStepIssued`` or ``MissionRunCompleted`` of the run the step it went to.
-    ``None`` when the record holds neither yet.
-    """
+    from_step: str | None
+    event: str
+    to: str
+
+
+def recorded_move(rows_after_completion: RecordedRows) -> RecordedMove | None:
+    """The move a completed step took: the run's next ``NextStepIssued`` or ``MissionRunCompleted``; ``None`` when neither follows."""
     for event_type, payload in rows_after_completion:
         if event_type == NEXT_STEP_ISSUED:
-            return str(payload["step_id"])
+            return RecordedMove(payload.get("from_step"), str(payload["event"]), str(payload["step_id"]))
         if event_type == MISSION_RUN_COMPLETED:
-            return END
+            return RecordedMove(payload.get("from_step"), str(payload["event"]), END)
     return None
 
 
-def _recorded_choice(rows_after_completion: list[tuple[str, dict[str, Any]]]) -> TransitionChooser:
+def _recorded_choice(move: RecordedMove | None) -> TransitionChooser:
     """The chooser a replay takes a guarded branch with: the candidate the record says was taken.
 
     Guards are judged once, when the step is left, against facts of that moment; a
@@ -508,7 +500,7 @@ def _recorded_choice(rows_after_completion: list[tuple[str, dict[str, Any]]]) ->
     """
 
     def choose(step_id: str, event: str | None, candidates: tuple[PromptTransition, ...]) -> PromptTransition:
-        target = recorded_transition_target(rows_after_completion)
+        target = None if move is None else move.to
         for candidate in candidates:
             if candidate.to == target:
                 return candidate
@@ -633,12 +625,15 @@ class AdvancePlan(BaseModel):
     # (#5682). ``None`` (the default) preserves the pre-existing contract for
     # callers that do not supply it.
     expected_issued_step: str | None = None
-    #: The event the result reported, and the id of the decision it answers (the
-    #: one asked when the completed step was issued); ``None`` when there is none.
+    #: The event the result reported; ``None`` when there is none.
     event: str | None = None
-    answered_decision_id: str | None = None
-    #: The declared events the step this plan issues may be completed on.
-    requested_events: tuple[str, ...] = ()
+    #: The outcomes of the guards of the transition the completed step takes, as recorded with it.
+    guard_outcomes: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def leaves_step(self) -> bool:
+        """Whether this advance leaves the issued step: reported ``success``, with somewhere to go."""
+        return self.completed_step_id is not None and self.result == "success" and self.decision.kind != "blocked"
 
 
 def apply_result(
@@ -690,7 +685,6 @@ def apply_result(
             "completed_steps": completed_steps,
             "blocked_reason": blocked_reason,
             "position": position,
-            "pending_decision_id": None if result == "success" else snapshot.pending_decision_id,
         },
     )
     return applied, completed_step_id
@@ -765,7 +759,15 @@ def plan_advance(
     live_template_path = existing_template_path(snapshot)
     context = {**(actor_context or {}), "agent_id": agent_id}
 
-    snapshot, completed_step_id = apply_result(snapshot, result, template=template, event=event, choose=_chooser(guard_check))
+    passed: list[GuardVerdict] = []
+
+    def judge(step_id: str, on: str | None, transition: PromptTransition) -> GuardVerdict:
+        verdict = (guard_check or _guards_not_evaluated)(step_id, on, transition)
+        if not verdict.refusals:
+            passed.append(verdict)  # exactly one candidate passes, or none is chosen
+        return verdict
+
+    snapshot, completed_step_id = apply_result(snapshot, result, template=template, event=event, choose=choose_by_guards(judge))
     decision = plan_next(snapshot, template, policy, actor_context=context, live_template_path=live_template_path)
 
     return AdvancePlan(
@@ -776,17 +778,16 @@ def plan_advance(
         completed_step_id=completed_step_id,
         expected_issued_step=expected_issued_step,
         event=event,
-        answered_decision_id=source.pending_decision_id if completed_step_id and result == "success" else None,
-        requested_events=declared_events(template, decision.step_id) if decision.kind == "step" and decision.step_id else (),
+        guard_outcomes=passed[0].outcomes if passed else (),
     )
 
 
-def _actor(agent_id: str) -> RuntimeActorIdentity:
-    return RuntimeActorIdentity(actor_id=agent_id, actor_type="llm", provider=None, model=None, tool=None)
+def _actor(agent_id: str) -> dict[str, Any]:
+    return {"actor_id": agent_id, "actor_type": "llm"}
 
 
-#: Records an advance's progression rows somewhere authoritative before the engine writes its own
-#: journal and cursor (the Mission's committed history, Architect ruling of 23 Dec 2026). It is
+#: Records an advance's progression rows in the Mission's ledger before the engine writes its own
+#: journal and cursor (the Mission's history is the authority, Architect ruling of 23 Dec 2026). It is
 #: given ``(event_type, payload)`` pairs in the order the engine will append them; if it raises,
 #: nothing is written or emitted, so the run is exactly as it was.
 ProgressionRecorder = Callable[[list[tuple[str, dict[str, Any]]]], None]
@@ -794,74 +795,68 @@ ProgressionRecorder = Callable[[list[tuple[str, dict[str, Any]]]], None]
 
 @dataclass(frozen=True)
 class _Row:
-    """One progression row an advance writes: its type, its canonical Events payload, and its emit."""
+    """One progression row an advance writes: its type, its payload, and the :class:`RuntimeEventEmitter` method that emits it."""
 
     event_type: str
-    payload: BaseModel
-    #: The :class:`RuntimeEventEmitter` method that emits it; ``None`` for a row only journaled.
-    emit: str | None = None
+    payload: RowPayload
+    emit: str
 
 
-def _actor_payload_fields(agent_id: str, snapshot: MissionRunSnapshot) -> dict[str, Any]:
-    return {"actor": _actor(agent_id), "mission_id": snapshot.mission_id, "mission_slug": snapshot.mission_slug}
+def _issued_row(snapshot: MissionRunSnapshot, agent_id: str, step_id: str, *, from_step: str | None, event: str | None, guard_outcomes: object = ()) -> _Row:
+    """The ``NextStepIssued`` row: the Mission moves from ``from_step`` (``None``: its first step) to ``step_id`` on ``event``."""
+    payload = _move_payload(snapshot, agent_id, from_step, event, guard_outcomes) | {"step_id": step_id, "agent_id": agent_id}
+    return _Row(NEXT_STEP_ISSUED, payload, "emit_next_step_issued")
 
 
-def _advance_rows(plan: AdvancePlan, agent_id: str) -> tuple[list[_Row], str | None, str | None]:
-    """The rows :func:`_commit_advance` writes for ``plan``, the step it issues and the decision it asks.
+def _move_payload(snapshot: MissionRunSnapshot, agent_id: str, from_step: str | None, event: str | None, guard_outcomes: object) -> dict[str, Any]:
+    payload = {
+        "run_id": snapshot.run_id,
+        "actor": _actor(agent_id),
+        "mission_slug": snapshot.mission_slug,
+        "from_step": from_step,
+        "event": event or DEFAULT_EVENT,
+    }
+    return payload | ({"guard_outcomes": list(guard_outcomes)} if isinstance(guard_outcomes, tuple) and guard_outcomes else {})
 
-    A success records the transition its step took (FR-006, plan D1) in the existing
-    ``mission_next`` shapes, in this order: the event (``DecisionInputAnswered``; none
-    is ``next``), the step left (``NextStepAutoCompleted``), and the step it went to
-    (``NextStepIssued``) or the end (``MissionRunCompleted``). A replay reads a guarded
-    branch's choice from them (:func:`recorded_transition_target`).
+
+def _advance_rows(plan: AdvancePlan, agent_id: str) -> list[_Row]:
+    """The rows :func:`_commit_advance` writes for ``plan``.
+
+    A success records the step left (``NextStepAutoCompleted``) and the transition it took
+    (from step, event, to step, guard outcomes): ``NextStepIssued`` for the step gone to, or
+    ``MissionRunCompleted`` for the end. The two are one group, so a step is never recorded
+    left without where it went: a success that leads nowhere (the decision is ``blocked``)
+    records nothing. A ``failed`` or ``blocked`` report records the completion row alone.
     """
-    # Guard outcomes of a step transition are NOT recorded: the ``mission_next`` payloads
-    # are ``extra="forbid"`` and carry no field for them. They are recorded once Events
-    # provides a carrier (spec-kitty-events #393, with #390; Operator decision, 24 Dec 2026).
-    snapshot = plan.snapshot
-    decision = plan.decision
-    run_id = snapshot.run_id
-    who = _actor_payload_fields(agent_id, snapshot)
+    snapshot, decision = plan.snapshot, plan.decision
+    left = plan.completed_step_id
     rows: list[_Row] = []
-    if plan.completed_step_id is not None and plan.answered_decision_id is not None and plan.event is not None:
-        answered = DecisionInputAnsweredPayload(run_id=run_id, decision_id=plan.answered_decision_id, answer=plan.event, **who)
-        rows.append(_Row(DECISION_INPUT_ANSWERED, answered))
-    if plan.completed_step_id is not None:
-        completed = NextStepAutoCompletedPayload(run_id=run_id, step_id=plan.completed_step_id, agent_id=agent_id, result=plan.result, **who)
+    if left is not None and (plan.leaves_step or plan.result != "success"):
+        completed = {
+            "run_id": snapshot.run_id,
+            "step_id": left,
+            "agent_id": agent_id,
+            "result": plan.result,
+            "actor": _actor(agent_id),
+            "mission_slug": snapshot.mission_slug,
+        }
         rows.append(_Row(NEXT_STEP_AUTO_COMPLETED, completed, "emit_next_step_auto_completed"))
-    issued_step_id = snapshot.issued_step_id  # kept while the step stands reported failed or blocked
-    pending_decision_id = snapshot.pending_decision_id
     if decision.kind == "step" and decision.step_id:
-        issued_step_id = decision.step_id
-        issued = NextStepIssuedPayload(run_id=run_id, step_id=decision.step_id, agent_id=agent_id, **who)
-        rows.append(_Row(NEXT_STEP_ISSUED, issued, "emit_next_step_issued"))
-        if plan.requested_events:
-            pending_decision_id = f"transition:{decision.step_id}:{uuid4().hex}"
-            requested = DecisionInputRequestedPayload(
-                run_id=run_id,
-                decision_id=pending_decision_id,
-                step_id=decision.step_id,
-                question=f"Which declared event completes step '{decision.step_id}'?",
-                options=plan.requested_events,
-                input_key=None,
-                **who,
-            )
-            rows.append(_Row(DECISION_INPUT_REQUESTED, requested))
-    elif decision.kind == "terminal" and plan.completed_step_id is not None:
+        rows.append(_issued_row(snapshot, agent_id, decision.step_id, from_step=left, event=plan.event, guard_outcomes=plan.guard_outcomes))
+    elif decision.kind == "terminal" and left is not None:
         # Only on the transition into terminal (last step just completed), not on re-polls.
-        finished = MissionRunCompletedPayload(run_id=run_id, mission_type=snapshot.mission_key, **who)
+        finished = _move_payload(snapshot, agent_id, left, plan.event, plan.guard_outcomes) | {"mission_type": snapshot.mission_key}
         rows.append(_Row(MISSION_RUN_COMPLETED, finished, "emit_mission_run_completed"))
-    return rows, issued_step_id, pending_decision_id
+    return rows
 
 
 def _write_rows(run_dir: Path, rows: list[_Row], emitter: RuntimeEventEmitter, record: ProgressionRecorder | None) -> None:
     """Record ``rows`` first (if a recorder is given), then append each to the journal and emit it."""
     if record is not None and rows:
-        record([(row.event_type, row.payload.model_dump(mode="json")) for row in rows])
+        record([(row.event_type, dict(row.payload)) for row in rows])
     for row in rows:
-        _append_event(run_dir, row.event_type, row.payload.model_dump(mode="json"))
-        if row.emit is not None:
-            getattr(emitter, row.emit)(row.payload)
+        _append_event(run_dir, row.event_type, dict(row.payload))
+        getattr(emitter, row.emit)(row.payload)
 
 
 def _commit_advance(
@@ -892,9 +887,12 @@ def _commit_advance(
     if before_run_completed is not None and decision.kind == "terminal" and plan.completed_step_id is not None:
         before_run_completed()
 
-    rows, issued_step_id, pending_decision_id = _advance_rows(plan, agent_id)
-    _write_rows(run_dir, rows, emitter, record)
-    _write_snapshot(run_dir, snapshot.model_copy(update={"issued_step_id": issued_step_id, "pending_decision_id": pending_decision_id}))
+    if plan.completed_step_id is not None and plan.result == "success" and not plan.leaves_step:
+        return  # the step has nowhere to go, so it is not left: the run stays exactly as it was
+    _write_rows(run_dir, _advance_rows(plan, agent_id), emitter, record)
+    # ``snapshot`` keeps the step issued while it stands reported failed or blocked.
+    issued = decision.step_id if decision.kind == "step" and decision.step_id else snapshot.issued_step_id
+    _write_snapshot(run_dir, snapshot.model_copy(update={"issued_step_id": issued}))
 
 
 def next_step(
@@ -949,8 +947,8 @@ def reissue_blocked_step(run_ref: MissionRunRef, agent_id: str, emitter: Runtime
         snapshot = _read_snapshot(run_dir)
         if snapshot.issued_step_id is None or not snapshot.blocked_reason:
             return False
-        issued = NextStepIssuedPayload(run_id=snapshot.run_id, step_id=snapshot.issued_step_id, agent_id=agent_id, **_actor_payload_fields(agent_id, snapshot))
-        _write_rows(run_dir, [_Row(NEXT_STEP_ISSUED, issued, "emit_next_step_issued")], emitter, record)
+        held = snapshot.issued_step_id
+        _write_rows(run_dir, [_issued_row(snapshot, agent_id, held, from_step=held, event=None)], emitter, record)
         _write_snapshot(run_dir, snapshot.model_copy(update={"blocked_reason": None}))
     return True
 

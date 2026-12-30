@@ -26,9 +26,10 @@ import pytest
 from runtime.next.runtime_bridge import decide_next_via_runtime
 from specify_cli.core import authority
 from specify_cli.core import charter_provider as cp
+from tests._support.progression import progression_rows
 from tests.core.test_charter_provider import _install, _Service
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("real_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _TYPE = "settlement"
@@ -138,6 +139,9 @@ def test_leaving_a_step_whose_role_the_agent_does_not_hold_is_refused_and_nothin
     # The refused next wrote nothing: the run was still at ``frame``, so the admitted one leaves it.
     assert admitted.step_id == "decide", admitted.to_dict()
     assert admitted.to_dict()["authority"] == [{"kind": "operator", "basis": "verified", "source": f"{_SCHEME}:operators", "required_by": "step 'frame'"}]
+    recorded = [payload.get("authority") for _kind, payload in progression_rows(repo, slug)]
+    held = {"kind": "operator", "basis": "verified", "source": f"{_SCHEME}:operators"}
+    assert recorded[-2:] == [held, held], "the rows that leave the step name the authority it was left under"
 
 
 def test_leaving_a_step_under_a_source_no_resolver_can_query_proceeds_as_asserted_with_the_notice(

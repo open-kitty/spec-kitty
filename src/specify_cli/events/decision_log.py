@@ -21,10 +21,7 @@ from specify_cli.core.paths import assert_safe_path_segment
 
 from mission_runtime import CommitTarget
 from runtime.next._internal_runtime.events import (
-    MissionRunCompletedPayload,
-    MissionRunStartedPayload,
-    NextStepAutoCompletedPayload,
-    NextStepIssuedPayload,
+    RowPayload,
     RuntimeEventEmitter,
     seed_runtime_emitter,
 )
@@ -73,16 +70,16 @@ class DecisionGitLog:
     # Delegating methods
     # ------------------------------------------------------------------
 
-    def emit_mission_run_started(self, payload: MissionRunStartedPayload) -> None:
+    def emit_mission_run_started(self, payload: RowPayload) -> None:
         self._inner.emit_mission_run_started(payload)
 
-    def emit_next_step_issued(self, payload: NextStepIssuedPayload) -> None:
+    def emit_next_step_issued(self, payload: RowPayload) -> None:
         self._inner.emit_next_step_issued(payload)
 
-    def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None:
+    def emit_next_step_auto_completed(self, payload: RowPayload) -> None:
         self._inner.emit_next_step_auto_completed(payload)
 
-    def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None:
+    def emit_mission_run_completed(self, payload: RowPayload) -> None:
         self._inner.emit_mission_run_completed(payload)
 
     def seed_from_snapshot(self, snapshot: Any) -> None:

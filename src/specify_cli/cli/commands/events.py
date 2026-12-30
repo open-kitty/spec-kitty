@@ -34,7 +34,7 @@ Surface section):
    #5466) — but ONLY for the COORD-partition kind ``decisions``; the other
    kinds never touch the coordination surface. The ``run`` kind maps the helper's
    ``RunLogUnavailable`` to the typed ``run_log_unavailable`` refusal.
-3. The ``status`` kind is not a file: its rows come from the Events read service, in record order, and a
+3. The ``status`` and ``mission`` kinds are not files: their rows come from the Events read service, in record order, and a
    resume names the last ``event_id`` consumed (``--from-event``). Steps 4 and 5 are for the file kinds.
 4. If ``--from-offset`` is given, call ``validate_resume_cursor()`` (against the
    SELECTED log) and turn a ``ResumeRefused`` into the FR-013 stderr envelope +
@@ -87,7 +87,7 @@ from specify_cli.status import (
 
 from ._events_tail_logs import (
     COORD_LOG_KINDS,
-    SERVED_KIND,
+    SERVED_KINDS,
     SUPPORTED_LOG_KINDS,
     RunLogUnavailable,
     render_event_line,
@@ -169,10 +169,10 @@ def _resolve_event_log_dir(repo_root: Path, resolved: ResolvedMission) -> Path:
     return surface_dir
 
 
-def _tail_ledger(feature_dir: Path, *, after: str | None, once: bool, max_events: int | None, json_output: bool) -> None:
-    """Print the Mission's served work-package rows after *after*; a refused read is named, never an empty history."""
+def _tail_ledger(feature_dir: Path, kind: str, *, after: str | None, once: bool, max_events: int | None, json_output: bool) -> None:
+    """Print the Mission's served rows of *kind* after *after*; a refused read is named, never an empty history."""
     try:
-        rows = served_rows(feature_dir, after=after) if once else itertools.islice(follow_served_rows(feature_dir, after=after), max_events)
+        rows = served_rows(feature_dir, kind, after=after) if once else itertools.islice(follow_served_rows(feature_dir, kind, after=after), max_events)
         for row in rows:
             print(json.dumps(row) if json_output else render_event_line(row))
     except StoreError as exc:
@@ -190,8 +190,8 @@ def tail_command(
         _LOG_KIND_DEFAULT,
         "--log",
         help=(
-            "Which canonical ledger to tail: status (default, the ledger the Events read service serves), decisions, "
-            "mission, run (the mission's latest run journal), glossary, or ops."
+            "Which log to tail: status (default, the work-package rows the Events read service serves), mission (the Mission-level rows it serves), decisions, "
+            "run (the mission's latest run journal), glossary, or ops."
         ),
     ),
     json_output: bool = typer.Option(
@@ -212,12 +212,12 @@ def tail_command(
     from_event: str | None = typer.Option(
         None,
         "--from-event",
-        help="Resume the status ledger after this event_id (the last one consumed).",
+        help="Resume --log status or mission after this event_id (the last one consumed).",
     ),
     from_offset: int | None = typer.Option(
         None,
         "--from-offset",
-        help="Resume from this byte offset in the selected log file (not for --log status) (FR-004/FR-013).",
+        help="Resume from this byte offset in the selected log file (not for --log status or mission) (FR-004/FR-013).",
     ),
     from_invariant: str | None = typer.Option(
         None,
@@ -249,10 +249,10 @@ def tail_command(
     # ------------------------------------------------------------------
     if from_invariant is not None and from_offset is None:
         raise _refuse("usage_error", "--from-invariant requires --from-offset to anchor it", 2)
-    if log.value == SERVED_KIND and from_offset is not None:
-        raise _refuse("usage_error", "the status ledger has no byte offsets: resume it with --from-event <event_id>", 2)
-    if log.value != SERVED_KIND and from_event is not None:
-        raise _refuse("usage_error", "--from-event resumes the status ledger only; resume a log file with --from-offset", 2)
+    if log.value in SERVED_KINDS and from_offset is not None:
+        raise _refuse("usage_error", "the Mission's ledger has no byte offsets: resume it with --from-event <event_id>", 2)
+    if log.value not in SERVED_KINDS and from_event is not None:
+        raise _refuse("usage_error", "--from-event resumes the Mission's ledger (--log status or mission) only; resume a log file with --from-offset", 2)
 
     # ------------------------------------------------------------------
     # 2. FR-009 mission resolve -- zero new resolution code. On an
@@ -281,8 +281,8 @@ def tail_command(
     #     the shell's stderr-envelope pattern.
     # ------------------------------------------------------------------
     kind: str = log.value
-    if kind == SERVED_KIND:
-        _tail_ledger(resolved.feature_dir, after=from_event, once=once, max_events=max_events, json_output=json_output)
+    if kind in SERVED_KINDS:
+        _tail_ledger(resolved.feature_dir, kind, after=from_event, once=once, max_events=max_events, json_output=json_output)
         return
     surface_dir: Path | None = None
     if kind in COORD_LOG_KINDS:

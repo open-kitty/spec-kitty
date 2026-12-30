@@ -132,7 +132,6 @@ class TestBareNextDoesNotAdvance:
                 "specify_cli.cli.commands.next_cmd.decide_next",
                 return_value=decision,
             ) as mock_decide,
-            patch("specify_cli.cli.commands.next_cmd._mission_event_log_write", return_value=None),
             patch("runtime.next.runtime_bridge.query_current_state") as mock_query,
         ):
             runner.invoke(

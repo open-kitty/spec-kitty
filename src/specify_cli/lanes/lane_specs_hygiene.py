@@ -28,7 +28,6 @@ from pathlib import Path
 
 from specify_cli.coordination.coherence import is_coord_residue_churn
 from specify_cli.core.constants import KITTY_SPECS_DIR, is_occurrence_map_path
-from specify_cli.mission_v1.events import is_mission_event_log_path
 
 __all__ = [
     "LaneArtifactHome",
@@ -45,11 +44,10 @@ logger = logging.getLogger(__name__)
 def is_tool_written_lane_specs_path(path: str) -> bool:
     """True for ``kitty-specs/`` content a lane holds without the implementer writing it.
 
-    The occurrence map of a bulk-edit Mission (#2980), coordination-partition residue a
-    lane inherits from its coordination parent (FIX-M2-04), and the Mission event log
-    ``next`` commits there (#5938).
+    The occurrence map of a bulk-edit Mission (#2980) and coordination-partition residue a
+    lane inherits from its coordination parent (FIX-M2-04).
     """
-    return bool(is_occurrence_map_path(path) or is_coord_residue_churn(path) or is_mission_event_log_path(path))
+    return bool(is_occurrence_map_path(path) or is_coord_residue_churn(path))
 
 
 def mission_slug_of(path: str) -> str | None:

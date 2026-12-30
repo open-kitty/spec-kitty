@@ -15,7 +15,6 @@ from specify_cli.audit.classifiers._details import format_exception_detail
 from specify_cli.audit.classifiers.decisions_events import classify_decisions_events_jsonl
 from specify_cli.audit.classifiers.handoff_events import classify_handoff_events_jsonl
 from specify_cli.audit.classifiers.meta import classify_meta_json
-from specify_cli.audit.classifiers.mission_events import classify_mission_events_jsonl
 from specify_cli.audit.classifiers.status_events import classify_status_events_jsonl
 from specify_cli.audit.classifiers.status_json import classify_status_json
 from specify_cli.audit.classifiers.wp_files import classify_wp_files
@@ -522,57 +521,8 @@ def test_status_json_is_not_compared_with_the_current_status(tmp_path: Path) -> 
 
 
 # ---------------------------------------------------------------------------
-# T014/mission_events.jsonl classifier
+# Shared JSONL classifiers
 # ---------------------------------------------------------------------------
-
-
-def test_mission_events_absent_file(tmp_path: Path) -> None:
-    """Absent mission-events.jsonl → []."""
-    assert classify_mission_events_jsonl(tmp_path) == []
-
-
-def test_mission_events_clean(tmp_path: Path) -> None:
-    """Clean mission-events.jsonl row → no findings."""
-    row = {
-        "mission": "software-dev",
-        "payload": {"action": "discovery"},
-        "timestamp": "2026-05-01T12:00:00+00:00",
-        "type": "MissionNextInvoked",
-    }
-    _write_jsonl(tmp_path / "mission-events.jsonl", [row])
-    findings = classify_mission_events_jsonl(tmp_path)
-    assert findings == []
-
-
-def test_mission_events_corrupt(tmp_path: Path) -> None:
-    """Corrupt mission-events.jsonl → CORRUPT_JSONL finding."""
-    _write_corrupt_jsonl(tmp_path / "mission-events.jsonl")
-    findings = classify_mission_events_jsonl(tmp_path)
-    assert "CORRUPT_JSONL" in _codes(findings)
-
-
-def test_mission_events_read_oserror_detail_is_deterministic(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Unreadable mission-events.jsonl must not leak absolute paths."""
-    path = tmp_path / "mission-events.jsonl"
-    path.write_text("{}\n", encoding="utf-8")
-    original_read_text = Path.read_text
-
-    def raise_for_mission_events(self: Path, *args: object, **kwargs: object) -> str:
-        if self == path:
-            raise PermissionError(13, "Permission denied", str(path))
-        return original_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", raise_for_mission_events)
-
-    findings = classify_mission_events_jsonl(tmp_path)
-
-    assert len(findings) == 1
-    assert findings[0].code == "CORRUPT_JSONL"
-    assert findings[0].detail == ("could not read file: PermissionError: [Errno 13] Permission denied")
-    _assert_no_absolute_path_leak(findings[0].detail, path)
 
 
 @pytest.mark.parametrize(
@@ -607,20 +557,6 @@ def test_shared_jsonl_classifiers_read_oserror_detail_is_deterministic(
     assert findings[0].code == "CORRUPT_JSONL"
     assert findings[0].detail == ("could not read file: PermissionError: [Errno 13] Permission denied")
     _assert_no_absolute_path_leak(findings[0].detail, path)
-
-
-def test_mission_events_legacy_key(tmp_path: Path) -> None:
-    """mission-events.jsonl row with legacy key → LEGACY_KEY finding."""
-    row = {
-        "mission": "software-dev",
-        "payload": {},
-        "timestamp": "2026-05-01T12:00:00+00:00",
-        "type": "SomeEvent",
-        "feature_slug": "001-legacy",
-    }
-    _write_jsonl(tmp_path / "mission-events.jsonl", [row])
-    findings = classify_mission_events_jsonl(tmp_path)
-    assert "LEGACY_KEY" in _codes(findings)
 
 
 # ---------------------------------------------------------------------------
@@ -799,7 +735,6 @@ def test_absent_optional_files_no_findings(tmp_path: Path) -> None:
     assert findings_se == []
     assert flag is False
     assert classify_status_json(tmp_path) == []
-    assert classify_mission_events_jsonl(tmp_path) == []
     assert classify_decisions_events_jsonl(tmp_path) == []
     assert classify_handoff_events_jsonl(tmp_path) == []
     assert classify_wp_files(tmp_path) == []

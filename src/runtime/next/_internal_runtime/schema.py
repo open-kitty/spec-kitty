@@ -350,9 +350,6 @@ class MissionRunSnapshot(BaseModel):
     #: ``None`` in a run that has taken no transition yet, or one written before
     #: transitions existed; the planner then follows the listed order.
     position: str | None = None
-    #: The declared events the issued step may be completed on, and the id of the
-    #: decision that asks for one; ``None`` while no such step is issued.
-    pending_decision_id: str | None = None
 
     # NEW — back-references to the concrete Mission (FR-024/FR-025)
     # Optional for backward-compat: existing on-disk state.json files load with None defaults.

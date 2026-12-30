@@ -20,9 +20,7 @@ persisted ``force`` bit is now honest per edge rather than blanket-``True``:
   existing path (``force=True``, ``reason == "Force move to planned"``).
 - FR-008 (f): backward emit with ``--review-feedback-file`` appends
   the canonical ``": <review-cycle://…>"`` URI segment.
-- FR-009: the auto-promoted ``approved → planned`` wire shape matches
-  Mission 1's ``wp-status-changed-approved-rewind-valid`` conformance
-  fixture (when available in the installed events package).
+- FR-009: the recorded shape of the auto-promoted ``approved → planned`` row.
 
 Tests exercise ``move_task`` end-to-end via Typer's ``CliRunner`` and
 read the resulting events directly from ``status.events.jsonl``. No
@@ -40,7 +38,6 @@ from typer.testing import CliRunner
 
 if TYPE_CHECKING:
     from click.testing import Result
-    from spec_kitty_events.conformance import FixtureCase
 
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -488,52 +485,14 @@ class TestBackwardEmitFeedbackRef:
 
 
 # ---------------------------------------------------------------------------
-# T004 — FR-009 wire-shape regression against Mission 1's fixture
+# T004 — FR-009 recorded-shape regression
 # ---------------------------------------------------------------------------
 
 
-def _load_approved_rewind_fixture() -> FixtureCase | None:
-    """Return Mission 1's ``wp-status-changed-approved-rewind-valid``
-    fixture, or ``None`` when the installed events package predates it.
-
-    Per the mission spec (FR-009) the fixture lives in the ``edge_cases``
-    category. The installed ``spec_kitty_events`` may not yet ship it
-    (Mission 1 of the program is still being released); when absent we
-    skip the test rather than fail — the assertion remains valid as soon
-    as the upstream package lands the fixture.
-    """
-    try:
-        from spec_kitty_events.conformance import load_fixtures
-    except Exception:
-        return None
-
-    target = "wp-status-changed-approved-rewind-valid"
-    for category in (
-        "edge_cases",
-        "events",
-        "mission_audit",
-        "lane_mapping",
-    ):
-        try:
-            fixtures = load_fixtures(category)
-        except Exception:
-            continue
-        for fc in fixtures:
-            if getattr(fc, "id", None) == target:
-                return fc
-    return None
-
-
 class TestApprovedRewindWireShape:
-    """FR-009: auto-promoted ``approved → planned`` matches Mission 1's fixture."""
+    """FR-009: the recorded shape of the auto-promoted ``approved → planned`` row."""
 
-    def test_approved_to_planned_matches_mission1_fixture(self, tmp_path: Path) -> None:
-        """Wire shape (``force``, ``reason``-prefix, ``from_lane``, ``to_lane``)
-        matches ``wp-status-changed-approved-rewind-valid``.
-
-        Anchor: ``spec-kitty-events`` ``docs/consumer-contract-dossier-v2.4.0.md``
-        § "Backward Transitions: The Review-Rejection Family".
-        """
+    def test_approved_to_planned_records_the_rewind(self, tmp_path: Path) -> None:
         mission_slug = "test-mission-fr009"
         wp_id = "WP07"
         feature_dir, _wp_file = _build_feature_in_lane(tmp_path, mission_slug=mission_slug, wp_id=wp_id, lane="approved")
@@ -558,36 +517,9 @@ class TestApprovedRewindWireShape:
 
         emitted = _read_latest_events_for_wp(feature_dir, wp_id)[-1]
 
-        # CLI emit wire-shape invariants (independent of the upstream fixture).
         expected_prefix = "backward rewind: approved -> planned"
         assert emitted.force is False
         assert str(emitted.from_lane) == "approved"
         assert str(emitted.to_lane) == "planned"
         assert emitted.reason is not None
         assert emitted.reason.startswith(expected_prefix), f"reason must start with {expected_prefix!r}; got {emitted.reason!r}"
-
-        # Cross-check against Mission 1's fixture if available.
-        fixture = _load_approved_rewind_fixture()
-        if fixture is None:
-            pytest.skip(
-                "Mission 1 fixture 'wp-status-changed-approved-rewind-valid' not "
-                "yet published in the installed spec_kitty_events package; CLI "
-                "wire-shape invariants verified above."
-            )
-
-        fp = getattr(fixture, "payload", {}) or {}
-        # Pull from common spelling variants (the fixture is normative;
-        # consumers tolerate both ``from_lane``/``to_lane`` and the
-        # nested ``data`` form).
-        f_from = fp.get("from_lane", fp.get("data", {}).get("from_lane"))
-        f_to = fp.get("to_lane", fp.get("data", {}).get("to_lane"))
-        f_reason = fp.get("reason", fp.get("data", {}).get("reason"))
-
-        # The fixture's ``force`` bit is the Events 12 rule; its lane and reason shape stays normative.
-        if f_from is not None:
-            assert str(emitted.from_lane) == f_from == "approved"
-        if f_to is not None:
-            assert str(emitted.to_lane) == f_to == "planned"
-        if f_reason is not None:
-            assert isinstance(f_reason, str)
-            assert f_reason.startswith(expected_prefix), f"Fixture reason must start with {expected_prefix!r}; got {f_reason!r}"

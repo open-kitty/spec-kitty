@@ -26,7 +26,6 @@ Spec Kitty. Each page is scoped to one job you can pick up and finish.
 - [Set up a Claude Code cloud environment](cloud-environment-setup.md) — the shared environment underneath: network hosts, variables, the setup script (Java 25, core warm-up, released CLI install from the `open-kitty.github.io` release index with its uv and pip paths, the standing orientation and user-level Spec Kitty hooks), validation and the GitHub side.
 - [Run a multi-session orchestration](run-a-multi-session-orchestration.md) — run a dispatcher that spawns triager, runner, reviewer and lander sessions, with the standing rules, brief templates, ledger and loop.
 - [Managing the issue tracker](manage-issue-tracker.md) — functional milestones, native sub-issue parents, and triage conventions.
-- [Contract pinning workflow](contract-pinning.md) — pinning the `spec-kitty-events` envelope contract in tests.
 - [Consumer census: keep CI fan-out honest](consumer-census.md) — what the committed consumer census is, when its CI gates go red, and how to regenerate it and fix an unrouted consumer.
 - [Add an exemption to an architectural gate](add-architectural-gate-exemption.md) — exempt a site by content (descriptor or `CensusKey`), never by line number.
 - [Compress mission history](compress-mission-history.md) — the path-bucket recipe for compressing a noisy mission branch into a clean, reviewable history (not a default landing step).

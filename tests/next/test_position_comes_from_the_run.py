@@ -28,6 +28,7 @@ from typer.testing import CliRunner
 from runtime.next.decision import Decision, DecisionKind
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.progression import progression_rows
 from tests._support.status_seed import seed_status_events
 from tests.next.test_finalized_task_routing import _scaffold
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
@@ -112,17 +113,6 @@ def _tree_digest(repo: Path) -> dict[str, bytes]:
     return digest
 
 
-def _events_path(slug: str) -> str:
-    return f"kitty-specs/{slug}/mission-events.jsonl"
-
-
-def _rows(repo: Path, slug: str) -> list[dict[str, object]]:
-    path = repo / _events_path(slug)
-    if not path.is_file():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
 def _run_artifacts(repo: Path) -> tuple[bool, list[str]]:
     runs = repo / _RUNS_DIR
     files = sorted(p.relative_to(repo).as_posix() for p in runs.rglob("*") if p.is_file()) if runs.is_dir() else []
@@ -139,13 +129,13 @@ def _invoke_next(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyP
 def _unmoved_cli_call(repo: Path, slug: str, result: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict[str, object]]:
     """One CLI call that issues no step: the tree is left unchanged, no row is recorded."""
     before = _tree_digest(repo)
-    rows_before = _rows(repo, slug)
+    rows_before = progression_rows(repo, slug)
     runs_before = _run_artifacts(repo)
     code, payload = _invoke_next(repo, slug, result, monkeypatch)
     after = _tree_digest(repo)
     changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
     assert changed == set(), (payload, sorted(changed))
-    assert _rows(repo, slug) == rows_before
+    assert progression_rows(repo, slug) == rows_before
     assert _run_artifacts(repo) == runs_before
     return code, payload
 
@@ -448,7 +438,7 @@ def test_a_success_clears_the_block_of_a_failed_step(result: str, tmp_path: Path
 
     # A clone rebuilds its run from the recorded rows: both reports replay to the same cursor.
     template, live = _load_frozen_template(run_dir), _read_snapshot(run_dir)
-    start = live.model_copy(update={"issued_step_id": None, "completed_steps": [], "position": None, "pending_decision_id": None, "blocked_reason": None})
+    start = live.model_copy(update={"issued_step_id": None, "completed_steps": [], "position": None, "blocked_reason": None})
     assert _cursor(replay_recorded_history(template, start, [(row["event_type"], row["payload"]) for row in rows])) == _cursor(live)
 
 
@@ -464,7 +454,6 @@ def test_a_success_clears_the_block_of_a_step_that_hands_out_work(result: str, t
     resumed = _bridge(repo, slug)
 
     assert (resumed.kind, resumed.mission_state, resumed.wp_id) == (DecisionKind.step, "implement", "WP02"), resumed.to_dict()
-    assert resumed.progression_recorded is True
     assert _query(repo, slug).reason is None
     assert _read_snapshot(run_dir).blocked_reason is None
     rows = journal_rows(run_dir)

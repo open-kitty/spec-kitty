@@ -37,9 +37,9 @@ uv sync --frozen
 
 ### Why
 
-The CLI consumes `spec-kitty-events` as a released package.
+The CLI consumes the generated Events clients as released packages.
 Compatibility ranges live in `pyproject.toml`; **exact pins** live in
-`uv.lock`. If your installed copy of either shared package drifts away
+`uv.lock`. If your installed copy of a shared package drifts away
 from `uv.lock` (for example, after an ad-hoc `pip install` against a
 sibling checkout, or after switching branches without re-syncing), the
 review-gate test suite can fail in ways that look like real defects but
@@ -64,7 +64,7 @@ Run `uv sync --frozen` any time:
 - You switch branches.
 - You change `pyproject.toml` or `uv.lock`.
 - You temporarily installed an editable / sibling-checkout copy of
-  `spec-kitty-events` for cross-package work
+  a client for cross-package work
   (see [`local-overrides.md`](local-overrides.md) for the dev workflow).
 - A review gate or local command reports dependency drift.
 

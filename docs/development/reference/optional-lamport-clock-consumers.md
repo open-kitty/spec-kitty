@@ -6,35 +6,17 @@ kind: Reference
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
-updated: '2026-10-31T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 related:
 - development/reference/events-in-core
 ---
 
 # Consumers of the optional Lamport clock
 
-`spec-kitty-events` 11.0.0 made `Event.lamport_clock` optional and changed the status
-ordering key. This page records what core does with both, so the next contract move does
+The Events package made `Event.lamport_clock` optional in 11.0.0 and changed the status
+ordering key. Core no longer installs that package: it reads status from the Events services.
+This page records what core does with both, so the next contract move does
 not have to re-run the audit from scratch. Tracking issue: #6414 (parent epic #6411).
-
-## The contract this page is written against
-
-Pinned floor: `spec-kitty-events>=11.5.0,<12` (`pyproject.toml`). Read from the installed
-package, not from the issue that requested the audit:
-
-| Surface | Behaviour |
-| --- | --- |
-| `spec_kitty_events/models.py` — `Event.lamport_clock` | `Optional[int]`. The field description says it plainly: "An envelope without it is unclocked and orders **before** clocked ones." `0` is a *real* clocked position, not "no clock". |
-| `spec_kitty_events/ordering.py` — `canonical_order_key` | `(1 if clocked else 0, clock or 0, utc_timestamp_iso, event_id)` — the one mixed-stream key. `node_order_key` is the storage-adapter sibling keyed on `(clocked, clock, node_id, event_id)`. |
-| `spec_kitty_events/status.py` — `status_event_sort_key` | Delegates to `canonical_order_key`. It is a **4-tuple**, not the 3-tuple older integrations unpack. |
-| `spec_kitty_events/merge.py`, `work_replay.py` | `merge` raises on an unclocked event; `work_replay` refuses one (`work replay requires lamport_clock`). |
-| `spec_kitty_events/status.py` — `reduce_status_events` | The only consumer that sorts with the 4-tuple key *and* groups by `(wp_id, lamport_clock)`, treating an unclocked event as its own singleton group. |
-| `spec_kitty_events/strict.py` | The strict 14-key envelope requires every key present, nullable ones as an explicit `null`. |
-
-**Direction note.** The issue that prompted this audit states that unclocked envelopes
-sort *after* clocked ones. The released contract sorts them *before*: the leading
-component is `1` only when the event is clocked. Where the two disagree, this page and the
-code follow the installed package.
 
 ## What core does not do
 
@@ -43,9 +25,6 @@ code follow the installed package.
   `canonical_order_key` in core is the migration docstring that explains *why* the
   migration emits an unclocked row (below). The Java read API names
   `status_event_sort_key` in a comment recording that it is not ported.
-- **No `merge` / `work_replay` use.** Core never imports `spec_kitty_events.merge` or
-  `spec_kitty_events.work_replay`, so the two functions that *reject* unclocked input are
-  unreachable from the CLI.
 - **The CLI's lane readers read no clock.** They ask the Events read service, which folds a
   Mission's ledger in the order the write service received it.
 

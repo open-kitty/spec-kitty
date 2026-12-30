@@ -220,10 +220,9 @@ PRIMARY partition: `research/**` → `RESEARCH` (directory-anchored); `findings.
 `report.md` / `methodology.md` / `synthesis.md` / `literature-review.md` → `RESEARCH_OUTPUT`;
 `gap-analysis.md` / `audit-report.md` → `ANALYSIS_REPORT`; `occurrence_map.yaml` →
 `OCCURRENCE_MAP`; `goals.md` → `MISSION_GOALS`; `release.md` → `RELEASE_RECORD`; `meta.json`
-→ `PRIMARY_METADATA`. Four paths stay deliberately unclassified because they are not
+→ `PRIMARY_METADATA`. Three paths stay deliberately unclassified because they are not
 `kitty-specs/<slug>/` Mission artifacts: `lint-report.json` (under `.kittify/`), `docs/**`
-(project-root repo content), `answers.yaml` (under `.kittify/charter/interview/`), and
-`mission-events.jsonl` (deliberately not a kind, #5669 — keep-local, must stay real dirt).
+(project-root repo content) and `answers.yaml` (under `.kittify/charter/interview/`).
 
 ## Honest bounds
 

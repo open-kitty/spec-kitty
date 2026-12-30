@@ -370,22 +370,12 @@ step on your behalf, so choose one of these:
   this Mission's artifacts (its `spec.md`, `plan.md` and other documents under `kitty-specs/<mission>/`) into it.
   The old Mission stays as it is, unrecorded; `next` does not run it.
 
-### A Mission advanced directly on a protected `main`
+### `mission-events.jsonl` is no longer used
 
-`next` now records each advance in the Mission's committed `kitty-specs/<mission>/mission-events.jsonl`
-(see [The progression record](../../../api/missions.md#the-progression-record)), and it refuses an advance whose
-record could not be committed where it is written. An earlier release let a Mission be advanced on a protected
-`main` without `--commit-to-target`; such a Mission is now refused with `PROGRESSION_RECORD_UNCOMMITTABLE`, and
-nothing is written or advanced. The protected-branch policy is not bypassed. Continue it in one of two ways:
-
-- work on a Mission branch: a Mission created by `spec-kitty agent mission create` works on its own topic
-  branch; or
-- if the Mission is meant to be recorded on its target, make it a `single_branch` Mission whose own writes may
-  reach that target, as `agent mission create --commit-to-target` creates it.
-
-The upgrade also installs a merge driver for `mission-events.jsonl` (`spec-kitty-mission-events`). When only
-one side of a merge advanced the Mission's run, both sides' rows are kept, instead of a conflict. When both sides
-advanced the same run, the merge is refused and left conflicted: concurrent advancing of one run is not supported. Only merges the driver resolves are checked: a conflict resolved by hand, a plain `merge=union`, or a rebase can still interleave one run's advances without error, so let one clone advance a Mission at a time and resolve a conflict in `mission-events.jsonl` by keeping one side's log.
+`next` records each advance in the Mission's ledger, through the Events services
+(see [The progression record](../../../api/missions.md#the-progression-record)). This release neither reads nor writes
+`kitty-specs/<mission>/mission-events.jsonl`, in which earlier releases kept other rows. The files are left in place, and
+you may delete them.
 
 ### What else the upgrade reports
 

@@ -12,18 +12,15 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
-from spec_kitty_events.mission_next import (
-    MissionRunCompletedPayload,
-    MissionRunStartedPayload,
-    NextStepAutoCompletedPayload,
-    NextStepIssuedPayload,
-)
 import pytest
 
 from specify_cli.events.decision_log import DecisionGitLog
 from runtime.next._internal_runtime.events import NullEmitter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+#: The log passes a payload through unread, so any mapping will do.
+_PAYLOAD: dict[str, Any] = {"run_id": "run-1"}
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -59,28 +56,28 @@ class TestDelegation:
     def test_mission_run_started_delegated(self, tmp_path: Path) -> None:
         inner = self._make_tracking_inner()
         log = _make_log(tmp_path, inner=inner)
-        payload = MagicMock(spec=MissionRunStartedPayload)
+        payload = _PAYLOAD
         log.emit_mission_run_started(payload)
         inner.emit_mission_run_started.assert_called_once_with(payload)
 
     def test_next_step_issued_delegated(self, tmp_path: Path) -> None:
         inner = self._make_tracking_inner()
         log = _make_log(tmp_path, inner=inner)
-        payload = MagicMock(spec=NextStepIssuedPayload)
+        payload = _PAYLOAD
         log.emit_next_step_issued(payload)
         inner.emit_next_step_issued.assert_called_once_with(payload)
 
     def test_next_step_auto_completed_delegated(self, tmp_path: Path) -> None:
         inner = self._make_tracking_inner()
         log = _make_log(tmp_path, inner=inner)
-        payload = MagicMock(spec=NextStepAutoCompletedPayload)
+        payload = _PAYLOAD
         log.emit_next_step_auto_completed(payload)
         inner.emit_next_step_auto_completed.assert_called_once_with(payload)
 
     def test_mission_run_completed_delegated(self, tmp_path: Path) -> None:
         inner = self._make_tracking_inner()
         log = _make_log(tmp_path, inner=inner)
-        payload = MagicMock(spec=MissionRunCompletedPayload)
+        payload = _PAYLOAD
         log.emit_mission_run_completed(payload)
         inner.emit_mission_run_completed.assert_called_once_with(payload)
 

@@ -1,10 +1,9 @@
 """Canonical status models for spec-kitty work package lifecycle.
 
 Defines the 9-lane state machine data types: Lane enum, StatusEvent,
-StatusSnapshot and AgentAssignment. The evidence and
-review value types (DoneEvidence, ReviewApproval, RepoEvidence,
-VerificationResult, ReviewResult, ReviewOverride) are not defined here: they
-are the ``spec_kitty_events.diary`` classes, re-exported under the same names.
+StatusSnapshot and AgentAssignment, and the evidence and review value types
+(DoneEvidence, ReviewApproval, RepoEvidence, VerificationResult, ReviewResult,
+ReviewOverride) whose ``to_dict`` shape the ledger's rows carry.
 """
 
 from __future__ import annotations
@@ -16,19 +15,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeAlias
 
-
-# The evidence and review value types are owned by ``spec_kitty_events.diary``, the
-# package whose fold reads them. They are imported here, not redefined: Core held
-# textually identical copies after the reducer moved to the package, and nothing
-# kept the two definitions equal. This module stays the import point for Core code.
-from spec_kitty_events.diary import (
-    DoneEvidence as DoneEvidence,
-    RepoEvidence as RepoEvidence,
-    ReviewApproval as ReviewApproval,
-    ReviewOverride as ReviewOverride,
-    ReviewResult as ReviewResult,
-    VerificationResult as VerificationResult,
-)
 
 from specify_cli.identity.aliases import with_tracked_mission_slug_aliases
 from specify_cli.mission_metadata import mission_identity_fields
@@ -109,13 +95,195 @@ def get_all_lane_values() -> frozenset[str]:
     return frozenset(lane.value for lane in Lane)
 
 
+@dataclass(frozen=True)
+class RepoEvidence:
+    """Evidence of code changes in a repository."""
+
+    repo: str
+    branch: str
+    commit: str  # 7-40 hex chars
+    files_touched: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "repo": self.repo,
+            "branch": self.branch,
+            "commit": self.commit,
+        }
+        if self.files_touched:
+            d["files_touched"] = list(self.files_touched)
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RepoEvidence:
+        return cls(
+            repo=data["repo"],
+            branch=data["branch"],
+            commit=data["commit"],
+            files_touched=data.get("files_touched", []),
+        )
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    """Result of a verification command (test suite, linter, etc.)."""
+
+    command: str
+    result: str  # "pass", "fail", or "skip"
+    summary: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "command": self.command,
+            "result": self.result,
+            "summary": self.summary,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> VerificationResult:
+        return cls(
+            command=data["command"],
+            result=data["result"],
+            summary=data["summary"],
+        )
+
+
+@dataclass(frozen=True)
+class ReviewApproval:
+    """Reviewer approval or change request record."""
+
+    reviewer: str
+    verdict: str  # "approved" or "changes_requested"
+    reference: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "reviewer": self.reviewer,
+            "verdict": self.verdict,
+            "reference": self.reference,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ReviewApproval:
+        return cls(
+            reviewer=data["reviewer"],
+            verdict=data["verdict"],
+            reference=data["reference"],
+        )
+
+
+@dataclass(frozen=True)
+class DoneEvidence:
+    """Evidence payload required for done transitions."""
+
+    review: ReviewApproval
+    repos: list[RepoEvidence] = field(default_factory=list)
+    verification: list[VerificationResult] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"review": self.review.to_dict()}
+        if self.repos:
+            d["repos"] = [r.to_dict() for r in self.repos]
+        if self.verification:
+            d["verification"] = [v.to_dict() for v in self.verification]
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DoneEvidence:
+        return cls(
+            review=ReviewApproval.from_dict(data["review"]),
+            repos=[RepoEvidence.from_dict(r) for r in data.get("repos", [])],
+            verification=[VerificationResult.from_dict(v) for v in data.get("verification", [])],
+        )
+
+
+@dataclass(frozen=True)
+class ReviewResult:
+    """Structured review outcome required for all outbound in_review transitions.
+
+    Unifies the currently asymmetric approval (DoneEvidence.review: ReviewApproval)
+    and rejection (review_ref: str) recording paths into a single typed contract.
+    """
+
+    reviewer: str
+    verdict: str  # "approved" or "changes_requested"
+    reference: str  # Approval ref or feedback:// URI
+    feedback_path: str | None = None  # Resolved path to feedback file (rejection only)
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "reviewer": self.reviewer,
+            "verdict": self.verdict,
+            "reference": self.reference,
+        }
+        if self.feedback_path is not None:
+            data["feedback_path"] = self.feedback_path
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ReviewResult:
+        return cls(
+            reviewer=data["reviewer"],
+            verdict=data["verdict"],
+            reference=data["reference"],
+            feedback_path=data.get("feedback_path"),
+        )
+
+
+@dataclass(frozen=True)
+class ReviewOverride:
+    """Review-cycle override slot carried by an :class:`InnerStateChanged` delta.
+
+    Pinned shape: do NOT reuse the review-result shape and do NOT invent
+    ``review_artifact_override_*`` fields.
+    """
+
+    at: str
+    actor: str
+    wp_id: str
+    reason: str
+
+    @property
+    def complete(self) -> bool:
+        """True only when all four fields are non-empty."""
+        return bool(self.at and self.actor and self.wp_id and self.reason)
+
+    @property
+    def is_release_sentinel(self) -> bool:
+        """True only when ALL four fields are empty.
+
+        A ``--to planned`` rollback emits this shape to clear a stale override. It is
+        narrower than ``not complete``: a partly filled override is incomplete but no
+        release, so it stays visible to gate consumers.
+        """
+        return not (self.at or self.actor or self.wp_id or self.reason)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "at": self.at,
+            "actor": self.actor,
+            "wp_id": self.wp_id,
+            "reason": self.reason,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ReviewOverride:
+        # ``actor`` is always a scalar reviewer or agent identity here, never a structured actor.
+        return cls(
+            at=str(data["at"]),
+            actor=str(data["actor"]),
+            wp_id=str(data["wp_id"]),
+            reason=str(data["reason"]),
+        )
+
+
 ULID_PATTERN = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 def _refuse_float(data: Mapping[str, Any], names: tuple[str, ...], row: str) -> None:
     """Refuse a JSON float in a scalar the reducer keys, orders or spells.
 
-    Mirrors ``spec_kitty_events.diary`` (spec-kitty-events #298, operator ruling
+    (spec-kitty-events #298, operator ruling
     2026-11-29; read side #328): no fold spells ``str(float)`` the same way, so an
     ``event_id``, ``wp_id`` or ``at`` that decodes as a float is unreadable.
     """
@@ -226,15 +394,13 @@ class ProfileSource(StrEnum):
 #: ``role`` is the closed vocabulary of :class:`~specify_cli.status.actor.ActorRole`
 #: (``implementer``, ``reviewer``, ``system``); it is never enumerated here, so the
 #: reader stays compatible with the shared package's own rule.
-#: ``spec_kitty_events`` ``StatusTransitionPayload.actor`` accepts ``Union[str, Dict]``.
 ActorField: TypeAlias = str | dict[str, str | None]
 
-#: Key set of the structured actor written today (``spec_kitty_events`` 11 diary accepts only these).
+#: Key set of the structured actor written today.
 #: One shape for every writer: agent and operator writes (#6400) and system writes (#6722).
 _STRUCTURED_ACTOR_FIELDS = ("role", "profile", "tool", "model")
 #: Key set of the provenance-carrying actor: those keys plus ``profile_source`` (read-only until C-006 lifts).
-#: The package reducer (``spec_kitty_events`` 11.0.0 ``diary.decode_actor``) does NOT accept it yet, so no
-#: writer may emit the 5-key shape until #6721 raises the ``spec-kitty-events`` floor.
+#: Writers emit the 4-key shape until #6721.
 _PROFILE_SOURCE_FIELD = "profile_source"
 _STATUS_ACTOR_FIELDS = (*_STRUCTURED_ACTOR_FIELDS, _PROFILE_SOURCE_FIELD)
 _ACCEPTED_ACTOR_KEY_SETS: tuple[frozenset[str], ...] = (
@@ -267,9 +433,7 @@ def decode_actor(value: Any) -> ActorField:
     null exactly when ``profile`` is null. Every other dict raises; every non-dict
     value is coerced to ``str`` (the legacy string-actor contract).
 
-    The 5-key shape is accepted here only: the package reducer (``spec_kitty_events``
-    11.0.0 ``diary.decode_actor``) refuses it, so no writer may emit it until #6721
-    raises the pin floor (pinned by ``tests/status/test_status_actor.py``).
+    No writer emits the 5-key shape until #6721 (pinned by ``tests/status/test_status_actor.py``).
     """
     if isinstance(value, dict):
         actual = frozenset(value)
@@ -798,7 +962,7 @@ class WPInnerStateDelta:
         subtasks_raw = data.get("subtasks")
         subtasks: dict[str, SubtaskValue] | None = None
         if subtasks_raw is not None:
-            # ``not_applicable`` is an input alias of ``skipped`` (as in spec_kitty_events.diary and
+            # ``not_applicable`` is an input alias of ``skipped`` (as in
             # ``agent tasks mark-status``): normalize it so a diary carrying it replays, never persist it.
             subtasks = {
                 str(sid): SubtaskStatus.SKIPPED if value in (SubtaskStatus.SKIPPED, _SUBTASK_NOT_APPLICABLE) else Lane(value) for sid, value in subtasks_raw.items()

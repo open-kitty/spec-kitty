@@ -36,11 +36,6 @@ from typing import Literal
 from unittest.mock import patch
 
 import ulid as _ulid_mod
-from spec_kitty_events.mission_next import (
-    DECISION_INPUT_REQUESTED,
-    DecisionInputRequestedPayload,
-    RuntimeActorIdentity,
-)
 from typer.testing import CliRunner
 
 from kernel.clock import now_utc, now_utc_iso
@@ -556,35 +551,25 @@ def _to_fork_fixture(
 def _decision_input_requested_row(*, decision_id: str, mission_id: str, mission_slug: str, input_key: str, question: str, actor: str) -> dict[str, object]:
     """Build a production-shaped ``DecisionInputRequested`` row (the ``decisions.events.jsonl`` stream).
 
-    Mirrors ``specify_cli.events.decision_log.DecisionGitLog``'s wire shape
-    (same payload model, same envelope keys), written directly to an explicit
-    path instead of through that class's commit-triggering machinery.
+    The row an older CLI wrote for a runtime decision input (no current writer).
     """
-    actor_identity = RuntimeActorIdentity(
-        actor_id=actor,
-        actor_type="human",
-        display_name="",
-        provider=None,
-        model=None,
-        tool=None,
-    )
-    payload = DecisionInputRequestedPayload(
-        run_id=decision_id,
-        decision_id=decision_id,
-        step_id=input_key,
-        question=question,
-        options=(),
-        input_key=input_key,
-        actor=actor_identity,
-        mission_id=mission_id,
-        mission_slug=mission_slug,
-    )
+    payload = {
+        "run_id": decision_id,
+        "decision_id": decision_id,
+        "step_id": input_key,
+        "question": question,
+        "options": [],
+        "input_key": input_key,
+        "actor": {"actor_id": actor, "actor_type": "human", "display_name": "", "provider": None, "model": None, "tool": None},
+        "mission_id": mission_id,
+        "mission_slug": mission_slug,
+    }
     return {
         "at": now_utc_iso(),
         "event_id": str(_ulid_mod.ULID()),
-        "event_type": DECISION_INPUT_REQUESTED,
+        "event_type": "DecisionInputRequested",
         "mission_id": mission_id,
-        "payload": payload.model_dump(mode="json"),
+        "payload": payload,
     }
 
 

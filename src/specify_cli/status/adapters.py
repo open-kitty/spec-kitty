@@ -167,10 +167,8 @@ def register_status_fanout_handler(cb: StatusFanOutHandler) -> None:
 def register_resolved_binding_fanout_handler(cb: ResolvedBindingFanOutHandler) -> None:
     """Register a ``WPResolvedBindingChanged`` fan-out callback (idempotent by name).
 
-    Mirrors :func:`register_status_fanout_handler`. A transport handler
-    builds the concrete ``spec_kitty_events.WPResolvedBindingChanged`` payload
-    once the events package ships it; until then the status layer's version
-    gate skips the fan-out (see ``emit._resolved_binding_fan_out``).
+    Mirrors :func:`register_status_fanout_handler`; ``emit._resolved_binding_fan_out``
+    calls it for an annotation that carries a resolved binding.
     """
     key = _handler_key(cb)
     for idx, existing in enumerate(_resolved_binding_handlers):
@@ -273,8 +271,7 @@ def fire_resolved_binding_fanout(*, repo_root: Path | None = None, **kwargs: Any
     Same non-raising / bounded contract as :func:`fire_status_fanout`: exceptions
     from a handler are caught and logged, never re-raised, so a resolved-binding
     fan-out can never block canonical local persistence. An empty registry is a
-    no-op. The status layer only reaches here once its version gate confirms the
-    installed ``spec_kitty_events`` supports the event (FR-015 / IC-09).
+    no-op.
 
     ``repo_root`` is accepted for API stability and not forwarded to handlers.
     """

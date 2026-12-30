@@ -430,19 +430,11 @@ def _args_request_json_mode(args: Sequence[str]) -> bool:
 
 
 def _assemble_app() -> typer.Typer:
-    """Import-check the events adapter, then assemble the Typer app.
+    """Assemble the Typer app.
 
-    Pure import/registration work (the events availability check exits before
-    any command runs), which is what makes it safe to retry after a bytecode
-    heal — see ``main()``.
+    Pure import/registration work, which is what makes it safe to retry after a
+    bytecode heal — see ``main()``.
     """
-    # Check for spec-kitty-events library availability (required for 2.x branch)
-    from specify_cli.events.adapter import EventAdapter
-
-    if not EventAdapter.check_library_available():
-        _get_console().print(f"[red]{EventAdapter.get_missing_library_error()}[/red]")
-        raise typer.Exit(1)
-
     app = _get_app()
     return app
 
@@ -597,8 +589,7 @@ def main() -> None:
         sys.stderr.flush()
         raise SystemExit(completion_exit)
 
-    # Check for spec-kitty-events library availability (required for 2.x branch)
-    # plus app assembly run inside the bytecode-heal wrapper (#4124): an
+    # App assembly runs inside the bytecode-heal wrapper (#4124): an
     # interrupted install can leave truncated ``.pyc`` bytecode that kills the
     # module-level ``specify_cli.upgrade`` import chain before any command
     # runs. Assembly is pure import/registration work, so a heal-and-retry

@@ -386,6 +386,4 @@ def test_lifecycle_event_types_complete() -> None:
 
 def test_project_initialized_is_not_a_lifecycle_event() -> None:
     """ProjectInitialized is retired (Decision Moment 01MASGC2E0CR4T75DPBNMESCCK): no writer accepts it."""
-    from spec_kitty_events import PROJECT_INITIALIZED
-
-    assert PROJECT_INITIALIZED not in LIFECYCLE_EVENT_TYPES
+    assert "ProjectInitialized" not in LIFECYCLE_EVENT_TYPES

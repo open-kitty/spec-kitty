@@ -4,7 +4,7 @@ Mission ``rc3-execution-mode-consolidation-01M0GGX1`` retired the dead
 ``mission_runtime.context.ExecutionMode`` enum and renamed the live ownership
 enum ``ExecutionMode`` -> ``WorkProductKind``. The residual footgun was a class
 named ``ExecutionMode`` living in-repo (colliding, by name, with the external
-``spec_kitty_events.status.ExecutionMode``) and a local enum pairing a
+the Events write contract's ``execution_mode``) and a local enum pairing a
 ``worktree`` member with a ``code_change`` member (the mis-named duplicate of the
 external worktree-vs-direct axis whose ``code_change`` token also clashed with the
 ownership enum's unrelated ``code_change`` = "WP produces code").
@@ -12,7 +12,7 @@ ownership enum's unrelated ``code_change`` = "WP produces code").
 This guard fails if either footgun returns. It asserts *absence of the footgun*,
 NOT the exact member set of ``WorkProductKind`` — so it deliberately PERMITS a
 later mission (M6 / #3590) adding a non-diff completion-mode member to
-``WorkProductKind`` (AC-5). The external ``spec_kitty_events`` enum lives outside
+``WorkProductKind`` (AC-5). The Events contract's enum lives outside
 ``src/`` and is intentionally out of scope.
 """
 
@@ -77,7 +77,7 @@ def test_no_class_named_execution_mode_in_src(
     """No in-repo class may be named ``ExecutionMode`` (AC-1, AC-3).
 
     The only surviving live ``ExecutionMode`` is the external
-    ``spec_kitty_events.status.ExecutionMode``, which lives outside ``src/``.
+    the Events write contract's ``execution_mode``, which lives outside ``src/``.
     """
     offenders: list[str] = []
     for path, tree in _source_trees(src_source_tree):
@@ -87,7 +87,7 @@ def test_no_class_named_execution_mode_in_src(
     assert not offenders, (
         "A class named 'ExecutionMode' reappeared in src/ — the retired footgun. "
         "Rename it (the ownership axis is 'WorkProductKind'; the worktree-vs-direct "
-        f"axis is the external spec_kitty_events enum). Offenders: {offenders}"
+        f"axis is the Events contract's own). Offenders: {offenders}"
     )
 
 
@@ -110,7 +110,7 @@ def test_no_local_worktree_code_change_enum(
                     offenders.append(f"{path.relative_to(_REPO_ROOT)}:{node.lineno} ({node.name})")
     assert not offenders, (
         "A local enum pairing 'worktree' with 'code_change' reappeared — the retired "
-        "duplicate of the external spec_kitty_events worktree/direct_repo axis. "
+        "duplicate of the Events contract's worktree/direct_repo axis. "
         f"Consume the external enum instead. Offenders: {offenders}"
     )
 
@@ -120,8 +120,7 @@ def test_retired_symbol_absent_from_mission_runtime_surface() -> None:
     import mission_runtime
 
     assert "ExecutionMode" not in mission_runtime.__all__, (
-        "'ExecutionMode' reappeared in mission_runtime.__all__ — it was retired by M7 "
-        "(the worktree-vs-direct axis is owned by spec_kitty_events.status.ExecutionMode)."
+        "'ExecutionMode' reappeared in mission_runtime.__all__ — it was retired by M7 (the worktree-vs-direct axis is owned by the Events write contract)."
     )
 
 

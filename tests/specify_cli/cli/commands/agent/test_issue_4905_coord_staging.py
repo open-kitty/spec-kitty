@@ -45,12 +45,11 @@ from typer.testing import CliRunner
 
 from specify_cli import app as root_app
 from specify_cli.acceptance.matrix import AcceptanceCriterion, AcceptanceMatrix, write_acceptance_matrix
-from specify_cli.analysis_report import check_analysis_report_current, write_analysis_report
+from specify_cli.analysis_report import write_analysis_report
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests._support.mission_definition import ensure_recorded_lifecycle
-from tests._support.status_seed import status_rows
 from tests.lane_test_utils import derive_mission_id
 from tests.utils import _seed_canonical_wp_state, write_wp
 
@@ -407,157 +406,13 @@ def _run_implement(mission_dirname: str, wp_id: str) -> Result:
     )
 
 
-def _seed_split_mission_event_logs(
-    repo_root: Path,
-    mission_dirname: str,
-) -> tuple[Path, Path, bytes, bytes, Path]:
-    """Seed retained, untracked mission-event logs on the primary and coord surfaces."""
-    primary_feature_dir = repo_root / "kitty-specs" / mission_dirname
-    metadata = json.loads((primary_feature_dir / "meta.json").read_text(encoding="utf-8"))
-    coord_worktree = CoordinationWorkspace.worktree_path(
-        repo_root,
-        mission_dirname,
-        str(metadata["mid8"]),
-    )
-    coord_feature_dir = coord_worktree / "kitty-specs" / mission_dirname
-    primary_log = primary_feature_dir / "mission-events.jsonl"
-    coord_log = coord_feature_dir / "mission-events.jsonl"
-
-    primary_bytes = "".join(
-        json.dumps(
-            {
-                "mission": mission_dirname,
-                "payload": {"action": "discovery", "record": f"primary-{index}"},
-                "timestamp": f"2026-09-28T00:00:0{index}+00:00",
-                "type": "MissionNextInvoked",
-            },
-            sort_keys=True,
-        )
-        + "\n"
-        for index in range(1, 5)
-    ).encode("utf-8")
-    coord_bytes = (
-        json.dumps(
-            {
-                "mission": mission_dirname,
-                "payload": {"action": "discovery", "record": "coord-later"},
-                "timestamp": "2026-09-28T00:00:10+00:00",
-                "type": "MissionNextInvoked",
-            },
-            sort_keys=True,
-        )
-        + "\n"
-    ).encode("utf-8")
-
-    assert not primary_log.exists()
-    assert not coord_log.exists()
-    primary_log.write_bytes(primary_bytes)
-    coord_log.write_bytes(coord_bytes)
-    return primary_log, coord_log, primary_bytes, coord_bytes, coord_worktree
-
-
-def _commit_primary_mission_event_log(repo_root: Path, mission_dirname: str) -> tuple[Path, bytes]:
-    primary_log = repo_root / "kitty-specs" / mission_dirname / "mission-events.jsonl"
-    primary_bytes = (
-        json.dumps(
-            {
-                "mission": mission_dirname,
-                "payload": {"action": "discovery", "record": "primary-committed"},
-                "timestamp": "2026-09-28T00:00:01+00:00",
-                "type": "MissionNextInvoked",
-            },
-            sort_keys=True,
-        )
-        + "\n"
-    ).encode("utf-8")
-    primary_log.write_bytes(primary_bytes)
-    event_log_rel = f"kitty-specs/{mission_dirname}/mission-events.jsonl"
-    _git(repo_root, "add", event_log_rel)
-    _git(repo_root, "commit", "-q", "-m", "planning: retain primary mission event log")
-    return primary_log, primary_bytes
-
-
 def _disable_auto_commit(repo_root: Path) -> None:
     (repo_root / ".kittify" / "config.yaml").write_text("auto_commit: false\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
-# Claim-time guards: split mission event logs and dirty-planning gates
+# Claim-time guards: dirty-planning gates
 # ---------------------------------------------------------------------------
-
-
-def test_claim_preserves_split_mission_event_logs(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A coord claim ignores the retained primary event log without merging either stream."""
-    repo_root, mission_dirname, coord_branch = _build_two_lane_coord_mission(
-        tmp_path,
-        monkeypatch,
-        mission_slug="coord-staging-4905-legacy-events",
-    )
-    primary_log, coord_log, primary_bytes, coord_bytes, coord_worktree = _seed_split_mission_event_logs(
-        repo_root,
-        mission_dirname,
-    )
-    event_log_rel = f"kitty-specs/{mission_dirname}/mission-events.jsonl"
-    _disable_auto_commit(repo_root)
-
-    assert _git(repo_root, "status", "--porcelain", "--untracked-files=all", "--", event_log_rel).stdout == f"?? {event_log_rel}\n"
-    assert _git(coord_worktree, "status", "--porcelain", "--untracked-files=all", "--", event_log_rel).stdout == f"?? {event_log_rel}\n"
-    assert event_log_rel not in _git(repo_root, "ls-tree", "-r", "--name-only", "HEAD").stdout.splitlines()
-    assert event_log_rel not in _git(repo_root, "ls-tree", "-r", "--name-only", coord_branch).stdout.splitlines()
-
-    result = _run_implement(mission_dirname, "WP01")
-
-    assert result.exit_code == 0, result.output
-    assert primary_log.read_bytes() == primary_bytes
-    assert coord_log.read_bytes() == coord_bytes
-    assert _git(repo_root, "status", "--porcelain", "--untracked-files=all", "--", event_log_rel).stdout == f"?? {event_log_rel}\n"
-    assert _git(coord_worktree, "status", "--porcelain", "--untracked-files=all", "--", event_log_rel).stdout == f"?? {event_log_rel}\n"
-
-    primary_tree_paths = _git(repo_root, "ls-tree", "-r", "--name-only", "HEAD").stdout.splitlines()
-    coord_tree_paths = _git(repo_root, "ls-tree", "-r", "--name-only", coord_branch).stdout.splitlines()
-    assert event_log_rel not in primary_tree_paths
-    assert event_log_rel not in coord_tree_paths
-
-    status_events = status_rows(repo_root / "kitty-specs" / mission_dirname)
-    assert any(event.get("wp_id") == "WP01" and event.get("to_lane") == "claimed" for event in status_events)
-
-
-@pytest.mark.parametrize(
-    ("stage_edit", "status_prefix"),
-    [(False, " M "), (True, "M  ")],
-    ids=["unstaged", "staged"],
-)
-def test_tracked_primary_mission_event_log_edit_still_blocks_coord_claim(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    stage_edit: bool,
-    status_prefix: str,
-) -> None:
-    repo_root, mission_dirname, coord_branch = _build_two_lane_coord_mission(
-        tmp_path,
-        monkeypatch,
-        mission_slug="coord-staging-4905-tracked-events",
-    )
-    _disable_auto_commit(repo_root)
-    primary_log, primary_bytes = _commit_primary_mission_event_log(repo_root, mission_dirname)
-    primary_log.write_bytes(primary_bytes + b'{"payload":{"record":"edited"},"type":"MissionNextInvoked"}\n')
-    event_log_rel = f"kitty-specs/{mission_dirname}/mission-events.jsonl"
-    if stage_edit:
-        _git(repo_root, "add", event_log_rel)
-
-    assert _git(repo_root, "status", "--porcelain", "--untracked-files=all", "--", event_log_rel).stdout == (f"{status_prefix}{event_log_rel}\n")
-    assert event_log_rel in _git(repo_root, "ls-tree", "-r", "--name-only", "HEAD").stdout.splitlines()
-    assert event_log_rel not in _git(repo_root, "ls-tree", "-r", "--name-only", coord_branch).stdout.splitlines()
-    assert check_analysis_report_current(primary_log.parent, repo_root).ok
-
-    result = _run_implement(mission_dirname, "WP01")
-
-    assert result.exit_code != 0
-    assert "Planning artifacts not committed" in result.output
-    assert event_log_rel in result.output
 
 
 def test_dirty_primary_spec_still_blocks_coord_claim(
@@ -586,77 +441,28 @@ def test_dirty_primary_spec_still_blocks_coord_claim(
     assert f"kitty-specs/{mission_dirname}/spec.md" in result.output
 
 
-def test_flat_mission_event_log_remains_dirty_planning_input(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo_root, mission_dirname = _build_flat_two_lane_mission(
-        tmp_path,
-        monkeypatch,
-        mission_slug="lanes-only-4905-legacy-events",
-    )
-    _disable_auto_commit(repo_root)
-    event_log_rel = f"kitty-specs/{mission_dirname}/mission-events.jsonl"
-    event_log_path = repo_root / event_log_rel
-    event_log_path.write_text(
-        '{"mission":"flat-control","payload":{"action":"discovery"},"timestamp":"2026-09-28T00:00:01+00:00","type":"MissionNextInvoked"}\n',
-        encoding="utf-8",
-    )
-
-    result = _run_implement(mission_dirname, "WP01")
-
-    assert result.exit_code != 0
-    assert "Planning artifacts not committed" in result.output
-    assert event_log_rel in result.output
-
-
-def test_nested_and_backup_mission_event_lookalikes_remain_dirty(
+def test_deleting_a_primary_planning_file_keeps_structural_refusal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo_root, mission_dirname, _ = _build_two_lane_coord_mission(
         tmp_path,
         monkeypatch,
-        mission_slug="coord-staging-4905-event-lookalikes",
+        mission_slug="coord-staging-4905-planning-delete",
     )
     _disable_auto_commit(repo_root)
-    feature_dir = repo_root / "kitty-specs" / mission_dirname
-    nested_event_log = feature_dir / "traces" / "mission-events.jsonl"
-    backup_event_log = feature_dir / "mission-events.jsonl.backup"
-    nested_event_log.parent.mkdir(parents=True)
-    nested_event_log.write_text("nested\n", encoding="utf-8")
-    backup_event_log.write_text("backup\n", encoding="utf-8")
-
-    result = _run_implement(mission_dirname, "WP01")
-
-    assert result.exit_code != 0
-    assert "Planning artifacts not committed" in result.output
-    assert f"kitty-specs/{mission_dirname}/traces/mission-events.jsonl" in result.output
-    assert f"kitty-specs/{mission_dirname}/mission-events.jsonl.backup" in result.output
-
-
-def test_deleting_primary_mission_event_log_keeps_structural_refusal(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    repo_root, mission_dirname, _ = _build_two_lane_coord_mission(
-        tmp_path,
-        monkeypatch,
-        mission_slug="coord-staging-4905-event-delete",
-    )
-    _disable_auto_commit(repo_root)
-    event_log_rel = f"kitty-specs/{mission_dirname}/mission-events.jsonl"
-    event_log_path = repo_root / event_log_rel
-    event_log_path.write_text("tracked history\n", encoding="utf-8")
-    _git(repo_root, "add", event_log_rel)
-    _git(repo_root, "commit", "-q", "-m", "planning: retain legacy event log")
-    event_log_path.unlink()
+    planning_rel = f"kitty-specs/{mission_dirname}/research.md"
+    planning_path = repo_root / planning_rel
+    planning_path.write_text("tracked history\n", encoding="utf-8")
+    _git(repo_root, "add", planning_rel)
+    _git(repo_root, "commit", "-q", "-m", "planning: retain the research notes")
+    planning_path.unlink()
 
     result = _run_implement(mission_dirname, "WP01")
 
     assert result.exit_code != 0
     assert "Uncommitted structural planning-artifact changes" in result.output
-    assert event_log_rel in result.output
+    assert planning_rel in result.output
 
 
 # ---------------------------------------------------------------------------

@@ -50,7 +50,7 @@ modules within a single-process CLI application. The main ones map as follows.
 | Landscape Container | Primary Codebase Location | Package | Notes |
 |---|---|---|---|
 | **Control Plane** | `src/specify_cli/cli/` | `specify_cli` | Typer-based CLI. Single user entry point for all commands. |
-| **Kitty-core** | `src/specify_cli/core/`, `mission.py`, `mission_v1/`, `missions/`, `template/`, `runtime/` | `specify_cli` | Planning pipeline (specify→plan→tasks). The next-action loop itself lives at `src/runtime/next/_internal_runtime/` (`specify_cli/next` is gone). |
+| **Kitty-core** | `src/specify_cli/core/`, `mission.py`, `missions/`, `template/`, `runtime/` | `specify_cli` | Planning pipeline (specify→plan→tasks). The next-action loop itself lives at `src/runtime/next/_internal_runtime/` (`specify_cli/next` is gone). |
 | **Event Store** | `src/specify_cli/status/` | `specify_cli` | Clients of the Events write and read services, which hold each Mission's ledger (`write_client.py`, `read_client.py`, `served_status.py`); WP frontmatter and `meta.json` stay files of the Mission. |
 | **Orchestration** | `consolidation/`, `post_merge/`, `lanes/`, `workspace/` | `specify_cli` | Lifecycle engine, worktree management, lane consolidation. (The former local `sync/` transport was retired in the convergence, and the tracker projection with the tracker integration, ADR 2026-12-17-1.) |
 | **Dashboard** | None in the CLI (the former dashboard package was removed, #5530) | external | The container now lives outside the CLI. Interim read path: `spec-kitty agent tasks status --json`. Replacement UIs, in their own repository, will consume the planned Mission Status Read API (#5528; [ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface). |
@@ -215,7 +215,7 @@ registers no handler by default.
 | **Status Mutation Command Set** | `cli/commands/` | `status.py`, lane transition commands |
 | **Governance Command Set** | `cli/commands/` | `charter.py` |
 | **Next Loop Coordinator** | `src/runtime/next/` | `_internal_runtime/engine.py` + `planner.py` — per-agent action sequencing (the `src/specify_cli/next/` shim was deleted in `93dcbd7548`, 2026-07-03) |
-| **Mission Discovery and Resolution** | `core/`, `mission.py`, `mission_v1/` | Mission context detection, asset loading |
+| **Mission Discovery and Resolution** | `core/`, `mission.py` | Mission context detection, asset loading |
 | **Runtime Asset Lifecycle Coordinator** | `runtime/` | Bootstrap, tier selection, compatibility |
 | **Tiered Template Resolution Pipeline** | `template/` | Prompt/template resolution by configured precedence |
 | **Mission Context Detection** | `core/` | Active mission detection |

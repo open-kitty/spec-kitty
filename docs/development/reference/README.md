@@ -23,7 +23,7 @@ kept honest.
 - [Version taxonomy](version-taxonomy.md) — the five version-relevance tags every docs page carries, relative to the active release line.
 - [Quality & tech-debt standing orders](quality-and-tech-debt-standing-orders.md) — the eight standing practices for spec-driven missions.
 - [Read-side placement-seam classification ledger](read-side-seam-classification.md) — per-site verdicts for every production call site that bypasses `PlacementSeam.read_dir(kind)`.
-- [Events in core](events-in-core.md) — how to write and read event logs in core today, what not to do, and how to adopt a new `spec-kitty-events` release safely.
+- [Events in core](events-in-core.md) — how to write and read event logs in core today, what not to do, and how to adopt a new Events release.
 - [Consumers of the optional Lamport clock](optional-lamport-clock-consumers.md) — every core site that reads or writes `Event.lamport_clock` or the events ordering keys, with a verdict and the test that pins it.
 - [Lock-interop spike (#6193)](lock-interop-spike.md) — pointer: the report moved to `spec-kitty-events`.
 - [Red main and release readiness](red-main-and-release-readiness.md) — what a red `main` means and why CI status is the release authority.

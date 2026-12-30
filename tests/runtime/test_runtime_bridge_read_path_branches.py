@@ -238,7 +238,7 @@ class TestQueryReadRuntimePlan:
         monkeypatch.setattr("runtime.next.runtime_bridge_engine._read_snapshot", _read_snapshot)
 
         with pytest.raises(QueryModeValidationError) as excinfo:
-            _query_read_runtime_plan(SimpleNamespace(run_dir=str(tmp_path)), _MISSION, "software-dev", tmp_path)
+            _query_read_runtime_plan(SimpleNamespace(run_dir=str(tmp_path)), _MISSION, tmp_path)
 
         assert excinfo.value is validation_error
         assert reads == [tmp_path]
@@ -252,7 +252,7 @@ class TestQueryReadRuntimePlan:
         monkeypatch.setattr("runtime.next.runtime_bridge_engine._read_snapshot", _read_snapshot)
 
         with pytest.raises(QueryModeValidationError) as excinfo:
-            _query_read_runtime_plan(SimpleNamespace(run_dir=str(tmp_path)), _MISSION, "software-dev", tmp_path)
+            _query_read_runtime_plan(SimpleNamespace(run_dir=str(tmp_path)), _MISSION, tmp_path)
 
         assert str(excinfo.value) == f"Could not read query state for mission '{_MISSION}': snapshot unreadable"
         assert excinfo.value.__cause__ is cause

@@ -32,7 +32,6 @@ from typer.testing import CliRunner
 
 from specify_cli.status import actor_from_option, build_status_actor, is_migration_actor
 from specify_cli.status.models import MIGRATION_ACTOR_PREFIX
-from tests._support.reconstruction_seed import reduces_as_reconstruction_seed
 from tests._support.status_seed import status_rows
 from tests.status.conftest import seed_wp_to_planned
 
@@ -149,7 +148,6 @@ def test_actor_from_option_replays_a_recorded_seed_unchanged() -> None:
 
     assert actor == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "model": None}
     assert is_migration_actor(actor) is True
-    assert reduces_as_reconstruction_seed(actor) is True
 
 
 @pytest.mark.fast
@@ -176,7 +174,6 @@ def test_an_explicit_agent_is_never_a_seed() -> None:
 
     assert actor == {"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}
     assert is_migration_actor(actor) is False
-    assert reduces_as_reconstruction_seed(actor) is False
 
 
 # ---------------------------------------------------------------------------
@@ -236,4 +233,3 @@ def test_move_task_explicit_agent_migration_is_not_a_seed(tmp_path: Path, monkey
     actors = [event["actor"] for event in h.events(mission)[before:] if event.get("to_lane") == "claimed"]
     assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}]
     assert is_migration_actor(actors[0]) is False
-    assert reduces_as_reconstruction_seed(actors[0]) is False

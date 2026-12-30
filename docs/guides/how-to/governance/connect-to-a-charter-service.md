@@ -183,8 +183,7 @@ definition and its run as they were. A Mission that already records its definiti
 `next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
 it refuses depends on what Charter says about that step. It asks before it records the step just completed or
 advances the run, so a refused `next` leaves the run where it was. What happens before the question still happens:
-the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, and a Mission's
-first `next` starts its run.
+a Mission's first `next` starts its run.
 
 ### When the activation no longer puts a Mission's type in force
 

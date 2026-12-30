@@ -12,7 +12,7 @@ first-class ``WPResolvedBindingChanged`` bridge:
 2. **The claim fan-out payload carries the resolved binding** — a claim transition
    whose actor is a resolved-binding dict fans out (via the existing
    ``_status_fan_out`` / ``fire_status_fanout`` seam) with the ``{role, profile, tool,
-   model}`` payload intact; the delivery rides ``spec_kitty_events`` 6.1.0's
+   model}`` payload intact; the delivery rides the Events contract's
    ``Union[str, Dict]`` ``actor`` — zero shared-package change.
 3. **A plain-string actor is unchanged** — the defensive feature-detection never
    fabricates a dict; a bare string fans out exactly as before.

@@ -77,26 +77,19 @@ def _error_code(payload: dict[str, object]) -> object:
     return error.get("code") if isinstance(error, dict) else payload.get("error_code")
 
 
-_PROGRESSION = "mission-events.jsonl"
-
-
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A committed software-dev Mission that records no definition (salvage after an upgrade), with a progression record."""
+    """A committed software-dev Mission that records no definition (salvage after an upgrade)."""
     repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
     mission_dir = repo / "kitty-specs" / _SLUG
     shutil.rmtree(mission_dir / FROZEN_DEFINITION_DIRNAME)
-    progression = mission_dir / _PROGRESSION
-    if not progression.exists():
-        progression.write_text(json.dumps({"type": "MissionNextInvoked", "mission_slug": _SLUG}) + "\n", encoding="utf-8")
     commit_all(repo, "a Mission without a recorded definition")
     return repo
 
 
-def _assert_untouched(repo: Path, before: dict[str, bytes], progression: bytes, digest: str | None) -> None:
-    """A refused write leaves the progression record, the recorded definition and its digest, and every other file, as they were."""
+def _assert_untouched(repo: Path, before: dict[str, bytes], digest: str | None) -> None:
+    """A refused write leaves the recorded definition and its digest, and every other file, as they were."""
     mission_dir = repo / "kitty-specs" / _SLUG
-    assert (mission_dir / _PROGRESSION).read_bytes() == progression
     recorded = frozen_definition(mission_dir) if (mission_dir / FROZEN_DEFINITION_DIRNAME).exists() else None
     assert (recorded.digest if recorded is not None else None) == digest
     assert _tree(repo) == before
@@ -194,26 +187,24 @@ def test_record_records_the_definition_charter_supplies(repo: Path, monkeypatch:
 def test_record_refuses_a_local_path_in_a_governed_project(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _govern(repo, monkeypatch)
     before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG, str(PINNED_DEFINITIONS / _TYPE))
 
     assert code == 1
     assert _error_code(payload) == "MISSION_DEFINITION_GOVERNED"
-    _assert_untouched(repo, before, progression, None)
+    _assert_untouched(repo, before, None)
 
 
 def test_record_refuses_when_charter_cannot_answer_and_records_nothing(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The research's run C R10: an unreachable provider used to let a local definition into the Mission, exit 0."""
     _govern(repo, monkeypatch, answering=False)
     before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG)
 
     assert code == 1
     assert _error_code(payload) == "CHARTER_NOT_CONFIGURED"
-    _assert_untouched(repo, before, progression, None)
+    _assert_untouched(repo, before, None)
 
 
 def test_record_needs_the_type_for_a_mission_whose_meta_names_none(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -223,13 +214,12 @@ def test_record_needs_the_type_for_a_mission_whose_meta_names_none(repo: Path, m
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     _govern(repo, monkeypatch)
     before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG)
 
     assert code == 1
     assert _error_code(payload) == "MISSION_TYPE_NOT_CHOSEN"
-    _assert_untouched(repo, before, progression, None)
+    _assert_untouched(repo, before, None)
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG, "--mission-type", _TYPE)
 
@@ -240,13 +230,12 @@ def test_record_needs_the_type_for_a_mission_whose_meta_names_none(repo: Path, m
 #: The provenance ``agent mission create`` records from the test double's Charter (pack and source it serves).
 def test_record_without_a_path_is_refused_without_a_provider(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG)
 
     assert code == 1
     assert _error_code(payload) == "MISSION_DEFINITION_SOURCE_REQUIRED"
-    _assert_untouched(repo, before, progression, None)
+    _assert_untouched(repo, before, None)
 
 
 # --- remediation that names the record command ---------------------------------------------------
@@ -368,10 +357,9 @@ def test_show_refuses_a_definition_charter_served_under_another_id(repo: Path, m
 def test_record_refuses_a_definition_charter_served_under_another_id_and_records_nothing(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _govern(repo, monkeypatch, served_id="research")
     before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
 
     code, payload = _run(repo, monkeypatch, "record", _SLUG)
 
     assert code == 1
     assert _error_code(payload) == "MISSION_DEFINITION_ID_MISMATCH"
-    _assert_untouched(repo, before, progression, None)
+    _assert_untouched(repo, before, None)

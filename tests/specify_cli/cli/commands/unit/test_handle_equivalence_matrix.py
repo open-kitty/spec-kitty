@@ -42,6 +42,7 @@ from tests._meta_write_support import ACCEPTED_META_FIELDS
 from tests._support.events_stub import StubbedEvents
 from tests._support.mission_definition import PINNED_DEFINITIONS, PINNED_MISSION_TYPES, record_mission_type, write_definition
 from tests._support.served_rows import state_created_ledger
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -510,6 +511,7 @@ def test_next_resolve_mission_slug_returns_canonical_slug(repo: Path, handle: st
     )
 
 
+@pytest.mark.usefixtures("real_events")
 @pytest.mark.parametrize("handle", [_FULL_SLUG, _MID8, "083"])
 def test_next_run_identity_identical_across_handle_forms(repo: Path, handle: str) -> None:
     """``spec-kitty next --mission <handle>`` must reuse the SAME runtime run
@@ -519,8 +521,7 @@ def test_next_run_identity_identical_across_handle_forms(repo: Path, handle: str
     from runtime.next import runtime_bridge
     from specify_cli.cli.commands.next_cmd import _resolve_mission_slug
 
-    # The Mission targets _TARGET_BRANCH, so its progression record is committed there, not on main.
-    _git(repo, "checkout", "-q", "-b", _TARGET_BRANCH)
+    start_ledger(repo / "kitty-specs" / _FULL_SLUG)
     baseline = runtime_bridge.get_or_start_run(_FULL_SLUG, repo, "software-dev")
 
     slug = _resolve_mission_slug(handle, repo)
@@ -721,13 +722,13 @@ def custom_run_repo(repo: Path) -> Path:
     return repo
 
 
+@pytest.mark.usefixtures("real_events")
 @pytest.mark.parametrize("handle", [_FULL_SLUG, _MID8, "083"])
 def test_mission_run_identity_identical_across_handle_forms(custom_run_repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = custom_run_repo
     from typer.testing import CliRunner
 
-    # The Mission targets _TARGET_BRANCH, so its progression record is committed there, not on main.
-    _git(repo, "checkout", "-q", "-b", _TARGET_BRANCH)
+    start_ledger(repo / "kitty-specs" / _FULL_SLUG)
 
     from specify_cli.cli.commands import mission_type
 

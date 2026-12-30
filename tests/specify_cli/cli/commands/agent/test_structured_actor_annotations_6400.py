@@ -1,7 +1,7 @@
 """#6400 (FR-008 / FR-009): mark-status, add-history and action notes write the structured actor.
 
 Every annotation these commands record carries the 4-key
-structured actor ``{tool, role, profile, model}`` (the ``spec_kitty_events`` 11 diary
+structured actor ``{tool, role, profile, model}`` (the Events diary
 shape; spec C-006 defers ``profile_source``), never a bare string:
 
 * ``agent tasks mark-status`` -- ``tool="user"`` and ``role="implementer"`` without

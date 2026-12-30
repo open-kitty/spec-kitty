@@ -137,19 +137,15 @@ def _owned_status_prefixes(mission_slug: str) -> tuple[str, ...]:
     claim) -- without this, that self-inflicted write would make every
     first-ever single_branch claim refuse itself as "dirty".
 
-    ``spec-kitty next`` writes this Mission's runtime event log
-    (``mission-events.jsonl``) and its invocation records under ``kitty-ops/``
+    ``spec-kitty next`` writes its invocation records under ``kitty-ops/``
     (one ``kitty-ops/lifecycle/<ulid>.json`` file per record, #7003) into the write checkout and leaves them
-    uncommitted, so without those two entries the claim that follows ``next``
+    uncommitted, so without that entry the claim that follows ``next``
     refuses itself (#5930). ``kitty-ops/`` is a directory prefix because git
     reports a wholly untracked directory as one collapsed entry; it holds only
-    spec-kitty writer surfaces. The event log is exact and this Mission only,
-    like the other per-Mission entries: another Mission's log still counts as
-    uncommitted work.
+    spec-kitty writer surfaces.
 
     These exemptions apply to this claim check only. The consolidate, accept and
-    merge gates keep using ``coordination.coherence.is_self_bookkeeping_churn``,
-    which deliberately still treats the log as dirt. The whole-directory
+    merge gates keep using ``coordination.coherence.is_self_bookkeeping_churn``. The whole-directory
     ``kitty-ops/`` exemption is deliberately wider than that rule (only
     ``kitty-ops/<ULID>.jsonl`` Op records and ``kitty-ops/lifecycle/<ULID>.json``
     lifecycle records, #7346): the claim is non-destructive, so
@@ -160,7 +156,6 @@ def _owned_status_prefixes(mission_slug: str) -> tuple[str, ...]:
     """
     return (
         f"kitty-specs/{mission_slug}/meta.json",
-        f"kitty-specs/{mission_slug}/mission-events.jsonl",
         ".kittify/",
         f"{RUNTIME_STATE_DIR_NAME}/",
         "kitty-ops/",

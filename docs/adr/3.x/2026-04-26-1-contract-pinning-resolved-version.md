@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-04-26'
-updated: '2026-04-26T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 `tests/contract/test_cross_repo_consumers.py`
@@ -136,3 +136,7 @@ of the upstream contract at a known point in time.
   - `tests/contract/test_events_envelope_matches_resolved_version.py`
   - `tests/contract/test_cross_repo_consumers.py` (rewritten as part of WP05)
   - `tests/contract/snapshots/spec-kitty-events-<version>.json`
+
+## Amendment 2026-12-30: retired with the events package (#8538)
+
+Core no longer depends on the `spec-kitty-events` Python package (ADR `2026-04-25-1`, Amendment 2026-12-30), so there is no envelope to snapshot. The snapshot script, the snapshots, both contract tests and the how-to page are deleted. The decision stands as history. What Core consumes from Events is pinned by exact release: the service pins and the generated clients' lock hashes, which must name the same release.

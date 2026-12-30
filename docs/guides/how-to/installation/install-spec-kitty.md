@@ -57,7 +57,7 @@ Spec Kitty keeps part of each Mission's history (its planning phases, decisions 
 
 #### From the release index (Recommended)
 
-> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the CLI's `spec-kitty-events` dependency, which is released on GitHub only since 12.0.0, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and `spec-kitty-events` from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of either package if one ever appeared on PyPI.
+> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
 
 > **Installing 4.0.0rc9.** The commands below install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](#install-the-rc9-release).
 
@@ -212,7 +212,7 @@ Linux with Python 3.13.18, each in a fresh environment:
 #### From GitHub (Latest Development)
 
 Use the GitHub install path when you need the latest unreleased code from
-`main`. These commands also pass the release index, which serves the `spec-kitty-events` dependency.
+`main`. These commands also pass the release index, which serves the Events clients the CLI depends on.
 
 **Using pipx (preferred):**
 ```bash

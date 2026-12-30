@@ -136,18 +136,6 @@ _MERGE_DRIVERS: tuple[_MergeDriverSpec, ...] = (
         command="spec-kitty merge-driver-decision-index %O %A %B",
         pattern="kitty-specs/**/decisions/index.json",
     ),
-    # Crossroads II (Operator ruling of 23 Dec 2026, "Add a merge driver"): a Mission's
-    # ``mission-events.jsonl`` holds its committed progression record, append-only.
-    # Two clones or lanes that each advance it, or a mission branch landed onto its
-    # target, union both sides' rows instead of
-    # conflicting; a union that no longer holds one replayable run is refused by the
-    # record's reader (``runtime.next.progression_record``), never silently resolved.
-    _MergeDriverSpec(
-        config_key="spec-kitty-mission-events",
-        name="Spec Kitty mission events append-only union merge",
-        command="spec-kitty merge-driver-mission-events %O %A %B",
-        pattern="kitty-specs/**/mission-events.jsonl",
-    ),
 )
 
 
@@ -740,25 +728,28 @@ def is_git_checkout_root(repo_root: Path) -> bool:
         return False
 
 
-#: The driver earlier releases installed for ``status.events.jsonl`` and ``decisions.events.jsonl``.
-#: Its command is gone, so a clone that keeps it would fail a merge that still maps to it.
-_RETIRED_EVENT_LOG_DRIVER = "merge.spec-kitty-event-log"
-_RETIRED_EVENT_LOG_COMMAND = "spec-kitty merge-driver-event-log %O %A %B"
+#: Config section -> command of each driver earlier releases installed for a log Core no longer writes:
+#: ``status.events.jsonl`` and ``decisions.events.jsonl``, then ``mission-events.jsonl``. The commands
+#: are gone, so a clone that keeps one would fail a merge that still maps to it.
+_RETIRED_DRIVERS: dict[str, str] = {
+    "merge.spec-kitty-event-log": "spec-kitty merge-driver-event-log %O %A %B",
+    "merge.spec-kitty-mission-events": "spec-kitty merge-driver-mission-events %O %A %B",
+}
 
 
-def _remove_retired_event_log_driver(repo_root: Path) -> bool:
-    """Drop the retired event-log driver from this clone's git config; a driver you set yourself stays."""
-    if _git_config_get(repo_root, f"{_RETIRED_EVENT_LOG_DRIVER}.driver") != _RETIRED_EVENT_LOG_COMMAND:
-        return False
-    subprocess.run(
-        ["git", "config", "--local", "--remove-section", _RETIRED_EVENT_LOG_DRIVER],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        check=True,
-        env=make_merge_env(),
-    )
-    return True
+def _remove_retired_drivers(repo_root: Path) -> bool:
+    """Drop the retired drivers from this clone's git config; a driver you set yourself stays."""
+    shipped = [section for section, command in _RETIRED_DRIVERS.items() if _git_config_get(repo_root, f"{section}.driver") == command]
+    for section in shipped:
+        subprocess.run(
+            ["git", "config", "--local", "--remove-section", section],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=make_merge_env(),
+        )
+    return bool(shipped)
 
 
 def install_merge_driver_config(repo_root: Path) -> Literal["installed", "present", "customized"]:
@@ -768,7 +759,7 @@ def install_merge_driver_config(repo_root: Path) -> Literal["installed", "presen
     release shipped; a value you set yourself is kept (User Customization
     Preservation). ``customized`` when at least one key was kept that way
     (:func:`merge_driver_customization_warnings` names them), else ``installed``
-    when at least one value was written or changed or the retired event-log driver was removed, ``present`` when the clone
+    when at least one value was written or changed or a retired driver was removed, ``present`` when the clone
     already had every one (and for a directory that is not a git repository,
     where the install is a no-op). Idempotent. This is the one public seam
     ``init`` and ``upgrade`` call (#5759); it does not seed attributes. The
@@ -783,7 +774,7 @@ def install_merge_driver_config(repo_root: Path) -> Literal["installed", "presen
     if not is_git_checkout_root(repo_root):
         return "present"
     before = _merge_driver_config_snapshot(repo_root)
-    removed = _remove_retired_event_log_driver(repo_root)
+    removed = _remove_retired_drivers(repo_root)
     for key, shipped, accepted in _driver_config_entries():
         current = _git_config_get(repo_root, key)
         if current is None or current in accepted:

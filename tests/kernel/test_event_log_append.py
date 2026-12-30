@@ -139,7 +139,7 @@ def test_create_false_refuses_a_missing_log(log: Path) -> None:
 
 
 def test_missing_parent_raises_before_any_lock_or_directory(tmp_path: Path) -> None:
-    missing = tmp_path / "absent" / "mission-events.jsonl"
+    missing = tmp_path / "absent" / "log.jsonl"
     with pytest.raises(FileNotFoundError):
         append_event_log_lines(missing, ["x"])
     assert not missing.parent.exists()

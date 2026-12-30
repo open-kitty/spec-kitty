@@ -1398,10 +1398,7 @@ class TestBatchEmit:
 
 
 def test_genesis_transition_fans_out(feature_dir: Path) -> None:
-    """A ``genesis -> planned`` seed reaches a registered fan-out handler.
-
-    Runs against the installed ``spec_kitty_events``; no capability flag is involved.
-    """
+    """A ``genesis -> planned`` seed reaches a registered fan-out handler."""
     from specify_cli.status import adapters as _adapters
 
     _adapters.reset_handlers()

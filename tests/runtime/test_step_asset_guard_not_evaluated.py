@@ -61,7 +61,7 @@ def ran(monkeypatch: pytest.MonkeyPatch) -> list[GuardDefinition]:
 
 
 def _findings(site: StepGuardSite | None, transition: PromptTransition) -> tuple[str, ...]:
-    return step_guard_check("claude", site)("decide", "settle", transition)
+    return step_guard_check("claude", site)("decide", "settle", transition).refusals
 
 
 @pytest.mark.parametrize(

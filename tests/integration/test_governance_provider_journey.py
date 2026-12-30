@@ -139,8 +139,8 @@ def test_an_unavailable_provider_under_refuse_stops_hand_offs_before_any_change(
     assert any(code in implement.stdout for code in _UNAVAILABLE)
     assert advance.returncode == 1
     assert _json(advance)["error_code"] in _UNAVAILABLE
-    # Nothing moved: no claim, and the only commit is next's record of its own invocation.
-    assert _git(project.repo, "diff", "--name-only", head, "HEAD").splitlines() == [f"kitty-specs/{slug}/mission-events.jsonl"]
+    # Nothing moved: no claim, and no commit.
+    assert _git(project.repo, "rev-parse", "HEAD") == head
     assert '"planned"' in project.wp01_lane(slug)
     # Operations that hand nothing to a performer never ask.
     assert project.sk("next", "--agent", "claude", "--mission", slug, "--json").returncode == 0

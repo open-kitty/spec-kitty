@@ -20,7 +20,7 @@ every runtime slot — data-model INV-2):
 
 2. **No field is dual-homed** — the static authored schema
    (``FrontmatterManager.WP_FIELD_ORDER``) and the event-sourced slot set
-   (``status.reducer._RUNTIME_SLOTS``) share only the explicitly TOLERATED
+   (``_EVENT_SLOTS``) share only the explicitly TOLERATED
    migration-window cosmetic slots (deferred to IC-08). ``tracker_refs``
    (FR-006, struck from ``WP_FIELD_ORDER`` by WP07), ``notes`` and ``review``
    are purely event-sourced and MUST NOT appear in the static schema —
@@ -56,13 +56,11 @@ runtime behavior, never on line numbers or source text of a specific call.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import json
 from pathlib import Path
 
 import pytest
-
-# Test-only private import: do not copy into production; the public-imports gate forbids it in src.
-from spec_kitty_events.diary import _RUNTIME_SLOTS
 
 import specify_cli.status as _status_facade
 from specify_cli.frontmatter import FrontmatterManager
@@ -78,8 +76,12 @@ pytestmark = pytest.mark.architectural
 # ---------------------------------------------------------------------------
 
 #: The dynamic runtime-state slot set — the event log is the sole authority for
-#: these. Imported straight from the reducer (single source of truth).
-_EVENT_SLOTS: frozenset[str] = frozenset(_RUNTIME_SLOTS)
+#: these. Every field of the recorded delta, by the name the snapshot serves it under
+#: (a ``note`` accumulates into ``notes``); ``release_runtime_claim`` is an instruction, not a slot.
+_EVENT_SLOTS: frozenset[str] = (frozenset(field.name for field in dataclasses.fields(WPInnerStateDelta)) - {"note", "release_runtime_claim"}) | {
+    "notes",
+    "tracker_refs",
+}
 
 #: The migration-window cosmetic slots still emitted into the authored schema.
 #: Their removal from ``WP_FIELD_ORDER`` is the DEFERRED IC-08 post-cutover
@@ -226,7 +228,7 @@ def test_absent_snapshot_entry_is_authoritative_empty_not_frontmatter_fallback(
 
 
 def test_no_field_is_dual_homed_static_and_event() -> None:
-    """``WP_FIELD_ORDER`` ∩ ``_RUNTIME_SLOTS`` == exactly the tolerated
+    """``WP_FIELD_ORDER`` ∩ ``_EVENT_SLOTS`` == exactly the tolerated
     migration-window cosmetic slots. ``tracker_refs``/``notes``/``review`` are
     purely event-sourced and MUST NOT appear in the static authored schema."""
     static_schema = set(FrontmatterManager.WP_FIELD_ORDER)

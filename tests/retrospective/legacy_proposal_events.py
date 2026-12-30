@@ -9,20 +9,14 @@ like ``legacy_lifecycle_payloads.py`` does for the lifecycle rows.
 
 Original module notes (Pydantic v2 payload models for retrospective runtime events):
 
-The event-name registry is imported from ``spec_kitty_events`` when the 4.1+
-surface is installed. A local fallback keeps the CLI importable if a downstream
-test harness or package index temporarily supplies an older package; the
-project lock pins the upstream 4.1+ registry for development and CI.
-
 Source-of-truth: kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/contracts/retrospective_events_v1.md
 """
 
 from __future__ import annotations
 
 import logging
-from importlib import import_module
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 import ulid as _ulid_mod
 from pydantic import BaseModel, ConfigDict
@@ -33,20 +27,11 @@ from tests._support.stored_rows import store_rows
 
 logger = logging.getLogger(__name__)
 
-try:
-    _upstream_retrospective = import_module("spec_kitty_events.retrospective")
-    _UPSTREAM_RETROSPECTIVE_EVENT_NAMES = cast(
-        "frozenset[str] | None",
-        getattr(_upstream_retrospective, "RETROSPECTIVE_EVENT_NAMES", None),
-    )
-except ImportError:  # pragma: no cover - exercised only with pre-4.1 package pins
-    _UPSTREAM_RETROSPECTIVE_EVENT_NAMES = None
-
 # ---------------------------------------------------------------------------
 # Stable event name registry
 # ---------------------------------------------------------------------------
 
-_LOCAL_RETROSPECTIVE_EVENT_NAMES: frozenset[str] = frozenset(
+RETROSPECTIVE_EVENT_NAMES: frozenset[str] = frozenset(
     [
         "retrospective.requested",
         "retrospective.started",
@@ -58,8 +43,6 @@ _LOCAL_RETROSPECTIVE_EVENT_NAMES: frozenset[str] = frozenset(
         "retrospective.proposal.rejected",
     ]
 )
-
-RETROSPECTIVE_EVENT_NAMES: frozenset[str] = _UPSTREAM_RETROSPECTIVE_EVENT_NAMES or _LOCAL_RETROSPECTIVE_EVENT_NAMES
 
 # ---------------------------------------------------------------------------
 # Payload models

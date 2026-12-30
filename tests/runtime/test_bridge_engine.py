@@ -449,9 +449,9 @@ _ALLOWED_ENGINE_ACCESS: dict[str, frozenset[str]] = {
     "_planner": frozenset({"plan_next"}),
 }
 #: Type-only imports the adapter may take from the engine submodule.
-_TYPE_ONLY_ENGINE_IMPORTS = frozenset({"AdvancePlan", "ResultType"})
+_TYPE_ONLY_ENGINE_IMPORTS = frozenset({"AdvancePlan", "ResultType", "TransitionGuardCheck"})
 #: Names the adapter may take from the ``_internal_runtime`` package itself (type-only today).
-_ALLOWED_PACKAGE_IMPORTS = frozenset({"MissionRunRef", "NextDecision", "ProgressionRecorder"})
+_ALLOWED_PACKAGE_IMPORTS = frozenset({"GuardVerdict", "MissionRunRef", "NextDecision", "ProgressionRecorder"})
 _FORBIDDEN_REFERENCES = _ENGINE_OWNED_CONSTRUCTIONS | _ENGINE_WRITERS | {"apply_result", "model_copy", "import_module", "__import__"}
 
 

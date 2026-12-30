@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-04-25'
-updated: '2026-12-17T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 ## Context
@@ -170,3 +170,12 @@ The Architect ruled on 2026-12-17, in a ruling given to the Wayfinder dispatcher
 - **The charter** already carries the rule: its 1.12.0 amendment (#8320, Operation Clean Sweep) makes package distribution provider-neutral ("consume released artifacts from the package's supported distribution channel"). It names no provider, so this record and ADR `2026-12-15-1` hold the specifics, and the charter needs no change for this transition.
 
 Nothing else in this record changes.
+
+## Amendment 2026-12-30: the events package leaves Core; the generated clients take its place (#8538)
+
+Mission `authored-states-and-asset-guards-01MAPJKZ` (WP08) removes the `spec-kitty-events` Python package from Core's dependencies. Core records and reads Mission history only through the Events services (ADR `2026-10-29-1`, Amendment 2026-12-25), so its last uses of the package's models and reducer went with that move.
+
+- **What Core consumes from `spec-kitty-events` now.** The pinned service builds, as before, and the two clients Events generates from its service contracts: `openkitty-events-mission-status-client` and `openkitty-events-mission-write-client` (`>=13.0.0,<14`). The rule of the amendment above applies to them unchanged: released versions from the release index, hash-locked, recorded in the compatibility manifest. They must be the release the service pins name.
+- **Enforcement.** `test_shared_package_boundary.py` refuses an import of `spec_kitty_events` in production code, `test_pyproject_shape.py` and `check_shared_package_drift.py` refuse the dependency, and `test_events_tracker_public_imports.py` now holds the public-symbols rule for the two clients.
+- **Retired with the package.** `tests/contract/spec_kitty_events_consumer/`, `tests/contract/test_packaging_no_vendored_events.py` and the envelope snapshots of ADR `2026-04-26-1`. Core's contract check against Events is its own seams, driven against the pinned services.
+- **Unchanged.** The release index keeps serving the package for the CLI releases that resolve it.

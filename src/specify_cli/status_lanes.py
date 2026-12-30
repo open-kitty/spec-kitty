@@ -1,9 +1,7 @@
 """Shared status-lane constants without importing status orchestration.
 
-Core keeps these names itself. Up to Events 12 the ``spec_kitty_events``
-package declared the lane list and :data:`PACKAGE_LANES` mirrored its ``Lane``
-enum (#6448); Events 13 holds no lane list, so the values are written here, in
-the order Events 12 declared them, and stay until S4 and S1b-beta retire them.
+Core keeps these names itself: Events holds no lane list since 13.0.0, so the
+values are written here, in the order Events 12 declared them, and stay until S4 and S1b-beta retire them.
 The literal ratchet in ``tests/status/test_status_lanes_derivation.py`` keeps
 any change to them deliberate.
 

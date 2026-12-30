@@ -156,19 +156,6 @@ KNOWN_TOP_LEVEL_KEYS_BY_ARTIFACT: dict[str, frozenset[str]] = {
             "tags",
         }
     ),
-    # mission-events.jsonl rows (the progression record; rows earlier releases wrote keep this shape)
-    "mission_event_row": frozenset(
-        {
-            "mission",
-            "payload",
-            "timestamp",
-            "type",
-            # event_type-based rows (alternate schema)
-            "event_type",
-            "at",
-            "event_id",
-        }
-    ),
     # decisions/events.jsonl rows (DecisionPoint* events)
     "decision_event_row": frozenset(
         {

@@ -1,7 +1,7 @@
-"""Pin the CI routing of ``uv.lock`` to the upgrade and status shards (#6238), at least.
+"""Pin the CI routing of ``uv.lock`` to the shards that consume the Events clients (#6238).
 
 The spec-kitty-events bump (#6205) changed the reducer through ``uv.lock`` and selected
-neither the ``upgrade`` nor the ``status`` module shard, so the break reached ``main``.
+neither the ``status`` nor any other consuming module shard, so the break reached ``main``.
 The non-src ``reducer_lock`` group (``DEPENDENCY_MODULE_FANOUT``, deliberately outside the
 pack-scoped census) closes that. Operator ruling (decision 01M4XV6HM7WHEB2B8QG67N29HT):
 ``pyproject.toml`` is NOT in the group.
@@ -37,17 +37,15 @@ def _all_steps(workflow: dict) -> list[dict]:
     return [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
 
 
-def test_lock_only_change_selects_upgrade_and_status_not_everything() -> None:
+def test_lock_only_change_selects_the_consumers_not_everything() -> None:
     selected = select_modules(["uv.lock"], router=load_router())
-    assert {"upgrade", "status"} <= selected
-    # Not a run-all / unmatched-src path. (Before #7775 this was pinned as "charter not selected"; since
-    # #7775 roots src/specify_cli/migration/** -- a reducer reader -- in every module whose tests import
-    # it, charter included, the derived fan-out reaches charter and the proxy no longer holds.)
+    assert {"consolidation", "status"} <= selected
+    # Not a run-all / unmatched-src path.
     assert selected < select_modules(["src/specify_cli/__unrouted_probe__.py"], router=load_router())
 
 
-def test_manifest_only_change_does_not_select_upgrade() -> None:
-    assert "upgrade" not in select_modules(["pyproject.toml"], router=load_router())
+def test_manifest_only_change_does_not_select_the_consumers() -> None:
+    assert not {"consolidation", "status"} & select_modules(["pyproject.toml"], router=load_router())
 
 
 def test_router_filter_is_exactly_the_lock_file() -> None:
@@ -57,4 +55,4 @@ def test_router_filter_is_exactly_the_lock_file() -> None:
 def test_dependency_fanout_stays_outside_the_pack_census() -> None:
     assert GROUP not in FANOUT_GROUPS
     # #6605: the set itself is census-derived and gated by test_reducer_lock_census.py.
-    assert DEPENDENCY_MODULE_FANOUT[GROUP] >= frozenset({"upgrade", "status"})
+    assert DEPENDENCY_MODULE_FANOUT[GROUP] >= frozenset({"consolidation", "status"})

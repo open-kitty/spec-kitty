@@ -27,7 +27,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Common fields** | `event_id`, `event_type`, `aggregate_id`, `lamport_clock` (optional), `payload` (the `Event` model in `spec_kitty_events.models`) |
+| **Common fields** | `event_id`, `event_type`, `aggregate_id`, `lamport_clock` (optional), `payload` (the row schemas in spec-kitty-events `contracts/mission-write`) |
 
 ---
 
@@ -121,7 +121,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 
 | | |
 |---|---|
-| **Definition** | The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI sends each move to the Events write service, which records it in the Mission's ledger, and `build_status_event_payload` (`src/specify_cli/status/wire_payload.py`) renders a move as a `WPStatusChanged` payload. |
+| **Definition** | The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI sends each move to the Events write service, which records it in the Mission's ledger as a `WPStatusChanged` row. |
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |

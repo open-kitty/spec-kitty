@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..models import MissionFinding
-from .mission_events import _classify_jsonl_file
+from ._jsonl import classify_jsonl_file
 
 
 def classify_decisions_events_jsonl(mission_dir: Path) -> list[MissionFinding]:
@@ -19,4 +19,4 @@ def classify_decisions_events_jsonl(mission_dir: Path) -> list[MissionFinding]:
         Returns ``[]`` when the file is absent.
     """
     path = mission_dir / "decisions" / "events.jsonl"
-    return _classify_jsonl_file(path, "decisions/events.jsonl", "decision_event_row")
+    return classify_jsonl_file(path, "decisions/events.jsonl", "decision_event_row")

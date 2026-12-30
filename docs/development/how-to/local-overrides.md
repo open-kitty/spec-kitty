@@ -1,6 +1,6 @@
 ---
 title: Local Overrides for Cross-Package Development
-description: Dev-only patterns for editable cross-package installs of spec-kitty-events, and why committing [tool.uv.sources] path overrides in pyproject.toml is prohibited.
+description: Dev-only patterns for editable installs of a sibling package, and why committing [tool.uv.sources] path overrides in pyproject.toml is prohibited.
 doc_status: active
 kind: How-To
 updated: '2026-09-30T00:00:00Z'
@@ -10,8 +10,8 @@ audience:
 ---
 # Local Overrides for Cross-Package Development
 
-When working across `spec-kitty-cli` and `spec-kitty-events`, you may need
-an editable install of the sibling package so that local changes to one are
+When working across `spec-kitty-cli` and a sibling package it consumes, such as
+the generated client `openkitty-events-mission-write-client`, you may need an editable install of the sibling package so that local changes to one are
 picked up by the other without
 publishing intermediate releases.
 
@@ -28,7 +28,7 @@ Instead, use one of the following dev-only patterns.
 In your local `spec-kitty-cli` checkout's venv:
 
 ```bash
-pip install -e ../spec-kitty-events
+pip install -e <path to the client>
 ```
 
 The editable installs override the wheel-installed copies for the current
@@ -37,7 +37,7 @@ venv only. Nothing is committed; `git diff` is empty.
 When you're done, drop the editables and reinstall from the lockfile:
 
 ```bash
-pip install --force-reinstall spec-kitty-events
+pip install --force-reinstall openkitty-events-mission-write-client
 # or, with uv:
 uv sync
 ```
@@ -52,7 +52,7 @@ throwaway, uncommitted edit of `pyproject.toml` and revert before you commit).
 ```toml
 # pyproject.local.toml — gitignored
 [tool.uv.sources]
-spec-kitty-events = { path = "../spec-kitty-events", editable = true }
+openkitty-events-mission-write-client = { path = "<path to the client>", editable = true }
 ```
 
 `.gitignore` already excludes `pyproject.local.toml`, so the file itself can
@@ -61,9 +61,8 @@ never be committed.
 ## CI guard
 
 `tests/architectural/test_pyproject_shape.py` fails CI when the
-**committed** `pyproject.toml` contains an editable / path source for
-`spec-kitty-events`, or for the retired `spec-kitty-runtime` and
-`spec-kitty-tracker` packages. The
+**committed** `pyproject.toml` contains an editable / path source for any
+package. The
 guard exists specifically to prevent re-introducing the pattern that
 contributed to PR #779's failure.
 
@@ -71,7 +70,7 @@ contributed to PR #779's failure.
 
 ```bash
 # Confirm your changes don't add committed overrides:
-git diff pyproject.toml | grep -E "spec-kitty-(events|tracker|runtime).*path"
+git diff pyproject.toml | grep -E "openkitty-.*path"
 # Expected: empty
 ```
 

@@ -457,8 +457,6 @@ def _start_ephemeral_query_run(
     mission_slug: str,
     repo_root: Path,
     owned: OwnedCheckout | None = None,
-    *,
-    status_surface: Any = None,
 ) -> tuple[MissionRunRef, Path]:
     """Start a fresh query-only run outside the repository.
 
@@ -470,8 +468,7 @@ def _start_ephemeral_query_run(
 
     template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
-    # The caller's own status door answer, when it holds one, so a query reads the door once (#7310).
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned, surface=status_surface)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
     run_store = Path(tempfile.mkdtemp(prefix="spec-kitty-query-run-"))
     try:
         if recorded:
@@ -588,7 +585,7 @@ def _start_new_run(
 
     template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned, for_write=True)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
     if recorded:
         run_ref = restore_mission_run(
             template,
@@ -617,19 +614,19 @@ def _record_run_started(run_ref: MissionRunRef, repo_root: Path, mission_slug: s
     Raises :class:`~runtime.next.progression_record.ProgressionRecordUnwritable` when it cannot be written.
     """
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
-    row = run_started_row(run_ref.run_id, run_ref.mission_key, mission_id=mission_id, mission_slug=mission_slug)
-    _record.progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=mission_id, owned=owned)([row])
+    row = run_started_row(run_ref.run_id, run_ref.mission_key, mission_slug=mission_slug)
+    _record.record_run_start(repo_root, mission_slug, row, mission_id=mission_id, owned=owned)
 
 
-def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None = None, *, surface: Any = None) -> bool:
-    """Whether this run's cache must be rebuilt from the Mission's committed record (read only; nothing is written).
+def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None = None) -> bool:
+    """Whether this run's cache must be rebuilt from the Mission's recorded history (read only; nothing is written).
 
     True when the record holds this run's rows and more, or when the cache's cursor
     (``state.json``) is not the one the record replays to: a query then answers from the record.
 
     Raises ``PROGRESSION_HISTORY_DIVERGED`` when cache and record disagree.
     """
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=getattr(run_ref, "mission_id", None), owned=owned, surface=surface)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, owned))
     if not recorded:
         return False
     if recorded[0][1].get("run_id") != run_ref.run_id:
@@ -654,7 +651,7 @@ def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_r
     defer_cache_to_record(
         run_ref,
         lambda: _recorded_run_template(mission_slug, repo_root, owned),
-        lambda: _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned),
+        lambda: _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id),
         MissionPolicySnapshot(),
         mission_slug=mission_slug,
         mission_id=mission_id,
@@ -796,8 +793,7 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str, *, mission
     reads the Mission's committed progression record instead, rebuilt in a temporary store that is removed again (the record is the
     authority; Architect ruling of 23 Dec 2026). ``None`` when neither exists.
 
-    The record is read first in either case: one that is malformed
-    (``PROGRESSION_RECORD_MALFORMED``) or holds two runs
+    The record is read first in either case: one that holds two runs
     (``PROGRESSION_HISTORY_MULTIPLE_RUNS``) proves nothing, so it raises its coded
     refusal even when this clone has a run of its own. A local cache is held to the
     record by ``next``'s rule (:func:`cache_against_record`): a cache holding rows the

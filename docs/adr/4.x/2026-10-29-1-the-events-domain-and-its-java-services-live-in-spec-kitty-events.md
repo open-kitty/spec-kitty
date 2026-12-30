@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-29'
-updated: '2026-12-29T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 # The events domain and its Java services live in spec-kitty-events; core consumes a released, pinned service
@@ -385,3 +385,17 @@ process and no publication tied to a Mission's milestones.
 not tell one performer what another did a minute ago, and Core does not fetch or merge ledgers to find out. That is
 answered by performers sharing one Events environment. Today the services listen on the local machine only, so sharing
 one across machines waits for Events.
+
+## Amendment 2026-12-30 (Accepted): `next`'s progression is recorded through Events (#8538)
+
+Core kept a second committed ledger, `kitty-specs/<mission>/mission-events.jsonl`, for the rows `next` writes when a
+Mission starts, takes a step or ends. The Operator's ruling of 30 December 2026 says Core "must not introduce another
+event model or competing ledger implementation", so the file is retired with its writer, its reader, its merge driver
+and its commit door. The rows are the write contract's own `mission_next` types, written as one group before the run
+moves, and read back through the read service. The run under `.kittify/runtime/` stays a cache that is rebuilt from
+them. The service refuses a step that another performer took first (`MISSION_STEP_MOVED`), which the merge driver could
+only report afterwards. Core then has no use left for the `spec-kitty-events` Python package and drops it (ADR
+`2026-04-25-1`, Amendment 2026-12-30).
+
+Nothing converts an existing `mission-events.jsonl`: no release wrote progression rows to it, only unreleased builds of
+`main`. The rows earlier releases kept there have no reader left.

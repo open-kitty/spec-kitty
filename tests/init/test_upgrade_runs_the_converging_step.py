@@ -179,7 +179,7 @@ def test_upgrade_does_not_commit_a_file_that_had_uncommitted_changes_and_names_i
     assert ".gitattributes" not in committed and ".gitignore" in committed
     # Both the operator's line and this run's lines are in the working tree, uncommitted.
     text = attributes.read_text(encoding="utf-8")
-    assert "*.pdf binary" in text and "mission-events.jsonl merge=" in text
+    assert "*.pdf binary" in text and "issue-matrix.json merge=" in text
     assert " M .gitattributes" in git(project, env, "status", "--porcelain").stdout
     output = _flat(result)
     assert "already had uncommitted changes" in output and ".gitattributes" in output

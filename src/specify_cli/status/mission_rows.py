@@ -185,6 +185,7 @@ def record_mission_events(
     actor: str,
     at: str | None = None,
     idempotency_key: str | None = None,
+    expected_previous_event_id: str | None = None,
 ) -> tuple[str, ...]:
     """Write *events* (type and payload) for the Mission in *feature_dir* as one ordered group; each row's ``event_id``.
 
@@ -193,7 +194,8 @@ def record_mission_events(
     is refused by name before anything is sent; no marker is guessed. One call is one logical write, all or nothing:
     its ``Idempotency-Key`` (``<mission_id>:<ULID>``) is minted here, and the seam reuses it on every retry. A writer
     whose rows are fixed by its own record (same payloads and *at* on every attempt) may name the key instead, so a
-    later command repeating the write is answered with the first write's ids.
+    later command repeating the write is answered with the first write's ids. ``expected_previous_event_id`` names
+    the Mission-level row the write must follow; the service refuses it (``MISSION_ROW_MOVED``) when another is last.
     """
     from ulid import ULID
 
@@ -211,7 +213,14 @@ def record_mission_events(
     definition = mission_row_definition(recorded)
     recorded_at = at or now_utc_iso()
     rows = [mission_row(event_type, mission_id=mission_id, at=recorded_at, definition=definition, payload=payload) for event_type, payload in events]
-    return record_mission_rows(repo_root, mission_id, rows, actor=actor, idempotency_key=idempotency_key or f"{mission_id}:{ULID()}")
+    return record_mission_rows(
+        repo_root,
+        mission_id,
+        rows,
+        actor=actor,
+        idempotency_key=idempotency_key or f"{mission_id}:{ULID()}",
+        expected_previous_event_id=expected_previous_event_id,
+    )
 
 
 def record_mission_event(

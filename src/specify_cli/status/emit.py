@@ -1562,9 +1562,7 @@ def build_resolved_actor(
     """Structured ``{role, profile, tool, model}`` actor for the IC-09 fan-out.
 
     A thin delegate to :func:`specify_cli.status.actor.compose_status_actor`, the one
-    actor-building authority (#6400). ``spec_kitty_events``
-    ``StatusTransitionPayload.actor`` accepts ``Union[str, Dict]``, so the dict rides
-    the transition to the status fan-out uncorrupted (``decode_actor`` guards the
+    actor-building authority (#6400). The dict rides the transition to the status fan-out uncorrupted (``decode_actor`` guards the
     ``from_dict`` round-trip).
 
     The ``model``/``profile`` prefer the genuine dispatch-resolved binding; when the
@@ -1703,9 +1701,7 @@ def _status_fan_out(
         from_lane=str(event.from_lane),
         to_lane=str(event.to_lane),
         # Deliver the actor verbatim (FR-015 / IC-09): a resolved-binding claim
-        # carries a ``{role, profile, tool, model}`` dict — which spec_kitty_events
-        # 6.1.0 ``StatusTransitionPayload.actor`` already accepts (Union[str, Dict])
-        # — while a plain-string actor (the common case) fans out exactly as
+        # carries a ``{role, profile, tool, model}`` dict, while a plain-string actor (the common case) fans out exactly as
         # before. No dict is ever fabricated for a bare string (defensive
         # feature-detection is the pass-through itself).
         actor=event.actor,

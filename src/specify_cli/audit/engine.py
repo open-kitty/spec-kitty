@@ -42,7 +42,6 @@ from .classifiers.fabricated_identity import fabricated_identity_finding
 from .classifiers.decisions_events import classify_decisions_events_jsonl
 from .classifiers.handoff_events import classify_handoff_events_jsonl
 from .classifiers.meta import classify_meta_json
-from .classifiers.mission_events import classify_mission_events_jsonl
 from .classifiers.status_events import classify_status_events_jsonl
 from .classifiers.status_json import classify_status_json
 from .classifiers.wp_files import classify_wp_files
@@ -173,7 +172,7 @@ def _scan_missions(
 
         identity_state = identity_index.get(candidate.name)
 
-        # Collect findings from all 7 classifiers in the documented order.
+        # Collect findings from all 6 classifiers in the documented order.
         all_findings: list[MissionFinding] = []
 
         # 1. meta.json
@@ -186,23 +185,20 @@ def _scan_missions(
         # 3. status.json
         all_findings.extend(classify_status_json(candidate))
 
-        # 4. mission-events.jsonl
-        all_findings.extend(classify_mission_events_jsonl(candidate))
-
-        # 5. decisions/events.jsonl
+        # 4. decisions/events.jsonl
         all_findings.extend(classify_decisions_events_jsonl(candidate))
 
-        # 6. handoff/events.jsonl
+        # 5. handoff/events.jsonl
         all_findings.extend(classify_handoff_events_jsonl(candidate))
 
-        # 7. WP*.md frontmatter
+        # 6. WP*.md frontmatter
         all_findings.extend(classify_wp_files(candidate))
 
-        # 8. Identity-state adapter (only when identity data is available)
+        # 7. Identity-state adapter (only when identity data is available)
         if identity_state is not None:
             all_findings.extend(identity_state_to_findings(identity_state, candidate))
 
-        # 9. Fabricated identity (needs the git-tracked set, so only in the repo scan)
+        # 8. Fabricated identity (needs the git-tracked set, so only in the repo scan)
         if repo_root is not None:
             all_findings.extend(fabricated_identity_finding(candidate, repo_root=repo_root, tracked=tracked))
 

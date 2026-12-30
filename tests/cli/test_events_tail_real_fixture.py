@@ -42,7 +42,7 @@ _root_app.add_typer(events_cli.app, name="events")
 
 def _write_events(feature_dir: Path, events: list[dict]) -> Path:
     feature_dir.mkdir(parents=True, exist_ok=True)
-    log_path = feature_dir / "mission-events.jsonl"
+    log_path = feature_dir / "decisions.events.jsonl"
     with log_path.open("w", encoding="utf-8") as fh:
         for event in events:
             fh.write(json.dumps(event) + "\n")
@@ -52,7 +52,7 @@ def _write_events(feature_dir: Path, events: list[dict]) -> Path:
 def test_events_tail_real_fixture_end_to_end(tmp_path: Path) -> None:
     """T030 (real-fixture tier): exercises the real core end-to-end against a
     real git repository with a real kitty-specs/<slug>/meta.json and a real
-    mission-events.jsonl -- NOT an all-mocked core, and resolve_mission_handle
+    decisions.events.jsonl -- NOT an all-mocked core, and resolve_mission_handle
     is never mocked either. Collected by integration-tests-cli.
     """
     repo_root = tmp_path / "repo"
@@ -74,7 +74,7 @@ def test_events_tail_real_fixture_end_to_end(tmp_path: Path) -> None:
 
     result = runner.invoke(
         _root_app,
-        ["events", "tail", "--mission", mission_slug, "--log", "mission", "--json", "--once"],
+        ["events", "tail", "--mission", mission_slug, "--log", "decisions", "--json", "--once"],
         env={"SPECIFY_REPO_ROOT": str(repo_root)},
     )
 

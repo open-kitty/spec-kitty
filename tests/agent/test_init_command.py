@@ -339,7 +339,7 @@ def test_init_gitattributes_merge_driver_keys_have_git_config_registrations(
     )
 
 
-def test_the_merge_attributes_keep_a_team_line_and_drop_the_retired_event_log_line(tmp_path: Path) -> None:
+def test_the_merge_attributes_keep_a_team_line_and_drop_the_retired_log_lines(tmp_path: Path) -> None:
     attributes_path = tmp_path / ".gitattributes"
     original_line = "*.png binary"
     attributes_path.write_text(
@@ -347,6 +347,8 @@ def test_the_merge_attributes_keep_a_team_line_and_drop_the_retired_event_log_li
             [
                 original_line,
                 "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log",
+                "kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events",
+                "kitty-specs/**/mission-events.jsonl linguist-generated=true",
             ]
         )
         + "\n",
@@ -358,7 +360,7 @@ def test_the_merge_attributes_keep_a_team_line_and_drop_the_retired_event_log_li
     lines = attributes_path.read_text(encoding="utf-8").splitlines()
     assert changed is True
     assert lines[0] == original_line
-    assert not any("spec-kitty-event-log" in line for line in lines)
+    assert not any("spec-kitty-event-log" in line or "mission-events" in line for line in lines)
     assert "kitty-specs/**/status.json linguist-generated=true" in lines
     assert ".kittify/migrations/** -diff" in lines
 

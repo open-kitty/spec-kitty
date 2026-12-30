@@ -28,12 +28,18 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from specify_cli.status.mission_rows import MissionRowType, record_mission_events
+from tests._support.events_services import new_mission_id
+from tests._support.progression import progression_rows
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(900)]
 
@@ -183,15 +189,9 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
     project.refused("UNDERTAKING_NOT_FULFILLED", *land)
 
     assert project.advance("approve")["kind"] == "terminal"
-    # Reaching end leaves nothing of the Mission to commit: the record and the retrospective
-    # capture are committed with the last advance, so accept (below) needs no manual commit.
+    # Reaching end leaves nothing of the Mission to commit: the run is in the ledger and the
+    # retrospective capture is committed, so accept (below) needs no manual commit.
     assert project.git("status", "--porcelain", "--", "kitty-specs") == ""
-    # A record that does not parse proves nothing: the landing refuses it with its code.
-    log = project.repo / "kitty-specs" / project.slug / "mission-events.jsonl"
-    log.write_text(log.read_text(encoding="utf-8") + "<<<<<<< ours\n", encoding="utf-8")
-    project.commit("a merge left conflict markers in the record")
-    project.refused("PROGRESSION_RECORD_MALFORMED", *land)
-    project.git("revert", "--no-edit", "HEAD")
     project.refused("ACCEPTANCE_NOT_RECORDED", *land)
     project.ok(*accept)
     first_acceptance = project.accepted_commit()
@@ -250,24 +250,28 @@ def _run_to_end(project: _Project) -> None:
     assert project.advance("approve")["kind"] == "terminal"
 
 
-def _record(project: _Project) -> Path:
-    return project.repo / "kitty-specs" / project.slug / "mission-events.jsonl"
+def _record_run_under_a_new_id(project: _Project, *payloads: tuple[MissionRowType, dict[str, Any]]) -> None:
+    """Give the Mission an id whose ledger holds *payloads*: what a ledger put back, or joined from two clones, serves."""
+    mission_dir = project.repo / "kitty-specs" / project.slug
+    meta = _meta(project)
+    (mission_dir / "meta.json").write_text(json.dumps(meta | {"mission_id": new_mission_id()}, indent=2) + "\n", encoding="utf-8")
+    index = project.repo / ".kittify" / "runtime" / "feature-runs.json"
+    index.write_text(index.read_text(encoding="utf-8").replace(meta["mission_id"], _meta(project)["mission_id"]), encoding="utf-8")
+    start_ledger(mission_dir)
+    if payloads:
+        record_mission_events(mission_dir, project.repo, payloads, actor="fixture")
+    project.commit("the Mission's ledger is another one")
 
 
-def _commit_conflict_markers(project: _Project) -> None:
-    log = _record(project)
-    log.write_text(log.read_text(encoding="utf-8") + "<<<<<<< ours\n", encoding="utf-8")
-    project.commit("a merge left conflict markers in the record")
+def _second_run(project: _Project) -> None:
+    """The Mission's ledger holds a second ``MissionRunStarted``, as two ledgers joined would."""
+    started = next(payload for kind, payload in _rows(project) if kind == MissionRowType.MISSION_RUN_STARTED)
+    second = (MissionRowType.MISSION_RUN_STARTED, started | {"run_id": "second-run-of-another-clone"})
+    record_mission_events(project.repo / "kitty-specs" / project.slug, project.repo, [second], actor="fixture")
 
 
-def _commit_second_run(project: _Project) -> None:
-    """Append a second ``MissionRunStarted`` of the Mission, as two clones' records unioned by the merge driver leave it."""
-    log = _record(project)
-    lines = log.read_text(encoding="utf-8").splitlines()
-    started = json.loads(next(line for line in lines if '"MissionRunStarted"' in line))
-    started["payload"]["run_id"] = "second-run-of-another-clone"
-    log.write_text("\n".join([*lines, json.dumps(started, sort_keys=True)]) + "\n", encoding="utf-8")
-    project.commit("two clones' records unioned")
+def _rows(project: _Project) -> list[tuple[MissionRowType, dict[str, Any]]]:
+    return [(MissionRowType(kind), payload) for kind, payload in progression_rows(project.repo, project.slug)]
 
 
 def _meta(project: _Project, ref: str | None = None) -> dict[str, Any]:
@@ -278,47 +282,23 @@ def _meta(project: _Project, ref: str | None = None) -> dict[str, Any]:
     return shown
 
 
-def _progression_lines(project: _Project) -> tuple[list[str], list[int]]:
-    """The record's lines, and the indexes of its progression rows (those the run replays)."""
-    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
-
-    lines = _record(project).read_text(encoding="utf-8").splitlines()
-    return lines, [index for index, line in enumerate(lines) if json.loads(line).get("type") in MISSION_NEXT_EVENT_TYPES]
-
-
 def test_accept_judges_the_record_not_a_local_cache_that_departs_from_it(project: _Project) -> None:
-    """accept reconciles a local run with the committed record by next's rule (#8500 landing).
+    """accept reconciles a local run with the Mission's ledger by next's rule (#8500 landing).
 
-    A cache holding rows the record lacks, or rows that differ from it, is refused
-    (``PROGRESSION_HISTORY_DIVERGED``); a cache the record has moved ahead of (another
-    clone advanced and its record was pulled) is judged by the record, as ``next``
-    answers a query from it.
+    A cache holding rows the ledger lacks is refused (``PROGRESSION_HISTORY_DIVERGED``).
     """
     _run_to_end(project)
-    ended = project.git("rev-parse", "HEAD").strip()
-    lines, progression = _progression_lines(project)
+    rows = _rows(project)
 
-    # The record lost its last progression rows, which this clone's cache still holds.
-    kept = [line for index, line in enumerate(lines) if index not in progression[-2:]]
-    _record(project).write_text("\n".join(kept) + "\n", encoding="utf-8")
-    project.commit("the record lost rows")
+    # The ledger lost its last progression rows, which this clone's cache still holds.
+    _record_run_under_a_new_id(project, *rows[:-2])
+
     project.refused("PROGRESSION_HISTORY_DIVERGED", *_accept(project))
     assert not _meta(project).get("accepted_at")
-    project.git("reset", "-q", "--hard", ended)
-
-    # A recorded row differs from the cache's: the record says the last decision was another answer.
-    answered = next(index for index in reversed(progression) if json.loads(lines[index])["payload"].get("answer") == "approve")
-    row = json.loads(lines[answered])
-    row["payload"]["answer"] = "revise"
-    _record(project).write_text("\n".join([*lines[:answered], json.dumps(row, sort_keys=True), *lines[answered + 1 :]]) + "\n", encoding="utf-8")
-    project.commit("a recorded row was rewritten")
-    project.refused("PROGRESSION_HISTORY_DIVERGED", *_accept(project))
-    assert not _meta(project).get("accepted_at")
-    project.git("reset", "-q", "--hard", ended)
 
 
 def test_accept_judges_by_a_record_that_moved_ahead_of_the_local_cache(project: _Project) -> None:
-    """Another clone took the last decision and its record was pulled: accept reads the record, not the stale cache."""
+    """Another performer took the last decision: accept reads the ledger, not this checkout's stale cache."""
     assert project.advance()["step_id"] == "collect"
     project.produce("register.md")
     assert project.advance()["step_id"] == "assess"
@@ -326,35 +306,26 @@ def test_accept_judges_by_a_record_that_moved_ahead_of_the_local_cache(project: 
     project.produce("report.md")
     assert project.advance()["step_id"] == "authorize"
     project.commit("work")
-    branch = project.git("branch", "--show-current").strip()
-
-    clone = _Project.__new__(_Project)
-    clone.repo, clone.env, clone.slug = project.repo.parent / "clone", project.env, project.slug
-    subprocess.run(["git", "clone", "-q", str(project.repo), str(clone.repo)], check=True, capture_output=True)
-    for key, value in (("user.name", "QA"), ("user.email", "qa@example.invalid"), ("commit.gpgsign", "false")):
-        clone.git("config", key, value)
-    assert clone.advance("approve")["kind"] == "terminal"
-    project.git("pull", "-q", "--ff-only", str(clone.repo), branch)
+    runtime, stale = project.repo / ".kittify" / "runtime", project.repo.parent / "stale-runtime"
+    shutil.copytree(runtime, stale)
+    assert project.advance("approve")["kind"] == "terminal"
+    shutil.rmtree(runtime)
+    shutil.copytree(stale, runtime)
 
     project.ok(*_accept(project))
     assert _meta(project).get("accepted_at")
 
 
-def test_accept_refuses_a_record_that_does_not_read_beside_a_local_run(project: _Project) -> None:
-    """The committed record is the authority, also when this clone has a run of its own (#8500 review)."""
+def test_two_recorded_runs_prove_nothing(project: _Project) -> None:
+    """The ledger is the authority, also when this clone has a run of its own (#8500 review), at accept and at the landing."""
     _run_to_end(project)
-    assert (project.repo / ".kittify" / "runtime").is_dir(), "this clone holds a local run"
-    ended = project.git("rev-parse", "HEAD").strip()
-
-    for corrupt, code in ((_commit_conflict_markers, "PROGRESSION_RECORD_MALFORMED"), (_commit_second_run, "PROGRESSION_HISTORY_MULTIPLE_RUNS")):
-        corrupt(project)
-        project.refused(code, *_accept(project))
-        # Nothing was recorded: no acceptance, nothing left to commit.
-        assert not _meta(project).get("accepted_at")
-        assert project.git("status", "--porcelain", "--", "kitty-specs") == ""
-        project.git("reset", "-q", "--hard", ended)
-
     project.ok(*_accept(project))
+    accepted = project.accepted_commit()
+    _second_run(project)
+
+    project.refused("PROGRESSION_HISTORY_MULTIPLE_RUNS", *_accept(project))
+    project.refused("PROGRESSION_HISTORY_MULTIPLE_RUNS", "consolidate", "--mission", project.slug)
+    assert project.accepted_commit() == accepted
 
 
 def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
@@ -376,11 +347,6 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
     def restore() -> None:
         project.git("reset", "-q", "--hard", accepted)
         project.git("branch", "-f", "main", main)
-
-    # A record holding two runs proves nothing, also after the acceptance.
-    _commit_second_run(project)
-    project.refused("PROGRESSION_HISTORY_MULTIPLE_RUNS", *land)
-    restore()
 
     # An accepted commit that is not on the Mission branch accepted nothing that lands.
     forged = project.git("commit-tree", f"{accepted}^{{tree}}", "-m", "a commit off the Mission branch").strip()
@@ -419,44 +385,14 @@ def _target_checkout(project: _Project) -> tuple[Path, Any]:
     return target, git
 
 
-def test_landing_refuses_a_target_whose_record_of_the_run_diverges(project: _Project) -> None:
-    """Another clone advanced the same run differently and landed its record: a coded refusal, not a raw conflict."""
+def test_landing_names_the_paths_of_a_conflict(project: _Project) -> None:
     land = ("consolidate", "--mission", project.slug)
     _run_to_end(project)
     project.ok(*_accept(project))
-    rows = _record(project).read_text(encoding="utf-8").splitlines()
-    run_id = next(json.loads(line)["payload"]["run_id"] for line in rows if '"MissionRunStarted"' in line)
-    # The target's record holds the run's start and then a step this branch never completed.
-    started = next(index for index, line in enumerate(rows) if '"MissionRunStarted"' in line)
-    diverging = json.loads(next(line for line in rows[started + 1 :] if '"NextStepIssued"' in line))
-    diverging["payload"]["step_id"] = "write-up"
     target, git = _target_checkout(project)
     mission_dir = target / "kitty-specs" / project.slug
-    mission_dir.mkdir(parents=True)
-    (mission_dir / "mission-events.jsonl").write_text("\n".join([*rows[: started + 1], json.dumps(diverging, sort_keys=True)]) + "\n", encoding="utf-8")
-    git("add", "-A")
-    git("commit", "-q", "-m", "another clone landed its own advance of the run")
-    main = project.git("rev-parse", "main").strip()
 
-    proc = project.sk(*land)
-    assert proc.returncode != 0, proc.stdout[-2000:]
-    out = proc.stdout + proc.stderr
-    assert "PROGRESSION_HISTORY_DIVERGED" in out, out[-2000:]
-    assert run_id in out, out[-2000:]
-    assert "LANDING_CONFLICT" not in out, out[-2000:]
-    assert project.git("rev-parse", "main").strip() == main
-
-    # A target that records another run of the Mission would union into two runs: refused alike.
-    other = json.loads(rows[started])
-    other["payload"]["run_id"] = "another-clones-run"
-    (mission_dir / "mission-events.jsonl").write_text(json.dumps(other, sort_keys=True) + "\n", encoding="utf-8")
-    git("commit", "-q", "-am", "another clone landed a run of its own")
-    proc = project.sk(*land)
-    out = proc.stdout + proc.stderr
-    assert proc.returncode != 0 and "PROGRESSION_HISTORY_DIVERGED" in out and "another-clones-run" in out, out[-2000:]
-
-    # Any other conflict is named by its paths, not by merge-tree's stage lines.
-    git("reset", "-q", "--hard", "HEAD~2")
+    # A conflict is named by its paths, not by merge-tree's stage lines.
     mission_dir.mkdir(parents=True)
     (mission_dir / "report.md").write_text("# a report the target wrote\n", encoding="utf-8")
     git("add", "-A")

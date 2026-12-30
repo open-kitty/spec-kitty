@@ -64,7 +64,6 @@ def test_supported_log_kinds_is_the_closed_kind_set() -> None:
     ("kind", "expected"),
     [
         ("decisions", Path("surface") / "decisions.events.jsonl"),
-        ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
     ],
@@ -86,7 +85,6 @@ def test_resolve_log_path_decisions_uses_surface_dir_not_feature_dir(tmp_path: P
 @pytest.mark.parametrize(
     ("kind", "expected"),
     [
-        ("mission", Path("kitty-specs") / MISSION_SLUG / "mission-events.jsonl"),
         ("glossary", Path(".kittify") / "events" / "glossary" / f"{MISSION_ID}.events.jsonl"),
         ("ops", Path("kitty-ops") / "lifecycle.jsonl"),
     ],
@@ -104,9 +102,10 @@ def test_resolve_log_path_coord_kinds_require_surface(tmp_path: Path) -> None:
         resolve_log_path(tmp_path, resolved, "decisions", None)
 
 
-def test_the_status_kind_has_no_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kind", ["status", "mission"])
+def test_the_ledger_kinds_have_no_file(tmp_path: Path, kind: str) -> None:
     with pytest.raises(ValueError, match="has no file"):
-        resolve_log_path(tmp_path, _resolved(tmp_path), "status", tmp_path)
+        resolve_log_path(tmp_path, _resolved(tmp_path), kind, tmp_path)
 
 
 def test_resolve_log_path_unknown_kind_raises(tmp_path: Path) -> None:

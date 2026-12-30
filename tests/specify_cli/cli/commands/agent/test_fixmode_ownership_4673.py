@@ -38,7 +38,7 @@ Two CLI-local mechanisms combined to produce the bug:
 Even with (a) fixed, a THIRD, upstream mechanism can still bite (C-001): the
 shared ``spec-kitty-events`` reducer folds ALL transitions first, THEN ALL
 ``InnerStateChanged`` annotations in one dedicated post-pass — never
-interleaved by timestamp (``spec_kitty_events.diary.reduce_parsed``, steps
+interleaved by timestamp (the Events fold, steps
 3-4). A stale ``release_runtime_claim`` annotation from the EARLIER rejection
 is therefore replayed AFTER a LATER fix-mode claim's ``policy_metadata``-
 derived ``agent`` has already landed in the (earlier) transition-fold pass,
@@ -95,7 +95,7 @@ def _seed_claim_through_in_review(feature_dir: Path) -> None:
     The ``planned -> claimed`` hop carries the claim triple on its
     ``policy_metadata`` (FR-004), exactly as a real implement claim does —
     the ONLY transition the shared reducer's transition-fold pass reads a
-    runtime slot from directly (``spec_kitty_events.diary._wp_state_from_event``).
+    runtime slot from directly (the Events fold).
     The ``for_review -> in_review`` hop is a plain transition PLUS a separate
     ``InnerStateChanged`` annotation carrying the reviewer's claim — mirroring
     ``agent action review``'s real production path

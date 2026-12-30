@@ -42,10 +42,12 @@ from runtime.next._internal_runtime import (
     next_step,
     start_mission_run,
 )
-from runtime.next._internal_runtime.engine import MissionRunRef
+from runtime.next._internal_runtime.engine import MissionRunRef, journal_rows
 from runtime.next._internal_runtime.events import RuntimeEventEmitter
 from runtime.next.decision import DecisionKind
+from specify_cli.status.mission_rows import MissionRowType, record_mission_events
 from tests._support.mission_definition import record_mission_type, write_definition
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -108,7 +110,7 @@ def _feature_dir(tmp_path: Path) -> Path:
         init_git_repo(tmp_path)
     feature_dir = tmp_path / "kitty-specs" / SLUG
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("terminal-gate", mission_id="01KT3YBDABCDEFGHIJKLMNOP")), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("terminal-gate", mission_id="01KT3YBDABCDEFGHJKMNPQRSTV")), encoding="utf-8")
     record_mission_type(feature_dir, source=write_definition(tmp_path / "definition", "terminal-gate", ("only",)))
     return feature_dir
 
@@ -143,6 +145,7 @@ class _Run:
         self.run_ref, self.run_dir = _start_one_step_run(tmp_path)
         self.emitter = _CountingEmitter()
         self.ctx = _ctx(tmp_path, self.run_ref, self.run_dir, self.emitter)
+        self._record_the_run_so_far(tmp_path)
         self.events = self.run_dir / "run.events.jsonl"
         self.state = self.run_dir / "state.json"
         self.gate_calls = 0
@@ -154,9 +157,15 @@ class _Run:
         self.gate_failure: Exception = RuntimeError("gate refused")
         self.capture_blocking_flags: list[bool] = []
         monkeypatch.setattr(retro, "_resolve_retrospective_policy_for_runtime", lambda repo_root: (policy, {}, None))
-        monkeypatch.setattr(retro, "_resolve_mission_id_for_terminus", lambda feature_dir: "01KT3YBDABCDEFGHIJKLMNOP")
+        monkeypatch.setattr(retro, "_resolve_mission_id_for_terminus", lambda feature_dir: "01KT3YBDABCDEFGHJKMNPQRSTV")
         monkeypatch.setattr(retro, "_run_retrospective_learning_capture", self._capture)
         self._install_path(monkeypatch, path)
+
+    def _record_the_run_so_far(self, repo_root: Path) -> None:
+        """The Mission's ledger holds what the run's journal holds, as after every real advance."""
+        start_ledger(self.ctx.feature_dir)
+        rows = [(MissionRowType(kind), payload) for kind, payload in journal_rows(self.run_dir)]
+        record_mission_events(self.ctx.feature_dir, repo_root, rows, actor="fixture")
 
     def _capture(self, **kwargs: Any) -> None:
         self.gate_calls += 1

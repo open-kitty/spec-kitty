@@ -41,9 +41,6 @@ hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 - ``merge-driver-decision-index``     — ``decisions/index.json`` union keyed
   by ``decision_id``, terminal-beats-open fold precedence (FR-009b / D13 /
   #5023 — see :func:`run_decision_index_driver`).
-- ``merge-driver-mission-events``     — ``mission-events.jsonl`` append-only
-  union: both sides' rows, identical rows once, deterministic order (see
-  :func:`run_mission_events_driver`).
 
 Git invokes a driver with ``%O %A %B`` = base / ours / theirs and expects the
 merged result written to the ``ours`` (``%A``) path with exit 0. Under the squash
@@ -85,7 +82,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -1563,192 +1559,6 @@ def run_decision_index_driver(base_path: str, ours_path: str, theirs_path: str) 
 # Registry (#5119 / FR-002): the single table both callers resolve against
 # ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# mission-events.jsonl append-only union (Crossroads II, Operator ruling of 23 Dec 2026)
-# ---------------------------------------------------------------------------
-
-
-def _mission_event_rows(path: Path, side: str) -> list[tuple[str, str, str]]:
-    """``(line, canonical, timestamp)`` for each row of a ``mission-events.jsonl`` merge blob.
-
-    An absent or blank blob holds no rows. A line that is not a JSON object (a conflict
-    marker, a torn write) raises :class:`MergeDriverError`: it is never merged as a row.
-    """
-    if not path.exists():
-        return []
-    rows: list[tuple[str, str, str]] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            entry = None
-        if not isinstance(entry, dict):
-            raise MergeDriverError(f"mission-events.jsonl: {side} line {number} is not a JSON object; refusing to merge it")
-        rows.append((line, json.dumps(entry, sort_keys=True), str(entry.get("timestamp") or "")))
-    return rows
-
-
-class _MissionEventsConflict(MergeDriverError):
-    """Two sides whose union the driver will not decide: the merge is left conflicted, with markers."""
-
-
-def _advanced_runs(rows: list[tuple[str, str, str]]) -> set[str]:
-    """The runs whose progression rows (the Events ``mission_next`` types) ``rows`` hold.
-
-    A row of any other type names no run: an earlier release's ``MissionNextInvoked`` rows,
-    retired (Decision Moment 01MASGC7MC7G20RYWWD1AMAYW4) but left in existing logs, never make
-    two sides' advances look concurrent.
-    """
-    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
-
-    runs: set[str] = set()
-    for _line, canonical, _timestamp in rows:
-        entry = json.loads(canonical)
-        payload = entry.get("payload")
-        if entry.get("type") in MISSION_NEXT_EVENT_TYPES and isinstance(payload, dict):
-            runs.add(str(payload.get("run_id")))
-    return runs
-
-
-def _refuse_deleted_rows(base: list[tuple[str, str, str]], side_rows: list[tuple[str, str, str]], side: str) -> None:
-    """Refuse a side that lacks rows of the common ancestor: the log is append-only.
-
-    A union would put the deleted rows back silently, so a deletion made on purpose (one run's
-    rows removed to resolve PROGRESSION_HISTORY_MULTIPLE_RUNS) would never stand.
-    """
-    held = Counter(row[1] for row in side_rows)
-    deleted = sum(max(0, count - held[canonical]) for canonical, count in Counter(row[1] for row in base).items())
-    if deleted:
-        raise _MissionEventsConflict(
-            f"mission-events.jsonl: {side} deleted {deleted} row(s) of the common ancestor; the log is append-only, so "
-            "the driver does not decide whether the deletion stands (the merge is left conflicted). Resolve it by hand: "
-            "keep the side whose rows are right (git checkout --ours or --theirs on it), check that it holds one run, "
-            "and commit the merge."
-        )
-
-
-def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tuple[str, str, str]]) -> None:
-    """Refuse when both sides added progression rows of one run after the common ancestor.
-
-    ``left`` and ``right`` are the rows only that side added. Two clones that each advanced
-    the same run made two histories of it; any interleaving of them may replay into steps
-    neither clone took, and which one replays depends on their clocks. Neither is chosen: the
-    merge is left conflicted (fail-closed). Rows both sides hold (a third clone's advance each
-    pulled) are common, not concurrent.
-    """
-    concurrent = _advanced_runs(left) & _advanced_runs(right)
-    if concurrent:
-        raise _MissionEventsConflict(
-            f"mission-events.jsonl: both sides advanced run {', '.join(sorted(concurrent))} after their common ancestor; "
-            "refusing to union two histories of one run (the merge is left conflicted). Keep one side's log "
-            "(git checkout --ours or --theirs on it), commit the merge, remove .kittify/runtime in the clone whose "
-            "advances were dropped, and repeat them there."
-        )
-
-
-def _added(base: list[tuple[str, str, str]], side_rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
-    """The rows ``side_rows`` holds beyond the ancestor's, as a multiset, in the side's order."""
-    remaining = Counter(row[1] for row in base)
-    added: list[tuple[str, str, str]] = []
-    for row in side_rows:
-        if remaining[row[1]]:
-            remaining[row[1]] -= 1
-        else:
-            added.append(row)
-    return added
-
-
-def _split_shared(rows: list[tuple[str, str, str]], shared: Counter[str]) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
-    """``rows`` split into the side's own and the copies the other side holds too (``shared``)."""
-    remaining = Counter(shared)
-    own: list[tuple[str, str, str]] = []
-    common: list[tuple[str, str, str]] = []
-    for row in rows:
-        if remaining[row[1]]:
-            remaining[row[1]] -= 1
-            common.append(row)
-        else:
-            own.append(row)
-    return own, common
-
-
-def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple[str, str, str]], theirs: list[tuple[str, str, str]]) -> list[str]:
-    """The append-only union of two sides' ``mission-events.jsonl`` rows (pure).
-
-    Rows are compared as JSON (their canonical form), never as text. The result is the
-    same whichever side is ``ours``:
-
-    * the common rows come first: the ancestor's, in its order, then the rows both sides
-      added (both pulled a third clone's rows), in the order both sides agree on, or by
-      ``(timestamp, canonical JSON)`` when they disagree. Such a row is written as the
-      lesser of its texts;
-    * the rows only one side added follow, the two sides interleaved by ``timestamp``
-      (ties by canonical JSON) without reordering either side's own rows (one side's rows
-      of an advance are causal: an issue before the decision it asks).
-
-    Only rows that both sides added are deduplicated, as a multiset (a row twice on one side
-    and once on the other is kept twice); a line repeated within the ancestor or within one
-    side stays repeated. Nothing is dropped. A side that deleted ancestor rows
-    (:func:`_refuse_deleted_rows`), and both sides having advanced one run
-    (:func:`_refuse_concurrent_advance`), raise :class:`_MissionEventsConflict`; whether a
-    union is otherwise still one replayable run (two runs, for instance) is the reader's to
-    refuse (``runtime.next.progression_record``).
-    """
-    _refuse_deleted_rows(base, ours, "ours")
-    _refuse_deleted_rows(base, theirs, "theirs")
-    merged = [line for line, _canonical, _timestamp in base]
-    left, right = _added(base, ours), _added(base, theirs)
-    shared = Counter(row[1] for row in left) & Counter(row[1] for row in right)
-    left, left_shared = _split_shared(left, shared)
-    right, right_shared = _split_shared(right, shared)
-    _refuse_concurrent_advance(left, right)
-    texts: dict[str, list[str]] = {}
-    for line, canonical, _timestamp in left_shared + right_shared:
-        texts.setdefault(canonical, []).append(line)
-    order = [row[1] for row in left_shared]
-    if order != [row[1] for row in right_shared]:
-        stamps = {row[1]: row[2] for row in left_shared}
-        order = sorted(order, key=lambda canonical: (stamps[canonical], canonical))
-    merged.extend(min(texts[canonical]) for canonical in order)
-    i = j = 0
-    while i < len(left) or j < len(right):
-        take_left = j >= len(right) or (i < len(left) and (left[i][2], left[i][1]) <= (right[j][2], right[j][1]))
-        merged.append((left[i] if take_left else right[j])[0])
-        if take_left:
-            i += 1
-        else:
-            j += 1
-    return merged
-
-
-def _ended(text: str) -> str:
-    return text if not text or text.endswith("\n") else f"{text}\n"
-
-
-def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) -> MergeDriverOutcome:
-    """Union ``mission-events.jsonl`` conflict inputs; write the result to ``ours``.
-
-    The log is append-only (the Mission's committed progression record, and any rows an
-    earlier release wrote beside it), so both sides' rows are kept (:func:`_union_mission_event_rows`).
-    A blob holding a line that is not a JSON object is refused, leaving git's conflict.
-    Sides the union refuses (one deleted ancestor rows, or both advanced one run) are written back to ``ours`` as one
-    conflict, each side whole between markers, so the log cannot be read past until it is
-    resolved; the driver then exits non-zero.
-    """
-    base, ours, theirs = _resolve_merge_driver_paths(base_path, ours_path, theirs_path)
-    ours_text = ours.read_text(encoding="utf-8") if ours.exists() else ""
-    theirs_text = theirs.read_text(encoding="utf-8") if theirs.exists() else ""
-    try:
-        merged = _union_mission_event_rows(_mission_event_rows(base, "base"), _mission_event_rows(ours, "ours"), _mission_event_rows(theirs, "theirs"))
-    except _MissionEventsConflict:
-        ours.write_text(f"<<<<<<< ours\n{_ended(ours_text)}=======\n{_ended(theirs_text)}>>>>>>> theirs\n", encoding="utf-8")
-        raise
-    ours.write_text("".join(f"{line}\n" for line in merged), encoding="utf-8")
-    return MergeDriverOutcome()
-
-
 MERGE_DRIVER_BODIES: Mapping[str, MergeDriverBody] = MappingProxyType(
     {
         "merge-driver-meta": run_meta_driver,
@@ -1757,7 +1567,6 @@ MERGE_DRIVER_BODIES: Mapping[str, MergeDriverBody] = MappingProxyType(
         "merge-driver-acceptance-matrix": run_acceptance_matrix_driver,
         "merge-driver-review-cycle": run_review_cycle_driver,
         "merge-driver-decision-index": run_decision_index_driver,
-        "merge-driver-mission-events": run_mission_events_driver,
     }
 )
 

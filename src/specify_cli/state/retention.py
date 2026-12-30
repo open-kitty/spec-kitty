@@ -52,8 +52,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from spec_kitty_events.mission_next import MISSION_RUN_COMPLETED
-
 from kernel.clock import DEFAULT_CLOCK, datetime
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import LockAcquireTimeout, LockNotAcquired, SyncMachineFileLock, machine_file_lock
@@ -68,6 +66,7 @@ from specify_cli.invocation.writer import read_ops_roster
 from specify_cli.mission_metadata import load_meta_or_empty
 from specify_cli.state.contract import STATE_SURFACES, RetentionRule, get_surfaces_by_retention
 from specify_cli.status import is_mission_completed, is_mission_merged
+from specify_cli.status import MissionRowType
 
 # Only what ``doctor event-logs`` imports is exported. The vocabulary constants,
 # item/failure types and the path-guard error stay public module names (the
@@ -707,7 +706,7 @@ def _run_finished(run_dir: Path) -> bool:
     try:
         with (run_dir / _RUN_EVENTS_FILENAME).open(encoding="utf-8") as journal:
             for line in journal:
-                if MISSION_RUN_COMPLETED in line and _is_completion_row(line):
+                if MissionRowType.MISSION_RUN_COMPLETED in line and _is_completion_row(line):
                     return True
     except (OSError, UnicodeDecodeError):
         return False
@@ -719,7 +718,7 @@ def _is_completion_row(line: str) -> bool:
         row = json.loads(line)
     except json.JSONDecodeError:
         return False
-    return isinstance(row, dict) and row.get("event_type") == MISSION_RUN_COMPLETED
+    return isinstance(row, dict) and row.get("event_type") == MissionRowType.MISSION_RUN_COMPLETED
 
 
 def _run_is_done(run_dir: Path, feature_dir: Path, missions: _Missions) -> bool:

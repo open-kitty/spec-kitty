@@ -65,6 +65,7 @@ runner = CliRunner()
 MISSION_SLUG = "001-events-tail-fixture"
 MISSION_ID = "01EVENTSTAILFIXTURE0000000"
 _DECISIONS = "decisions.events.jsonl"
+_DECISIONS_KIND = "decisions"
 
 # Mirrors test_docs_query_cli.py's exact mounting pattern -- a standalone
 # single-command Typer app is collapsed by CliRunner unless mounted under a
@@ -74,7 +75,7 @@ _root_app = typer.Typer()
 _root_app.add_typer(events_cli.app, name="events")
 
 
-def _invoke(*args: str, log: str = "mission") -> Result:
+def _invoke(*args: str, log: str = _DECISIONS_KIND) -> Result:
     """``events tail`` over a log file: byte offsets, resume and truncation belong to the file kinds, not to ``status``."""
     return runner.invoke(_root_app, ["events", *args, "--log", log])
 
@@ -98,7 +99,7 @@ def _resolved(feature_dir: Path) -> ResolvedMission:
     )
 
 
-def _write_events(feature_dir: Path, events: list[dict[str, object]], name: str = "mission-events.jsonl") -> Path:
+def _write_events(feature_dir: Path, events: list[dict[str, object]], name: str = _DECISIONS) -> Path:
     feature_dir.mkdir(parents=True, exist_ok=True)
     log_path = feature_dir / name
     with log_path.open("w", encoding="utf-8") as fh:
@@ -477,7 +478,7 @@ def test_events_tail_leaves_mission_tree_byte_identical_on_every_code_path(tmp_p
     (feature_dir / "status.json").write_text('{"work_packages": {}}\n', encoding="utf-8")
     resolved = _resolved(feature_dir)
     before = _snapshot_tree(tmp_path)
-    assert f"kitty-specs/{MISSION_SLUG}/mission-events.jsonl" in before
+    assert f"kitty-specs/{MISSION_SLUG}/{_DECISIONS}" in before
 
     def _run_and_assert_untouched(label: str, *args: str, resolution: dict[str, Any]) -> Result:
         with patch.object(events_cli, "resolve_mission_handle", **resolution):

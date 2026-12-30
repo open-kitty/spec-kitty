@@ -66,7 +66,7 @@ closed — so the "known reds" below are already a different set than a month ag
   always-on `architectural-fast` gate, which runs on every PR shape, plus the two
   code-scoped `architectural-heavy` legs), the canonical-producer lint (CP001 fires on a
   hand-rolled event dict with `event_type`+`payload` keys — build via
-  `spec_kitty_events.lifecycle.*` instead; `scripts/lint_canonical_producers.py`),
+  a generated Events client model instead; `scripts/lint_canonical_producers.py`),
   and the docs tests (`tests-docs` job). On the **rebased** tip, run the
   terminology guard, the specific `tests/architectural/` gate files your diff
   implicates (not the whole directory — see
@@ -103,8 +103,8 @@ closed — so the "known reds" below are already a different set than a month ag
   --agent-output docs/api/agent-subcommands.md` explicitly.
 - **Shared-package boundary:** anchor new runtime code in
   `src/runtime/next/_internal_runtime/`; the old `src/specify_cli/next/` shim
-  was removed on 2026-07-03 — do not recreate it. Consume events
-  only via `spec_kitty_events.*`.
+  was removed on 2026-07-03 — do not recreate it. Reach Events
+  only through its services and their generated clients.
 - **A pyenv-scoped editable `spec-kitty-cli` install shadows a pipx install.**
   Recurring: if `pyenv` manages the Python version active for this repo (a
   `.python-version` file, or `pyenv local`), an editable install left in that

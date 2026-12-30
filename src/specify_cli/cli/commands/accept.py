@@ -188,14 +188,8 @@ def _nonartifact_residual_paths(paths: Iterable[str]) -> list[str]:
     the primary checkout (#2155 / #3784). A mission whose readiness passed
     therefore reported a failed ``accept`` (exit 1) for bookkeeping plumbing.
 
-    The shape this happens with is the mission-root ``mission-events.jsonl``:
-    spec-kitty's own tracked, write-only lifecycle log, appended by
-    ``spec-kitty next``. It is deliberately NOT a kind and must stay real dirt
-    for the dirty gates (#5669 -- keep-local ruling: it has live research-gate
-    readers, and a global churn exemption would let gate rows be silently
-    discarded). Accept's residual committer therefore neither commits this
-    coordination copy nor fails because of it: it leaves it dirty and reports
-    it. Unclassified paths in the PRIMARY checkout retain the normal
+    Accept's residual committer therefore neither commits such a coordination
+    copy nor fails because of it: it leaves it dirty and reports it. Unclassified paths in the PRIMARY checkout retain the normal
     PRIMARY-bound write fallback and are committed as before.
 
     Pure classifier over the paths the caller already scanned (no I/O), so the

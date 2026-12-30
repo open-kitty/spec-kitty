@@ -4,7 +4,7 @@ description: >-
   downstream shards. The calling job owns the checkout (a local composite can
   only load after it); this action never clones the repository again. mode:
   "pr" (default) installs exactly what uv.lock pins — the lock is the single
-  authority for the spec_kitty_events revision, so there is no drifting pinned
+  authority for the Events client revision, so there is no drifting pinned
   input — while mode: "full" resolves the newest final release that
   pyproject.toml's declared index and requirement allow, on top of the lock, to
   surface upstream drift early (nightly / workflow_dispatch
@@ -24,10 +24,10 @@ description: >-
 inputs:
   mode:
     description: >-
-      Resolution mode. "pr" installs exactly the spec_kitty_events revision
+      Resolution mode. "pr" installs exactly the Events client revision
       uv.lock locks — deterministic, cache-keyed on the lock, no moving ref and
       no separate pinned input to drift. "full" upgrades to the newest final
-      spec_kitty_events release the declared index and requirement allow — an
+      Events client release the declared index and requirement allow — an
       upstream-drift signal for nightly / workflow_dispatch "run full" runs. Defaults to "pr".
     required: false
     default: "pr"
@@ -35,7 +35,7 @@ inputs:
 outputs:
   resolved-events-rev:
     description: >-
-      The spec_kitty_events version this run resolved: the version uv.lock locks
+      The version of the two Events clients this run resolved: the version uv.lock locks
       in pr mode, or the newest release the declared index and requirement
       allow in full mode. The
       cache suffix and the post-install verification both use it.
@@ -80,7 +80,7 @@ runs:
           exit 1
         fi
 
-    - name: Resolve the spec_kitty_events revision (mode ${{ inputs.mode }})
+    - name: Resolve the Events client revision (mode ${{ inputs.mode }})
       id: resolve-rev
       shell: bash
       env:
@@ -91,8 +91,7 @@ runs:
         # follows, so it cannot drift from the environment that gets installed.
         # full: the newest final release pyproject.toml's [[tool.uv.index]] and
         # requirement range allow, the configuration `uv sync` resolves from, never
-        # a fixed host (#8398: asking PyPI found 11.5.0 once events moved to the
-        # release index). Research D2: catches upstream drift early; never a
+        # a fixed host (#8398). Research D2: catches upstream drift early; never a
         # pinned ref. The resolver is stdlib-only
         # so it runs before uv or the project environment exist, and it fails
         # closed with a WARMUP_* code when the lock cannot name one version.
@@ -132,7 +131,9 @@ runs:
         # with uv's dependency cache warm it is a fast, honest sync. pr installs
         # exactly the lock (--frozen); full resolves the latest release on top.
         if [ "$WARMUP_MODE" = "full" ]; then
-          uv sync --all-extras --upgrade-package "spec-kitty-events==$rev"
+          uv sync --all-extras \
+            --upgrade-package "openkitty-events-mission-status-client==$rev" \
+            --upgrade-package "openkitty-events-mission-write-client==$rev"
           # A non-frozen sync rewrites the tracked uv.lock (at least its revision header), and a dirty
           # checkout fails every test that pins source identity ("Baseline source is dirty"). The upgraded
           # release stays installed in the venv the shards run from; only the tracked file is restored.
@@ -140,9 +141,9 @@ runs:
         else
           uv sync --frozen --all-extras
         fi
-        echo "warmup-venv-$WARMUP_MODE: synced spec-kitty-events=$rev"
+        echo "warmup-venv-$WARMUP_MODE: synced the Events clients at $rev"
 
-    - name: Verify the environment carries the resolved spec_kitty_events revision
+    - name: Verify the environment carries the resolved Events client revision
       id: verify-env
       shell: bash
       env:
@@ -151,14 +152,14 @@ runs:
       run: |
         set -euo pipefail
         rev="$RESOLVED_REV"
-        installed="$(
-          .venv/bin/python -c 'import importlib.metadata as metadata; print(metadata.version("spec-kitty-events"))'
-        )"
-        if [ "$installed" != "$rev" ]; then
-          echo "::error::warmup: the environment has spec-kitty-events $installed but this run resolved $rev (mode $WARMUP_MODE) — a restored cache is not proof of the expected environment"
-          exit 1
-        fi
-        echo "warmup-venv-$WARMUP_MODE: verified spec-kitty-events $installed (expected $rev)"
+        for package in openkitty-events-mission-status-client openkitty-events-mission-write-client; do
+          installed="$(.venv/bin/python -c 'import importlib.metadata as metadata, sys; print(metadata.version(sys.argv[1]))' "$package")"
+          if [ "$installed" != "$rev" ]; then
+            echo "::error::warmup: the environment has $package $installed but this run resolved $rev (mode $WARMUP_MODE) — a restored cache is not proof of the expected environment"
+            exit 1
+          fi
+          echo "warmup-venv-$WARMUP_MODE: verified $package $installed (expected $rev)"
+        done
 
     - name: Expose the built environment for downstream reuse
       id: expose-env

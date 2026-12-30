@@ -64,7 +64,7 @@ def analysis_is_current() -> AnalysisVerdict:
 
 #: The ``meta.json`` of a fixture Mission written directly on ``main``: what a real Mission
 #: recorded on its target is, a ``single_branch`` Mission created with ``--commit-to-target``,
-#: whose own writes (its committed progression record among them) the protection policy admits.
+#: whose own writes the protection policy admits.
 def direct_on_main_meta(mission_type: str, **extra: object) -> dict[str, object]:
     return {"mission_type": mission_type, "topology": "single_branch", "target_branch": "main", "commit_to_target": True, **extra}
 
@@ -211,12 +211,12 @@ def scaffold_custom_analyze_mission(
 def recorded_walk(repo_root: Path, mission_slug: str, run_ref: Any, *, owned: Any | None = None) -> Any:
     """The recorder a fixture's direct engine walk passes, as every real advance records (Architect ruling A).
 
-    A walk that bypasses the Mission's committed progression record leaves a cache the
+    A walk that bypasses the Mission's ledger leaves a cache the
     record does not explain, which a later ``next`` refuses as diverged.
     """
     from runtime.next.progression_record import progression_recorder
 
-    return progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=run_ref.mission_id, owned=owned)
+    return progression_recorder(repo_root, mission_slug, actor="fixture-setup", owned=owned)
 
 
 def advance_to_step(

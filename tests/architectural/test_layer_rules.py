@@ -247,10 +247,6 @@ _RUNTIME_ALLOWED_SPECIFY_CLI: frozenset[str] = frozenset(
         # ``mission_identity_fields``, ``load_meta_or_empty``). Ends when those three
         # are owned below ``specify_cli`` or their results are passed to the loop.
         "mission_metadata",
-        # The Mission event log's name and commit (``mission-events.jsonl``, the
-        # progression record). Ends when that log is owned below ``specify_cli`` or
-        # its commit is injected.
-        "mission_v1",
         # ``_read_path_resolver``: handle-to-read-path resolution
         # (``resolve_handle_to_read_path``) and the status read root
         # (``canonical_status_read_root``). Ends when the loop resolves through the

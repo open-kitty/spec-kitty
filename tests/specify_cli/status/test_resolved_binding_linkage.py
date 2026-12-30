@@ -477,7 +477,7 @@ def test_emit_resolved_binding_none_is_a_noop_annotation(tmp_path: Path) -> None
 
 def test_build_resolved_actor_structured_shape() -> None:
     """`_build_resolved_actor` yields the `{role, profile, tool, model}` dict form
-    that `spec_kitty_events` 6.1.0 `StatusTransitionPayload.actor` accepts.
+    that the Events write contract accepts.
     """
     actor = _build_resolved_actor(
         role="reviewer",

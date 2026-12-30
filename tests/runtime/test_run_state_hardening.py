@@ -35,6 +35,8 @@ from runtime.next._internal_runtime import MissionRunRef
 from runtime.next._internal_runtime.engine import MissionRunSnapshot, _append_event, _read_snapshot, _write_snapshot
 from runtime.next._internal_runtime.schema import MissionRuntimeError
 from runtime.next.runtime_bridge_io import RunStateMissing, run_index_key
+from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -138,6 +140,8 @@ def test_slug_collision_resolves_distinct_runs(tmp_path: Path, fake_engine: _Fak
     run_dir_a = _make_run_dir(tmp_path, "run-a")
     _write_index(tmp_path, {_SLUG: _entry("run-a", run_dir_a, mission_id=_MISSION_ID_A)})
     _write_meta(tmp_path, _SLUG, _MISSION_ID_B)
+    record_mission_type(tmp_path / "kitty-specs" / _SLUG, _MISSION_TYPE)
+    start_ledger(tmp_path / "kitty-specs" / _SLUG)
 
     ref_b = io_seam.get_or_start_run(_SLUG, tmp_path, _MISSION_TYPE)
 

@@ -62,7 +62,7 @@ _SPEC = """# Spec
 
 
 @pytest.fixture(scope="module")
-def started_run(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, MissionRunRef]]:
+def started_run(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, MissionRunRef]]:
     """One real run started once (starting a run bootstraps templates, which is slow)."""
     repo_root = tmp_path_factory.mktemp("characterise-run")
     scaffold_software_dev(repo_root, _SLUG, wps={"WP01": "planned"})

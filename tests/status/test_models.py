@@ -338,7 +338,7 @@ class TestStatusSnapshot:
 
 class TestWPInnerStateDeltaSubtasks:
     def test_not_applicable_reads_as_skipped(self) -> None:
-        """#6605: the events package's replay fixture ``skipped_subtask`` carries ``not_applicable``,
+        """#6605: recorded history carries ``not_applicable``,
         the input alias of ``skipped``; the CLI must read it as ``skipped`` instead of failing."""
         delta = WPInnerStateDelta.from_dict({"subtasks": {"T001": "done", "T002": "skipped", "T003": "not_applicable"}})
         assert delta.subtasks == {"T001": Lane.DONE, "T002": SubtaskStatus.SKIPPED, "T003": SubtaskStatus.SKIPPED}
@@ -349,33 +349,10 @@ class TestWPInnerStateDeltaSubtasks:
             WPInnerStateDelta.from_dict({"subtasks": {"T001": "nope"}})
 
 
-class TestSharedValueTypesHaveOneDefinition:
-    """The evidence and review value types are the Events package's, not a Core copy.
-
-    Core's reducer hands its events to ``spec_kitty_events.diary``'s fold. While Core
-    defined these classes itself, the two definitions were equal only by hand; a field
-    added on one side was not an error on the other. Object identity is the intended
-    guarantee here: it is what stops a local copy from being reintroduced.
-    """
-
-    @pytest.mark.parametrize(
-        "name",
-        ["RepoEvidence", "VerificationResult", "ReviewApproval", "DoneEvidence", "ReviewResult", "ReviewOverride"],
-    )
-    def test_core_name_is_the_events_class(self, name: str) -> None:
-        import spec_kitty_events.diary as diary
-
-        import specify_cli.status as status
-
-        assert getattr(status, name) is getattr(diary, name)
-
-
-class TestSharedValueTypesKeepTheirWireShape:
+class TestEvidenceAndReviewRecordsKeepTheirShape:
     """The on-disk shape of evidence and review records, stated literally.
 
-    These classes now come from the Events package, so a later release in the allowed
-    range could change what Core writes to ``status.events.jsonl`` or what it can read
-    back. The round-trip tests compare a class with itself and would not notice.
+    The round-trip tests compare a class with itself and would not notice a renamed key.
     """
 
     def test_review_result_writes_and_reads_the_recorded_keys(self) -> None:

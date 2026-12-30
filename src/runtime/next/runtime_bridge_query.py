@@ -42,6 +42,7 @@ from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next.decision import Decision, DecisionKind, _compute_wp_progress, mission_work_at
 from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.mission import get_mission_type
+from specify_cli.status import StatusReadRefused
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
@@ -366,9 +367,7 @@ def query_current_state(
     # The try/finally below guarantees the ephemeral run store is cleaned up
     # on every return path (success, raise, or early exit).
     try:
-        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(
-            run_ref, mission_slug, config_root, owned, status_surface=status_surface
-        )
+        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(run_ref, mission_slug, config_root, owned)
 
         # Query mode never persists the ephemeral run it bootstraps for a
         # not-yet-started mission. Returning that run's id in the JSON would
@@ -489,7 +488,7 @@ def _query_read_board_and_surface(repo_root: Path, mission_slug: str, *, owned: 
     from runtime.next.board_status import board_status_from_surface
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, WorktreeRegistryUnavailable
     from mission_runtime import StatusReadPathNotFound
-    from specify_cli.status import StatusReadRefused, resolve_status_read
+    from specify_cli.status import resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
@@ -515,8 +514,6 @@ def _query_read_runtime_plan(
     mission_slug: str,
     repo_root: Path,
     owned: OwnedCheckout | None = None,
-    *,
-    status_surface: Any = None,
 ) -> tuple[Any, Path | None, Any, Any]:
     """Campsite extraction (T058) of ``query_current_state``'s nested
     ephemeral-run-and-planner try/except. Returns
@@ -524,11 +521,11 @@ def _query_read_runtime_plan(
     Behaviour-preserving."""
     ephemeral_run_store: Path | None = None
     try:
-        if run_ref is not None and _io_seam.cache_is_behind_record(run_ref, mission_slug, repo_root, owned, surface=status_surface):
-            # The committed record moved ahead of this clone's cache: answer from the record.
+        if run_ref is not None and _io_seam.cache_is_behind_record(run_ref, mission_slug, repo_root, owned):
+            # The recorded history moved ahead of this clone's cache: answer from the record.
             run_ref = None
         if run_ref is None:
-            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned, status_surface=status_surface)
+            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned)
             snapshot = _engine_adapter._read_snapshot(Path(run_ref.run_dir))
             live_template_path = Path(run_ref.run_dir) / "mission_template_frozen.yaml"
         else:
@@ -545,9 +542,9 @@ def _query_read_runtime_plan(
         )
     except QueryModeValidationError:
         raise
-    except (MissionDefinitionError, RecordedHistoryError) as exc:
-        # The recorded definition's own code (S3), or the progression record's (a history that
-        # does not replay, diverges, holds more than one run or a malformed line), never the
+    except (MissionDefinitionError, RecordedHistoryError, StatusReadRefused) as exc:
+        # The recorded definition's own code (S3), the recorded history's (one that does not
+        # replay, diverges or holds more than one run) or the refused read's, never the
         # renderer's generic one.
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
     except Exception as exc:

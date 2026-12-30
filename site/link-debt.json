@@ -471,6 +471,24 @@
     },
     {
       "gate": "relative-links",
+      "source": "adr/3.x/2026-04-25-1-shared-package-boundary.md",
+      "target": "../../../tests/contract/spec_kitty_events_consumer/",
+      "reason": "deleted with the spec-kitty-events package dependency (#8538); the dated ADR body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "adr/3.x/2026-04-25-1-shared-package-boundary.md",
+      "target": "../../../tests/contract/test_packaging_no_vendored_events.py",
+      "reason": "deleted with the spec-kitty-events package dependency (#8538); the dated ADR body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "adr/3.x/2026-04-26-1-contract-pinning-resolved-version.md",
+      "target": "../../development/how-to/contract-pinning.md",
+      "reason": "deleted with the spec-kitty-events package dependency (#8538); the dated ADR body is never rewritten"
+    },
+    {
+      "gate": "relative-links",
       "source": "changelog/CHANGELOG.md",
       "target": "../architecture/team-kitty-saas.md",
       "reason": "unpublished by #6932 (operator ruling 2026-11-09); #6933 redirects the route to the section hub"
@@ -624,6 +642,12 @@
       "source": "changelog/release-notes-3.2.6.md",
       "target": "../api/orchestrator-api.md",
       "reason": "the page was removed with the orchestrator-api withdrawal (#8569, ADR 2026-12-25-1); the history body is never rewritten"
+    },
+    {
+      "gate": "built-links",
+      "source": "adr/3.x/2026-04-26-1-contract-pinning-resolved-version.md",
+      "target": "../../development/how-to/contract-pinning.md",
+      "reason": "deleted with the spec-kitty-events package dependency (#8538); the dated ADR body is never rewritten"
     }
   ]
 }

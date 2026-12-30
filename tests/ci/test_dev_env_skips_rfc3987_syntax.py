@@ -1,10 +1,10 @@
 """No installed environment except the release SBOM step pulls in ``rfc3987-syntax`` (#7704).
 
 ``jsonschema`` imports ``rfc3987_syntax`` on load whenever it is installed, and
-that import builds a Lark grammar (about 0.9 s). ``spec_kitty_events`` imports
-``jsonschema`` lazily on the first event it validates, so with the package
-present every process paid about 1 s on its first glossary event. That made each
-glossary performance test fail when run alone and turned the nightly red.
+that import builds a Lark grammar (about 0.9 s). Before the events package was retired it
+imported ``jsonschema`` lazily on the first event it validated, so every process
+paid about 1 s then, which turned the nightly red. ``jsonschema`` is still a
+runtime dependency, so the cost would return at Core's own first schema check.
 
 The package arrived only through ``cyclonedx-bom`` (it requires
 ``cyclonedx-python-lib[validation]`` -> ``jsonschema[format-nongpl]``), which now

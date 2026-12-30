@@ -24,7 +24,10 @@ from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
+from tests._support.events_services import new_mission_id
+from tests._support.status_seed import start_ledger
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("real_events")]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "mission_definitions" / "checks"
@@ -67,9 +70,13 @@ def _json(text: str) -> dict[str, Any]:
 def _specify_prompt(repo: Path, env: dict[str, str], slug: str) -> str:
     """The prompt ``next`` issues for the Mission's first step, from a fresh run each time."""
     # A fresh run re-reads its template. A run is rebuilt from the Mission's recorded progression
-    # when one exists, so a fresh run needs neither the run cache nor that recorded history.
+    # when one exists, so a fresh run needs neither the run cache nor that recorded history: the
+    # Mission takes an id whose ledger holds no run.
     shutil.rmtree(repo / ".kittify" / "runtime", ignore_errors=True)
-    (repo / "kitty-specs" / slug / "mission-events.jsonl").unlink(missing_ok=True)
+    meta_path = repo / "kitty-specs" / slug / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_path.write_text(json.dumps(meta | {"mission_id": new_mission_id()}, indent=2), encoding="utf-8")
+    start_ledger(meta_path.parent)
     decision = _json(_sk(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success"))
     assert decision["step_id"] == "specify", decision
     return Path(decision["prompt_file"]).read_text(encoding="utf-8")

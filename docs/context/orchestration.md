@@ -317,11 +317,11 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | The event emitted by the runtime when it opens a [Decision](#decision) and requires a response from the HiC or a delegated agent. Carries the question text, candidate options, step context, and a unique `decision_id`. Opening a Decision Input Request is what makes a Decision "pending". Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in `spec-kitty-events`. |
+| **Definition** | The event emitted by the runtime when it opens a [Decision](#decision) and requires a response from the HiC or a delegated agent. Carries the question text, candidate options, step context, and a unique `decision_id`. Opening a Decision Input Request is what makes a Decision "pending". Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in the Events contracts. |
 | **Context** | Orchestration |
 | **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
-| **Event type** | `DecisionInputRequested` (in `spec-kitty-events`) |
+| **Event type** | `DecisionInputRequested` (in the Events contracts) |
 | **Related terms** | [Decision](#decision), [Decision Input Answer](#decision-input-answer), [Mission Run](#mission-run) |
 
 ---
@@ -330,11 +330,11 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | The event emitted when the HiC or a delegated agent answers a pending [Decision](#decision). Carries the chosen answer, the actor identity, and the originating `decision_id`. Answering closes the Decision; the loop continues. Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in `spec-kitty-events`. |
+| **Definition** | The event emitted when the HiC or a delegated agent answers a pending [Decision](#decision). Carries the chosen answer, the actor identity, and the originating `decision_id`. Answering closes the Decision; the loop continues. Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in the Events contracts. |
 | **Context** | Orchestration |
 | **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
-| **Event type** | `DecisionInputAnswered` (in `spec-kitty-events`) |
+| **Event type** | `DecisionInputAnswered` (in the Events contracts) |
 | **Related terms** | [Decision](#decision), [Decision Input Request](#decision-input-request) |
 
 ---

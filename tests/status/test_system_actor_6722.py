@@ -7,10 +7,8 @@ decision that closes that boundary:
 * :func:`build_system_actor` — the one builder: exactly the four keys, ``role``
   ``system``, ``profile``/``model`` always ``None``, the identity kept whole in
   ``tool`` (a ``migration:<id>`` identity is never split as a compact ``--agent``).
-* The decoder pin — ``role: "system"`` crosses both ``specify_cli.status.models
-  .decode_actor`` and the shared ``spec_kitty_events.diary.decode_actor``, and the
-  event survives a ``to_dict`` / ``from_dict`` round-trip. A future events release
-  that enumerates ``role`` fails here rather than at a user's log.
+* The decoder pin — ``role: "system"`` crosses ``specify_cli.status.models
+  .decode_actor``, and the event survives a ``to_dict`` / ``from_dict`` round-trip.
 * The reader invariants — the shape never decides a verdict: every seed gate answers
   the same for a string seed and for the structured actor of the same identity, and a
   log that mixes the two shapes reduces to exactly the snapshot of the all-string log.
@@ -22,7 +20,6 @@ authority and the readers.
 from __future__ import annotations
 
 import pytest
-from spec_kitty_events.diary import decode_actor as diary_decode_actor
 
 from specify_cli.status.actor import ActorRole, build_system_actor
 from specify_cli.status.models import (
@@ -93,19 +90,13 @@ def test_system_builder_takes_no_role_profile_or_model() -> None:
 
 
 # ---------------------------------------------------------------------------
-# T004 — the decoder pin (no events release, no frozen path)
+# T004 — the decoder pin
 # ---------------------------------------------------------------------------
 
 
 def test_cli_decoder_keeps_a_system_actor() -> None:
     actor = build_system_actor(_SEED_IDENTITY)
     assert decode_actor(actor) == actor
-
-
-def test_shared_events_decoder_keeps_a_system_actor() -> None:
-    """`spec_kitty_events` 11.x validates keys and value types, never a role vocabulary."""
-    actor = build_system_actor(_SEED_IDENTITY)
-    assert diary_decode_actor(actor) == actor
 
 
 def test_system_actor_survives_the_event_round_trip() -> None:
@@ -115,8 +106,8 @@ def test_system_actor_survives_the_event_round_trip() -> None:
     assert set(reread.actor) == _FOUR_KEYS
 
 
-def test_five_key_system_actor_is_read_by_both_decoders() -> None:
-    """Both decoders read a system actor with ``profile_source: None`` (events 11.5.0, #263).
+def test_five_key_system_actor_is_read() -> None:
+    """The decoder reads a system actor with ``profile_source: None``.
 
     The system actor itself is still written with four keys (see the round trip
     above); writing ``profile_source`` is #6721.
@@ -124,7 +115,6 @@ def test_five_key_system_actor_is_read_by_both_decoders() -> None:
     # A system actor as logs recorded it before the placeholder profile (profile null).
     five_key = {"tool": "merge", "role": "system", "profile": None, "model": None, "profile_source": None}
     assert decode_actor(five_key) == five_key
-    assert diary_decode_actor(five_key) == five_key
 
 
 # ---------------------------------------------------------------------------

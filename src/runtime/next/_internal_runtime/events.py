@@ -1,6 +1,7 @@
 """Mission runtime event emission interface and persistence.
 
-Uses canonical event constants and payload models from spec-kitty-events v2.3.1.
+The row types are the write contract's (:class:`~specify_cli.status.mission_rows.MissionRowType`); a payload is the
+row's own mapping, which the generated write client validates when the row is recorded.
 """
 
 # Internalized from spec-kitty-runtime 0.4.3 as part of
@@ -10,30 +11,16 @@ Uses canonical event constants and payload models from spec-kitty-events v2.3.1.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
-
-# The decision-input, significance and timeout moments of ``spec_kitty_events``
-# are not produced: the runtime decision-input mechanism was retired for 4.0.0
-# (ruling (c), 20 December 2026). The package keeps those event types; this
-# runtime no longer emits them.
-from spec_kitty_events.mission_next import (
-    MISSION_RUN_COMPLETED,
-    MISSION_RUN_STARTED,
-    NEXT_STEP_AUTO_COMPLETED,
-    NEXT_STEP_ISSUED,
-    MissionRunCompletedPayload,
-    MissionRunStartedPayload,
-    NextStepAutoCompletedPayload,
-    NextStepIssuedPayload,
-)
 
 # Layer note (dead-port-disposition-01M1VRA2, research R-5): ``runtime`` may import
 # ``specify_cli.*`` except ``specify_cli.cli`` / ``specify_cli.next``; both ``core``
 # and ``mission_metadata`` are already on the runtime outbound ledger
 # (``tests/architectural/test_layer_rules.py``), so these add no ledger entry.
 from specify_cli.mission_metadata import resolve_mission_identity
+from specify_cli.status import MissionRowType
 from runtime.next.event_bridge import (
     WorkPackageTransitionPort,
     bind_work_package_transition_port,
@@ -47,10 +34,7 @@ __all__ = [
     "MISSION_RUN_STARTED",
     "NEXT_STEP_AUTO_COMPLETED",
     "NEXT_STEP_ISSUED",
-    "MissionRunCompletedPayload",
-    "MissionRunStartedPayload",
-    "NextStepAutoCompletedPayload",
-    "NextStepIssuedPayload",
+    "RowPayload",
     "RuntimeEventEmitter",
     "NullEmitter",
     "seed_runtime_emitter",
@@ -58,6 +42,14 @@ __all__ = [
     "register_runtime_emitter_factory",
     "bind_event_bridge",
 ]
+
+MISSION_RUN_STARTED: str = MissionRowType.MISSION_RUN_STARTED.value
+NEXT_STEP_ISSUED: str = MissionRowType.NEXT_STEP_ISSUED.value
+NEXT_STEP_AUTO_COMPLETED: str = MissionRowType.NEXT_STEP_AUTO_COMPLETED.value
+MISSION_RUN_COMPLETED: str = MissionRowType.MISSION_RUN_COMPLETED.value
+
+#: A progression row's payload, in the write contract's shape for its type.
+RowPayload = Mapping[str, Any]
 
 
 # ---------------------------------------------------------------------------
@@ -68,17 +60,16 @@ __all__ = [
 class RuntimeEventEmitter(Protocol):
     """Interface for mission runtime event emission.
 
-    All emit methods accept a single canonical payload model from
-    spec-kitty-events.mission_next.
+    All emit methods accept the row's payload.
     """
 
-    def emit_mission_run_started(self, payload: MissionRunStartedPayload) -> None: ...
+    def emit_mission_run_started(self, payload: RowPayload) -> None: ...
 
-    def emit_next_step_issued(self, payload: NextStepIssuedPayload) -> None: ...
+    def emit_next_step_issued(self, payload: RowPayload) -> None: ...
 
-    def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None: ...
+    def emit_next_step_auto_completed(self, payload: RowPayload) -> None: ...
 
-    def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None: ...
+    def emit_mission_run_completed(self, payload: RowPayload) -> None: ...
 
 
 class _EventBridgePort(RuntimeEventEmitter, WorkPackageTransitionPort, Protocol):
@@ -155,16 +146,16 @@ class NullEmitter:
         """No-op: the null seam carries no phase state to seed."""
         del snapshot
 
-    def emit_mission_run_started(self, payload: MissionRunStartedPayload) -> None:
+    def emit_mission_run_started(self, payload: RowPayload) -> None:
         pass
 
-    def emit_next_step_issued(self, payload: NextStepIssuedPayload) -> None:
+    def emit_next_step_issued(self, payload: RowPayload) -> None:
         pass
 
-    def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None:
+    def emit_next_step_auto_completed(self, payload: RowPayload) -> None:
         pass
 
-    def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None:
+    def emit_mission_run_completed(self, payload: RowPayload) -> None:
         pass
 
 

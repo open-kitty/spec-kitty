@@ -1,4 +1,4 @@
-"""Classifier for mission-events.jsonl mission artifacts."""
+"""The shared JSONL classifier of the audit's event-log artifacts."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from ..shape_registry import check_unknown_keys
 from ._details import format_exception_detail
 
 
-def _classify_jsonl_file(
+def classify_jsonl_file(
     path: Path,
     artifact_path: str,
     artifact_type: str,
@@ -81,17 +81,3 @@ def _classify_jsonl_file(
         findings.extend(check_unknown_keys(artifact_type, obj, artifact_path))
 
     return findings
-
-
-def classify_mission_events_jsonl(mission_dir: Path) -> list[MissionFinding]:
-    """Classify mission-events.jsonl for legacy keys, forbidden keys, and corruption.
-
-    Args:
-        mission_dir: Path to the mission directory.
-
-    Returns:
-        A list of :class:`~specify_cli.audit.models.MissionFinding` objects.
-        Returns ``[]`` when the file is absent.
-    """
-    path = mission_dir / "mission-events.jsonl"
-    return _classify_jsonl_file(path, "mission-events.jsonl", "mission_event_row")

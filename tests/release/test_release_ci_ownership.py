@@ -160,7 +160,7 @@ def test_shared_package_drift_is_local_and_unconditional() -> None:
         ("lock", "uv.lock version 0.0.0 is outside CLI constraint"),
         ("manifest", "does not match release authority 0.0.0"),
         ("range", "does not match release authority"),
-        ("retired", "Retired runtime package must not be a CLI dependency"),
+        ("retired", "Retired package must not be a CLI dependency"),
         ("missing-manifest", "Compatibility manifest not found:"),
     ],
 )
@@ -183,11 +183,11 @@ def test_shared_package_drift_workflow_executes_real_local_validator_without_sec
     shutil.copyfile(ROOT / DRIFT_SCRIPT, script)
     manifest_path = candidate / COMPATIBILITY_MANIFEST
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    events = next(entry for entry in manifest["packages"] if entry["package"] == "spec-kitty-events")
+    events = next(entry for entry in manifest["packages"] if entry["package"] == "openkitty-events-mission-status-client")
     if mutation == "lock":
         lock = candidate / "uv.lock"
         text, count = re.subn(
-            r'(name = "spec-kitty-events"\nversion = ")[^"]+',
+            r'(name = "openkitty-events-mission-status-client"\nversion = ")[^"]+',
             r"\g<1>0.0.0",
             lock.read_text(encoding="utf-8"),
         )
@@ -202,7 +202,7 @@ def test_shared_package_drift_workflow_executes_real_local_validator_without_sec
         if mutation == "retired":
             text, count = re.subn(r"(dependencies\s*=\s*\[)", r'\1"spec-kitty-runtime==0.0.0",', text, count=1)
         else:
-            text, count = re.subn(r'"spec-kitty-events[^"]+"', '"spec-kitty-events>=0,<1"', text, count=1)
+            text, count = re.subn(r'"openkitty-events-mission-status-client[^"]+"', '"openkitty-events-mission-status-client>=0,<1"', text, count=1)
         assert count == 1
         pyproject.write_text(text, encoding="utf-8")
     elif mutation == "missing-manifest":

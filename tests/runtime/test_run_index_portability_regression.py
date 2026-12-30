@@ -26,11 +26,12 @@ from typing import Any
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 from runtime.next import runtime_bridge_io as io_seam
 from runtime.next.runtime_bridge_io import RunStateMissing
 from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
-pytestmark = [pytest.mark.regression]
+pytestmark = [pytest.mark.regression, pytest.mark.usefixtures("real_events")]
 
 _MISSION_TYPE = "research"
 
@@ -45,6 +46,7 @@ def _write_meta(repo_root: Path, slug: str, mission_id: str) -> None:
     meta: dict[str, Any] = direct_on_main_meta(_MISSION_TYPE, mission_slug=slug, mission_id=mission_id, mission_number=None)
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     record_mission_type(feature_dir, _MISSION_TYPE)
+    start_ledger(feature_dir)
 
 
 def _init_mission(repo_root: Path, slug: str, mission_id: str) -> None:
@@ -65,7 +67,7 @@ def test_next_in_copied_project_uses_the_copys_own_run_dir(tmp_path: Path) -> No
     would advance the original's cursor. RED pre-fix (absolute run_dir → resolves
     to the original)."""
     slug = "relocation"
-    mission_id = "01COPYAAAAAAAAAAAAAAAAAAAA"
+    mission_id = "01C0PYAAAAAAAAAAAAAAAAAAAA"
     original = tmp_path / "repo"
     _init_mission(original, slug, mission_id)
 
@@ -88,7 +90,7 @@ def test_next_after_move_continues_instead_of_run_state_missing(tmp_path: Path) 
     """#5390: moving a project (original path gone) must continue the in-flight
     run from the moved location. RED pre-fix (stale absolute path → RunStateMissing)."""
     slug = "relocation"
-    mission_id = "01MOVEAAAAAAAAAAAAAAAAAAAA"
+    mission_id = "01M0VEAAAAAAAAAAAAAAAAAAAA"
     original = tmp_path / "repo"
     _init_mission(original, slug, mission_id)
 
@@ -112,7 +114,7 @@ def test_run_index_never_persists_an_absolute_run_dir(tmp_path: Path) -> None:
     """#5390 root cause: the persisted ``run_dir`` must be a repo-relative token,
     never an absolute path. RED pre-fix."""
     slug = "relocation"
-    mission_id = "01TOKENAAAAAAAAAAAAAAAAAAA"
+    mission_id = "01T0KENAAAAAAAAAAAAAAAAAAA"
     repo = tmp_path / "repo"
     _init_mission(repo, slug, mission_id)
 
@@ -226,7 +228,7 @@ def test_same_mission_concurrent_start_yields_one_run(tmp_path: Path, monkeypatc
     import time
 
     repo = tmp_path / "repo"
-    slug, mission_id = "solo", "01SOLO0000000000000000SOLO"
+    slug, mission_id = "solo", "01S0100000000000000000S010"
     _init_mission(repo, slug, mission_id)
 
     real_load = io_seam._load_run_index

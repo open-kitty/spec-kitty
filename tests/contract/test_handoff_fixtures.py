@@ -1,9 +1,7 @@
-"""Contract tests: validate fixture data against Pydantic Event model.
+"""Consistency of the archived batch-API handoff fixtures.
 
-These tests prove that the fixture data documented in
-docs/archive/api/batch-api-contract.md (rehomed from contracts/, then archived) and carried in
-contracts/fixtures/ is valid according to the public ``spec_kitty_events``
-Pydantic Event model.
+They are documented in docs/archive/api/batch-api-contract.md and carried in contracts/fixtures/.
+The model they were once validated with left Core with the ``spec_kitty_events`` package.
 
 Run: python -m pytest tests/contract/test_handoff_fixtures.py -v
 """
@@ -12,8 +10,6 @@ import json
 from pathlib import Path
 
 import pytest
-
-from spec_kitty_events import Event
 
 
 pytestmark = [pytest.mark.contract, pytest.mark.fast]
@@ -24,7 +20,7 @@ pytestmark = [pytest.mark.contract, pytest.mark.fast]
 
 # Shared placeholder identity values for fixture envelopes. The handoff
 # serialization tests only need these to be schema-valid (per the public
-# spec_kitty_events.Event Pydantic model); their semantic content is
+# retired events package's Event model); their semantic content is
 # irrelevant to the assertions below.
 _FIXTURE_BUILD_ID = "spec-kitty-cli@a1b2c3d4e5f6"
 _FIXTURE_PROJECT_UUID = "550e8400-e29b-41d4-a716-446655440000"
@@ -235,17 +231,7 @@ def _event_test_id(event_data: dict) -> str:
 
 
 class TestFixtureValidation:
-    """Validate that every fixture event passes the Pydantic Event model."""
-
-    @pytest.mark.parametrize("event_data", FIXTURE_EVENTS, ids=_event_test_id)
-    def test_fixture_validates_against_event_model(self, event_data: dict):
-        """Each fixture event must parse successfully via the Pydantic Event model."""
-        event = Event(**event_data)
-        assert event.event_id == event_data["event_id"]
-        assert event.event_type == event_data["event_type"]
-        assert event.aggregate_id == event_data["aggregate_id"]
-        assert event.lamport_clock == event_data["lamport_clock"]
-        assert event.node_id == event_data["node_id"]
+    """Every fixture event carries a well-formed id."""
 
     @pytest.mark.parametrize("event_data", FIXTURE_EVENTS, ids=_event_test_id)
     def test_fixture_event_id_is_valid_ulid(self, event_data: dict):
@@ -285,53 +271,6 @@ class TestFixtureJsonFiles:
         path = self.FIXTURES_DIR / filename
         assert path.exists(), f"Fixture file not found: {path}"
         return json.loads(path.read_text(encoding="utf-8"))
-
-    def test_fixture_01_events_validate(self):
-        """fixture_01 events pass Pydantic Event model."""
-        data = self._load_fixture("fixture_01_single_wp_status_changed.json")
-        for event_data in data["request"]["events"]:
-            # Extract core fields for the Pydantic model
-            core = {
-                "event_id": event_data["event_id"],
-                "event_type": event_data["event_type"],
-                "aggregate_id": event_data["aggregate_id"],
-                "payload": event_data["payload"],
-                "timestamp": event_data["timestamp"],
-                "build_id": event_data["build_id"],
-                "node_id": event_data["node_id"],
-                "lamport_clock": event_data["lamport_clock"],
-                "causation_id": event_data.get("causation_id"),
-                "project_uuid": event_data["project_uuid"],
-                "project_slug": event_data.get("project_slug"),
-                "correlation_id": event_data["correlation_id"],
-                "schema_version": event_data.get("schema_version", "3.0.0"),
-                "data_tier": event_data.get("data_tier", 0),
-            }
-            event = Event(**core)
-            assert event.event_id == event_data["event_id"]
-
-    def test_fixture_02_events_validate(self):
-        """fixture_02 events (mixed batch) pass Pydantic Event model."""
-        data = self._load_fixture("fixture_02_mixed_batch.json")
-        assert len(data["request"]["events"]) == 3
-        for event_data in data["request"]["events"]:
-            core = {
-                "event_id": event_data["event_id"],
-                "event_type": event_data["event_type"],
-                "aggregate_id": event_data["aggregate_id"],
-                "payload": event_data["payload"],
-                "timestamp": event_data["timestamp"],
-                "build_id": event_data["build_id"],
-                "node_id": event_data["node_id"],
-                "lamport_clock": event_data["lamport_clock"],
-                "causation_id": event_data.get("causation_id"),
-                "project_uuid": event_data["project_uuid"],
-                "project_slug": event_data.get("project_slug"),
-                "correlation_id": event_data["correlation_id"],
-                "schema_version": event_data.get("schema_version", "3.0.0"),
-                "data_tier": event_data.get("data_tier", 0),
-            }
-            Event(**core)
 
     def test_fixture_03_is_same_event_id_as_fixture_01(self):
         """fixture_03 (duplicate) must use the same event_id as fixture_01."""

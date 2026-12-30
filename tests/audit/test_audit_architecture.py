@@ -26,7 +26,6 @@ from specify_cli.audit.classifiers.status_events import classify_status_events_j
 from specify_cli.audit.classifiers.status_json import classify_status_json
 from specify_cli.audit.models import is_blocker
 from specify_cli.audit.classifiers.wp_files import classify_wp_files
-from spec_kitty_events.decisionpoint import DECISION_POINT_OPENED
 
 # ---------------------------------------------------------------------------
 # Fixture root
@@ -132,7 +131,7 @@ def test_decisionpoint_events_in_status_events_are_not_blockers(tmp_path: Path) 
         (
             '{"event_id":"01KTESTDECISIONEVENT0000001",'
             '"at":"2026-05-31T12:00:00+00:00",'
-            f'"event_type":"{DECISION_POINT_OPENED}",'
+            '"event_type":"DecisionPointOpened",'
             '"payload":{"decision_point_id":"01KTESTDECISION0000000001"}}\n'
         ),
         encoding="utf-8",

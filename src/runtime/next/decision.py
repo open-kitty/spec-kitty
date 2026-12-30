@@ -187,12 +187,8 @@ class Decision:
     governance_gap: dict[str, str] | None = None
     # FR-017: the authority the issued step's ``role`` required to leave it, ``[{kind, basis, required_by,
     # source?, notice?}]`` (``authority.AuthorityDecision.to_output``). Additive: emitted by ``to_dict`` only
-    # when set. Shown here until Events 13.0.0 records it on the Mission-level row (FR-019, WP05).
+    # when set. The advance's rows in the Mission's ledger carry the same record (``authority``).
     authority: list[dict[str, object]] | None = None
-    # INTERNAL ONLY -- never serialized. True when this decision's advance appended rows to the
-    # Mission's committed progression record (``mission-events.jsonl``): ``next_cmd`` must then get
-    # them into a commit or fail, never leave them silently uncommitted (Architect ruling, 23 Dec 2026).
-    progression_recorded: bool = False
 
     def __post_init__(self) -> None:
         """Enforce the ``kind="step"`` prompt-file contract at construction time.

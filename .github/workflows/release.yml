@@ -246,7 +246,7 @@ jobs:
         run: python scripts/release/check_shared_package_drift.py --check-installed
 
       - name: Verify exact installability from built wheel
-        # The release index serves spec-kitty-events (GitHub-released only since 12.0.0).
+        # The release index serves Events' generated clients (released on GitHub only).
         run: python scripts/release/check_exact_install.py --package spec-kitty-cli --extra-index-url "${RELEASE_INDEX_URL}" --console-script spec-kitty --console-arg=--version
 
       # The governed journey's consumer route (#8363, A2), before anything publishes: the built

@@ -34,4 +34,4 @@ contexts:
       - name: "Telemetry (Out of Scope for This Slice)"
         definition: "Optional usage/cost analytics and operational observability fields layered on top of core event contracts."
       - name: "WPStatusChanged"
-        definition: "The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI sends each move to the Events write service, which records it in the Mission's ledger, and `build_status_event_payload` (`src/specify_cli/status/wire_payload.py`) renders a move as a `WPStatusChanged` payload."
+        definition: "The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI sends each move to the Events write service, which records it in the Mission's ledger."

@@ -552,6 +552,7 @@ def _settle(repo: Path, env: dict[str, str], slug: str) -> subprocess.CompletedP
     return _run(repo, env, "next", "--agent", "claude", "--mission", slug, "--json", "--result", "success", "--event", "settle")
 
 
+@pytest.mark.usefixtures("real_events")
 @pytest.mark.slow
 @pytest.mark.timeout(600)
 @pytest.mark.parametrize(

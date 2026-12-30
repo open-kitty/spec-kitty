@@ -175,8 +175,7 @@ def event_log_lock_path(anchor: Path) -> Path:
 def event_log_lock(anchor: Path, *, timeout_s: float | None = EVENT_LOG_LOCK_TIMEOUT_S) -> Iterator[Path]:
     """Hold the interim event-log lock anchored on *anchor*; yield the lock file path.
 
-    For a writer that appends through another sanctioned primitive (the
-    glossary's ``spec_kitty_events.persistence.append_event``) but must still
+    For a writer that appends through another sanctioned primitive but must still
     exclude the other writers of the same log.
 
     Re-entrant within one thread, like an ``RLock``: a nested call on the same

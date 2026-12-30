@@ -2,13 +2,13 @@
 """Validate contract-bearing shared package constraints across release metadata.
 
 Every shared package is declared as the bounded range the compatibility manifest records, never
-as a direct reference. A manifest entry that also names a ``release_index`` (spec-kitty-events
-since 12.0.0, which is released on GitHub only and served by core's release index) must be
+as a direct reference. A manifest entry names a ``release_index`` (core's own, which serves the
+GitHub releases of the packages Core consumes) and the package must be
 locked from that index, with every locked wheel carrying the manifest's ``artifact_sha256``
 (the line of the package's release ``SHA256SUMS``).
 
-Events' two generated ledger clients (``EVENTS_LEDGER_CLIENTS``) are shared packages of the same kind,
-and they move in lockstep with the Events services Core pins: the clients are strict within a major, so
+Events' two generated ledger clients (``EVENTS_LEDGER_CLIENTS``) are the shared packages today, and they
+move in lockstep with the Events services Core pins: the clients are strict within a major, so
 both clients must lock the one Events release that ``pins/write-service.source.yaml`` and
 ``pins/read-service.source.yaml`` name (``v13.0.0-rc.1`` is the PEP 440 ``13.0.0rc1``).
 """
@@ -34,11 +34,11 @@ from packaging.version import Version
 
 #: Events' generated ledger clients, released with its services (Option C).
 EVENTS_LEDGER_CLIENTS = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
-PACKAGES = ("spec-kitty-events", *EVENTS_LEDGER_CLIENTS)
+PACKAGES = EVENTS_LEDGER_CLIENTS
 #: The Events service pins the ledger clients move in lockstep with.
 EVENTS_SERVICE_PINS = ("write-service", "read-service")
 _PIN_TAG_RE = re.compile(r"^tag:\s*'?\"?(?:service-)?v([0-9][^'\"\s]*)'?\"?\s*$", re.MULTILINE)
-RETIRED_PACKAGES = ("spec-kitty-runtime",)
+RETIRED_PACKAGES = ("spec-kitty-runtime", "spec-kitty-events")
 #: Packages this project releases itself; an emergency override of one never ships.
 OWN_PACKAGE_PREFIXES = ("spec-kitty-", "openkitty-events-")
 INSTALLED_DRIFT_REMEDIATION = "Run `uv sync --extra test --extra lint` before collecting release evidence."
@@ -54,7 +54,6 @@ def parse_args() -> argparse.Namespace:
         help="Machine-readable release authority for shared package ranges and locks.",
     )
     parser.add_argument("--pins-dir", default="pins", help="The service pin directory (pins/<service>.source.yaml).")
-    parser.add_argument("--runtime-pyproject")
     parser.add_argument(
         "--check-installed",
         action="store_true",
@@ -417,7 +416,7 @@ def main() -> int:
 
     issues = collect_override_issues(extract_overrides(cli_pyproject))
     if retired:
-        issues.append("Retired runtime package must not be a CLI dependency: " + ", ".join(retired))
+        issues.append("Retired package must not be a CLI dependency: " + ", ".join(retired))
 
     lock_versions = extract_lock_versions(lockfile, packages=PACKAGES)
     issues.extend(collect_manifest_alignment_issues(cli_constraints, lock_versions, manifest_authority))
@@ -426,9 +425,8 @@ def main() -> int:
 
     summary: list[str] = [
         f"release train: {manifest.get('release_train', 'unknown')}",
-        f"cli spec-kitty-events: {cli_constraints['spec-kitty-events']} (uv.lock {lock_versions['spec-kitty-events']})",
         *(f"cli {client}: {cli_constraints[client]} (uv.lock {lock_versions[client]})" for client in EVENTS_LEDGER_CLIENTS),
-        "cli spec-kitty-runtime: retired / not a dependency",
+        "cli spec-kitty-runtime, spec-kitty-events: retired / not a dependency",
     ]
     for package, version in lock_versions.items():
         if not requirement_contains_version(cli_constraints[package], version):
@@ -440,10 +438,6 @@ def main() -> int:
         for package in PACKAGES:
             installed_version = installed_versions.get(package, "not installed")
             summary.append(f"installed {package}: {installed_version} (uv.lock {lock_versions[package]})")
-
-    runtime_pyproject = load_toml(args.runtime_pyproject)
-    if runtime_pyproject is not None:
-        summary.append("runtime spec-kitty-events: ignored; spec-kitty-runtime is retired for CLI releases")
 
     print("Shared Package Drift Summary")
     print("----------------------------")

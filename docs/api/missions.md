@@ -110,9 +110,8 @@ A step that declares no `transitions` goes to the next step in the list, and the
 - A run whose recorded position is not a step of its frozen template is `blocked` with
   `NEXT_POSITION_NOT_A_STEP`.
 - A transition to `end` ends the run: `next` answers `terminal`. Reaching `end` is not acceptance.
-- The run's progression is recorded in the Mission's committed `mission-events.jsonl` (see
-  [The progression record](#the-progression-record)), including each issued step's question
-  (`DecisionInputRequested`) and the event it was completed on (`DecisionInputAnswered`).
+- The run's progression is recorded in the Mission's ledger (see
+  [The progression record](#the-progression-record)), including the event each step was left on.
 
 Refused at load: a transition to an undeclared step, a step named `end`, transitions on an
 on-demand step, an empty `transitions` list, and two transitions of one step on the same event (or
@@ -122,78 +121,40 @@ rather than taken unguarded.
 
 ## The progression record
 
-A Mission's progression is recorded in its `kitty-specs/<mission>/mission-events.jsonl`, and
-`next` commits it with each advance. That record, not the run under `.kittify/runtime/` (which
-is clone-local and never committed), says where the Mission stands. Each row reuses an Events
-`mission_next` payload, in the log's envelope (`type`, `timestamp`, `mission`, `payload`):
+A Mission's progression is recorded in its ledger, through the Events services, as its status
+is. That record, not the run under `.kittify/runtime/` (a clone-local cache that is never
+committed), says where the Mission stands. An advance records these rows:
 
 | Row | Records |
 |---|---|
 | `MissionRunStarted` | the run begun, with its `run_id` |
-| `NextStepIssued` | a step handed to a performer (`step_id`, `agent_id`, `actor`) |
-| `DecisionInputRequested` | the declared events an issued step may be completed on (`options`) |
-| `DecisionInputAnswered` | the event it was completed on (`answer`), so the transition taken |
+| `NextStepIssued` | a step handed to a performer (`step_id`, `agent_id`), the step it came from and the event taken |
 | `NextStepAutoCompleted` | a step completed, with its `result` |
 | `MissionRunCompleted` | the run reached its definition's `end` |
 
-Reaching `end` is not acceptance, which is recorded by `spec-kitty accept`. Every row names the
-Mission (`mission_id`, `mission_slug`).
+Reaching `end` is not acceptance, which is recorded by `spec-kitty accept`.
 
-- **Committable, or not at all.** Before an advance writes anything, the commit door is asked
-  whether the record can be committed where it is written. A record the protected-branch
-  policy would refuse (a Mission recorded on a protected branch without `--commit-to-target`)
-  refuses the advance with `PROGRESSION_RECORD_UNCOMMITTABLE`, and nothing is written. A
-  Mission made by `agent mission create` works on its own topic branch, and `--commit-to-target`
-  lets a `single_branch` Mission's own writes reach its target. If the record cannot be
-  appended, the refusal is `PROGRESSION_RECORD_UNWRITABLE`. Either way nothing is advanced.
-- **Committed, or the advance is not reported as durable.** `next` commits the record with
-  the advance. If that commit still fails, `next` prints the decision and fails with
-  `PROGRESSION_RECORD_UNCOMMITTED`: the advance is in the record's working copy and the local
-  cache, but it is not durable. The next `next` commits those rows before it advances anything,
-  or refuses with the same code, so no transition is written twice.
-- **A clone continues the record.** A clone that holds the Mission's committed record but has
-  never run it (a fresh `git clone`) rebuilds the run from it, with the same `run_id`, issued
-  step and open question. A query answers from the record without writing anything. A clone
-  whose own cache is behind the record (it pulled another clone's advances) follows the
-  record, and rebuilds its cache from it. A cache and record that disagree are refused
-  (`PROGRESSION_HISTORY_DIVERGED`), as is a history that does not replay against the recorded
-  definition (`PROGRESSION_HISTORY_INVALID`). Nothing is advanced in either case.
-- **The record is the authority over the local cache.** The run under `.kittify/runtime/` is
-  rebuilt from the record whenever the two disagree in a way the record explains: the record
-  holds advances the cache lacks, or the cache's position (`state.json`) is not the one the
-  record replays to, for example after a crash between writing the record and the cache, or a
-  hand edit. A step the record holds completed is never completed again. A cache holding rows
-  the record lacks (its uncommitted rows were discarded, for example by `git checkout` of the
-  log after a failed commit) is refused with `PROGRESSION_HISTORY_DIVERGED` rather than
-  committing a record with rows missing; the message says how to restore the rows or rebuild
-  the cache.
-- **Merging two clones' records.** `mission-events.jsonl` has a merge driver
-  (`spec-kitty-mission-events`, installed by `init` and `upgrade`). It keeps both sides' rows
-  (the log is append-only), and the result does not depend on which side is ours: the common
-  ancestor's rows first, then the rows both sides added (kept once), then the rows only one side
-  added, interleaved by `timestamp` without reordering either side's own rows. The same holds when a Mission branch's log is merged into its target. A merged record
-  that holds more than one `MissionRunStarted` for the Mission (two clones each started it) is
-  refused with `PROGRESSION_HISTORY_MULTIPLE_RUNS`: one run is never chosen silently. Keep one
-  run's rows, commit the log, and remove `.kittify/runtime`. Because the log is append-only, the
-  driver never restores rows one side deleted: a merge in which a side lacks rows of the common
-  ancestor (for instance the other run's, removed this way) is left conflicted, for you to keep
-  the side that is right. Concurrent advancing of one run is
-  refused at the merge: when both sides added progression rows of the same run after their
-  common ancestor, the driver leaves the merge conflicted (each side whole between markers)
-  and names the run, whatever the clocks say, because an interleaving of two histories of one
-  run can replay into steps neither clone took. Keep one side's log, commit the merge, and
-  repeat the dropped advances in the other clone after removing its `.kittify/runtime`. A line that is not a JSON object, such as the conflict markers a
-  merge without the driver leaves, is refused with `PROGRESSION_RECORD_MALFORMED`; it is never
-  skipped.
-- **Limit: only merges the driver resolves are checked.** The refusals above are made by
-  the merge driver. A conflict resolved by hand, a plain `merge=union` attribute, or a rebase
-  that replays one clone's advances onto the other's can still produce an interleaving of one
-  run that `next` loads without error, because the record carries no per-row parent hash or
-  sequence number. Let one clone advance a Mission at a time, and resolve conflicts in
-  `mission-events.jsonl` by keeping one side's log, never by combining lines.
-- **Limit: Missions started before the record existed.** Their runs have no recorded
-  `MissionRunStarted`. Such a run continues from its local cache, but a fresh clone cannot
-  recover it from the record and starts a new, recorded run.
+- **Recorded, or not advanced.** `next` records an advance's rows as one group before it moves
+  the run. If they cannot be recorded, nothing is advanced, and `next` fails with the refusal's
+  own code (`MISSION_LEDGER_NOT_FOUND`, `EVENTS_SERVICE_UNREACHABLE`, ...) or with
+  `PROGRESSION_RECORD_UNWRITABLE`.
+- **One performer takes a step.** The write service checks the step an advance leaves against
+  the Mission's recorded position. Of two performers at the same ledger, the second is refused
+  with `MISSION_STEP_MOVED`, and of two starting the same Mission at once, one is refused. The
+  refused performer runs `next` again and continues from the record.
+- **A clone continues the record.** A clone that has the Mission's ledger but has never run it
+  rebuilds the run from it, with the same `run_id` and issued step. A query answers from the
+  record without writing anything. A clone whose cache is behind the record follows the record.
+- **The record is the authority over the local cache.** The cache is rebuilt whenever the record
+  explains the difference, for example after a crash between writing the two. A cache holding rows
+  the record lacks is refused with `PROGRESSION_HISTORY_DIVERGED`, and a history that does not
+  replay against the recorded definition with `PROGRESSION_HISTORY_INVALID`. Nothing is advanced
+  in either case.
+- **One run per Mission.** A ledger holding more than one `MissionRunStarted` for the Mission (two
+  clones each started it and their ledgers were joined) is refused with
+  `PROGRESSION_HISTORY_MULTIPLE_RUNS`; one run is never chosen silently.
+- **`mission-events.jsonl` is not read.** Earlier releases left other rows in
+  `kitty-specs/<mission>/mission-events.jsonl`. This release neither reads nor writes that file.
 
 ## Accepting and landing without work packages
 
@@ -206,14 +167,12 @@ record (Architect ruling of 23 December 2026):
    decision-based research: `authorize-publication` on `approve`) is fulfilled only once that
    decision is taken. `spec-kitty accept` refuses until then. It requires the blocking outputs of the
    steps the run completed, not of steps a branch skipped, and no step of any particular name.
-   `accept` reads the committed record even when the clone has a local run, and refuses a record
-   that is malformed (`PROGRESSION_RECORD_MALFORMED`) or holds two runs
-   (`PROGRESSION_HISTORY_MULTIPLE_RUNS`), recording nothing. It holds a local run's cache to the
+   `accept` reads the ledger even when the clone has a local run, and refuses a record that holds two
+   runs (`PROGRESSION_HISTORY_MULTIPLE_RUNS`), recording nothing. It holds a local run's cache to the
    record by `next`'s rule: a cache with rows the record lacks, rows that differ from it, or
    another run is refused (`PROGRESSION_HISTORY_DIVERGED`); a cache the record has moved ahead of
-   (another clone advanced and its record was pulled) is judged by the record, as `next` answers
-   a query. A run the record holds no `MissionRunStarted` of (one started before the record
-   existed) is judged by its local cache, as `next` continues it.
+   is judged by the record, as `next` answers a query. A run the record holds no `MissionRunStarted`
+   of is judged by its local cache, as `next` continues it.
 2. **Accepted.** `spec-kitty accept` records `accepted_at` and the commit it accepted
    (`accept_commit`) in `meta.json`.
 3. **Landed as accepted.** `spec-kitty consolidate --mission <slug>` merges the Mission branch
@@ -224,12 +183,10 @@ record (Architect ruling of 23 December 2026):
 
    | Code | When |
    |---|---|
-   | `UNDERTAKING_NOT_FULFILLED` | the record committed on the Mission branch does not reach `end` |
-   | `PROGRESSION_RECORD_MALFORMED` | a line of the Mission's `mission-events.jsonl`, on the Mission branch or the target, is not a JSON object (a merge left conflict markers) |
-   | `PROGRESSION_HISTORY_MULTIPLE_RUNS` | that record holds two runs of the Mission (two clones' records unioned) |
-   | `PROGRESSION_HISTORY_DIVERGED` | the target holds a record of the Mission that the Mission branch's does not continue: rows of the same run the branch lacks, or another run; the message names the runs and how to reconcile |
+   | `UNDERTAKING_NOT_FULFILLED` | the Mission's recorded progression does not reach `end` |
+   | `PROGRESSION_HISTORY_MULTIPLE_RUNS` | that record holds two runs of the Mission |
    | `ACCEPTANCE_NOT_RECORDED` | no acceptance is recorded on the Mission branch |
-   | `ACCEPTED_CONTENT_CHANGED` | the accepted content is not what would land: `accept_commit` is not on the Mission branch; a commit after it changes anything but the Mission's bookkeeping; or the merge into the target changes the Mission's own files (`kitty-specs/<mission>/`) from their accepted copy, because the target changed them after the acceptance (Operator ruling of 24 December 2026). The bookkeeping is `mission-events.jsonl` and, in `meta.json`, only the keys `accept` writes (`accepted_at`, `accepted_by`, `acceptance_mode`, `accepted_from_commit`, `accept_commit`, `acceptance_history`, `status_phase`). Accept the Mission again |
+   | `ACCEPTED_CONTENT_CHANGED` | the accepted content is not what would land: `accept_commit` is not on the Mission branch; a commit after it changes anything but the Mission's bookkeeping; or the merge into the target changes the Mission's own files (`kitty-specs/<mission>/`) from their accepted copy, because the target changed them after the acceptance (Operator ruling of 24 December 2026). The bookkeeping is, in `meta.json`, only the keys `accept` writes (`accepted_at`, `accepted_by`, `acceptance_mode`, `accepted_from_commit`, `accept_commit`, `acceptance_history`, `status_phase`). Accept the Mission again |
    | `LANDING_CONFLICT` | the Mission branch does not merge cleanly into the target; the message names the conflicting paths |
    | `ALREADY_LANDED` | the target or the Mission branch records the landing (`merged_at`), or the target already holds the Mission branch |
    | `LANDING_NOTHING_TO_LAND` | the target is the Mission branch itself |

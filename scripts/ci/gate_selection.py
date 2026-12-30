@@ -102,14 +102,14 @@ GROUP_MODULE_FANOUT: dict[str, frozenset[str]] = {
 
 # Dependency-lock fan-out (#6238, #6605). Kept OUT of the consumer census: a lock file is not a
 # consumed src path, so GROUP_MODULE_FANOUT / FANOUT_GROUPS and the census, census-routing and census-cost
-# machinery stay census-scoped. The spec-kitty-events bump (#6205) changed the reducer through uv.lock
+# machinery stay census-scoped. An Events bump (#6205) changed the reducer through uv.lock
 # alone and selected neither the upgrade nor the status shard. Operator ruling (decision
 # 01M4XV6HM7WHEB2B8QG67N29HT): pyproject.toml is deliberately NOT in the group, so a manifest rename or
 # non-version edit never triggers these shards.
 #
 # The ``reducer_lock`` module set is DERIVED, not hand-listed (#6605): ``derive_reducer_lock_fanout``
 # runs an import census and routes the registry modules that own (1) every ``src/**`` or ``tests/**``
-# file that imports ``spec_kitty_events`` (statically or through ``import_module``/``__import__``), and
+# file that imports one of Events' generated clients (EVENTS_PACKAGES; statically or through ``import_module``/``__import__``), and
 # (2) every ``src/**`` file that reads the CLI reducer (``specify_cli.status.reducer``, or
 # ``materialize``/``materialize_snapshot``/``reduce`` from ``specify_cli.status``), which is how
 # consolidation, lanes and upgrade consume a reducer change. The table below is its only hand input;
@@ -122,7 +122,9 @@ GROUP_MODULE_FANOUT: dict[str, frozenset[str]] = {
 # Empty since #7775 routed every src events importer to a registry row (decisions/, events/, state/,
 # status_lanes.py and retrospective/ each have owners now, so their entries were stale).
 REDUCER_LOCK_UNOWNED_IMPORTERS: dict[str, tuple[frozenset[str], str]] = {}
-EVENTS_PACKAGE = "spec_kitty_events"
+# The import packages of the two clients spec-kitty-events generates from its ledger contracts and
+# releases together; they are all of Events that Core imports.
+EVENTS_PACKAGES = ("openkitty_events_mission_status_client", "openkitty_events_mission_write_client")
 # The dependency-lock groups (keys of DEPENDENCY_MODULE_FANOUT), named without running the census.
 DEPENDENCY_GROUPS = frozenset({"reducer_lock"})
 # Declared for type checkers only; the value is served by the module ``__getattr__`` below.
@@ -1010,11 +1012,11 @@ _REDUCER_ENTRY_NAMES = frozenset({"materialize", "materialize_snapshot", "reduce
 
 
 def _is_events_module(name: str | None) -> bool:
-    return (name or "").split(".")[0] == EVENTS_PACKAGE
+    return (name or "").split(".")[0] in EVENTS_PACKAGES
 
 
 def _imports_events(tree: ast.AST) -> bool:
-    """Whether ``tree`` imports ``spec_kitty_events`` anywhere (top-level, function-local, or through
+    """Whether ``tree`` imports an Events client anywhere (top-level, function-local, or through
     ``importlib.import_module`` / ``__import__`` with a literal module name)."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import) and any(_is_events_module(alias.name) for alias in node.names):
@@ -1059,25 +1061,25 @@ def _scan_imports(repo_root: Path | None) -> _ImportScan:
 
 
 def _scan_tree(repo_root: Path) -> _ImportScan:
-    """One pass over ``src/**`` and ``tests/**``: the ``spec_kitty_events`` importers, and the ``src/**``
+    """One pass over ``src/**`` and ``tests/**``: the Events client importers, and the ``src/**``
     readers of the CLI reducer, as sorted repo-relative POSIX paths. Only a file that mentions one of
     the names is decoded and parsed; such a file that does not parse RAISES, because an unreadable
     importer must red, not silently drop out of the fan-out."""
     root = repo_root
     events: list[str] = []
     readers: list[str] = []
-    events_marker, reducer_marker = EVENTS_PACKAGE.encode(), _STATUS_PACKAGE.encode()
+    events_markers, reducer_marker = [package.encode() for package in EVENTS_PACKAGES], _STATUS_PACKAGE.encode()
     for top in ("src", "tests"):
         for path in sorted((root / top).rglob("*.py")):
             try:
                 raw = path.read_bytes()
-                maybe_events = events_marker in raw
+                maybe_events = any(marker in raw for marker in events_markers)
                 maybe_reader = top == "src" and reducer_marker in raw
                 if not (maybe_events or maybe_reader):
                     continue
                 tree = ast.parse(raw.decode("utf-8"))
             except (OSError, UnicodeDecodeError, SyntaxError, ValueError) as exc:
-                raise ValueError(f"cannot read {path} for the {EVENTS_PACKAGE} import census: {exc!r}") from exc
+                raise ValueError(f"cannot read {path} for the Events client import census: {exc!r}") from exc
             rel = path.relative_to(root).as_posix()
             if maybe_events and _imports_events(tree):
                 events.append(rel)
@@ -1087,7 +1089,7 @@ def _scan_tree(repo_root: Path) -> _ImportScan:
 
 
 def events_importers(repo_root: Path | None = None) -> tuple[str, ...]:
-    """Every ``src/**`` and ``tests/**`` Python file that imports ``spec_kitty_events``, sorted."""
+    """Every ``src/**`` and ``tests/**`` Python file that imports an Events client, sorted."""
     return _scan_imports(repo_root).events
 
 
@@ -1161,19 +1163,11 @@ def derive_reducer_lock_fanout(
     )
 
 
-# The nightly ``events-latest`` lane (#6605, operator ruling 2026-10-22) resolves the NEWEST
-# spec-kitty-events the pyproject range allows into a throwaway lock and runs these paths, plus every
-# census test importer outside them: the reducer-verdict pins, the consumer contract, the
-# status/consolidation/upgrade reducer consumers. The resolved-version envelope pin
-# (tests/contract/test_events_envelope_matches_resolved_version.py) is left out on purpose: it needs a
-# committed snapshot for the resolved version, so it would red on every new upstream release, compatible
-# or not, and bury a real break; the job reports a release without a snapshot as a notice instead.
-EVENTS_LATEST_EXCLUDED: frozenset[str] = frozenset({"tests/contract/test_events_envelope_matches_resolved_version.py"})
-# The events consumers no module row owns (the registry's `spec-kitty-events consumers` entry); both lanes run them.
-_EVENTS_UNOWNED_CONSUMER_DIRS: tuple[str, ...] = (
-    "tests/migration",
-    "tests/contract/spec_kitty_events_consumer",
-)
+# The nightly ``events-latest`` lane (#6605, operator ruling 2026-10-22) resolves the NEWEST Events
+# clients the pyproject range allows into a throwaway lock and runs these paths, plus every census
+# test importer outside them: the status, consolidation and recovery consumers of what the ledger serves.
+# tests/migration is owned by no module row (the registry's `events consumers` entry); both lanes run it.
+_EVENTS_UNOWNED_CONSUMER_DIRS: tuple[str, ...] = ("tests/migration",)
 EVENTS_LATEST_LANE_PATHS: tuple[str, ...] = (
     *_EVENTS_UNOWNED_CONSUMER_DIRS,
     "tests/status",
@@ -1183,26 +1177,18 @@ EVENTS_LATEST_LANE_PATHS: tuple[str, ...] = (
 
 
 # The per-PR `tests (events consumers)` router job (#6605, operator ruling 2026-10-25): on a
-# ``reducer_lock`` match it runs the events consumers no module shard owns (all three are
-# out_of_matrix_test_dirs). ci-router.yml must name exactly these paths (GitHub Actions needs literal
-# YAML), pinned by tests/ci/test_reducer_lock_census.py.
-EVENTS_CONSUMER_PR_PATHS: tuple[str, ...] = (
-    *_EVENTS_UNOWNED_CONSUMER_DIRS,
-    "tests/contract/test_events_envelope_matches_resolved_version.py",
-)
+# ``reducer_lock`` match it runs the events consumers no module shard owns. ci-router.yml must name
+# exactly these paths (GitHub Actions needs literal YAML), pinned by tests/ci/test_reducer_lock_census.py.
+EVENTS_CONSUMER_PR_PATHS: tuple[str, ...] = _EVENTS_UNOWNED_CONSUMER_DIRS
 
 
 def events_latest_lane_paths(repo_root: Path | None = None) -> tuple[str, ...]:
     """The ``events-latest`` nightly lane's pytest paths: EVENTS_LATEST_LANE_PATHS, then every
-    ``tests/**/test_*.py`` ``spec_kitty_events`` importer they do not already contain, less
-    EVENTS_LATEST_EXCLUDED (sorted; helpers such as factories are reached through their tests)."""
+    ``tests/**/test_*.py`` Events client importer they do not already contain (sorted; helpers such as factories are reached through their tests)."""
     extra = [
         path
         for path in events_importers(repo_root)
-        if path.startswith("tests/")
-        and path.rsplit("/", 1)[-1].startswith("test_")
-        and path not in EVENTS_LATEST_EXCLUDED
-        and not any(_within(path, base) for base in EVENTS_LATEST_LANE_PATHS)
+        if path.startswith("tests/") and path.rsplit("/", 1)[-1].startswith("test_") and not any(_within(path, base) for base in EVENTS_LATEST_LANE_PATHS)
     ]
     return (*EVENTS_LATEST_LANE_PATHS, *extra)
 

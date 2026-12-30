@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from packaging.requirements import Requirement
 
 pytestmark = pytest.mark.architectural
 
@@ -20,16 +19,15 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PYPROJECT = _REPO_ROOT / "pyproject.toml"
 _UV_LOCK = _REPO_ROOT / "uv.lock"
 _SRC = _REPO_ROOT / "src"
-# spec-kitty-events and Events' two generated ledger clients (Option C), all from the release index.
-_SHARED_PACKAGES = ("spec-kitty-events", "openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
+# Events' two generated ledger clients (Option C), from the release index.
+_SHARED_PACKAGES = ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client")
 _RETIRED_PACKAGE = "spec-kitty-runtime"
-_RETIRED_CONFIG_PACKAGES = ("spec-kitty-runtime", "websockets", "transitions")
+_RETIRED_CONFIG_PACKAGES = ("spec-kitty-runtime", "spec-kitty-events", "websockets", "transitions")
 _DOTTED = chr(46)
 _SHIPPED_TREES = ("specify_cli", "runtime")
 _RETIRED_MYPY_PREFIX = _DOTTED.join(("specify_cli", "sync"))
 _DEP_NAME_TERMINATORS = "[=<>!~;@ "
 _EXPECTED_SHARED_RANGES = {
-    "spec-kitty-events": "spec-kitty-events>=12.0.0,<13",
     "openkitty-events-mission-status-client": "openkitty-events-mission-status-client>=13.0.0,<14",
     "openkitty-events-mission-write-client": "openkitty-events-mission-write-client>=13.0.0,<14",
 }
@@ -159,20 +157,19 @@ def test_published_metadata_uses_consumable_shared_dependencies() -> None:
 
     exact_pin = copy.deepcopy(data)
     exact_pin["project"]["dependencies"] = [
-        "spec-kitty-events==6.1.0" if _dep_name(entry) == "spec-kitty-events" else entry for entry in exact_pin["project"]["dependencies"]
+        f"{_SHARED_PACKAGES[0]}==13.0.0" if _dep_name(entry) == _SHARED_PACKAGES[0] else entry for entry in exact_pin["project"]["dependencies"]
     ]
     assert _metadata_violations(exact_pin)
 
     local_source = copy.deepcopy(data)
-    local_source.setdefault("tool", {}).setdefault("uv", {}).setdefault("sources", {})["spec-kitty-events"] = {"path": "../spec-kitty-events", "editable": True}
+    local_source.setdefault("tool", {}).setdefault("uv", {}).setdefault("sources", {})[_SHARED_PACKAGES[0]] = {"path": "../spec-kitty-events", "editable": True}
     assert _metadata_violations(local_source)
 
 
 def test_shared_dependencies_use_public_pypi_ranges() -> None:
     """Published metadata consumes each shared package as a bounded release range.
 
-    spec-kitty-events (GitHub-released only since 12.0.0) resolves from the release
-    index; test_locked_packages_resolve_only_from_pypi_or_the_release_index checks where every locked package resolves.
+    The clients resolve from the release index; test_locked_packages_resolve_only_from_pypi_or_the_release_index checks where every locked package resolves.
     """
     data = _load_pyproject()
     dependencies = data["project"]["dependencies"]
@@ -204,18 +201,6 @@ def test_locked_packages_resolve_only_from_pypi_or_the_release_index() -> None:
     pypi_package = next(p for p in shadowed["package"] if p.get("source", {}).get("registry") == _PYPI)
     pypi_package["source"] = {"registry": release_index}
     assert [f for f in _lock_source_violations(shadowed, release_indexes, release_projects) if pypi_package["name"] in f]
-
-
-def test_events_dependency_floor_rejects_pre_v10_contract() -> None:
-    """The events 10 floor rejects the retired pre-10 ranges (incl. the
-    former ``>=9,<10`` launch-train pin) so the CLI cannot regress off the
-    10.x reducer-precedence contract (#4990)."""
-    data = _load_pyproject()
-    dependencies = data["project"]["dependencies"]
-    data["project"]["dependencies"] = ["spec-kitty-events>=9,<10" if _dep_name(entry) == "spec-kitty-events" else entry for entry in dependencies]
-
-    failures = _dependency_config_violations(data, {"package": []}, "", "")
-    assert "retired spec-kitty-events range in project.dependencies: spec-kitty-events>=9,<10" in failures
 
 
 def test_wheel_contains_every_first_party_runtime_import() -> None:
@@ -256,8 +241,6 @@ def _dependency_config_violations(
         package = _dep_name(entry)
         if package in _RETIRED_CONFIG_PACKAGES:
             failures.append(f"retired dependency in {table}: {entry}")
-        if package == "spec-kitty-events" and not Requirement(entry).specifier.contains("12.0.0"):
-            failures.append(f"retired spec-kitty-events range in {table}: {entry}")
 
     sources = data.get("tool", {}).get("uv", {}).get("sources", {})
     failures.extend(f"retired dependency source: {package}" for package in _RETIRED_CONFIG_PACKAGES if package in sources)
@@ -336,7 +319,7 @@ def test_dependency_config_guard_rejects_planted_fixture(tmp_path: Path) -> None
     )
     assert "retired dependency in build-system.requires: spec-kitty-runtime>=1" in failures
     assert "retired dependency in project.dependencies: websockets" in failures
-    assert "retired spec-kitty-events range in project.dependencies: spec-kitty-events<8" in failures
+    assert "retired dependency in project.dependencies: spec-kitty-events<8" in failures
     assert "retired dependency source: spec-kitty-runtime" in failures
     assert "retired dependency in uv.lock: websockets" in failures
     assert f"retired mypy override: {_RETIRED_MYPY_PREFIX}*" in failures

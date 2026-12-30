@@ -2,7 +2,7 @@
 
 Issue #6604. The Events read service folds a Mission's ledger in the order the write
 service received it, and Core reads the result. CLI lane rows carry no Lamport clock,
-and ``spec_kitty_events.status.reduce_status_events`` (the Lamport reducer) is not on
+and the retired events package's Lamport reducer (``reduce_status_events``) is not on
 the CLI path.
 
 Before #6604 a number of living pages, the agent guidelines and one docstring still

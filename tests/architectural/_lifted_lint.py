@@ -68,7 +68,7 @@ def test_lint_clean_canonical_construction_zero_findings(tmp_path: Path) -> None
     findings = _lint_source(
         tmp_path,
         """
-        from spec_kitty_events.lifecycle import WPApprovedPayload
+        from openkitty_events_mission_write_client.models import WPApprovedPayload
 
         def make():
             return WPApprovedPayload(

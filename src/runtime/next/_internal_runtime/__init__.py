@@ -19,6 +19,7 @@ Forbidden patterns enforced here:
 from __future__ import annotations
 
 from runtime.next._internal_runtime.engine import (
+    GuardVerdict,
     MissionRunRef,
     ProgressionRecorder,
     RecordedHistoryDiverged,
@@ -41,6 +42,7 @@ __all__ = [
     "MissionRunRef",
     "NextDecision",
     "NullEmitter",
+    "GuardVerdict",
     "ProgressionRecorder",
     "RecordedHistoryDiverged",
     "RecordedHistoryError",

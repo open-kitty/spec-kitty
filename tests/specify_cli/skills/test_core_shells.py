@@ -319,6 +319,7 @@ def _prompt_files(output: str) -> Iterable[Path]:
             yield path
 
 
+@pytest.mark.usefixtures("real_events")
 @pytest.mark.slow
 @pytest.mark.git_repo
 @pytest.mark.timeout(600)

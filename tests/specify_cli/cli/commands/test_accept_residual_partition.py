@@ -764,11 +764,10 @@ def test_residual_commit_files_defensive_guard_when_coord_worktree_root_vanishes
 
 
 # ---------------------------------------------------------------------------
-# #7091 -- the coordination worktree's mission event log.
+# #7091 -- a coordination worktree's file of no artifact kind.
 #
-# ``mission-events.jsonl`` (the append-only log ``spec-kitty next`` writes
-# through the coordination-routed status seam) is deliberately NOT a mission
-# artifact kind (#5669 -- keep-local, must stay real dirt for the dirty gates),
+# A file with no mission artifact kind (first met as the event log an earlier
+# ``spec-kitty next`` appended there; #5669) must stay real dirt for the dirty gates,
 # so the residual commit grouped the coordination worktree's copy into the
 # PRIMARY partition and handed ``safe_commit`` a path under ``.worktrees/`` --
 # which ``safe_commit`` correctly refuses (#2155 / #3784). ``accept`` therefore
@@ -783,8 +782,8 @@ def test_residual_commit_files_defensive_guard_when_coord_worktree_root_vanishes
 # ---------------------------------------------------------------------------
 
 
-def test_residual_commit_defers_coord_worktree_mission_event_log(tmp_path: Path) -> None:
-    """#7091: the coordination-worktree event log is left local, not committed and not fatal.
+def test_residual_commit_defers_a_coord_worktree_file_of_no_kind(tmp_path: Path) -> None:
+    """#7091: the coordination-worktree file of no kind is left local, not committed and not fatal.
 
     Red-first: pre-fix the classifier returns ``None`` for the basename, the
     router groups it PRIMARY, and ``_run_residual_acceptance_commit`` raises
@@ -801,16 +800,16 @@ def test_residual_commit_defers_coord_worktree_mission_event_log(tmp_path: Path)
     # A committed baseline on the coordination branch so the later append
     # registers as tracked-modified dirt, not an untracked file (the dirty
     # scan deliberately excludes ``??``).
-    (coord_feature_dir / "mission-events.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
+    (coord_feature_dir / "operator-notes.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
     _git(coord_root, "add", "-A")
     _git(coord_root, "commit", "-q", "-m", "coord event-log baseline")
 
     primary_head_before = _head_sha(repo_root)
     coord_head_before = _head_sha(coord_root)
 
-    # What ``spec-kitty next`` does at every step: append an event to the log.
-    (coord_feature_dir / "mission-events.jsonl").write_text(
-        '{"event": "MissionCreated"}\n{"event": "MissionNextInvoked"}\n',
+    # The file is edited after its baseline commit.
+    (coord_feature_dir / "operator-notes.jsonl").write_text(
+        '{"event": "MissionCreated"}\n{"event": "SecondLine"}\n',
         encoding="utf-8",
     )
     # ...and what accept's readiness checks do: resolve the matrix on coord.
@@ -842,9 +841,9 @@ def test_residual_commit_defers_coord_worktree_mission_event_log(tmp_path: Path)
 
     # The event log stays LOCAL (#5669): not committed on the coordination branch,
     # and still dirty in the coordination worktree it lives in.
-    coord_show = _git(coord_root, "show", f"HEAD:kitty-specs/{_HANDLE}/mission-events.jsonl")
-    assert "MissionNextInvoked" not in coord_show.stdout, "the keep-local event log must not be committed to the coordination branch"
-    assert f"kitty-specs/{_HANDLE}/mission-events.jsonl" in _porcelain(coord_root), "the deferred log must be left where it is, dirty by design"
+    coord_show = _git(coord_root, "show", f"HEAD:kitty-specs/{_HANDLE}/operator-notes.jsonl")
+    assert "SecondLine" not in coord_show.stdout, "the keep-local event log must not be committed to the coordination branch"
+    assert f"kitty-specs/{_HANDLE}/operator-notes.jsonl" in _porcelain(coord_root), "the deferred log must be left where it is, dirty by design"
     # ...while everything that WAS committed leaves no residue behind.
     assert f"kitty-specs/{_HANDLE}/acceptance-matrix.json" not in _porcelain(coord_root)
 
@@ -873,8 +872,8 @@ def test_residual_commit_still_refuses_a_primary_artifact_stranded_in_the_coord_
     assert "refusing to stage path under .worktrees/" in str(exc_info.value)
 
 
-def test_residual_commit_still_lands_flat_mission_event_log_on_its_own_branch(tmp_path: Path) -> None:
-    """#7091 paired control: a flat mission's ``mission-events.jsonl`` still commits locally.
+def test_residual_commit_still_lands_a_flat_missions_file_of_no_kind_on_its_own_branch(tmp_path: Path) -> None:
+    """#7091 paired control: a flat mission's ``operator-notes.jsonl`` still commits locally.
 
     There is no coordination surface on a coord-less mission: the log lives in
     the primary checkout, where the residual commit already lands it on the
@@ -891,13 +890,13 @@ def test_residual_commit_still_lands_flat_mission_event_log_on_its_own_branch(tm
 
     feature_dir = repo_root / "kitty-specs" / _SLUG
     _write_meta(feature_dir, coordination_branch=None)
-    (feature_dir / "mission-events.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
+    (feature_dir / "operator-notes.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "flat event-log baseline")
 
     head_before = _head_sha(repo_root)
-    (feature_dir / "mission-events.jsonl").write_text(
-        '{"event": "MissionCreated"}\n{"event": "MissionNextInvoked"}\n',
+    (feature_dir / "operator-notes.jsonl").write_text(
+        '{"event": "MissionCreated"}\n{"event": "SecondLine"}\n',
         encoding="utf-8",
     )
 
@@ -906,19 +905,19 @@ def test_residual_commit_still_lands_flat_mission_event_log_on_its_own_branch(tm
     assert created is True
     assert _head_sha(repo_root) != head_before
     assert _porcelain(repo_root) == ""
-    show = _git(repo_root, "show", f"HEAD:kitty-specs/{_SLUG}/mission-events.jsonl")
-    assert "MissionNextInvoked" in show.stdout
+    show = _git(repo_root, "show", f"HEAD:kitty-specs/{_SLUG}/operator-notes.jsonl")
+    assert "SecondLine" in show.stdout
 
 
 def test_nonartifact_residual_paths_uses_the_one_classifier() -> None:
     """#7091: the survivor is decided by ``kind_for_mission_file``, never a filename literal.
 
-    The keep-local event log and an agent-authored REASONS canvas both have no
-    kind. A filename-only event-log exception would miss the canvas. Classified
+    An operator's notes and an agent-authored REASONS canvas both have no
+    kind. A filename-only exception would miss the canvas. Classified
     artifacts on both partitions stay in the batch.
     """
     paths = [
-        f"kitty-specs/{_HANDLE}/mission-events.jsonl",
+        f"kitty-specs/{_HANDLE}/operator-notes.jsonl",
         f"kitty-specs/{_HANDLE}/reasons-canvas.md",
         f"kitty-specs/{_HANDLE}/acceptance-matrix.json",
         f"kitty-specs/{_HANDLE}/status.events.jsonl",
@@ -927,7 +926,7 @@ def test_nonartifact_residual_paths_uses_the_one_classifier() -> None:
     ]
 
     assert _nonartifact_residual_paths(paths) == [
-        f"kitty-specs/{_HANDLE}/mission-events.jsonl",
+        f"kitty-specs/{_HANDLE}/operator-notes.jsonl",
         f"kitty-specs/{_HANDLE}/reasons-canvas.md",
     ]
 
@@ -985,13 +984,13 @@ def test_deferred_residual_note_reports_the_keep_local_log(tmp_path: Path, monke
     primary_feature_dir, coord_feature_dir = _build_coord_mission(repo_root)
     coord_root = coord_feature_dir.parent.parent
 
-    event_log = f"kitty-specs/{_HANDLE}/mission-events.jsonl"
+    event_log = f"kitty-specs/{_HANDLE}/operator-notes.jsonl"
     rich_closing_path = f"kitty-specs/{_HANDLE}/scratch/[/red].md"
     rich_bold_path = f"kitty-specs/{_HANDLE}/scratch/[bold].md"
     deferred_paths = [event_log, rich_closing_path, rich_bold_path]
 
     # Track the baselines: the dirty scan deliberately excludes untracked files.
-    (coord_feature_dir / "mission-events.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
+    (coord_feature_dir / "operator-notes.jsonl").write_text('{"event": "MissionCreated"}\n', encoding="utf-8")
     rich_closing_file = coord_feature_dir / "scratch" / "[" / "red].md"
     rich_closing_file.parent.mkdir(parents=True)
     rich_closing_file.write_text("closing-tag fixture\n", encoding="utf-8")
@@ -1000,8 +999,8 @@ def test_deferred_residual_note_reports_the_keep_local_log(tmp_path: Path, monke
     _git(coord_root, "add", "-A")
     _git(coord_root, "commit", "-q", "-m", "coord deferred-path baseline")
 
-    (coord_feature_dir / "mission-events.jsonl").write_text(
-        '{"event": "MissionCreated"}\n{"event": "MissionNextInvoked"}\n',
+    (coord_feature_dir / "operator-notes.jsonl").write_text(
+        '{"event": "MissionCreated"}\n{"event": "SecondLine"}\n',
         encoding="utf-8",
     )
     rich_closing_file.write_text("closing-tag fixture\nv2\n", encoding="utf-8")

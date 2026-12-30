@@ -489,7 +489,6 @@ _GITHUB_DIFF_GITATTRIBUTES_ENTRIES = (
     "kitty-specs/**/status.json linguist-generated=true",
     "kitty-specs/**/status.events.jsonl linguist-generated=true",
     "kitty-specs/**/lanes.json linguist-generated=true",
-    "kitty-specs/**/mission-events.jsonl linguist-generated=true",
     "kitty-specs/**/snapshot-latest.json linguist-generated=true",
     "kitty-specs/**/acceptance-matrix.json linguist-generated=true",
     f"kitty-specs/**/{OCCURRENCE_MAP_FILENAME} linguist-generated=true",
@@ -1151,6 +1150,8 @@ _RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset(
         # Status and decisions live in the Mission's ledger; their old logs have no merge driver.
         "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log",
         "kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log",
+        "kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events",
+        "kitty-specs/**/mission-events.jsonl linguist-generated=true",
     }
 )
 

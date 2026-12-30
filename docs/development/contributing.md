@@ -171,7 +171,7 @@ Spec-kitty's shared libraries are resolved automatically by `uv sync` from the
 sources `uv.lock` records — **no SSH access or special repository permissions are
 required for local development**:
 
-- **[spec-kitty-events](https://github.com/open-kitty/spec-kitty-events)** — event system and mission-next integration.
+- **[spec-kitty-events](https://github.com/open-kitty/spec-kitty-events)** — the Events services, their contracts and the generated clients Core uses.
 
 Compatibility ranges are declared in `pyproject.toml`; exact pinned versions live
 in `uv.lock`.
@@ -337,40 +337,6 @@ make test-fast
 ```
 
 This is the most common test issue and is easy to fix. The test isolation system will detect mismatches automatically.
-
-### Troubleshooting Shared Package Import Issues
-
-If pytest fails during collection with an error like:
-
-```text
-ImportError: cannot import name 'normalize_event_id' from 'spec_kitty_events' (unknown location)
-```
-
-check whether Python is resolving `spec_kitty_events` as a namespace package:
-
-```bash
-python - <<'PY'
-import spec_kitty_events
-
-print(repr(getattr(spec_kitty_events, "__file__", None)))
-print(spec_kitty_events.__path__)
-PY
-```
-
-Healthy output points at `spec_kitty_events/__init__.py`. Broken output shows
-`None _NamespacePath(...)`, which means the local install is corrupted. Rebuild
-the project environment with:
-
-```bash
-uv sync --reinstall-package spec-kitty-events
-```
-
-If the broken package lives in a global or Homebrew Python environment, remove
-the stale `spec_kitty_events/` directory and matching `.dist-info/` metadata
-from that interpreter's `site-packages`, then reinstall
-`spec-kitty-events`. See
-[Diagnose Installation Problems](../guides/how-to/installation/diagnose-installation.md#9-shared-package-imports-resolve-as-a-namespace-package)
-for the full recovery procedure.
 
 ### How Test Isolation Works
 

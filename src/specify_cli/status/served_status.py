@@ -243,23 +243,29 @@ def served_stream(feature_dir: Path) -> EventStream:
     return EventStream(transitions=transitions, annotations=annotations)
 
 
-def served_rows(feature_dir: Path, *, after: str | None = None) -> list[dict[str, Any]]:
-    """The Mission's work-package rows as served, each with its ``event_id``, in record order.
+def served_rows(feature_dir: Path, kind: str = "status", *, after: str | None = None) -> list[dict[str, Any]]:
+    """The Mission's work-package rows (*kind* ``status``) or Mission-level rows (``mission``) as served, in record order.
+
+    Each row carries its ``event_id``.
 
     *after* leaves out every row up to and including that ``event_id``: record order is ``event_id`` order.
     """
     _, mission_id = _identity(feature_dir)
+    seam = read_seam(feature_dir)
+    history = seam.mission_history(mission_id, []) if kind == "mission" else seam.wp_history(mission_id)
     return [
         {"event_id": item.event_id, **item.row.actual_instance.to_dict()}
-        for item in read_seam(feature_dir).wp_history(mission_id).rows
+        for item in history.rows
         if item.row.actual_instance is not None and (after is None or item.event_id > after)
     ]
 
 
-def follow_served_rows(feature_dir: Path, *, after: str | None = None, sleep_fn: Callable[[float], None] = time.sleep) -> Iterator[dict[str, Any]]:
+def follow_served_rows(
+    feature_dir: Path, kind: str = "status", *, after: str | None = None, sleep_fn: Callable[[float], None] = time.sleep
+) -> Iterator[dict[str, Any]]:
     """:func:`served_rows`, then every row recorded later, without end. A refused read raises."""
     while True:
-        for row in served_rows(feature_dir, after=after):
+        for row in served_rows(feature_dir, kind, after=after):
             after = row["event_id"]
             yield row
         sleep_fn(FOLLOW_INTERVAL_SECONDS)

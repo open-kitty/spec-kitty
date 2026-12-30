@@ -32,7 +32,7 @@ _NEWLY_CLASSIFIED = [
     ("meta.json", K.PRIMARY_METADATA),
 ]
 
-_EXCLUDED = ["lint-report.json", "docs/x.md", "answers.yaml", "mission-events.jsonl"]
+_EXCLUDED = ["lint-report.json", "docs/x.md", "answers.yaml"]
 
 
 def _classify(rel: str) -> K | None:

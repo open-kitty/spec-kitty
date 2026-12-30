@@ -17,7 +17,7 @@ that pipeline refuses all of its content. The Architect's ruling of 23 December
 So a landing here requires, each refused with its own code:
 
 * **fulfilment and authorisation** (``UNDERTAKING_NOT_FULFILLED``): the Mission's
-  committed progression record shows its run reached the definition's ``end``.
+  recorded progression shows its run reached the definition's ``end``.
   The definition admits ``end`` only through the transitions it declares, so a
   type whose end is an authorised decision (research: ``authorize-publication``
   on ``approve``) cannot reach it without that decision;
@@ -25,10 +25,8 @@ So a landing here requires, each refused with its own code:
   with the commit it accepted (``accept_commit``);
 * **accepted content is the content landed** (``ACCEPTED_CONTENT_CHANGED``): every
   commit on the Mission branch after ``accept_commit`` changes only the Mission's
-  own bookkeeping (its ``mission-events.jsonl``, and in its ``meta.json`` only the
-  keys ``spec-kitty accept`` writes), so the tree integrated is the tree accepted;
-* the target's record of the Mission, if it holds one, is one the Mission branch's
-  continues (``PROGRESSION_HISTORY_DIVERGED``);
+  own bookkeeping (in its ``meta.json``, the keys ``spec-kitty accept`` writes), so
+  the tree integrated is the tree accepted;
 * a clean merge into the target (``LANDING_CONFLICT``), whose copy of the Mission's
   own files is the accepted copy, under the same bookkeeping allowance
   (``ACCEPTED_CONTENT_CHANGED``; Operator ruling of 24 December 2026, "Refuse it":
@@ -143,73 +141,33 @@ def _tip(repo_root: Path, branch: str) -> str:
     return resolved.stdout.strip()
 
 
-_Rows = list[tuple[str, dict[str, Any]]]
+def _check_fulfilled(repo_root: Path, mission_slug: str, mission_id: str | None) -> None:
+    """The Mission's recorded run reached its definition's ``end``.
 
-
-def _run_rows_at(repo_root: Path, ref: str, mission_slug: str, mission_id: str | None, *, where: str) -> _Rows:
-    """The latest run's progression rows of the Mission's record at ``ref`` (empty when it holds none).
-
-    A record that is malformed or holds two runs proves nothing; it is refused with
-    its own code, never guessed at.
+    A history that cannot be read or holds two runs proves nothing; it is refused with its own code, never guessed at.
     """
     from runtime.next._internal_runtime import RecordedHistoryError
-    from runtime.next.progression_record import run_rows_from_log
-    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
+    from runtime.next.progression_record import recorded_run_rows
+    from specify_cli.status import StatusReadRefused
+    from specify_cli.status import MissionRowType
 
-    shown = _git(repo_root, "show", f"{ref}:kitty-specs/{mission_slug}/{MISSION_EVENTS_FILE}")
     try:
-        return run_rows_from_log(shown.stdout, mission_slug, mission_id=mission_id) if shown.returncode == 0 else []
-    except RecordedHistoryError as exc:
-        raise UndertakingLandingRefused(exc.error_code, f"{mission_slug}'s recorded progression on {where} cannot be read: {exc}") from exc
-
-
-def _check_fulfilled(repo_root: Path, mission_slug: str, mission_id: str | None, mission_branch: str) -> _Rows:
-    """The record committed on the Mission branch shows its latest run reached ``end``; its rows are returned."""
-    from spec_kitty_events.mission_next import MISSION_RUN_COMPLETED
-
-    rows = _run_rows_at(repo_root, mission_branch, mission_slug, mission_id, where=repr(mission_branch))
-    if not any(event_type == MISSION_RUN_COMPLETED for event_type, _payload in rows):
+        rows = recorded_run_rows(repo_root, mission_slug, mission_id=mission_id)
+    except (RecordedHistoryError, StatusReadRefused) as exc:
+        raise UndertakingLandingRefused(exc.error_code, f"{mission_slug}'s recorded progression cannot be read: {exc}") from exc
+    if not any(event_type == MissionRowType.MISSION_RUN_COMPLETED for event_type, _payload in rows):
         raise UndertakingLandingRefused(
             "UNDERTAKING_NOT_FULFILLED",
             f"{mission_slug}'s recorded progression does not reach its definition's end; "
             "run `spec-kitty next` until it does (a step that ends on a decision needs that decision's event).",
         )
-    return rows
-
-
-def _check_target_record_agrees(repo_root: Path, mission_slug: str, mission_id: str | None, target_branch: str, target_tip: str, rows: _Rows) -> None:
-    """The target holds no record of the Mission, or one this branch's record continues (``PROGRESSION_HISTORY_DIVERGED``).
-
-    A target that carries rows of the Mission's run that the Mission branch does not
-    (another clone advanced the same run, or started another, and landed its record)
-    cannot be merged into one history: the record's merge driver refuses both sides
-    advancing one run, and unions two runs into a record that proves nothing. It is
-    refused by name, before any merge, never as a raw conflict.
-    """
-    held = _run_rows_at(repo_root, target_tip, mission_slug, mission_id, where=repr(target_branch))
-    if not held or held == rows[: len(held)]:
-        return
-    run_id = str(rows[0][1].get("run_id")) if rows else "?"
-    held_run = str(held[0][1].get("run_id"))
-    if held_run != run_id:
-        what = f"records run {held_run} of {mission_slug}, while {{branch}} records run {run_id}"
-    else:
-        first = next((index for index, row in enumerate(held) if index >= len(rows) or row != rows[index]), len(held))
-        what = f"records run {run_id} of {mission_slug} differently from {{branch}}, from its row {first + 1} on"
-    raise UndertakingLandingRefused(
-        "PROGRESSION_HISTORY_DIVERGED",
-        f"{target_branch!r} {what.format(branch='the Mission branch')}: another clone advanced the Mission and landed its record. "
-        f"Nothing was changed. Reconcile the record on the Mission branch: merge {target_branch!r} into it, keep one history of "
-        f"run {run_id} in mission-events.jsonl, commit, run `spec-kitty next` to the end and accept the Mission again, then land.",
-    )
 
 
 def _check_accepted_content_unchanged(repo_root: Path, mission_slug: str, accept_commit: str, mission_branch: str) -> None:
     """The tree that lands is the tree accepted: nothing but the Mission's bookkeeping differs since ``accept_commit``.
 
-    The bookkeeping is the Mission's ``mission-events.jsonl`` and, in its ``meta.json``,
-    the keys acceptance writes (:data:`_ACCEPTANCE_META_KEYS`); any other key that
-    differs is a change to the accepted content.
+    The bookkeeping is the keys acceptance writes in the Mission's ``meta.json``
+    (:data:`_ACCEPTANCE_META_KEYS`); any other key that differs is a change to the accepted content.
 
     Compared as the net difference between the accepted commit and the Mission
     branch's tip, which is what a landing integrates: a change made and undone
@@ -222,9 +180,8 @@ def _check_accepted_content_unchanged(repo_root: Path, mission_slug: str, accept
             "ACCEPTED_CONTENT_CHANGED", f"the accepted commit {accept_commit[:12]} is not on {mission_branch!r}; accept the Mission again"
         )
     meta_path = f"kitty-specs/{mission_slug}/meta.json"
-    allowed = {meta_path, f"kitty-specs/{mission_slug}/mission-events.jsonl"}
     paths = {str(path) for path in changed_paths(repo_root, accept_commit, mission_branch)}
-    changed = sorted(paths - allowed)
+    changed = sorted(paths - {meta_path})
     if meta_path in paths:
         changed.extend(_meta_changed_beyond_acceptance(repo_root, mission_slug, accept_commit, mission_branch))
     if changed:
@@ -271,16 +228,14 @@ def _check_merged_content_is_accepted(repo_root: Path, mission_slug: str, accept
     The branch-tip check proves the Mission branch adds nothing unaccepted; this one
     proves the merge does not either: a target that cleanly changed the Mission's
     files after the acceptance would otherwise land content nobody accepted. The same
-    bookkeeping allowance holds: in ``meta.json`` only the acceptance's keys may
-    differ. The record is not compared here: :func:`_check_target_record_agrees`
-    has already refused a target whose record the Mission branch's does not continue.
+    bookkeeping allowance holds: in ``meta.json`` only the acceptance's keys may differ.
     """
     from kernel.git.listing import changed_paths
 
     prefix = f"kitty-specs/{mission_slug}/"
-    meta_path, log_path = f"{prefix}meta.json", f"{prefix}mission-events.jsonl"
+    meta_path = f"{prefix}meta.json"
     paths = {str(path) for path in changed_paths(repo_root, accept_commit, tree, pathspecs=(prefix,))}
-    changed = sorted(paths - {meta_path, log_path})
+    changed = sorted(paths - {meta_path})
     if meta_path in paths:
         changed.extend(_meta_changed_beyond_acceptance(repo_root, mission_slug, accept_commit, tree))
     if changed:
@@ -336,7 +291,7 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
         raise UndertakingLandingRefused("LANDING_NOTHING_TO_LAND", f"{mission_slug} was written on {target_branch!r} itself; there is no Mission branch to land")
     meta = _read_meta(repo_root, mission_branch, mission_slug)
     _refuse_if_already_landed(repo_root, mission_slug, mission_branch, target_branch, meta)
-    rows = _check_fulfilled(repo_root, mission_slug, meta.get("mission_id"), mission_branch)
+    _check_fulfilled(repo_root, mission_slug, meta.get("mission_id"))
     accept_commit = str(meta.get("accept_commit") or "").strip()
     if not str(meta.get("accepted_at") or "").strip() or not accept_commit:
         raise UndertakingLandingRefused(
@@ -347,7 +302,6 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     report = UndertakingLandingReport(mission_slug=mission_slug, mission_branch=mission_branch, target_branch=target_branch, accept_commit=accept_commit)
     target_tip = _tip(repo_root, target_branch)
     mission_tip = _tip(repo_root, mission_branch)
-    _check_target_record_agrees(repo_root, mission_slug, meta.get("mission_id"), target_branch, target_tip, rows)
     tree = _merged_tree(repo_root, target_tip, mission_tip)
     _check_merged_content_is_accepted(repo_root, mission_slug, accept_commit, tree, target_branch)
     merge = _merge_commit(repo_root, tree, target_tip, mission_tip, f"Land {mission_slug} ({mission_branch}, accepted at {accept_commit[:12]})")

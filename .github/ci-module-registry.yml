@@ -69,7 +69,6 @@ modules:
   - src/specify_cli/git/**
   - src/specify_cli/invocation/**
   - src/specify_cli/migration/**
-  - src/specify_cli/mission_v1/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/task_utils/**
   cov_targets:
@@ -81,7 +80,6 @@ modules:
   - specify_cli.git
   - specify_cli.invocation
   - specify_cli.migration
-  - specify_cli.mission_v1
   - specify_cli.retrospective
   - specify_cli.task_utils
   tier: standard
@@ -780,12 +778,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/docs
 
 - reason: >-
-    Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic import-hygiene
-    invariant extracted to tests/architectural/test_lifted_mission_v1_import_hygiene.py.
-  dirs:
-  - tests/specify_cli/mission_v1
-
-- reason: >-
     Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
     missions (cov_targets specify_cli.missions; import census confirms 18x
     specify_cli.missions._read_path_resolver, 6x specify_cli.missions._substantive). Not
@@ -927,8 +919,6 @@ out_of_matrix_test_dirs:
     and its payload helper, the example round trip) run in 'tests (corpus-blocking)', which
     carries the corpus-marked tests with no other blocking per-PR home and is gated on the
     corpus path group.
-    The resolved-version envelope pin (tests/contract/test_events_envelope_matches_resolved_version.py)
-    runs in 'tests (events consumers)' on a uv.lock change (#6605).
     The non-corpus modules have no per-PR home (#7874); the orchestrator-api contract-shape
     lane that ran one of them (#7870) was removed with that module (#8569).
     Not a disguised snapshot (#2979 class).
@@ -936,15 +926,13 @@ out_of_matrix_test_dirs:
   - tests/contract
 
 - reason: >-
-    spec-kitty-events consumers no module row owns (#6605, operator ruling 2026-10-25): the
-    reducer-verdict pins in tests/migration and the consumer contract. Their per-PR home is
-    ci-router.yml's 'tests (events consumers)' job, gated on the reducer_lock group (uv.lock),
-    together with the resolved-version envelope pin, so a spec-kitty-events bump runs them in its
+    Events consumers no module row owns (#6605, operator ruling 2026-10-25): tests/migration.
+    Its per-PR home is ci-router.yml's 'tests (events consumers)' job, gated on the
+    reducer_lock group (uv.lock), so an Events client bump runs it in its
     own PR; the nightly events-latest lane runs them against the newest release the range allows,
     the nightly interpreter shards (tests/architectural/_interpreter_shard_roster.py) and make
     test-full reach them too. A module row would make every status change pay for them.
   dirs:
-  - tests/contract/spec_kitty_events_consumer
   - tests/migration
 
 - reason: >-

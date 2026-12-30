@@ -20,10 +20,9 @@ file names for a project is listed with that checksum, and fails at once on a mi
 what the GitHub Releases give now, for example after a Charter or Events release, which does not
 redeploy this repository's Pages site by itself.
 
-The index also serves spec-kitty-events, the shared package the CLI depends on, from that
-package's own GitHub Releases (``EXTERNAL_SOURCES``; ADR 2026-12-15-1, Amendment 2026-12-17):
-an installer that resolves ``spec-kitty-cli`` from this index resolves its
-``spec-kitty-events`` range from the same index, with the checksum the Events release recorded.
+The index also serves packages from the Events repository's own GitHub Releases (``EXTERNAL_SOURCES``;
+ADR 2026-12-15-1, Amendment 2026-12-17), each with the checksum its release recorded: ``spec-kitty-events``,
+which CLI releases up to 4.0.0rc9 depend on, and the generated clients below.
 Each external repository contributes only the projects named for it, never a CLI file. From the
 same repository's ``v13.*`` releases it serves the two generated ledger clients Core depends on,
 ``openkitty-events-mission-status-client`` and ``openkitty-events-mission-write-client`` (each with

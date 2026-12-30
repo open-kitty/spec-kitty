@@ -52,7 +52,6 @@
         "src/specify_cli/git/**",
         "src/specify_cli/invocation/**",
         "src/specify_cli/migration/**",
-        "src/specify_cli/mission_v1/**",
         "src/specify_cli/retrospective/**",
         "src/specify_cli/task_utils/**"
       ],
@@ -65,7 +64,6 @@
         "specify_cli.git",
         "specify_cli.invocation",
         "specify_cli.migration",
-        "specify_cli.mission_v1",
         "specify_cli.retrospective",
         "specify_cli.task_utils"
       ],

@@ -829,18 +829,19 @@ def test_install_merge_driver_config_repairs_one_missing_key(tmp_path):
     assert _merge_driver_config_snapshot(repo)[key] is not None
 
 
-def test_install_merge_driver_config_drops_the_retired_event_log_driver_and_keeps_your_own(tmp_path):
+@pytest.mark.parametrize("retired", ["event-log", "mission-events"])
+def test_install_merge_driver_config_drops_a_retired_driver_and_keeps_your_own(tmp_path, retired):
     from specify_cli.lanes.consolidation import _git_config_get, install_merge_driver_config
 
     repo = _make_repo(tmp_path)
     install_merge_driver_config(repo)
-    key = "merge.spec-kitty-event-log.driver"
+    key = f"merge.spec-kitty-{retired}.driver"
 
     _run(["git", "config", "--local", key, "our-own-tool %O %A %B"], repo)
     assert install_merge_driver_config(repo) == "present"
     assert _git_config_get(repo, key) == "our-own-tool %O %A %B"
 
-    _run(["git", "config", "--local", key, "spec-kitty merge-driver-event-log %O %A %B"], repo)
+    _run(["git", "config", "--local", key, f"spec-kitty merge-driver-{retired} %O %A %B"], repo)
     assert install_merge_driver_config(repo) == "installed"
     assert _git_config_get(repo, key) is None
     assert install_merge_driver_config(repo) == "present"

@@ -44,7 +44,7 @@ from runtime.next.run_index import runs_root as _runs_root
 from specify_cli.context.mission_resolver import ResolvedMission
 
 __all__ = [
-    "SERVED_KIND",
+    "SERVED_KINDS",
     "SUPPORTED_LOG_KINDS",
     "COORD_LOG_KINDS",
     "RunLogUnavailable",
@@ -52,8 +52,9 @@ __all__ = [
     "resolve_log_path",
 ]
 
-#: The one kind that is no file: the Mission's ledger, which only the Events read service reads.
-SERVED_KIND = "status"
+#: The kinds that are no file but rows of the Mission's ledger, which only the Events read service reads:
+#: its work-package rows (``status``) and its Mission-level rows (``mission``).
+SERVED_KINDS = frozenset({"status", "mission"})
 
 #: C-001 scope lock — the closed set of tail-able ledgers, in help-text order.
 SUPPORTED_LOG_KINDS = (
@@ -98,7 +99,7 @@ def resolve_log_path(
     consumed ONLY by the COORD-partition kind ``decisions``;
     every other kind ignores it, so the shell resolves it lazily.
     """
-    if kind == SERVED_KIND:
+    if kind in SERVED_KINDS:
         raise ValueError(f"log kind {kind!r} has no file: the Events read service serves it")
     if kind not in SUPPORTED_LOG_KINDS:
         raise ValueError(f"unknown log kind: {kind!r} (supported: {', '.join(SUPPORTED_LOG_KINDS)})")
@@ -108,9 +109,6 @@ def resolve_log_path(
             raise ValueError(f"log kind {kind!r} requires a resolved status surface")
         return surface_dir / "decisions.events.jsonl"
 
-    if kind == "mission":
-        mission_events: Path = resolved.feature_dir / "mission-events.jsonl"
-        return mission_events
     if kind == "glossary":
         # Writer: src/glossary/events.py. `sanitize_mission_id` is identity on
         # ResolvedMission.mission_id's validated ULID, so the join is exact; do
