@@ -5,7 +5,7 @@ service's own release repository, the commit it resolves to, the protocol versio
 speaks, the core range it needs and, per target, the release asset's file name and SHA-256
 digest (ADR 2026-10-29-1, D-3). Two release tag lines are accepted: spec-kitty-events' single
 ``v*`` line (``v13.0.0-rc.1``, ``v13.0.0``; its ``service-v*`` line ended at 13.0.0) and the
-``service-v*`` line spec-kitty-charter still releases its service on. The schema is
+``v*`` line spec-kitty-charter releases on since 0.2.0 (``service-v*`` before it). The schema is
 ``kitty-specs/pinned-service-binaries-01M64N66/contracts/service-pin.schema.md``.
 
 Everything is validated once, at load or construction time, into frozen value
@@ -69,7 +69,7 @@ DEFAULT_ASSET_PREFIXES: Mapping[str, str] = types.MappingProxyType(
         "read-service": "mission-status-api",
         # Agreed with spec-kitty-events (its ADR 0003): command-cli's binary is the write service.
         "write-service": "command-cli",
-        # Recorded by spec-kitty-charter ADR-0046 decision 4 for its own service-v* release line.
+        # Recorded by spec-kitty-charter ADR-0046 decision 4 and kept by its ADR-0103.
         "charter-service": "spec-kitty-charter-service",
     }
 )
@@ -89,9 +89,9 @@ _OPTIONAL_KEYS: frozenset[str] = frozenset({"extras"})
 _ASSET_KEYS: frozenset[str] = frozenset({"name", "sha256"})
 
 _ALLOWED_REPOSITORY_SCHEMES = ("https", "file")
-#: The agreed release tag rule, the only one (``tag_version``): ``v<semver>`` (spec-kitty-events'
-#: one release line since 13.0.0) or ``service-v<semver>`` (spec-kitty-charter's service line), with
-#: an optional ``-<pre-release>`` suffix and no ``+build`` metadata.
+#: The agreed release tag rule, the only one (``tag_version``): ``v<semver>`` (the one release
+#: line of spec-kitty-events since 13.0.0 and of spec-kitty-charter since 0.2.0) or
+#: ``service-v<semver>`` (their earlier service lines), with an optional ``-<pre-release>`` suffix and no ``+build`` metadata.
 _TAG_RE = re.compile(r"(?:service-)?v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)")
 _PLACEHOLDER_TAGS: frozenset[str] = frozenset({"service-v0.0.0", "v0.0.0"})
 _COMMIT_RE = re.compile(r"[0-9a-f]{40}")

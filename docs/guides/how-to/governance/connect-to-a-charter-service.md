@@ -36,23 +36,23 @@ You need:
    activation are Charter's tasks: follow
    [Run the service](https://github.com/open-kitty/spec-kitty-charter/blob/main/docs/guides/run-the-service.md)
    in the `spec-kitty-charter` repository. In short, the service is a Java 25 jar,
-   `spec-kitty-charter-service-<version>.jar` from a `service-v<version>` release, which you check against the
+   `spec-kitty-charter-service-<version>.jar` from a `v<version>` release, which you check against the
    release's `SHA256SUMS`. It reads its bearer token from `CHARTER_TOKEN` and its packs from a configuration
    root (`--configRootLocation`).
 2. **The id of that activation**, for example `my-project`.
 3. **A file holding the service's token**, readable only by you.
 
-This Spec Kitty reads Charter `service-v0.1.0-rc.10`, which serves contract `0.2.0-rc.10`: the contract of the client
-it installs, `openkitty-charter-client` 0.2.0rc10. Charter rc.10 reads only packs whose `pack.yaml` declares
-`schema_version` `"2.0"`, so the packs of Open Packs v0.3.0 (`"1.0"`) are refused by it; register the packs of Open
-Packs v0.4.0, the first release that publishes 2.0 packs. Its foundation aggregator is named `general-purpose` (it was
-`built-in` before v0.4.0; its `pack_id` is unchanged), so an activation over the foundation packs names
-`general-purpose`. Steps 1 to 4 were last run on 2026-12-24 with `service-v0.1.0-rc.10` and the seven foundation
-packs of Open Packs v0.4.0 registered from the release's archives, on linux-x64 with Java 25 (Eclipse Temurin
-25.0.5+8): step 1 by its pre-release route, as a tool (both of its commands were also run), in a clean
-environment with an empty uv cache (#8410). It is technical evidence, not a qualification of the journey.
-Spec Kitty reads only that exact contract version: a service on any other contract version is refused with
-`CHARTER_CONTRACT_MISMATCH`.
+This Spec Kitty reads Charter `v0.2.0`, which serves contract `0.2.0`: the contract of the client it installs,
+`openkitty-charter-client` 0.2.0. It reads every final `0.2.x` release of the contract, which Charter keeps
+compatible; a service on a release candidate, or on `0.3` or later, is refused with `CHARTER_CONTRACT_MISMATCH`.
+Charter reads only packs whose `pack.yaml` declares `schema_version` `"2.0"`, which Open Packs publishes since
+v0.4.0; its foundation aggregator is named `general-purpose`, so an activation over the foundation packs names
+that.
+
+Steps 2 and 3, and the Mission create and provenance record of step 4, were last run on 2026-12-30, with the
+released `v0.2.0` jar and the Open Packs v0.7.0 packs, on linux-x64 with Java 25, from a source checkout. All four
+steps were last run in full on 2026-12-24, with the release candidate `service-v0.1.0-rc.10` and Open Packs v0.4.0.
+That is technical evidence, not a qualification of the journey (#8410).
 
 ## 1. Install Spec Kitty with the Charter client
 
@@ -62,25 +62,25 @@ index.
 **Pre-release route (until a Spec Kitty release carries the extra, #8410).** No Spec Kitty release on the index has
 the `charter` extra yet: 4.0.0rc9 declares none, so `"spec-kitty-cli[charter]"` from the index installs no client.
 Until a release that has it is published, install Spec Kitty from a stated Git revision of `main` and take the client,
-`openkitty-charter-client` 0.2.0rc10, from the release index. This is pre-release software. Replace the revision below
-with the `main` commit you mean to run; this one is the revision the last run of this page used.
+`openkitty-charter-client` 0.2.0, from the release index. This is pre-release software. Replace `<revision>` below with
+the `main` commit you mean to run; its `pyproject.toml` must name client 0.2.0.
 
 As a tool:
 
 ```bash
 uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@a48e250b3e9122348cc156e5ed8178b15c0ff638"
+  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@<revision>"
 ```
 
 Into an existing virtual environment (activate it first, or pass `--python <path>`):
 
 ```bash
 uv pip install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@a48e250b3e9122348cc156e5ed8178b15c0ff638"
+  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@<revision>"
 ```
 
 uv checks the client wheel against the `#sha256` the index lists, which is the checksum Charter's
-`contract-charter-v0.2.0-rc.10` release records. `spec-kitty --version` then reports `4.0.0rc10`.
+`v0.2.0` release records. `spec-kitty --version` then reports `4.0.0rc10`.
 
 `--prerelease=if-necessary-or-explicit` admits a pre-release only where a requirement asks for one (the client's exact
 pin) or where no final release fits. `--prerelease=allow` admits pre-releases of every dependency, for example a
@@ -231,7 +231,7 @@ comes first.
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, names an unknown `on_unavailable`, or holds an `activation_id` that a ledger row cannot carry. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
-| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.10`, Charter `service-v0.1.0-rc.10`; a service on any other contract, `0.2.0-rc.9` included, is refused). |
+| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: one on a final `0.2.x` contract, such as Charter `v0.2.0`. A release candidate, and `0.3` or later, is refused. |
 | `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. Creating a Mission of it refuses. A Mission that already exists continues under the definition recorded at its creation, with the gap stated: `next`, `agent action implement` and `agent action review` warn with this code, and the prompt says no live governance is delivered ([above](#when-the-activation-no-longer-puts-a-missions-type-in-force)). | Choose a Mission Type the activation adopts, or adopt it in Charter; adopting it again restores live governance to Missions in flight. |
 | `MISSION_DEFINITION_GOVERNED` | `mission-type add`, or `mission-type record` with a `<path>`, in a connected project: Charter supplies its Mission Type definitions, so a local one is not used. Nothing was written. | Register the pack that holds the Mission Type with Charter and put it in force in the project's activation; then `spec-kitty mission-type list` shows it. To record into a Mission, omit the path (`spec-kitty mission-type record <mission>`). |

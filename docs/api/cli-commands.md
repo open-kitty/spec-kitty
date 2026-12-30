@@ -4281,9 +4281,7 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
 │ --service                    <str>  The service: one of charter-service,     │
 │                                     read-service, write-service.             │
 │                                     [default: write-service]                 │
-│ --tag                        <str>  The release tag to pin (vX.Y.Z for       │
-│                                     spec-kitty-events, service-vX.Y.Z for    │
-│                                     spec-kitty-charter).                     │
+│ --tag                        <str>  The release tag to pin (vX.Y.Z).         │
 │ --repository                 <str>  The service's release repository         │
 │                                     (https:// or file://); default: the      │
 │                                     current pin's, else the service's own    │

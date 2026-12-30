@@ -8,8 +8,8 @@ imported lazily, so a Core without it reports the provider as unavailable
 Every read here is bounded: an explicit timeout per request and no transport
 retries, so an unreachable provider becomes a named unavailability quickly
 instead of a hang. Before the first read of a session, the service's contract is
-checked against the one the client was generated from, which must match it
-exactly; a mismatch is unavailability with its own code, never
+checked against the one the client was generated from: a final release of the same
+major.minor is read (:func:`_contract_compatible`); a mismatch is unavailability with its own code, never
 an attempt to read anyway.
 
 The provider's answers are mapped to Core's three situations without
@@ -37,7 +37,7 @@ import yaml
 from packaging.version import InvalidVersion, Version
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
-from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME
+from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME, STATE_FIELDS
 from runtime.next.mission_definition import ASSET_SIDECAR_SUFFIX, ASSETS_DIRNAME, DEFINITION_SUFFIX, asset_reference
 from runtime.next.transition_actions import action_problem
 from specify_cli.core.governance_provider import (
@@ -272,8 +272,8 @@ class _Session:
             raise _NoAnswer(
                 UnavailableCode.CONTRACT_MISMATCH,
                 f"the service answers contract {info.contract_version}; this Core reads contract {client_contract} "
-                "(client openkitty-charter-client) and no other version; run a Charter service release "
-                "that serves that contract (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
+                "(client openkitty-charter-client) and the final releases of the same major.minor; run a Charter service release "
+                "that serves one of them (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
             )
 
     def call(self, operation: Any, *args: Any, **kwargs: Any) -> Any:
@@ -322,26 +322,24 @@ def _token() -> str | None:
 
 
 def _contract_compatible(client_contract: str, served_contract: str) -> bool:
-    """Whether a service on ``served_contract`` is the contract this Core is qualified on.
+    """Whether this Core reads a service on ``served_contract``.
 
-    The client is generated from one contract document and versioned after it (its
-    ``__version__`` is that document's version in PEP 440 form), so it names the
-    contract this build is qualified on. Only that exact version is read,
-    prerelease included (operator ruling 2026-12-21: adopt each contract
-    prerelease exactly; this build is on rc.13). A major.minor match is not enough: a
-    contract prerelease can add or retire fields (0.2.0-rc.7 added a Mission Type's
-    ``requirementKinds`` and retired a profile's ``excluding``; 0.2.0-rc.8 retired
-    ``PackRegistration.level``; 0.2.0-rc.9 retired ``level`` from every read and added
-    a Mission Type's ``workPackageLifecycle`` and ``guards``; 0.2.0-rc.12 added an edge's
-    ``authority`` and an activation's ``authoritySource``; 0.2.0-rc.13 changed
-    descriptions only), which a client of
-    another prerelease drops or fails on, so reading it could record incomplete
-    definitions silently. An unreadable version is never compatible.
+    The client is generated from one contract document and versioned after it, so its
+    ``__version__`` names the contract this build knows. A final release of the same
+    major.minor is read: Charter promises that a ``0.2.x`` never breaks the contract and
+    that a breaking change needs ``0.3.0`` (Operator ruling 2026-12-30). A prerelease is
+    outside that promise, so it is read only by the client of that very version: ``0.2.0``
+    added a lifecycle state's ``incorporation`` after ``0.2.0-rc.13``, for example, and a
+    client of the other version loses it without an error. An unreadable version is never
+    compatible.
     """
     try:
-        return Version(client_contract) == Version(served_contract)
+        client, served = Version(client_contract), Version(served_contract)
     except InvalidVersion:
         return False
+    if client.is_prerelease or served.is_prerelease:
+        return client == served
+    return client.release[:2] == served.release[:2]
 
 
 def _problem(exc: Any) -> tuple[str | None, str]:
@@ -749,16 +747,7 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
     The served transitions are already expanded (one ``from`` each) and carry every
     guard entry that applies, the type's added guards included.
     """
-    states: list[dict[str, Any]] = []
-    for state in lifecycle.states:
-        authored: dict[str, Any] = {"id": state.id, "title": state.title}
-        if state.description:
-            authored["description"] = state.description
-        if state.terminal:
-            authored["terminal"] = True
-        if state.outcome is not None:
-            authored["outcome"] = state.outcome
-        states.append(authored)
+    states = [_state(state, lifecycle.id) for state in lifecycle.states]
     transitions: list[dict[str, Any]] = []
     for transition in lifecycle.transitions:
         edge: dict[str, Any] = {"from": transition.var_from, "to": transition.to}
@@ -783,6 +772,23 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
         f"the lifecycle {lifecycle.id!r} of pack {lifecycle.pack!r}",
     )
     return str(lifecycle.id)
+
+
+def _state(state: Any, lifecycle_id: str) -> dict[str, Any]:
+    """A served lifecycle state in its authored form; one with a field this Core does not know is refused, never recorded without it (#8702)."""
+    unknown = sorted(state.to_dict().keys() - STATE_FIELDS)
+    if unknown:
+        raise _Unrecordable(f"state {state.id!r} of lifecycle {lifecycle_id!r} declares {', '.join(unknown)}, which this Core does not know")
+    authored: dict[str, Any] = {"id": state.id, "title": state.title}
+    if state.description:
+        authored["description"] = state.description
+    if state.terminal:
+        authored["terminal"] = True
+    if state.outcome is not None:
+        authored["outcome"] = state.outcome
+    if state.incorporation is not None:
+        authored["incorporation"] = _value(state.incorporation)
+    return authored
 
 
 def _action(action: Any, where: str) -> dict[str, Any]:

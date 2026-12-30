@@ -14,6 +14,7 @@ import enum
 import json
 import sys
 import types
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -84,7 +85,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0-rc.13"
+    contract: str = "0.2.0"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -188,7 +189,7 @@ def _guard_entry(source_kind: str = "mission_type") -> Any:
     )
 
 
-def _client_module(service: _Service, version: str = "0.2.0rc13") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.2.0") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -267,7 +268,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc13") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
@@ -380,11 +381,10 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
-@pytest.mark.parametrize("served", ["0.2.0-rc.12", "0.2.0-rc.14"])
-def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
-    # A contract prerelease can add or retire fields (rc.7 added requirementKinds and retired excluding;
-    # rc.8 retired PackRegistration.level; rc.9 retired level from the reads);
-    # major.minor alone cannot tell them apart.
+@pytest.mark.parametrize("served", ["0.2.0-rc.13", "0.2.1-rc.1"])
+def test_a_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+    # A prerelease is outside Charter's promise that a 0.2.x never breaks the contract
+    # (0.2.0 added a lifecycle state's incorporation after rc.13).
     _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
@@ -392,19 +392,20 @@ def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: 
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
     assert served in guidance.detail
-    assert "0.2.0rc13" in guidance.detail
+    assert "reads contract 0.2.0 " in guidance.detail
 
 
-def test_the_contract_the_client_was_generated_for_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.2.0-rc.13"))
+@pytest.mark.parametrize("served", ["0.2.0", "0.2.7"])
+def test_every_final_release_of_the_clients_minor_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+    _install(monkeypatch, _Service(contract=served))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
     assert not isinstance(guidance, gp.Unavailable)
 
 
-@pytest.mark.parametrize("served", ["0.2.0-rc.5", "0.2.0", "0.2.1", "not-a-version"])
-def test_only_the_qualified_contract_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+@pytest.mark.parametrize("served", ["0.1.0", "0.3.0", "1.0.0", "not-a-version"])
+def test_another_minor_or_major_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
     _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
@@ -585,6 +586,42 @@ def _authored_foundation(tmp_path: Path) -> Any:
     shutil.copytree(_FOUNDATION / "lifecycles", directory / "lifecycles")
     shutil.copytree(_FOUNDATION / "guards", directory / "guards")
     return load_mission_definition(directory)
+
+
+def _served_foundation_state(state_id: str, change: Callable[[Any], Any]) -> dict[str, Any]:
+    """The served foundation lifecycle with one state changed."""
+    foundation = _served_foundation()
+    states = [change(state) if state.id == state_id else state for state in foundation["lifecycle"].states]
+    foundation["lifecycle"] = foundation["lifecycle"].model_copy(update={"states": states})
+    return foundation
+
+
+def test_a_states_declared_exclusion_from_incorporation_is_recorded(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    excluding = lambda state: models.MissionLifecycleState.from_dict({**state.to_dict(), "incorporation": "excluded"})  # noqa: E731
+    _install(monkeypatch, _Service(**_served_foundation_state("canceled", excluding)))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    lifecycle = load_mission_definition(recorded.directory).lifecycle
+    assert lifecycle is not None
+    assert {state.id for state in lifecycle.states if state.excludes_incorporation} == {"canceled"}
+
+
+def test_a_state_field_core_does_not_know_is_refused_not_dropped(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    class Later(models.MissionLifecycleState):
+        """The state of a later contract, with a field this Core was not written for."""
+
+        retention: str = "keep"
+
+    _install(monkeypatch, _Service(**_served_foundation_state("canceled", lambda state: Later(**dict(state)))))
+
+    refused = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(refused, cp.Unrecordable)
+    assert refused.code == cp.DEFINITION_UNRECORDABLE
+    assert "'canceled'" in refused.detail and "retention" in refused.detail
+    assert not (tmp_path / "def").exists()
 
 
 def test_a_served_lifecycle_and_its_guards_are_recorded_and_reload_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

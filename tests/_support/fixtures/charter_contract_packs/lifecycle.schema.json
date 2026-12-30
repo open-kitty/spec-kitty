@@ -228,6 +228,14 @@
           "maxLength": 64,
           "title": "Outcome",
           "type": "string"
+        },
+        "incorporation": {
+          "description": "What the state declares about the contribution of a work package that stands in it (ADR-0099). excluded: it is not to be incorporated. Any state may declare it, except one that a transition carrying the executor action land enters or leaves. Absent, the lifecycle declares nothing, which is no permission to incorporate. It does not say that the work ended (terminal), what ending there means (outcome), whether incorporation occurred, or that an operator discontinued the work; the executor records the last two.",
+          "enum": [
+            "excluded"
+          ],
+          "title": "Incorporation",
+          "type": "string"
         }
       },
       "required": [

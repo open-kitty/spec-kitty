@@ -370,8 +370,8 @@ A Core release that should require the new Events version still needs its own ch
 ### Listing a new Charter client release on the index
 
 The index also serves `openkitty-charter-client`, Charter's generated Python client, from the
-`contract-charter-v*` releases of `open-kitty/spec-kitty-charter` (ADR `2026-12-15-1`, Amendment
-2026-12-17 (b)). As for Events, nothing rebuilds the index when Charter publishes a contract release.
+`v*` releases of `open-kitty/spec-kitty-charter` since `v0.2.0`, and its earlier `contract-charter-v*` ones (ADR `2026-12-15-1`, Amendment
+2026-12-17 (b)). As for Events, nothing rebuilds the index when Charter publishes a release.
 
 1. Dispatch the Pages deploy on `main` and wait for it to finish green:
    ```bash
@@ -380,7 +380,7 @@ The index also serves `openkitty-charter-client`, Charter's generated Python cli
 2. Check that the live index lists the client with the digest of its `.sha256` file (Charter
    puts one beside each file, in `sha256sum` format):
    ```bash
-   gh release download contract-charter-vX.Y.Z --repo open-kitty/spec-kitty-charter -p 'openkitty_charter_client-*.whl.sha256' -D /tmp/charter
+   gh release download vX.Y.Z --repo open-kitty/spec-kitty-charter -p 'openkitty_charter_client-*.whl.sha256' -D /tmp/charter
    python3 scripts/release/build_simple_index.py check --index-url https://open-kitty.github.io/spec-kitty/simple/ \
      --project openkitty-charter-client --sums /tmp/charter/openkitty_charter_client-*.whl.sha256 --timeout 0
    ```

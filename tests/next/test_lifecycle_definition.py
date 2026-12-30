@@ -311,6 +311,21 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "LIFECYCLE_NOT_RECORDABLE",
         "'parked'",
     ),
+    "incorporation other than excluded": (
+        _in_lifecycle(lambda data: next(state for state in data["states"] if state["id"] == "canceled").update(incorporation="included")),
+        "MISSION_DEFINITION_MALFORMED",
+        "'incorporation' must be 'excluded'",
+    ),
+    "a landing edge into a state that excludes its work": (
+        _in_lifecycle(
+            lambda data: (
+                next(state for state in data["states"] if state["id"] == "done").update(incorporation="excluded"),
+                _transition(data, "done", ["in_review", "approved"]).update(on_transition=[{"executor_action": "land"}]),
+            )
+        ),
+        "MISSION_DEFINITION_MALFORMED",
+        "in_review -> done lands",
+    ),
     "initial other than planned": (_in_lifecycle(lambda data: data.update(initial="claimed")), "LIFECYCLE_NOT_RECORDABLE", "'claimed'"),
     # An edge Events 12 cannot record unforced is refused at the move, not at supply (Operator
     # ruling, 25 Dec 2026): tests/status/test_recorded_lifecycle_legality.py.

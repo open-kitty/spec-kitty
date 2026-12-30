@@ -369,7 +369,7 @@ def _check_vendor_usage(check: bool, offline: bool, bump_options: Sequence[objec
 @app.command()
 def vendor(
     service: ServiceOption = DEFAULT_SERVICE,
-    tag: Annotated[str | None, typer.Option("--tag", help="The release tag to pin (vX.Y.Z for spec-kitty-events, service-vX.Y.Z for spec-kitty-charter).")] = None,
+    tag: Annotated[str | None, typer.Option("--tag", help="The release tag to pin (vX.Y.Z).")] = None,
     repository: Annotated[
         str | None,
         typer.Option(

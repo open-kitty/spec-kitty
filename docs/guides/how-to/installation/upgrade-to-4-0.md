@@ -50,15 +50,14 @@ Three words are used precisely here:
   [How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md).
   A project without that file is ungoverned, which is an ordinary, supported arrangement: Missions run, and
   `spec-kitty charter context` says that no provider is established.
-- **This release reads Charter `service-v0.1.0-rc.10`** (contract `0.2.0-rc.10`; not yet exercised by the governed
-  journey, see #8410), with the client `openkitty-charter-client` 0.2.0rc10 that the `charter` extra installs (no release on the release
-  index has that extra yet; install by the pre-release route in the
+- **This release reads Charter `v0.2.0`** (contract `0.2.0`; the governed journey is not yet qualified, see #8410), with
+  the client `openkitty-charter-client` 0.2.0 that the `charter` extra installs (no release on the release index has that
+  extra yet; install by the pre-release route in the
   [connect guide](../governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client)). It reads
-  only that exact contract version: a Charter `service-v0.1.0-rc.8` service (contract `0.2.0-rc.8`), or any other
-  version, is refused with `CHARTER_CONTRACT_MISMATCH`. A project running an earlier service upgrades it to
-  `service-v0.1.0-rc.10`, and registers its packs again as `schema_version` `"2.0"` packs: rc.10 refuses a stored pack
-  whose `pack.yaml` predates 2.0 (`pack_unreadable`), which includes every pack of Open Packs v0.3.0; Open Packs v0.4.0
-  publishes 2.0 packs.
+  every final `0.2.x` release of the contract; a release candidate, and `0.3` or later, is refused with
+  `CHARTER_CONTRACT_MISMATCH`. A project running a release candidate upgrades it to `v0.2.0`. Charter refuses a stored pack
+  whose `pack.yaml` predates `schema_version` `"2.0"` (`pack_unreadable`), which includes every pack of Open Packs v0.3.0:
+  register its packs again from Open Packs v0.4.0 or later.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
 - **Two diagnostics lost options and keys.** `spec-kitty verify-setup` no longer has `--check-files`, and its
   output no longer has the `file_integrity` key; the `spec-kitty agent status doctor` JSON no longer has `global_runtime`.

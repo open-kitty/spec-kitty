@@ -1204,7 +1204,7 @@ wheels = [
 
 [[package]]
 name = "openkitty-charter-client"
-version = "0.2.0rc13"
+version = "0.2.0"
 source = { registry = "https://open-kitty.github.io/spec-kitty/simple/" }
 dependencies = [
     { name = "pydantic" },
@@ -1214,7 +1214,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://github.com/open-kitty/spec-kitty-charter/releases/download/contract-charter-v0.2.0-rc.13/openkitty_charter_client-0.2.0rc13-py3-none-any.whl", hash = "sha256:32b51ba26482644993ee32f00900f04b8092d4936bce264e6d45dc237ef0be45" },
+    { url = "https://github.com/open-kitty/spec-kitty-charter/releases/download/v0.2.0/openkitty_charter_client-0.2.0-py3-none-any.whl", hash = "sha256:3f376d139f1aadf0bc48c3ab2e212b5edad84fcb5fe4cb2445a460558e445fa7" },
 ]
 
 [[package]]
@@ -2169,7 +2169,7 @@ requires-dist = [
     { name = "msgpack", marker = "extra == 'lint'", specifier = ">=1.2.3" },
     { name = "mutmut", marker = "extra == 'test'", specifier = ">=3.5.0" },
     { name = "mypy", marker = "extra == 'lint'", specifier = ">=1.10.0" },
-    { name = "openkitty-charter-client", marker = "extra == 'charter'", specifier = "==0.2.0rc13" },
+    { name = "openkitty-charter-client", marker = "extra == 'charter'", specifier = "==0.2.0" },
     { name = "openkitty-events-mission-status-client", specifier = ">=13.0.0,<14" },
     { name = "openkitty-events-mission-write-client", specifier = ">=13.0.0,<14" },
     { name = "packaging", specifier = ">=23.0" },

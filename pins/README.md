@@ -26,8 +26,8 @@ named the old organization; bump it with
 `--repository https://github.com/open-kitty/<repository>`.
 
 The events services release with spec-kitty-events, under its `v*` tags since `v13.0.0-rc.1`
-(ADR 2026-10-29-1); the charter service releases on its own `service-v*` line
-from its own repository (spec-kitty-charter ADR-0046). A service's tag, assets
+(ADR 2026-10-29-1); the charter service releases from its own repository under its
+`v*` tags since `v0.2.0` (spec-kitty-charter ADR-0103; its release candidates were tagged `service-v*`). A service's tag, assets
 and `SHA256SUMS` all live in that repository.
 
 ## What is pinned
@@ -37,7 +37,7 @@ and `SHA256SUMS` all live in that repository.
 - `write-service.source.yaml`: the write service from the same release. The CLI
   downloads and starts both on first use, for the commands that work on a Mission.
 - `charter-service.source.yaml`: the Charter service from spec-kitty-charter
-  `service-v0.1.0-rc.13`, a jar only (Java 25). It records and verifies the Charter release
+  `v0.2.0`, a jar only (Java 25). It records and verifies the Charter release
   core's Charter journey runs against (Operator ruling, 2026-12-20). The CLI never
   launches, fetches or requires it (`charter-service` is not launchable, so
   `spec-kitty service fetch --all` skips it); a governed project runs its own Charter service

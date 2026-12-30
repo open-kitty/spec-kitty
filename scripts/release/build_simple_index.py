@@ -30,7 +30,7 @@ same repository's ``v13.*`` releases it serves the two generated ledger clients 
 the checksum the release's ``SHA256SUMS`` records); the release's service-launch client wheel is
 not served. It also
 serves Charter's generated Python client, ``openkitty-charter-client``, from the
-``contract-charter-v*`` releases of open-kitty/spec-kitty-charter, for the CLI's optional
+``v*`` releases of open-kitty/spec-kitty-charter (``contract-charter-v*`` before 0.2.0), for the CLI's optional
 ``charter`` extra (ADR 2026-12-15-1, Amendment 2026-12-17 (b)). Those releases record each file's
 checksum in a ``<file>.sha256`` beside it rather than in a ``SHA256SUMS`` file; such a per-file
 checksum is read only for a wheel or sdist of a project its repository may supply.

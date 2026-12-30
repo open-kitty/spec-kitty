@@ -13,10 +13,10 @@ related:
 # How to fetch, verify and bump the pinned service binaries
 
 Core runs services it does not build: the write service, the Mission Status read service and the
-charter service. Each service releases on its own `service-vX.Y.Z` line in its own repository: the
+charter service. Each service releases under the `vX.Y.Z` tags of its own repository: the
 events services (write and read) in `spec-kitty-events`
 ([ADR 2026-10-29-1](../../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md)),
-the charter service in `spec-kitty-charter` (its ADR-0046). A release carries a portable jar,
+the charter service in `spec-kitty-charter` (its ADR-0103). A release carries a portable jar,
 native binaries for the targets the service's owner chooses to build, and - for the events
 services - the contract bundles and conformance fixtures, each with a SHA-256 digest. Native builds
 are optional ([ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md),
@@ -63,7 +63,7 @@ Nothing, on a platform with a native build (Linux x64 and arm64, Windows x64): t
 Mission download the Events write and read services (spec-kitty-events `v13.0.0`) on first use and start
 them. Every other platform, macOS included, needs Java 25 or later to run the pinned jar. See the
 [install guide](../../guides/how-to/installation/install-spec-kitty.md#the-events-services). The CLI never
-launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `service-v0.1.0-rc.13`);
+launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `v0.2.0`);
 that pin records and verifies the Charter release Core's Charter journey runs against. These commands help
 when the default is not enough:
 
@@ -87,7 +87,7 @@ when the default is not enough:
 Bump a pin only with the vendor command, never by hand:
 
 ```bash
-spec-kitty service vendor --service write-service --tag service-v0.2.0
+spec-kitty service vendor --service write-service --tag v13.0.0
 spec-kitty service vendor --service write-service --check
 git add pins/write-service.source.yaml && git commit
 ```
@@ -95,7 +95,8 @@ git add pins/write-service.source.yaml && git commit
 `vendor` reads the release's `SHA256SUMS`, downloads and hashes every asset it pins, and writes the
 lockfile. It prints the native targets the release has no build for. `--check` verifies the lockfile
 offline against the shape rules and, online, against the release. Tags follow
-`service-v<major>.<minor>.<patch>[-<pre-release>]`; build metadata (`+...`) is refused. The
+`v<major>.<minor>.<patch>[-<pre-release>]`, or `service-v...` for a release made before a repository moved to
+one tag line; build metadata (`+...`) is refused. The
 repository must be an `https://` or `file://` URL without credentials.
 
 The release repository defaults per service: `charter-service` to

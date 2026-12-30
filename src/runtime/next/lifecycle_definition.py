@@ -107,7 +107,9 @@ COMPLETES_WHEN_FIELDS: frozenset[str] = frozenset({"work_packages_in"})
 GUARD_ENTRY_FIELDS: frozenset[str] = frozenset({"ref", "config", "blocking"})
 #: The keys of a lifecycle file, of one of its states and of one of its transitions (``lifecycle.schema.json``).
 LIFECYCLE_FIELDS: frozenset[str] = frozenset({"schema_version", "id", "title", "description", "initial", "states", "transitions"})
-STATE_FIELDS: frozenset[str] = frozenset({"id", "title", "description", "terminal", "outcome"})
+STATE_FIELDS: frozenset[str] = frozenset({"id", "title", "description", "terminal", "outcome", "incorporation"})
+#: The one value a state's ``incorporation`` takes (Charter ADR-0099).
+INCORPORATION_EXCLUDED = "excluded"
 #: The key of a lifecycle transition naming the authority kind taking it requires (packs rc.7, ADR-0097 decision 2).
 AUTHORITY = "authority"
 LIFECYCLE_TRANSITION_FIELDS: frozenset[str] = frozenset({"from", "to", "event", "guard", ON_TRANSITION, AUTHORITY})
@@ -355,6 +357,9 @@ class LifecycleState:
     terminal: bool = False
     #: The terminal outcome an author declared (ADR-0089 decision 12), carried as written.
     outcome: str | None = None
+    #: Whether the state declares ``incorporation: excluded``: the contribution of a Work Package standing in it is
+    #: not to be incorporated (Charter ADR-0099). ``False`` means undeclared, which is no permission to incorporate.
+    excludes_incorporation: bool = False
 
 
 @dataclass(frozen=True)
@@ -641,12 +646,21 @@ class DefinitionResolver:
             raise self.reader.fail(at, "declares no transitions")
         edges = expand_transitions(transitions, states, f"{self.name}: {at}")
         lifecycle = RecordedLifecycle(id=bare, initial=initial, states=states, edges=edges)
+        self._check_exclusions(lifecycle, at)
         # Recordability first: a lifecycle this Core cannot record is refused for that, whatever its guards are.
         check_recordable(lifecycle, f"{self.name}: {at}")
         for entry, reference, where in named_guards:
             _check_config(entry, self.guard(reference, where), f"{self.name}: {where}")
             _check_config_events(entry, self.guards[entry.ref], lifecycle_events(lifecycle), f"{self.name}: {where}")
         return lifecycle
+
+    def _check_exclusions(self, lifecycle: RecordedLifecycle, at: str) -> None:
+        """No ``land`` edge enters or leaves a state that excludes its work: it would say both "incorporate" and "do not" (Charter ADR-0099)."""
+        excluding = {state.id for state in lifecycle.states if state.excludes_incorporation}
+        for edge in lifecycle.land_edges():
+            for state_id in edge:
+                if state_id in excluding:
+                    raise self.reader.fail(at, f"state {state_id!r} declares 'incorporation: excluded', but {' -> '.join(edge)} lands")
 
     def _states(self, data: Mapping[str, Any], at: str) -> tuple[LifecycleState, ...]:
         states: list[LifecycleState] = []
@@ -662,7 +676,17 @@ class DefinitionResolver:
             outcome = item.get("outcome")
             if outcome is not None and not terminal:
                 raise self.reader.fail(where, f"state {state_id!r} declares an outcome but is not terminal")
-            states.append(LifecycleState(id=state_id, title=self.reader.text(item, "title", where), terminal=terminal, outcome=outcome))
+            if "incorporation" in item and item["incorporation"] != INCORPORATION_EXCLUDED:
+                raise self.reader.fail(where, f"state {state_id!r}: 'incorporation' must be {INCORPORATION_EXCLUDED!r}, the only value it takes")
+            states.append(
+                LifecycleState(
+                    id=state_id,
+                    title=self.reader.text(item, "title", where),
+                    terminal=terminal,
+                    outcome=outcome,
+                    excludes_incorporation="incorporation" in item,
+                )
+            )
         if not states:
             raise self.reader.fail(at, "declares no states")
         return tuple(states)
