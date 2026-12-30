@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -96,14 +97,18 @@ def lanes_repo(tmp_path: Path) -> tuple[Path, Path]:
 
 @pytest.fixture
 def git_argv(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[list[str]]]:
-    """Record every ``git`` argv spawned through ``subprocess.Popen`` (run/check_output included)."""
+    """Record every ``git`` argv this thread spawns through ``subprocess.Popen`` (run/check_output included).
+
+    The ledger harness starts the next test's services on a background thread; its git calls are not the door's.
+    """
     recorded: list[list[str]] = []
+    test_thread = threading.get_ident()
     real_popen = subprocess.Popen
 
     class _RecordingPopen(real_popen):  # type: ignore[misc,valid-type]
         def __init__(self, args: Any, *popen_args: Any, **popen_kwargs: Any) -> None:
             argv = [str(part) for part in args] if isinstance(args, (list, tuple)) else [str(args)]
-            if argv and Path(argv[0]).name == "git":
+            if threading.get_ident() == test_thread and argv and Path(argv[0]).name == "git":
                 recorded.append(argv)
             super().__init__(args, *popen_args, **popen_kwargs)
 
