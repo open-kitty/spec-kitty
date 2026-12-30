@@ -14,9 +14,10 @@ scaffold, or the branch only) are the reason this test exists; a few cells that
 already have a full check elsewhere ride along because they cost one line each.
 
 The last two tests are not a refusal but a failure: a real ``pre-commit`` hook
-rejects the scaffold commit after the protected mint. The restored checkout and
-the deleted minted branch are pinned; that nothing at all is left behind is a
-strict xfail against #8646 (the scaffold stays, naming the deleted branch).
+rejects the scaffold commit after the Mission branch was minted. The restored
+checkout and the deleted minted branch are pinned; that nothing at all is left
+behind is the red-first ``p0_repro`` of open P0 #8646 (the scaffold stays, naming
+the deleted branch).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from specify_cli.core.mission_creation import (
 from specify_cli.core.owned_mission import resolve_owned_create_root
 from specify_cli.git.protection_policy import ProtectionConfigError
 from specify_cli.lanes.branch_naming import mission_branch_name
+from specify_cli.meta_keys import TopologySource
 from tests._factories import provision_test_charter
 from tests.core._mission_create_repo import (
     PRIMARY_BRANCH,
@@ -233,9 +235,8 @@ def test_a_refused_create_leaves_every_repository_in_reach_unchanged(cell: Cell,
 # --- a create that fails after the protected mint (a real hook, not a refusal) ------------
 
 
-def _protected_main_with_rejecting_hook(root: Path) -> Path:
-    """Protected ``main`` whose real ``pre-commit`` hook rejects every commit (no patch)."""
-    repo = _protected_main(root)
+def _add_rejecting_hook(repo: Path) -> Path:
+    """Give *repo* a real ``pre-commit`` hook that rejects every commit (no patch)."""
     hooks = Path(git(repo, "rev-parse", "--git-path", "hooks").strip())
     hook = (hooks if hooks.is_absolute() else repo / hooks) / "pre-commit"
     hook.parent.mkdir(parents=True, exist_ok=True)
@@ -244,18 +245,19 @@ def _protected_main_with_rejecting_hook(root: Path) -> Path:
     return repo
 
 
-def _hook_rejected_protected_mint(root: Path) -> tuple[Path, dict[str, str], dict[str, Any]]:
-    repo = _protected_main_with_rejecting_hook(root)
+def _hook_rejected_mint(repo: Path, **create_kwargs: Any) -> tuple[dict[str, str], dict[str, Any]]:
+    _add_rejecting_hook(repo)
     tips = branch_tips(repo)
     before = observe_state(repo, base_tips=tips)
     with pytest.raises(ScaffoldCommitFailedError, match="fixture hook: commit refused"):
-        create_mission_core(repo, "atomic-hook-mint", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True, mission=_MISSION_TYPE)
-    return repo, tips, before
+        _core(repo, "atomic-hook-mint", MissionTopology.SINGLE_BRANCH, **create_kwargs)()
+    return tips, before
 
 
 def test_a_hook_rejected_protected_mint_restores_the_checkout_and_deletes_the_minted_branch(tmp_path: Path) -> None:
     """What holds today: back on the target at its tip, the minted Mission branch gone."""
-    repo, tips, before = _hook_rejected_protected_mint(tmp_path)
+    repo = _protected_main(tmp_path)
+    tips, before = _hook_rejected_mint(repo)
 
     after = observe_state(repo, base_tips=tips)
     assert after["branches"] == before["branches"] == [PRIMARY_BRANCH]
@@ -264,8 +266,22 @@ def test_a_hook_rejected_protected_mint_restores_the_checkout_and_deletes_the_mi
     assert after["new_commits"] == {}
 
 
-@pytest.mark.xfail(strict=True, reason="#8646: the scaffold naming the deleted Mission branch is left untracked (retry makes a second Mission)")
-def test_a_hook_rejected_protected_mint_leaves_nothing_behind(tmp_path: Path) -> None:
-    repo, tips, before = _hook_rejected_protected_mint(tmp_path)
+@pytest.mark.p0_repro(issue=8646)
+@pytest.mark.parametrize(
+    ("build", "create_kwargs"),
+    [
+        pytest.param(_protected_main, {}, id="protected_target"),
+        # What ``agent mission create`` without ``--topology`` passes, on an unprotected topic branch.
+        pytest.param(build_repo, {"topology_source": TopologySource.DEFAULT}, id="default_create_unprotected"),
+    ],
+)
+def test_a_hook_rejected_mint_leaves_nothing_behind(build: Callable[[Path], Path], create_kwargs: dict[str, Any], tmp_path: Path) -> None:
+    """Intentional red-first P0 reproduction of #8646; it fails until the bug is fixed.
+
+    The rollback deletes the minted Mission branch but leaves the untracked
+    scaffold whose ``meta.json`` names it.
+    """
+    repo = build(tmp_path)
+    tips, before = _hook_rejected_mint(repo, **create_kwargs)
 
     assert observe_state(repo, base_tips=tips) == before
