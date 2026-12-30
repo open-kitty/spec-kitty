@@ -258,3 +258,6 @@ runs were repeated. The gallery transcripts are unchanged except for generated i
 - `kitty-events/` is no longer part of the landing: `main` now keeps the ledgers in their own worktree (`f633626663`).
 - With one line out of scope, that line lands without a review record. The transcript of the afternoon was
   taken before that fix reached this case.
+
+Repeated once more on #8744's head `447f6c813b`, after #8745 landed: all seventeen transcripts match the
+evening's except for generated ids, times and process ids.
