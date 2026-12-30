@@ -1,6 +1,8 @@
 .gradle/
-build/
-out/
+/build/
+/*/build/
+/out/
+/*/out/
 *.class
 .idea/
 *.iml
