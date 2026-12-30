@@ -1,0 +1,9 @@
+files:
+  - CustodyContentHash.yaml
+  - CustodyRef.yaml
+  - CustodyRevision.yaml
+  - CustodySelection.yaml
+  - CustodyState.yaml
+  - CustodyWorkspace.yaml
+  - ETag.yaml
+  - Link.yaml

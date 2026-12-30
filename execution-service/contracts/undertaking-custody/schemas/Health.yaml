@@ -1,0 +1,14 @@
+title: Health
+description: Whether the service serves requests, in the shape of Events' service-launch health. It carries no `_links`.
+type: object
+additionalProperties: false
+required: [status, instanceId]
+properties:
+  status:
+    type: string
+    enum: [ready, draining]
+    description: '`ready`: the service serves requests. `draining`: it is stopping and refuses new ones.'
+  instanceId:
+    type: string
+    pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    description: The ULID the service minted at start.

@@ -1,0 +1,25 @@
+get:
+  operationId: getBuild
+  tags: [Service]
+  summary: Which build is running.
+  description: The version, the commit and the build date stamped into the jar. `java -jar <jar> --version` prints the same version and commit.
+  responses:
+    '200':
+      description: The build identity.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/Build.yaml
+          examples:
+            build:
+              $ref: ../examples/Build.build.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

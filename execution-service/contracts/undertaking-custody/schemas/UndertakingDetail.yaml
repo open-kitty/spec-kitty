@@ -1,0 +1,30 @@
+title: UndertakingDetail
+description: >-
+  One undertaking with every branch that holds it. Relations: those of UndertakingSummary.
+type: object
+additionalProperties: false
+required: [undertakingId, arrangement, handle, title, type, createdAt, resolution, source, holders, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingSummary.yaml#/properties/undertakingId
+  arrangement:
+    $ref: UndertakingSummary.yaml#/properties/arrangement
+  handle:
+    $ref: UndertakingSummary.yaml#/properties/handle
+  title:
+    $ref: UndertakingSummary.yaml#/properties/title
+  type:
+    $ref: UndertakingSummary.yaml#/properties/type
+  createdAt:
+    $ref: UndertakingSummary.yaml#/properties/createdAt
+  resolution:
+    $ref: UndertakingSummary.yaml#/properties/resolution
+  source:
+    $ref: UndertakingSummary.yaml#/properties/source
+  holders:
+    type: array
+    items:
+      $ref: Holder.yaml
+    description: Every local and remote-tracking branch whose tip holds the undertaking, local branches first, by name.
+  _links:
+    $ref: UndertakingSummary.yaml#/properties/_links

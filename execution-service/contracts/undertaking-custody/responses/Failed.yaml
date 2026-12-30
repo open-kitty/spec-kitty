@@ -1,0 +1,8 @@
+description: '`internal_error`: the service failed. The body says nothing about why; the service log names the failure by its type.'
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      internal-error:
+        $ref: ../examples/Problem.internal-error.yaml

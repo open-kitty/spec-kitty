@@ -1,0 +1,6 @@
+name: artefact
+in: query
+required: true
+description: The `artefactId` a listing issued.
+schema:
+  $ref: ../schemas/ArtefactId.yaml

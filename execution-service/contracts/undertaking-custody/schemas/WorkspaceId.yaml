@@ -1,0 +1,6 @@
+title: WorkspaceId
+description: >-
+  The opaque name of a working place (a Git working tree of the repository): 16 lower-case
+  hexadecimal characters. It says nothing about where the working place is.
+type: string
+pattern: '^[0-9a-f]{16}$'

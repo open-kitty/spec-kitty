@@ -1,0 +1,15 @@
+title: ApiRoot
+description: >-
+  The API root: the one known place a client starts from. Relations: `self`, `undertakings` (the
+  list of undertakings), `handshake`, `health`, `build` and `service-desc` (this contract document,
+  RFC 8631).
+type: object
+additionalProperties: false
+required: [build, _links]
+properties:
+  build:
+    $ref: Build.yaml
+    description: Which build is running.
+  _links:
+    $ref: Links.yaml
+    description: The links a client starts from.

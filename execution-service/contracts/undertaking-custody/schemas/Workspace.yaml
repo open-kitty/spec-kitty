@@ -1,0 +1,23 @@
+title: Workspace
+description: 'A working place that holds the undertaking. Relation: `artefacts`, the files as they stand there.'
+type: object
+additionalProperties: false
+required: [workspaceId, ref, revision, drafts, _links]
+properties:
+  workspaceId:
+    $ref: WorkspaceId.yaml
+    description: The working place's opaque name.
+  ref:
+    type: [string, 'null']
+    description: The branch checked out there; null when its head is detached.
+  revision:
+    $ref: RevisionId.yaml
+    description: The commit checked out there.
+  drafts:
+    type: array
+    items:
+      $ref: Draft.yaml
+    description: The artefacts that differ there from that commit, by `artefactId`.
+  _links:
+    $ref: Links.yaml
+    description: '`artefacts`.'

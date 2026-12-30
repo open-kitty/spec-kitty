@@ -1,0 +1,10 @@
+description: >-
+  `service_draining` (the service is stopping), `repository_unavailable` (the repository cannot be
+  read), or `content_inaccessible` (the repository names an object and cannot supply it).
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      draining:
+        $ref: ../examples/Problem.draining.yaml

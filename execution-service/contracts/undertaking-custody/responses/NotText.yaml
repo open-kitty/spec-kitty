@@ -1,0 +1,8 @@
+description: '`artefact_not_text`: the artefact is not UTF-8 text.'
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      not-text:
+        $ref: ../examples/Problem.not-text.yaml

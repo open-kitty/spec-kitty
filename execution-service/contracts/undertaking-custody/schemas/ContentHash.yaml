@@ -1,0 +1,4 @@
+title: ContentHash
+description: The identity of content - `sha256:` followed by the SHA-256 of the bytes in lower-case hexadecimal.
+type: string
+pattern: '^sha256:[0-9a-f]{64}$'

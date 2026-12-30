@@ -1,0 +1,8 @@
+description: '`artefact_too_large`: the artefact is over the read cap (2 MiB).'
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      too-large:
+        $ref: ../examples/Problem.too-large.yaml

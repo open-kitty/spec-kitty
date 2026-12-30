@@ -1,0 +1,6 @@
+title: MaterialState
+description: >-
+  `committed`: the bytes of a commit. `working`: the bytes of a file in a working place, which may
+  differ from every commit and may change or vanish without a revision.
+type: string
+enum: [committed, working]

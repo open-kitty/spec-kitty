@@ -1,0 +1,19 @@
+files:
+  - ApiRoot.root.yaml
+  - ArtefactListing.committed.yaml
+  - Build.build.yaml
+  - Handshake.handshake.yaml
+  - Health.ready.yaml
+  - Problem.artefact-refused.yaml
+  - Problem.draining.yaml
+  - Problem.internal-error.yaml
+  - Problem.not-text.yaml
+  - Problem.selector-conflict.yaml
+  - Problem.source-ambiguous.yaml
+  - Problem.token-invalid.yaml
+  - Problem.too-large.yaml
+  - Problem.undertaking-not-found.yaml
+  - RevisionPage.history.yaml
+  - UndertakingDetail.resolved.yaml
+  - UndertakingPage.first.yaml
+  - WorkspaceListing.drafts.yaml

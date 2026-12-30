@@ -1,0 +1,22 @@
+summary: 'Output of the service on a scratch repository, 30 December 2026: two branches hold different material
+  and no rule settles it.'
+value:
+  type: about:blank
+  title: Conflict
+  status: 409
+  detail: several branches hold different material and no rule settles which is current; follow the artefacts
+    link of a candidate
+  code: undertaking_source_ambiguous
+  candidates:
+  - ref: refs/heads/one
+    revision: de2872d76f0059d057a3d6308eddb7fe929df63d
+    current: false
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000902/artefacts?ref=refs/heads/one
+  - ref: refs/heads/two
+    revision: 5d03b8800da5faf83b17637234468722eafc9aca
+    current: false
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000902/artefacts?ref=refs/heads/two

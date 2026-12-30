@@ -1,0 +1,47 @@
+summary: Output of the service on the spec-kitty repository, 30 December 2026, limit 2.
+value:
+  undertakingId: 01MAPJKZB214Z9QNQND5MAZMGB
+  artefactId: spec.md
+  source:
+    state: committed
+    revision: 4fb5c041543679dae634283a3dc32bd485b836ae
+    committedAt: '2026-12-28T22:17:25Z'
+    ref: null
+    selection: requested
+  items:
+  - revision: d73f559a485d917d9547a0685c42be4341aaa20e
+    committedAt: '2026-12-26T19:32:09Z'
+    authoredAt: '2026-12-26T19:32:09Z'
+    author: Claude
+    summary: 'plan: record the Operator''s ruling on the canceled-superseded attestation'
+    change: modified
+    contentHash: sha256:a4afb405df7103655069454ebd248a96cda4f4ee0a319eda66fc8134e7699e9f
+    size: 55876
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts?revision=d73f559a485d917d9547a0685c42be4341aaa20e
+      content:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/content?artefact=spec.md&revision=d73f559a485d917d9547a0685c42be4341aaa20e
+  - revision: ecf63db10b6a44a99cff7e0354d82ca861822a18
+    committedAt: '2026-12-26T19:03:08Z'
+    authoredAt: '2026-12-26T19:03:08Z'
+    author: Claude
+    summary: 'plan: record the Operator''s rulings on the canceled refusal scope and terminal reopen'
+    change: modified
+    contentHash: sha256:84bd34848965d54f95ab74d44794e65e689e6cb640058f83c625c2c974e94710
+    size: 55414
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts?revision=ecf63db10b6a44a99cff7e0354d82ca861822a18
+      content:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/content?artefact=spec.md&revision=ecf63db10b6a44a99cff7e0354d82ca861822a18
+  next: ecf63db10b6a44a99cff7e0354d82ca861822a18
+  _links:
+    self:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/revisions?artefact=spec.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae&limit=2
+    next:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/revisions?artefact=spec.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae&limit=2&after=ecf63db10b6a44a99cff7e0354d82ca861822a18
+    undertaking:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB
+    up:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts?revision=4fb5c041543679dae634283a3dc32bd485b836ae

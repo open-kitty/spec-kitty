@@ -1,0 +1,3 @@
+description: The identity of the bytes served.
+schema:
+  $ref: ../schemas/ContentHash.yaml

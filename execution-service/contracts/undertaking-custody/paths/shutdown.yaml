@@ -1,0 +1,16 @@
+post:
+  operationId: shutdown
+  tags: [Service]
+  summary: Ask the service to drain and exit.
+  description: Answers 202 before it exits, removes its endpoint file and exits 0 within 5 seconds.
+  responses:
+    '202':
+      description: The service drains and exits.
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml

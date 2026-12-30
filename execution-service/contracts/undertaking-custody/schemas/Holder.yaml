@@ -1,0 +1,20 @@
+title: Holder
+description: >-
+  A branch whose tip holds the undertaking. Relation: `artefacts`, the undertaking's artefacts as
+  that branch holds them.
+type: object
+additionalProperties: false
+required: [ref, revision, current, _links]
+properties:
+  ref:
+    type: string
+    description: 'A full ref name: `refs/heads/...` or `refs/remotes/...`.'
+  revision:
+    $ref: RevisionId.yaml
+    description: The ref's tip.
+  current:
+    type: boolean
+    description: Whether this ref holds the current material.
+  _links:
+    $ref: Links.yaml
+    description: '`artefacts`.'

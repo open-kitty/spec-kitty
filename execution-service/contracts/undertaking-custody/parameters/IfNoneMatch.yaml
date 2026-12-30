@@ -1,0 +1,7 @@
+name: If-None-Match
+in: header
+description: >-
+  Entity tags the client holds (RFC 9110). When one equals the answer's `ETag`, compared weakly, or
+  is `*`, the answer is 304 with no body.
+schema:
+  type: string

@@ -1,0 +1,35 @@
+summary: Output of the service on the spec-kitty repository, 30 December 2026; holders shortened to two of eleven.
+value:
+  undertakingId: 01MAPJKZB214Z9QNQND5MAZMGB
+  arrangement: mission
+  handle: authored-states-and-asset-guards-01MAPJKZ
+  title: Authored states and asset guards (S1b)
+  type: software-dev
+  createdAt: '2026-12-25T12:25:41.045042+00:00'
+  resolution: resolved
+  source:
+    state: committed
+    revision: 4fb5c041543679dae634283a3dc32bd485b836ae
+    committedAt: '2026-12-28T22:17:25Z'
+    ref: refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+    selection: recorded-branch
+  holders:
+  - ref: refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+    revision: 4fb5c041543679dae634283a3dc32bd485b836ae
+    current: true
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts?ref=refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+  - ref: refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ-lane-a
+    revision: f309325e94929d8a52f5cafb8285c5602640ae37
+    current: false
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts?ref=refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ-lane-a
+  _links:
+    self:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB
+    artefacts:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts
+    workspaces:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/workspaces

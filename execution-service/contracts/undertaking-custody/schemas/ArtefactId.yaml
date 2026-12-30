@@ -1,0 +1,7 @@
+title: ArtefactId
+description: >-
+  The name of an artefact within its undertaking, as a listing issued it: path segments joined
+  by `/`, none of them empty, `.` or `..`, none starting with a dot. It is not a path of the host.
+type: string
+minLength: 1
+maxLength: 512

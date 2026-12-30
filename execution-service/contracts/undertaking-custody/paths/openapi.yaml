@@ -1,0 +1,34 @@
+get:
+  operationId: getContract
+  tags: [Service]
+  summary: The contract document the service was built with.
+  description: >-
+    The bundled form of this contract, byte for byte as the jar packages it, with a strong `ETag`.
+    A request whose `If-None-Match` holds that tag is answered 304 with no body.
+  parameters:
+    - $ref: ../parameters/IfNoneMatch.yaml
+  responses:
+    '200':
+      description: This document.
+      headers:
+        ETag:
+          $ref: ../headers/ETag.yaml
+      content:
+        application/yaml:
+          schema:
+            type: string
+    '304':
+      description: The client's copy is current. No body.
+      headers:
+        ETag:
+          $ref: ../headers/ETag.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

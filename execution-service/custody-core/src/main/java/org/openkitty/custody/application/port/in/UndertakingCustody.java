@@ -1,0 +1,52 @@
+package org.openkitty.custody.application.port.in;
+
+import java.util.Objects;
+import java.util.Optional;
+import org.openkitty.custody.domain.CustodyException;
+import org.openkitty.custody.domain.CustodyException.Code;
+import org.openkitty.custody.domain.Model.ArtefactListing;
+import org.openkitty.custody.domain.Model.Content;
+import org.openkitty.custody.domain.Model.RevisionPage;
+import org.openkitty.custody.domain.Model.UndertakingDetail;
+import org.openkitty.custody.domain.Model.UndertakingPage;
+import org.openkitty.custody.domain.Model.WorkspaceListing;
+
+/**
+ * Read-only undertaking custody, as its consumers use it: which undertakings the store holds, which artefacts each holds,
+ * what an artefact says now or at a revision, and which revisions it has. Every refusal is a {@link CustodyException}.
+ */
+public interface UndertakingCustody {
+
+  /** One page of undertakings, newest identity first; {@code cursor} is the {@code next} of the page before. */
+  UndertakingPage undertakings(int pageSize, Optional<String> cursor);
+
+  UndertakingDetail undertaking(String undertakingId);
+
+  ArtefactListing artefacts(String undertakingId, Selector selector);
+
+  Content content(String undertakingId, String artefactId, Selector selector);
+
+  /**
+   * One page of the commits that changed the artefact, newest first, in the history of the current source, of a ref or of
+   * a revision; {@code after} is the {@code next} of the page before. A workspace has no revisions and is refused.
+   */
+  RevisionPage revisions(String undertakingId, String artefactId, Selector selector, int limit, Optional<String> after);
+
+  WorkspaceListing workspaces(String undertakingId);
+
+  /** Which of {@code ref}, {@code revision} and {@code workspace} a request named; at most one. */
+  record Selector(Optional<String> ref, Optional<String> revision, Optional<String> workspace) {
+
+    public static final Selector CURRENT = new Selector(Optional.empty(), Optional.empty(), Optional.empty());
+
+    public Selector {
+      Objects.requireNonNull(ref, "ref");
+      Objects.requireNonNull(revision, "revision");
+      Objects.requireNonNull(workspace, "workspace");
+      if (ref.stream().count() + revision.stream().count() + workspace.stream().count() > 1) {
+        throw CustodyException.of(Code.SELECTOR_CONFLICT, "name at most one of ref, revision and workspace");
+      }
+    }
+
+  }
+}

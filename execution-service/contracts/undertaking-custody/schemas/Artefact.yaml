@@ -1,0 +1,43 @@
+title: Artefact
+description: >-
+  One authored artefact of an undertaking at the listing's source. Relations: `content` (its bytes
+  at that source; absent when it is not readable) and `revisions` (its committed history as of that
+  source; absent for a working file that was never committed).
+type: object
+additionalProperties: false
+required: [artefactId, kind, mediaType, size, contentHash, readable, unreadableReason, _links]
+properties:
+  artefactId:
+    $ref: ArtefactId.yaml
+    description: The artefact's name within the undertaking.
+  kind:
+    type: [string, 'null']
+    description: What the undertaking's recorded definition calls this artefact; null when it declares none.
+  mediaType:
+    type: string
+    description: The media type the content route serves it with, from its file name.
+  size:
+    type: integer
+    minimum: 0
+    description: The size in bytes.
+  contentHash:
+    oneOf:
+      - $ref: ContentHash.yaml
+      - type: 'null'
+    description: The identity of the bytes; null when the artefact is not readable.
+  readable:
+    type: boolean
+    description: Whether the content route serves it.
+  unreadableReason:
+    type: [string, 'null']
+    enum: [artefact_not_text, artefact_too_large, content_inaccessible, null]
+    description: Why not, as the code the content route would answer; null when readable.
+  draft:
+    type: [string, 'null']
+    enum: [added, modified, null]
+    description: >-
+      Present only in a working listing: how the file differs from the commit checked out, or null
+      when it does not.
+  _links:
+    $ref: Links.yaml
+    description: '`content` and `revisions`, each pinned to the listing''s source.'

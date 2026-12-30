@@ -1,0 +1,8 @@
+summary: Output of the service on the spec-kitty repository, 30 December 2026; repositoryId is the digest of an
+  example path.
+value:
+  protocolVersions:
+  - 1
+  serviceVersion: 0.1.0-SNAPSHOT
+  instanceId: 01MB3BV7PYZ59XQNMA401XY3XJ
+  repositoryId: 1b11512b054ec125c5ec6c617b756ec75944892cc373aade2369d036a5751e9c

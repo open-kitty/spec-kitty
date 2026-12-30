@@ -1,0 +1,7 @@
+name: pageCursor
+in: query
+description: The `next` of the previous page. A client follows the page's `next` link instead of building this.
+schema:
+  type: string
+  minLength: 1
+  maxLength: 128

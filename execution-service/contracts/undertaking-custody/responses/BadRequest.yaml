@@ -1,0 +1,13 @@
+description: >-
+  `revision_invalid` (not a full commit id, or an `after` that is not a revision of the artefact),
+  `ref_invalid`, `artefact_invalid`, `page_cursor_invalid`, `selector_conflict` (more than one of
+  `ref`, `revision` and `workspace`, or `workspace` on the revisions route), `parameter_invalid`
+  (`pageSize` or `limit` is not a whole number in its range, or a query parameter is given more
+  than once), or `bad_request` (a request the server could not read).
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      selector-conflict:
+        $ref: ../examples/Problem.selector-conflict.yaml

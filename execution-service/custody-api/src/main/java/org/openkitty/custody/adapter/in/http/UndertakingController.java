@@ -1,0 +1,152 @@
+package org.openkitty.custody.adapter.in.http;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.openkitty.custody.application.port.in.UndertakingCustody;
+import org.openkitty.custody.application.port.in.UndertakingCustody.Selector;
+import org.openkitty.custody.adapter.in.http.Hrefs.Pin;
+import java.util.Optional;
+import java.util.Objects;
+import org.openkitty.custody.domain.CustodyException;
+import org.openkitty.custody.domain.CustodyException.Code;
+import org.openkitty.custody.domain.Model.Content;
+import org.openkitty.custody.domain.Model.MaterialState;
+import org.openkitty.custody.domain.Model.Source;
+import org.openkitty.custody.adapter.in.http.Problems.ParameterInvalid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The undertaking and artefact routes of the contract. Parameters arrive as text, so each is refused with the contract's own code. */
+@RestController
+@RequestMapping("/api/v1/undertakings")
+class UndertakingController {
+
+  private static final int DEFAULT_PAGE = 50;
+  private static final int MAX_PAGE = 200;
+  private static final int MAX_CURSOR = 128;
+
+  private final UndertakingCustody custody;
+
+  UndertakingController(UndertakingCustody custody) {
+    this.custody = Objects.requireNonNull(custody, "custody");
+  }
+
+  private static Selector selector(String ref, String revision, String workspace) {
+    return new Selector(Optional.ofNullable(ref), Optional.ofNullable(revision), Optional.ofNullable(workspace));
+  }
+
+  @GetMapping
+  Map<String, Object> list(@RequestParam(required = false) String pageSize, @RequestParam(required = false) String pageCursor) {
+    if (pageCursor != null && (pageCursor.isEmpty() || pageCursor.length() > MAX_CURSOR)) {
+      throw CustodyException.of(Code.PAGE_CURSOR_INVALID, "the cursor is not one this service issued");
+    }
+    int size = bounded("pageSize", pageSize);
+    Optional<String> cursor = Optional.ofNullable(pageCursor);
+    return Bodies.page(custody.undertakings(size, cursor), size, cursor);
+  }
+
+  @GetMapping("/{undertakingId}")
+  Map<String, Object> get(@PathVariable String undertakingId) {
+    return Bodies.detail(custody.undertaking(undertakingId));
+  }
+
+  @GetMapping("/{undertakingId}/artefacts")
+  Map<String, Object> artefacts(
+      @PathVariable String undertakingId,
+      @RequestParam(required = false) String ref,
+      @RequestParam(required = false) String revision,
+      @RequestParam(required = false) String workspace) {
+    Selector selector = selector(ref, revision, workspace);
+    return Bodies.listing(custody.artefacts(undertakingId, selector), selector);
+  }
+
+  @GetMapping("/{undertakingId}/artefacts/content")
+  ResponseEntity<byte[]> content(
+      @PathVariable String undertakingId,
+      @RequestParam(required = false) String artefact,
+      @RequestParam(required = false) String ref,
+      @RequestParam(required = false) String revision,
+      @RequestParam(required = false) String workspace,
+      @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+    Content content = custody.content(undertakingId, required(artefact), selector(ref, revision, workspace));
+    Source source = content.source();
+    String etag = "\"" + content.contentHash() + "\"";
+    HttpHeaders headers = new HttpHeaders();
+    headers.set(HttpHeaders.ETAG, etag);
+    headers.set(HttpHeaders.LINK, links(content));
+    headers.set("Custody-State", source.state().wire());
+    headers.set("Custody-Revision", source.revision());
+    source.ref().ifPresent(named -> headers.set("Custody-Ref", Hrefs.encoded(named)));
+    headers.set("Custody-Selection", source.selection().wire());
+    headers.set("Custody-Content-Hash", content.contentHash());
+    source.workspace().ifPresent(place -> headers.set("Custody-Workspace", place));
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.setCacheControl("no-cache");
+    if (ETags.matches(ifNoneMatch, etag)) {
+      return ResponseEntity.status(HttpStatus.NOT_MODIFIED).headers(headers).build();
+    }
+    return ResponseEntity.ok().headers(headers).contentType(MediaType.parseMediaType(content.mediaType() + ";charset=utf-8")).body(content.bytes());
+  }
+
+  /** The RFC 8288 links of a content answer: the listing it belongs to and, for committed material, its revisions. */
+  private static String links(Content content) {
+    Pin pin = Pin.of(content.source());
+    String up = "<" + Hrefs.artefacts(content.undertakingId(), pin) + ">; rel=\"up\"";
+    return content.source().state() == MaterialState.WORKING
+        ? up
+        : up + ", <" + Hrefs.revisions(content.undertakingId(), content.artefactId(), pin) + ">; rel=\"revisions\"";
+  }
+
+  @GetMapping("/{undertakingId}/artefacts/revisions")
+  Map<String, Object> revisions(
+      @PathVariable String undertakingId,
+      @RequestParam(required = false) String artefact,
+      @RequestParam(required = false) String ref,
+      @RequestParam(required = false) String revision,
+      @RequestParam(required = false) String workspace,
+      @RequestParam(required = false) String limit,
+      @RequestParam(required = false) String after) {
+    if (workspace != null) {
+      throw CustodyException.of(Code.SELECTOR_CONFLICT, "revisions are those of the current source, of a ref or of a revision; a workspace has none");
+    }
+    Selector selector = selector(ref, revision, null);
+    int size = bounded("limit", limit);
+    Optional<String> from = Optional.ofNullable(after);
+    return Bodies.revisions(custody.revisions(undertakingId, required(artefact), selector, size, from), selector, size, from);
+  }
+
+  @GetMapping("/{undertakingId}/workspaces")
+  Map<String, Object> workspaces(@PathVariable String undertakingId) {
+    return Bodies.workspaces(custody.workspaces(undertakingId));
+  }
+
+  private static String required(String artefact) {
+    if (artefact == null) {
+      throw CustodyException.of(Code.ARTEFACT_INVALID, "the artefact parameter is required");
+    }
+    return artefact;
+  }
+
+  private static int bounded(String name, String value) {
+    if (value == null) {
+      return DEFAULT_PAGE;
+    }
+    try {
+      int number = Integer.parseInt(value);
+      if (number >= 1 && number <= MAX_PAGE) {
+        return number;
+      }
+    } catch (NumberFormatException notANumber) {
+      // falls through
+    }
+    throw new ParameterInvalid(name + " is a whole number from 1 to " + MAX_PAGE);
+  }
+}

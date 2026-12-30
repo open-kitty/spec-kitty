@@ -1,0 +1,43 @@
+title: UndertakingSummary
+description: >-
+  One undertaking and where its current material is. Relations: `self`, `workspaces`, and
+  `artefacts` when the source is resolved. An ambiguous undertaking has no `artefacts` relation:
+  its detail lists the holders, each with its own.
+type: object
+additionalProperties: false
+required: [undertakingId, arrangement, handle, title, type, createdAt, resolution, source, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking's identity.
+  arrangement:
+    type: string
+    enum: [mission]
+    description: How the repository lays the undertaking out. Today always `mission`.
+  handle:
+    type: string
+    description: The human handle from the undertaking's own record (a Mission's slug). Repository content.
+  title:
+    type: [string, 'null']
+    description: The display name from the undertaking's own record at the source. Repository content.
+  type:
+    type: [string, 'null']
+    description: The undertaking's type from its own record (a Mission Type id).
+  createdAt:
+    type: [string, 'null']
+    format: date-time
+    description: When the undertaking was created, as its own record says; null when it records no timestamp.
+  resolution:
+    type: string
+    enum: [resolved, ambiguous]
+    description: >-
+      `resolved`: the rules chose one source. `ambiguous`: several branches hold different material
+      and no rule settles which is current; the consumer names one with `ref`.
+  source:
+    oneOf:
+      - $ref: Source.yaml
+      - type: 'null'
+    description: The current source; null exactly when `resolution` is `ambiguous`.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, `workspaces`, and `artefacts` when resolved.'

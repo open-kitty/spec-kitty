@@ -1,7 +1,10 @@
-// Root project: shared conventions only. Java 25 bytecode (`--release 25`) on whatever JDK (25 or later) runs Gradle.
+// Root project: shared conventions only. Java 25 bytecode (`--release 25`) from a Java 25 toolchain.
+// `-Pcustody.javaVersion=<n>` builds with another JDK (25 or later); the bytecode stays Java 25.
 plugins {
     alias(libs.plugins.spring.boot) apply false
 }
+
+val custodyJavaVersion = providers.gradleProperty("custody.javaVersion").map(String::toInt).orElse(25).get()
 
 allprojects {
     group = "org.open-kitty"
@@ -10,6 +13,12 @@ allprojects {
 
 subprojects {
     apply(plugin = "java")
+
+    extensions.configure<JavaPluginExtension> {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(custodyJavaVersion)
+        }
+    }
 
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
@@ -25,8 +34,11 @@ subprojects {
         }
     }
 
+    // Reproducible archives: no timestamps, a fixed file order, fixed permissions.
     tasks.withType<AbstractArchiveTask>().configureEach {
         isPreserveFileTimestamps = false
         isReproducibleFileOrder = true
+        dirPermissions { unix("755") }
+        filePermissions { unix("644") }
     }
 }

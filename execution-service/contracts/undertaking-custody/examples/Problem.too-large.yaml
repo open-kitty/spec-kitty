@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 30 December 2026.
+value:
+  type: about:blank
+  title: Content Too Large
+  status: 413
+  detail: the artefact is over the read cap of 2 MiB
+  code: artefact_too_large

@@ -1,0 +1,249 @@
+package org.openkitty.custody.adapter.in.http;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.openkitty.custody.adapter.in.http.Hrefs.Pin;
+import org.openkitty.custody.application.port.in.UndertakingCustody.Selector;
+import org.openkitty.custody.domain.Model.Artefact;
+import org.openkitty.custody.domain.Model.ArtefactListing;
+import org.openkitty.custody.domain.Model.Change;
+import org.openkitty.custody.domain.Model.Draft;
+import org.openkitty.custody.domain.Model.Holder;
+import org.openkitty.custody.domain.Model.MaterialState;
+import org.openkitty.custody.domain.Model.Revision;
+import org.openkitty.custody.domain.Model.RevisionPage;
+import org.openkitty.custody.domain.Model.Source;
+import org.openkitty.custody.domain.Model.UndertakingDetail;
+import org.openkitty.custody.domain.Model.UndertakingPage;
+import org.openkitty.custody.domain.Model.UndertakingSummary;
+import org.openkitty.custody.domain.Model.Wire;
+import org.openkitty.custody.domain.Model.Workspace;
+import org.openkitty.custody.domain.Model.WorkspaceListing;
+import org.openkitty.custody.launch.BuildIdentity;
+
+/**
+ * The JSON shapes of the contract, written by hand so each key is present, null or absent exactly as its schema says, with
+ * the links of each resource ({@code _links}). The domain's answers come in; maps go out; nothing of this goes back in.
+ */
+final class Bodies {
+
+  private static final String LINKS = "_links";
+  private static final String SELF = "self";
+  private static final String ARTEFACTS = "artefacts";
+  private static final String CONTENT = "content";
+  private static final String UNDERTAKING = "undertaking";
+
+  private Bodies() {}
+
+  /** A key that is always present and null when there is nothing to say. */
+  private static <T> Object orNull(Optional<T> value) {
+    return value.<Object>map(present -> present instanceof Wire wire ? wire.wire() : present).orElse(null);
+  }
+
+  private static Map<String, Object> links() {
+    return new LinkedHashMap<>();
+  }
+
+  static Map<String, Object> build(BuildIdentity build) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("version", build.version());
+    body.put("commit_sha", build.commitSha());
+    body.put("build_date", build.buildDate());
+    return body;
+  }
+
+  static Map<String, Object> root(BuildIdentity build) {
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.root()));
+    links.put("undertakings", Hrefs.link(Hrefs.undertakings()));
+    links.put("handshake", Hrefs.link(Hrefs.service("handshake")));
+    links.put("health", Hrefs.link(Hrefs.service("health")));
+    links.put("build", Hrefs.link(Hrefs.service("build")));
+    links.put("service-desc", Hrefs.link(Hrefs.service("openapi.yaml")));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("build", build(build));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> holder(String undertakingId, Holder holder) {
+    Map<String, Object> links = links();
+    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, Pin.ref(holder.ref()))));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("ref", holder.ref());
+    body.put("revision", holder.revision());
+    body.put("current", holder.current());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> source(Source source) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("state", source.state().wire());
+    body.put("revision", source.revision());
+    body.put("committedAt", source.committedAt());
+    body.put("ref", orNull(source.ref()));
+    body.put("selection", source.selection().wire());
+    source.workspace().ifPresent(workspace -> body.put("workspace", workspace));
+    return body;
+  }
+
+  static Map<String, Object> summary(UndertakingSummary summary) {
+    String id = summary.undertakingId();
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.undertaking(id)));
+    // An ambiguous undertaking has no current artefacts; its holders each link to their own.
+    summary.source().ifPresent(resolved -> links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(id, Pin.CURRENT))));
+    links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("arrangement", summary.arrangement());
+    body.put("handle", summary.handle());
+    body.put("title", orNull(summary.title()));
+    body.put("type", orNull(summary.type()));
+    body.put("createdAt", orNull(summary.createdAt()));
+    body.put("resolution", summary.source().isPresent() ? "resolved" : "ambiguous");
+    body.put("source", orNull(summary.source().map(Bodies::source)));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> detail(UndertakingDetail detail) {
+    Map<String, Object> body = summary(detail.summary());
+    Object links = body.remove(LINKS);
+    body.put("holders", detail.holders().stream().map(holder -> holder(detail.summary().undertakingId(), holder)).toList());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> page(UndertakingPage page, int pageSize, Optional<String> cursor) {
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.undertakings(pageSize, cursor)));
+    page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.undertakings(pageSize, Optional.of(next)))));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("items", page.items().stream().map(Bodies::summary).toList());
+    body.put("next", orNull(page.next()));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> listing(ArtefactListing listing, Selector asked) {
+    String id = listing.undertakingId();
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.artefacts(id, Pin.of(asked))));
+    links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("source", source(listing.source()));
+    body.put(ARTEFACTS, listing.artefacts().stream().map(artefact -> artefact(id, artefact, listing.source())).toList());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> artefact(String undertakingId, Artefact artefact, Source source) {
+    boolean working = source.state() == MaterialState.WORKING;
+    Map<String, Object> links = links();
+    if (artefact.unreadable().isEmpty()) {
+      links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, artefact.artefactId(), Pin.of(source))));
+    }
+    // A working file that was never committed has no revisions.
+    if (artefact.draft().filter(Change.ADDED::equals).isEmpty()) {
+      links.put("revisions", Hrefs.link(Hrefs.revisions(undertakingId, artefact.artefactId(), Pin.revision(source.revision()))));
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("artefactId", artefact.artefactId());
+    body.put("kind", orNull(artefact.kind()));
+    body.put("mediaType", artefact.mediaType());
+    body.put("size", artefact.size());
+    body.put("contentHash", orNull(artefact.contentHash()));
+    body.put("readable", artefact.unreadable().isEmpty());
+    body.put("unreadableReason", orNull(artefact.unreadable()));
+    if (working) {
+      body.put("draft", orNull(artefact.draft()));
+    }
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> revisions(RevisionPage page, Selector asked, int limit, Optional<String> after) {
+    String id = page.undertakingId();
+    Pin pin = Pin.of(asked);
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.revisions(id, page.artefactId(), pin, limit, after)));
+    page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.revisions(id, page.artefactId(), pin, limit, Optional.of(next)))));
+    links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    links.put("up", Hrefs.link(Hrefs.artefacts(id, pin)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("artefactId", page.artefactId());
+    body.put("source", source(page.source()));
+    body.put("items", page.items().stream().map(revision -> revision(id, page.artefactId(), revision)).toList());
+    body.put("next", orNull(page.next()));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> revision(String undertakingId, String artefactId, Revision revision) {
+    Pin then = Pin.revision(revision.revision());
+    Map<String, Object> links = links();
+    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, then)));
+    if (revision.change() != Change.DELETED && revision.contentHash().isPresent()) {
+      links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, artefactId, then)));
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("revision", revision.revision());
+    body.put("committedAt", revision.committedAt());
+    revision.authoredAt().ifPresent(at -> body.put("authoredAt", at));
+    revision.author().ifPresent(author -> body.put("author", author));
+    body.put("summary", revision.summary());
+    body.put("change", revision.change().wire());
+    body.put("contentHash", orNull(revision.contentHash()));
+    body.put("size", orNull(revision.size()));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> workspaces(WorkspaceListing listing) {
+    String id = listing.undertakingId();
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.workspaces(id)));
+    if (listing.onABranch()) {
+      links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("workspaces", listing.workspaces().stream().map(workspace -> workspace(id, workspace)).toList());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> workspace(String undertakingId, Workspace workspace) {
+    Pin there = Pin.workspace(workspace.workspaceId());
+    Map<String, Object> links = links();
+    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, there)));
+    List<Map<String, Object>> drafts = workspace.drafts().stream().map(draft -> draft(undertakingId, draft, there)).toList();
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("workspaceId", workspace.workspaceId());
+    body.put("ref", orNull(workspace.ref()));
+    body.put("revision", workspace.revision());
+    body.put("drafts", drafts);
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> draft(String undertakingId, Draft draft, Pin there) {
+    Map<String, Object> links = links();
+    if (draft.change() != Change.DELETED) {
+      links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, draft.artefactId(), there)));
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("artefactId", draft.artefactId());
+    body.put("change", draft.change().wire());
+    body.put("modifiedAt", orNull(draft.modifiedAt()));
+    body.put(LINKS, links);
+    return body;
+  }
+}

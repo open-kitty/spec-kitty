@@ -1,0 +1,32 @@
+get:
+  operationId: listWorkspaces
+  tags: [Artefacts]
+  summary: The working places that hold the undertaking, and their uncommitted drafts.
+  description: >-
+    One entry per working place (a Git working tree of the repository) whose files include the
+    undertaking, with the artefacts that differ there from the commit it has checked out. A working
+    place is named by an opaque `workspaceId`, never by its path.
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+  responses:
+    '200':
+      description: The working places and their drafts.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/WorkspaceListing.yaml
+          examples:
+            drafts:
+              $ref: ../examples/WorkspaceListing.drafts.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

@@ -1,0 +1,3 @@
+description: A strong entity tag of the bytes served. Send it back as `If-None-Match`.
+schema:
+  type: string

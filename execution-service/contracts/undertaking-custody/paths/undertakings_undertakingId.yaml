@@ -1,0 +1,31 @@
+get:
+  operationId: getUndertaking
+  tags: [Undertakings]
+  summary: One undertaking, with every branch that holds it.
+  description: >-
+    The undertaking's record, its current source and its holders. When the source is ambiguous the
+    holders are the way on: each carries a link to the artefacts as that branch holds them.
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+  responses:
+    '200':
+      description: The undertaking.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/UndertakingDetail.yaml
+          examples:
+            resolved:
+              $ref: ../examples/UndertakingDetail.resolved.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

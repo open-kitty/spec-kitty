@@ -1,0 +1,33 @@
+summary: 'Output of the service on a scratch repository, 30 December 2026: one modified, one added and one deleted
+  file.'
+value:
+  undertakingId: 01JZZZZZZZZZZZZZZZZZ000901
+  workspaces:
+  - workspaceId: d17ac969b0b0623c
+    ref: refs/heads/main
+    revision: d0bf75540217963481f897b96be838296ab88b40
+    drafts:
+    - artefactId: notes.md
+      change: added
+      modifiedAt: '2026-12-30T11:37:12Z'
+      _links:
+        content:
+          href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000901/artefacts/content?artefact=notes.md&workspace=d17ac969b0b0623c
+    - artefactId: plan.md
+      change: deleted
+      modifiedAt: null
+      _links: {}
+    - artefactId: spec.md
+      change: modified
+      modifiedAt: '2026-12-30T11:37:12Z'
+      _links:
+        content:
+          href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000901/artefacts/content?artefact=spec.md&workspace=d17ac969b0b0623c
+    _links:
+      artefacts:
+        href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000901/artefacts?workspace=d17ac969b0b0623c
+  _links:
+    self:
+      href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000901/workspaces
+    undertaking:
+      href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000901

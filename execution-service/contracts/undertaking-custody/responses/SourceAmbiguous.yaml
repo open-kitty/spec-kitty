@@ -1,0 +1,11 @@
+description: >-
+  `undertaking_source_ambiguous`: several branches hold different material for the undertaking and
+  no rule settles which is current. `candidates` lists one branch for each; follow a candidate's
+  `artefacts` link.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      source-ambiguous:
+        $ref: ../examples/Problem.source-ambiguous.yaml

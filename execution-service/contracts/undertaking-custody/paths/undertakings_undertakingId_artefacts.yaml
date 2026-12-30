@@ -1,0 +1,38 @@
+get:
+  operationId: listArtefacts
+  tags: [Artefacts]
+  summary: The eligible authored artefacts of an undertaking.
+  description: >-
+    The artefacts at the current source, or at the `ref`, `revision` or `workspace` named. An
+    artefact is listed when it is a regular file of the undertaking, has no dot segment, is no
+    symbolic link or submodule, has no credential-like name and is not another service's record.
+    Each artefact links to its content and its revisions at the same source.
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+    - $ref: ../parameters/Ref.yaml
+    - $ref: ../parameters/Revision.yaml
+    - $ref: ../parameters/Workspace.yaml
+  responses:
+    '200':
+      description: The artefacts at one source.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/ArtefactListing.yaml
+          examples:
+            committed:
+              $ref: ../examples/ArtefactListing.committed.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '409':
+      $ref: ../responses/SourceAmbiguous.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

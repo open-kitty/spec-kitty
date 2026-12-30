@@ -1,0 +1,3 @@
+description: Whether the bytes are committed material or a working draft.
+schema:
+  $ref: ../schemas/MaterialState.yaml

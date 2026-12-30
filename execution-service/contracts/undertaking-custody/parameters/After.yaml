@@ -1,0 +1,5 @@
+name: after
+in: query
+description: Return revisions older than this one, the `next` of the previous page. A client follows the page's `next` link instead of building this.
+schema:
+  $ref: ../schemas/RevisionId.yaml

@@ -1,0 +1,57 @@
+title: EndpointFile
+description: >-
+  The content of <state-dir>/endpoint.json, which the service publishes when it is ready and
+  removes when it stops (LAUNCH.md). It is not a response of any route, so the bundle does not carry
+  it. The keys have the names, order and forms of Events' endpoint file, without `storage_dir`: the
+  repository is the store.
+type: object
+additionalProperties: false
+required: [schema_version, host, port, token, instance_id, pid, protocol_versions, started_at, contract]
+properties:
+  schema_version:
+    const: 1
+    description: The version of this file's form.
+  host:
+    const: 127.0.0.1
+    description: The loopback address the service listens on, the only one it binds.
+  port:
+    type: integer
+    minimum: 1
+    maximum: 65535
+    description: The port the operating system picked.
+  token:
+    type: string
+    pattern: '^[A-Za-z0-9_-]{43}$'
+    description: 'The bearer token of this instance: 32 random bytes, URL-safe base64 without padding, new at every start.'
+  instance_id:
+    type: string
+    pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    description: The ULID the service minted at start; the handshake and the health answer it.
+  pid:
+    type: integer
+    minimum: 1
+    description: The process id of the service.
+  protocol_versions:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items:
+      type: integer
+      minimum: 1
+    description: The launch protocol versions the service speaks.
+  started_at:
+    type: string
+    format: date-time
+    description: When the service started.
+  contract:
+    type: object
+    additionalProperties: false
+    required: [name, version]
+    description: The contract the service implements.
+    properties:
+      name:
+        const: undertaking-custody
+        description: The contract module's name.
+      version:
+        type: string
+        description: The `info.version` of the contract document the service was built with.

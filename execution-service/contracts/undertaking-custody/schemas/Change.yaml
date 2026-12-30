@@ -1,0 +1,6 @@
+title: Change
+description: >-
+  How a revision changed an artefact, or how a working file differs from the commit its working
+  place has checked out.
+type: string
+enum: [added, modified, deleted]

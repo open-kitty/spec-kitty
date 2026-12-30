@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 30 December 2026.
+value:
+  type: about:blank
+  title: Unsupported Media Type
+  status: 415
+  detail: the artefact is not UTF-8 text
+  code: artefact_not_text

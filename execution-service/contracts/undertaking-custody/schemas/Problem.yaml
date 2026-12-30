@@ -1,0 +1,36 @@
+title: Problem
+description: >-
+  The body of every non-2xx answer: an RFC 9457 problem with a stable `code`. Consumers branch on
+  `code`, never on `title` or `detail`. No problem carries a path of the host.
+type: object
+additionalProperties: false
+required: [type, title, status, code]
+properties:
+  type:
+    type: string
+    description: Always `about:blank`; the `code` identifies the problem.
+  title:
+    type: string
+    description: The reason phrase of the status.
+  status:
+    type: integer
+    minimum: 400
+    maximum: 599
+    description: The HTTP status of the answer.
+  detail:
+    type: string
+    description: A sentence for a person. Not stable.
+  code:
+    $ref: ProblemCode.yaml
+    description: The stable code.
+  reason:
+    type: string
+    enum: [dot_segment, symbolic_link, credential_name, events_record, not_a_file, outside_undertaking]
+    description: Why an artefact is not eligible. Present only with `artefact_refused`.
+  candidates:
+    type: array
+    items:
+      $ref: Holder.yaml
+    description: >-
+      One branch for each state the rules could not choose between, each with an `artefacts` link.
+      Present only with `undertaking_source_ambiguous`.

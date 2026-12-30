@@ -1,0 +1,27 @@
+title: Source
+description: Where the material of an answer came from, and why that place.
+type: object
+additionalProperties: false
+required: [state, revision, committedAt, ref, selection]
+properties:
+  state:
+    $ref: MaterialState.yaml
+    description: Whether the material is committed or a working draft.
+  revision:
+    $ref: RevisionId.yaml
+    description: The commit the material was read at; for working material, the commit its working place has checked out.
+  committedAt:
+    type: string
+    format: date-time
+    description: When that commit was made.
+  ref:
+    type: [string, 'null']
+    description: >-
+      The ref the source was resolved from; for working material, the branch checked out. Null when a
+      `revision` was named or the working place's head is detached.
+  selection:
+    $ref: Selection.yaml
+    description: The rule that selected this source.
+  workspace:
+    $ref: WorkspaceId.yaml
+    description: The working place the material was read in. Present only for working material.

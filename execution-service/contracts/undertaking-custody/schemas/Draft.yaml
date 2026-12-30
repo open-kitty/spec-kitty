@@ -1,0 +1,21 @@
+title: Draft
+description: >-
+  An artefact that differs in a working place from the commit checked out there. Relation:
+  `content` (the file as it stands there; absent when it was deleted).
+type: object
+additionalProperties: false
+required: [artefactId, change, modifiedAt, _links]
+properties:
+  artefactId:
+    $ref: ArtefactId.yaml
+    description: The artefact that differs.
+  change:
+    $ref: Change.yaml
+    description: How it differs from the commit checked out.
+  modifiedAt:
+    type: [string, 'null']
+    format: date-time
+    description: When the file was last modified; null for a deleted file.
+  _links:
+    $ref: Links.yaml
+    description: '`content`, unless deleted.'

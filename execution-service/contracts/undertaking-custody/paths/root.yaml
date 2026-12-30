@@ -1,0 +1,29 @@
+get:
+  operationId: getApiRoot
+  tags: [Service]
+  summary: The API root, the links a client starts from.
+  description: >-
+    The one known place a client starts from: links to the undertakings, the handshake, the health,
+    the build identity and this contract document (`service-desc`), and the build identity itself.
+    Served at /api/v1 with or without a trailing slash. From here every answer carries the links to
+    what follows from it; a client never builds a URL.
+  responses:
+    '200':
+      description: The API root.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/ApiRoot.yaml
+          examples:
+            root:
+              $ref: ../examples/ApiRoot.root.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

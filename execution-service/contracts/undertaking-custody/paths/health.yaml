@@ -1,0 +1,23 @@
+get:
+  operationId: health
+  tags: [Service]
+  summary: Whether the service serves requests or drains.
+  description: Answered while the service drains, too.
+  responses:
+    '200':
+      description: The service's health.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/Health.yaml
+          examples:
+            ready:
+              $ref: ../examples/Health.ready.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml

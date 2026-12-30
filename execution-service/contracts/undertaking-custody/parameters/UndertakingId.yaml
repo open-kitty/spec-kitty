@@ -1,0 +1,6 @@
+name: undertakingId
+in: path
+required: true
+description: The undertaking's identity, as a list or a link issued it.
+schema:
+  $ref: ../schemas/UndertakingId.yaml

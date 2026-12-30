@@ -1,0 +1,21 @@
+title: Link
+description: >-
+  One hypermedia link, in the shape of Charter's Link (Charter ADR-0007). `href` is an absolute
+  path under /api/v1, or an RFC 6570 template of one when `templated` is true. Every link of this
+  contract is followed with GET.
+type: object
+additionalProperties: false
+required: [href]
+properties:
+  href:
+    type: string
+    pattern: '^/api/v1(/|$|\?|\{)'
+    description: >-
+      Where the link points: an absolute path that includes the server prefix, with its query.
+      A client follows it as given and never builds a path from parts.
+  templated:
+    type: boolean
+    description: True when `href` is an RFC 6570 template the client expands before following it; absent otherwise.
+  title:
+    type: string
+    description: A human-readable label of the link. Clients never parse it.

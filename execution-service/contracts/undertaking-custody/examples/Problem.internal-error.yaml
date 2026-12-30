@@ -1,0 +1,6 @@
+summary: Written by hand in the shape the service emits; the failure cannot be provoked from outside.
+value:
+  type: about:blank
+  title: Internal Server Error
+  status: 500
+  code: internal_error

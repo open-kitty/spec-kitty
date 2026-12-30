@@ -1,0 +1,21 @@
+title: Build
+description: >-
+  Which build is running (Open Packs DIRECTIVE_055). Stamped when the jar is built; a value the
+  build could not establish is the word `unknown`, never a guess.
+type: object
+additionalProperties: false
+required: [version, commit_sha, build_date]
+properties:
+  version:
+    type: string
+    description: The version of the service; equal to the handshake's `serviceVersion`.
+  commit_sha:
+    type: string
+    pattern: '^([0-9a-f]{40}(-dirty)?|unknown)$'
+    description: >-
+      The commit the jar was built from, with `-dirty` when tracked files differed from it; `unknown`
+      when the build was not made in a Git checkout.
+  build_date:
+    type: string
+    pattern: '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z|unknown)$'
+    description: When the jar was built, in UTC with a `Z`; `unknown` when the build did not record it.

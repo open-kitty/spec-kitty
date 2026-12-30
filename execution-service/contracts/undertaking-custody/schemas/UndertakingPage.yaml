@@ -1,0 +1,17 @@
+title: UndertakingPage
+description: 'One page of undertakings, newest identity first. Relations: `self`, and `next` when there is a further page.'
+type: object
+additionalProperties: false
+required: [items, next, _links]
+properties:
+  items:
+    type: array
+    items:
+      $ref: UndertakingSummary.yaml
+    description: The undertakings of this page.
+  next:
+    type: [string, 'null']
+    description: The `pageCursor` of the next page; null on the last page. The `next` relation carries it already.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, and `next` when there is a further page.'

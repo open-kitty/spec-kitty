@@ -1,0 +1,25 @@
+get:
+  operationId: handshake
+  tags: [Service]
+  summary: What the running service is.
+  description: A launcher compares `instanceId` with the endpoint file and `repositoryId` with its own digest of the root (LAUNCH.md).
+  responses:
+    '200':
+      description: The service's identity.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/Handshake.yaml
+          examples:
+            handshake:
+              $ref: ../examples/Handshake.handshake.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

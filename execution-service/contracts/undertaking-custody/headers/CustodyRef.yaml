@@ -1,0 +1,7 @@
+description: >-
+  The ref the source was resolved from, percent-encoded (RFC 3986, UTF-8): every byte outside the
+  unreserved set and `/` is written `%XX`, so a ref name with non-ASCII characters is a valid header
+  value. Decode it to compare with `source.ref` of a body, which is not encoded. Absent when a
+  `revision` was named.
+schema:
+  type: string

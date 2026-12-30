@@ -1,0 +1,4 @@
+title: RevisionId
+description: A revision of the material - a full Git commit id, 40 lower-case hexadecimal characters.
+type: string
+pattern: '^[0-9a-f]{40}$'

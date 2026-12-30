@@ -1,0 +1,7 @@
+description: >-
+  RFC 8288 links of a content answer, which has no body to carry `_links`: `rel="up"` is the
+  artefact listing at the source the bytes were read from, `rel="revisions"` the artefact's
+  committed history as of that source (absent for a working file that was never committed). Each
+  target is an absolute path under /api/v1.
+schema:
+  type: string

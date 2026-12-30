@@ -1,0 +1,17 @@
+title: WorkspaceListing
+description: 'The working places that hold an undertaking. Relations: `self` and `undertaking`.'
+type: object
+additionalProperties: false
+required: [undertakingId, workspaces, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking.
+  workspaces:
+    type: array
+    items:
+      $ref: Workspace.yaml
+    description: One entry per working place whose files include the undertaking.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, and `undertaking` when a branch holds it.'

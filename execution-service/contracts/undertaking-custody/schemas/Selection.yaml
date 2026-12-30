@@ -1,0 +1,10 @@
+title: Selection
+description: >-
+  Why this source, in the order the rules are asked. `only`: every holder has the same material.
+  `recorded-branch`: this is the branch the undertaking's own record names, its target branch first
+  and its Mission branch second. `default-branch`: the record names no branch that holds the
+  undertaking, and this is the repository's default branch. `supersedes`: none of those holds it,
+  and the other holders did not change the material since they forked. `requested`: the request
+  named the `ref`, `revision` or `workspace`.
+type: string
+enum: [only, recorded-branch, default-branch, supersedes, requested]

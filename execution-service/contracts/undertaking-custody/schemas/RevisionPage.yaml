@@ -1,0 +1,30 @@
+title: RevisionPage
+description: >-
+  One page of the commits that changed an artefact, newest first. Relations: `self`, `next` when
+  there is a further page, `undertaking`, and `up` (the artefact listing at the source).
+type: object
+additionalProperties: false
+required: [undertakingId, artefactId, source, items, next, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking the artefact belongs to.
+  artefactId:
+    $ref: ArtefactId.yaml
+    description: The artefact whose history this is.
+  source:
+    $ref: Source.yaml
+    description: The source whose history was walked.
+  items:
+    type: array
+    items:
+      $ref: Revision.yaml
+    description: The revisions of this page.
+  next:
+    oneOf:
+      - $ref: RevisionId.yaml
+      - type: 'null'
+    description: The `after` of the next page; null on the last page. The `next` relation carries it already.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, `undertaking`, `up`, and `next` when there is a further page.'

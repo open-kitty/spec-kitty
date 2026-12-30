@@ -1,0 +1,49 @@
+summary: Output of the service on the spec-kitty repository, 30 December 2026, pageSize 2.
+value:
+  items:
+  - undertakingId: 53HGHCH08AQG8ZWH46Z6F65VGX
+    arrangement: mission
+    handle: teamspace-mission-state-repair-coordination-01KRB8AC
+    title: teamspace-mission-state-repair-coordination-01KRB8AC
+    type: software-dev
+    createdAt: '1970-01-01T00:00:00+00:00'
+    resolution: resolved
+    source:
+      state: committed
+      revision: 8edfe5ce6a43e63ecd810124d88bd14713a14f17
+      committedAt: '2026-05-21T13:14:55Z'
+      ref: refs/remotes/origin/release/3.2.0rc23
+      selection: only
+    _links:
+      self:
+        href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX
+      artefacts:
+        href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/artefacts
+      workspaces:
+        href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/workspaces
+  - undertakingId: 4BQC4TQHETMTYD9938G4ZQ878K
+    arrangement: mission
+    handle: teamspace-local-first-outbox
+    title: teamspace-local-first-outbox
+    type: software-dev
+    createdAt: '1970-01-01T00:00:00+00:00'
+    resolution: resolved
+    source:
+      state: committed
+      revision: 8edfe5ce6a43e63ecd810124d88bd14713a14f17
+      committedAt: '2026-05-21T13:14:55Z'
+      ref: refs/remotes/origin/release/3.2.0rc23
+      selection: only
+    _links:
+      self:
+        href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K
+      artefacts:
+        href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/artefacts
+      workspaces:
+        href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/workspaces
+  next: 4BQC4TQHETMTYD9938G4ZQ878K
+  _links:
+    self:
+      href: /api/v1/undertakings?pageSize=2
+    next:
+      href: /api/v1/undertakings?pageSize=2&pageCursor=4BQC4TQHETMTYD9938G4ZQ878K

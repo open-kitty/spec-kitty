@@ -1,0 +1,23 @@
+title: ArtefactListing
+description: >-
+  The eligible authored artefacts of an undertaking at one source. Relations: `self` (pinned to
+  the source: `revision=` for committed material, `workspace=` for working material),
+  `undertaking` and `workspaces`.
+type: object
+additionalProperties: false
+required: [undertakingId, source, artefacts, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking the artefacts belong to.
+  source:
+    $ref: Source.yaml
+    description: Where the listing was read.
+  artefacts:
+    type: array
+    items:
+      $ref: Artefact.yaml
+    description: The artefacts, by `artefactId`.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, `undertaking`, `workspaces`.'

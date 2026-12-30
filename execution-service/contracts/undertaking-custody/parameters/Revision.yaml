@@ -1,0 +1,7 @@
+name: revision
+in: query
+description: >-
+  Read the material as committed at this revision. It must be reachable from a branch or
+  remote-tracking branch of the repository. Not with `ref` or `workspace`.
+schema:
+  $ref: ../schemas/RevisionId.yaml

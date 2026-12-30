@@ -1,0 +1,9 @@
+name: ref
+in: query
+description: >-
+  A full ref name a holder entry issued (`refs/heads/...` or `refs/remotes/...`). Read from that
+  ref's tip instead of the current source. Not with `revision` or `workspace`.
+schema:
+  type: string
+  minLength: 1
+  maxLength: 255

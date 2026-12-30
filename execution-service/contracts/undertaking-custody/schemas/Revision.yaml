@@ -1,0 +1,43 @@
+title: Revision
+description: >-
+  One commit that changed an artefact. Relations: `artefacts` (the undertaking's artefacts at this
+  revision) and `content` (the artefact as committed then; absent when the revision deleted it or
+  it is not readable).
+type: object
+additionalProperties: false
+required: [revision, committedAt, summary, change, contentHash, size, _links]
+properties:
+  revision:
+    $ref: RevisionId.yaml
+    description: The commit.
+  committedAt:
+    type: string
+    format: date-time
+    description: When the commit was made.
+  authoredAt:
+    type: string
+    format: date-time
+    description: When the change was authored. Absent when the commit records no author.
+  author:
+    type: string
+    description: >-
+      The commit author's name. No e-mail address is served. Absent when the commit records no
+      author. Repository content.
+  summary:
+    type: string
+    description: The first line of the commit message. Repository content.
+  change:
+    $ref: Change.yaml
+    description: What the commit did to the artefact.
+  contentHash:
+    oneOf:
+      - $ref: ContentHash.yaml
+      - type: 'null'
+    description: The identity of the artefact's bytes at this revision; null when deleted or not readable.
+  size:
+    type: [integer, 'null']
+    minimum: 0
+    description: The artefact's size in bytes at this revision; null when deleted.
+  _links:
+    $ref: Links.yaml
+    description: '`artefacts`, and `content` when the artefact can be read at this revision.'

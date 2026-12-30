@@ -1,0 +1,53 @@
+summary: Output of the service on the spec-kitty repository, 30 December 2026; artefacts shortened to three of 135.
+value:
+  undertakingId: 01MAPJKZB214Z9QNQND5MAZMGB
+  source:
+    state: committed
+    revision: 4fb5c041543679dae634283a3dc32bd485b836ae
+    committedAt: '2026-12-28T22:17:25Z'
+    ref: refs/remotes/origin/kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+    selection: recorded-branch
+  artefacts:
+  - artefactId: meta.json
+    kind: null
+    mediaType: application/json
+    size: 1599
+    contentHash: sha256:f7cf2bb2048c9436a21274f6d03bff2ed3f4a43c1437491c58a9748d4659d4ac
+    readable: true
+    unreadableReason: null
+    _links:
+      content:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/content?artefact=meta.json&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+      revisions:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/revisions?artefact=meta.json&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+  - artefactId: plan.md
+    kind: null
+    mediaType: text/markdown
+    size: 66880
+    contentHash: sha256:aec0fac1297a4fc160ab44607e8a48d79a2d670ee2aa2d131004473063b8b6fa
+    readable: true
+    unreadableReason: null
+    _links:
+      content:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/content?artefact=plan.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+      revisions:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/revisions?artefact=plan.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+  - artefactId: spec.md
+    kind: null
+    mediaType: text/markdown
+    size: 55876
+    contentHash: sha256:a4afb405df7103655069454ebd248a96cda4f4ee0a319eda66fc8134e7699e9f
+    readable: true
+    unreadableReason: null
+    _links:
+      content:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/content?artefact=spec.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+      revisions:
+        href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts/revisions?artefact=spec.md&revision=4fb5c041543679dae634283a3dc32bd485b836ae
+  _links:
+    self:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts
+    undertaking:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB
+    workspaces:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/workspaces

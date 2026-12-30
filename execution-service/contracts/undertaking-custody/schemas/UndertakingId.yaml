@@ -1,0 +1,6 @@
+title: UndertakingId
+description: >-
+  The identity of an undertaking: today a Mission's `mission_id`, a 26-character Crockford ULID
+  minted when the Mission is created and never changed.
+type: string
+pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'

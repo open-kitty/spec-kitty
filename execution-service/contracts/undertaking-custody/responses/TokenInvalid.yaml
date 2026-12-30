@@ -1,0 +1,8 @@
+description: '`token_invalid`: the bearer token is missing or wrong.'
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      token-invalid:
+        $ref: ../examples/Problem.token-invalid.yaml

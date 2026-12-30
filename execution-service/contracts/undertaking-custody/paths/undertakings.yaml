@@ -1,0 +1,31 @@
+get:
+  operationId: listUndertakings
+  tags: [Undertakings]
+  summary: The undertakings the repository holds.
+  description: >-
+    Every undertaking held by the tip of a local or remote-tracking branch, by identity, newest
+    identity first, with where its current material is. Nothing depends on which branch is checked
+    out or where the caller runs. Follow the page's `next` link for the next page.
+  parameters:
+    - $ref: ../parameters/PageSize.yaml
+    - $ref: ../parameters/PageCursor.yaml
+  responses:
+    '200':
+      description: One page of undertakings.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/UndertakingPage.yaml
+          examples:
+            first:
+              $ref: ../examples/UndertakingPage.first.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

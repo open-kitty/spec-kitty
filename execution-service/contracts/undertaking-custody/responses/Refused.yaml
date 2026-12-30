@@ -1,0 +1,11 @@
+description: >-
+  `request_refused`: the Host, Origin or Sec-Fetch-Site guard refused the request, before the bearer
+  check. On the content and revisions routes also `artefact_refused`: the artefact is not eligible,
+  and `reason` says why.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      artefact-refused:
+        $ref: ../examples/Problem.artefact-refused.yaml

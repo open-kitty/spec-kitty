@@ -1,0 +1,7 @@
+name: workspace
+in: query
+description: >-
+  Read the material as it stands in this working place, uncommitted changes included. Not with
+  `ref` or `revision`.
+schema:
+  $ref: ../schemas/WorkspaceId.yaml

@@ -1,0 +1,3 @@
+description: The commit the bytes were read at; for a draft, the commit its working place has checked out.
+schema:
+  $ref: ../schemas/RevisionId.yaml

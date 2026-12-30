@@ -1,0 +1,40 @@
+get:
+  operationId: listArtefactRevisions
+  tags: [Artefacts]
+  summary: The committed revisions of one artefact, newest first.
+  description: >-
+    The commits that changed the artefact, in the history of the current source, of the `ref` named
+    or of the `revision` named. Each links to the artefact's content and to the undertaking's
+    artefacts as committed then. The history does not follow a rename of the artefact. Working
+    drafts are not revisions, so `workspace` is refused here (`selector_conflict`).
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+    - $ref: ../parameters/Artefact.yaml
+    - $ref: ../parameters/Ref.yaml
+    - $ref: ../parameters/Revision.yaml
+    - $ref: ../parameters/Limit.yaml
+    - $ref: ../parameters/After.yaml
+  responses:
+    '200':
+      description: One page of revisions.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/RevisionPage.yaml
+          examples:
+            history:
+              $ref: ../examples/RevisionPage.history.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '409':
+      $ref: ../responses/SourceAmbiguous.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

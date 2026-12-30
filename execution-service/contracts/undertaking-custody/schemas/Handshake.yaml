@@ -1,0 +1,28 @@
+title: Handshake
+description: >-
+  What the running service is, in the shape of Events' service-launch handshake plus
+  `repositoryId`. It carries no `_links`, so that one reader parses the handshake of every service.
+type: object
+additionalProperties: false
+required: [protocolVersions, serviceVersion, instanceId, repositoryId]
+properties:
+  protocolVersions:
+    type: array
+    minItems: 1
+    items:
+      type: integer
+      minimum: 1
+    description: The launch protocol versions the service speaks.
+  serviceVersion:
+    type: string
+    description: The version of the service; equal to `build.version`.
+  instanceId:
+    type: string
+    pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    description: The ULID the service minted at start; equal to `instance_id` of the endpoint file.
+  repositoryId:
+    type: string
+    pattern: '^[0-9a-f]{64}$'
+    description: >-
+      SHA-256, in lower-case hexadecimal, of the real path of the root the service was started for. A
+      client compares it with its own digest of the root; the path itself is never served.

@@ -1,0 +1,7 @@
+summary: Written by hand in the shape the service emits; the service stops too quickly to capture it.
+value:
+  type: about:blank
+  title: Service Unavailable
+  status: 503
+  detail: the service is stopping
+  code: service_draining

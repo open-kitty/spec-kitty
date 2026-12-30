@@ -1,0 +1,33 @@
+title: ProblemCode
+description: >-
+  The stable code of a problem; consumers branch on it. General: `request_refused` (the Host,
+  Origin or Sec-Fetch-Site guard), `token_invalid`, `service_draining`, `parameter_invalid` (a
+  number out of range, or a query parameter given more than once), `bad_request` (a request the
+  server could not read), `not_found` (no such route), `method_not_allowed`, `internal_error`. The
+  others are named where the routes answer them.
+type: string
+enum:
+  - request_refused
+  - token_invalid
+  - service_draining
+  - parameter_invalid
+  - bad_request
+  - not_found
+  - method_not_allowed
+  - internal_error
+  - revision_invalid
+  - ref_invalid
+  - artefact_invalid
+  - page_cursor_invalid
+  - selector_conflict
+  - artefact_refused
+  - undertaking_not_found
+  - artefact_not_found
+  - revision_unavailable
+  - ref_not_found
+  - workspace_not_found
+  - undertaking_source_ambiguous
+  - artefact_too_large
+  - artefact_not_text
+  - content_inaccessible
+  - repository_unavailable

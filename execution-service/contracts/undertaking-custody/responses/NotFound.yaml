@@ -1,0 +1,12 @@
+description: >-
+  `undertaking_not_found` (no branch holds this identity), `artefact_not_found` (the undertaking
+  holds no such artefact at that source), `revision_unavailable` (the commit is not in the
+  repository, is not reachable from any branch, or does not hold the undertaking), `ref_not_found`
+  (no such ref, or it does not hold the undertaking), or `workspace_not_found`.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      undertaking-not-found:
+        $ref: ../examples/Problem.undertaking-not-found.yaml
