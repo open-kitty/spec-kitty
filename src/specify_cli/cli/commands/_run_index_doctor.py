@@ -31,7 +31,7 @@ __all__ = ["register"]
 #: No command rewrites the index (the release-candidate upgrade step that did is gone), so the
 #: hint is the edit itself. The run store is always ``.kittify/runtime/runs/<run_id>``.
 _HEAL_HINT = (
-    "edit .kittify/runtime/feature-runs.json: replace each absolute run_dir with the portable form "
+    f"edit .kittify/runtime/{FEATURE_RUNS_FILENAME}: replace each absolute run_dir with the portable form "
     ".kittify/runtime/runs/<run_id>, using that entry's own run_id (no command does this)"
 )
 
