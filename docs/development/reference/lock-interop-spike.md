@@ -3,7 +3,7 @@ title: Lock-interop spike (#6193)
 description: 'Pointer: the #6193 lock-interop spike report moved to spec-kitty-events with the services it verifies.'
 doc_status: active
 kind: Reference
-updated: '2026-11-05T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -16,5 +16,6 @@ related:
 This report moved to `spec-kitty-events`, which owns the events-domain services and the
 `lock-interop` CI job: [Lock-interop spike](https://github.com/open-kitty/spec-kitty-events/blob/main/docs/architecture/services/lock-interop-spike.md).
 
-Its last version in core is in this page's git history. Core still owns the Python peer,
-`scripts/ci/lock_interop_peer.py`.
+Its last version in core is in this page's git history. Core's Python peer for that job,
+`scripts/ci/lock_interop_peer.py`, is retired: since the Events 13 cut Core writes no status log,
+so no file is left that a Core writer and a Java writer share.

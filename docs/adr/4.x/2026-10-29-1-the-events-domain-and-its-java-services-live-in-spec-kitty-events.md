@@ -332,3 +332,25 @@ compared such a log with its committed copy are retired with its writers.
 **Committing the ledger is the user's.** Core commits nothing under `kitty-events/`. A landing whose push or
 cleanup failed can therefore be resumed after that folder was committed: changes to ledger files alone never
 count as a change to the verified landing.
+
+## Amendment 2026-12-30: the Python oracle and the lock-interop peer leave Core (D-7)
+
+**Status of this amendment.** Written on the Operator's approval of 28 December 2026 (Operation Shattered
+Glass III) to retire the Python reference reader of the mission-status contract, with this amendment.
+
+D-7 lists, among what stays in Core, "the Python oracle tests and the CI scripts that drive a binary
+(`mission_status_corpus_compare.py`, `lock_interop_peer.py`)", and says spec-kitty-events CI checks Core out at
+a pinned SHA to run them. That clause no longer holds:
+
+- The Python oracle tests and `mission_status_corpus_compare.py` were retired at the Events 13 cut
+  (Amendment 2026-12-29): they were built on Core's reducer and status log, which are gone.
+- `scripts/ci/lock_interop_peer.py` and its unit test are retired with this amendment. The peer proved that
+  Core's writer and a Java writer of one status log exclude each other. Core writes no status log now, so
+  there is no shared file to prove it for. `kernel.event_log_append` and `kernel.locks` stay: Core's own logs
+  (run journals, Op records) use them, and no Java writer shares those.
+
+**Consequence for spec-kitty-events.** Its `lock-interop` job runs the peer at the Core SHA recorded in
+`service/core-pin.json`. It keeps working until that pin moves to a Core commit without the peer; the job is
+retired there when it does. Nothing in Core depends on it.
+
+The rest of D-7 stands.

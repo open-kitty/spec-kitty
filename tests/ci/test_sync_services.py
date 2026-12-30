@@ -8,8 +8,7 @@ runs the script. It is wired into no job until the first real pin lands
 (research R-7, C-003); the ratchet below fails, saying "wire it now", as soon as
 a ``pins/*.source.yaml`` exists while no workflow uses the action.
 
-The script is loaded by file path (it is not a package module), the way
-``tests/ci/test_lock_interop_peer.py`` loads its script.
+The script is loaded by file path (it is not a package module).
 """
 
 from __future__ import annotations
