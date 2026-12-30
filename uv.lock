@@ -2163,7 +2163,7 @@ requires-dist = [
     { name = "diff-cover", marker = "extra == 'test'", specifier = ">=10.0.0" },
     { name = "google-re2", specifier = ">=1.1" },
     { name = "hatchling", marker = "extra == 'test'", specifier = ">=1.27.0" },
-    { name = "httpx", extras = ["socks"], specifier = ">=0.28.1" },
+    { name = "httpx", extras = ["socks"], specifier = ">=0.28.1,<1" },
     { name = "jsonschema", specifier = ">=4.0" },
     { name = "msgpack", marker = "extra == 'lint'", specifier = ">=1.2.3" },
     { name = "mutmut", marker = "extra == 'test'", specifier = ">=3.5.0" },

@@ -1,0 +1,1 @@
+- **An install that allows pre-releases no longer picks a development build of `httpx`.** **Before:** `pip install --pre` and pipx with `--pre` installed `httpx` 1.0.dev, which lacks what Spec Kitty needs. **After:** `httpx` stays below 1.0.
