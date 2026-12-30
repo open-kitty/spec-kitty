@@ -315,6 +315,9 @@ def _observation(path: Path, state: FileState, children: tuple[str, ...] | None 
     if state.kind == "directory":
         info = path.lstat()
         return AssetObservation(path, replace(state, mtime_ns=None), children, (info.st_dev, info.st_ino), role)
+    if state.kind == "symlink" and path.is_dir():
+        reached = path.stat()  # The link text alone misses a change further along a chain of links.
+        return AssetObservation(path, state, children, (reached.st_dev, reached.st_ino), role)
     return AssetObservation(path, state, children, role=role)
 
 
@@ -337,6 +340,9 @@ class AssetPreparation:
         self.owner, self.root, self.consent = owner, root, consent
         self.lock_path = cache / lock_name
         self.inventory = cache / f"{owner}-assets.json"
+        #: Each agent's own top-level folder (``~/.cursor``), the only place a link is followed.
+        self._agent_folders = frozenset(agent_root.parent for agent_root in known_roots)
+        self._followed: dict[Path, FileState] = {}
         self.observed: dict[Path, AssetObservation] = {}
         self.writes: dict[Path, AssetWrite] = {}
         self.dispositions: list[Disposition] = []
@@ -384,6 +390,10 @@ class AssetPreparation:
         ``read_content=False`` observes the node without reading its bytes — used
         only for owner lock files, whose read under a held mandatory lock is
         fatal on Windows and whose content is never verified (#4703).
+
+        A linked ancestor is refused, except an agent's own top-level folder:
+        people keep ``~/.cursor`` elsewhere and link to it (see
+        :meth:`_follow_agent_folder`).
         """
         for parent in reversed(path.parents):
             if parent != Path(parent.anchor):
@@ -391,8 +401,8 @@ class AssetPreparation:
                 system_alias = (
                     sys.platform == "darwin" and parent in {Path("/var"), Path("/tmp")} and state.kind == "symlink" and state.target == f"private/{parent.name}"  # noqa: S108 -- validate macOS system aliases, not a temporary file
                 )
-                if state.kind not in {"absent", "directory"} and not system_alias:
-                    raise ValueError(f"Asset parent is not a directory: {parent}")
+                if state.kind not in {"absent", "directory"} and not system_alias and self._followed.get(parent) != state:
+                    self._follow_agent_folder(parent, state)
                 existing_parent = self.observed.get(parent)
                 if existing_parent is None:
                     self.observed[parent] = _observation(parent, state, role=role)
@@ -412,6 +422,21 @@ class AssetPreparation:
             current = replace(current, role="source_read")
         self.observed[path] = current
         return state
+
+    def _follow_agent_folder(self, folder: Path, state: FileState) -> None:
+        """Accept *folder* when it is an agent's own folder linked to a directory; refuse anything else.
+
+        The observation records the link and the directory it reaches, so the
+        recheck refuses when either changed before the write. Two agents' folders
+        that reach one directory are refused: their files share names, and one
+        agent's would overwrite the other's.
+        """
+        if state.kind != "symlink" or folder not in self._agent_folders or not folder.is_dir():
+            raise ValueError(f"Asset parent is not a directory: {folder}")
+        for other in sorted(self._agent_folders - {folder}):
+            if other.is_dir() and other.samefile(folder):
+                raise ValueError(f"Two agent folders are the same directory: {folder} and {other}")
+        self._followed[folder] = state
 
     def source(self, path: Path) -> bytes:
         """Read a required regular source, retaining its exact observations."""
