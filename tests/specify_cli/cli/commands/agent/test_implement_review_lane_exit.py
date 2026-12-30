@@ -4,19 +4,17 @@ Before the fix, ``agent action implement <WP> --agent X`` on a WP in
 ``for_review`` / ``in_review`` / ``approved`` exited 0 and force-moved it to
 ``in_progress`` ("Re-implementing after review feedback") for *any* agent. The
 only legitimate exits are the implementer of record withdrawing an unclaimed
-``for_review`` submission, or an operator passing ``--force --note``.
-
-The withdrawal is a ``for_review -> in_progress`` move, which the recorded
-``work-package`` lifecycle these Missions carry does not declare, so it is not driven
-here: it is pinned where a Mission has no recorded lifecycle
-(``tests/status/test_work_package_lifecycle.py``), and its refusal by name on a recorded
-one there and in ``tests/agent/test_workflow_review_lane_gate.py``.
+``for_review`` submission, when the edge's guards admit it, or a ``--force --note``.
+The recorded ``work-package`` lifecycle these Missions carry guards the withdrawal with
+``review-ref``, so here it needs the force (#8742).
 
 Identities sit on DISTINCT tools (identity is compared per tool).
 """
 
 from __future__ import annotations
 
+import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +87,29 @@ def test_for_review_wp_is_refused_to_a_non_implementer(tmp_path: Path, monkeypat
     assert "implementer-ivan" in result.output, "the refusal must name the implementer of record"
     assert h.events(m) == before
     assert _lane_events(m)[-1]["to_lane"] == "for_review"
+
+
+def test_an_unforced_withdrawal_is_refused_and_the_printed_command_makes_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8742: Core adds no force to the implementer's own withdrawal; the refusal prints the command that records it as chosen."""
+    m = h.build_mission(tmp_path, monkeypatch)
+    h.drive_to_for_review(m)
+    before = h.events(m)
+
+    refused = h.implement(m, h.IMPLEMENTER, monkeypatch)
+
+    assert refused.exit_code == 1, refused.output
+    assert "guard 'review-ref' fail" in refused.output
+    assert h.events(m) == before
+
+    printed = re.search(r"spec-kitty agent action implement (.*--force --note .*)$", refused.output, flags=re.MULTILINE)
+    assert printed is not None, refused.output
+    argv = shlex.split(printed.group(1))
+    assert argv[:4] == [h.WP, "--mission", m.mission_slug, "--agent"]
+    withdrawn = _implement_with(m, argv[4], monkeypatch, *argv[5:])
+
+    assert withdrawn.exit_code == 0, withdrawn.output
+    last = _lane_events(m)[-1]
+    assert (last["from_lane"], last["to_lane"], last["force"]) == ("for_review", "in_progress", True)
 
 
 @pytest.mark.parametrize("lane", ["for_review", "in_review", "approved"])
