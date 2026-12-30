@@ -106,8 +106,8 @@ def test_stripping_approval_stamps_does_not_scan_git_object_directories(tmp_path
     scandir = os.scandir
     scanned_git: list[str] = []
 
-    def _object_directory_disappeared(path: str | os.PathLike[str]) -> Iterator[os.DirEntry[str]]:
-        if ".git" in Path(path).parts:
+    def _object_directory_disappeared(path: str | os.PathLike[str] | int) -> Iterator[os.DirEntry[str]]:
+        if not isinstance(path, int) and ".git" in Path(path).parts:  # an open directory, as `shutil.rmtree` passes, has no path
             scanned_git.append(str(path))
             raise FileNotFoundError(f"Git object directory disappeared during packing: {path}")
         return scandir(path)

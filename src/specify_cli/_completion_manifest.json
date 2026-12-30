@@ -898,7 +898,7 @@
      "deprecated": false
     },
     "status": {
-     "help": "Show the pin, the cache state and the running instance of a service (reads only: starts, writes and evicts nothing).",
+     "help": "Show a service's pin, cache state and running instance, and which ledgers are not committed or published yet (reads only).",
      "hidden": false,
      "deprecated": false
     },

@@ -65,6 +65,9 @@ _NON_LANE_WORKTREE_MODULES: dict[str, str] = {
         "CoordinationWorkspace.resolve materializes the coordination worktree (`.worktrees/<slug>-<mid8>-coord`), the status surface itself, never a lane"
     ),
     "specify_cli/cli/commands/_coordination_doctor.py": ("`recovery_args` names the coordination worktree re-materialization for doctor output"),
+    "specify_cli/services/ledger_worktree.py": (
+        "`_add` makes the ledger worktree (`<git common dir>/spec-kitty-ledgers`, branch `kitty/ledgers`), where the Events services keep the Mission ledgers"
+    ),
     "specify_cli/git/destructive_guard.py": (
         "`recreate_command` builds the printed recreate HINT for a landed removal; spec-kitty never runs it (moved here from workspace/landed_worktrees.py by WP16)"
     ),
