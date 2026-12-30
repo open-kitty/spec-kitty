@@ -24,6 +24,7 @@ from specify_cli.consolidation import (
     phase_claim,
     phase_teardown,
 )
+from tests._support.standing import served_row
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -229,7 +230,7 @@ def test_collect_authored_uses_mission_branch_window(protected_repo: Path) -> No
 
     manifest = _protected_lanes_manifest()
     window = authorship_window(protected_repo, _SLUG, _MISSION_BRANCH, "main")
-    wps = {"WP01": {"lane": "approved"}}
+    wps = {"WP01": served_row("approved")}
     with_window = _collect_authored(protected_repo, manifest, wps, "main", window, canceled_lane_commits=frozenset())
     without = _collect_authored(protected_repo, manifest, wps, "main", None, canceled_lane_commits=frozenset())
     assert ("src/impl.py", _git(protected_repo, "rev-parse", f"{_MISSION_BRANCH}:src/impl.py").stdout.strip()) in with_window[2]

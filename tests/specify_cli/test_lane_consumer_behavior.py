@@ -152,5 +152,5 @@ def test_assert_merged_wps_reached_done_treats_unseeded_wp_as_not_done(
     assert exc_info.value.exit_code == 1
     # The exit must be the not-done verdict, not a read failure on the way there.
     output = "\n".join(str(call.args[0]) for call in printed.call_args_list)
-    assert "merged WPs did not reach done" in output
+    assert "does not show these merged work packages landed" in " ".join(output.split())
     assert "Offending WPs: WP01=uninitialized" in output

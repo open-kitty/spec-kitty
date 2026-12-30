@@ -33,6 +33,7 @@ from specify_cli.status import (
     resolve_snapshot_review,
 )
 from specify_cli.status.reducer import wp_snapshot_state
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import start_ledger
 
 pytestmark = pytest.mark.fast
@@ -70,6 +71,7 @@ def _seed_mission(repo_root: Path, *, review_status: str = "", reviewed_by: str 
         encoding="utf-8",
     )
     start_ledger(feature_dir)
+    ensure_recorded_lifecycle(feature_dir)
     resolved: Path = resolve_planning_read_dir(repo_root, _MISSION_SLUG, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
     return resolved
 

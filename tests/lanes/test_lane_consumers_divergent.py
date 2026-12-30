@@ -224,13 +224,19 @@ def test_acceptance_finds_divergent_shape_lane_root(tmp_path: Path) -> None:
     allocator never created and silently finds nothing.
     """
     from specify_cli.acceptance import _approved_lane_source_roots
+    from specify_cli.acceptance.summary_core import WorkPackageState
+    from specify_cli.status import Standing
 
     mission_slug = "divergent-acceptance"
     mission_id = "01ABCDEFGHJKMNPQRSTVWXYZ01"
     repo, feature_dir, _manifest = _init_repo(tmp_path, mission_slug, mission_id=mission_id)
     worktree = _created_worktree(repo, mission_slug)
 
-    roots = _approved_lane_source_roots(repo, feature_dir, {"approved": ["WP01"], "done": []})
+    accepted = WorkPackageState(
+        work_package_id="WP01", lane="approved", title="WP01", path="tasks/WP01.md", has_lane_entry=True, latest_lane="approved", standing=Standing.ACCEPTED
+    )
+
+    roots = _approved_lane_source_roots(repo, feature_dir, [accepted])
 
     assert roots == (worktree,), f"FR-006: acceptance did not find the divergent shape's created lane root; expected {(worktree,)!r}, got {roots!r}"
 

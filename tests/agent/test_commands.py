@@ -235,6 +235,7 @@ def test_accept_checklist_json_output(monkeypatch, tmp_path: Path) -> None:
     class DummySummary:
         ok = True
         lanes = {"done": ["WP01"]}
+        work_packages: list[object] = []
         optional_missing: list[str] = []
         feature = "001-demo-feature"
 
