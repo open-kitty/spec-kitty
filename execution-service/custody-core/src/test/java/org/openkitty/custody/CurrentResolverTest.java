@@ -50,6 +50,14 @@ class CurrentResolverTest {
   }
 
   @Test
+  void amongEqualHoldersTheBranchTheRecordNamesIsReported() {
+    Located only = material("t1", null, "main");
+    Outcome outcome = resolve(state(only, "refs/heads/a-fork", "c1", "refs/remotes/origin/main", "c2", "refs/heads/zzz", "c3"));
+    assertThat(outcome.selection()).isEqualTo(Selection.ONLY);
+    assertThat(outcome.ref()).isEqualTo(new RefTip("refs/remotes/origin/main", "c2"));
+  }
+
+  @Test
   void aStateUnchangedSinceTheForkIsSupersededByTheOneThatChanged() {
     Located old = material("old", null, null);
     Located changed = material("new", null, null);

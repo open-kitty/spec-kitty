@@ -53,11 +53,11 @@ public final class CurrentResolver {
 
   public static Outcome resolve(List<State> states, ForkPoint forkPoint) {
     if (states.size() == 1) {
-      return chosen(states.get(0), Selection.ONLY, states.get(0).holders().get(0));
+      return chosen(states.get(0), Selection.ONLY, reported(states.get(0)));
     }
     List<State> remaining = states.stream().filter(state -> !superseded(state, states, forkPoint)).toList();
     if (remaining.size() == 1) {
-      return chosen(remaining.get(0), Selection.SUPERSEDES, remaining.get(0).holders().get(0));
+      return chosen(remaining.get(0), Selection.SUPERSEDES, reported(remaining.get(0)));
     }
     // Every state superseded by another is a contradiction in the history (a revert); none is ruled out then.
     List<State> contenders = remaining.isEmpty() ? states : remaining;
@@ -72,6 +72,29 @@ public final class CurrentResolver {
 
   private static Outcome chosen(State state, Selection selection, RefTip ref) {
     return new Outcome(state, selection, ref, List.of());
+  }
+
+  /**
+   * The ref an answer names when several hold the current state: the branch the undertaking's own record names (its
+   * Mission branch, then its target branch; local before remote-tracking), else the first in {@link #PREFERENCE} order.
+   * The material is the same on each; this only decides which name, and whose history, a consumer is shown.
+   */
+  private static RefTip reported(State state) {
+    for (String branch : new String[] {state.located().record().recordedBranch(), state.located().record().recordedTarget()}) {
+      if (branch == null) {
+        continue;
+      }
+      for (boolean remote : new boolean[] {false, true}) {
+        Optional<RefTip> named =
+            state.holders().stream()
+                .filter(holder -> remote ? remoteTracking(holder.ref(), branch) : holder.ref().equals(HEADS + branch))
+                .findFirst();
+        if (named.isPresent()) {
+          return named.get();
+        }
+      }
+    }
+    return state.holders().get(0);
   }
 
   private static boolean superseded(State state, List<State> all, ForkPoint forkPoint) {

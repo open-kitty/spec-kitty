@@ -73,6 +73,10 @@ branches, the target branch after landing, and every branch forked since.
 5. Otherwise the service refuses with `undertaking_source_ambiguous` and lists
    the candidate refs; the consumer names one with `ref=`.
 
+When several refs hold the current state, the answer names the branch the
+undertaking's record names if it is among them, else a local branch before a
+remote-tracking one, by name. The material is the same on each.
+
 Every answer says which ref and commit it came from and which rule selected it
 (`only`, `supersedes`, `recorded-branch`, `requested`).
 
