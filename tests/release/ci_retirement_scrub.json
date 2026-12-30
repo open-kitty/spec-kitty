@@ -208,7 +208,6 @@
     {
       "group": "upgrade",
       "roots": [
-        "src/specify_cli/upgrade/**",
         "src/specify_cli/audit/**",
         "src/specify_cli/context/**",
         "src/specify_cli/frontmatter.py",
@@ -222,7 +221,6 @@
         "src/specify_cli/template/**"
       ],
       "cov_targets": [
-        "specify_cli.upgrade",
         "specify_cli.audit",
         "specify_cli.context",
         "specify_cli.frontmatter",
