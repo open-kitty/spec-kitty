@@ -853,20 +853,6 @@ def _is_git_ancestor(workspace_path: Path, ref: str, head: str) -> bool:
     return result.returncode == 0
 
 
-def _dependency_lane_status(mission_dir: Path) -> dict[str, str]:
-    """Map every WP id to its current lane, read from the STATUS event log.
-
-    ``mission_dir`` is the coord-aware STATUS surface (``read_events``'s
-    contract), distinct from :func:`_planning_dir`'s PRIMARY surface --
-    callers resolve each once and pass both in rather than this helper
-    re-deriving either (FR-007 keeps the two partitions explicit, #2118).
-    """
-    from specify_cli.status import Lane, materialize_snapshot
-
-    snapshot = materialize_snapshot(mission_dir)
-    return {wp_id: str(state.get("lane", Lane.PLANNED)) for wp_id, state in snapshot.work_packages.items()}
-
-
 def _root_checkout_is_target(main_repo_root: Path, lanes_manifest: LanesManifest) -> bool:
     """``True`` iff the repository root checkout's HEAD is the mission target branch.
 
@@ -920,8 +906,7 @@ def _approved_dependency_lane_refs(
 ) -> list[tuple[str, str]]:
     """``(dep_lane_id, branch)`` pairs for every FULLY APPROVED dependency lane.
 
-    A dependency lane still in flight (any of its WPs not yet
-    ``approved``/``done``) is intentionally OMITTED -- it is not yet an
+    A dependency lane still in flight (any of its WPs neither accepted nor landed) is intentionally OMITTED -- it is not yet an
     ancestry requirement. This is what keeps an approved same-mission
     dependency from deadlocking (C-005): the PRE-materialize dependency-status
     gate (``implement_check_dependency_gate``) already blocks the claim
@@ -945,12 +930,12 @@ def _approved_dependency_lane_refs(
     planning lane with the root on any OTHER branch, and every code lane,
     are unchanged.
     """
-    from specify_cli.status import Lane
+    from specify_cli.status import is_delivered, materialize_snapshot
 
     if _planning_claim_waives_code_lanes(main_repo_root, mission_slug, lane, lanes_manifest):
         return []
 
-    dependency_lanes = _dependency_lane_status(mission_dir)
+    rows = materialize_snapshot(mission_dir).work_packages
     by_id = {dep_lane.lane_id: dep_lane for dep_lane in lanes_manifest.lanes}
 
     refs: list[tuple[str, str]] = []
@@ -958,7 +943,7 @@ def _approved_dependency_lane_refs(
         dep_lane = by_id.get(dep_id)
         if dep_lane is None or not dep_lane.wp_ids:
             continue
-        all_approved = all(dependency_lanes.get(wp_id) in (Lane.APPROVED, Lane.DONE) for wp_id in dep_lane.wp_ids)
+        all_approved = all(is_delivered(rows.get(wp_id)) for wp_id in dep_lane.wp_ids)
         if not all_approved:
             continue
         branch = lane_branch_name(mission_slug, dep_id, target_branch=lanes_manifest.target_branch)

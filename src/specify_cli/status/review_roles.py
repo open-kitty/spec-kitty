@@ -73,12 +73,7 @@ _REVIEWER_SOURCE_LANES: frozenset[str] = frozenset({Lane.FOR_REVIEW.value, Lane.
 def _is_reviewer_rework_verdict(event: StatusEvent) -> bool:
     """A reviewer rework verdict: leaves a review lane with a ``review_ref`` set.
 
-    Sibling predicate — keep in lockstep: ``review.arbiter._is_rejection_event``
-    encodes the same "a reviewer verdict happened" concept for the arbiter-override
-    check and so uses a deliberately NARROWER lane set (``to == planned`` only,
-    sources ``for_review``/``in_review``). A future change to "what counts as a
-    reviewer verdict" must be weighed against both. (#5196)
-    The retrospective and hollow-review signal reads a third variant:
+    The retrospective signal reads another variant of "what counts as a reviewer verdict":
     ``review.rejection_signal.is_documented_review_rejection`` (#2267).
 
     The operator-rewind sentinel (``force-override``) is NOT a reviewer verdict

@@ -219,36 +219,35 @@ def test_is_same_mission_type(meta: dict[str, object], mission_type: str, expect
 
 
 @pytest.mark.parametrize(
-    ("wp_lanes", "event_count", "spec_tracked", "expected"),
+    ("all_given_up", "event_count", "spec_tracked", "expected"),
     [
-        ({"WP01": "canceled", "WP02": "canceled"}, 4, None, True),  # all canceled, no probe needed
-        ({"WP01": "canceled", "WP02": "planned"}, 4, None, False),
-        ({"WP01": "canceled", "WP02": None}, 0, None, None),  # not all canceled, genesis: needs the probe
-        ({}, 0, None, None),
-        ({}, 0, False, True),  # genesis and spec never committed
-        ({}, 0, True, False),
-        ({}, 3, None, False),  # lifecycle progress: live, no probe needed
+        (True, 4, None, True),  # every work package given up, no probe needed
+        (False, 4, None, False),
+        (False, 0, None, None),
+        (False, 0, False, True),  # genesis and spec never committed
+        (False, 0, True, False),
+        (False, 3, None, False),  # lifecycle progress: live, no probe needed
     ],
 )
-def test_is_abandoned(wp_lanes: dict[str, str | None], event_count: int, spec_tracked: bool | None, expected: bool | None) -> None:
-    assert is_abandoned(wp_lanes=wp_lanes, canceled_lane="canceled", event_count=event_count, spec_tracked=spec_tracked) is expected
+def test_is_abandoned(all_given_up: bool, event_count: int, spec_tracked: bool | None, expected: bool | None) -> None:
+    assert is_abandoned(all_given_up=all_given_up, event_count=event_count, spec_tracked=spec_tracked) is expected
 
 
 @pytest.mark.parametrize(
-    ("wp_lanes", "event_count", "spec_tracked", "mission_branch_live", "expected"),
+    ("all_given_up", "event_count", "spec_tracked", "mission_branch_live", "expected"),
     [
-        ({}, 0, False, True, False),  # #5726: genesis with a live minted mission branch is LIVE
-        ({}, 0, False, False, True),  # FR-003: untracked spec + live branch but this create does not mint -> still abandoned
-        ({}, 0, True, True, False),
-        ({}, 0, None, True, None),  # the spec probe still decides first
-        ({"WP01": "canceled"}, 2, None, True, True),  # all canceled stays abandoned
-        ({}, 3, None, True, False),
+        (False, 0, False, True, False),  # #5726: genesis with a live minted mission branch is LIVE
+        (False, 0, False, False, True),  # FR-003: untracked spec + live branch but this create does not mint -> still abandoned
+        (False, 0, True, True, False),
+        (False, 0, None, True, None),  # the spec probe still decides first
+        (True, 2, None, True, True),  # every work package given up stays abandoned
+        (False, 3, None, True, False),
     ],
 )
 def test_is_abandoned_with_a_live_mission_branch(
-    wp_lanes: dict[str, str | None], event_count: int, spec_tracked: bool | None, mission_branch_live: bool, expected: bool | None
+    all_given_up: bool, event_count: int, spec_tracked: bool | None, mission_branch_live: bool, expected: bool | None
 ) -> None:
-    verdict = is_abandoned(wp_lanes=wp_lanes, canceled_lane="canceled", event_count=event_count, spec_tracked=spec_tracked, mission_branch_live=mission_branch_live)
+    verdict = is_abandoned(all_given_up=all_given_up, event_count=event_count, spec_tracked=spec_tracked, mission_branch_live=mission_branch_live)
     assert verdict is expected
 
 

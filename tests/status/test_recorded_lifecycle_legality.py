@@ -296,6 +296,7 @@ def _submit(feature_dir: Path, lifecycle: RecordedLifecycle, policy_metadata: di
         mission_id=None,
         from_lane=Lane.IN_PROGRESS,
         lifecycle=lifecycle,
+        opening_states=frozenset(),
         # The subtask and evidence readers are not under test: the edge carries no guard that reads them.
         resolve_subtasks_dir=lambda feature_dir, *_args, **_kwargs: feature_dir,
         infer_subtasks_complete=lambda *_args, **_kwargs: True,

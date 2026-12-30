@@ -21,7 +21,7 @@ import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kernel.clock import now_utc_iso
 from specify_cli.lanes.branch_naming import (
@@ -32,7 +32,7 @@ from specify_cli.lanes.branch_naming import (
     parse_mission_slug_from_branch,
 )
 from specify_cli.lanes.worktree_allocator import persist_lane_context, predict_lane_worktree
-from specify_cli.status import Lane, StatusReadSurface, build_system_actor, resolve_status_read
+from specify_cli.status import Lane, Standing, StatusReadSurface, build_system_actor, recorded_standing, resolve_status_read
 from specify_cli.workspace.context import (
     WorkspaceContext,
     list_contexts,
@@ -389,14 +389,14 @@ def _read_wp_dependencies(wp_files: dict[str, Path], wp_id: str) -> list[str]:
         return []
 
 
-def _get_all_wp_lanes_from_events(status_surface: StatusReadSurface | None) -> dict[str, str]:
-    """Return the served {wp_id: lane} mapping; a refused read propagates, never as "no work packages"."""
+def _served_rows(status_surface: StatusReadSurface | None) -> Mapping[str, Mapping[str, Any]]:
+    """The served row of each work package; a refused read propagates, never as "no work packages"."""
     if status_surface is None:
         return {}
     from specify_cli.status import materialize_status  # noqa: PLC0415
 
-    snapshot = materialize_status(status_surface)
-    return {wp_id: str(state.get("lane", "planned")) for wp_id, state in snapshot.work_packages.items()}
+    rows: Mapping[str, Mapping[str, Any]] = materialize_status(status_surface).work_packages
+    return rows
 
 
 def _compute_recovery_action(
@@ -472,7 +472,7 @@ def _scan_live_branch_states(
         for wp_id in wp_ids:
             # STATUS leg: the per-WP lane comes from the event log (coord-aware).
             if wp_lanes is None:
-                wp_lanes = _get_all_wp_lanes_from_events(status_surface)
+                wp_lanes = {key: str(row.get("lane", "planned")) for key, row in _served_rows(status_surface).items()}
             status_lane = _wp_lane(wp_lanes, wp_id)
             recovery_states.append(
                 RecoveryState(
@@ -523,13 +523,13 @@ def _append_merged_and_deleted(
     all_task_wp_ids: list[str],
     represented_wps: set[str],
     all_wp_lanes: dict[str, str],
+    landed_wp_ids: frozenset[str],
 ) -> None:
-    """Append synthetic ``merged_and_deleted`` states for branchless done WPs."""
+    """Append synthetic ``merged_and_deleted`` states for branchless landed WPs."""
     for wp_id in all_task_wp_ids:
         if wp_id in represented_wps:
             continue
-        event_lane = all_wp_lanes.get(wp_id, Lane.PLANNED.value)
-        if event_lane == Lane.DONE.value:
+        if wp_id in landed_wp_ids:
             recovery_states.append(
                 RecoveryState(
                     wp_id=wp_id,
@@ -538,27 +538,12 @@ def _append_merged_and_deleted(
                     branch_exists=False,
                     worktree_exists=False,
                     context_exists=False,
-                    status_lane=event_lane,
+                    status_lane=all_wp_lanes[wp_id],
                     has_commits=False,
                     recovery_action="no_action",
                     resolution_note="merged_and_deleted",
                 )
             )
-
-
-def _collect_done_wp_ids(
-    recovery_states: list[RecoveryState],
-    all_wp_lanes: dict[str, str],
-) -> set[str]:
-    """Return the set of WP IDs that are done (via recovery states or event log)."""
-    done_wp_ids: set[str] = set()
-    for rs in recovery_states:
-        if rs.status_lane == Lane.DONE.value or rs.resolution_note == "merged_and_deleted":
-            done_wp_ids.add(rs.wp_id)
-    for wp_id_ev, lane_ev in all_wp_lanes.items():
-        if lane_ev == Lane.DONE.value:
-            done_wp_ids.add(wp_id_ev)
-    return done_wp_ids
 
 
 def _compute_ready_to_start(
@@ -684,7 +669,9 @@ def scan_recovery_state(
     mission_branch = _resolve_mission_branch(primary_dir, mission_slug)
     contexts_by_lane = _collect_contexts_by_lane(repo_root, mission_slug)
 
-    all_wp_lanes: dict[str, str] = _get_all_wp_lanes_from_events(status_surface) if consult_status_events else {}
+    rows = _served_rows(status_surface) if consult_status_events else {}
+    all_wp_lanes = {wp_id: str(row.get("lane", "planned")) for wp_id, row in rows.items()}
+    landed_wp_ids = frozenset(wp_id for wp_id, row in rows.items() if recorded_standing(row) is Standing.LANDED)
 
     recovery_states = _scan_live_branch_states(
         repo_root,
@@ -709,14 +696,14 @@ def scan_recovery_state(
         all_task_wp_ids=all_task_wp_ids,
         represented_wps=represented_wps,
         all_wp_lanes=all_wp_lanes,
+        landed_wp_ids=landed_wp_ids,
     )
 
     represented_wps = {rs.wp_id for rs in recovery_states}
-    done_wp_ids = _collect_done_wp_ids(recovery_states, all_wp_lanes)
     ready_to_start = _compute_ready_to_start(
         primary_dir,
         all_task_wp_ids=all_task_wp_ids,
-        done_wp_ids=done_wp_ids,
+        done_wp_ids=set(landed_wp_ids),
         represented_wps=represented_wps,
         recovery_states=recovery_states,
     )

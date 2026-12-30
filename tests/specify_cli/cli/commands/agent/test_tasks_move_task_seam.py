@@ -727,7 +727,6 @@ def test_finalize_plan_delegates_approved_persist() -> None:
             evidence_dict=None,
             note_text=None,
             is_review_rejection=False,
-            arbiter_forward=False,
             done_override_note=False,
         ),
     )
@@ -772,7 +771,6 @@ def test_finalize_plan_never_rebuilds_plan_for_forward_approve() -> None:
             evidence_dict=None,
             note_text=None,
             is_review_rejection=False,
-            arbiter_forward=False,
             done_override_note=False,
         ),
     )
@@ -938,7 +936,6 @@ def test_finalize_plan_delegates_rollback_persist(tmp_path: Path) -> None:
             evidence_dict=None,
             note_text=None,
             is_review_rejection=True,
-            arbiter_forward=False,
             done_override_note=False,
         ),
     )
@@ -952,153 +949,6 @@ def test_finalize_plan_delegates_rollback_persist(tmp_path: Path) -> None:
     rollback_mock.assert_called_once_with(st, ports)
     approved_mock.assert_not_called()
     build_mock.assert_called_once()
-
-
-# --- persist_arbiter_override_decision (site 4) -----------------------------
-
-
-def test_persist_arbiter_override_decision_success_prints_and_persists(
-    tmp_path: Path,
-) -> None:
-    """The happy path persists the decision and prints both console lines,
-    matching the incumbent inline try block exactly."""
-    from specify_cli.review.arbiter import ArbiterCategory, create_arbiter_decision
-
-    decision = create_arbiter_decision(arbiter_name="claude", category="wrong_context", explanation="wrong WP")
-    feature_dir = tmp_path / "feature"
-    persisted_path = tmp_path / "arbiter-override-1.json"
-    with (
-        patch(f"{_TASKS}.console") as console_mock,
-        patch(
-            "specify_cli.review.arbiter.persist_arbiter_decision",
-            return_value=persisted_path,
-        ) as persist_mock,
-    ):
-        tasks_verdict_persistence.persist_arbiter_override_decision(
-            feature_dir=feature_dir,
-            wp_id="WP01",
-            review_ref="review-cycle://034-feature/WP01/1",
-            decision=decision,
-            category=ArbiterCategory.WRONG_CONTEXT,
-            explanation="wrong WP",
-            json_output=False,
-            main_repo_root=tmp_path,
-        )
-    persist_mock.assert_called_once_with(
-        feature_dir=feature_dir,
-        wp_id="WP01",
-        review_ref="review-cycle://034-feature/WP01/1",
-        decision=decision,
-        repo_root=tmp_path,
-    )
-    assert console_mock.print.call_count == 2
-
-
-def test_persist_arbiter_override_decision_json_output_suppresses_console(
-    tmp_path: Path,
-) -> None:
-    """``json_output=True`` never prints, but the persist call still fires."""
-    from specify_cli.review.arbiter import ArbiterCategory, create_arbiter_decision
-
-    decision = create_arbiter_decision(arbiter_name="claude", category="custom", explanation="custom reason")
-    with (
-        patch(f"{_TASKS}.console") as console_mock,
-        patch(
-            "specify_cli.review.arbiter.persist_arbiter_decision",
-            return_value=tmp_path / "x.json",
-        ) as persist_mock,
-    ):
-        tasks_verdict_persistence.persist_arbiter_override_decision(
-            feature_dir=tmp_path / "feature",
-            wp_id="WP01",
-            review_ref=None,
-            decision=decision,
-            category=ArbiterCategory.CUSTOM,
-            explanation="custom reason",
-            json_output=True,
-            main_repo_root=tmp_path,
-        )
-    persist_mock.assert_called_once()
-    console_mock.print.assert_not_called()
-
-
-def test_persist_arbiter_override_decision_propagates_persist_error(
-    tmp_path: Path,
-) -> None:
-    """T054 (FR-009/FR-010/FR-011, WP12, DM-01KZ6X4Y7A3XPK5AJ96AA49XJ9):
-    RE-PINNED. A raising persist call used to degrade to a dim console
-    warning and swallow the exception -- silent under ``--json`` (the
-    ``if not json_output:`` guard meant NO output at all in that mode). Once
-    T051/T052 retire the frontmatter/JSON-sidecar fallbacks, the event-sourced
-    ``ReviewOverride`` emit inside ``persist_arbiter_decision`` is the ONLY
-    durable record of an override -- a failure here is not a best-effort
-    side effect to warn-and-continue past. The exception now propagates
-    (this function no longer catches it at all) to
-    ``tasks_move_task.py``'s existing outer ``except Exception as e:``
-    handler, which already reports failures correctly under both ``--json``
-    and plain output -- see that module's ``_do_move_task``. This test
-    asserts the NEW contract: the call raises, and no success/console
-    output is produced by this function on the way out.
-    """
-    from specify_cli.review.arbiter import ArbiterCategory, create_arbiter_decision
-
-    decision = create_arbiter_decision(arbiter_name="claude", category="custom", explanation="custom reason")
-    with (
-        patch(f"{_TASKS}.console") as console_mock,
-        patch(
-            "specify_cli.review.arbiter.persist_arbiter_decision",
-            side_effect=OSError("disk full"),
-        ),
-        pytest.raises(OSError, match="disk full"),
-    ):
-        tasks_verdict_persistence.persist_arbiter_override_decision(
-            feature_dir=tmp_path / "feature",
-            wp_id="WP01",
-            review_ref=None,
-            decision=decision,
-            category=ArbiterCategory.CUSTOM,
-            explanation="custom reason",
-            json_output=False,
-            main_repo_root=tmp_path,
-        )
-    console_mock.print.assert_not_called()
-
-
-def test_run_arbiter_override_delegates_persist_to_verdict_seam(tmp_path: Path) -> None:
-    """``_run_arbiter_override`` (frozen compat symbol) builds the decision
-    and calls straight into :func:`persist_arbiter_override_decision` instead
-    of running the persist try/except inline.
-
-    FR-016 (WP07): also pins that this function's own already-resolved
-    ``main_repo_root`` parameter is forwarded to ``persist_arbiter_override_
-    decision`` rather than dropped on the floor -- the regression this WP
-    fixes (the downstream ``persist_arbiter_decision`` no longer self-infers
-    it from ``feature_dir.parent.parent``, which is wrong under a
-    coordination topology).
-    """
-    other_root = tmp_path / "resolved-main-repo-root"
-    fake_event = SimpleNamespace(wp_id="WP01", review_ref="review-cycle://034-feature/WP01/1")
-    with (
-        patch(f"{_TASKS}.read_events_transactional", return_value=[fake_event]),
-        patch(f"{tasks_move_task.__name__}.persist_arbiter_override_decision") as persist_mock,
-    ):
-        result = tasks_move_task._run_arbiter_override(
-            feature_dir=tmp_path,
-            mission_slug="034-feature",
-            main_repo_root=other_root,
-            task_id="WP01",
-            note_text="pre_existing_failure: flaky in CI",
-            agent="claude",
-            json_output=False,
-        )
-    persist_mock.assert_called_once()
-    call_kwargs = persist_mock.call_args.kwargs
-    assert call_kwargs["feature_dir"] == tmp_path
-    assert call_kwargs["wp_id"] == "WP01"
-    assert call_kwargs["review_ref"] == "review-cycle://034-feature/WP01/1"
-    assert call_kwargs["json_output"] is False
-    assert call_kwargs["main_repo_root"] == other_root
-    assert result == "review-cycle://034-feature/WP01/1"
 
 
 def test_persist_approved_review_cycle_noop_without_feedback_file_is_silent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -1118,25 +968,22 @@ def test_persist_approved_review_cycle_noop_without_feedback_file_is_silent(tmp_
 
 
 @pytest.mark.parametrize(
-    ("lookup", "arbiter", "reason"),
+    ("lookup", "reason"),
     [
         (
             ReviewResultLookup(
                 slot_present=True,
                 result=ReviewResult(reviewer="r", verdict="approved", reference="x"),
             ),
-            False,
             "already has an approval record",
         ),
-        (ReviewResultLookup(slot_present=False, result=None), True, "arbiter override"),
-        (ReviewResultLookup(slot_present=True, result=None), False, "could not be read"),
+        (ReviewResultLookup(slot_present=True, result=None), "could not be read"),
     ],
 )
 def test_persist_approved_review_cycle_warns_when_feedback_file_is_not_recorded(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     lookup: ReviewResultLookup,
-    arbiter: bool,
     reason: str,
 ) -> None:
     """#6652: whenever the approval writer writes nothing, a supplied file is warned about on stderr."""
@@ -1147,7 +994,6 @@ def test_persist_approved_review_cycle_warns_when_feedback_file_is_not_recorded(
     st.mission_slug = "034-feature"
     st.task_id = "WP01"
     st.resolved_feedback_source = feedback
-    st.request = cast(Any, SimpleNamespace(is_arbiter_override=arbiter))
     with (
         patch(f"{_VERDICT_SEAM}.event_sourced_review_result", return_value=lookup),
         patch(f"{_VERDICT_SEAM}.create_rejected_review_cycle") as create_mock,

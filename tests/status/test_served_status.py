@@ -113,8 +113,8 @@ def test_a_review_claim_does_not_make_the_reviewer_the_implementer(mission: _Mis
     assert (state["agent"], state["implementer_of_record"]) == ("codex", "claude")
 
 
-def test_a_verdict_counts_until_the_work_package_leaves_review_without_one(mission: _Mission) -> None:
-    """The service keeps serving the last verdict; after a later review ended with none, it decides nothing."""
+def test_a_verdict_counts_until_the_work_is_granted_again(mission: _Mission) -> None:
+    """The service keeps serving the last verdict; once a new grant opened the next review cycle, it judged other work."""
     rejected = ReviewResult(reviewer="codex", verdict="changes_requested", reference="feedback://demo/WP01/1")
     mission.start()
     mission.move("WP01", Lane.GENESIS, Lane.PLANNED)
@@ -127,12 +127,6 @@ def test_a_verdict_counts_until_the_work_package_leaves_review_without_one(missi
     assert event_sourced_review_result(mission.dir, "WP01").result == rejected
 
     mission.move("WP01", Lane.PLANNED, Lane.CLAIMED)
-    mission.move("WP01", Lane.CLAIMED, Lane.FOR_REVIEW)
-    mission.move("WP01", Lane.FOR_REVIEW, Lane.IN_REVIEW, actor=_REVIEWER)
-
-    assert event_sourced_review_result(mission.dir, "WP01").result == rejected
-
-    mission.move("WP01", Lane.IN_REVIEW, Lane.PLANNED)
 
     assert event_sourced_review_result(mission.dir, "WP01").result is None
 

@@ -353,25 +353,6 @@ class ReviewCycleArtifact:
         return ReviewCycleArtifact.from_file(candidates[-1])
 
     @staticmethod
-    def latest_cycle_number(sub_artifact_dir: Path) -> int:
-        """Return the highest review-cycle number present, by FILENAME only.
-
-        Unlike :meth:`latest`, this never parses a candidate's body/
-        frontmatter — it reuses the same tolerant :func:`_cycle_number_or_zero`
-        sort key :meth:`latest` sorts with, so an unparseable or otherwise
-        damaged sibling (e.g. a merge-conflict-marked file with no valid YAML
-        frontmatter at all -- #3244) sorts as ``0`` rather than raising.
-        Callers that only need the NUMBER (not the parsed artifact) -- e.g.
-        :func:`specify_cli.review.arbiter.persist_arbiter_decision` -- should
-        prefer this over ``latest(...).cycle_number`` so a damaged artifact
-        cannot crash resolution.
-
-        Returns 0 if no review-cycle-*.md files exist.
-        """
-        candidates = list(sub_artifact_dir.glob(_REVIEW_CYCLE_GLOB))
-        return max((_cycle_number_or_zero(p) for p in candidates), default=0)
-
-    @staticmethod
     def next_cycle_number(
         sub_artifact_dir: Path,
         sibling_dirs: Iterable[Path] = (),

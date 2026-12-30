@@ -159,7 +159,7 @@ def _clear_lane_tip_if_lane_fully_terminal(repo_root: Path, mission_slug: str, w
     from specify_cli.lanes.worktree_allocator import predict_lane_worktree
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
-    from specify_cli.status import Lane, StoreError, is_terminal, materialize_status, resolve_status_read, unlanded_wp_ids
+    from specify_cli.status import StoreError, has_ended, materialize_status, resolve_status_read, unlanded_wp_ids
 
     try:
         planning_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
@@ -178,7 +178,7 @@ def _clear_lane_tip_if_lane_fully_terminal(repo_root: Path, mission_slug: str, w
         lanes = materialize_status(resolve_status_read(repo_root, mission_slug)).work_packages
     except (StatusReadPathNotFound, StoreError, WorktreeRegistryUnavailable):
         return
-    if any(not is_terminal(str(lanes.get(sibling_id, {}).get("lane", Lane.UNINITIALIZED))) for sibling_id in lane.wp_ids):
+    if not all(has_ended(lanes.get(sibling_id)) for sibling_id in lane.wp_ids):
         return
     # #8011: a fully canceled lane a live lane depends on keeps its tip. If its branch is lost,
     # consolidate refuses (``_unreadable_canceled_dependency_lanes``) and names this ref as the one

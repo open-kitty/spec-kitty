@@ -54,7 +54,7 @@ from mission_runtime import (
     resolve_placement_only,
 )
 from specify_cli.mission_metadata import resolve_mission_identity
-from specify_cli.status import materialize_snapshot
+from specify_cli.status import has_ended, is_delivered, materialize_snapshot
 
 # --- Terminal-state vocabulary (data-model.md ArchivedMission) -------------
 # The two terminal states that make archiving permissible. ``merged`` is
@@ -222,27 +222,25 @@ def resolve_deferrals_for_cancellation(
 def resolve_terminal_state(feature_dir: Path) -> str | None:
     """Resolve a mission's terminal state from the canonical status snapshot.
 
-    * every WP ``done`` → ``merged`` (terminal-by-completion)
-    * every WP terminal with at least one ``canceled`` → ``canceled``
+    * every WP landed, or concluded where nothing lands → ``merged`` (terminal-by-completion)
+    * every WP ended, at least one of them without landing → ``canceled``
       (terminal-by-abandonment)
     * no WPs, and a recorded definition that iterates none → ``merged`` once the Mission
       landed (its ``merged_at`` marker), else ``None``; a Mission of a type that iterates
       work packages, or that recorded no definition, is not terminal with none
-    * any WP in a non-terminal lane → ``None`` (not terminal)
+    * any WP whose work has not ended → ``None`` (not terminal)
     """
     snapshot = materialize_snapshot(feature_dir)
-    lanes = [str(wp.get("lane", "")) for wp in snapshot.work_packages.values()]
-    if not lanes:
+    rows = list(snapshot.work_packages.values())
+    if not rows:
         # A Mission whose definition iterates no work packages is terminal once it landed (its merge marker).
         from runtime.next.mission_definition import recorded_iterates_no_work_packages  # noqa: PLC0415
         from specify_cli.status import is_mission_merged  # noqa: PLC0415
 
         return MERGED if recorded_iterates_no_work_packages(feature_dir) and is_mission_merged(feature_dir) else None
-    if all(lane == "done" for lane in lanes):
-        return MERGED
-    if all(lane in {"done", "canceled"} for lane in lanes) and any(lane == "canceled" for lane in lanes):
-        return CANCELED
-    return None
+    if not all(has_ended(row) for row in rows):
+        return None
+    return MERGED if all(is_delivered(row) for row in rows) else CANCELED
 
 
 def read_invariants(feature_dir: Path) -> list[tuple[str, str]]:

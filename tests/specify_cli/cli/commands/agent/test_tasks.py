@@ -71,7 +71,7 @@ def test_move_task_help_surfaces_review_artifact_override_audit_path() -> None:
 
     assert "rejected" in skip_review_help
     assert "review artifact" in skip_review_help
-    assert "arbiter-approving" in skip_review_help
+    assert "when approving" in skip_review_help
     assert "requires --note" in skip_review_help
     assert "records override" in skip_review_help
     assert "evidence" in skip_review_help

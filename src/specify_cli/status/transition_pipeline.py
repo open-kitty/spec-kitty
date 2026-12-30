@@ -34,7 +34,7 @@ own the lock, the append, the materialize, and the fan-out.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -43,7 +43,7 @@ from kernel.clock import now_utc_iso
 
 from . import emit as _emit
 from .lane_head import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY
-from .wp_window import WINDOW_OPENING_LANES, WP_WINDOW_KEY, encode_gap, encode_open
+from .wp_window import WP_WINDOW_KEY, encode_gap, encode_open
 from .models import (
     FORCE_NOTE_HINT,
     FORCE_NOTE_REQUIRED,
@@ -207,17 +207,16 @@ def _infer_review_gates(
     return subtasks_complete, implementation_evidence_present
 
 
-def _wp_window_value(request: TransitionRequest, reading: LaneHeadReading, resolved_lane: str) -> dict[str, Any] | None:
+def _wp_window_value(reading: LaneHeadReading, *, opens: bool) -> dict[str, Any] | None:
     """The ``wp_window`` value for this transition, or ``None`` when it does not qualify (W-1, W-3).
 
-    It qualifies only on a non-migration move into ``claimed`` / ``in_progress`` (after
-    alias resolution) whose reading is applicable. The value comes from the one codec
+    It qualifies only on a move that opens a window (*opens*) whose reading is applicable. The value comes from the one codec
     (``status/wp_window.py``): a sha writes ``open_sha``; a failed reading writes the gap
     its cause maps to. A reading that carries the recorded pre-resolution base
     (``pre_resolution_base_sha``, #8392) opens the window there, so the work package's review covers the
     resolution commit the dependency self-heal asked for.
     """
-    if resolved_lane not in WINDOW_OPENING_LANES or is_migration_actor(request.actor) or not reading.applicable:
+    if not opens or not reading.applicable:
         return None
     # Annotated locals re-narrow the codec's return type (the narrow-file mypy override skips following it).
     value: dict[str, Any]
@@ -235,7 +234,7 @@ def _stamped_policy_metadata(
     mission_slug: str,
     lane_head_reader: LaneHeadReader | None,
     repo_root: Path | None,
-    resolved_lane: str,
+    opens: bool,
 ) -> dict[str, Any] | None:
     """Return *request*'s ``policy_metadata`` with the best-effort lane-head stamps (FR-001, FR-002).
 
@@ -269,8 +268,7 @@ def _stamped_policy_metadata(
     effective_repo_root = request.repo_root if request.repo_root is not None else repo_root
     if effective_repo_root is None:
         return request_policy_metadata
-    window_opening = resolved_lane in WINDOW_OPENING_LANES and not is_migration_actor(request.actor)
-    reading = lane_head_reader(repo_root=effective_repo_root, mission_slug=mission_slug, wp_id=request.wp_id, owned=request.owned, window_opening=window_opening)
+    reading = lane_head_reader(repo_root=effective_repo_root, mission_slug=mission_slug, wp_id=request.wp_id, owned=request.owned, window_opening=opens)
     added: dict[str, Any] = {}
     if reading.sha:
         added[LANE_HEAD_KEY] = reading.sha
@@ -278,7 +276,7 @@ def _stamped_policy_metadata(
             # #7802: the lane tip before the review's own sync merge(s), so an approval stays
             # verifiable in a clone that never received those local merges.
             added[LANE_HEAD_PRESYNC_KEY] = reading.presync_sha
-    window = _wp_window_value(request, reading, resolved_lane)
+    window = _wp_window_value(reading, opens=opens)
     if window is not None:
         added[WP_WINDOW_KEY] = window
     if not added:
@@ -360,6 +358,7 @@ def prepare_transition(
     mission_id: str | None,
     from_lane: str,
     lifecycle: RecordedLifecycle,
+    opening_states: Collection[str],
     readiness: DependencyReadiness | None = None,
     at: str | None = None,
     resolve_subtasks_dir: SubtasksDirResolver | None = None,
@@ -390,6 +389,9 @@ def prepare_transition(
             (``runtime.next.lifecycle_definition.work_package_lifecycle``), read
             by the shell beside the dependency verdict. Required, so every door
             decides it explicitly (FR-003).
+        opening_states: The states of that lifecycle a move into which opens a
+            work window (``status.work_states.WorkStates.opening``), read by the
+            shell with it.
         readiness: Dependency-readiness verdict resolved by the shell
             in-lock against its write surface (FR-013). Threaded into
             ``GuardContext.dependency_ready`` as ``readiness.satisfied``;
@@ -556,7 +558,7 @@ def prepare_transition(
         mission_slug=mission_slug,
         lane_head_reader=lane_head_reader,
         repo_root=repo_root,
-        resolved_lane=resolved_lane,
+        opens=resolved_lane in opening_states and not is_migration_actor(request.actor),
     )
     event = _emit.build_status_event(
         mission_slug=mission_slug,

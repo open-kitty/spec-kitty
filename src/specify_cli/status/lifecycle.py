@@ -20,6 +20,7 @@ from specify_cli.status.lifecycle_events import (
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
 from specify_cli.status.progress import compute_weighted_progress
+from specify_cli.status.standing import has_ended
 from specify_cli.status.wp_state import wp_state_for
 
 
@@ -431,7 +432,7 @@ def derive_mission_lifecycle(
             blocked_wp_count += 1
         if wp_lifecycle_state.progress_bucket() == "review":
             review_wp_count += 1
-        if wp_lifecycle_state.is_terminal:
+        if has_ended(wp_state):
             terminal_wp_count += 1
 
     last_transition_at = _derive_last_transition_at(snapshot)

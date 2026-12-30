@@ -18,7 +18,6 @@ from specify_cli.lanes.recovery import (
     RecoveryState,
     _append_merged_and_deleted,
     _append_ready_to_start,
-    _collect_done_wp_ids,
     _compute_ready_to_start,
     _compute_recovery_action,
     _enumerate_expected_wp_ids,
@@ -118,11 +117,6 @@ def test_enumerate_expected_wp_ids_unions_lanes_json(tmp_path: Path) -> None:
     assert result == ["WP01", "WP03"]  # WP01 not duplicated; WP03 appended
 
 
-# ---------------------------------------------------------------------------
-# _collect_done_wp_ids
-# ---------------------------------------------------------------------------
-
-
 def _state(wp_id: str, *, status_lane: str = "planned", note: str = "") -> RecoveryState:
     return RecoveryState(
         wp_id=wp_id,
@@ -138,16 +132,6 @@ def _state(wp_id: str, *, status_lane: str = "planned", note: str = "") -> Recov
     )
 
 
-def test_collect_done_wp_ids_from_states_and_events() -> None:
-    states = [
-        _state("WP01", status_lane=Lane.DONE.value),
-        _state("WP02", note="merged_and_deleted"),
-        _state("WP03", status_lane="claimed"),
-    ]
-    all_wp_lanes = {"WP04": Lane.DONE.value, "WP03": "claimed"}
-    assert _collect_done_wp_ids(states, all_wp_lanes) == {"WP01", "WP02", "WP04"}
-
-
 # ---------------------------------------------------------------------------
 # _append_merged_and_deleted
 # ---------------------------------------------------------------------------
@@ -160,6 +144,7 @@ def test_append_merged_and_deleted_adds_branchless_done_wp() -> None:
         all_task_wp_ids=["WP01", "WP02"],
         represented_wps={"WP02"},  # WP02 already has a live branch → skipped
         all_wp_lanes={"WP01": Lane.DONE.value, "WP02": Lane.DONE.value},
+        landed_wp_ids=frozenset({"WP01", "WP02"}),
     )
     assert len(states) == 1
     assert states[0].wp_id == "WP01"
@@ -173,6 +158,7 @@ def test_append_merged_and_deleted_skips_non_done() -> None:
         all_task_wp_ids=["WP01"],
         represented_wps=set(),
         all_wp_lanes={"WP01": "claimed"},
+        landed_wp_ids=frozenset(),
     )
     assert states == []
 
@@ -300,15 +286,14 @@ def test_status_surface_is_none_for_a_mission_that_does_not_exist(tmp_path: Path
 
 
 def test_lane_helpers_read_no_status_without_a_surface() -> None:
-    from specify_cli.lanes.recovery import _get_all_wp_lanes_from_events, _wp_lane
+    from specify_cli.lanes.recovery import _served_rows
 
-    assert _wp_lane(_get_all_wp_lanes_from_events(None), "WP01") == Lane.PLANNED.value
-    assert _get_all_wp_lanes_from_events(None) == {}
+    assert _served_rows(None) == {}
 
 
 def test_an_unreadable_status_is_never_read_as_no_work_packages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-    from specify_cli.lanes.recovery import _get_all_wp_lanes_from_events
+    from specify_cli.lanes.recovery import _served_rows
     from specify_cli.status import StatusReadSurface, StoreError
     import specify_cli.status as status_pkg
 
@@ -319,11 +304,11 @@ def test_an_unreadable_status_is_never_read_as_no_work_packages(tmp_path: Path, 
 
     monkeypatch.setattr(status_pkg, "materialize_status", refuse)
     with pytest.raises(StatusSurfaceRefUnreadable):
-        _get_all_wp_lanes_from_events(surface)
+        _served_rows(surface)
 
     def corrupt(_surface: object) -> object:
         raise StoreError("unreadable row")
 
     monkeypatch.setattr(status_pkg, "materialize_status", corrupt)
     with pytest.raises(StoreError):
-        _get_all_wp_lanes_from_events(surface)
+        _served_rows(surface)

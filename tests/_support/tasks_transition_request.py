@@ -44,7 +44,6 @@ def base_request(**overrides: Any) -> MoveTaskRequest:
         done_merge_msg="",
         done_override_reason=None,
         issue_matrix_blocker=None,
-        is_arbiter_override=False,
         effective_reviewer=None,
         effective_approval_ref=None,
         lifecycle=foundation_lifecycle(),

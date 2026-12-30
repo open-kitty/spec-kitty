@@ -375,13 +375,6 @@ class LaneWorkTipUnknownError(StructuredError):
         return payload
 
 
-# #4889 FR-002: canonical WP lane values the guard treats as "allocated
-# before, work in flight" -- matches the WP prompt / contract's non-terminal
-# post-allocation set exactly. Terminal (``done``/``canceled``) and
-# pre-allocation (``planned``/``claimed``) are deliberately excluded.
-_DESTROYED_LANE_TRIGGER_STATES = frozenset({"in_progress", "blocked", "for_review", "in_review"})
-
-
 def _canonical_wp_lane_value(repo_root: Path, mission_slug: str, wp_id: str) -> str:
     """Return the canonical WP lane value from the COORD status surface.
 
@@ -402,6 +395,19 @@ def _canonical_wp_lane_value(repo_root: Path, mission_slug: str, wp_id: str) -> 
 
     status_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
     return str(get_wp_lane(status_dir, wp_id).value)
+
+
+def _has_lane_work(repo_root: Path, mission_slug: str, wp_id: str) -> bool:
+    """Whether *wp_id* stands in an unfinished state its lane branch was made for, by the Mission's recorded lifecycle.
+
+    Finished work, and a state a work package holds before its branch is made, have nothing to strand.
+    """
+    from specify_cli.status import recorded_work_states
+
+    state = _canonical_wp_lane_value(repo_root, mission_slug, wp_id)
+    planning_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    allocated: frozenset[str] = recorded_work_states(planning_dir).allocated
+    return state in allocated
 
 
 def _lane_base_reachable_from_target(
@@ -453,7 +459,7 @@ _GuardVerdict = Literal["proceed", "refuse_destroyed", "refuse_unreadable"]
 def _destroyed_lane_verdict(
     *,
     has_context: bool,
-    wp_state: str | None,
+    allocated: bool,
     status_unreadable: bool,
     base_reachable: bool,
 ) -> _GuardVerdict:
@@ -470,7 +476,7 @@ def _destroyed_lane_verdict(
       unreadable`` (fail closed -- see ``_refuse_if_lane_destroyed``'s
       docstring for why an unreadable surface is never "never finalized"
       once context is confirmed present);
-    - ``wp_state`` outside ``_DESTROYED_LANE_TRIGGER_STATES`` -> ``proceed``
+    - a state no branch was made for, or finished work (not *allocated*) -> ``proceed``
       (terminal or pre-allocation state, nothing to strand);
     - ``base_reachable`` -> ``proceed`` (FR-009 resume: the lineage already
       landed on the target branch);
@@ -480,7 +486,7 @@ def _destroyed_lane_verdict(
         return "proceed"
     if status_unreadable:
         return "refuse_unreadable"
-    if wp_state not in _DESTROYED_LANE_TRIGGER_STATES:
+    if not allocated:
         return "proceed"
     if base_reachable:
         return "proceed"
@@ -512,7 +518,7 @@ def _refuse_if_lane_destroyed(
        while context is absent (only a tip ref proves prior allocation) is
        treated the SAME as "no context" (proceed) -- there is no state to
        classify against either way.
-    3. ``wp_state`` outside ``_DESTROYED_LANE_TRIGGER_STATES`` -> proceed
+    3. a state no branch was made for, or finished work (not *allocated*) -> proceed
        (terminal or pre-allocation state, nothing to strand).
     4. **#4889, unchanged**: a persisted context whose creation BASE is
        unreachable from ``target_branch`` refuses immediately, exactly as
@@ -530,7 +536,7 @@ def _refuse_if_lane_destroyed(
        applies before the tip is even consulted.
     """
     from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
-    from specify_cli.status import CanonicalStatusNotFoundError
+    from specify_cli.status import CanonicalStatusNotFoundError, TransitionError
     from specify_cli.workspace.context import find_context_for_wp
 
     context = find_context_for_wp(repo_root, mission_slug, wp_id)
@@ -539,14 +545,14 @@ def _refuse_if_lane_destroyed(
         return
 
     try:
-        state = _canonical_wp_lane_value(repo_root, mission_slug, wp_id)
-    except (CanonicalStatusNotFoundError, StatusReadPathNotFound):
-        verdict = _destroyed_lane_verdict(has_context=context is not None, wp_state=None, status_unreadable=True, base_reachable=False)
+        allocated = _has_lane_work(repo_root, mission_slug, wp_id)
+    except (CanonicalStatusNotFoundError, StatusReadPathNotFound, TransitionError):
+        verdict = _destroyed_lane_verdict(has_context=context is not None, allocated=False, status_unreadable=True, base_reachable=False)
         if verdict != "proceed":
             raise DestroyedLaneError(lane_id=lane_id, wp_id=wp_id, branch_name=branch) from None
         return
 
-    if state not in _DESTROYED_LANE_TRIGGER_STATES:
+    if not allocated:
         return
 
     if context is not None and not _lane_base_reachable_from_target(repo_root, context, target_branch):

@@ -48,7 +48,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.compute import is_planning_lane, is_repo_root_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.stale_check import AGENT_PLACEHOLDER
-from specify_cli.status import InnerStateChanged, Lane, StatusEvent, will_not_land
+from specify_cli.status import InnerStateChanged, Standing, StatusEvent, is_discontinued, recorded_standing, will_not_land
 
 if TYPE_CHECKING:
     from specify_cli.consolidation.wp_attribution import Unattributable
@@ -69,10 +69,6 @@ __all__ = [
 #: 2026-11-20): non-zero so scripts notice, distinct from a refusal (1) and typer's usage error (2).
 INCORPORATE_CONFLICT_EXIT = 3
 
-#: The lanes a work package may incorporate from: it was claimed, or sent back for rework.
-_MAY_INCORPORATE = frozenset({Lane.CLAIMED, Lane.IN_PROGRESS})
-#: The lanes a work package leaves with the move-back command.
-_SEND_BACK_LANES = frozenset({Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE})
 _IN_PROGRESS_REFS = ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 _SHORT = 12
 
@@ -134,27 +130,32 @@ def _short(sha: str) -> str:
     return sha[:_SHORT]
 
 
-def _move_back(wp_id: str, mission_slug: str, lane: Lane) -> str:
+def _move_back(wp_id: str, mission_slug: str, *, landed: bool) -> str:
     from specify_cli.consolidation.approved_bound import move_back_command
 
     command = move_back_command(wp_id, mission_slug)
-    return f'{command} --force --note "<why>"' if lane is Lane.DONE else command
+    return f'{command} --force --note "<why>"' if landed else command
 
 
-def _check_wp_may_incorporate(lane: Lane, wp_id: str, mission_slug: str) -> None:
-    """Refuse unless *wp_id* is ``claimed`` or ``in_progress`` (an approved WP must be sent back first)."""
-    if lane in _MAY_INCORPORATE:
+def _check_wp_may_incorporate(row: Mapping[str, Any] | None, states: WorkStates, wp_id: str, mission_slug: str) -> None:
+    """Refuse unless *wp_id* was claimed for work: accepted work, and work under review, is sent back first."""
+    state = str((row or {}).get("lane") or "")
+    if state not in states.states:
+        raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"{wp_id} has no readable lane in the status log ({(row or {}).get('lane')!r}).")
+    if state in states.opening and not is_discontinued(row):
         return
-    if lane in _SEND_BACK_LANES:
+    if is_discontinued(row):
+        message = f"{wp_id} is discontinued; only a work package whose work goes on can incorporate a sibling lane."
+    elif state in states.review | states.settled:
         message = (
-            f"{wp_id} is {lane}; a work package incorporates a sibling lane only after it was sent back for rework. "
-            f"Send it back first: {_move_back(wp_id, mission_slug, lane)}"
+            f"{wp_id} is {state}; a work package incorporates a sibling lane only after it was sent back for rework. "
+            f"Send it back first: {_move_back(wp_id, mission_slug, landed=recorded_standing(row) is Standing.LANDED)}"
         )
-    elif lane is Lane.PLANNED:
+    elif state == states.initial:
         claim = f"spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent {AGENT_PLACEHOLDER}"
-        message = f"{wp_id} is planned: there is nothing to resolve yet. Claim it first: {claim}"
+        message = f"{wp_id} is {state}: there is nothing to resolve yet. Claim it first: {claim}"
     else:
-        message = f"{wp_id} is {lane}; only a claimed or in-progress work package can incorporate a sibling lane."
+        message = f"{wp_id} is {state}; only a claimed or in-progress work package can incorporate a sibling lane."
     raise IncorporateRefused(IncorporateCode.WP_NOT_SENT_BACK, message)
 
 
@@ -473,15 +474,6 @@ def _read_status(repo_root: Path, mission_slug: str) -> _MissionStatus:
         raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"the status of {mission_slug} cannot be read: {exc}") from exc
 
 
-def _wp_lane(work_packages: Mapping[str, Mapping[str, Any]], wp_id: str) -> Lane:
-    state = work_packages.get(wp_id) or {}
-    raw = state.get("lane")
-    try:
-        return Lane(str(raw))
-    except ValueError as exc:
-        raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"{wp_id} has no readable lane in the status log ({raw!r}).") from exc
-
-
 def _own_lane_ref(repo_root: Path, mission_slug: str, manifest: LanesManifest, own: ExecutionLane) -> str:
     """The incorporating lane's branch ref, or the Mission branch's when the lane branch does not exist yet (the claim cuts it there)."""
     from specify_cli.consolidation.git_probes import GitProbeError, resolve_commit
@@ -522,7 +514,7 @@ def prepare_incorporation(repo_root: Path, mission_slug: str, wp_id: str, siblin
     and the merge-attribute guard over both merges the command would make (squad-3 I2), so a refusal precedes every side effect."""
     status = _read_status(repo_root, mission_slug)
     if check_wp:
-        _check_wp_may_incorporate(_wp_lane(status.work_packages, wp_id), wp_id, mission_slug)
+        _check_wp_may_incorporate(status.work_packages.get(wp_id), status.states, wp_id, mission_slug)
     manifest = _read_manifest(repo_root, mission_slug)
     own = manifest.lane_for_wp(wp_id)
     if own is None:

@@ -38,6 +38,7 @@ from specify_cli.cli.commands.agent.tasks_status_view import (
 from specify_cli.core.dependency_graph import DependencyReadiness
 from specify_cli.core.stale_detection import StaleCheckResult
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
+from tests._support.standing import served_rows
 from tests._support.status_seed import start_ledger
 from tests.mocked_env import setup_mocked_env
 
@@ -65,13 +66,13 @@ def _req(
 
 
 def _snapshot(lanes_by_wp: dict[str, str]) -> StatusSnapshot:
-    """A reduced snapshot carrying only the per-WP lane (all ``compute_weighted_progress`` reads)."""
+    """A reduced snapshot carrying only the per-WP state and standing (all ``compute_weighted_progress`` reads)."""
     return StatusSnapshot(
         mission_slug=f"status-view-{_MID8}",
         materialized_at="2026-01-01T00:00:00+00:00",
         event_count=len(lanes_by_wp),
         last_event_id=None,
-        work_packages={wp: {"lane": lane} for wp, lane in lanes_by_wp.items()},
+        work_packages=served_rows(lanes_by_wp),
         summary={},
     )
 
@@ -196,7 +197,7 @@ def test_stale_count_counts_flagged_rows() -> None:
 
 def test_dependency_readiness_satisfied_when_dep_approved() -> None:
     rows = [_row("WP01", Lane.APPROVED), _row("WP02", Lane.PLANNED)]
-    view = build_status_view(_req(rows, wp_dependencies={"WP02": ["WP01"]}))
+    view = build_status_view(_req(rows, snapshot=_snapshot({"WP01": "approved", "WP02": "planned"}), wp_dependencies={"WP02": ["WP01"]}))
     readiness = view.dependency_readiness["WP02"]
     assert isinstance(readiness, DependencyReadiness)
     assert readiness.satisfied is True
@@ -205,7 +206,7 @@ def test_dependency_readiness_satisfied_when_dep_approved() -> None:
 
 def test_dependency_readiness_unsatisfied_when_dep_still_in_progress() -> None:
     rows = [_row("WP01", Lane.IN_PROGRESS), _row("WP02", Lane.PLANNED)]
-    view = build_status_view(_req(rows, wp_dependencies={"WP02": ["WP01"]}))
+    view = build_status_view(_req(rows, snapshot=_snapshot({"WP01": "in_progress", "WP02": "planned"}), wp_dependencies={"WP02": ["WP01"]}))
     readiness = view.dependency_readiness["WP02"]
     assert readiness.satisfied is False
     assert readiness.unsatisfied == ("WP01",)

@@ -6,15 +6,15 @@ lane-hop shaper :func:`build_transition_plan` it delegates to. It is a
 behaviour-preserving (pure-parity) extraction: it **reproduces move_task's exact
 current behaviour** (research D4 / FR-004 / NFR-001) — including the pre-existing
 skip-vs-refuse divergence that ``#2300`` defers, and the OLD
-partial-write-on-refusal *timing* of the two proceed-side-effect persists
-(review-artifact override and arbiter decision). The pure core owns the
-decision; the imperative SHELL still executes those two persists at their
-ORIGINAL guard positions — the override persist inside the rejected-verdict
-proceed arm (before feedback/subtasks/review-currency/done-ancestry/issue-matrix)
-and the arbiter persist before the issue-matrix guard — so a later guard's
+partial-write-on-refusal *timing* of the proceed-side-effect persist
+(review-artifact override). The pure core owns the
+decision; the imperative SHELL still executes that persist at its
+ORIGINAL guard position, inside the rejected-verdict
+proceed arm (before feedback/subtasks/review-currency/done-ancestry/issue-matrix),
+so a later guard's
 refusal (exit 1) still leaves the OLD partial write on disk, exactly as the
-un-refactored command did. Those two positions are surfaced to the shell as pure
-early signals (:func:`override_persist_signal`, :func:`arbiter_persist_signal`)
+un-refactored command did. That position is surfaced to the shell as a pure
+early signal (:func:`override_persist_signal`)
 computed from early facts alone. This module does not reconcile or unify
 behaviour.
 
@@ -37,9 +37,8 @@ EXCEPTION (#5447): :func:`_guard_lifecycle_edge` is a third INTENTIONAL behaviou
 change, not a pure-parity reproduction: a move the Mission's recorded lifecycle does
 not declare, any exit from a terminal ``done`` included, is refused, forced or not.
 The guard sits immediately before :func:`_guard_rejected_verdict` so it also
-gates the two durable proceed persists (:func:`override_persist_signal` and
-:func:`arbiter_persist_signal` evaluate the guards that precede their
-positions): a refused exit from ``done`` writes nothing.
+gates the durable proceed persist (:func:`override_persist_signal` evaluates the
+guards that precede its position): a refused exit from ``done`` writes nothing.
 
 Design (functional core / imperative shell):
 
@@ -51,10 +50,10 @@ Design (functional core / imperative shell):
     ``console_warning`` lines) and exits 1.
   - :class:`Emit` — the transition proceeds; the proceed-authorisation flags tell the
     shell which side effects (review-artifact override, planned-rollback review
-    cycle, arbiter decision) to execute before the emit loop.
-* The two DURABLE proceed persists (override + arbiter) are additionally gated by
-  the pure :func:`override_persist_signal` / :func:`arbiter_persist_signal`
-  helpers, which the shell consults to fire each persist at its OLD guard
+    cycle) to execute before the emit loop.
+* The DURABLE proceed persist (override) is additionally gated by
+  the pure :func:`override_persist_signal`
+  helper, which the shell consults to fire the persist at its OLD guard
   position — before the later guards that could still refuse — preserving the
   original partial-write-on-refusal behaviour.
 
@@ -110,7 +109,7 @@ def is_review_rejection_edge(old_lane: str, target_lane: str) -> bool:
     caller); narrowing that half to the ``in_review`` family would regress
     it. ``old == IN_REVIEW and target == IN_PROGRESS`` is the re-implement
     edge this predicate newly recognizes. Returns ``False`` for the
-    arbiter-forward edges ``in_review -> {approved, done}`` (NFR-003 --
+    forward edges ``in_review -> {approved, done}`` (NFR-003 --
     untouched by construction, since neither resolves to ``planned`` or
     ``in_progress``).
     """
@@ -173,8 +172,6 @@ class MoveTaskRequest:
     done_override_reason: str | None
     # issue-matrix approval blocker (APPROVAL_LANES only; None when clear).
     issue_matrix_blocker: str | None
-    # Arbiter-override detection (I/O in the shell).
-    is_arbiter_override: bool
     # Approval evidence inputs (reviewer auto-detected / approval-ref defaulted).
     effective_reviewer: str | None
     effective_approval_ref: str | None
@@ -235,7 +232,6 @@ class Emit:
     note_text: str | None
     authorize_review_override: bool = False
     is_review_rejection: bool = False
-    arbiter_forward: bool = False
     done_override_note: bool = False
 
 
@@ -243,7 +239,7 @@ TransitionOutcome = Emit | RefuseExit1
 
 
 # ---------------------------------------------------------------------------
-# Pure lane-hop shaper (arbiter / force / backward / coord skip inputs)
+# Pure lane-hop shaper (force / backward / coord skip inputs)
 # ---------------------------------------------------------------------------
 
 
@@ -262,7 +258,6 @@ def build_transition_plan(
     target_lane: str,
     force: bool,
     review_feedback_pointer: str | None,
-    arb_review_ref: str | None,
     note_text: str | None,
     review_result: object | None = None,
     lifecycle: RecordedLifecycle | None = None,
@@ -270,9 +265,9 @@ def build_transition_plan(
     """Compute the canonical lane, hop list, force flag, reason, and review_ref.
 
     Reproduces ``move_task`` lines building ``emit_review_ref`` / ``canonical_lane``
-    / ``emit_reason`` / ``transition_targets``. ``review_feedback_pointer`` and
-    ``arb_review_ref`` are threaded in by the shell after it runs the
-    planned-rollback / arbiter side effects (they are ``None`` on the happy path).
+    / ``emit_reason`` / ``transition_targets``. ``review_feedback_pointer`` is
+    threaded in by the shell after it runs the
+    planned-rollback side effect (``None`` on the happy path).
 
     FR-015 (force provenance): a backward edge is NOT blindly auto-promoted to
     ``emit_force=True``. We ask the FSM whether the edge is legal *force-free*
@@ -298,10 +293,6 @@ def build_transition_plan(
         emit_review_ref = review_feedback_pointer
     elif old_lane == Lane.FOR_REVIEW and resolve_lane_alias(target_lane) in (Lane.IN_PROGRESS, Lane.PLANNED) and force:
         emit_review_ref = OPERATOR_REWIND_SENTINEL
-
-    # Arbiter override reuses the rejection's review_ref when no base ref applies.
-    if arb_review_ref and emit_review_ref is None:
-        emit_review_ref = arb_review_ref
 
     # A review rollback records which review sent the work back (#3307): a structured
     # ``review_result`` that carries a reference gives the row its ``review_ref``.
@@ -553,7 +544,7 @@ def _guard_rejected_verdict(req: MoveTaskRequest) -> RefuseExit1 | None:
     * An unparseable verdict (the artifact itself is broken) — unrelated to
       rejection, always refused.
     * ``--skip-review-artifact-check`` supplied WITHOUT ``--note`` — the
-      arbiter-override mechanism (:func:`_authorize_review_override`,
+      review override (:func:`_authorize_review_override`,
       spec.md Edge Cases) still requires durable justification when a
       caller explicitly invokes it. The override flag is no longer
       *required* to approve after a rejection, but if a caller chooses to
@@ -626,11 +617,7 @@ def _feedback_file_no_effect_message(task_id: str, old_lane: str, target_lane: s
 def _guard_feedback_file(req: MoveTaskRequest) -> RefuseExit1 | None:
     # #6699: the edge arm deliberately PRECEDES the path checks — on an edge
     # that writes no review cycle the flag is useless regardless of the path's
-    # validity, so the edge message wins over "not found"/"not a file". It is
-    # inert on approval lanes by construction, which keeps
-    # ``arbiter_persist_signal``'s prefix slice (it includes this guard)
-    # unchanged: that signal only arms for arbiter overrides, whose targets
-    # are exactly the approval lanes this arm never refuses.
+    # validity, so the edge message wins over "not found"/"not a file".
     if not req.feedback_provided:
         return None
     if not _feedback_edge_recordable(req.old_lane, req.target_lane):
@@ -868,11 +855,10 @@ _GUARDS = (
     _guard_issue_matrix,
 )
 
-# The two DURABLE proceed persists fire at fixed positions in the OLD guard
-# sequence. Deriving the slice bounds from guard identity (not literals) keeps the
-# OLD-timing signals correct if the guard order is ever reshuffled.
+# The DURABLE proceed persist fires at a fixed position in the OLD guard
+# sequence. Deriving the slice bound from guard identity (not a literal) keeps the
+# OLD-timing signal correct if the guard order is ever reshuffled.
 _REJECTED_VERDICT_GUARD_INDEX = _GUARDS.index(_guard_rejected_verdict)
-_ISSUE_MATRIX_GUARD_INDEX = _GUARDS.index(_guard_issue_matrix)
 
 
 def _guards_clear(req: MoveTaskRequest, guards: tuple[Any, ...]) -> bool:
@@ -897,23 +883,6 @@ def override_persist_signal(req: MoveTaskRequest) -> bool:
     """
     preceding = _GUARDS[:_REJECTED_VERDICT_GUARD_INDEX]
     return _guards_clear(req, preceding) and _authorize_review_override(req)
-
-
-def arbiter_persist_signal(req: MoveTaskRequest) -> bool:
-    """OLD-timing gate for the arbiter-override decision persist (FR-004).
-
-    In the un-refactored ``move_task`` the arbiter decision JSON is written just
-    BEFORE the issue-matrix guard. The shell fires the persist when this returns
-    ``True``, so an issue-matrix refusal (exit 1) still leaves the OLD partial
-    write on disk.
-
-    Returns ``True`` only when every guard up to and including done-ancestry
-    clears AND the move is an arbiter override — mirroring the original ordering
-    where any earlier guard refusal never reached the persist. Pure: the arbiter
-    fact (``is_arbiter_override``) is resolved by the shell and frozen on ``req``.
-    """
-    preceding = _GUARDS[:_ISSUE_MATRIX_GUARD_INDEX]
-    return _guards_clear(req, preceding) and req.is_arbiter_override
 
 
 # ---------------------------------------------------------------------------
@@ -983,7 +952,6 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
         # approved implementation carries that supplied reference directly;
         # it is not a rejected verdict and mints no rejection review cycle.
         review_feedback_pointer=req.feedback_source if req.feedback_provided and _is_approved_reopen(req.old_lane, req.target_lane) else None,
-        arb_review_ref=None,
         note_text=note_text,
         lifecycle=req.lifecycle,
     )
@@ -993,6 +961,5 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
         note_text=note_text,
         authorize_review_override=_authorize_review_override(req),
         is_review_rejection=is_review_rejection_edge(req.old_lane, req.target_lane),
-        arbiter_forward=req.is_arbiter_override,
         done_override_note=done_override_note,
     )

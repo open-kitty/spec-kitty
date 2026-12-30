@@ -56,7 +56,8 @@ from .models import (
     VerificationResult,
     WPInnerStateDelta,
 )
-from .standing import is_discontinued
+from .standing import Standing, is_discontinued, recorded_standing
+from .work_states import recorded_work_states
 from .dependency_verdict import readiness_from_snapshot, unresolvable_readiness
 from .actor import build_status_actor, compose_status_actor
 from .resolved_binding import ResolvedBinding
@@ -922,9 +923,9 @@ def _infer_owned_change(
 
 
 def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir: Path, wp_ids: Iterable[str]) -> dict[str, DoneMoveEvidence]:
-    """What ``implementation-ready`` would read for each approved work package of *wp_ids* at ``approved -> done``, the move ``consolidate`` records.
+    """What ``implementation-ready`` would read for each accepted work package of *wp_ids* on the landing move ``consolidate`` records.
 
-    Empty when the Mission's recorded lifecycle does not name the guard on that edge. Read-only: the
+    Empty when the Mission's recorded lifecycle does not name the guard on a landing edge. Read-only: the
     same evidence function as the move itself, over the Mission's status log.
 
     Raises :class:`TransitionError` when the recorded definition cannot be read; an unreadable status
@@ -935,19 +936,21 @@ def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir:
     from .read_surface import materialize_status, read_status_events, resolve_status_read  # noqa: PLC0415
     from .transitions import edge_guarded_by  # noqa: PLC0415
 
-    if not edge_guarded_by(resolve_work_package_lifecycle(planning_feature_dir), Lane.APPROVED, Lane.DONE, "implementation-ready"):
+    lifecycle = resolve_work_package_lifecycle(planning_feature_dir)
+    guarded = {source for source, target in lifecycle.land_edges() if edge_guarded_by(lifecycle, source, target, "implementation-ready")}
+    if not guarded:
         return {}
     surface = resolve_status_read(repo_root, mission_slug)
     events = read_status_events(surface)
     work_packages = materialize_status(surface).work_packages
     found: dict[str, DoneMoveEvidence] = {}
     for wp_id in wp_ids:
-        lane = str((work_packages.get(wp_id) or {}).get("lane", ""))
-        if lane == Lane.DONE:
+        row = work_packages.get(wp_id)
+        if recorded_standing(row) is Standing.LANDED:
             landing = next(event for event in reversed(events) if event.wp_id == wp_id)
             if wp_evidence.is_lost_window_attestation(landing.policy_metadata):
                 found[wp_id] = DoneMoveEvidence(None, f"{wp_id} is recorded done on the operator's attestation", landed_on_attestation=True)
-        if lane != Lane.APPROVED:
+        if row is None or str(row.get("lane", "")) not in guarded:
             continue
         code, detail = wp_evidence.guard_evidence(repo_root, mission_slug, planning_feature_dir, wp_id, lambda: events)
         found[wp_id] = DoneMoveEvidence(code, detail)
@@ -1205,6 +1208,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # when this flat shell writes a coord fallback surface.
         readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot, owned=request.owned)
         lifecycle = resolve_work_package_lifecycle(canonical_feature_dir, owned=request.owned)
+        opening_states = recorded_work_states(canonical_feature_dir, owned=request.owned).opening
 
         # Step 4: the status-owned pipeline (validate + build; pure).
         from .lane_head import read_lane_head  # noqa: PLC0415
@@ -1216,6 +1220,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             mission_id=mission_id,
             from_lane=from_lane,
             lifecycle=lifecycle,
+            opening_states=opening_states,
             readiness=readiness,
             resolve_subtasks_dir=_flat_subtasks_dir_resolver,
             lane_head_reader=read_lane_head,
@@ -1285,6 +1290,7 @@ def _prepare_batch(
     mission_id: str | None,
     from_lane: str,
     lifecycle: RecordedLifecycle,
+    opening_states: frozenset[str],
     readiness: DependencyReadiness,
     asset_verdicts: AssetGuardVerdicts | None = None,
 ) -> list[tuple[StatusEvent, PreparedTransition, TransitionRequest]]:
@@ -1322,6 +1328,7 @@ def _prepare_batch(
             mission_id=mission_id,
             from_lane=from_lane,
             lifecycle=lifecycle,
+            opening_states=opening_states,
             readiness=readiness,
             at=(batch_started_at + timedelta(microseconds=len(built))).isoformat(),
             resolve_subtasks_dir=_flat_subtasks_dir_resolver,
@@ -1367,6 +1374,7 @@ def emit_status_transition_batch(
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
         lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)
+        opening_states = recorded_work_states(feature_dir, owned=requests[0].owned).opening
         built = _prepare_batch(
             requests,
             feature_dir=feature_dir,
@@ -1374,6 +1382,7 @@ def emit_status_transition_batch(
             mission_id=mission_id,
             from_lane=from_lane,
             lifecycle=lifecycle,
+            opening_states=opening_states,
             readiness=readiness,
             asset_verdicts=asset_verdicts,
         )

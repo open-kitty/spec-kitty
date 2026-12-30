@@ -78,9 +78,9 @@ spec-kitty agent status doctor --mission <slug>
 
 The event log tells you: how many rejection cycles each WP had, which WPs were
 forced (unusual transitions that bypassed normal flow), and whether any WPs were
-approved by arbiter override rather than clean review. `agent status doctor` lists
+approved by force or by an arbiter's review after rejections. `agent status doctor` lists
 each WP its own implementer approved, as a `review_independence` finding. A WP with 3+ rejection cycles that ended in an
-arbiter-forced approval is a high-priority target for your analysis — the
+arbiter's or forced approval is a high-priority target for your analysis — the
 disagreement history is a signal. A WP with a `review_independence` finding is also
 high-priority: flag it as an independence/process risk and verify whether an
 independent reviewer later re-reviewed it.

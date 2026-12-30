@@ -26,11 +26,22 @@ from specify_cli.status._mission_home import mission_home
 from specify_cli.status.mission_rows import MissionRowRefused
 from specify_cli.status.operator_acts import discontinuations
 from specify_cli.status.standing import INCORPORATION_KEY, Standing, ends_unlanded, landing_needs_history, recorded_standing, standing_of
+from specify_cli.status.work_states import work_states
 from specify_cli.status.reducer import REVIEW_RESULT_EVENT, REVIEW_RESULT_SUPERSEDED
-from specify_cli.status.models import NON_DISPLAY_LANES, EventStream, InnerStateChanged, Lane, StatusEvent, StatusSnapshot, actor_identity_str, decode_actor
+from specify_cli.status.models import (
+    NON_DISPLAY_LANES,
+    EventStream,
+    InnerStateChanged,
+    Lane,
+    StatusEvent,
+    StatusSnapshot,
+    actor_identity_str,
+    decode_actor,
+    is_migration_actor,
+)
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork
 
     from openkitty_events_mission_status_client import LastTransition, MissionOverview, WorkPackageHistoryItem, WorkPackageState
 
@@ -88,8 +99,9 @@ def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     last = overview.last_transition
     states = {state.wp_id: _work_package(state) for state in overview.work_packages or ()}
     stream = served_stream(feature_dir) if states else EventStream(transitions=[], annotations=[])
-    _mark_superseded_verdicts(stream, states)
-    _mark_standings(feature_dir, stream, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
+    work = _recorded_work(feature_dir) if states else None
+    _mark_superseded_verdicts(work, stream, states)
+    _mark_standings(work, stream, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
     _mark_discontinued(stream, states)
     held = Counter(str(state["lane"]) for state in states.values() if "lane" in state)
     return StatusSnapshot(
@@ -121,28 +133,30 @@ def _work_package(state: WorkPackageState) -> dict[str, Any]:
     return entry
 
 
-def _mark_superseded_verdicts(stream: EventStream, states: Mapping[str, dict[str, Any]]) -> None:
-    """Flag each recorded verdict whose work package later left review without one (#5446).
+def _mark_superseded_verdicts(work: MissionWork | None, stream: EventStream, states: Mapping[str, dict[str, Any]]) -> None:
+    """Flag each recorded verdict from before the work package's current review cycle.
 
-    The read service serves the last verdict recorded, and that departure is a later answer: no verdict on record.
+    The read service serves the last verdict recorded. A cycle starts at the latest grant to do the work, so an
+    older verdict judged other work: there is none on record for what stands now. A rejection that itself hands
+    the work back is the cycle's own first record and counts.
     """
-    judged = {wp_id: state for wp_id, state in states.items() if REVIEW_RESULT_EVENT in state}
-    cleared = {event.wp_id: event.event_id for event in stream.transitions if event.from_lane == Lane.IN_REVIEW and event.review_result is None}
-    for wp_id, state in judged.items():
-        if state[REVIEW_RESULT_EVENT] < cleared.get(wp_id, ""):
-            state[REVIEW_RESULT_SUPERSEDED] = True
+    judged = {wp_id: state[REVIEW_RESULT_EVENT] for wp_id, state in states.items() if REVIEW_RESULT_EVENT in state}
+    if work is None or not judged:
+        return
+    opening = work_states(work).opening
+    granted = {event.wp_id: event.event_id for event in stream.transitions if event.to_lane in opening and not is_migration_actor(event.actor)}
+    for wp_id, verdict in judged.items():
+        if verdict < granted.get(wp_id, ""):
+            states[wp_id][REVIEW_RESULT_SUPERSEDED] = True
 
 
 def _position(lane: str, last: LastTransition) -> dict[str, Any]:
-    entry: dict[str, Any] = {
+    return {
         "lane": lane,
         "actor": actor_identity_str(decode_actor(last.actor.to_dict())),
         "last_transition_at": last.at,
         "last_event_id": last.event_id,
     }
-    if lane == Lane.CANCELED.value:
-        entry.update(_ending_reason(last))
-    return entry
 
 
 def _ending_reason(last: LastTransition) -> dict[str, Any]:
@@ -153,26 +167,26 @@ def _ending_reason(last: LastTransition) -> dict[str, Any]:
     }
 
 
-def _recorded_lifecycle(feature_dir: Path) -> RecordedLifecycle | None:
-    """The lifecycle the Mission recorded, or ``None`` when its record cannot be read or declares none."""
-    from runtime.next.lifecycle_definition import MissionHasNoWorkPackagesError, recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+def _recorded_work(feature_dir: Path) -> MissionWork | None:
+    """What the Mission's recorded definition says of its work packages, or ``None`` when it cannot be read or has none."""
+    from runtime.next.decision import mission_work_at  # noqa: PLC0415 -- the runtime package loads this one
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError  # noqa: PLC0415
 
     try:
-        lifecycle: RecordedLifecycle = recorded_work_package_lifecycle(mission_home(feature_dir, FROZEN_DEFINITION_DIRNAME))
-    except (MissionDefinitionError, MissionHasNoWorkPackagesError):
+        work: MissionWork = mission_work_at(mission_home(feature_dir, FROZEN_DEFINITION_DIRNAME))
+    except MissionDefinitionError:
         return None
-    return lifecycle
+    return work if work.lifecycle is not None else None
 
 
-def _mark_standings(feature_dir: Path, stream: EventStream, states: Mapping[str, dict[str, Any]], last: Mapping[str, LastTransition | None]) -> None:
+def _mark_standings(work: MissionWork | None, stream: EventStream, states: Mapping[str, dict[str, Any]], last: Mapping[str, LastTransition | None]) -> None:
     """Record on each row where its work package stands towards incorporation, by the Mission's recorded lifecycle (ADR-0099).
 
     A Mission whose recorded lifecycle cannot be read gets no standing; the readers that need one refuse by name.
     The history decides only where the state cannot tell whether a landing was recorded.
     """
     held = {wp_id: str(row["lane"]) for wp_id, row in states.items() if "lane" in row}
-    lifecycle = _recorded_lifecycle(feature_dir) if held else None
+    lifecycle = work.lifecycle if work is not None else None
     if lifecycle is None:
         return
     moves: dict[str, list[tuple[str, str]]] | None = None

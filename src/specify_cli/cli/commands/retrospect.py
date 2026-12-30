@@ -73,7 +73,7 @@ from specify_cli.retrospective.summary import (
     legacy_registry_record_dir,
 )
 from specify_cli.status import StatusSnapshot, StoreError, materialize_snapshot, materialize_status, resolve_status_read
-from specify_cli.status import TERMINAL_LANES
+from specify_cli.status import has_ended
 from specify_cli.core.errors import StructuredError
 
 app = typer.Typer(
@@ -209,8 +209,6 @@ def _check_mission_completed(
     _repo_root: Path,
 ) -> list[dict[str, str]]:
     """Check if mission has any open WPs. Returns non-empty list if not completed."""
-    TERMINAL = TERMINAL_LANES  # frozenset{"done", "canceled"}
-
     # FR-005 (#1735): read the declared status source through the one read door, not the
     # primary-checkout feature dir, so completion checks see coord-owned events. A
     # refused read propagates: it is never "no open work packages" (FR-004).
@@ -223,9 +221,8 @@ def _check_mission_completed(
 
     open_wps: list[dict[str, str]] = []
     for wp_id, wp_state in snapshot.work_packages.items():
-        lane = str(wp_state.get("lane", ""))
-        if lane not in TERMINAL:
-            open_wps.append({"wp_id": wp_id, "lane": lane})
+        if not has_ended(wp_state):
+            open_wps.append({"wp_id": wp_id, "lane": str(wp_state.get("lane", ""))})
 
     return open_wps
 

@@ -28,6 +28,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,6 +44,7 @@ from specify_cli.workspace.context import (
     resolve_workspace_for_wp,
 )
 from tests._support.git_cli import git_out
+from tests._support.standing import served_row
 from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -279,15 +281,20 @@ def test_a_sibling_commit_passes_the_coarse_gate(tmp_path: Path) -> None:
 # --- the #5296 code-lane waiver for the Mission-branch checkout ---------------------------------
 
 
+def _approve_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The served status says the code work package is accepted."""
+    served = SimpleNamespace(work_packages={CODE_WP: served_row("approved")})
+    monkeypatch.setattr("specify_cli.status.materialize_snapshot", lambda _dir: served)
+
+
 def test_code_lanes_are_never_required_in_the_mission_branch_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The waiver no longer depends on the repository root checkout's branch for the Mission-branch checkout."""
-    from specify_cli.lanes import implement_support
     from specify_cli.lanes.branch_naming import lane_branch_name
 
     mission = settled_default_mission(tmp_path, planning_depends_on_code=True)
     # An approved code lane whose tip is not an ancestor of the Mission branch.
     git_out(mission.repo, "branch", lane_branch_name(SLUG, CODE_LANE, target_branch=TARGET), TARGET)
-    monkeypatch.setattr(implement_support, "_dependency_lane_status", lambda _dir: {CODE_WP: "approved"})
+    _approve_code(monkeypatch)
     # The root checkout is off the target: the pre-#7860 waiver (root on target) would not fire.
     git_out(mission.repo, "checkout", "-q", "-b", "scratch")
     workspace = resolve_workspace_for_wp(mission.repo, SLUG, PLANNING_WP)
@@ -302,7 +309,6 @@ def test_code_lanes_are_never_required_in_the_mission_branch_checkout(tmp_path: 
 
 def test_the_waiver_still_requires_code_lanes_for_an_explicit_planning_lane_off_the_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Control: an explicit topology with the root checkout off the target keeps today's requirement."""
-    from specify_cli.lanes import implement_support
     from specify_cli.lanes.branch_naming import lane_branch_name
 
     repo = tmp_path / "repo"
@@ -313,7 +319,7 @@ def test_the_waiver_still_requires_code_lanes_for_an_explicit_planning_lane_off_
     commit_file(repo, "lane-only.txt", "placeholder")
     git_out(repo, "branch", "-f", lane_branch, "HEAD")
     git_out(repo, "reset", "-q", "--hard", "HEAD~1")
-    monkeypatch.setattr(implement_support, "_dependency_lane_status", lambda _dir: {CODE_WP: "approved"})
+    _approve_code(monkeypatch)
     git_out(repo, "checkout", "-q", "-b", "scratch")
 
     result = check_claim_ancestry(repo, SLUG, repo / "kitty-specs" / SLUG, PLANNING_WP, repo)

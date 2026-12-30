@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc_iso
+from tests._support.standing import served_row
 from specify_cli.git.sparse_checkout import _ManagedLanePolicy
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
@@ -170,7 +171,7 @@ class TestCheckOrphanWorkspacesRecomposition:
         worktrees_dir.mkdir()
         (worktrees_dir / "057-foo-lane-a").mkdir()
 
-        snapshot = {"work_packages": {"WP01": {"lane": "done"}}}
+        snapshot = {"work_packages": {"WP01": served_row("done")}}
         findings = check_orphan_workspaces(tmp_path, "057-foo", snapshot)
         assert len(findings) == 1
 
@@ -182,7 +183,7 @@ class TestCheckOrphanWorkspacesRecomposition:
         worktrees_dir.mkdir()
         (worktrees_dir / "057-foobar-lane-a").mkdir()
 
-        snapshot = {"work_packages": {"WP01": {"lane": "done"}}}
+        snapshot = {"work_packages": {"WP01": served_row("done")}}
         findings = check_orphan_workspaces(tmp_path, "057-foo", snapshot)
         assert len(findings) == 0
 
@@ -197,7 +198,7 @@ class TestCheckOrphanWorkspacesRecomposition:
         worktrees_dir.mkdir()
         (worktrees_dir / "057-foo-lane-mgmt-lane-a").mkdir()
 
-        snapshot = {"work_packages": {"WP01": {"lane": "done"}}}
+        snapshot = {"work_packages": {"WP01": served_row("done")}}
         findings = check_orphan_workspaces(tmp_path, "057-foo", snapshot)
         assert len(findings) == 0
 

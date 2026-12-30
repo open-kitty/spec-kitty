@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 
 from kernel.clock import now_utc, timedelta
+from tests._support.standing import served_row
 from specify_cli.status import doctor
 from specify_cli.status.doctor import (
     Category,
@@ -587,8 +588,8 @@ class TestCheckOrphanWorkspaces:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
-                "WP02": {"lane": "done"},
+                "WP01": served_row("done"),
+                "WP02": served_row("done"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)
@@ -603,8 +604,8 @@ class TestCheckOrphanWorkspaces:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "in_progress"},
-                "WP02": {"lane": "done"},
+                "WP01": served_row("in_progress"),
+                "WP02": served_row("done"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)
@@ -614,7 +615,7 @@ class TestCheckOrphanWorkspaces:
         """No .worktrees/ directory -> no finding."""
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
+                "WP01": served_row("done"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)
@@ -628,8 +629,8 @@ class TestCheckOrphanWorkspaces:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
-                "WP02": {"lane": "canceled"},
+                "WP01": served_row("done"),
+                "WP02": served_row("canceled"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)
@@ -650,7 +651,7 @@ class TestCheckOrphanWorkspaces:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
+                "WP01": served_row("done"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)
@@ -664,7 +665,7 @@ class TestCheckOrphanWorkspaces:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
+                "WP01": served_row("done"),
             }
         }
         findings = check_orphan_workspaces(tmp_path, "034-test-feature", snapshot)

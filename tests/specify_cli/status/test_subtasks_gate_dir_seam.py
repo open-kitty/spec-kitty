@@ -149,6 +149,7 @@ def test_prepare_transition_recovers_primary_when_repo_root_none(tmp_path: Path)
         mission_id="01ABCDEF123456789012345678",
         from_lane=str(Lane.IN_PROGRESS),
         lifecycle=LIFECYCLE,
+        opening_states=frozenset(),
     )
 
     assert prepared.resolved_lane == str(Lane.FOR_REVIEW)

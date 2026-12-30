@@ -26,7 +26,7 @@ def wp_snapshot_state(feature_dir: Path, wp_id: str) -> Mapping[str, Any] | None
     return cast("Mapping[str, Any] | None", snapshot.work_packages.get(wp_id))
 
 
-#: The record a served ``review_result`` came from, and the mark of one the work package later left review without renewing.
+#: The record a served ``review_result`` came from, and the mark of one from before the current review cycle.
 REVIEW_RESULT_EVENT = "review_result_event_id"
 REVIEW_RESULT_SUPERSEDED = "review_result_superseded"
 
@@ -38,7 +38,7 @@ class ReviewResultLookup:
     slot_present: bool
     result: ReviewResult | None
     #: ``True`` for a raw ``None`` slot, and for a verdict recorded before the work
-    #: package last left ``in_review`` without one (a forced exit, #5446): "no verdict
+    #: package's current review cycle, which starts at the latest grant to do the work: "no verdict
     #: on record", not a damaged record. Malformed values stay ``False`` so they keep failing closed.
     cleared_without_verdict: bool = False
 

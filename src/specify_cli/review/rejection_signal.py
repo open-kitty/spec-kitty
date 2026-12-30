@@ -24,14 +24,11 @@ A *review claim* is the reviewer taking a WP for review; the claim markers
 neither a guard bypass nor a lane bounce.
 
 Readers: ``retrospective.generator`` (rejection, lane-friction, force-override
-and implementation-cycle detectors) and ``consolidation.preflight`` (the
-hollow-review ``force_count`` discount).
+and implementation-cycle detectors).
 
-Sibling predicates with deliberately different purposes, on typed
-``StatusEvent`` objects: ``review.arbiter._is_rejection_event`` (arbiter
-override history) and ``status.review_roles._is_reviewer_rework_verdict``
-(latest-implementer projection). Weigh a change to "what counts as a reviewer
-verdict" against both.
+Sibling predicate with a deliberately different purpose, on typed ``StatusEvent``
+objects: ``status.review_roles._is_reviewer_rework_verdict`` (latest-implementer
+projection). Weigh a change to "what counts as a reviewer verdict" against it.
 """
 
 from __future__ import annotations

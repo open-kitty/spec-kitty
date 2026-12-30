@@ -16,14 +16,7 @@ independent in production: a WP is never simultaneously "rejected" and
 lane) pairings (:data:`_SCENARIOS`), not the 3x3 = 9 combinations a bare
 cross-product would suggest. Excluding the six nonsensical pairings is not
 "a subset chosen for convenience" (the WP's own caution) -- it is excluding
-combinations the production writer cannot produce. The fourth verdict named
-by the mission (an **arbiter override**) is handled in its OWN, separate,
-smaller matrix (see "Arbiter override" section below) because WP12 retired
-its durability mechanism onto the event-sourced ``commit_status`` seam, not
-the ``commit_artifact`` seam every other cell here exercises -- folding it
-into the same 6-cell parametrization would silently paper over that
-structural difference (exactly the "assertion-specificity" risk the WP
-prompt names).
+combinations the production writer cannot produce.
 
     3 scenarios x 2 auto-commit settings = 6 cells
 
@@ -134,7 +127,6 @@ from specify_cli.review.cycle import (
     _review_cycle_wp_dir,
     create_rejected_review_cycle,
 )
-from specify_cli.status import materialize_snapshot
 from specify_cli.status.actor import compose_status_actor
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from specify_cli.status.store import read_events
@@ -161,7 +153,7 @@ from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeGitOps,
     FakeRender,
 )
-from tests._support.mission_definition import foundation_lifecycle, record_with_edges, record_without_land
+from tests._support.mission_definition import foundation_lifecycle, record_without_land
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -777,164 +769,6 @@ def test_uncommitted_rejection_is_visible_to_the_immediately_following_approval(
     assert latest_after_approve.body.startswith("Approved by "), f"expected an 'Approved by ...' body after the approval hop, got: {latest_after_approve.body!r}"
     approval_rel = (wp_dir / f"review-cycle-{latest_after_approve.cycle_number}.md").relative_to(repo).as_posix()
     _assert_exact_blob_at_ref(repo, "main", approval_rel)
-
-
-# ---------------------------------------------------------------------------
-# Arbiter override -- a SEPARATE, smaller matrix (event-sourced durability,
-# not commit_artifact-based; see the module docstring for why it is not
-# folded into the 6-cell parametrization above).
-# ---------------------------------------------------------------------------
-
-
-def _seed_arbiter_fixture(repo: Path, mission: str, wp_id: str) -> Path:
-    """A WP that went for_review -> planned via an explicit, on-disk rejected
-    review-cycle-1.md (uncommitted) -- the precondition an arbiter override
-    supersedes. Mirrors ``test_tasks_cli_contract_coord.py``'s
-    ``arbiter_override_to_approved`` scenario recipe (the established house
-    pattern for this exact shape) rather than inventing a second one."""
-    _init_repo(repo)
-    feature_dir, _wp_file = _build_wp_file(repo, mission, wp_id)
-    record_with_edges(feature_dir, ("planned", "approved"))  # the override's edge, which the foundation lifecycle does not declare
-    _write_lanes_json(feature_dir, mission, wp_id)
-    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "seed"], cwd=repo, check=True, capture_output=True)
-    _unprotect_main(repo)
-    chain: Sequence[tuple[str, str]] = (
-        ("planned", "claimed"),
-        ("claimed", "in_progress"),
-        ("in_progress", "for_review"),
-    )
-    for seq, (from_lane, to_lane) in enumerate(chain, start=1):
-        seed_status_event(
-            feature_dir,
-            StatusEvent(
-                event_id=f"arb-matrix-{seq}",
-                mission_slug=mission,
-                wp_id=wp_id,
-                from_lane=Lane(from_lane),
-                to_lane=Lane(to_lane),
-                at=f"2026-01-01T00:00:0{seq}+00:00",
-                actor="test",
-                force=True,
-                execution_mode="worktree",
-            ),
-        )
-    seed_status_event(
-        feature_dir,
-        StatusEvent(
-            event_id="arb-matrix-4",
-            mission_slug=mission,
-            wp_id=wp_id,
-            from_lane=Lane.FOR_REVIEW,
-            to_lane=Lane.PLANNED,
-            at="2026-01-01T00:00:04+00:00",
-            actor="test",
-            force=True,
-            execution_mode="worktree",
-            review_ref=f"feedback://arbiter/{wp_id}/review-cycle-1.md",
-        ),
-    )
-    create_rejected_review_cycle(
-        main_repo_root=repo,
-        mission_slug=mission,
-        wp_id=wp_id,
-        wp_slug=f"{wp_id}-test",
-        body=_SEED_FEEDBACK_BODY,
-        reviewer_agent="reviewer-matrix",
-        verdict="rejected",
-        commit_router=None,
-    )
-    return feature_dir
-
-
-@pytest.mark.fast
-@pytest.mark.parametrize("auto_commit", _AUTO_COMMIT_SETTINGS, ids=["auto_commit", "no_auto_commit"])
-def test_arbiter_override_cell_suppresses_fabricated_approval(tmp_path: Path, auto_commit: bool, capsys: pytest.CaptureFixture[str]) -> None:
-    """T055/FR-011 (WP12) re-verified through THIS WP's own matrix harness:
-    an arbiter override targeting ``approved`` must record the ``ReviewOverride``
-    (event-sourced) and must NOT also fabricate a fresh ``verdict: approved``
-    review-cycle artifact. Durability here rides on ``commit_status`` (the
-    status-transition commit), not ``commit_artifact`` -- so this cell
-    correctly reports NEITHER of the ``verdict_durably_persisted``/
-    ``verdict_durability_skip_reason`` keys at all (there is no review-cycle
-    write for `_mt_output` to describe)."""
-    repo = tmp_path
-    mission = "arbiter-matrix"
-    feature_dir = _seed_arbiter_fixture(repo, mission, _WP_ID)
-    router = FakeCoordCommitRouter(write_dir=feature_dir)
-
-    _run_cell(
-        repo,
-        mission=mission,
-        wp_id=_WP_ID,
-        to="approved",
-        router=router,
-        auto_commit=auto_commit,
-        note="arbiter release: matrix override",
-        force=True,
-    )
-    payload = _last_json_payload(capsys)
-    assert "verdict_durably_persisted" not in payload, payload
-    assert "verdict_durability_skip_reason" not in payload, payload
-
-    wp_dir = _wp_dir(repo, mission, _WP_ID)
-    cycle_artifacts = sorted(p.name for p in wp_dir.glob("review-cycle-*.md"))
-    assert cycle_artifacts == ["review-cycle-1.md"], f"an arbiter override must not ALSO write a fresh approved review-cycle artifact; got {cycle_artifacts}"
-
-    snapshot = materialize_snapshot(feature_dir)
-    override = snapshot.work_packages.get(_WP_ID, {}).get("review") or {}
-    assert override.get("wp_id") == _WP_ID
-    assert override.get("actor"), "override must carry a non-empty actor"
-    assert "matrix override" in override.get("reason", "")
-
-
-@pytest.mark.fast
-def test_arbiter_override_is_sensitive_to_its_own_commit_removal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """T068's mutation proof, scoped correctly to the arbiter cell's OWN
-    durability mechanism (``persist_arbiter_decision``, not ``commit_
-    artifact`` -- see this module's docstring). Neutering the persist call to
-    a no-op that performs no write must leave the review-override slot
-    genuinely empty -- proving the assertion above (not merely "no exception")
-    is what would catch the commit call being deleted.
-
-    Patched at the POINT OF USE (``tasks_move_task``'s own module-scope
-    ``from ... import persist_arbiter_override_decision``), not at
-    ``tasks_verdict_persistence`` (the origin module) -- a ``from X import
-    name`` binds the name in the IMPORTING module's namespace at import time,
-    so patching the origin module's attribute afterwards would not intercept
-    the call ``_run_arbiter_override`` actually makes (research.md D1/D7's
-    documented seam-bridge convention this codebase uses throughout)."""
-    from specify_cli.cli.commands.agent import tasks_move_task as _tmt
-
-    repo = tmp_path
-    mission = "arbiter-matrix-mutation"
-    feature_dir = _seed_arbiter_fixture(repo, mission, _WP_ID)
-    router = FakeCoordCommitRouter(write_dir=feature_dir)
-
-    def _neutered(**kwargs: object) -> None:
-        # The documented no-op shape: skip straight past the real
-        # ``persist_arbiter_decision`` call this function would otherwise
-        # make -- simulating the commit call having been deleted from
-        # production code. Performs NO event append/commit at all.
-        del kwargs
-
-    monkeypatch.setattr(_tmt, "persist_arbiter_override_decision", _neutered)
-    _run_cell(
-        repo,
-        mission=mission,
-        wp_id=_WP_ID,
-        to="approved",
-        router=router,
-        auto_commit=True,
-        note="arbiter release: matrix override",
-        force=True,
-    )
-
-    snapshot = materialize_snapshot(feature_dir)
-    override = snapshot.work_packages.get(_WP_ID, {}).get("review") or {}
-    assert override == {}, (
-        f"expected the review-override slot to be EMPTY once the persist call is neutered (proving the assertion catches a deleted commit call); got {override!r}"
-    )
 
 
 # ---------------------------------------------------------------------------

@@ -117,7 +117,7 @@ def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **ex
         mission_slug=_SLUG,
         mission_id=_MISSION_ID,
         from_lane=from_lane,
-        **{"lifecycle": LIFECYCLE, **extra},
+        **{"lifecycle": LIFECYCLE, "opening_states": frozenset({"claimed", "in_progress"}), **extra},
     )
 
 

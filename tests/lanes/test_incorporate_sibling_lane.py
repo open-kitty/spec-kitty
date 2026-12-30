@@ -311,10 +311,9 @@ def test_planning_lane_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize("lane", ["planned", "approved", "done", "for_review", "in_review"])
 def test_only_a_claimed_or_in_progress_wp_may_incorporate(lane: str) -> None:
     from specify_cli.lanes.incorporate import IncorporateCode, IncorporateRefused, _check_wp_may_incorporate
-    from specify_cli.status import Lane
 
     with pytest.raises(IncorporateRefused) as caught:
-        _check_wp_may_incorporate(Lane(lane), "WP02", "m-01M7WW0Z")
+        _check_wp_may_incorporate(served_row(lane), foundation_work_states(), "WP02", "m-01M7WW0Z")
     assert caught.value.code is IncorporateCode.WP_NOT_SENT_BACK
     if lane == "planned":
         assert "nothing to resolve yet" in caught.value.message
@@ -323,7 +322,7 @@ def test_only_a_claimed_or_in_progress_wp_may_incorporate(lane: str) -> None:
     if lane == "done":
         assert "--force --note" in caught.value.message
     for allowed in ("claimed", "in_progress"):
-        _check_wp_may_incorporate(Lane(allowed), "WP02", "m-01M7WW0Z")
+        _check_wp_may_incorporate(served_row(allowed), foundation_work_states(), "WP02", "m-01M7WW0Z")
 
 
 # --- In-process coverage (review cycle 1, item 4): real git, no subprocess CLI ----------------------
@@ -482,9 +481,8 @@ def test_newest_stamp_and_stamp_on_branch(tmp_path: Path) -> None:
 def test_the_planned_claim_line_carries_the_agent() -> None:
     """#5604 review fold F2: ``implement`` refuses to start a work package without ``--agent``, so the printed line carries it."""
     from specify_cli.lanes.incorporate import IncorporateCode, _check_wp_may_incorporate
-    from specify_cli.status import Lane
 
-    message = _refused(lambda: _check_wp_may_incorporate(Lane.PLANNED, "WP02", "m-01M7WW0Z"), IncorporateCode.WP_NOT_SENT_BACK)
+    message = _refused(lambda: _check_wp_may_incorporate(served_row("planned"), foundation_work_states(), "WP02", "m-01M7WW0Z"), IncorporateCode.WP_NOT_SENT_BACK)
     assert message.endswith("Claim it first: spec-kitty agent action implement WP02 --mission m-01M7WW0Z --agent <agent>"), message
 
 
@@ -499,9 +497,8 @@ def test_the_rerun_line_carries_the_agent() -> None:
 
 def test_check_wp_refuses_other_lanes() -> None:
     from specify_cli.lanes.incorporate import IncorporateCode, _check_wp_may_incorporate
-    from specify_cli.status import Lane
 
-    message = _refused(lambda: _check_wp_may_incorporate(Lane.CANCELED, "WP02", "m"), IncorporateCode.WP_NOT_SENT_BACK)
+    message = _refused(lambda: _check_wp_may_incorporate(served_row("canceled"), foundation_work_states(), "WP02", "m"), IncorporateCode.WP_NOT_SENT_BACK)
     assert "only a claimed or in-progress" in message
 
 

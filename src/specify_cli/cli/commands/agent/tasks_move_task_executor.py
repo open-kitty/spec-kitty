@@ -97,8 +97,8 @@ def _mt_persist_rejection_cycle(st: _MoveTaskState, ports: TasksPorts) -> None:
 def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
     """Execute the decision's authorised side-effect *inputs* and finalize the plan.
 
-    The override/arbiter persists already fired at their OLD guard positions — they
-    are NOT repeated here. Only the planned-rollback review cycle (which produces
+    The override persist already fired at its OLD guard position and is
+    NOT repeated here. Only the planned-rollback review cycle (which produces
     the feedback pointer) runs, then the plan is rebuilt when a side-effect produced
     a ``review_ref``.
 
@@ -167,7 +167,7 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
     # seam) — the FSM then accepts those backward edges force-free instead of
     # promoting ``emit_force=True``.
     st.plan_review_result = _mt_plan_review_result(st)
-    if decision.is_review_rejection or decision.arbiter_forward:
+    if decision.is_review_rejection:
         # FR-006 (IC-04) NOTE: a forward ``in_review -> {approved,done}`` edge
         # is deliberately NOT added to this trigger. An earlier attempt widened
         # it here and threaded ``st.plan_review_result.reference`` into
@@ -196,7 +196,6 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
             target_lane=str(st.target_lane),
             force=st.force,
             review_feedback_pointer=st.review_feedback_pointer,
-            arb_review_ref=st.arb_review_ref,
             note_text=st.note_text,
             review_result=st.plan_review_result,
             lifecycle=st.request.lifecycle if st.request is not None else None,

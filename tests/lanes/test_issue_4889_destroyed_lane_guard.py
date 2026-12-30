@@ -53,6 +53,7 @@ from specify_cli.workspace.context import (
     get_context_path,
     save_context,
 )
+from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.regression]
@@ -223,6 +224,7 @@ def _seed_base_mission(repo: Path, ids: MissionIds) -> str:
 
     feature_dir = repo / "kitty-specs" / ids.mission_slug
     _write_meta(feature_dir, ids, coordination_branch=coord_branch)
+    ensure_recorded_lifecycle(feature_dir)
     _git(repo, "add", "kitty-specs")
     _git(repo, "commit", "-q", "-m", "docs: meta")
     return coord_branch
@@ -489,7 +491,7 @@ class TestHuskCoordSurfaceFailsClosed:
 
     Pre-fix, ``_canonical_wp_lane_value`` caught ``CanonicalStatusNotFoundError``
     and flattened it to ``None``, and ``_refuse_if_lane_destroyed`` treated any
-    ``state not in _DESTROYED_LANE_TRIGGER_STATES`` (``None`` included) as a
+    a state no lane work is in (``None`` included) as a
     legitimate no-op. When BOTH the lane worktree/branch AND the coordination
     worktree's mission subdir are gone (``CoordState.EMPTY`` -- the coord
     worktree root still exists, but its ``kitty-specs/<slug>`` mission dir

@@ -208,7 +208,6 @@ def _review_cycle_wp_dir(
     bookkeeping under a coordination topology, PRIMARY otherwise.** This is
     the shared owner function every READER in this mission's scope routes
     through — the pointer resolver (:func:`resolve_review_cycle_pointer`),
-    the arbiter (:func:`specify_cli.review.arbiter.persist_arbiter_decision`),
     the safety verdict reader (``tasks_verdict_persistence.py::
     _resolve_verdict_wp_dir``), and the fix-mode / prior-rejection probes
     (``workflow_cores.py::has_prior_rejection``,

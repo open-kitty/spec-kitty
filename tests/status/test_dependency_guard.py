@@ -243,6 +243,7 @@ class TestPipelineThreadsReadiness:
                 from_lane="planned",
                 readiness=_readiness("WP01"),
                 lifecycle=LIFECYCLE,
+                opening_states=frozenset(),
             )
 
     def test_satisfied_verdict_builds_the_event(self, feature_dir: Path) -> None:
@@ -254,6 +255,7 @@ class TestPipelineThreadsReadiness:
             from_lane="planned",
             readiness=_readiness(),
             lifecycle=LIFECYCLE,
+            opening_states=frozenset(),
         )
         assert prepared.event is not None
         assert prepared.event.to_lane == Lane.CLAIMED
@@ -273,6 +275,7 @@ class TestPipelineThreadsReadiness:
             "mission_slug": _SLUG,
             "mission_id": None,
             "from_lane": "planned",
+            "opening_states": frozenset(),
         }
         prepare_transition(readiness=_readiness(), **kwargs, lifecycle=LIFECYCLE)
         prepare_transition(readiness=None, **kwargs, lifecycle=LIFECYCLE)

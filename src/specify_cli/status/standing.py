@@ -40,6 +40,7 @@ __all__ = [
     "delivers",
     "ends_unlanded",
     "finishes",
+    "has_ended",
     "is_accepted",
     "is_discontinued",
     "is_delivered",
@@ -79,6 +80,9 @@ _KEPT_OUT = frozenset({Standing.EXCLUDED, Standing.ON_HOLD, Standing.DISCONTINUE
 _DELIVERED = _CREDITED | {Standing.CONCLUDED}
 #: The standings of work that ended without landing: an acceptable end only with an operator's reason.
 _ENDS_UNLANDED = frozenset({Standing.EXCLUDED, Standing.ENDED, Standing.DISCONTINUED})
+
+#: The standings no further work follows, whether the work landed or not.
+_ENDS = _ENDS_UNLANDED | {Standing.LANDED, Standing.CONCLUDED}
 
 
 def accepted_states(lifecycle: RecordedLifecycle) -> frozenset[str]:
@@ -165,6 +169,11 @@ def is_undeclared(row: Mapping[str, Any] | None) -> bool:
 def will_not_land(row: Mapping[str, Any] | None) -> bool:
     """Whether consolidation does not land the work of *row* from the state it is in: kept out, or ended undeclared."""
     return is_kept_out(row) or is_undeclared(row)
+
+
+def has_ended(row: Mapping[str, Any] | None) -> bool:
+    """Whether nothing more is done to the work in *row*: it landed, concluded, or ended without landing."""
+    return recorded_standing(row) in _ENDS
 
 
 def ends_unlanded(standing: Standing) -> bool:

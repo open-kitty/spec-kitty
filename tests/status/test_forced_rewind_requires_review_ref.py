@@ -272,7 +272,6 @@ def test_move_task_plan_supplies_the_sentinel_on_the_auto_promoted_rewind() -> N
             target_lane="in_progress",
             force=explicit_force,
             review_feedback_pointer=None,
-            arb_review_ref=None,
             note_text=None,
         )
         assert plan.emit_force is True, f"force={explicit_force}: the rewind is no longer forced"
@@ -341,7 +340,6 @@ def test_move_task_for_review_to_planned_is_not_given_the_sentinel_by_the_edge_r
             target_lane="planned",
             force=force,
             review_feedback_pointer=None,
-            arb_review_ref=None,
             note_text="reset",
         )
 
@@ -364,7 +362,6 @@ def _plan(old_lane: str, target_lane: str = "in_progress", *, pointer: str | Non
         target_lane=target_lane,
         force=force,
         review_feedback_pointer=pointer,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )

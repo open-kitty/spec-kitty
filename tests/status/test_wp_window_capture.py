@@ -184,6 +184,7 @@ def _prepare(
         lane_head_reader=reader,
         at="2026-11-09T10:00:00+00:00",
         lifecycle=LIFECYCLE,
+        opening_states=frozenset({"claimed", "in_progress"}),
     )
 
 
@@ -471,7 +472,7 @@ def test_non_qualifying_event_is_byte_identical_to_today(tmp_path: Path, monkeyp
     # Nothing added: the request's own object (or None) is returned, as today.
     request = TransitionRequest(feature_dir=tmp_path, mission_slug="m", wp_id="WP01", to_lane="blocked", actor="a", repo_root=tmp_path, policy_metadata=claim)
     same = _stamped_policy_metadata(
-        request=request, mission_slug="m", lane_head_reader=_reader(LaneHeadReading.failed(CaptureCause.GIT_ERROR, "x")), repo_root=None, resolved_lane=Lane.BLOCKED
+        request=request, mission_slug="m", lane_head_reader=_reader(LaneHeadReading.failed(CaptureCause.GIT_ERROR, "x")), repo_root=None, opens=False
     )
     assert same is claim
 
@@ -522,17 +523,16 @@ def test_capture_adds_no_git_read(flat_mission: FlatTopologyContext, monkeypatch
 
 
 def test_wp_window_value_matches_contract_schema() -> None:
-    request = TransitionRequest(mission_slug="m", wp_id="WP01", to_lane="claimed", actor="a")
     readings = [
         LaneHeadReading.of_sha(_SHA),
         LaneHeadReading.failed(CaptureCause.LANE_BRANCH_MISSING, "refs/heads/x not found"),
         LaneHeadReading.failed(CaptureCause.GIT_ERROR, "e" * 900),
         LaneHeadReading.failed(CaptureCause.PROBE_ERROR, ""),
     ]
-    values = [_wp_window_value(request, reading, Lane.CLAIMED) for reading in readings]
+    values = [_wp_window_value(reading, opens=True) for reading in readings]
     for value in values:
         assert value is not None
         jsonschema.validate(value, _SCHEMA)
-    assert _wp_window_value(request, LaneHeadReading.not_applicable(), Lane.CLAIMED) is None
+    assert _wp_window_value(LaneHeadReading.not_applicable(), opens=True) is None
     if _CONTRACT.exists():  # the mission dir rides the planning branch; the schema above must match it verbatim
         assert '"reason": { "enum": ["capture_failed", "lane_branch_missing"] }' in _CONTRACT.read_text(encoding="utf-8")

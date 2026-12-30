@@ -194,16 +194,16 @@ def _guard(monkeypatch: pytest.MonkeyPatch, *, context: WorkspaceContext | None,
     """Replace the guard's inputs; returns what each collaborator was asked."""
     seen: dict[str, list[Any]] = {"status": [], "tip_half": []}
 
-    def _status(_repo_root: Path, _slug: str, wp_id: str) -> str:
+    def _status(_repo_root: Path, _slug: str, wp_id: str) -> bool:
         seen["status"].append(wp_id)
-        return "in_progress"
+        return True
 
     def _tip_half(_repo_root: Path, **kwargs: Any) -> None:
         seen["tip_half"].append(kwargs)
 
     monkeypatch.setattr("specify_cli.workspace.context.find_context_for_wp", lambda *_a, **_k: context)
     monkeypatch.setattr(allocator, "read_tip", lambda *_a, **_k: tip)
-    monkeypatch.setattr(allocator, "_canonical_wp_lane_value", _status)
+    monkeypatch.setattr(allocator, "_has_lane_work", _status)
     monkeypatch.setattr(allocator, "_lane_base_reachable_from_target", lambda *_a, **_k: True)
     monkeypatch.setattr(allocator, "_refuse_on_tip", _tip_half)
     return seen

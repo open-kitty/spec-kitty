@@ -20,13 +20,13 @@ from pydantic import ValidationError
 
 from kernel.clock import now_utc, parse_iso
 from specify_cli.lanes.branch_naming import lane_id_for_worktree_dir
-from specify_cli.status_lanes import TERMINAL_LANES
 from specify_cli.frontmatter import FrontmatterError
 from .models import Lane, WPInnerStateDelta
 from .reducer import materialize_snapshot
 from .ledger_services import write_seam
 from .read_client import CoreReadCode
 from .served_status import mission_id_of, served_anomalies
+from .standing import has_ended
 from .store import StoreError
 from .wp_metadata import read_authored_wp_frontmatter, wp_task_files
 
@@ -347,7 +347,7 @@ def check_blanked_runtime_slots(snapshot: dict[str, Any]) -> list[Finding]:
     findings: list[Finding] = []
     work_packages = snapshot.get("work_packages", {})
     for wp_id, wp_state in work_packages.items():
-        if wp_state.get("lane") in TERMINAL_LANES:
+        if has_ended(wp_state):
             continue
         for slot in _BLANKABLE_RUNTIME_SLOTS:
             value = wp_state.get(slot)
@@ -380,7 +380,7 @@ def check_orphan_workspaces(
     if not work_packages:
         return findings
 
-    all_terminal = all(wp.get("lane") in TERMINAL_LANES for wp in work_packages.values())
+    all_terminal = all(has_ended(wp) for wp in work_packages.values())
 
     if not all_terminal:
         return findings  # Feature still has active WPs, worktrees are legitimate
@@ -402,12 +402,7 @@ def check_orphan_workspaces(
                     severity=Severity.WARNING,
                     category=Category.ORPHAN_WORKSPACE,
                     wp_id=None,
-                    message=(
-                        f"Worktree '{orphan_dir.name}' exists but all WPs in "
-                        f"'{mission_slug}' are terminal "
-                        f"({', '.join(sorted(TERMINAL_LANES))}). "
-                        f"Path: {orphan_dir}"
-                    ),
+                    message=(f"Worktree '{orphan_dir.name}' exists but all WPs in '{mission_slug}' have ended. Path: {orphan_dir}"),
                     recommended_action=(f"Remove the orphan worktree: git worktree remove {orphan_dir.name}"),
                 )
             )
@@ -842,7 +837,7 @@ def _collect_log_dependent_findings(
     membership: list[Finding] = []
     event_wps: dict[str, dict[str, Any]] = snapshot.get("work_packages", {})
     if event_wps:
-        terminal = frozenset(wp_id for wp_id, state in event_wps.items() if state.get("lane") in TERMINAL_LANES)
+        terminal = frozenset(wp_id for wp_id, state in event_wps.items() if has_ended(state))
         membership = check_wp_file_reconciliation(feature_dir, set(event_wps), terminal)
     return findings, membership
 

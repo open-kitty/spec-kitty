@@ -37,7 +37,7 @@ from specify_cli.lanes.branch_naming import PLANNING_LANE_ID, code_lane_branch_n
 
 if TYPE_CHECKING:
     from specify_cli.lanes.models import LanesManifest
-    from specify_cli.status import StatusEvent
+    from specify_cli.status import StatusEvent, WorkStates
 
 __all__ = [
     "REASON_PRECEDENCE",
@@ -72,11 +72,6 @@ STATUS_UNREADABLE: Final = "status_unreadable"
 #: one present, and its ``next_step`` lists remedies in this order. It is the
 #: declared order of :data:`MembershipConflictReason`.
 REASON_PRECEDENCE: tuple[MembershipConflictReason, ...] = get_args(MembershipConflictReason)
-
-#: The lanes that mean "real work began". A positive set, so ``planned``,
-#: ``blocked``, ``canceled`` and the ``genesis`` / ``uninitialized`` sentinels
-#: are excluded by construction.
-_STARTED_LANES = frozenset({"claimed", "in_progress", "for_review", "in_review", "approved", "done"})
 
 _REMEDY_COLLAPSED = (
     "Remove the overlap that forces {wps} into one lane (for example, move the shared path into a new work package "
@@ -246,18 +241,17 @@ class FrozenLaneMembership:
         return frozenset(self.bindings.values()) | self.reserved_ids
 
 
-def started_wp_ids(events: Iterable[StatusEvent]) -> frozenset[str]:
+def started_wp_ids(events: Iterable[StatusEvent], states: WorkStates) -> frozenset[str]:
     """Return the work packages whose status history shows real work began.
 
-    A WP is started iff **some** event moved it into a started lane (claimed,
-    in progress, for review, in review, approved, done). The rule reads the
-    whole history, not the current lane (FR-008): a WP reset to ``planned`` or
-    canceled after it worked still has commits on its lane branch, so it stays
-    started. ``planned``, ``blocked``, ``canceled`` and the genesis /
-    uninitialized sentinels never start a WP, so a WP blocked or canceled
-    straight from planning is not started.
+    A WP is started iff **some** event moved it into a state its lifecycle gives
+    work a branch for (*states*: opened, under review or accepted). The rule reads the
+    whole history, not the current state (FR-008): a WP sent back to the initial
+    state or ended after it worked still has commits on its lane branch, so it stays
+    started. A WP blocked or ended straight from planning is not started.
     """
-    return frozenset(event.wp_id for event in events if str(event.to_lane) in _STARTED_LANES)
+    started = states.opening | states.review | states.settled
+    return frozenset(event.wp_id for event in events if str(event.to_lane) in started)
 
 
 def _lane_started_members(

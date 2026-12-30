@@ -1185,7 +1185,6 @@ def test_exact_entry_interruption_has_zero_owned_residue_across_checkouts(
             workspace_resolution=workspace,
             extra_patches={
                 "_check_unchecked_subtasks": [],
-                "_detect_arbiter_override": False,
             },
         ),
         patch.object(tasks_move_task, "_default_move_task_ports", return_value=ports),

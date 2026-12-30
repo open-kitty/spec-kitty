@@ -157,8 +157,9 @@ def test_review_override_verdict_note_is_a_reviewer_actor(tmp_path: Path, monkey
     """FR-010: the review-override annotation event carries a reviewer actor; the override record keeps its string."""
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
-    h.reject(m, "in_review_to_planned")
-    h.drive_to_for_review(m)
+    # The rejection opened the cycle under review, so its verdict still stands when the reviewer overrides it.
+    h.reject(m, "in_review_to_in_progress")
+    _move_ok(m, "for_review", h.IMPLEMENTER)
     _move_ok(m, "in_review", h.REVIEWER)
 
     appended = _move_ok(m, "approved", h.REVIEWER, "--skip-review-artifact-check", "--note", "rejection superseded")

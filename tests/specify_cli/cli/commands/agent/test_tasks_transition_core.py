@@ -8,7 +8,7 @@ current decision behaviour.
 Every branch enumerated here maps 1:1 to a NAMED decision branch that the WP01
 golden harness (``test_tasks_cli_contract.py``) freezes at the CLI boundary —
 Emit / RefuseExit1, plus each guard
-(agent-ownership, rejected-verdict, feedback-required, done-override, arbiter-override, planning-artifact arm,
+(agent-ownership, rejected-verdict, feedback-required, done-override, planning-artifact arm,
 review-currency, force). ``--cov-branch`` on ``tasks_transition_core`` ratchets
 that no decision branch is extracted unguarded (NFR-002).
 
@@ -43,7 +43,6 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     _guard_agent_ownership,
     _guard_subtasks,
     _ownership_role_allowance,
-    arbiter_persist_signal,
     build_transition_plan,
     decide_transition,
     override_persist_signal,
@@ -88,7 +87,6 @@ def test_plain_forward_move_emits() -> None:
     assert outcome.evidence_dict is None
     assert outcome.authorize_review_override is False
     assert outcome.is_review_rejection is False
-    assert outcome.arbiter_forward is False
 
 
 # ---------------------------------------------------------------------------
@@ -901,22 +899,8 @@ def test_issue_matrix_blocker_refuses() -> None:
 
 
 # ---------------------------------------------------------------------------
-# arbiter-override + force paths (build_transition_plan)
+# force paths (build_transition_plan)
 # ---------------------------------------------------------------------------
-
-
-def test_arbiter_override_sets_arbiter_forward() -> None:
-    outcome = decide_transition(
-        _base_request(
-            target_lane="for_review",
-            old_lane="planned",
-            force=True,
-            is_arbiter_override=True,
-            lifecycle=_lifecycle_with_arbiter_edges(),
-        )
-    )
-    assert isinstance(outcome, Emit)
-    assert outcome.arbiter_forward is True
 
 
 def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
@@ -925,7 +909,6 @@ def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
         target_lane="in_progress",
         force=True,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -936,7 +919,7 @@ def test_for_review_to_in_progress_force_sets_force_override_ref() -> None:
 
 def test_non_force_backward_with_evidence_is_force_free() -> None:
     """FR-015: ``approved -> in_progress`` with its edge-specific evidence
-    (``review_ref``, threaded here as ``arb_review_ref``) is legal *force-free* per
+    (``review_ref``, threaded here as ``review_feedback_pointer``) is legal *force-free* per
     the FSM, so ``build_transition_plan`` must NOT auto-promote ``emit_force``. The
     canonical rewind reason is still synthesised — only the false-force bit is gone.
 
@@ -947,8 +930,7 @@ def test_non_force_backward_with_evidence_is_force_free() -> None:
         old_lane="approved",
         target_lane="in_progress",
         force=False,
-        review_feedback_pointer=None,
-        arb_review_ref="feedback://arbiter/WP01/review-cycle-1.md",
+        review_feedback_pointer="feedback://WP01/review-cycle-1.md",
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -967,7 +949,6 @@ def test_approved_reopen_preserves_supplied_feedback_without_force() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer="review-feedback.md",
-        arb_review_ref=None,
         note_text="Reopen for correction",
         lifecycle=foundation_lifecycle(),
     )
@@ -985,7 +966,6 @@ def test_non_force_backward_without_evidence_stays_forced() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1001,7 +981,6 @@ def test_in_progress_to_planned_is_a_declared_rewind_and_records_no_force() -> N
         target_lane="planned",
         force=False,
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1018,7 +997,6 @@ def test_approved_to_planned_records_no_force_and_carries_review_ref() -> None:
         target_lane="planned",
         force=False,
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1036,7 +1014,6 @@ def test_in_review_backward_without_review_result_stays_forced() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1052,7 +1029,6 @@ def test_in_review_backward_with_review_result_seam_is_force_free() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         review_result=ReviewResult(
             reviewer="renata",
@@ -1084,7 +1060,6 @@ def test_genuine_force_backward_without_explicit_force_stays_forced() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1097,7 +1072,6 @@ def test_backward_reason_appends_user_note() -> None:
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text="operator: rewind for rework",
         lifecycle=foundation_lifecycle(),
     )
@@ -1112,25 +1086,11 @@ def test_planned_backward_reason_includes_feedback_pointer() -> None:
         target_lane="planned",
         force=False,
         review_feedback_pointer="feedback://WP01/review-cycle-1.md",
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
     assert plan.emit_review_ref == "feedback://WP01/review-cycle-1.md"
     assert "feedback://WP01/review-cycle-1.md" in (plan.emit_reason or "")
-
-
-def test_arbiter_ref_fills_review_ref_when_base_absent() -> None:
-    plan = build_transition_plan(
-        old_lane="planned",
-        target_lane="for_review",
-        force=True,
-        review_feedback_pointer=None,
-        arb_review_ref="feedback://arbiter/WP01/review-cycle-1.md",
-        note_text=None,
-        lifecycle=foundation_lifecycle(),
-    )
-    assert plan.emit_review_ref == "feedback://arbiter/WP01/review-cycle-1.md"
 
 
 def test_non_force_forward_hops_through_intermediate_lanes() -> None:
@@ -1139,7 +1099,6 @@ def test_non_force_forward_hops_through_intermediate_lanes() -> None:
         target_lane="for_review",
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1153,7 +1112,6 @@ def test_force_move_reason_defaults_to_force_shape() -> None:
         target_lane="for_review",
         force=True,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1351,53 +1309,12 @@ def test_override_persist_signal_false_without_note() -> None:
     assert override_persist_signal(req) is False
 
 
-def _arbiter_request(**overrides: Any) -> MoveTaskRequest:
-    """A forward arbiter-override request whose guards 1-11 all clear."""
-    fields: dict[str, Any] = {
-        "old_lane": "planned",
-        "target_lane": "approved",
-        "force": True,
-        "is_arbiter_override": True,
-        "lifecycle": _lifecycle_with_arbiter_edges(),
-    }
-    fields.update(overrides)
-    return _base_request(**fields)
-
-
 def test_a_forced_move_is_judged_on_the_edge_it_takes_before_anything_is_recorded() -> None:
     """Every hop of planned -> ... -> approved is declared, but a forced move takes none of them: it goes straight there."""
-    req = _arbiter_request(lifecycle=foundation_lifecycle())
+    req = _base_request(old_lane="planned", target_lane="approved", force=True, lifecycle=foundation_lifecycle())
     outcome = decide_transition(req)
     assert isinstance(outcome, RefuseExit1)
     assert "planned -> approved is not an edge" in outcome.error
-    assert arbiter_persist_signal(req) is False
-
-
-def test_arbiter_persist_signal_true_when_preceding_guards_clear() -> None:
-    assert arbiter_persist_signal(_arbiter_request()) is True
-
-
-def test_arbiter_persist_signal_false_when_not_arbiter() -> None:
-    assert arbiter_persist_signal(_arbiter_request(is_arbiter_override=False)) is False
-
-
-def test_arbiter_persist_signal_false_when_done_ancestry_refuses() -> None:
-    # done-ancestry guard (position 11) refuses BEFORE the arbiter persist, so OLD
-    # never reached it.
-    req = _arbiter_request(
-        target_lane="done",
-        done_execution_mode="code_change",
-        done_merged=False,
-        done_override_reason=None,
-    )
-    assert arbiter_persist_signal(req) is False
-
-
-def test_arbiter_persist_signal_true_ignores_issue_matrix_blocker() -> None:
-    # An issue-matrix blocker refuses AFTER the arbiter persist position, so the
-    # signal still fires (partial write survives the later refusal).
-    req = _arbiter_request(issue_matrix_blocker="blocked by open issues")
-    assert arbiter_persist_signal(req) is True
 
 
 # ---------------------------------------------------------------------------
@@ -1454,11 +1371,6 @@ def test_a_refused_exit_from_done_persists_no_override(force: bool) -> None:
     assert override_persist_signal(_rejected_override_request(old_lane="done", force=force, lifecycle=foundation_lifecycle())) is False
 
 
-def test_a_refused_exit_from_done_persists_no_arbiter_decision() -> None:
-    req = _base_request(old_lane="done", target_lane="approved", is_arbiter_override=True, lifecycle=foundation_lifecycle())
-    assert arbiter_persist_signal(req) is False
-
-
 def test_agent_ownership_pre_empts_the_done_exit_refusal() -> None:
     outcome = decide_transition(_base_request(old_lane="done", target_lane="approved", agent="bob", current_agent="alice", lifecycle=foundation_lifecycle()))
     assert isinstance(outcome, RefuseExit1)
@@ -1473,7 +1385,6 @@ def test_planner_never_promotes_an_unforced_done_source(target: str) -> None:
         target_lane=target,
         force=False,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
@@ -1487,7 +1398,6 @@ def test_planner_forced_done_exit_keeps_force_shape() -> None:
         target_lane="in_progress",
         force=True,
         review_feedback_pointer=None,
-        arb_review_ref=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )

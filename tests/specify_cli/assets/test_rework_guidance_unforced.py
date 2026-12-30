@@ -1,7 +1,7 @@
 """Guard: shipped review-loop guidance never teaches a forced ordinary rework.
 
 The ordinary reject / rework / re-review loop needs no ``--force``. Forced
-moves are legitimate only for the arbiter override, the self-review fallback,
+moves are legitimate only for the self-review fallback,
 the done override and a genuine takeover.
 """
 
@@ -28,7 +28,6 @@ _GUIDANCE_FILES = (
 )
 
 _ALLOWED_MARKERS = ("--self-review-fallback", "--done-override-reason")
-_ARBITER_LANES = ("--to approved", "--to done")
 _SPACED_FORCE = re.compile(r"(?<![\w-])--force(?![\w-])")
 
 
@@ -58,8 +57,6 @@ def classify_forced_move(line: str) -> str | None:
     if any(marker in line for marker in _ALLOWED_MARKERS):
         return "allowed"
     if "--to blocked" in line:
-        return "allowed"
-    if any(lane in line for lane in _ARBITER_LANES) and "arbiter" in line.lower():
         return "allowed"
     return "forbidden"
 
@@ -91,16 +88,16 @@ def test_classifier_flags_synthetic_forbidden_lines() -> None:
     assert classify_forced_move(ordinary_reject) == "forbidden"
     assert classify_forced_move(inline_code) == "forbidden"
     assert classify_forced_move(resubmit) == "forbidden"
+    assert classify_forced_move('spec-kitty agent tasks move-task WP01 --to approved --force --note "Arbiter decision: ok"') == "forbidden"
     continued = _logical_lines("spec-kitty agent tasks move-task WP01 --to planned --force \\\n  --review-feedback-file f.md\n")
     assert classify_forced_move(continued[0][1]) == "forbidden"
 
 
 def test_classifier_passes_synthetic_legitimate_lines() -> None:
-    arbiter = 'spec-kitty agent tasks move-task WP01 --to approved --force --note "Arbiter decision: ok"'
     fallback = "spec-kitty agent tasks move-task WP01 --to approved --force --self-review-fallback"
     override = "spec-kitty agent tasks move-task WP01 --to done --force --done-override-reason x"
     escalate = "spec-kitty agent tasks move-task WP01 --to blocked --force --note x"
     unforced = "spec-kitty agent tasks move-task WP01 --to planned --review-feedback-file f.md"
-    for line in (arbiter, fallback, override, escalate):
+    for line in (fallback, override, escalate):
         assert classify_forced_move(line) == "allowed"
     assert classify_forced_move(unforced) is None

@@ -394,7 +394,7 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     # native def, so it joins the family surface like every other one.
     _build_claim_review_override as _build_claim_review_override,
     # WP09 (FR-008, IC-07): the six family stragglers that stayed behind at
-    # WP05 — the arbiter override pair, the #2155 mixed-bundle partition,
+    # WP05 — the #2155 mixed-bundle partition,
     # the event-field shaper and the reviewer detector
     # — relocated here in the final registration-shim sweep. Explicit ``as``
     # re-exports: each is a live ``@patch("...agent.tasks.<name>")`` /
@@ -402,7 +402,6 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     # test_coord_status_commit_2155.py, test_move_task_guard.py,
     # test_tasks_helpers.py).
     _default_move_task_ports as _default_move_task_ports,
-    _detect_arbiter_override as _detect_arbiter_override,
     _detect_reviewer_name as _detect_reviewer_name,
     _do_move_task as _do_move_task,
     # #2335: the for_review deliverable-recovery pair (lane porcelain parser +
@@ -431,7 +430,6 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     _mt_empty_scope_verdict as _mt_empty_scope_verdict,
     _mt_execute as _mt_execute,
     _mt_finalize_plan as _mt_finalize_plan,
-    _mt_fire_arbiter_persist as _mt_fire_arbiter_persist,
     _mt_fire_override_persist as _mt_fire_override_persist,
     _mt_gather_late_facts as _mt_gather_late_facts,
     _mt_gather_review_facts as _mt_gather_review_facts,
@@ -525,7 +523,6 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     _mt_warn_worktree_kitty_specs as _mt_warn_worktree_kitty_specs,
     _pre_review_gate_composite_routing as _pre_review_gate_composite_routing,
     _pre_review_gate_filter_groups as _pre_review_gate_filter_groups,
-    _run_arbiter_override as _run_arbiter_override,
     _status_event_result_fields as _status_event_result_fields,
     # WP10 (wp-runtime-state-eviction, closeout reconciliation): the
     # event-sourcing helpers WP06/WP07 added to ``tasks_move_task`` when the
@@ -848,7 +845,7 @@ def move_task(
         bool,
         typer.Option(
             "--skip-review-artifact-check",
-            help="Override a rejected latest review artifact when arbiter-approving; requires --note and records override evidence.",
+            help="Override a rejected latest review artifact when approving; requires --note and records override evidence.",
         ),
     ] = False,
     auto_commit: Annotated[
@@ -876,7 +873,7 @@ def move_task(
     owned_checkout: Annotated[
         Path | None,
         owned_checkout_option(
-            help=("Use an owned single_branch checkout for the local review lifecycle (force/skip, done, and arbiter modes unsupported)."),
+            help=("Use an owned single_branch checkout for the local review lifecycle (force/skip and done modes unsupported)."),
         ),
     ] = None,
 ) -> None:

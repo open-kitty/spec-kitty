@@ -45,5 +45,5 @@ Operational checklist for handling review rejections and re-implementation cycle
 - [ ] Read ALL 3 sets of review feedback
 - [ ] Compared implementation attempts across cycles
 - [ ] Identified root disagreement
-- [ ] Made arbitration decision (approve / escalate / accept-and-move-on)
+- [ ] Made arbitration decision (approve in a fresh review / escalate)
 - [ ] Documented rationale in `--note`

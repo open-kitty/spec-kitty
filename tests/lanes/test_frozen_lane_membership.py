@@ -34,6 +34,7 @@ from specify_cli.lanes.frozen_membership import (
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.ownership.models import OwnershipManifest, WorkProductKind
 from specify_cli.status import Lane, StatusEvent
+from tests._support.standing import foundation_work_states
 
 pytestmark = pytest.mark.fast
 
@@ -136,7 +137,7 @@ def _comparable(manifest: LanesManifest) -> dict[str, object]:
 )
 def test_started_wp_ids_table(history: list[str], expected: set[str]) -> None:
     events = _events("WP01", *history) if history else []
-    assert started_wp_ids(events) == frozenset(expected)
+    assert started_wp_ids(events, foundation_work_states()) == frozenset(expected)
 
 
 _WORK_LANES = {Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE}
@@ -161,7 +162,7 @@ def test_started_set_is_exactly_the_work_lanes(lane: Lane) -> None:
         force=True,
         execution_mode="worktree",
     )
-    assert started_wp_ids([event]) == (frozenset({"WP01"}) if lane in _WORK_LANES else frozenset())
+    assert started_wp_ids([event], foundation_work_states()) == (frozenset({"WP01"}) if lane in _WORK_LANES else frozenset())
 
 
 # ---------------------------------------------------------------------------

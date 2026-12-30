@@ -612,17 +612,21 @@ PROMPT_FILE=$(echo "$OUTPUT" | grep 'cat ' | sed 's/.*cat //')
 
 ## Step 5: Arbiter Mode (After 3 Rejections)
 
-If a WP is rejected 3 times, the orchestrator steps in as arbiter. Issue the
-arbiter decision while the WP is still in `planned` after the third rejection:
-an override is recorded only for a forced `planned` to `approved`/`done`, so
-after an `in_review` to `in_progress` rejection the decision is not recorded as
-an override.
+If a WP is rejected 3 times, the orchestrator steps in as arbiter: it decides the
+next review itself. There is no shortcut past review. A move follows an edge the
+Mission's recorded lifecycle declares, forced or not, and a forced approval is
+recorded as an approval like any other.
 
 ### Arbiter Decision Options
 
-**Option A -- Approve with notes** (implementation is correct, reviewer is too strict):
+**Option A -- Approve with notes** (implementation is correct, reviewer is too strict,
+or the feedback is contradictory). Submit the WP again, claim its review as the
+arbiter, and approve with the rationale:
 ```bash
-spec-kitty agent tasks move-task WP## --to approved --force \
+spec-kitty agent action implement WP## --mission <handle> --agent <implementer>
+spec-kitty agent tasks move-task WP## --to for_review --mission <handle>
+spec-kitty agent action review WP## --mission <handle> --agent <arbiter>
+spec-kitty agent tasks move-task WP## --to approved --mission <handle> --agent <arbiter> \
   --note "Arbiter decision: Approved after 3 cycles. Meets acceptance criteria. Rationale: <explain>"
 ```
 
@@ -630,12 +634,6 @@ spec-kitty agent tasks move-task WP## --to approved --force \
 ```bash
 spec-kitty agent tasks move-task WP## --to blocked --force \
   --note "Escalated to human after 3 cycles. Conflict: <summarize>"
-```
-
-**Option C -- Accept and move on** (feedback is contradictory):
-```bash
-spec-kitty agent tasks move-task WP## --to approved --force \
-  --note "Arbiter decision: Proceeding after 3 cycles with inconsistent feedback. <explain>"
 ```
 
 ### Arbiter Guidelines

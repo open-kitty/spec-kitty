@@ -16,7 +16,7 @@ from specify_cli.post_merge.review_artifact_consistency import (
     format_review_artifact_finding,
     review_artifact_finding_diagnostic,
 )
-from specify_cli.status import materialize_snapshot
+from specify_cli.status import has_ended, is_delivered, materialize_snapshot
 
 
 def check_wp_lanes(
@@ -38,15 +38,15 @@ def check_wp_lanes(
     needed in this module (traced, not assumed).
     """
     snapshot = materialize_snapshot(feature_dir)
-    non_done = [wp_id for wp_id, state in snapshot.work_packages.items() if state.get("lane") != "done"]
+    non_done = [wp_id for wp_id, state in snapshot.work_packages.items() if not (has_ended(state) and is_delivered(state))]
     if non_done:
-        console.print(f"  [red]✗[/red]  WP lane check: {len(non_done)} WP(s) not in done")
+        console.print(f"  [red]✗[/red]  WP lane check: {len(non_done)} WP(s) not landed")
         for wp_id in non_done:
             lane_val = snapshot.work_packages[wp_id].get("lane", "unknown")
             console.print(f"       {wp_id}: {lane_val}")
             findings.append({"type": "wp_not_done", "wp_id": wp_id, "lane": str(lane_val)})
     else:
-        console.print(f"  [green]✓[/green]  WP lane check: all {len(snapshot.work_packages)} WP(s) in done")
+        console.print(f"  [green]✓[/green]  WP lane check: all {len(snapshot.work_packages)} WP(s) landed")
 
     review_artifact_conflicts = find_rejected_review_artifact_conflicts(feature_dir)
     if review_artifact_conflicts:

@@ -14,8 +14,8 @@ resulting ``Emit`` through the two coord WRITE capabilities
 (``commit_status`` for each lane hop, ``commit_artifact`` for a review
 record) and the coord READ authority (``feature_write_dir`` resolves
 the FR-010 coord husk — NEVER a primary kind). The
-partial-write-on-refusal timing (override/arbiter persists at their OLD guard
-positions) is preserved verbatim.
+partial-write-on-refusal timing (the override persist at its OLD guard
+position) is preserved verbatim.
 
 **Seam bridge** (research.md D1/D7): the relocated bodies reach every patched
 seam symbol through a lazy in-function import of the ``tasks`` module
@@ -33,15 +33,13 @@ the parity contract).
 
 **Verdict-persistence seam extraction** (WP06, mission
 ``review-cycle-verdict-seam-rebuild-01KZ2W7W``, C-003 ruling
-``DM-01KZ3VBAWZ1B5XC25EDGN99BJP``): four verdict-relevant bodies now live in
+``DM-01KZ3VBAWZ1B5XC25EDGN99BJP``): three verdict-relevant bodies now live in
 ``tasks_verdict_persistence.py`` instead of here — the inline verdict
 resolver formerly inside ``_mt_gather_review_facts``, the OLD-timing
 review-artifact override persist formerly the body of
-``_mt_fire_override_persist``, the ``_persist_approved_review_cycle``
-closure + adjacent rollback block formerly inside ``_mt_finalize_plan``, and
-the arbiter-decision persist try/except formerly inside
-``_run_arbiter_override``. ``_mt_gather_review_facts``,
-``_mt_fire_override_persist`` and ``_run_arbiter_override`` themselves STAY
+``_mt_fire_override_persist``, and the ``_persist_approved_review_cycle``
+closure + adjacent rollback block formerly inside ``_mt_finalize_plan``. ``_mt_gather_review_facts``
+and ``_mt_fire_override_persist`` themselves STAY
 here (frozen ``tasks.<name>`` compat symbols pinned by name in
 ``test_tasks_compat_surface.py``) and now call into the new module for the
 extracted substance — see ``tasks_verdict_persistence.py``'s own module
@@ -93,9 +91,7 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     MoveTaskRequest,
     RefuseExit1,
     TransitionPlan,
-    _effective_note_text,
     _is_approved_reopen,
-    arbiter_persist_signal,
     guards_not_evaluated,
     invalid_transition_diagnostic,
     is_review_rejection_edge,
@@ -104,7 +100,6 @@ from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     VerdictDurabilitySignal,
     VerdictPersistenceFailure,
     VerdictRevertCompoundFailure,
-    persist_arbiter_override_decision,
     persist_review_override_before_guard,
     resolve_review_verdict_facts,
     revert_committed_verdict_write,
@@ -359,7 +354,6 @@ class _MoveTaskState:
     implementer_identity: str | None = None
     # --- phase C: decision ---
     decision: Emit | None = None
-    arb_review_ref: str | None = None
     # --- phase C.5: pre-review regression gate (WP02 T004/T005) ---
     pre_review_gate_metadata: dict[str, Any] | None = None
     #: #7876: the files this move's pre-review test run created in the lane checkout (relative -> absolute path).
@@ -862,7 +856,6 @@ def _mt_build_request(
         done_merge_msg="",
         done_override_reason=st.done_override_reason,
         issue_matrix_blocker=None,
-        is_arbiter_override=False,
         effective_reviewer=None,
         effective_approval_ref=None,
         mission_slug=st.mission_slug,
@@ -1698,46 +1691,19 @@ def _mt_approval_facts(st: _MoveTaskState) -> tuple[str | None, str | None]:
 
 def _mt_gather_late_facts(st: _MoveTaskState) -> None:
     """Gather pass-2 facts (allowed to raise) and rebuild the request."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
 
     assert st.request is not None
     done_execution_mode, done_merged, done_merge_msg = _mt_done_ancestry_facts(st)
     issue_matrix_blocker = _mt_issue_matrix_facts(st)
     effective_reviewer, effective_approval_ref = _mt_approval_facts(st)
-    is_arbiter_override = _tasks._detect_arbiter_override(st.feature_dir, st.task_id, st.old_lane, resolve_lane_alias(st.target_lane), st.force)
     st.request = replace(
         st.request,
         done_execution_mode=done_execution_mode,
         done_merged=done_merged,
         done_merge_msg=done_merge_msg,
         issue_matrix_blocker=issue_matrix_blocker,
-        is_arbiter_override=is_arbiter_override,
         effective_reviewer=effective_reviewer,
         effective_approval_ref=effective_approval_ref,
-    )
-
-
-def _mt_fire_arbiter_persist(st: _MoveTaskState) -> None:
-    """OLD-timing arbiter-decision persist (FR-004 partial-write-on-refusal).
-
-    Fires before pass 2 runs the issue-matrix guard, so an issue-matrix refusal
-    still leaves the arbiter JSON on disk. ``arb_review_ref`` links the forward
-    event to the rejection it overrides.
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    assert st.request is not None
-    if not arbiter_persist_signal(st.request):
-        return
-    arb_note_text, _ = _effective_note_text(st.request)
-    st.arb_review_ref = _tasks._run_arbiter_override(
-        feature_dir=st.feature_dir,
-        mission_slug=st.mission_slug,
-        main_repo_root=st.main_repo_root,
-        task_id=st.task_id,
-        note_text=arb_note_text,
-        agent=st.agent,
-        json_output=st.json_output,
     )
 
 
@@ -1750,10 +1716,8 @@ def _mt_run_decision(st: _MoveTaskState) -> None:
     _mt_fire_override_persist(st)
     decision = _tasks.decide_transition(st.request)
     if not isinstance(decision, RefuseExit1):
-        # Early guards cleared — gather the late (possibly-raising) facts, fire the
-        # OLD-timing arbiter persist ahead of the issue-matrix guard, then re-decide.
+        # Early guards cleared — gather the late (possibly-raising) facts, then re-decide.
         _mt_gather_late_facts(st)
-        _mt_fire_arbiter_persist(st)
         assert st.request is not None
         decision = _tasks.decide_transition(st.request)
     if isinstance(decision, RefuseExit1):
@@ -2259,8 +2223,7 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # ===========================================================================
 # WP09 (tasks-py-degod-wave2-01KWH9EQ / FR-008, IC-07): the final
 # registration-shim sweep relocates the move_task-family stragglers that
-# remained ``tasks.py``-resident after WP05 — the arbiter override pair
-# (``_detect_arbiter_override`` / ``_run_arbiter_override``), the event-field shaper
+# remained ``tasks.py``-resident after WP05 — the event-field shaper
 # (``_status_event_result_fields``) and the reviewer detector
 # (``_detect_reviewer_name``). Moved VERBATIM except that patched seam
 # symbols (``resolve_topology``, ``subprocess``, ``read_events_transactional``,
@@ -2305,95 +2268,3 @@ def _detect_reviewer_name() -> str:
         return result.stdout.strip() or "unknown"
     except (_tasks.subprocess.CalledProcessError, FileNotFoundError):
         return "unknown"
-
-
-def _detect_arbiter_override(
-    feature_dir: Path,
-    task_id: str,
-    old_lane: Lane,
-    target_canonical: str,
-    force: bool,
-) -> bool:
-    """Return whether this move is an arbiter override (WP03 I/O for the core).
-
-    A ``--force`` move from ``planned`` straight to ``approved`` or ``done`` that
-    follows a rejection (from ``for_review`` or ``in_review``) is an arbiter
-    override; forced rework moves are not (#5196). Detection reads the event
-    log; the pure ``decide_transition`` core consumes the boolean result.
-    """
-    try:
-        from specify_cli.review.arbiter import _is_arbiter_override
-    except ImportError:
-        return False
-    return bool(_is_arbiter_override(feature_dir, task_id, old_lane, target_canonical, force))
-
-
-def _run_arbiter_override(
-    *,
-    feature_dir: Path,
-    mission_slug: str,
-    main_repo_root: Path,
-    task_id: str,
-    note_text: str | None,
-    agent: str | None,
-    json_output: bool,
-) -> str | None:
-    """Persist the arbiter decision and return the rejection's ``review_ref``.
-
-    Executes the arbiter-override side effect once ``decide_transition`` has
-    authorised it (``Emit.arbiter_forward``). Returns the derived ``review_ref``
-    so the emit plan can link the forward event to the rejection it overrides.
-
-    FR-016 (WP07, arbiter-root-threading): this function's own already-resolved
-    ``main_repo_root`` parameter is now threaded straight through to
-    :func:`persist_arbiter_override_decision` (and, from there, into
-    :func:`specify_cli.review.arbiter.persist_arbiter_decision`'s now-required
-    ``repo_root``) instead of being dropped on the floor and left to that
-    function's retired ``feature_dir.parent.parent`` self-inference — a
-    wrong-partition bug under a materialized coordination topology, where
-    ``feature_dir`` here may already be the coord-husk mission dir.
-
-    WP06 (verdict-seam extraction): the persist try/except (and its exception
-    handling) now lives in ``tasks_verdict_persistence`` as
-    :func:`persist_arbiter_override_decision`; this function builds the
-    decision and calls straight into it instead of running the try/except
-    inline.
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    try:
-        from specify_cli.review.arbiter import (
-            create_arbiter_decision,
-            parse_category_from_note,
-        )
-    except ImportError:
-        return None
-
-    _arb_events = _tasks.read_events_transactional(
-        feature_dir=feature_dir,
-        mission_slug=mission_slug,
-        repo_root=main_repo_root,
-    )
-    _arb_wp_events = [e for e in _arb_events if e.wp_id == task_id]
-    _arb_latest = _arb_wp_events[-1] if _arb_wp_events else None
-    _arb_review_ref = _arb_latest.review_ref if _arb_latest else None
-
-    _arb_category, _arb_explanation = parse_category_from_note(note_text)
-    _arb_actor = agent or "operator"
-    arbiter_decision = create_arbiter_decision(
-        arbiter_name=_arb_actor,
-        category=_arb_category,
-        explanation=_arb_explanation,
-    )
-    persist_arbiter_override_decision(
-        feature_dir=feature_dir,
-        wp_id=task_id,
-        review_ref=_arb_review_ref,
-        decision=arbiter_decision,
-        category=_arb_category,
-        explanation=_arb_explanation,
-        json_output=json_output,
-        main_repo_root=main_repo_root,
-    )
-
-    return _arb_review_ref

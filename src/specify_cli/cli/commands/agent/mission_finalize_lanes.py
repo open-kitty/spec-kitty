@@ -77,14 +77,14 @@ def _read_started_wp_ids(repo_root: Path, mission_slug: str, *, owned: OwnedChec
 
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, StatusReadPathNotFound
     from specify_cli.lanes.frozen_membership import started_wp_ids
-    from specify_cli.status import StoreError, has_event_log, read_events
+    from specify_cli.status import StoreError, TransitionError, has_event_log, read_events, recorded_work_states
 
     try:
         read_dir = _mf._resolve_status_read_dir(repo_root, mission_slug, owned=owned)
         if not has_event_log(read_dir):
             return frozenset()
-        started: frozenset[str] = started_wp_ids(read_events(read_dir))
-    except (OSError, ValueError, StoreError, StatusReadPathNotFound, CoordinationBranchDeleted) as exc:
+        started: frozenset[str] = started_wp_ids(read_events(read_dir), recorded_work_states(read_dir, owned=owned))
+    except (OSError, ValueError, StoreError, TransitionError, StatusReadPathNotFound, CoordinationBranchDeleted) as exc:
         raise _status_unreadable_error(exc) from exc
     return started
 

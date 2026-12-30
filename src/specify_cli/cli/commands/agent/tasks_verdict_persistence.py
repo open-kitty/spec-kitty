@@ -10,7 +10,7 @@ serially behind one another purely because they'd claim overlapping
 that makes those packages independently sliceable — the four sites below now
 live here, singly-owned, instead of inside ``tasks_move_task.py``.
 
-**The four extracted sites** (see the DM ruling for the C-003 grounds):
+**The three extracted sites** (see the DM ruling for the C-003 grounds):
 
 1. :func:`resolve_review_verdict_facts` — the inline verdict resolver
    formerly inside ``_mt_gather_review_facts`` (in ``tasks_move_task``),
@@ -39,12 +39,6 @@ live here, singly-owned, instead of inside ``tasks_move_task.py``.
    its captured locals (``st``, ``ports``) are threaded in as explicit
    parameters, keeping its original name (a mechanical parameter-passing
    change, not a rename of the function's own name).
-4. :func:`persist_arbiter_override_decision` — the
-   ``try: ... persist_arbiter_decision(...) except Exception: ...`` block
-   (and its exception handling) formerly inside ``_run_arbiter_override``
-   (in ``tasks_move_task``). ``_run_arbiter_override`` itself stays
-   in ``tasks_move_task.py`` (frozen compat symbol, same reason as #2) — only
-   this inline try/except block moves, under a new name.
 
 **Import-cycle invariant** (T023): every module-scope import below
 (``tasks_materialization``, ``tasks_parsing_validation``,
@@ -52,8 +46,7 @@ live here, singly-owned, instead of inside ``tasks_move_task.py``.
 ``agent_tasks_ports``) is cycle-safe — none of them import ``tasks_move_task``
 or ``tasks`` (verified by inspection of each module's own import block). The
 one runtime dependency this module has on the patched ``tasks`` namespace
-(``tasks.console``, for the arbiter-override print lines the incumbent
-already routed through it) is reached via the SAME lazy in-function
+(``tasks.console``, for its print lines) is reached via the SAME lazy in-function
 ``from specify_cli.cli.commands.agent import tasks as _tasks`` seam bridge
 ``tasks_move_task.py`` itself uses (research.md D1/D7;
 ``tasks_materialization.py:145`` is the house precedent for a function-local
@@ -105,7 +98,6 @@ from specify_cli.status import (
 if TYPE_CHECKING:
     from specify_cli.agent_tasks_ports import CoordCommitRouter
     from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
-    from specify_cli.review.arbiter import ArbiterCategory, ArbiterDecision
 
 # T049/T050: the two DISTINCT, non-overlapping reasons a verdict write can end
 # up uncommitted. FR-013 sanctions only the first; the second (T050) was
@@ -545,8 +537,7 @@ def _announce_verdict_durability_gap(st: _MoveTaskState, signal: VerdictDurabili
     """Print the human-readable half of the durability signal (T049/T050).
 
     Guarded by ``json_output`` following this module's established pattern
-    (:func:`persist_arbiter_override_decision`'s ``if not json_output:``
-    console lines) -- a machine consumer reads the (currently unwired,
+    -- a machine consumer reads the (currently unwired,
     see :class:`VerdictDurabilitySignal`) ``--json`` key instead.
     """
     if st.json_output or signal.durably_persisted or signal.skip_reason is None:
@@ -686,8 +677,6 @@ def persist_review_override_before_guard(st: _MoveTaskState) -> None:
 
 def _approval_write_skip_reason(st: _MoveTaskState) -> str | None:
     """Why the approval writer writes nothing for this move, or ``None`` when it writes."""
-    if st.request is not None and st.request.is_arbiter_override:
-        return "an arbiter override is recorded as a review override, not an approval"
     lookup = event_sourced_review_result(st.feature_dir, st.task_id)
     # FR-007 (T2 / IC-04): a malformed/damaged event-sourced slot
     # (``slot_present=True, result=None``) stays a no-op, UNCHANGED — the
@@ -800,30 +789,6 @@ def _persist_approved_review_cycle(st: _MoveTaskState, ports: TasksPorts) -> Ver
     CONDITION 2: its captured locals (``st``, ``ports``) are threaded in as
     explicit parameters — a mechanical parameter-passing change, not a rename
     of the function's own name (kept identical).
-
-    T055 (FR-011, WP12, arbiter-override-retirement): ``_mt_finalize_plan``
-    calls this function for EVERY ``target_lane in (APPROVED, DONE)`` move,
-    with no arbiter-aware guard of its own (that guard lives here, in this
-    WP's owned file, not in the unowned caller). An arbiter override targeting
-    ``approved``/``done`` (``--force`` over a standing rejection,
-    ``st.request.is_arbiter_override``) must never ALSO be recorded as an
-    approval — I-4 (data-model.md): "an arbiter override is never recorded as
-    an approval, in either store." The naive fix (suppressing only this
-    write) would leave nothing recording the arbitration; that is NOT what
-    happens here, because ``persist_arbiter_override_decision`` /
-    ``persist_arbiter_decision`` already durably emitted the ``ReviewOverride``
-    event earlier in the SAME command, at ``_mt_run_decision``'s pass 2
-    (``_mt_fire_arbiter_persist``, which runs before ``_mt_finalize_plan``) —
-    this early-return only stops the SECOND, fabricated representation from
-    being written alongside the real one. Guarded by ``st.request is not
-    None`` rather than asserted: several existing unit tests (outside this
-    WP's ``owned_files``) call this function directly against a hand-built
-    ``_MoveTaskState`` that never populates ``.request`` (the incumbent body
-    never read it either) — in the REAL ``_mt_finalize_plan`` call path
-    ``st.request`` is always populated by this point (a ``st.decision`` this
-    caller already asserts non-``None`` cannot exist without one), so this
-    guard is a no-op in production and only avoids breaking those tests'
-    unrelated fixtures.
 
     **WP05 (verdict-seam-write-unification-01KZ9Q35, T023) repoint:** the
     "is the current verdict a rejection" probe used to parse
@@ -953,74 +918,3 @@ def persist_rejected_review_cycle_for_rollback(st: _MoveTaskState, ports: TasksP
     st.rejected_review_result = review_cycle.review_result
     _announce_verdict_durability_gap(st, durability_signal)
     return durability_signal
-
-
-def persist_arbiter_override_decision(
-    *,
-    feature_dir: Path,
-    wp_id: str,
-    review_ref: str | None,
-    decision: ArbiterDecision,
-    category: ArbiterCategory,
-    explanation: str,
-    json_output: bool,
-    main_repo_root: Path,
-) -> None:
-    """The OLD-timing arbiter-decision persist (FR-004 partial-write-on-refusal).
-
-    FR-016 (WP07, arbiter-root-threading): ``main_repo_root`` is the caller's
-    already-resolved repo root (``_run_arbiter_override``'s own parameter of
-    the same name) and is threaded straight through to :func:`persist_arbiter_
-    decision` as its now-required ``repo_root``. This function never infers
-    it — under a coordination topology, ``feature_dir`` may already be the
-    coord-husk mission dir, so any inference from it (e.g.
-    ``feature_dir.parent.parent``) would land on the coord WORKTREE root, not
-    the real ``main_repo_root`` the downstream event-sourced write needs.
-
-    Extracted verbatim (site 4) from ``_run_arbiter_override``
-    (in ``tasks_move_task``). ``_run_arbiter_override`` itself stays
-    in ``tasks_move_task.py`` (frozen ``tasks.<name>`` compat symbol — see the
-    module docstring) and now calls straight into this function instead of
-    running the try/except inline. ``persist_arbiter_decision`` is imported
-    lazily (function-local) rather than at module scope: the caller only
-    reaches this function after already successfully importing its two
-    siblings from the SAME ``review.arbiter`` module (guarded by the caller's
-    own ``except ImportError``), so the import here is guaranteed to succeed
-    — but keeping it lazy avoids adding a module-scope dependency this module
-    does not otherwise require.
-
-    T054 (FR-009/FR-010/FR-011, WP12): the incumbent's exception handling —
-    ``except Exception as _arb_err: if not json_output: console.print(...)``
-    — is DELETED, not merely relocated. Two independent defects made this the
-    wrong shape: (1) the ``if not json_output:`` guard meant a persistence
-    failure produced literally NO output under ``--json`` — silent data loss
-    an operator/script had no way to detect (spec.md User Story 2 Acceptance
-    Scenario 3: "an override whose persistence fails... the failure is
-    surfaced — never swallowed into a warning"); (2) once T051/T052 retire
-    the frontmatter/JSON-sidecar fallbacks, the event-sourced ``ReviewOverride``
-    emit inside :func:`persist_arbiter_decision` is the ONLY durable record of
-    the override — there is no best-effort secondary representation left to
-    fall back on, so a failure here is not the "warn and continue" case
-    ``move_task`` reserves for genuinely best-effort side effects. This
-    function therefore no longer catches the exception at all: it propagates
-    to ``tasks_move_task.py``'s existing outer ``except Exception as e:``
-    (``_do_move_task``, outside this WP's ``owned_files`` — but its handler
-    itself is UNCHANGED), which already reports failures correctly under BOTH
-    ``--json`` (a structured error envelope via ``_output_error``) and plain
-    console output (a red ``Error:`` line) — reusing that already-correct,
-    already-shared machinery rather than duplicating a second reporting path
-    here.
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-    from specify_cli.review.arbiter import persist_arbiter_decision
-
-    arb_path = persist_arbiter_decision(
-        feature_dir=feature_dir,
-        wp_id=wp_id,
-        review_ref=review_ref,
-        decision=decision,
-        repo_root=main_repo_root,
-    )
-    if not json_output:
-        _tasks.console.print(f"[yellow]Arbiter override recorded:[/yellow] [bold]{category}[/bold] — {explanation}")
-        _tasks.console.print(f"[dim]  Decision persisted: {arb_path}[/dim]")

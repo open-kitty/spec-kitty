@@ -244,17 +244,18 @@ def _terminal_completion_evidence(feature_dir: Path) -> bool:
     identity = resolve_mission_identity(feature_dir)
     if identity.mission_number is not None:
         return True
-    return _all_work_packages_done(feature_dir)
+    return _all_work_packages_landed(feature_dir)
 
 
-def _all_work_packages_done(feature_dir: Path) -> bool:
-    """``True`` iff the Mission's status has at least one WP and every WP is ``done``."""
+def _all_work_packages_landed(feature_dir: Path) -> bool:
+    """``True`` iff the Mission's status has at least one WP and every WP landed."""
+    from specify_cli.status import Standing, recorded_standing
     from specify_cli.status.reducer import materialize_snapshot
 
     snapshot = materialize_snapshot(feature_dir)
     if not snapshot.work_packages:
         return False
-    return all(str(state.get("lane", "")) == "done" for state in snapshot.work_packages.values())
+    return all(recorded_standing(state) is Standing.LANDED for state in snapshot.work_packages.values())
 
 
 def _consolidation_still_open(meta: dict[str, object], feature_dir: Path, main_root: Path) -> bool:

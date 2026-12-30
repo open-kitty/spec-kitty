@@ -266,15 +266,14 @@ def is_same_mission_type(candidate_meta: Mapping[str, object], mission_type: str
 
 def is_abandoned(
     *,
-    wp_lanes: Mapping[str, str | None],
-    canceled_lane: str,
+    all_given_up: bool,
     event_count: int,
     spec_tracked: bool | None,
     mission_branch_live: bool = False,
 ) -> bool | None:
     """Classify a same-key prior mission as abandoned (#4033 research.md D-2).
 
-    Abandoned = every recorded work package sits in *canceled_lane*, OR no
+    Abandoned = every recorded work package ended without landing (*all_given_up*), OR no
     lifecycle progress (zero events) AND the spec was never committed AND
     *mission_branch_live* is false. ``spec_tracked`` is ``None`` until probed;
     the result is ``None`` when it is the deciding fact.
@@ -285,7 +284,7 @@ def is_abandoned(
     real create state, not a never-touched scaffold, even while ``spec.md`` is
     untracked under the #846 create boundary.
     """
-    if wp_lanes and all(lane == canceled_lane for lane in wp_lanes.values()):
+    if all_given_up:
         return True
     if event_count != 0:
         return False

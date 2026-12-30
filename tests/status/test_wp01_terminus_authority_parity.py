@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.status.doctor import check_blanked_runtime_slots, check_orphan_workspaces
 from specify_cli.status_lanes import TERMINAL_LANES
 
@@ -21,21 +22,21 @@ class TestDoctorTerminalLaneParity:
         assert frozenset({"done", "canceled"}) == TERMINAL_LANES
 
     def test_blanked_runtime_slot_check_still_skips_done_wp(self) -> None:
-        snapshot = {"work_packages": {"WP01": {"lane": "done", "agent": ""}}}
+        snapshot = {"work_packages": {"WP01": served_row("done", agent="")}}
 
         findings = check_blanked_runtime_slots(snapshot)
 
         assert findings == []
 
     def test_blanked_runtime_slot_check_still_skips_canceled_wp(self) -> None:
-        snapshot = {"work_packages": {"WP01": {"lane": "canceled", "agent": ""}}}
+        snapshot = {"work_packages": {"WP01": served_row("canceled", agent="")}}
 
         findings = check_blanked_runtime_slots(snapshot)
 
         assert findings == []
 
     def test_blanked_runtime_slot_check_still_flags_active_wp(self) -> None:
-        snapshot = {"work_packages": {"WP01": {"lane": "in_progress", "agent": ""}}}
+        snapshot = {"work_packages": {"WP01": served_row("in_progress", agent="")}}
 
         findings = check_blanked_runtime_slots(snapshot)
 
@@ -48,8 +49,8 @@ class TestDoctorTerminalLaneParity:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
-                "WP02": {"lane": "canceled"},
+                "WP01": served_row("done"),
+                "WP02": served_row("canceled"),
             }
         }
 
@@ -64,8 +65,8 @@ class TestDoctorTerminalLaneParity:
 
         snapshot = {
             "work_packages": {
-                "WP01": {"lane": "done"},
-                "WP02": {"lane": "in_progress"},
+                "WP01": served_row("done"),
+                "WP02": served_row("in_progress"),
             }
         }
 

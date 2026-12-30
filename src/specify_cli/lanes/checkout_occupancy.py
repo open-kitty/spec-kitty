@@ -19,19 +19,32 @@ repo-root checkout* no allocation ever touches) and out of
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kernel.git import GitPath
 from mission_runtime import MissionTopology, is_single_branch, resolve_topology, single_branch_write_ref
 
+if TYPE_CHECKING:
+    from specify_cli.status import WorkStates
+
+    #: Which states make a work package a writer of its workspace, by the Mission's recorded lifecycle.
+    _WriterStates = Callable[[WorkStates], frozenset[str]]
+
 __all__ = ["SharedWorkspaceWriter", "dirty_paths", "in_progress_wps_in_write_checkout", "is_single_branch_repo_root_lane", "shared_workspace_writers"]
 
-#: Lanes in which a WP counts as a writer of its workspace (advisory #5099 warning).
-_WRITER_LANES: frozenset[str] = frozenset({"in_progress", "in_review"})
-_IN_PROGRESS_LANES: frozenset[str] = frozenset({"in_progress"})
+
+def _working(states: WorkStates) -> frozenset[str]:
+    """The states whose work package's implementer writes in the checkout."""
+    writing: frozenset[str] = states.writing
+    return writing
+
+
+def _writing_or_reviewing(states: WorkStates) -> frozenset[str]:
+    """The states whose work package's implementer, or its reviewer, works in the checkout (advisory #5099 warning)."""
+    return _working(states) | (states.review - states.submitted)
 
 
 @dataclass(frozen=True)
@@ -217,7 +230,7 @@ def in_progress_wps_in_write_checkout(
     the caller's own WP, so resuming a WP it already holds ``in_progress``
     never reads as occupancy by another WP (contract's resume exemption).
     """
-    occupied = _writers_in_write_checkout(repo_root, write_checkout, lanes=_IN_PROGRESS_LANES, exclude=exclude)
+    occupied = _writers_in_write_checkout(repo_root, write_checkout, writers=_working, exclude=exclude)
     return [(writer.mission_slug, writer.wp_id) for writer in occupied]
 
 
@@ -225,13 +238,13 @@ def _writers_in_write_checkout(
     repo_root: Path,
     write_checkout: Path,
     *,
-    lanes: Collection[str],
+    writers: _WriterStates,
     exclude: tuple[str, str] | None,
 ) -> list[SharedWorkspaceWriter]:
-    """The occupancy scan of :func:`in_progress_wps_in_write_checkout`, generalised to any *lanes*."""
+    """The occupancy scan of :func:`in_progress_wps_in_write_checkout`, generalised to any *writers*."""
     from specify_cli.context.mission_resolver import FsMissionResolver
     from specify_cli.core.git_ops import get_current_branch
-    from specify_cli.status import CoreReadCode, StatusReadRefused, materialize_status, resolve_status_read
+    from specify_cli.status import CoreReadCode, StatusReadRefused, TransitionError, materialize_status, recorded_work_states, resolve_status_read
 
     write_checkout_resolved = write_checkout.resolve()
     if write_checkout_resolved != repo_root.resolve():
@@ -251,6 +264,9 @@ def _writers_in_write_checkout(
             if not repo_root_wp_ids:
                 continue
             snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
+            writing = writers(recorded_work_states(mission.feature_dir))
+        except TransitionError:
+            continue  # a Mission whose recorded definition cannot be read can move no work package, so none writes here
         except StatusReadRefused as refusal:
             if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
                 continue
@@ -259,7 +275,7 @@ def _writers_in_write_checkout(
             if wp_id not in repo_root_wp_ids or exclude == (mission_slug, wp_id):
                 continue
             lane = str(wp_state.get("lane"))
-            if lane in lanes:
+            if lane in writing:
                 actor = wp_state.get("actor")
                 occupied.append(SharedWorkspaceWriter(mission_slug, wp_id, lane, str(actor) if actor else None))
     return occupied
@@ -277,17 +293,19 @@ def _lane_mates_writing(repo_root: Path, mission_slug: str, wp_id: str, lane_wp_
     subclass ``CoordinationBranchDeleted``, a deleted coordination branch) escapes the
     advisory, as it did before the door.
     """
-    from specify_cli.status import materialize_status, resolve_status_read
+    from specify_cli.status import materialize_status, recorded_work_states, resolve_status_read
 
     mates = [other for other in lane_wp_ids if other != wp_id]
     if not mates:
         return []
-    snapshot = materialize_status(resolve_status_read(repo_root, mission_slug))
+    surface = resolve_status_read(repo_root, mission_slug)
+    snapshot = materialize_status(surface)
+    writing = _writing_or_reviewing(recorded_work_states(surface.parser_dir))
     writers: list[SharedWorkspaceWriter] = []
     for other in mates:
         state = snapshot.work_packages.get(other)
         lane = str(state.get("lane")) if state else ""
-        if lane in _WRITER_LANES:
+        if lane in writing:
             actor = state.get("actor") if state else None
             writers.append(SharedWorkspaceWriter(mission_slug, other, lane, str(actor) if actor else None))
     return writers
@@ -313,7 +331,7 @@ def shared_workspace_writers(
     if is_repo_root_lane(workspace):
         if not is_single_branch_repo_root_lane(repo_root, mission_slug, workspace):
             return []
-        found = _writers_in_write_checkout(repo_root, repo_root, lanes=_WRITER_LANES, exclude=(mission_slug, wp_id))
+        found = _writers_in_write_checkout(repo_root, repo_root, writers=_writing_or_reviewing, exclude=(mission_slug, wp_id))
     else:
         found = _lane_mates_writing(repo_root, mission_slug, wp_id, list(getattr(workspace, "lane_wp_ids", []) or []))
     return [writer for writer in found if writer.actor is None or writer.actor != actor]
