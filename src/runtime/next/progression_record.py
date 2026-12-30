@@ -52,6 +52,7 @@ __all__ = [
     "record_run_start",
     "record_refused_transition",
     "recorded_run_rows",
+    "result_for_an_earlier_step",
 ]
 
 #: The row types a run is rebuilt from.
@@ -102,6 +103,18 @@ class ProgressionOutcomeUnknown(ProgressionRecordUnwritable):
             f"Whether {mission_slug} was advanced is unknown: {cause}\n"
             f"Do not repeat the result yet. Run `spec-kitty next --mission {mission_slug}` without a result first: it says where the Mission stands."
         )
+
+
+def result_for_an_earlier_step(mission_slug: str) -> ProgressionRecordUnwritable:
+    """The refusal of a result reported by a clone that last handed out a step the Mission has left."""
+    return ProgressionRecordUnwritable(
+        mission_slug,
+        StatusWriteRefused(
+            CoreWriteCode.MISSION_STEP_MOVED,
+            "the Mission has moved on since this clone last handed out a step, so the result may be for a step it already left. "
+            f"Run `spec-kitty next --mission {mission_slug}` without a result to see where it stands, and report a result only for that step.",
+        ),
+    )
 
 
 class ProgressionHistoryMultipleRuns(RecordedHistoryError):

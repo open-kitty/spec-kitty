@@ -379,7 +379,7 @@ def test_bootstrap_builds_full_context_on_happy_path(tmp_path: Path, monkeypatch
     monkeypatch.setattr(rb, "get_mission_type", lambda fd: "software-dev")
     monkeypatch.setattr(rb, "runtime_emitter_for_mission", lambda **_: fake_emitter)
     monkeypatch.setattr(decision_log, "_wrap_with_decision_git_log", lambda emitter, slug, repo_root: wrapped_sentinel)
-    monkeypatch.setattr(_io_seam, "get_or_start_run", lambda slug, repo_root, mission_type, *, emitter, owned=None: run_ref)
+    monkeypatch.setattr(_io_seam, "get_or_start_run", lambda slug, repo_root, mission_type, *, emitter, owned=None, reports_result=False: run_ref)
     monkeypatch.setattr(_engine_adapter, "_read_snapshot", lambda rd: SimpleNamespace(issued_step_id="implement"))
     monkeypatch.setattr(_io_seam, "_build_operational_context_for_decision", lambda **_kw: OperationalContext())
 
@@ -487,7 +487,7 @@ def test_bootstrap_defaults_current_step_id_to_none_when_snapshot_read_fails(tmp
     monkeypatch.setattr(rb, "runtime_emitter_for_mission", lambda **_: _FakeSyncEmitter())
     wrap_calls: list[str] = []
     monkeypatch.setattr(decision_log, "_wrap_with_decision_git_log", _recording_pass_through(wrap_calls))
-    monkeypatch.setattr(_io_seam, "get_or_start_run", lambda slug, repo_root, mission_type, *, emitter, owned=None: run_ref)
+    monkeypatch.setattr(_io_seam, "get_or_start_run", lambda slug, repo_root, mission_type, *, emitter, owned=None, reports_result=False: run_ref)
 
     def _raise_snapshot(*_a: Any, **_kw: Any) -> Any:
         raise RuntimeError("state.json unreadable")

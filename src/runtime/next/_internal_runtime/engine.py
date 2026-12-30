@@ -579,8 +579,11 @@ def defer_cache_to_record(
     *,
     mission_slug: str | None,
     mission_id: str | None,
-) -> None:
+) -> bool:
     """Bring an existing run's cache in line with its committed record, which is the authority.
+
+    Returns whether that moved the cache to another position: the step this clone last handed out
+    is then not the one the Mission stands at (a cursor that could not be read counts as moved).
 
     Under the run's cursor lock, so the record is read and compared against a cache no
     advance is writing: ``read_recorded`` is called inside it. A record holding no run
@@ -593,7 +596,7 @@ def defer_cache_to_record(
         recorded = read_recorded()
         if not recorded:
             refuse_unrecorded_run(run_dir)
-            return
+            return False
         recorded_run = recorded[0][1].get("run_id")
         if recorded_run != run_ref.run_id:
             # Two histories of one Mission: this clone's run and the one the record carries.
@@ -601,8 +604,20 @@ def defer_cache_to_record(
                 f"The Mission's committed record carries run {recorded_run}; this clone's cache holds run {run_ref.run_id}. Nothing was advanced."
             )
         template, template_path = load_template()
-        if cache_against_record(run_dir, recorded, template) == "rebuild":
-            _rebuild_run(run_dir, template, template_path, recorded, policy_snapshot, run_ref.run_id, mission_slug, mission_id)
+        if cache_against_record(run_dir, recorded, template) == "same":
+            return False
+        cached = _cached_position(run_dir)
+        _rebuild_run(run_dir, template, template_path, recorded, policy_snapshot, run_ref.run_id, mission_slug, mission_id)
+        return cached is None or cached != _cached_position(run_dir)
+
+
+def _cached_position(run_dir: Path) -> tuple[str | None, list[str]] | None:
+    """The step the cache holds as handed out, and those completed before it; ``None`` when it cannot be read."""
+    try:
+        cursor = _read_snapshot(run_dir)
+    except (OSError, ValueError):
+        return None
+    return cursor.issued_step_id, list(cursor.completed_steps)
 
 
 def _rebuild_run(

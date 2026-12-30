@@ -488,7 +488,8 @@ def test_an_advance_nobody_can_confirm_is_reported_as_unknown(mission: _Mission)
 
 def test_a_checkout_whose_cache_is_behind_the_record_follows_the_record(mission: _Mission, tmp_path: Path) -> None:
     """A checkout answers and continues from what another performer recorded, never from its
-    own stale cache. No branch is exchanged for it: both read the same service."""
+    own stale cache. No branch is exchanged for it: both read the same service. A result it reports
+    for the step it last handed out is refused, not taken for the step the Mission stands at."""
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
     _commit_all(mission.repo, "register")
@@ -496,10 +497,12 @@ def test_a_checkout_whose_cache_is_behind_the_record_follows_the_record(mission:
     assert peer.advance()["step_id"] == "assess"
     assert peer.advance("sufficient")["step_id"] == "write-up"
 
-    # This checkout's cache still stands at collect.
-    assert mission.query()["step_id"] == "write-up"
-    assert mission.advance()["step_id"] == "write-up"  # held by its blocking output, at the recorded position
+    # This checkout's cache still stands at collect. The report would satisfy write-up, which nobody here did.
     mission.produce("report.md")
+    refused = mission.advance(expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "MISSION_STEP_MOVED"), refused
+    assert _completed(mission) == ["collect", "assess"], "write-up is not recorded as done"
+    assert mission.query()["step_id"] == "write-up"
     assert mission.advance()["step_id"] == "authorize"
 
 
@@ -507,8 +510,8 @@ def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_com
     """``state.json`` is a cache of the record's cursor, never an authority over it.
 
     The crash window: an advance recorded its rows, then died before writing ``state.json``.
-    The next advance continues from the record; it does not complete ``collect`` again. Then a
-    hand-edited cursor (a later position than the record's) is overridden."""
+    Its caller never heard that ``collect`` was completed, so the repeated result is refused rather
+    than taken for ``assess``. Then a hand-edited cursor (a later position than the record's) is overridden."""
     assert mission.advance()["step_id"] == "collect"
     (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
     before = (run_dir / "state.json").read_text(encoding="utf-8")
@@ -516,6 +519,7 @@ def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_com
     assert mission.advance()["step_id"] == "assess"
     (run_dir / "state.json").write_text(before, encoding="utf-8")
     assert mission.query()["step_id"] == "assess", "a query answers from the record, not the stale cursor"
+    assert mission.advance(expect_rc=1)["error_code"] == "MISSION_STEP_MOVED"
     assert mission.advance("sufficient")["step_id"] == "write-up"
     assert _completed(mission) == ["collect", "assess"], "the crashed advance's step is completed once"
 
@@ -524,6 +528,7 @@ def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_com
     (run_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
     assert mission.query()["step_id"] == "write-up"
     mission.produce("report.md")
+    assert mission.advance(expect_rc=1)["error_code"] == "MISSION_STEP_MOVED"
     assert mission.advance()["step_id"] == "authorize"
     assert _completed(mission) == ["collect", "assess", "write-up"]
 

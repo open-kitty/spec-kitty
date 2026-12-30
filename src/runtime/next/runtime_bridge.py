@@ -90,6 +90,7 @@ from runtime.next import runtime_bridge_decision_log as _decision_log
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next import progression_record as _progression_record
 from runtime.next._internal_runtime import RecordedHistoryError
+from runtime.next._internal_runtime.schema import MissionRuntimeError
 from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
@@ -120,7 +121,7 @@ from specify_cli.core.governance_provider import one_consultation_per_operation
 from specify_cli.lanes.persistence import CorruptLanesError, MissingLanesError, is_execution_wedged
 from specify_cli.mission import get_mission_type
 from specify_cli.core.errors import StructuredError
-from specify_cli.status import CanonicalStatusNotFoundError, Lane, StatusReadRefused
+from specify_cli.status import CanonicalStatusNotFoundError, CoreWriteCode, Lane, StatusReadRefused
 from runtime.next.decision import (
     AnalysisCurrency,
     Decision,
@@ -901,7 +902,7 @@ def _dn_start_run_and_snapshot(
     # Get or start runtime run (before result handling so failed/blocked
     # decisions include canonical run_id, step_id, and mission_state)
     try:
-        run_ref = _io_seam.get_or_start_run(mission_slug, config_root, mission_type, emitter=emitter_for_engine, owned=owned)
+        run_ref = _io_seam.get_or_start_run(mission_slug, config_root, mission_type, emitter=emitter_for_engine, owned=owned, reports_result=True)
     except Exception as exc:
         return _mapping._materialize_decision(
             _cores.DecisionEnvelope(
@@ -1080,6 +1081,8 @@ def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decisio
     A refusal by the step's guards is recorded in the Mission's ledger first (:func:`_record_refused_transition`).
     """
     unrecorded = _record_refused_transition(ctx, exc)
+    if getattr(exc, "error_code", None) == CoreWriteCode.MISSION_STEP_MOVED:
+        _follow_the_record_after_a_refusal(ctx)
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
             kind=DecisionKind.blocked,
@@ -1096,6 +1099,15 @@ def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decisio
             error_code=getattr(exc, "error_code", None),
         )
     )
+
+
+def _follow_the_record_after_a_refusal(ctx: DecideNextContext) -> None:
+    """Bring this clone to where the Mission stands: the refusal sends the caller there, whose next result is then for that step."""
+    try:
+        _io_seam.follow_the_record(ctx.run_ref, ctx.mission_slug, ctx.repo_root, ctx.owned)
+    except (MissionRuntimeError, StatusReadRefused, LockAcquireTimeout, OSError) as exc:
+        # The refusal stands without it; the next command makes the same comparison and reports what is wrong.
+        logger.debug("the run cache of %s was not brought in line after a refusal: %s", ctx.mission_slug, exc)
 
 
 #: What resolving the workspace of a work package to hand out may raise: a missing, corrupt or

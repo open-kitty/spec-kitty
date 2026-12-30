@@ -637,8 +637,8 @@ def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root:
     return cache_against_record(Path(run_ref.run_dir), recorded, template) == "rebuild"
 
 
-def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> MissionRunRef:
-    """The local run, brought in line with the Mission's committed record, which is the authority.
+def follow_the_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> bool:
+    """Bring the local run in line with the Mission's committed record, which is the authority; whether its position moved.
 
     When the record holds this run's rows and more (another clone advanced and its
     record was pulled, or an advance crashed after recording), or when ``state.json``'s
@@ -650,7 +650,7 @@ def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_r
     does not hold at all.
     """
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
-    defer_cache_to_record(
+    return defer_cache_to_record(
         run_ref,
         lambda: _recorded_run_template(mission_slug, repo_root, owned),
         lambda: _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id),
@@ -658,7 +658,6 @@ def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_r
         mission_slug=mission_slug,
         mission_id=mission_id,
     )
-    return run_ref
 
 
 def get_or_start_run(
@@ -668,8 +667,13 @@ def get_or_start_run(
     *,
     emitter: Any | None = None,
     owned: OwnedCheckout | None = None,
+    reports_result: bool = False,
 ) -> MissionRunRef:
     """Load existing run or start a new one, through the locked RunIndex port.
+
+    ``reports_result``: the caller reports a result for the step this clone last handed out. When the
+    Mission's record has moved past that step, the result would be taken for a step nobody did, so it
+    is refused ``MISSION_STEP_MOVED``. The local run then follows the record.
 
     Run mapping stored in .kittify/runtime/feature-runs.json, keyed by the
     canonical ``mission_id`` (``legacy-<slug>`` for a mission without one):
@@ -699,7 +703,9 @@ def get_or_start_run(
             run_ref = _run_ref_for_entry(entry, mission_slug=mission_slug, mission_id=resolved_mission_id, mission_type=mission_type, repo_root=repo_root)
             if rekeyed:
                 run_index.save_index(repo_root, index)
-            return _cache_deferring_to_record(run_ref, mission_slug, repo_root, owned)
+            if follow_the_record(run_ref, mission_slug, repo_root, owned) and reports_result:
+                raise _record.result_for_an_earlier_step(mission_slug)
+            return run_ref
 
     # Phase 2 — start a new run OUTSIDE the lock (unique run_id; slow template /
     # bootstrap I/O must not hold the lock — adversarial review C3 / NFR-002).
