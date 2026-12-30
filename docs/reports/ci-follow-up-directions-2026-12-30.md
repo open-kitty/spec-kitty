@@ -10,6 +10,8 @@ updated: '2026-12-30T00:00:00Z'
 
 Assessment of 30 December 2026, for the Operator and the Kira Architect assistant. It builds on the [CI speed investigation](ci-speed-investigation-2026-12-29.md). Nothing was implemented.
 
+**Revised the same day.** Section 3 gained the start-up trial. Section 4 was rewritten after the reply from the Architect and Custodian: the first version judged an architectural direction by its speed and prescribed a sequence. The measurements are unchanged.
+
 ## Conclusions
 
 | Direction | Verdict |
@@ -17,7 +19,7 @@ Assessment of 30 December 2026, for the Operator and the Kira Architect assistan
 | Verification distribution | Worth doing in one small step: full tests only when a pull request is ready. Hold the rest until a busy day has been measured |
 | Local build server | A useful convenience, not a CI fix. Try it with one script |
 | The CLI repeats expensive work | Confirmed, but the main cost is loading Python modules, not reading or parsing files |
-| Persistent execution service | Performance does not justify it. The case has to rest on interoperability and custody |
+| Persistent execution service | The intended direction, for architectural reasons. Performance is a modest extra benefit, and most of the start-up gain does not depend on it |
 
 ## 1. Verification distribution
 
@@ -106,6 +108,24 @@ One small Mission with one work package, driven from `init` to approval by 15 se
 
 Most tests call Core inside one process, so start-up hardly counts. In three expensive test files, git and other subprocesses took 56%, 65% and 79% of the time; YAML took 4 to 7%. One file with 29 tests started 20,000 git processes. That includes git used by the test setup.
 
+### Start-up trial
+
+A throwaway copy of `main`, changed step by step. Each row includes the steps above it. The time is the median of 9 to 11 runs of `agent tasks status` on the small project; the output stayed byte-identical at every step.
+
+| Step | Time |
+|---|---|
+| `main` as it is | 1.60 s |
+| Core loads its own modules on first use | 1.26 s |
+| The `spec_kitty_events` package loads on first use | 0.91 s |
+| Only the `tasks` commands are registered, not every `agent` command | 0.78 s |
+| Limit: without the check of globally installed agent skills | 0.70 s |
+| Limit: also without the project version check | 0.53 s |
+
+- **About half of the time can go without changing what the command does.** The last two rows remove real checks, so they only show the limit.
+- **Deleting `spec_kitty_events` helps by itself:** 1.60 to 1.39 s on otherwise unchanged Core.
+- **Every command checks all globally installed agent skills.** This costs about 0.08 s.
+- **How it was done:** a script moved 8,457 imported names in 716 files into the functions that use them. That gives an estimate, not a change to land: the test suite was not run and only one command was compared.
+
 ### Verdict on the hypothesis
 
 - **Right:** short-lived processes do repeat costly work.
@@ -117,47 +137,69 @@ Most tests call Core inside one process, so start-up hardly counts. In three exp
 1. **Load modules only when a command needs them,** starting with `specify_cli.status`. Leave `spec_kitty_events` alone: it is about a fifth of import time, and the Python package is due to be deleted.
 2. **Use one worktree listing per command,** cleared after a command changes worktrees.
 3. **Read a Mission's history once per command.** This is new Events-side code that stays.
-4. **Skip** the old status log, its reducer and the retired upgrade code.
+4. **Fix each cause where it arises.** No gate on process counts is needed.
+5. **Skip** the old status log, its reducer and the retired upgrade code.
 
 ## 4. A persistent execution service
 
-### Do the measurements support it?
+### Standing
 
-**They weaken the performance argument.**
+The Architect's direction is a persistent operational execution service. Its reasons are separate responsibilities, custody of artefacts, published contracts, HTTP access for outside consumers, shared context between performers, and later orchestration. Performance is an extra benefit, not the test for admission. The measurements here cannot confirm or refute those reasons.
 
-- A resident process could save at most about 1.1 to 1.6 s per command. Loading fewer modules targets the same cost without a new process.
-- A Python CLI that calls a service would still pay its own start-up. The gain only comes with a thin client, and that requires the module clean-up first.
-- A service does not cure repeated calls. The 19 history reads already go to one.
-- Fifteen commands cost about 31 s in a Mission whose agent work usually takes far longer. How many commands a real Mission runs was not measured.
+### What the measurements say about each cost
 
-**They support decomposition, not a process.** Asking for status loads the consolidation code. That is a boundary problem inside Core, and separating it is needed for fast start-up, for an API and for any later service.
+| Cost | Evidence | What removes it |
+|---|---|---|
+| Cold start-up | 1.60 s for `agent tasks status`, 0.78 s in the trial | Cleaner dependencies; a thin client goes further |
+| Repeated work within one operation | About 308 worktree listings, 19 history reads | Fixing the operation. A service would inherit it |
+| Context rebuilt across operations | At most the 0.26 s of a warm `status` call on the small project | State held safely between calls. The share that could be reused was not measured |
+| Service communication | Under 2% of the journey; a few milliseconds per history read, without the launcher's own git call | Not a concern on one machine |
+| Test setup | Git takes 56 to 79% of three expensive test files; setup and product were not separated | Unknown until separated |
+| Mechanisms being retired | `spec_kitty_events`: 0.2 to 0.35 s per command | The cutover already under way |
 
-**One point in favour of HTTP:** a viewer that opens documents interactively should not pay 1.5 s per click. This supports an HTTP adapter for that consumer.
+### Would a thin client with a warm service help?
 
-### What Wayfinder already says
+**Plausibly yes, by a moderate amount.** This is arithmetic, not a measurement:
 
-- The design is a candidate: "Each part is a responsibility, not a service, a process or a repository."
-- Its research proposes a CLI verb with `--json` first, then an HTTP adapter over the same in-process code when the consumer integrates. It sees a gain from routing the CLI through a service only when that service is hosted and shared.
-- The composition of the first slice is still open. Making the service the CLI's backend would go against the research's recommendation, so it needs a reason other than speed.
+| `agent tasks status` | Time |
+|---|---|
+| Today | 1.60 s |
+| Cleaned-up CLI, from the trial | 0.78 s |
+| Thin Python client with a warm service | about 0.45 s |
 
-### Costs to weigh
+The last figure adds 0.18 s for Python with Typer, Rich, YAML, Pydantic and httpx to 0.26 s for the warm command.
 
-Agents edit files and move branches directly, so a resident process must detect changes or serve stale answers. It also adds version mismatch between client and service, start and stop handling, and one more process per project. The two Events services already stay running after a command.
+- **One Mission:** the 15-command journey took 31 s. Saving about 1.1 s per command gives roughly 17 s. Whether that matters depends on how many commands a real Mission runs, which was not counted.
+- **Repeated queries and viewers gain most.** They avoid start-up on every request.
+- **Concurrent consumers were not measured.** Each cold command uses about a second of processor time, so several agents on one machine should benefit. That is a hypothesis.
 
-### Recommendation
+Dependency clean-up, a thin client and a persistent service are therefore complementary. The clean-up gives the larger part of the start-up gain, and the thin client cannot exist without it.
 
-1. Build the read-only slice, list and read by Mission identity, as one module inside Core with a clean import boundary.
-2. Expose it as a CLI verb with `--json`; add the HTTP adapter when spec-kitty-events#455 integrates.
-3. Make the CLI depend on a running service only when there is a shared host, or a write path that needs one owner for concurrent changes.
+### Corrections to the first version
+
+- **"Performance weakens the argument" was too strong.** The measurements show that performance is not a sufficient reason. They do not count against the service.
+- **The sequence is withdrawn:** first inside Core, then a CLI verb, then HTTP. The objection to it is sound, and this investigation supports it: importing `specify_cli.status` pulls in the consolidation code. A new capability placed inside Core would sit in the same tangle.
+
+### Recommendation for the first increment
+
+1. **Set the boundary first.** Start with listing and reading an undertaking's artefacts, read-only, behind a published contract.
+2. **Let the implementation import nothing from Core's CLI package.** The CLI and spec-kitty-events#455 then use the same contract.
+3. **Leave the language, repository and process layout to the Wayfinder design work.** Nothing measured here decides them.
+
+### Contrary evidence and risks that remain
+
+- **Wayfinder does not yet record this direction.** At its state of 29 December, the candidate design calls each part "a responsibility, not a service, a process or a repository". Its research recommends a CLI verb with `--json` first, and a service behind the CLI only when hosted and shared. The composition of the first slice is still listed as open. Recording the new disposition there would prevent the next reader from following the older advice.
+- **Stale answers.** Agents edit files and move branches directly. A resident process must detect that or read again for each request.
+- **Operating cost.** Start, stop and version mismatch between client and service, plus one more process per project. The two Events services already stay running after a command.
 
 ## Smallest useful experiments
 
 | Question | Experiment | Decides |
 |---|---|---|
 | Is there still a queue? | Median wait on the next busy weekday | Whether section 1 goes beyond drafts |
-| How far can start-up fall? | A trial limited to `agent tasks status` | Whether speed still argues for a service |
 | Does Catlena beat GitHub? | The consolidation module once, with 4 and 8 workers | Whether section 2 is worth more than a script |
-| Does CLI time matter? | Count commands and their time in one real Mission | The priority of section 3 |
+| Does CLI time matter? | Count commands and their time in one real Mission | The priority of section 3, and the practical gain of a thin client |
+| What does test setup cost? | Separate git calls made by fixtures from those made by Core, in the same three test files | Whether faster Core code would speed up CI |
 
 ## Limits
 
