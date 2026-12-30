@@ -270,7 +270,7 @@ _RUNTIME_ALLOWED_SPECIFY_CLI: frozenset[str] = frozenset(
         # the event-log readers and reducer, WP state and progress. Ends when the
         # vocabulary and the read door have an owner below ``specify_cli``.
         "status",
-        # Lane acceptability rules for the terminal gate (``is_acceptable_ending``,
+        # Lane acceptability rules for the terminal gate (``is_finished``,
         # operator provenance). Ends with the status vocabulary (``status``).
         "status_lanes",
         # WP frontmatter reading for the claimable-WP preview. Ends when the preview

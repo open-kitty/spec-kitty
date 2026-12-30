@@ -35,7 +35,6 @@ from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
     _count_acceptable_endings,
     board_work_step,
-    _reduced_wp_lane,
     _resolve_wp_board_action,
     _resolve_wp_board_step_action,
 )
@@ -56,14 +55,6 @@ _MISSION = "char-mission"
 # ---------------------------------------------------------------------------
 # Decision mapping
 # ---------------------------------------------------------------------------
-
-
-def test_reduced_wp_lane_without_snapshot_is_uninitialized() -> None:
-    assert _reduced_wp_lane(None) == str(Lane.UNINITIALIZED)
-
-
-def test_reduced_wp_lane_without_lane_key_is_genesis() -> None:
-    assert _reduced_wp_lane({}) == str(Lane.GENESIS)
 
 
 def test_count_acceptable_endings_without_tasks_dir_is_zero(tmp_path: Path) -> None:

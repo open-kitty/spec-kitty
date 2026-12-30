@@ -230,7 +230,7 @@ def cancelled_mission_refusal(feature_dir: Path) -> str | None:
     if cancellation is None:
         return None
     return (
-        f"[{MISSION_CANCELLED_CODE}] {cancellation.payload.actor} cancelled Mission {home.name} on {cancellation.at}: {cancellation.payload.reason} "
+        f"[{MISSION_CANCELLED_CODE}] {cancellation.payload.actor} cancelled Mission {home.name} on {cancellation.at}: {cancellation.payload.reason.rstrip('.')}. "
         f'Its work does not go on. To take it up again, an operator records it: spec-kitty mission reopen {home.name} --reason "<why>"'
     )
 

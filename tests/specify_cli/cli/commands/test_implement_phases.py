@@ -470,7 +470,7 @@ def test_claim_preflight_refuses_an_unready_dependency_before_anything_is_writte
     ctx = implement_phases.detect_context(SLUG, "WP02", repo, True, json_mode=False)
     head = git(repo, "rev-parse", "HEAD")
 
-    with pytest.raises(ValueError, match="dependencies_not_satisfied: WP02 depends on WP01; all dependencies must be approved or done"):
+    with pytest.raises(ValueError, match="dependencies_not_satisfied: WP02 depends on WP01; every dependency must first reach a state"):
         implement_phases.claim_preflight(ctx, "WP02")
 
     assert git(repo, "rev-parse", "HEAD") == head

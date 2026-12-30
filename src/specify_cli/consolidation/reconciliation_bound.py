@@ -50,7 +50,7 @@ from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.auto_rebase_record import AutoRebaseRecordError, is_recorded
 from specify_cli.lanes.compute import is_planning_lane, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status import WindowGap, WindowOpen, WorkStates, stamp_of, will_not_land
+from specify_cli.status import WindowGap, WindowOpen, WorkStates, is_discontinued, stamp_of, will_not_land
 
 
 @dataclass(frozen=True)
@@ -300,21 +300,32 @@ def _canceled_window_exempt(scope: _LaneScope, lane: ExecutionLane) -> frozenset
     return frozenset(scope.canceled_commits.get(lane.lane_id, frozenset()))
 
 
-def _kept_out_author(scope: _LaneScope, sha: str) -> tuple[str, str] | None:
-    """The work package kept out of the landing whose recorded work *sha* lies in, with its state; else ``None``.
+def _kept_out_states(work_packages: Mapping[str, Any], excluded: frozenset[str]) -> dict[str, str]:
+    """``{work package: how its refusal names its state}`` for the work packages kept out of the landing."""
+    return {wp: "discontinued" if is_discontinued(work_packages[wp]) else str(work_packages[wp]["lane"]) for wp in sorted(excluded) if wp in work_packages}
 
-    Its work runs from the head its window opened at to the newest head recorded for it. This only names
-    the author in a refusal already decided: a head this clone does not hold names nobody.
+
+def _naming_kept_out_author(
+    refusal: BoundRefusal, *, repo_root: Path, events: Sequence[Any], states: WorkStates, claim_base: str, kept_out: Mapping[str, str]
+) -> BoundRefusal:
+    """*refusal* with the first work package of *kept_out* that one of its commits belongs to, so its recovery says to take that work out.
+
+    A work package's work runs from the head its window opened at to the newest head recorded for it, or
+    to the head an operator discontinued it at. This only names the author in a refusal already decided:
+    a head this clone does not hold names nobody.
     """
-    for wp_id in sorted(scope.excluded):
-        opened = approval_window_open_stamp(scope.events, wp_id, scope.states) or scope.claim_base
-        head = next((stamp for event in reversed(scope.events) if event.wp_id == wp_id and (stamp := stamp_of(event)) is not None), None)
+    if refusal.code is not BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL:
+        return refusal
+    for wp_id, state in kept_out.items():
+        opened = approval_window_open_stamp(events, wp_id, states) or claim_base
+        recorded = (stamp for event in reversed(events) if event.wp_id == wp_id and (stamp := stamp_of(event)) is not None)
+        head = states.discontinued.get(wp_id) or next(recorded, None)
         try:
-            if head is not None and sha in commits_in_range(scope.repo_root, opened, head):
-                return wp_id, str(scope.work_packages[wp_id]["lane"])
+            if head is not None and not set(refusal.commits).isdisjoint(commits_in_range(repo_root, opened, head)):
+                return replace(refusal, kept_out=(wp_id, state))
         except GitProbeError:
             continue
-    return None
+    return refusal
 
 
 def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: str) -> _LaneVerdict:
@@ -335,6 +346,14 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
     on_lane, is_ancestor = bind_lane_predicates(scope.repo_root, tip)
     classes = classify_windows(scope.events, approved, states=scope.states, on_lane=on_lane, is_ancestor=is_ancestor)
     gaps = tuple(GapEntry.from_gap(wp_id, lane.lane_id, opened) for wp_id, opened in classes.items() if isinstance(opened, WindowGap))
+    named = functools.partial(
+        _naming_kept_out_author,
+        repo_root=scope.repo_root,
+        events=scope.events,
+        states=scope.states,
+        claim_base=scope.claim_base,
+        kept_out=_kept_out_states(scope.work_packages, scope.excluded),
+    )
     if not any(isinstance(opened, WindowOpen) for opened in classes.values()):
         every_stamp = [stamp for stamps in scope.stamps_by_lane.values() for stamp in stamps]
         found = check_lane(
@@ -349,7 +368,7 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
             is_bookkeeping=scope.is_bookkeeping,
             tip=tip,
         )
-        tier_one: tuple[BoundRefusal, ...] = () if found is None else (found,)
+        tier_one: tuple[BoundRefusal, ...] = () if found is None else (named(found),)
         return _LaneVerdict(tier_one=tier_one, gaps=gaps, unreviewed=_unreviewed_lane_merges(scope, lane, branch=branch, tip=tip, tier_one=tier_one))
     others = [stamp for lane_id, stamps in scope.stamps_by_lane.items() if lane_id != lane.lane_id for stamp in stamps]
     tier_one, tier_two = check_lane_windows(
@@ -367,7 +386,8 @@ def _lane_verdict(scope: _LaneScope, lane: ExecutionLane, *, branch: str, tip: s
         canceled_exempt=_canceled_window_exempt(scope, lane),
         dependency_exempt=scope.dependency_commits,
     )
-    tier_two = tuple(replace(refusal, kept_out=_kept_out_author(scope, refusal.commits[0])) for refusal in tier_two)
+    tier_one = tuple(map(named, tier_one))
+    tier_two = tuple(map(named, tier_two))
     return _LaneVerdict(tier_one=tier_one, tier_two=tier_two, gaps=gaps, unreviewed=_unreviewed_lane_merges(scope, lane, branch=branch, tip=tip, tier_one=tier_one))
 
 
@@ -487,11 +507,15 @@ def _render_lane_verdicts(verdicts: Sequence[_LaneVerdict], mission_slug: str) -
 
 @dataclass(frozen=True)
 class _WriteBranchScope:
-    """The one ``single_branch`` lane the S8 bound reads, the Mission branch it reads it through, and its approved work packages."""
+    """The one ``single_branch`` lane the S8 bound reads, and the Mission branch it reads it through.
+
+    *approved_wp_ids* are its approved work packages, *kept_out* those kept out of the landing, with their state.
+    """
 
     lane_id: str
     branch: str
     approved_wp_ids: tuple[str, ...]
+    kept_out: Mapping[str, str] = field(default_factory=dict)
 
 
 def _bound_write_branch(
@@ -513,7 +537,8 @@ def _bound_write_branch(
     approved = tuple(sorted(wp for lane in planning for wp in _bound_approved_wp_ids(lane, work_packages, excluded_canceled_wp_ids)))
     if not approved:
         return None
-    return _WriteBranchScope(planning[0].lane_id, branch, approved)
+    held = excluded_canceled_wp_ids.intersection(wp for lane in planning for wp in lane.wp_ids)
+    return _WriteBranchScope(planning[0].lane_id, branch, approved, _kept_out_states(work_packages, held))
 
 
 def _minted_write_branch(repo_root: Path, lanes_manifest: LanesManifest) -> tuple[str, list[ExecutionLane]] | None:
@@ -574,6 +599,10 @@ def _write_branch_verdict(
         tip=tip,
     )
     if refusals:
+        refusals = tuple(
+            _naming_kept_out_author(refusal, repo_root=repo_root, events=events, states=event_log.states(), claim_base=claim_base, kept_out=scope.kept_out)
+            for refusal in refusals
+        )
         return _BoundVerdict(refusal=render_write_branch_refusals(refusals, lanes_manifest.mission_slug), window_gaps=gaps)
     return _BoundVerdict(lane_tips=((scope.branch, tip),), lane_branches=((scope.lane_id, scope.branch),), window_gaps=gaps)
 

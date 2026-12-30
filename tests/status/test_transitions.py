@@ -491,54 +491,11 @@ class TestTerminalHasNoExit:
 
 
 # ---------------------------------------------------------------------------
-# WP02 / T010: acceptable-ending authority + shared provenance accessor.
-#
-# The single acceptable-ending predicate (FR-005) and the single shared reader
-# of WP01's ``reason_source`` snapshot slot (paula: no 3-site whack-a-field)
-# live in ``specify_cli.status_lanes`` — a pure-constants module. Terminality,
-# acceptability, and provenance are three SEPARABLE decisions (post-spec F2):
-# ``is_acceptable_ending`` must reject every non-canceled non-terminal lane,
-# admit ``approved``/``done`` unconditionally, and admit ``canceled`` only with
-# operator-authored provenance.
+# The shared provenance accessor: the single reader of the ``reason_source``
+# snapshot slot lives in ``specify_cli.status_lanes``.
 # ---------------------------------------------------------------------------
 
-from specify_cli.status_lanes import (  # noqa: E402 -- grouped with the T010 block it serves
-    CANONICAL_LANES as _STATUS_LANES_CANONICAL,
-)
-from specify_cli.status_lanes import (
-    has_operator_provenance,
-    is_acceptable_ending,
-)
-
-
-class TestAcceptableEndingPredicate:
-    """Truth table for ``is_acceptable_ending`` over all nine lanes × provenance."""
-
-    _ACCEPTABLE_WITHOUT_PROVENANCE = {"approved", "done"}
-
-    @pytest.mark.parametrize("lane", list(_STATUS_LANES_CANONICAL))
-    @pytest.mark.parametrize("has_provenance", [True, False])
-    def test_truth_table_all_lanes(self, lane: str, has_provenance: bool) -> None:
-        expected = lane in self._ACCEPTABLE_WITHOUT_PROVENANCE or (lane == "canceled" and has_provenance)
-        assert is_acceptable_ending(lane, has_provenance=has_provenance) is expected
-
-    def test_all_nine_lanes_are_covered(self) -> None:
-        # Guards against a lane being added to the model without a decision here.
-        assert len(_STATUS_LANES_CANONICAL) == 9
-
-    def test_approved_and_done_ignore_provenance(self) -> None:
-        for lane in ("approved", "done"):
-            assert is_acceptable_ending(lane, has_provenance=False) is True
-            assert is_acceptable_ending(lane, has_provenance=True) is True
-
-    def test_canceled_turns_on_provenance(self) -> None:
-        assert is_acceptable_ending("canceled", has_provenance=True) is True
-        assert is_acceptable_ending("canceled", has_provenance=False) is False
-
-    @pytest.mark.parametrize("lane", ["planned", "claimed", "in_progress", "for_review", "in_review", "blocked"])
-    def test_non_terminal_lanes_never_acceptable(self, lane: str) -> None:
-        assert is_acceptable_ending(lane, has_provenance=True) is False
-        assert is_acceptable_ending(lane, has_provenance=False) is False
+from specify_cli.status_lanes import has_operator_provenance  # noqa: E402 -- grouped with the block it serves
 
 
 class TestHasOperatorProvenance:

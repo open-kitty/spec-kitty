@@ -163,7 +163,7 @@ class BoundRefusal:
     canceled_wp: str | None = None
     #: ``RESOLUTION_MERGE_UNREVIEWED`` only: every own path equals one parent's committed entry (a one-sided resolution).
     kept_one_side: bool = False
-    #: A window refusal only: the work package the commit belongs to, and its state, when that work is kept out of the landing.
+    #: ``LANE_MOVED_AFTER_APPROVAL`` only: a work package kept out of the landing that a commit belongs to, and its state.
     kept_out: tuple[str, str] | None = None
 
     def render(self, mission_slug: str) -> str:
@@ -268,11 +268,21 @@ def _moved_finding(refusal: BoundRefusal, term: _StampTerm) -> str:
     )
 
 
+def kept_out_lines(group: Sequence[BoundRefusal]) -> list[str]:
+    """What a new approval alone does not clear: the branch holds work that must not land."""
+    authors = dict.fromkeys(refusal.kept_out for refusal in group if refusal.kept_out is not None)
+    return [
+        f"{wp_id}'s work is kept out of the landing ({state}): once the work below is back in progress, revert it there, so the new review covers the revert."
+        for wp_id, state in authors
+    ]
+
+
 def _moved_block(group: Sequence[BoundRefusal], mission: str, term: _StampTerm) -> list[str]:
     findings = [_moved_finding(refusal, term) for refusal in group]
     return [
         f"{BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL.value}: {findings[0]}",
         *findings[1:],
+        *kept_out_lines(group),
         *_send_back_recovery(_distinct_wp_ids(group), mission, "the new content is reviewed"),
     ]
 

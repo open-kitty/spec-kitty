@@ -153,7 +153,7 @@ def _evaluate_evidence_gate(
     ``mode: warn``, the #4764 fail-open) is now enforced UNCONDITIONALLY, before
     any mutation, by ``merge.executor._assert_mission_terminal_ready`` .
     This gate stays purely informational so the operator still sees which WPs
-    are missing review approval in the printed gate summary; a ``mode: block``
+    reached no acceptable end in the printed gate summary; a ``mode: block``
     config no longer needs this gate to enforce the invariant since the
     executor precondition already refuses unconditionally. Only genuine
     evidence-QUALITY concerns (review verdict / risk / hollow-review) remain
@@ -173,7 +173,7 @@ def _evaluate_evidence_gate(
                 gate_name="evidence",
                 verdict=GateVerdict.FAIL,
                 details=(
-                    f"WPs missing review approval: {', '.join(missing)} "
+                    f"WPs that reached no acceptable end: {', '.join(missing)} "
                     "(informational — the terminal-lane invariant is enforced "
                     "unconditionally before any mutation, regardless of gate "
                     "mode; see merge.executor._assert_mission_terminal_ready)"
@@ -185,7 +185,7 @@ def _evaluate_evidence_gate(
         return GateResult(
             gate_name="evidence",
             verdict=GateVerdict.PASS,
-            details=f"All {len(wp_ids)} WPs have review approval",
+            details=f"All {len(wp_ids)} WPs reached an acceptable end",
             blocking=False,
         )
     except Exception as exc:

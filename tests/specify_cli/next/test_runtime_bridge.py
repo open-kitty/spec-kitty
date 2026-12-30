@@ -332,7 +332,7 @@ def test_should_not_advance_review_one_in_review(feature_dir: Path) -> None:
 def test_should_advance_review_canceled_with_operator_provenance(feature_dir: Path) -> None:
     """#3780: a canceled WP carrying operator-authored provenance advances
     review — committed_authority.wp_ending's ``acceptable`` fold routes
-    through ``is_acceptable_ending(has_provenance=True)``."""
+    through ``is_finished``."""
     tasks = feature_dir / "tasks"
     _write_wp_file(tasks, "WP01")
     _write_status_events(

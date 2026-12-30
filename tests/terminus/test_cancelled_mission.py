@@ -50,6 +50,7 @@ def test_nothing_of_a_cancelled_mission_goes_on(tmp_path: Path, topology: str) -
     attempts = [
         ("agent", "status", "emit", "WP02", "--to", "in_progress", "--actor", "someone", "--force", "--reason", "carry on", "--mission", mission.slug),
         ("agent", "tasks", "move-task", "WP02", "--to", "in_progress", "--force", "--note", "carry on", "--mission", mission.slug),
+        ("agent", "tasks", "discontinue", "WP02", "--reason", "not needed", "--mission", mission.slug),
         ("agent", "action", "implement", "WP02", "--agent", "someone", "--mission", mission.slug),
         ("accept", "--mission", mission.slug),
         ("consolidate", "--mission", mission.slug),
@@ -58,7 +59,7 @@ def test_nothing_of_a_cancelled_mission_goes_on(tmp_path: Path, topology: str) -
     for attempt in attempts:
         refused, output = _run(mission, *attempt)
         assert refused != 0, attempt
-        assert "MISSION_CANCELLED" in output, (attempt, output)
+        assert "MISSION_CANCELLED" in output and "Traceback" not in output, (attempt, output)
     assert (_lanes(mission), mission.rev(mission.target_branch)) == (before, target)
 
 

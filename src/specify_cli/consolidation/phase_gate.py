@@ -248,7 +248,7 @@ def _refuse_work_withdrawn_during_the_run(run: _MergeRunState) -> None:
     named = ", ".join(f"{wp_id} is {lane or 'not recorded'}" for wp_id, lane in sorted(withdrawn.items()))
     console.print(
         f"\n[red]Error:[/red] Consolidation refused: work was withdrawn while it ran ({escape(named)}). "
-        f"Its content must not land. Once every work package is accepted or deliberately ended, run "
+        f"The claim was read before that, so nothing of this run may stay on the target. Once every work package is accepted or ended, run "
         f"`spec-kitty consolidate --mission {escape(run.mission_slug)}` again.",
         soft_wrap=True,
     )

@@ -265,7 +265,7 @@ The loop continues until the runtime returns `terminal` or the agent hits a bloc
 
 ### WP iteration within a single step
 
-During the implementation phase, multiple calls to `spec-kitty next` will return different `wp_id` values but the **same `step_id`** ("implement"). The runtime stays on the "implement" step while cycling through work packages. It only advances to the next mission step (such as "review") when all WPs have reached a terminal or handoff lane (`done`, `approved`, `for_review`, or `canceled` **with operator provenance** — an operator-recorded cancellation is an acceptable ending, mirroring `is_acceptable_ending`; a synthetic cancellation still blocks advancement, fail-closed — #3780).
+During the implementation phase, multiple calls to `spec-kitty next` will return different `wp_id` values but the **same `step_id`** ("implement"). The runtime stays on the "implement" step while cycling through work packages. It only advances to the next mission step (such as "review") when every WP stands in a state the step's `completes_when` names, or needs no more work: an operator canceled it with a reason, or discontinued it. A cancellation with no operator's reason still blocks advancement (#3780).
 
 This means that in a mission with WP01 through WP09, successive calls might return:
 

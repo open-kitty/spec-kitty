@@ -129,7 +129,8 @@ def _excluded_content_on_target_refusal(lane_id: str, target_branch: str, conten
     paths = ", ".join(sorted(entry.path for entry in content))
     return (
         f"lane {lane_id}: {wp_id} is kept out of the landing, and its work is still on {target_branch}, the branch this Mission commits to: {paths}. "
-        f"Recovery: revert that work on {target_branch}, {_RECOVERY_TAIL}; this refusal cannot be overridden."
+        f"Recovery: if it is {wp_id}'s work, revert it on {target_branch}, {_RECOVERY_TAIL}. If someone else made those commits while {wp_id} "
+        f"was being worked on, or the work is superseded, check that by hand, then {_attest_tail(wp_id)}."
     )
 
 
@@ -320,6 +321,8 @@ def _resolve_mixed_lane(scope: _MixedLaneScope, lane: ExecutionLane) -> tuple[se
         if isinstance(outcome, Attributed):
             attributed |= outcome.commits
             if scope.on_target and outcome.canceled_content:
+                if wp_id in scope.stamps:
+                    continue  # The branch is shared with others, so a window cannot say who wrote what: the operator checked.
                 refusals.append(_excluded_content_on_target_refusal(lane.lane_id, scope.lanes_manifest.target_branch, outcome.canceled_content))
                 continue
             content |= outcome.canceled_content

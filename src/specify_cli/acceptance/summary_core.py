@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from specify_cli.config.path_conventions import ProjectPathConventions, load_project_path_conventions
 from specify_cli.core.paths import ContractsWaiver, read_contracts_waiver_from_meta, read_path_conventions_waiver_from_meta
 from specify_cli.mission import get_deliverables_path
-from specify_cli.status import Standing, delivers, finishes, recorded_standing
+from specify_cli.status import Standing, delivers, finishes, is_finished, recorded_standing
 from specify_cli.status_lanes import has_operator_provenance
 from specify_cli.task_utils import WorkPackage
 from specify_cli.validators.paths import artifact_tokens_for_mission, normalize_path_token, validate_mission_paths
@@ -211,8 +211,9 @@ def build_work_package_state(
         # the orchestrator executor never stamps. Require it (and ``assignee``)
         # only for active lanes: a terminal (done/approved) WP has no live
         # shell, so demanding it there is a false positive that blocks every
-        # orchestrator-completed mission from passing accept (#2369).
-        if canonical_lane in _ACTIVE_METADATA_LANES:
+        # orchestrator-completed mission from passing accept (#2369). Neither has
+        # one an operator discontinued, which keeps the lane it stood in.
+        if canonical_lane in _ACTIVE_METADATA_LANES and not is_finished(wp_snapshot):
             if not metadata["assignee"]:
                 metadata_issues.append(f"{wp_id}: missing assignee in canonical runtime state")
             if not metadata["shell_pid"]:

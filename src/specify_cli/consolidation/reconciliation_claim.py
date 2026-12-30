@@ -506,8 +506,9 @@ def _undeclared_content_refusal(work_packages: Mapping[str, Any], mixed: Iterabl
         return None
     return (
         f"{INCORPORATION_UNDECLARED}: {'; '.join(refusals)}. Nothing says whether that work may be incorporated, so nothing was consolidated. "
-        "Take its content out of the lane through a work package that is still to land: "
-        "send that one back, revert the content, have it accepted again, then re-run."
+        "Send the work packages of that branch that are still to land back to `planned`, take the commits off the branch (for example rebuild "
+        "it without them), then claim those work packages again, commit their work again and have it reviewed. When you re-run, consolidate "
+        "asks you to confirm that the work is gone."
     )
 
 

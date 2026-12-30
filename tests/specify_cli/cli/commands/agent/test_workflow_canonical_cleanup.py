@@ -702,7 +702,7 @@ class TestImplementDependencyGate:
 
         assert result.exit_code == 1, result.stdout
         assert "dependencies_not_satisfied" in result.stdout
-        assert "all dependencies must be approved or done" in result.stdout
+        assert "every dependency must first reach a state" in result.stdout
 
     def test_implement_resumes_in_progress_wp_with_unsatisfied_dependency(self, workflow_repo: Path) -> None:
         """An already in_progress WP resumes without re-gating, even if its

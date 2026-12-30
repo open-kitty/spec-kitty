@@ -541,7 +541,7 @@ def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, nor
     regressed out of approved/done — the lifecycle treats those
     re-invocations as no-op resumes, not new claims.
     """
-    from specify_cli.core.dependency_graph import dependency_readiness_for_wp
+    from specify_cli.core.dependency_graph import DEPENDENCIES_FIRST, dependency_readiness_for_wp
     from specify_cli.status import materialize_snapshot
     from specify_cli.status import resolve_lane_alias as dep_resolve_alias
 
@@ -569,9 +569,7 @@ def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, nor
     )
     if not readiness.satisfied:
         blocked = ", ".join(readiness.unsatisfied)
-        print(
-            f"Error: dependencies_not_satisfied: {normalized_wp_id} depends on {blocked}; all dependencies must be approved or done before implementation can start"
-        )
+        print(f"Error: dependencies_not_satisfied: {normalized_wp_id} depends on {blocked}; {DEPENDENCIES_FIRST}")
         raise typer.Exit(1)
 
 

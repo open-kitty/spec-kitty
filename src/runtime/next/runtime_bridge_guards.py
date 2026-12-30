@@ -36,7 +36,7 @@ from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next.decision import mission_work_at, mission_work_for
-from specify_cli.status import Lane
+from specify_cli.status import Lane, is_discontinued
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
@@ -129,8 +129,13 @@ def _should_advance_wp_step(
     for wp_file in wp_files:
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
-        lane = committed_authority.wp_ending(feature_dir, wp_id).lane if board is None else board.lanes.get(wp_id, Lane.UNINITIALIZED)
-        if _wp_blocks_step(step, lane):
+        if board is None:
+            ending = committed_authority.wp_ending(feature_dir, wp_id)
+            lane, stopped = ending.lane, ending.discontinued
+        else:
+            lane, stopped = board.lanes.get(wp_id, Lane.UNINITIALIZED), is_discontinued(board.wp_states.get(wp_id))
+        # Work an operator discontinued keeps its lane for good, so no step waits for it.
+        if not stopped and _wp_blocks_step(step, lane):
             return False
 
     return True

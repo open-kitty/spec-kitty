@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import typer
 
-from mission_runtime import MissionArtifactKind, placement_seam
+from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam
 from specify_cli.coordination.operator_act import record_discontinuation
 from specify_cli.core.errors import StructuredError
 from specify_cli.status import build_system_actor
@@ -38,8 +38,9 @@ def discontinue_work_package(wp_id: str, *, reason: str, mission: str | None, ac
             actor=build_system_actor(actor),
             resume=resume,
         )
-    except StructuredError as refusal:
-        _tasks._output_error(json_output, f"[{refusal.error_code}] {refusal}")
+    except (StructuredError, ActionContextError) as refusal:
+        code = refusal.error_code if isinstance(refusal, StructuredError) else refusal.code
+        _tasks._output_error(json_output, str(refusal) if str(refusal).startswith("[") else f"[{code}] {refusal}")
         raise typer.Exit(1) from None
     done = f"{wp_id}'s work goes on" if resume else f"{wp_id} is discontinued: nobody is handed its work, and consolidate refuses work of it still live on a branch"
     _tasks._output_result(

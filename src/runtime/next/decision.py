@@ -33,6 +33,8 @@ from specify_cli.mission_metadata import mission_identity_fields
 from specify_cli.status import wp_state_for
 from specify_cli.status import Lane
 from specify_cli.status import NON_DISPLAY_LANES
+from specify_cli.status import is_discontinued
+from specify_cli.status import materialize_snapshot
 from specify_cli.workspace.context import resolve_workspace_for_wp
 
 if TYPE_CHECKING:
@@ -294,6 +296,13 @@ def _board_or_path_lanes(lane_read_dir: Path, board: BoardStatus | None) -> Mapp
     return _get_wp_lanes(lane_read_dir)
 
 
+def _board_or_path_row(lane_read_dir: Path, board: BoardStatus | None, wp_id: str) -> Mapping[str, Any] | None:
+    """The reduced state of one work package: ``board``'s when given, else a Path read."""
+    if board is not None:
+        return board.wp_states.get(wp_id)
+    return materialize_snapshot(lane_read_dir).work_packages.get(wp_id)
+
+
 def _bucket_counts(wp_files: list[Path], wp_lanes: Mapping[str, str]) -> dict[str, int | float]:
     """Count WP files into the progress buckets (pure; genesis WPs count in no bucket)."""
     counts: dict[str, int | float] = {
@@ -395,7 +404,8 @@ def _find_first_wp_by_lane(
 
     Accepts a canonical lane string (e.g. ``"planned"``). Lanes come
     from ``board`` when given (the preferred form), else from ``status_dir``
-    (or ``feature_dir``) as before.
+    (or ``feature_dir``) as before. A work package an operator discontinued is
+    never found: it keeps its lane, and nobody is handed its work.
     """
     tasks_dir = feature_dir / "tasks"
     if not tasks_dir.is_dir():
@@ -418,7 +428,7 @@ def _find_first_wp_by_lane(
         # single NON_DISPLAY_LANES authority.
         if wp_lane in NON_DISPLAY_LANES:
             continue
-        if wp_state_for(wp_lane).lane == target_lane:
+        if wp_state_for(wp_lane).lane == target_lane and not is_discontinued(_board_or_path_row(lane_read_dir, board, wp_id)):
             return wp_id
     return None
 

@@ -391,7 +391,7 @@ def _phase_merge_lanes(run: _MergeRunState) -> None:
         # canceled) still integrates its survivors, so this guard requires ALL
         # WPs excluded, never merely any.
         if _lane_fully_canceled(lane, run.excluded_canceled_wp_ids):
-            console.print(f"  [dim]Skipping {lane.lane_id} (all WPs canceled with provenance — acceptable ending, no branch to integrate)[/dim]")
+            console.print(f"  [dim]Skipping {lane.lane_id} (every work package was canceled or discontinued with a reason; nothing to land)[/dim]")
             continue
 
         # FR-037: skip ONLY when the lane branch is already fully integrated into

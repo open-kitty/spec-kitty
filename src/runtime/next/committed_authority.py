@@ -4,9 +4,8 @@ Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780), WP01
 IC-01/IC-02. Factors ONE authority atom that both fixes in this mission
 consume (D11, DIRECTIVE_044): a single status read per WP yielding lane
 + ``reason_source``, folded through the shipped
-``specify_cli.status_lanes.is_acceptable_ending`` /
-``has_operator_provenance`` authority — consumed here, never reimplemented
-(C-001).
+``specify_cli.status.is_finished`` authority — consumed here, never
+reimplemented (C-001).
 
 Wording note on "committed": everywhere this module says "committed" (the
 module name, the ``WpEnding``/verdict docstrings) it
@@ -69,9 +68,10 @@ from specify_cli.status import (
     CanonicalStatusNotFoundError,
     Lane,
     has_event_log,
+    is_discontinued,
+    is_finished,
     materialize_snapshot,
 )
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
@@ -89,6 +89,7 @@ TerminalVerdict = Literal["terminal", "blocked_conflict", "none"]
 class WpEnding:
     """One WP's committed-authority ending: lane, acceptability, provenance source.
 
+    ``discontinued`` says an operator stopped the WP's work, which keeps its lane.
     ``reason_source`` is the raw reduced-snapshot discriminator
     (``specify_cli.status_lanes.OPERATOR_REASON_SOURCE`` or a synthetic
     marker); ``None`` for a non-canceled WP, or a legacy snapshot lacking the
@@ -99,6 +100,7 @@ class WpEnding:
     lane: str
     acceptable: bool
     reason_source: str | None
+    discontinued: bool = False
 
 
 def _require_event_log(feature_dir: Path) -> None:
@@ -122,14 +124,13 @@ def _fold_wp_state(wp_state: dict[str, Any] | None) -> WpEnding:
 
     The ONE acceptable-ending fold (D11/IC-01): both ``wp_ending`` (per-WP)
     and ``mission_terminal_verdict`` (all-WP) route through this single
-    private helper, so ``is_acceptable_ending``/``has_operator_provenance``
-    is called from exactly one place.
+    private helper, so :func:`~specify_cli.status.is_finished` is asked in
+    exactly one place.
     """
     lane = str(wp_state.get("lane", Lane.GENESIS)) if wp_state is not None else str(Lane.UNINITIALIZED)
     reason_source_raw = wp_state.get("reason_source") if wp_state is not None else None
     reason_source = reason_source_raw if isinstance(reason_source_raw, str) else None
-    acceptable = is_acceptable_ending(lane, has_provenance=has_operator_provenance(wp_state))
-    return WpEnding(lane=lane, acceptable=acceptable, reason_source=reason_source)
+    return WpEnding(lane=lane, acceptable=is_finished(wp_state), reason_source=reason_source, discontinued=is_discontinued(wp_state))
 
 
 def wp_ending(feature_dir: Path, wp_id: str) -> WpEnding:
@@ -137,10 +138,9 @@ def wp_ending(feature_dir: Path, wp_id: str) -> WpEnding:
 
     Performs exactly ONE status reduction (C-004), fronted by the explicit
     fail-loud event-log gate (C-003/D6). ``acceptable`` folds the reduced
-    lane + provenance through the single shipped authority
-    (:func:`~specify_cli.status_lanes.is_acceptable_ending` /
-    :func:`~specify_cli.status_lanes.has_operator_provenance` — consumed,
-    never reimplemented, C-001).
+    row through the single shipped authority
+    (:func:`~specify_cli.status.is_finished` — consumed, never
+    reimplemented, C-001).
 
     Raises ``CanonicalStatusNotFoundError`` when *feature_dir* carries no
     committed event log at all.

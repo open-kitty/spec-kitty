@@ -123,7 +123,7 @@ def _discontinue(mission: CoordMission, wp: str) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-@pytest.mark.parametrize(("stop", "state"), [pytest.param(_exclude, EXCLUDED, id="excluded"), pytest.param(_discontinue, ACCEPTED, id="discontinued")])
+@pytest.mark.parametrize(("stop", "state"), [pytest.param(_exclude, EXCLUDED, id="excluded"), pytest.param(_discontinue, "discontinued", id="discontinued")])
 @pytest.mark.parametrize("arrangement", ["shared_lane", "wp02_depends_on_wp01"])
 def test_work_kept_out_that_an_accepted_branch_carries_is_refused(tmp_path: Path, arrangement: str, stop: Callable[[CoordMission, str], None], state: str) -> None:
     mission = _mission(tmp_path, **{arrangement: True})

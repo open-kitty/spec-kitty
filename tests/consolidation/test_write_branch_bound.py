@@ -7,6 +7,7 @@ real SHAs as stamps.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import subprocess
 import time
@@ -175,6 +176,9 @@ def test_commit_between_two_approvals_refuses_naming_the_preceding_work_package(
     assert "was committed after WP01's approval" in text
     assert f"spec-kitty agent tasks move-task WP01 --to in_progress --mission {_SLUG}" in text
     assert "spec-kitty upgrade" in text
+    # A new approval does not land work that is kept out: the recovery says to take it out first.
+    kept_out = render_write_branch_refusals([dataclasses.replace(refusals[0], kept_out=("WP09", "discontinued"))], _SLUG)
+    assert "WP09's work is kept out of the landing (discontinued)" in kept_out and "revert it there" in kept_out
 
 
 def test_commit_before_the_first_claim_names_the_first_approval_after_it(repo: _Repo) -> None:

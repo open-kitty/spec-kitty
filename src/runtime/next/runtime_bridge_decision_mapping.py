@@ -52,8 +52,7 @@ from runtime.next.decision import (
     mission_work_for,
 )
 from specify_cli.mission import get_mission_type
-from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_all_wp_snapshots
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
+from specify_cli.status import CanonicalStatusNotFoundError, Lane, get_all_wp_snapshots, is_finished
 
 if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
@@ -207,20 +206,13 @@ def board_work_step(
     return "blocked:no_actionable_wp"
 
 
-def _reduced_wp_lane(wp_snapshot: Mapping[str, Any] | None) -> str:
-    """Return the canonical lane slot from a reduced WP snapshot."""
-    if wp_snapshot is None:
-        return str(Lane.UNINITIALIZED)
-    return str(wp_snapshot.get("lane", Lane.GENESIS))
-
-
 def _count_acceptable_endings(
     feature_dir: Path,
     *,
     status_dir: Path | None = None,
     board: BoardStatus | None = None,
 ) -> int:
-    """Count WP files whose reduced lanes are acceptable endings (approved, done or canceled).
+    """Count WP files whose work reached an acceptable end, by the recorded lifecycle (:func:`is_finished`).
 
     The reduced states come from ``board`` when given (a board with no log counts nothing,
     as an absent log does in the Path form), else from ``status_dir`` (or ``feature_dir``).
@@ -238,11 +230,7 @@ def _count_acceptable_endings(
         wp_match = re.match(r"(WP\d+)", wp_file.stem)
         wp_id = wp_match.group(1) if wp_match else wp_file.stem
         wp_snapshot = wp_snapshots.get(wp_id)
-        lane = _reduced_wp_lane(wp_snapshot)
-        if is_acceptable_ending(
-            lane,
-            has_provenance=has_operator_provenance(wp_snapshot),
-        ):
+        if is_finished(wp_snapshot):
             acceptable_endings += 1
     return acceptable_endings
 

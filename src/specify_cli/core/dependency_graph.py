@@ -344,6 +344,10 @@ def get_dependents(wp_id: str, graph: dict[str, list[str]]) -> list[str]:
     return inverse_graph.get(wp_id, [])
 
 
+#: What a refused start waits for. The Mission's lifecycle names the states, so no state is named here.
+DEPENDENCIES_FIRST = "every dependency must first reach a state this Mission's lifecycle accepts"
+
+
 def ensure_wp_claim_preconditions(
     wp_id: str,
     declared_deps: Iterable[str] | Any,
@@ -377,10 +381,11 @@ def ensure_wp_claim_preconditions(
     dependency_readiness = dependency_readiness_for_wp(wp_id, declared_deps, work_packages)
     if not dependency_readiness.satisfied:
         blocked = ", ".join(dependency_readiness.unsatisfied)
-        raise ValueError(f"dependencies_not_satisfied: {wp_id} depends on {blocked}; all dependencies must be approved or done before implementation can start")
+        raise ValueError(f"dependencies_not_satisfied: {wp_id} depends on {blocked}; {DEPENDENCIES_FIRST}")
 
 
 __all__ = [
+    "DEPENDENCIES_FIRST",
     "build_dependency_graph",
     "dependency_readiness_for_wp",
     "detect_cycles",

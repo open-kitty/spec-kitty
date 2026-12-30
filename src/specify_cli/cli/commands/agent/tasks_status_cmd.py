@@ -40,11 +40,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
+from rich.markup import escape
 
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from specify_cli.agent_tasks_ports import TasksPorts
@@ -67,10 +68,14 @@ from specify_cli.missions._read_path_resolver import (
     candidate_feature_dir_for_mission,
 )
 from specify_cli.status import (
+    INCORPORATION_KEY,
     PROGRESS_SEMANTICS,
     Lane,
+    Standing,
     StatusEvent,
     StatusSnapshot,
+    cancelled_mission_refusal,
+    is_discontinued,
     read_authored_wp_frontmatter_lenient,
     resolve_lane_alias,
 )
@@ -497,7 +502,8 @@ def _st_load_work_packages(st: _StatusState) -> None:
         # never mixes two sources. The authored ``agent_profile`` stays
         # frontmatter-canonical and DISTINCT
         # from ``resolved_agent_profile`` (what actually ran) — C-008.
-        _st_row = _st_runtime_row(st.wp_states.get(wp_id) if wp_id else None)
+        row_state = st.wp_states.get(wp_id, {}) if wp_id else {}
+        _st_row = _st_runtime_row(row_state or None)
         row_lane = str(_st_row["lane"] or "")
         # The whole row is committed-sourced when authoritative: a WP absent
         # from the committed snapshot renders genesis — never the stale
@@ -510,6 +516,8 @@ def _st_load_work_packages(st: _StatusState) -> None:
                 "id": wp_id,
                 "title": title,
                 "lane": lane,
+                "incorporation": row_state.get(INCORPORATION_KEY),
+                "discontinued_reason": row_state.get("cancellation_reason") if is_discontinued(row_state) else None,
                 "phase": extract_scalar(front, "phase") or "Unknown Phase",
                 "file": wp_file.name,
                 "agent": _st_row["agent"],
@@ -558,7 +566,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
     from specify_cli.cli.commands.agent import tasks as _tasks
     from specify_cli.core.stale_detection import check_doing_wps_for_staleness
 
-    doing_wps = [wp for wp in st.work_packages if wp["lane"] == Lane.IN_PROGRESS]
+    doing_wps = [wp for wp in st.work_packages if wp["lane"] == Lane.IN_PROGRESS and not _st_is_stopped(wp)]
     try:
         stale_results = check_doing_wps_for_staleness(
             main_repo_root=st.main_repo_root,
@@ -598,6 +606,7 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
         "stalled_wps": st.stalled_wps,
         "dependency_readiness": _st_dependency_readiness_payload(view),
         "auto_commit": auto_commit_enabled,
+        "mission_cancelled": cancelled_mission_refusal(st.feature_dir),
     }
     if st.owned is not None:
         # FR-007: additive-only in owned runs; non-owned payloads never carry
@@ -626,10 +635,27 @@ def _st_dependency_readiness_payload(view: StatusView) -> dict[str, dict[str, ob
     }
 
 
+def _st_is_stopped(wp: Mapping[str, Any]) -> bool:
+    """Whether an operator discontinued this row's work package: it keeps its lane, and nobody works on it."""
+    return wp.get("incorporation") == Standing.DISCONTINUED.value
+
+
+def _st_render_stopped(ports: TasksPorts, stopped: list[dict[str, object]]) -> None:
+    """Render the work packages an operator discontinued, each with the reason."""
+    if not stopped:
+        return
+    ports.render.human("[bold]⏹  Stopped by an operator:[/bold]")
+    for wp in stopped:
+        ports.render.human(f"  • {wp['id']} - {wp['title']} [dim]({escape(str(wp['discontinued_reason']))})[/dim]")
+    ports.render.human("")
+
+
 def _st_board_cell(wp: Any, lane: Lane) -> str:
     """Build one kanban cell string (stale/claimed/review decoration)."""
     title_truncated = wp["title"][:22] + "..." if len(wp["title"]) > 22 else wp["title"]
     display_id = wp["id"]
+    if _st_is_stopped(wp):
+        return f"[dim]{display_id} (stopped)[/dim]\n{title_truncated}"
     if wp.get("_stale_verdict"):
         return f"[yellow]⚠ {display_id}[/yellow]\n{title_truncated}"
     if lane == Lane.IN_PROGRESS and wp.get("is_stale"):
@@ -862,6 +888,12 @@ def _st_render_summary(ports: TasksPorts, st: _StatusState, view: StatusView) ->
 
     ports.render.human(Panel(summary, title="[bold]Summary[/bold]", border_style="dim"))
 
+    cancelled = cancelled_mission_refusal(st.feature_dir)
+    if cancelled is not None:
+        ports.render.human(f"[bold]⏹  This Mission is cancelled:[/bold] {escape(cancelled)}")
+        ports.render.human("")
+        return
+
     ports.render.human("[bold]▶ Next action:[/bold]")
     ports.render.human(f"  [cyan]spec-kitty next --agent <your-name> --mission {st.mission_slug}[/cyan]")
     ports.render.human("[dim]  This command tells you exactly what to do next based on the dependency graph.[/dim]")
@@ -893,7 +925,10 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
             wp_dependencies=st.wp_dependencies,
         )
     )
-    by_lane = view.lanes
+    # Stopped work keeps its lane on the board, but no section below calls for work on it.
+    stopped = [wp for wp in st.work_packages if _st_is_stopped(wp)]
+    live = replace(view, lanes={lane: [wp for wp in rows if not _st_is_stopped(wp)] for lane, rows in view.lanes.items()})
+    by_lane = live.lanes
 
     try:
         stale_results = check_doing_wps_for_staleness(
@@ -916,9 +951,10 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
     _st_render_overview(ports, st, view)
     _st_render_board(ports, view)
     _st_render_arbiter(ports, st)
-    _st_render_review_queues(ports, view)
-    _st_render_active(ports, view, stale_results)
-    _st_render_planned(ports, view)
+    _st_render_review_queues(ports, live)
+    _st_render_active(ports, live, stale_results)
+    _st_render_planned(ports, live)
+    _st_render_stopped(ports, stopped)
     _st_render_summary(ports, st, view)
 
 

@@ -48,7 +48,7 @@ TERMINAL_LANES: frozenset[str] = frozenset({"done", "canceled"})
 #: of provenance. ``canceled`` is a TERMINAL lane (see :data:`TERMINAL_LANES`)
 #: but is deliberately NOT here: acceptability, terminality, and provenance are
 #: three separable decisions (post-spec squad F2). ``canceled`` is acceptable
-#: only with operator-authored provenance, decided in :func:`is_acceptable_ending`.
+#: only with operator-authored provenance, decided by the recorded lifecycle (``status.standing.is_finished``).
 #: The one definition of this set: import it, do not retype it.
 REVIEWED_LANES: frozenset[str] = frozenset({"approved", "done"})
 
@@ -57,34 +57,6 @@ REVIEWED_LANES: frozenset[str] = frozenset({"approved", "done"})
 #: default). Projected onto the reduced snapshot by
 #: ``specify_cli.status.reducer`` (FR-001 / C-002).
 OPERATOR_REASON_SOURCE = "operator"
-
-
-def is_acceptable_ending(lane: str, *, has_provenance: bool) -> bool:
-    """Return whether ``lane`` is an acceptable mission ending.
-
-    The single acceptable-ending authority (FR-005), consumed by ``accept``,
-    ``merge``, and the dependency-readiness gate. Terminality
-    (``{done, canceled}``), acceptability (``{approved, done}``), and provenance
-    are three separable decisions (post-spec squad F2): this predicate must NOT
-    be confused with a terminal-lane check.
-
-    Truth table (contract ``acceptable-ending-predicate.md``):
-
-    * ``approved`` / ``done`` → ``True`` (``has_provenance`` ignored).
-    * ``canceled`` → ``True`` iff ``has_provenance`` (operator-authored).
-    * every other lane → ``False``.
-
-    Pure: no I/O. Provenance is resolved by the caller from the reduced
-    snapshot via :func:`has_operator_provenance` (C-002). References the
-    canonical :data:`TERMINAL_LANES` set only to classify ``canceled``.
-    """
-    if lane in REVIEWED_LANES:
-        return True
-    # ``done`` already returned above, so the only remaining TERMINAL lane is
-    # ``canceled`` — the sole lane whose acceptability turns on provenance.
-    if lane in TERMINAL_LANES:
-        return has_provenance
-    return False
 
 
 def has_operator_provenance(wp_snapshot: Mapping[str, Any] | None) -> bool:

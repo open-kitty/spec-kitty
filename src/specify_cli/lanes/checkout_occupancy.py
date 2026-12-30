@@ -213,7 +213,9 @@ def in_progress_wps_in_write_checkout(
        counts). A status copy on any other branch is not that mission's
        live status, so a mission merged into this branch without
        ``consolidate`` no longer occupies it;
-    5. the status snapshot: a repo-root-lane WP whose lane is ``in_progress``.
+    5. the status snapshot: a repo-root-lane WP whose lane is ``in_progress`` and
+       whose work no operator discontinued (what it left uncommitted is still
+       caught by ``WRITE_CHECKOUT_DIRTY``).
 
     A single_branch mission's write checkout has no persisted alternate root
     (``effective_root`` is a per-invocation resolver parameter, never written
@@ -257,7 +259,7 @@ def _writers_in_write_checkout(
     """The occupancy scan of :func:`in_progress_wps_in_write_checkout`, generalised to any *writers*."""
     from specify_cli.context.mission_resolver import FsMissionResolver
     from specify_cli.core.git_ops import get_current_branch
-    from specify_cli.status import CoreReadCode, StatusReadRefused, TransitionError, materialize_status, recorded_work_states, resolve_status_read
+    from specify_cli.status import CoreReadCode, StatusReadRefused, TransitionError, is_discontinued, materialize_status, recorded_work_states, resolve_status_read
 
     write_checkout_resolved = write_checkout.resolve()
     if write_checkout_resolved != repo_root.resolve():
@@ -290,7 +292,7 @@ def _writers_in_write_checkout(
             if wp_id not in repo_root_wp_ids or exclude == (mission_slug, wp_id):
                 continue
             lane = str(wp_state.get("lane"))
-            if lane in writing:
+            if lane in writing and not is_discontinued(wp_state):
                 actor = wp_state.get("actor")
                 occupied.append(SharedWorkspaceWriter(mission_slug, wp_id, lane, str(actor) if actor else None))
     return occupied
@@ -308,7 +310,7 @@ def _lane_mates_writing(repo_root: Path, mission_slug: str, wp_id: str, lane_wp_
     subclass ``CoordinationBranchDeleted``, a deleted coordination branch) escapes the
     advisory, as it did before the door.
     """
-    from specify_cli.status import materialize_status, recorded_work_states, resolve_status_read
+    from specify_cli.status import is_discontinued, materialize_status, recorded_work_states, resolve_status_read
 
     mates = [other for other in lane_wp_ids if other != wp_id]
     if not mates:
@@ -320,7 +322,7 @@ def _lane_mates_writing(repo_root: Path, mission_slug: str, wp_id: str, lane_wp_
     for other in mates:
         state = snapshot.work_packages.get(other)
         lane = str(state.get("lane")) if state else ""
-        if lane in writing:
+        if lane in writing and not is_discontinued(state):
             actor = state.get("actor") if state else None
             writers.append(SharedWorkspaceWriter(mission_slug, other, lane, str(actor) if actor else None))
     return writers

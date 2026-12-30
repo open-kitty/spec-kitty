@@ -770,7 +770,7 @@ class TestWPStepHelpers:
         monkeypatch.setattr(
             committed_authority,
             "wp_ending",
-            lambda *_: SimpleNamespace(lane="unknown", reason_source=None),
+            lambda *_: SimpleNamespace(lane="unknown", reason_source=None, discontinued=False),
         )
         assert decision_mapping._count_acceptable_endings(feature_dir) == 0
         assert snapshot_reads, "the unknown-lane snapshot fake must be the one _count_acceptable_endings read"

@@ -4,7 +4,7 @@ Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780). Pins
 the two public functions' contracts BEFORE they exist (RED-first):
 
 - ``wp_ending`` (IC-01): single reduction -> lane + ``reason_source`` ->
-  ``is_acceptable_ending``/``has_operator_provenance`` fold (C-001/C-003/C-004).
+  ``is_finished``/``has_operator_provenance`` fold (C-001/C-003/C-004).
 - ``mission_terminal_verdict`` (IC-02): PRIMARY-surface, ``mission_number``-keyed
   terminal/conflict/none verdict (D9/C-005).
 

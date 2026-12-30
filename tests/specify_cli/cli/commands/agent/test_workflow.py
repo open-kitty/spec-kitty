@@ -274,7 +274,7 @@ def test_auto_claim_failure_message_preserves_dependency_reason() -> None:
     message = workflow_module._auto_claim_failure_message(preview)
 
     assert "dependencies_not_satisfied" in message
-    assert "all dependencies must be approved or done" in message
+    assert "every dependency must first reach a state" in message
 
 
 def test_preview_claimable_wp_for_mission_reads_repo_root_not_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -408,11 +408,11 @@ def _coerce_declared_dependencies(raw: object, *, wp_id: str, wp_file: Path) -> 
     raise TransitionError(f"Cannot resolve the declared dependencies of {wp_id}: {wp_file} declares a malformed `dependencies` value ({raw!r})")
 
 
-def discontinued_refusal(wp_id: str) -> str:
+def discontinued_refusal(wp_id: str, mission: str) -> str:
     """Why nobody moves, starts or resumes a work package an operator discontinued."""
     return (
         f"[WORK_PACKAGE_DISCONTINUED] An operator discontinued {wp_id}, so its work does not go on. To take it up again, an operator records it: "
-        f'spec-kitty agent tasks discontinue {wp_id} --resume --reason "<why>"'
+        f'spec-kitty agent tasks discontinue {wp_id} --mission {mission} --resume --reason "<why>"'
     )
 
 
@@ -424,7 +424,7 @@ def _refuse_a_stopped_move(snapshot: StatusSnapshot, feature_dir: Path, wp_id: s
     if refusal is not None:
         raise TransitionError(refusal)
     if is_discontinued(snapshot.work_packages.get(wp_id)):
-        raise TransitionError(discontinued_refusal(wp_id))
+        raise TransitionError(discontinued_refusal(wp_id, feature_dir.name))
 
 
 def _resolve_dependency_readiness(

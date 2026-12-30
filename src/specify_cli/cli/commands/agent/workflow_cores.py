@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from specify_cli.core.dependency_graph import DEPENDENCIES_FIRST
 from specify_cli.review.cycle import is_non_resolvable_review_ref as _is_non_resolvable_review_ref
 from specify_cli.status import FORCE_NOTE_REQUIRED, AgentAssignment, Lane
 
@@ -264,11 +265,7 @@ def auto_claim_failure_message(preview: object | None) -> str:
     """Return the user-facing error when auto-claim has no selectable WP."""
     selection_reason = getattr(preview, "selection_reason", None)
     if selection_reason == "dependencies_not_satisfied":
-        return (
-            "dependencies_not_satisfied: planned work packages are waiting on "
-            "dependencies; all dependencies must be approved or done before "
-            "implementation can start"
-        )
+        return f"dependencies_not_satisfied: planned work packages are waiting on dependencies; {DEPENDENCIES_FIRST}"
     return "No planned work packages found. Specify a WP ID explicitly."
 
 

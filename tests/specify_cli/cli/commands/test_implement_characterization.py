@@ -369,7 +369,7 @@ def test_dependency_not_approved_is_refused_with_the_full_message(repo: Path) ->
 
     assert_refused(
         result,
-        "dependencies_not_satisfied: WP02 depends on WP01; all dependencies must be approved or done before implementation can start",
+        "dependencies_not_satisfied: WP02 depends on WP01; every dependency must first reach a state this Mission's lifecycle accepts",
     )
     assert snapshot(mission) == before
 

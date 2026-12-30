@@ -724,7 +724,7 @@ def _cancel_event(
 
     ``reason_source: "operator"`` is set explicitly (mirrors
     :data:`specify_cli.status_lanes.OPERATOR_REASON_SOURCE`) so
-    ``has_operator_provenance`` / ``is_acceptable_ending`` recognize the
+    ``has_operator_provenance`` / ``is_finished`` recognize the
     cancellation as an acceptable mission ending — the #5018 mixed-lane
     fixture needs a WP that is genuinely canceled-with-provenance, not a
     synthetic/unauthorized cancellation.

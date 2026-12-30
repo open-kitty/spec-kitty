@@ -42,6 +42,7 @@ from .approved_bound import (
     BoundRefusalCode,
     check_lane_effective,
     content_commits,
+    kept_out_lines,
     move_back_command,
     render_refusals,
 )
@@ -537,14 +538,16 @@ def _window_block(windows: Sequence[BoundRefusal], mission_slug: str) -> list[st
     *windows* is never empty (both renderers pass only the window refusals they found). A commit
     made after a work package's approval is cleared by sending that work package back for review and
     approving it again: its window keeps its start and the new approval stamp moves its end past the
-    commit. A revert never clears it (the revert is new content of its own), so none is advised. A
-    commit that precedes every approval (``precedes_approvals``) gets its own recovery: no approval covers it.
+    commit. A revert alone never clears it (the revert is new content of its own); one is advised beside the
+    new approval only for work kept out of the landing, which no approval lands. A commit that precedes
+    every approval (``precedes_approvals``) gets its own recovery: no approval covers it.
     """
     assert windows, "a window block needs at least one window refusal"
     findings = [_window_finding(refusal) for refusal in windows]
     wp_ids = list(dict.fromkeys(refusal.wp_ids[0] for refusal in windows if not refusal.precedes_approvals))
     lines = [f"{BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL.value}: {findings[0]}", *findings[1:]]
     if wp_ids:
+        lines.extend(kept_out_lines([refusal for refusal in windows if not refusal.precedes_approvals]))
         lines.append(f"Recovery: Send {', '.join(wp_ids)} back for review and approve it again; the new approval then covers the commit:")
         lines.extend(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission_slug)}" for wp_id in wp_ids)
     if any(refusal.precedes_approvals for refusal in windows):

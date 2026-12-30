@@ -403,7 +403,7 @@ def _refuse_stopped_work(feature_dir: Path, wp_id: str, *, discontinued: bool) -
     """Refuse to start or resume work an operator stopped: the whole Mission or this work package."""
     from specify_cli.status.lifecycle import cancelled_mission_refusal  # noqa: PLC0415 -- lifecycle imports the read side of this package
 
-    refusal = cancelled_mission_refusal(feature_dir) or (discontinued_refusal(wp_id) if discontinued else None)
+    refusal = cancelled_mission_refusal(feature_dir) or (discontinued_refusal(wp_id, feature_dir.name) if discontinued else None)
     if refusal is not None:
         raise WorkPackageStartRejected(refusal)
 

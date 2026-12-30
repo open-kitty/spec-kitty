@@ -18,7 +18,7 @@ from tests._support.standing import served_row
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_UNMET = "dependencies_not_satisfied: WP02 depends on {blocked}; all dependencies must be approved or done before implementation can start"
+_UNMET = "dependencies_not_satisfied: WP02 depends on {blocked}; every dependency must first reach a state this Mission's lifecycle accepts"
 
 
 def _wps(**lanes: Any) -> dict[str, dict[str, Any]]:

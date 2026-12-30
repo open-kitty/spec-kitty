@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from runtime.next.decision import _find_first_wp_by_lane
+from runtime.next.runtime_bridge_decision_mapping import _count_acceptable_endings
+from runtime.next.runtime_bridge_guards import _should_advance_wp_step
 from specify_cli.status import Standing, materialize_snapshot, read_event_stream, recorded_standing
 from tests.terminus.conftest import CoordMission, blob_present_at, run_terminus
 from tests.terminus.post_approval_support import WP01_PATH, WP02_PATH, build_post_approval_mission
@@ -74,3 +77,28 @@ def test_an_act_that_says_nothing_new_or_too_late_is_refused(tmp_path: Path) -> 
     code, answer = _discontinue(mission)
     assert code == 1
     assert "WP02's work has landed" in str(answer)
+
+
+@pytest.mark.parametrize("state", ["in_progress", "for_review"])
+def test_nobody_waits_for_a_discontinued_work_package_that_was_started(tmp_path: Path, state: str) -> None:
+    """The board says it was stopped and why; ``next`` neither hands it out nor waits for it; ``accept`` holds nothing against it."""
+    mission = build_post_approval_mission(tmp_path, "lanes")
+    assert _move(mission, "in_progress", "--force", "--reason", "rework")[0] == 0
+    if state == "for_review":
+        assert _move(mission, "for_review", "--force", "--reason", "ready")[0] == 0
+    assert _find_first_wp_by_lane(mission.feature_dir, state) == "WP02"
+    assert _discontinue(mission)[0] == 0
+
+    assert _find_first_wp_by_lane(mission.feature_dir, state) is None
+    assert _count_acceptable_endings(mission.feature_dir) == 2
+    assert _should_advance_wp_step("review", mission.feature_dir) is True
+
+    status = json.loads(run_terminus(mission, ["agent", "tasks", "status", "--mission", mission.slug, "--json"]).stdout)
+    assert [(row["id"], row["lane"], row["discontinued_reason"]) for row in status["work_packages"]] == [
+        ("WP01", "approved", None),
+        ("WP02", state, "WP01 covers it"),
+    ]
+    accepted = json.loads(run_terminus(mission, ["accept", "--mission", mission.slug, "--no-commit", "--json"]).stdout)
+    assert accepted["all_done"] is True
+    # The fixture has no planning files, so accept stops on those; none of its findings is about WP02.
+    assert not [check for check in accepted["failed_checks"] if "WP02" in check["detail"]], accepted["failed_checks"]

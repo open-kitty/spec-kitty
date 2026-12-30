@@ -127,6 +127,21 @@ def test_reverting_the_canceled_work_on_the_target_clears_the_refusal(mission: M
     assert rc == 0 and _BANNER in out, out
 
 
+def test_a_commit_of_someone_else_during_canceled_work_is_lifted_by_the_operators_check(mission: Mission) -> None:
+    """The branch is shared with everyone, so a work window cannot say who wrote what: an operator may."""
+    build_and_approve(mission, "WP01")
+    claim(mission, "WP02")
+    commit_file(mission, "lib/other.py", "OTHER = 1\n", "a colleague's change")
+    emit(mission, "WP02", "canceled", "alice", "--force", "--reason", "dropped from scope")
+
+    rc, out = consolidate(mission)
+    assert rc == 1 and "--attest-canceled-superseded WP02" in out and "lib/other.py" in out, out
+
+    rc, out = consolidate(mission, "--attest-canceled-superseded", "WP02", "--attest-reason", "lib/other.py is a colleague's")
+    assert rc == 0 and _BANNER in out, out
+    assert (mission.repo / "lib/other.py").is_file()
+
+
 def test_a_dependency_ref_merged_during_the_mission_is_accepted(mission: Mission) -> None:
     """The recorded stamps name Mission work; an external branch merged between them is not Mission work."""
     base = tip(mission, TARGET)

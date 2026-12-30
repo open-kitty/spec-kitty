@@ -306,7 +306,14 @@ The codes are defined in the [CLI reference](../../../api/cli-commands.md#spec-k
 INCORPORATION_UNDECLARED: ...
 ```
 
-A work package ended without landing, its work is still on a branch `consolidate` would land, and the state it ended in does not declare `incorporation: excluded`. The message names the work package and its state. Take the content out through a work package that is still to land: send that one back, revert the content there, have it approved again, then re-run. If the work package has no work left on the branch, `consolidate` does not ask.
+A work package ended without landing, its work is still on a branch `consolidate` would land, and the state it ended in does not declare `incorporation: excluded`. The message names the work package and its state. To land the rest without that work:
+
+1. Send the work packages of that branch that are still to land back to `planned`. A revert is not enough: the commits were made before the next work package was claimed, so no review covers them.
+2. Take the commits off the branch, for example by rebuilding it without them.
+3. Claim those work packages again, commit their work again, and have it reviewed and approved.
+4. Re-run `consolidate`. It asks you to confirm that the work is gone: add `--attest-canceled-superseded <WP> --attest-reason "<what you checked>"`.
+
+If the work package has no work left on the branch, `consolidate` does not ask.
 
 `LANDING_NOT_DECLARED` is different: the Mission's recorded lifecycle has no transition that carries `executor_action: land`, so `consolidate` cannot land any of it. Declare one in the definition and create the Mission from that.
 
