@@ -55,11 +55,9 @@ def earlier_release_mission_count(repo_root: Path) -> int:
     about which of them are finished.
     """
     from runtime.next.mission_definition import record_is_complete
+    from specify_cli.context.mission_resolver import iter_kitty_specs_children
 
-    specs = repo_root / "kitty-specs"
-    if not specs.is_dir():
-        return 0
-    return sum(1 for child in specs.iterdir() if (child / "meta.json").is_file() and not record_is_complete(child))
+    return sum(1 for child in iter_kitty_specs_children(repo_root) if (child / "meta.json").is_file() and not record_is_complete(child))
 
 
 @dataclass(frozen=True)

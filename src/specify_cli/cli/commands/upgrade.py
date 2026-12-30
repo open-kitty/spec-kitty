@@ -500,22 +500,22 @@ def _recorded_target_branch(project_path: Path, branch: str) -> str | None:
     when a file cannot be read, or when the recorded target is itself a Mission branch:
     the caller then names the primary branch.
     """
+    from specify_cli.context.mission_resolver import iter_kitty_specs_children
     from specify_cli.lanes.branch_naming import parse_mission_slug_from_branch
+    from specify_cli.mission_metadata import load_meta_or_empty
 
     parsed = parse_mission_slug_from_branch(branch)
     if parsed is None:
         return None
     names = {parsed.slug} | ({f"{parsed.slug}-{parsed.mid8_token}"} if parsed.mid8_token else set())
     targets: set[str] = set()
-    for meta_path in sorted((project_path / "kitty-specs").glob("*/meta.json")):
+    for mission_dir in iter_kitty_specs_children(project_path):
         try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(meta, dict):
+            meta = load_meta_or_empty(mission_dir)
+        except OSError:
             continue
         names_the_branch = branch in (meta.get("mission_branch"), meta.get("coordination_branch"))
-        if not names_the_branch and meta_path.parent.name not in names and meta.get("mission_slug") not in names:
+        if not names_the_branch and mission_dir.name not in names and meta.get("mission_slug") not in names:
             continue
         target = meta.get("target_branch")
         if isinstance(target, str) and target.strip():
