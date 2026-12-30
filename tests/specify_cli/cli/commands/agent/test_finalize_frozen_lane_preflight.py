@@ -26,6 +26,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.ownership.models import OwnershipManifest, WorkProductKind
 from specify_cli.status import StoreError, WPMetadata
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -89,6 +90,7 @@ def status_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     read_dir = tmp_path / "status"
     read_dir.mkdir()
     (read_dir / "meta.json").write_text('{"mission_id": "01M444FM000000000000000000"}\n', encoding="utf-8")
+    record_mission_type(read_dir)
     monkeypatch.setattr(
         "specify_cli.coordination.surface_resolver.resolve_status_surface_with_anchor",
         lambda _repo_root, _slug: SimpleNamespace(read_dir=read_dir),
