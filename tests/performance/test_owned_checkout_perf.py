@@ -3,8 +3,8 @@
 Mission ``owned-checkout-lifecycle-authority-01M3M2ZB``, closing WP18 (T099);
 re-measured by mission ``nightly-suites-green-01M44FEP`` (#5419, #5614).
 
-``agent tasks status``, ``agent mission setup-plan`` and ``agent context resolve``
-run against a finalized owned checkout ``P`` through the REAL entry point
+``agent tasks status`` and ``agent context resolve`` run against a finalized owned
+checkout ``P`` through the REAL entry point
 (``python -m specify_cli``, a fresh interpreter per run, so import cost is part of
 the measure). Each test samples the command and a **start-up floor** (a bare
 ``python -m specify_cli`` start-up command, see ``tests/_perf_helpers.py``)
@@ -28,8 +28,8 @@ half the floor, and the same assertion against the same limit must fail.
 Wall-clock measures are environment-sensitive, so this lives in the ``performance``
 lane (nightly): the tests are collected but skipped unless
 ``SPEC_KITTY_RUN_PERFORMANCE=1``. The functional half of NFR-002 (exactly one
-ownership validation per command, no extra git subprocess per status read) runs per
-PR in ``tests/integration/test_owned_lifecycle_acceptance_e2e.py``;
+ownership validation per command, ``setup-plan`` included, no extra git subprocess
+per status read) runs nightly in ``tests/integration/test_owned_lifecycle_acceptance_e2e.py``;
 ``tests/architectural/test_performance_marker_guard.py`` polices that no functional
 assertion hides in this file.
 """
@@ -161,12 +161,6 @@ def _assert_ratio(measurement: Measurement, label: str, title: str, record_prope
 def test_owned_tasks_status_median_stays_inside_its_budget(owned_mission: _OwnedMission, record_property: Callable[[str, object], None]) -> None:
     command = _timed(_owned_args(owned_mission, "tasks", "status"), cwd=owned_mission.owned_root, home=owned_mission.home)
     _assert_ratio(measure_interleaved(command, _floor(owned_mission)), "command", "agent tasks status owned", record_property)
-
-
-@pytest.mark.performance
-def test_owned_setup_plan_median_stays_inside_its_budget(owned_mission: _OwnedMission, record_property: Callable[[str, object], None]) -> None:
-    command = _timed(_owned_args(owned_mission, "mission", "setup-plan"), cwd=owned_mission.owned_root, home=owned_mission.home)
-    _assert_ratio(measure_interleaved(command, _floor(owned_mission)), "command", "agent mission setup-plan owned", record_property)
 
 
 @pytest.mark.performance

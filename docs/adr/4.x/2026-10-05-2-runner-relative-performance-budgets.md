@@ -298,3 +298,15 @@ At the measured CI figures (20,000,000 iterations) the planted ratio was already
 **Retired.** The FR-007 positive control in `tests/architectural/test_perf_limit_authority.py` fed six pre-#8045 nightly rows (owned medians over a `--help` floor, ratios 1.07 to 1.51) through the ratio assertion and required it green. Those rows measure code that paid the start-up install cost #8045 removed; under the new limit four of them are correctly over budget, so the control no longer states a true fact about the limit and is removed. The ratio method's robustness to runner speed is now shown by the CI table above: floors from 1.40 s to 2.10 s gave clean ratios within 0.979 to 1.0005.
 
 **What remains.** Proof on the runner is the dispatched nightly on this change; the limit is provisional on the clean side, as every earlier calibration was, until weekly runs accumulate. Passing runs still record no ratio in the log (see the #7454 follow-up).
+
+## Amendment 2026-12-30: the `setup-plan` ratio test is retired (#8725)
+
+**Decision.** `test_owned_setup_plan_median_stays_inside_its_budget` is removed (Operator ruling, 30 December 2026). No other limit replaces it. The `agent tasks status` and `agent context resolve` tests, the planted-work control and every constant stay as they are.
+
+**Why the ratio misleads for this command.** The test divides `setup-plan` by `--version`. A change that makes start-up faster for every command shrinks the divisor and raises the ratio, even when `setup-plan` itself becomes faster. It also cannot show whether the owned checkout or `setup-plan` itself is slow: most of the time is module loading (#8725), which has nothing to do with an owned checkout.
+
+**What the red result did show.** The clean ratio was about 1.0 on 12 December and 1.555 on 30 December (command 1.515 s, floor 0.974 s). `setup-plan` really became slower. That work stays open in #8725 and does not depend on this test.
+
+**What still protects the guarantee.** `tests/integration/test_owned_lifecycle_acceptance_e2e.py` checks in the nightly run that each owned command, `setup-plan` included, validates ownership exactly once. Its check for extra git processes covers `agent tasks status` only.
+
+**What is lost.** Nothing now fails when `setup-plan` alone becomes slower.
