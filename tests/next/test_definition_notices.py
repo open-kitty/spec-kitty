@@ -39,18 +39,16 @@ _OUTCOME = "delivered"
 # The notice codes are the contract (contracts/cli.md), so they are spelled out here.
 EDGE_EVENT_NOT_SELECTING = "EDGE_EVENT_NOT_SELECTING"
 TERMINAL_OUTCOME_RECORDED = "TERMINAL_OUTCOME_RECORDED"
-STATE_INCORPORATION_RECORDED = "STATE_INCORPORATION_RECORDED"
 GUARD_NETWORK_LIMIT_NOT_ENFORCED = "GUARD_NETWORK_LIMIT_NOT_ENFORCED"
 GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED = "GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED"
 
 
 def _pack_with_every_semantic(root: Path) -> Path:
-    """The foundation pack with an asset guard declaring ``limits.network: false`` a terminal ``outcome`` on ``done`` and an exclusion on ``canceled``."""
+    """The foundation pack with an asset guard declaring ``limits.network: false`` and a terminal ``outcome`` on ``done``."""
     pack = build_pack(root)
     lifecycle = pack / "lifecycles" / "work-package.lifecycle.yaml"
     data = yaml.safe_load(lifecycle.read_text(encoding="utf-8"))
     next(state for state in data["states"] if state["id"] == "done")["outcome"] = _OUTCOME
-    next(state for state in data["states"] if state["id"] == "canceled")["incorporation"] = "excluded"
     lifecycle.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return pack
 
@@ -72,7 +70,6 @@ def test_each_recorded_semantic_has_a_notice_that_says_what_core_does_with_it(tm
     assert "recorded, not used to choose the edge" in by_key[(EDGE_EVENT_NOT_SELECTING, "claim")]
     assert "planned -> claimed" in by_key[(EDGE_EVENT_NOT_SELECTING, "claim")]
     assert "recorded until S4" in by_key[(TERMINAL_OUTCOME_RECORDED, "done")] and _OUTCOME in by_key[(TERMINAL_OUTCOME_RECORDED, "done")]
-    assert "consolidation does not read the declaration yet" in by_key[(STATE_INCORPORATION_RECORDED, "canceled")]
     assert "recorded, not enforced" in by_key[(GUARD_NETWORK_LIMIT_NOT_ENFORCED, "evidence-cited")]
     assert "the user's file access" in by_key[(GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED, "evidence-cited")]
     # A built-in guard is Core's own code: no file-access or network notice names it.

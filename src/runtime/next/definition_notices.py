@@ -6,8 +6,6 @@ without acting on them. Supply reports each one, so it is not silently ignored:
 * ``EDGE_EVENT_NOT_SELECTING``: a Work Package edge's ``event``. A move names its
   target state; the event is recorded, not used to choose the edge.
 * ``TERMINAL_OUTCOME_RECORDED``: a terminal state's ``outcome``, recorded until S4.
-* ``STATE_INCORPORATION_RECORDED``: a state's ``incorporation: excluded``, recorded; consolidation
-  does not read it yet (#8702).
 * ``TRANSITION_ACTION_NOT_EXECUTABLE``: a Work Package edge whose actions this Core cannot
   perform as authored, one notice per edge: an ``emit`` whose event is written as one joined
   identifier, an action listed before the edge's ``land``, or a ``land`` with a ``config``,
@@ -36,7 +34,6 @@ if TYPE_CHECKING:
 
 _EDGE_EVENT_NOT_SELECTING = "EDGE_EVENT_NOT_SELECTING"
 _TERMINAL_OUTCOME_RECORDED = "TERMINAL_OUTCOME_RECORDED"
-_STATE_INCORPORATION_RECORDED = "STATE_INCORPORATION_RECORDED"
 _TRANSITION_ACTION_NOT_EXECUTABLE = "TRANSITION_ACTION_NOT_EXECUTABLE"
 _GUARD_NETWORK_LIMIT_NOT_ENFORCED = "GUARD_NETWORK_LIMIT_NOT_ENFORCED"
 _GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED = "GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED"
@@ -65,7 +62,6 @@ def notices_for(definition: MissionDefinition) -> tuple[dict[str, str], ...]:
     if definition.lifecycle is not None:
         notices.extend(_edge_event_notices(definition.lifecycle))
         notices.extend(_terminal_outcome_notices(definition.lifecycle))
-        notices.extend(_state_incorporation_notices(definition.lifecycle))
         notices.extend(_transition_action_notices(definition.lifecycle))
     for guard in definition.guards.values():
         notices.extend(_guard_notices(guard))
@@ -107,20 +103,6 @@ def _terminal_outcome_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
         )
         for state in lifecycle.states
         if state.terminal and state.outcome is not None
-    ]
-
-
-def _state_incorporation_notices(lifecycle: RecordedLifecycle) -> list[_Notice]:
-    return [
-        _Notice(
-            code=_STATE_INCORPORATION_RECORDED,
-            subject=state.id,
-            message=(
-                f"State {state.id!r} of lifecycle {lifecycle.id!r} excludes its work from incorporation: recorded; consolidation does not read the declaration yet."
-            ),
-        )
-        for state in lifecycle.states
-        if state.excludes_incorporation
     ]
 
 
