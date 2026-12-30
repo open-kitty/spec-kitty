@@ -126,7 +126,7 @@ def _excluded_content_on_target_refusal(lane_id: str, target_branch: str, conten
     No rollback can take it off again: it was on the target before this run, so it is refused at the claim.
     """
     wp_id = min(entry.wp_id for entry in content)
-    paths = ", ".join(sorted(entry.path for entry in content))
+    paths = ", ".join(sorted(entry.path if entry.canceled_state is not None else f"{entry.path} (deleted)" for entry in content))
     return (
         f"lane {lane_id}: {wp_id} is kept out of the landing, and its work is still on {target_branch}, the branch this Mission commits to: {paths}. "
         f"Recovery: if it is {wp_id}'s work, revert it on {target_branch}, {_RECOVERY_TAIL}. If someone else made those commits while {wp_id} "

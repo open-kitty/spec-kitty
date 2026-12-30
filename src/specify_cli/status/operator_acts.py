@@ -31,14 +31,16 @@ def _acts(annotations: Iterable[InnerStateChanged], key: str) -> Iterable[tuple[
 
 
 def standing_acts(events: Sequence[StatusEvent], annotations: Sequence[InnerStateChanged], key: str, value: object) -> dict[str, InnerStateChanged]:
-    """Each work package's newest act marked ``policy_metadata[key] == value`` that no later move ended.
+    """Each work package's newest act marked ``policy_metadata[key] == value`` that nothing later ended.
 
-    A migration-written row is no move of the work package (FR-011).
+    A later move ends it, and so does an operator who takes discontinued work up again: work the act
+    could not have covered may follow. A migration-written row is no move of the work package (FR-011).
     """
+    moves = [(event.wp_id, event.event_id) for event in events if not is_migration_event(event)]
+    resumed = [(act.wp_id, act.event_id) for act, marked in _acts(annotations, DISCONTINUED_KEY) if marked is False]
     moved: dict[str, str] = {}
-    for event in events:
-        if not is_migration_event(event):
-            moved[event.wp_id] = max(event.event_id, moved.get(event.wp_id, ""))
+    for wp_id, event_id in (*moves, *resumed):
+        moved[wp_id] = max(event_id, moved.get(wp_id, ""))
     return {act.wp_id: act for act, marked in _acts(annotations, key) if marked == value and act.event_id > moved.get(act.wp_id, "")}
 
 

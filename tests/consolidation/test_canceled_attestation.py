@@ -17,6 +17,7 @@ from specify_cli.consolidation import canceled_attestation as ca
 from specify_cli.consolidation import executor
 from specify_cli.core import authority
 from specify_cli.status import InnerStateChanged, Lane, StatusEvent, materialize_snapshot, read_event_stream
+from specify_cli.status.operator_acts import DISCONTINUED_KEY
 from tests._support.operator_acts import attestation
 from tests.terminus.post_approval_support import build_post_approval_mission, cancel_wp02
 
@@ -69,6 +70,15 @@ def test_non_attestation_shapes_are_not_recognised(annotation: InnerStateChanged
 
 def test_a_later_move_voids_the_attestation() -> None:
     assert ca.attestation_stamps([_CANCELED, _event(3, "WP02", Lane.CANCELED, Lane.IN_PROGRESS)], [_attestation(2)]) == {}
+
+
+def test_taking_discontinued_work_up_again_voids_the_attestation() -> None:
+    """What the operator checked says nothing about the work that follows, also once it is discontinued again."""
+    stopped, resumed = (_attestation(seq, policy_metadata={DISCONTINUED_KEY: value}) for seq, value in ((2, True), (4, False)))
+    stopped_again = _attestation(5, policy_metadata={DISCONTINUED_KEY: True})
+
+    assert set(ca.attestation_stamps([], [stopped, _attestation(3)])) == {"WP02"}
+    assert ca.attestation_stamps([], [stopped, _attestation(3), resumed, stopped_again]) == {}
 
 
 def test_a_migration_row_or_another_work_packages_move_does_not_void_it() -> None:
