@@ -326,5 +326,9 @@ of which stays as written apart from the clause named here:
 lane sync is then refused stays claimed, and the command says so and names the remedies.
 
 **Files an earlier release committed.** `status.events.jsonl` and `status.json` in a Mission directory are that
-Mission's archive. Core does not read them for status, rewrite them or migrate them. The guards that protect a
-committed log from losing rows stay until they are retired as their own work (WP07 of the Mission above).
+Mission's archive. Core does not read them for status, rewrite them or migrate them. The guards that
+compared such a log with its committed copy are retired with its writers.
+
+**Committing the ledger is the user's.** Core commits nothing under `kitty-events/`. A landing whose push or
+cleanup failed can therefore be resumed after that folder was committed: changes to ledger files alone never
+count as a change to the verified landing.

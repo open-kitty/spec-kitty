@@ -136,7 +136,7 @@ Worktree isolation covers **lanes within one mission** — each lane worktree
 has its own HEAD, index, and working directory, so parallel WPs in the same
 mission cannot collide. It does **not** cover **two different missions
 sharing the same primary checkout**. Mission-lifecycle commands (`mission
-create`, status commits, `move-task`, backfill-topology) run against the
+create`, `finalize-tasks`, backfill-topology) run against the
 primary checkout's HEAD, branch, and index — the same ones every worktree's
 `.git` file ultimately points back to — and there is no cross-mission lock
 around those mutations. Two mission drivers issuing git operations from the

@@ -466,7 +466,7 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
 ## Execution Workspace Strategy (2.x)
 
 - **Coord/primary partition** (canonical, operator-confirmed): coord = lifecycle surfaces
-  (status, notes, trace, issue-matrix, `move-task`); primary = stable planning (spec/plan/WP
+  (notes, trace, issue-matrix, review cycles); status is in the ledger under `kitty-events/`, on neither; primary = stable planning (spec/plan/WP
   outlines). Missions with no coordination topology (`SINGLE_BRANCH` / `LANES`) route
   everything to primary. Planning commands may be invoked from the repo root — no worktree is
   required to run `/spec-kitty.specify` / `/spec-kitty.plan` / `/spec-kitty.tasks`.
