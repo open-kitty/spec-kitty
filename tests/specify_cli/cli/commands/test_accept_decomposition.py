@@ -60,6 +60,7 @@ def _fake_summary(*, ok: bool) -> SimpleNamespace:
         ok=ok,
         warnings=[],
         lanes={},
+        work_packages=[],
         feature=_SLUG,
         skipped_checks=[],
         blocked_checks=[],

@@ -40,7 +40,7 @@ from specify_cli.status.transition_pipeline import prepare_transition
 from specify_cli.status.transitions import validate_transition
 from specify_cli.status.validate import validate_transition_legality
 from specify_cli.status.wp_metadata import WPMetadata
-from tests._support.mission_definition import foundation_lifecycle, record_mission_type
+from tests._support.mission_definition import foundation_lifecycle, record_dependency_states, record_mission_type
 from tests._support.served_rows import state_mission_ledger
 from tests._support.status_seed import seed_status_event, seed_status_events
 from tests.status.conftest import seed_wp_to_planned
@@ -157,6 +157,28 @@ def test_flat_shell_refuses_verdictless_claim_of_dep_blocked_wp(feature_dir: Pat
 
     with pytest.raises(TransitionError, match="unsatisfied dependencies"):
         emit_status_transition(_claim_request(feature_dir, "WP02"))
+
+
+def test_the_states_the_lifecycle_names_decide_what_satisfies_a_dependency(feature_dir: Path) -> None:
+    """Operator ruling 2026-12-30: under ``satisfied_by: [done]`` an approved dependency does not open the claim; a done one does."""
+    record_dependency_states(feature_dir, "done")
+    _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED)
+
+    with pytest.raises(TransitionError, match="unsatisfied dependencies"):
+        emit_status_transition(_claim_request(feature_dir, "WP02"))
+
+    seed_status_event(feature_dir, _event("WP01", Lane.APPROVED, Lane.DONE))
+    assert emit_status_transition(_claim_request(feature_dir, "WP02")).to_lane == Lane.CLAIMED
+
+
+def test_a_dependency_the_operator_discontinued_does_not_hold_its_dependents(feature_dir: Path) -> None:
+    """It keeps the state it stood in, which no lifecycle names, so the operator's recorded reason answers instead."""
+    from specify_cli.coordination.operator_act import record_discontinuation
+
+    record_dependency_states(feature_dir, "done")
+    _dependent_pair(feature_dir, Lane.CLAIMED, Lane.IN_PROGRESS)
+    record_discontinuation(repo_root=feature_dir.parents[1], feature_dir=feature_dir, mission_slug=_SLUG, wp_id="WP01", reason="scope removed", actor="operator")
+    assert emit_status_transition(_claim_request(feature_dir, "WP02")).to_lane == Lane.CLAIMED
 
 
 # ── T021: the tri-state field and the guard clause (FR-012, C-004) ────────────

@@ -15,6 +15,7 @@ text byte-identical, and the ``pr`` and ``checklist`` arms are unchanged.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -33,6 +34,7 @@ from specify_cli.lanes.branch_naming import PLANNING_LANE_ID
 from specify_cli.lanes.landing_route import _has_lanes_to_consolidate
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from specify_cli.status import Standing
 from tests.specify_cli.test_acceptance_regressions import _FEATURE_SLUG, _create_test_feature, _seed_lane_gate
 
 pytestmark = pytest.mark.fast
@@ -66,6 +68,8 @@ def _with_lanes_still_to_consolidate(summary: AcceptanceSummary) -> AcceptanceSu
     lanes: dict[str, list[str]] = {lane: [] for lane in summary.lanes}
     lanes["approved"] = ["WP01"]
     object.__setattr__(summary, "lanes", lanes)
+    waiting = [replace(wp, standing=Standing.ACCEPTED) if wp.work_package_id == "WP01" else wp for wp in summary.work_packages]
+    object.__setattr__(summary, "work_packages", waiting)
     return summary
 
 

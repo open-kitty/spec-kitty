@@ -197,8 +197,9 @@ SNAPSHOTS: dict[str, str] = {
                 "review window; see it with `git show <sha>`."
             ),
             (
-                "commit <sha> ('src/pkg/canceled.py') on branch 'kitty/mission-terminus-01M6Y9P2-lane-a' (lane-a) was committed "
-                "before WP01's review window opened, and no work package's newest approval comes before it, so it is in no work "
+                "commit <sha> ('src/pkg/canceled.py') on branch 'kitty/mission-terminus-01M6Y9P2-lane-a' (lane-a) is work of WP02, "
+                "which is in 'canceled' and is kept out of the landing; it was committed before WP01's review window opened, "
+                "and no work package's newest approval comes before it, so it is in no work "
                 "package's review window; see it with `git show <sha>`."
             ),
             (

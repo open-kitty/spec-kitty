@@ -146,7 +146,7 @@ def test_follow_up_is_idempotent(tmp_path: Path, monkeypatch, stubbed_events: St
     first = _invoke(repo, "follow-up", _MID8, "--commit", _SHA)
     assert first.exit_code == 0
     # Supplied by hand: the history now holds that follow-up (the stub derives no read from writes).
-    path = f"/missions/{_ULID}/history?eventType=MissionReopened&eventType=FollowUpRecorded&order=asc&limit=500"
+    path = f"/missions/{_ULID}/history?eventType=MissionCancelled&eventType=MissionReopened&eventType=FollowUpRecorded&order=asc&limit=500"
     row = (
         FOLLOW_UP_RECORDED,
         "2026-02-02T00:00:00+00:00",

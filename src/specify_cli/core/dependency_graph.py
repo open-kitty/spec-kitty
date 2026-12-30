@@ -14,7 +14,7 @@ from typing import Any
 
 from specify_cli.status import Lane
 from specify_cli.status import WorkPackageStartRejected
-from specify_cli.status import is_finished, read_wp_frontmatter
+from specify_cli.status import read_wp_frontmatter, satisfies_dependency
 
 
 @dataclass(frozen=True)
@@ -31,16 +31,15 @@ class DependencyReadiness:
 
 
 def dependency_readiness_for_wp(wp_id: str, dependencies: Iterable[str], work_packages: Mapping[str, Mapping[str, Any]]) -> DependencyReadiness:
-    """Return whether every dependency has reached an acceptable end.
+    """Return whether every dependency is satisfied.
 
-    *work_packages* are the served status rows; :func:`~specify_cli.status.is_finished` decides from
-    each row's standing, whatever its state is called: accepted work (``done`` is recorded only when the
-    whole Mission lands, so waiting for it would deadlock every dependency chain), landed or concluded
-    work, and work that ended without landing, or that an operator discontinued, with an operator's
-    reason. A dependency with no row, or with no standing, is not ready.
+    *work_packages* are the served status rows, and :func:`~specify_cli.status.satisfies_dependency` reads the
+    answer from each: the states the lifecycle's ``dependency-ready`` guard names satisfy, and a lifecycle that
+    names none accepts any work package that reached an acceptable end. Work an operator discontinued satisfies
+    with their recorded reason. A dependency with no row is not ready.
     """
     deps = tuple(dependencies)
-    return DependencyReadiness(wp_id=wp_id, dependencies=deps, unsatisfied=tuple(dep for dep in deps if not is_finished(work_packages.get(dep))))
+    return DependencyReadiness(wp_id=wp_id, dependencies=deps, unsatisfied=tuple(dep for dep in deps if not satisfies_dependency(work_packages.get(dep))))
 
 
 def parse_wp_dependencies(wp_file: Path) -> list[str]:

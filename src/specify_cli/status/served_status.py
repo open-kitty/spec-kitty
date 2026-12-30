@@ -25,7 +25,8 @@ from specify_cli.status.ledger_services import read_seam
 from specify_cli.status._mission_home import mission_home
 from specify_cli.status.mission_rows import MissionRowRefused
 from specify_cli.status.operator_acts import discontinuations
-from specify_cli.status.standing import INCORPORATION_KEY, Standing, ends_unlanded, landing_needs_history, recorded_standing, standing_of
+from specify_cli.status_lanes import has_operator_provenance
+from specify_cli.status.standing import DEPENDENCY_KEY, INCORPORATION_KEY, Standing, ends_unlanded, landing_needs_history, recorded_standing, standing_of
 from specify_cli.status.work_states import work_states
 from specify_cli.status.reducer import REVIEW_RESULT_EVENT, REVIEW_RESULT_SUPERSEDED
 from specify_cli.status.models import (
@@ -103,6 +104,7 @@ def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     _mark_superseded_verdicts(work, stream, states)
     _mark_standings(work, stream, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
     _mark_discontinued(stream, states)
+    _mark_dependency_answers(work, states)
     held = Counter(str(state["lane"]) for state in states.values() if "lane" in state)
     return StatusSnapshot(
         mission_slug=identity.mission_slug,
@@ -209,6 +211,20 @@ def _mark_discontinued(stream: EventStream, states: Mapping[str, dict[str, Any]]
         if row is not None and recorded_standing(row) is not Standing.LANDED:
             row[INCORPORATION_KEY] = Standing.DISCONTINUED.value
             row.update(cancellation_reason=act.delta.note, reason_source="operator")
+
+
+def _mark_dependency_answers(work: MissionWork | None, states: Mapping[str, dict[str, Any]]) -> None:
+    """Record on each row whether it satisfies a dependency, where the lifecycle's ``dependency-ready`` guard names the states that do.
+
+    A work package an operator discontinued keeps its state, so the operator's recorded reason satisfies instead.
+    """
+    declared = work.lifecycle.dependency_states() if work is not None and work.lifecycle is not None else None
+    if declared is None:
+        return
+    satisfying, with_reason = declared
+    for row in states.values():
+        reasoned = row.get("lane") in with_reason or recorded_standing(row) is Standing.DISCONTINUED
+        row[DEPENDENCY_KEY] = row.get("lane") in satisfying or (reasoned and has_operator_provenance(row))
 
 
 def served_stream(feature_dir: Path) -> EventStream:

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
 
 __all__ = [
+    "DEPENDENCY_KEY",
     "INCORPORATION_KEY",
     "Standing",
     "accepted_states",
@@ -49,6 +50,7 @@ __all__ = [
     "is_undeclared",
     "landing_needs_history",
     "recorded_standing",
+    "satisfies_dependency",
     "standing_of",
     "unfinished_wp_ids",
     "unlanded_wp_ids",
@@ -57,6 +59,10 @@ __all__ = [
 
 #: The key of a served work-package row that carries its :class:`Standing`.
 INCORPORATION_KEY = "incorporation"
+
+#: The key of a served row that says whether its work package satisfies one that depends on it, by the config of
+#: the recorded ``dependency-ready`` guard. Absent when the lifecycle configures none.
+DEPENDENCY_KEY = "satisfies_dependency"
 
 
 class Standing(StrEnum):
@@ -203,6 +209,16 @@ def is_delivered(row: Mapping[str, Any] | None) -> bool:
 def is_finished(row: Mapping[str, Any] | None) -> bool:
     """Whether the work package in *row* reached an acceptable end (:func:`finishes`)."""
     return finishes(recorded_standing(row), operator_reason=has_operator_provenance(row))
+
+
+def satisfies_dependency(row: Mapping[str, Any] | None) -> bool:
+    """Whether the work package in *row* satisfies one that depends on it.
+
+    The Mission's lifecycle decides, where its ``dependency-ready`` guard names the states that do
+    (:data:`DEPENDENCY_KEY`); otherwise an acceptable end does (:func:`is_finished`).
+    """
+    declared = (row or {}).get(DEPENDENCY_KEY)
+    return is_finished(row) if declared is None else bool(declared)
 
 
 def unlanded_wp_ids(work_packages: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:

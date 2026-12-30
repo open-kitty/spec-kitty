@@ -1076,6 +1076,10 @@ def _resolve_git_context(repo_root: Path) -> tuple[str | None, Path, Path, tuple
     return branch, worktree_root, primary_repo_root, git_dirty
 
 
+def _unreadable_status(feature: str, exc: StoreError) -> AcceptanceError:
+    return AcceptanceError(f"The status of mission '{feature}' could not be read: {exc}")
+
+
 def _collect_snapshot_wps(
     feature: str,
     feature_dir: Path,
@@ -1100,7 +1104,7 @@ def _collect_snapshot_wps(
     try:
         snapshot = materialize_snapshot(feature_dir)
     except StoreError as exc:
-        raise AcceptanceError(f"The status of mission '{feature}' could not be read: {exc}") from exc
+        raise _unreadable_status(feature, exc) from exc
     # ``snapshot`` comes from mypy-skipped status modules (#7334): the typed
     # local keeps the return honest instead of leaking ``Any``.
     work_packages: dict[str, dict[str, Any]] = snapshot.work_packages
@@ -1491,7 +1495,10 @@ def collect_feature_summary(
         owned=owned,
     )
 
-    cancelled = cancelled_mission_refusal(feature_dir)
+    try:
+        cancelled = cancelled_mission_refusal(feature_dir)
+    except StoreError as exc:
+        raise _unreadable_status(feature, exc) from exc
     activity_issues: list[str] = [] if cancelled is None else [cancelled]
     skipped_checks: list[AcceptanceCheckDiagnostic] = []
     blocked_checks: list[AcceptanceCheckDiagnostic] = []

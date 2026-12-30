@@ -297,6 +297,21 @@ def record_with_edges(feature_dir: Path, *edges: tuple[str, str]) -> None:
         record_mission_type(feature_dir, source=definition)
 
 
+def record_dependency_states(feature_dir: Path, *satisfied_by: str) -> None:
+    """Record the software-dev that :func:`ensure_recorded_lifecycle` records, its ``dependency-ready`` guard naming only *satisfied_by*."""
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        definition = Path(staging) / "software-dev"
+        shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
+        (path,) = (definition / "lifecycles").glob("*.lifecycle.yaml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for transition in data["transitions"]:
+            for entry in transition.get("guard", ()):
+                if entry["ref"] == "dependency-ready":
+                    entry["config"] = {"satisfied_by": list(satisfied_by)}
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        record_mission_type(feature_dir, source=definition)
+
+
 #: Foundation states under one another's names: what is accepted is called ``blocked``, what landed ``approved``,
 #: what is kept out of the landing ``done``, and what is on hold ``canceled``. Core still limits a lifecycle to its
 #: own state names, so a permutation is the furthest a name can be from what the state means.

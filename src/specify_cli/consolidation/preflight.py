@@ -625,9 +625,12 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str], *, owned
     """
     from specify_cli.status import accepted_states, resolve_work_package_lifecycle, weakest_review_separation
 
+    recorded = sorted(set(wp_ids))
+    if not recorded:  # a Mission without work packages records no lifecycle to read either
+        return []
     accepting = accepted_states(resolve_work_package_lifecycle(feature_dir, owned=owned))
     lines: list[str] = []
-    for wp_id in sorted(set(wp_ids)):
+    for wp_id in recorded:
         reviewer = _accepting_actor(feature_dir, wp_id, accepting)
         implementers = _implementer_identities(feature_dir, wp_id)
         if reviewer and weakest_review_separation(implementers, reviewer) == "profile":

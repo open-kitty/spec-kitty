@@ -667,7 +667,7 @@ planned → claimed → in_progress → for_review → in_review → approved �
 ```
 `blocked` reachable from all non-terminal. `canceled` reachable from all. Terminal: `done`, `canceled` (force required to leave).
 
-**Dependency gating:** WPs with `dependencies` frontmatter cannot be claimed/implemented until every dependency is `approved` or `done`. Computed by `dependency_readiness_for_wp()` (`src/specify_cli/core/dependency_graph.py`). `approved` satisfies the gate — gating on `done` only would deadlock same-mission chains. Re-invoking `implement` on an `in_progress` WP is a no-op resume (not re-gated).
+**Dependency gating:** WPs with `dependencies` frontmatter cannot be claimed/implemented until every dependency is satisfied. The recorded lifecycle's `dependency-ready` config decides which states satisfy (Operator ruling 2026-12-30; the foundation names `approved` and `done`, and `canceled` with an operator's reason); a lifecycle that names none accepts any acceptable end, and work an operator discontinued satisfies with their reason (`status/standing.py::satisfies_dependency`). Computed by `dependency_readiness_for_wp()` (`src/specify_cli/core/dependency_graph.py`). `approved` satisfies the gate — gating on `done` only would deadlock same-mission chains. Re-invoking `implement` on an `in_progress` WP is a no-op resume (not re-gated).
 
 **Quick status check (recommended for agents):**
 ```bash

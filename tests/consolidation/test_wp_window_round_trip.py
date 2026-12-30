@@ -24,7 +24,6 @@ from specify_cli.status import (
     window_open_of,
 )
 from specify_cli.status.lane_head import LaneHeadReading
-from specify_cli.status.models import TransitionRequest
 from specify_cli.status.transition_pipeline import _wp_window_value
 from specify_cli.status.wp_window import GAP_DETAIL_MAX_LENGTH, CaptureCause
 from tests._support.standing import foundation_work_states
@@ -37,8 +36,7 @@ _LONG_DETAIL = "d" * (GAP_DETAIL_MAX_LENGTH + 400)
 
 
 def _written(reading: LaneHeadReading) -> dict[str, Any]:
-    request = TransitionRequest(mission_slug="m", wp_id="WP01", to_lane="claimed", actor="claude")
-    value = _wp_window_value(request, reading, Lane.CLAIMED)
+    value = _wp_window_value(reading, opens=True)
     assert value is not None
     return value
 

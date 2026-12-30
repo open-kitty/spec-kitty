@@ -154,7 +154,7 @@ records nothing. Only `review-independent` reads a role, as its entry's config n
 
 | Built-in | Checks |
 |---|---|
-| `dependency-ready` | every declared dependency is approved or done; no verdict supplied passes |
+| `dependency-ready` | every declared dependency is in a state the guard's `satisfied_by` names, or in one `satisfied_with_operator_reason` names with an operator's recorded reason; work an operator discontinued satisfies too; no verdict supplied passes |
 | `implementation-ready` | subtasks are complete, implementation evidence is present, and the work package's recorded work window holds a change to its `owned_files` (`consolidation.wp_evidence.owned_change_verdict`: from the `wp_window` its opening move recorded to the head of the branch its work is written to; an owned checkout is judged in its own checkout). An authored `owned_files: []` declares that the work package owes no implementation, and passes. A key left out declares nothing, so no change matches it and the guard fails. A window that was not recorded or cannot be read, or ownership that cannot be read, is indeterminate |
 | `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference) |
 | `review-independent` | every reviewer of the work package is separated from every implementer, over its recorded transitions since the last restarting event, under the separation rule the entry's config states (packs contract 0.1.0-rc.8; its config schema is the contract's). Open Packs v0.6.0 states the Operator's rule: the roles differ, and the profile or the tool differs. A dimension recorded on one side only never separates. No reviewer or no implementer in the window is indeterminate |
