@@ -1120,6 +1120,7 @@ pages:
     - {slug: "amendment-2026-10-22-the-boundary-covers-public-symbols-not-only-the-public-package-6607", text: "Amendment 2026-10-22: the boundary covers public symbols, not only the public package (#6607)", level: 2}
     - {slug: "amendment-2026-10-29-accepted-the-events-services-live-in-spec-kitty-events", text: "Amendment 2026-10-29 (Accepted): the events services live in spec-kitty-events", level: 2}
     - {slug: "amendment-2026-12-17-officially-released-versions-from-each-package-s-distribution-channel", text: "Amendment 2026-12-17: officially released versions from each package's distribution channel", level: 2}
+    - {slug: "amendment-2026-12-30-the-events-package-leaves-core-the-generated-clients-take-its-place-8538", text: "Amendment 2026-12-30: the events package leaves Core; the generated clients take its place (#8538)", level: 2}
   - path: "docs/adr/3.x/2026-04-26-1-contract-pinning-resolved-version.md"
     title: "ADR: Contract Pinning to the Resolved Package Version"
     divio_type: "none"
@@ -1136,6 +1137,7 @@ pages:
     - {slug: "alternative-b-pin-contract-tests-to-pyproject-toml-ranges-e-g-4-0-5", text: "Alternative B — Pin contract tests to `pyproject.toml` ranges (e.g. \">=4.0,<5\")", level: 3}
     - {slug: "alternative-c-generate-the-snapshot-at-test-time", text: "Alternative C — Generate the snapshot at test time", level: 3}
     - {slug: "references", text: "References", level: 2}
+    - {slug: "amendment-2026-12-30-retired-with-the-events-package-8538", text: "Amendment 2026-12-30: retired with the events package (#8538)", level: 2}
   - path: "docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md"
     title: "ADR: Cross-Repo E2E as a Hard Mission-Review Gate"
     divio_type: "none"
@@ -3009,6 +3011,7 @@ pages:
     - {slug: "amendment-2026-12-29-core-reads-and-writes-status-through-the-services", text: "Amendment 2026-12-29: Core reads and writes status through the services", level: 2}
     - {slug: "amendment-2026-12-30-the-python-oracle-and-the-lock-interop-peer-leave-core-d-7", text: "Amendment 2026-12-30: the Python oracle and the lock-interop peer leave Core (D-7)", level: 2}
     - {slug: "amendment-2026-12-30-core-keeps-the-ledgers-in-git-on-a-branch-of-their-own", text: "Amendment 2026-12-30: Core keeps the ledgers in git, on a branch of their own", level: 2}
+    - {slug: "amendment-2026-12-30-accepted-next-s-progression-is-recorded-through-events-8538", text: "Amendment 2026-12-30 (Accepted): `next`'s progression is recorded through Events (#8538)", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md"
     title: "ADR: the docsite is built with doc-kitty, consumed as a pinned git dependency, at directory URLs with every legacy URL redirected"
     divio_type: "none"
@@ -6475,7 +6478,6 @@ pages:
     - {slug: "testing-unreleased-main-or-a-pull-request", text: "Testing Unreleased Main or a Pull Request", level: 3}
     - {slug: "test-isolation", text: "Test Isolation", level: 3}
     - {slug: "troubleshooting-version-issues", text: "Troubleshooting Version Issues", level: 3}
-    - {slug: "troubleshooting-shared-package-import-issues", text: "Troubleshooting Shared Package Import Issues", level: 3}
     - {slug: "how-test-isolation-works", text: "How Test Isolation Works", level: 3}
     - {slug: "submitting-a-pull-request", text: "Submitting a pull request", level: 2}
     - {slug: "issue-and-pull-request-labels", text: "Issue and pull-request labels", level: 2}
@@ -6601,21 +6603,10 @@ pages:
     - {slug: "when-it-goes-red", text: "When it goes red", level: 2}
     - {slug: "regenerate", text: "Regenerate", level: 2}
     - {slug: "fix-a-red", text: "Fix a red", level: 2}
-  - path: "docs/development/how-to/contract-pinning.md"
-    title: "Contract pinning workflow (`spec-kitty-events`)"
-    divio_type: "how-to"
-    abstract: "The contract-pinning workflow for spec-kitty-events: how tests/contract pin a resolved package version, why it exists, and the ADR and mission authority behind it."
-    anchors:
-    - {slug: "why-this-exists", text: "Why this exists", level: 2}
-    - {slug: "the-two-step-bump-workflow", text: "The two-step bump workflow", level: 2}
-    - {slug: "what-the-snapshot-script-does-and-does-not-do", text: "What the snapshot script does and does not do", level: 2}
-    - {slug: "what-happens-when-you-forget-step-2", text: "What happens when you forget step 2", level: 2}
-    - {slug: "snapshot-lifetime", text: "Snapshot lifetime", level: 2}
-    - {slug: "related", text: "Related", level: 2}
   - path: "docs/development/how-to/local-overrides.md"
     title: "Local Overrides for Cross-Package Development"
     divio_type: "how-to"
-    abstract: "Dev-only patterns for editable cross-package installs of spec-kitty-events, and why committing [tool.uv.sources] path overrides in pyproject.toml is prohibited."
+    abstract: "Dev-only patterns for editable installs of a sibling package, and why committing [tool.uv.sources] path overrides in pyproject.toml is prohibited."
     anchors:
     - {slug: "pattern-a-ad-hoc-editable-installs", text: "Pattern A — ad-hoc editable installs", level: 2}
     - {slug: "pattern-b-a-personal-pyproject-local-toml", text: "Pattern B — a personal `pyproject.local.toml`", level: 2}
@@ -6849,12 +6840,12 @@ pages:
   - path: "docs/development/reference/events-in-core.md"
     title: "Events in core"
     divio_type: "reference"
-    abstract: "Contributor rules for writing and reading event logs in core today, what not to do, and how to adopt a new spec-kitty-events release without a red nightly."
+    abstract: "Contributor rules for writing and reading event logs in core today, what not to do, and how to adopt a new Events release."
     anchors:
     - {slug: "writing-events", text: "Writing events", level: 2}
     - {slug: "appending-to-an-event-log-interim", text: "Appending to an event log (interim)", level: 2}
     - {slug: "reading-events", text: "Reading events", level: 2}
-    - {slug: "adopting-a-new-spec-kitty-events-release", text: "Adopting a new `spec-kitty-events` release", level: 2}
+    - {slug: "adopting-a-new-events-release", text: "Adopting a new Events release", level: 2}
     - {slug: "see-also", text: "See also", level: 2}
   - path: "docs/development/reference/issue-matrix-verdicts.md"
     title: "Issue-Matrix Verdict Reference"
@@ -6889,7 +6880,6 @@ pages:
     divio_type: "reference"
     abstract: "Every core site that reads or writes Event.lamport_clock or the spec-kitty-events ordering keys, with a verdict and the test that pins it, following spec-kitty-events 11.0."
     anchors:
-    - {slug: "the-contract-this-page-is-written-against", text: "The contract this page is written against", level: 2}
     - {slug: "what-core-does-not-do", text: "What core does not do", level: 2}
     - {slug: "consumers-and-why-each-one-is-safe", text: "Consumers, and why each one is safe", level: 2}
     - {slug: "residual", text: "Residual", level: 2}
@@ -7520,7 +7510,6 @@ pages:
     - {slug: "5-stale-agent-configuration", text: "5. Stale agent configuration", level: 3}
     - {slug: "6-corrupted-config-file", text: "6. Corrupted config file", level: 3}
     - {slug: "7-worktree-linkage-broken", text: "7. Worktree linkage broken", level: 3}
-    - {slug: "8-shared-package-imports-resolve-as-a-namespace-package", text: "8. Shared package imports resolve as a namespace package", level: 3}
     - {slug: "safety-warning-remove-orphaned-and-shared-directories", text: "Safety warning: --remove-orphaned and shared directories", level: 2}
     - {slug: "quick-reference-recovery-table", text: "Quick-reference recovery table", level: 2}
     - {slug: "see-also", text: "See Also", level: 2}
@@ -7759,7 +7748,7 @@ pages:
     - {slug: "option-a-finish-the-work-first", text: "Option A: finish the work first", level: 3}
     - {slug: "option-b-upgrade-then-start-the-missions-again", text: "Option B: upgrade, then start the Missions again", level: 3}
     - {slug: "the-steps-for-a-project-coming-from-3-2-7", text: "The steps for a project coming from 3.2.7", level: 3}
-    - {slug: "a-mission-advanced-directly-on-a-protected-main", text: "A Mission advanced directly on a protected `main`", level: 3}
+    - {slug: "mission-events-jsonl-is-no-longer-used", text: "`mission-events.jsonl` is no longer used", level: 3}
     - {slug: "what-else-the-upgrade-reports", text: "What else the upgrade reports", level: 3}
     - {slug: "3-re-author-governance-and-template-overrides", text: "3. Re-author governance and template overrides", level: 2}
     - {slug: "what-the-upgrade-reports", text: "What the upgrade reports", level: 3}
@@ -8675,7 +8664,7 @@ pages:
   - path: "docs/migrations/retrospective-events-upstream.md"
     title: "Cutover Runbook: Retrospective Events — Local to Upstream"
     divio_type: "how-to"
-    abstract: "Cutover runbook for moving retrospective events from local emission to the upstream spec_kitty_events package, pending its release: the steps and the relevant ADR."
+    abstract: "Cutover runbook for moving retrospective events from local emission to the upstream spec_kitty_events package. Retired: Spec Kitty no longer uses that package."
     anchors:
     - {slug: "background", text: "Background", level: 2}
     - {slug: "t065-upstream-issue-placeholder", text: "T065 — Upstream issue placeholder", level: 2}
