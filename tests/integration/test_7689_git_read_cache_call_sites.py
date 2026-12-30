@@ -119,6 +119,30 @@ def test_current_branch_follows_a_checkout(repo: Path, spawns: GitSpawns) -> Non
         assert get_current_branch(repo) is None
 
 
+@pytest.mark.parametrize(
+    ("read", "answer"),
+    [
+        (get_current_branch, "main"),
+        (_repo_supports_transactions, True),
+        (lambda repo: _local_branch_exists(repo, "side"), True),
+        (lambda repo: _target_ref_exists(repo, "side"), True),
+    ],
+    ids=["current-branch", "supports-transactions", "local-branch", "target-ref"],
+)
+def test_a_failed_git_is_asked_again(repo: Path, read: Callable[[Path], object], answer: object) -> None:
+    """One failed git must not decide the rest of the command."""
+
+    def failing(argv: list[str], *, check: bool = False, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if check:
+            raise subprocess.CalledProcessError(128, argv)
+        return subprocess.CompletedProcess(argv, 128, "", "fatal: transient")
+
+    with git_read_cache_scope():
+        with mock.patch("subprocess.run", failing):
+            assert not read(repo)
+        assert read(repo) == answer
+
+
 def test_origin_head_follows_set_head(repo: Path, spawns: GitSpawns) -> None:
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "update-ref", "refs/remotes/origin/side", "side")

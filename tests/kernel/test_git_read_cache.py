@@ -372,6 +372,23 @@ def test_a_linked_checkout_shares_ref_entries_with_its_repository(repo: Path, tm
 # --------------------------------------------------------------------------- landing folds (#7689)
 
 
+def test_a_symlink_into_another_repository_follows_that_repository(repo: Path, tmp_path: Path) -> None:
+    """Git works in the physical directory, so the link's own repository says nothing about the answer."""
+    (repo / "inner").mkdir()
+    holder = tmp_path / "holder"
+    holder.mkdir()
+    _git(holder, "init", "-q", "-b", "main")
+    link = holder / "link"
+    link.symlink_to(repo / "inner", target_is_directory=True)
+    read = _tip(link, "refs/heads/side")
+    with git_read_cache_scope():
+        before = _read_tip(link, read, "refs/heads/side")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "two")
+        _git(repo, "update-ref", "refs/heads/side", "HEAD")
+        after = _read_tip(link, read, "refs/heads/side")
+    assert after == f"0:{_git(repo, 'rev-parse', 'side')}" != before
+
+
 def test_a_reftable_repository_runs_every_read_uncached(repo: Path) -> None:
     """The fingerprint models the files ref backend only; a reftable repository bypasses the cache."""
     config = repo / ".git" / "config"

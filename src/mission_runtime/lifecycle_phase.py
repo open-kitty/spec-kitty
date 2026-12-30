@@ -224,6 +224,7 @@ def _target_ref_exists(repo_root: Path, target_branch: str) -> bool:
                 timeout=_GIT_PROBE_TIMEOUT,
                 check=False,
             ),
+            store_if=lambda answer: answer.returncode in (0, 1),  # a failed probe is asked again
         )
     except subprocess.TimeoutExpired as exc:
         raise LifecyclePhaseProbeError(f"git rev-parse --verify refs/heads/{target_branch!r} timed out in {repo_root}") from exc

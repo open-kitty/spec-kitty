@@ -306,7 +306,8 @@ def _locate(cwd: Path) -> _Repo | None:
     if _redirects(None):
         return None
     try:
-        start = Path(os.path.abspath(cwd))
+        # The physical directory, as git sees it: a symlink into another repository must not be keyed by the one that holds the link.
+        start = Path(os.path.realpath(cwd))
     except (OSError, ValueError):
         return None
     for directory in (start, *start.parents):

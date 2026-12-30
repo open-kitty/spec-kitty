@@ -150,8 +150,15 @@ def get_current_branch(path: Path | None = None) -> str | None:
     repo_path = (path or Path.cwd()).resolve()
     # #7689: the checked-out branch is a function of the checkout's HEAD file
     # alone; inside a git read cache scope a repeat spawns nothing until HEAD
-    # changes (a checkout, a branch switch, a detach).
-    return cached_git_read(repo_path, ("current-branch",), lambda: _read_current_branch(repo_path), depends=Depends(head=True))
+    # changes (a checkout, a branch switch, a detach). ``None`` also stands for a git
+    # that failed, so it is never reused.
+    return cached_git_read(
+        repo_path,
+        ("current-branch",),
+        lambda: _read_current_branch(repo_path),
+        depends=Depends(head=True),
+        store_if=lambda branch: branch is not None,
+    )
 
 
 def _read_current_branch(repo_path: Path) -> str | None:

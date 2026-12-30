@@ -163,7 +163,7 @@ def _current_branch(repo_root: Path) -> str:
 
 
 def _repo_supports_transactions(repo_root: Path) -> bool:
-    """Whether *repo_root* is inside a work tree (#7848: read once per checkout and config state)."""
+    """Whether *repo_root* is inside a work tree (#7848: a yes is read once per checkout and config state; a no may be a failed git and is asked again)."""
 
     def read() -> bool:
         result = subprocess.run(
@@ -174,7 +174,7 @@ def _repo_supports_transactions(repo_root: Path) -> bool:
         )
         return result.returncode == 0 and result.stdout.strip() == "true"
 
-    return cached_git_read(repo_root, ("is-inside-work-tree", str(repo_root)), read, depends=Depends(head=True, config=True))
+    return cached_git_read(repo_root, ("is-inside-work-tree", str(repo_root)), read, depends=Depends(head=True, config=True), store_if=bool)
 
 
 def _transaction_dir_name(mission_slug: str, mid8: str) -> str:

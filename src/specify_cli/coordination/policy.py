@@ -64,6 +64,7 @@ def _local_branch_exists(repo_root: Path, branch: str) -> bool:
             errors="replace",
             check=False,
         ),
+        store_if=lambda answer: answer.returncode in (0, 1),  # a failed probe is asked again
     )
     return result.returncode == 0
 
