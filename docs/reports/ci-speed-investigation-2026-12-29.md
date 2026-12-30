@@ -31,7 +31,7 @@ These figures cover the `CI Modules` workflow only. "Wall time" runs from the st
 
 **Read the last row's wall time with care.** Those runs were at night, when few other jobs competed for runners. The longest job and the runner time are the fairer comparison. Wall time on a busy day has not been measured since the fixes.
 
-Run ids: four workers only, 52631344639; after all fixes, 52648980388, 52649218261 and 52677558472.
+Run ids: four workers only, 52631344639; after all fixes, 52648980388, 52649218261 and 52677558472. The branch of 52649218261 does not contain the fixes itself; it is counted because GitHub tests a pull request merged with `main`, and it ran the new 21 jobs.
 
 ## What made CI slow
 
