@@ -1145,9 +1145,9 @@ def _add_history_actor(status_dir: Path, wp_id: str, agent: str | None, recorded
     was already checked upfront and is parsed strictly (compact form accepted); without
     it the WP's recorded agent (or ``unknown``) goes through the lenient builder as a
     recorded identity (``recorded=True``), so a recorded seed keeps its seed status
-    (``#6754``) and a recorded profile its source (#6721).
+    (``#6754``) and a recorded agent its profile and source (#6721).
     """
-    from specify_cli.status import actor_from_option, build_status_actor, read_events, recorded_profile_source, role_for_wp
+    from specify_cli.status import actor_from_option, build_status_actor, read_events, recorded_identity, role_for_wp
 
     role = role_for_wp(status_dir, wp_id)
     actor: dict[str, str | None]
@@ -1156,8 +1156,8 @@ def _add_history_actor(status_dir: Path, wp_id: str, agent: str | None, recorded
     else:
         # The identity came out of the log, not from a caller flag: replay it verbatim so a
         # recorded reconstruction seed keeps its seed status (#6754).
-        source = recorded_profile_source(read_events(status_dir), wp_id, recorded_agent)
-        actor = actor_from_option(recorded_agent, role, recorded=True, recorded_source=source)
+        identity, source = recorded_identity(read_events(status_dir), wp_id, recorded_agent, role)
+        actor = actor_from_option(identity, role, recorded=True, recorded_source=source)
     return actor
 
 

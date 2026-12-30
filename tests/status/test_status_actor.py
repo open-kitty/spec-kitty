@@ -14,6 +14,7 @@ Writers emit ``{tool, role, profile, profile_source, model}`` (#6721).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ from specify_cli.status.actor import (
     build_status_actor,
     build_system_actor,
     compose_status_actor,
-    recorded_profile_source,
+    recorded_identity,
     role_for_hop,
     role_for_wp,
     with_planned_profile,
@@ -272,13 +273,30 @@ def test_a_replayed_profile_keeps_the_source_its_row_recorded(tmp_path: Path) ->
     older = {key: value for key, value in flagged.items() if key != "profile_source"}
 
     def source(actor: dict[str, str | None], wp_id: str = "WP01") -> ProfileSource:
-        return recorded_profile_source([_event(actor)], wp_id, "codex::renata")
+        return recorded_identity([_event(actor)], wp_id, "codex::renata", "reviewer")[1]
 
     assert source(flagged) == "flag"
     assert source(older) == "unknown"
     assert source(flagged, "WP02") == "unknown"
     assert actor_from_option("codex::renata", "reviewer", recorded=True, recorded_source=source(flagged)) == flagged
     assert actor_from_option("codex::renata", "reviewer", recorded=True)["profile_source"] == "unknown"
+
+
+def test_a_replayed_bare_agent_is_who_its_newest_move_in_that_role_says(tmp_path: Path) -> None:
+    """A profile named with ``--profile`` is not part of the served agent string, so the moves say it (#6721)."""
+
+    def move(profile: str | None, role: str = "implementer") -> StatusEvent:
+        binding = ResolvedBinding(agent_profile=profile, profile_source=ProfileSource.FLAG if profile else None)
+        return _event(compose_status_actor(role=role, tool="claude", binding=binding))
+
+    ivan, jenny, nobody = move("ivan"), move("jenny"), move(None)
+    planned = replace(nobody, actor=with_planned_profile(nobody.actor, _planning(tmp_path, "agent_profile: python-pedro\n"), "WP01"))
+
+    assert recorded_identity([ivan, jenny, move("renata", "reviewer")], "WP01", "claude", "implementer") == ("claude::jenny", "flag")
+    # A later claim that named nobody is not the earlier agent, and a plan is not a name.
+    for newest in (nobody, planned):
+        assert recorded_identity([ivan, newest], "WP01", "claude", "implementer") == ("claude", "unknown")
+    assert recorded_identity([ivan], "WP01", "claude:opus", "implementer") == ("claude:opus", "unknown")
 
 
 def _event(actor: dict[str, str | None]) -> StatusEvent:
@@ -313,6 +331,7 @@ def test_an_actor_nobody_described_records_the_planned_profile(tmp_path: Path) -
 
     assert planned == {**actor, "profile": "python-pedro", "profile_source": "wp_frontmatter"}
     assert actor_full_identity(planned) == actor_full_identity(actor), "a planned profile never adds identity"
+    assert with_planned_profile(actor, tmp_path, "WP02") == actor, "another work package's plan is not this one's"
 
 
 @pytest.mark.parametrize(

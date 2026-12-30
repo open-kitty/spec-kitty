@@ -62,7 +62,7 @@ __all__ = [
     "MERGE_ACTOR",
     "PERSON_PROFILES",
     "compose_status_actor",
-    "recorded_profile_source",
+    "recorded_identity",
     "role_for_hop",
     "role_for_wp",
     "with_planned_profile",
@@ -72,7 +72,7 @@ __all__ = [
 #: The profile a person's stand-in tool records when no profile is asserted (Decision Moment 01MAVAQ05FVZTF92BXMWVY8KN1):
 #: ``user`` is written when nobody passed ``--agent`` (a person at the CLI); ``operator`` when acting on operator authority.
 #: ``implement-command`` is the stand-in ``spec-kitty implement`` records when nobody passed ``--agent``.
-PERSON_PROFILES: dict[str, str] = {"user": "human", "implement-command": "human", "operator": "operator"}
+PERSON_PROFILES: dict[str, str] = {"user": "human", "human": "human", "implement-command": "human", "operator": "operator"}
 
 #: The identity every merge-time bookkeeping write records (#6722). It stays a plain
 #: string -- the readers project the structured actor back to it -- and both emits and the
@@ -257,7 +257,7 @@ def actor_from_option(
     Otherwise it is parsed like a compact ``--agent``: the bare tool, the model and the
     profile segment; the role segment is ignored (``role`` comes from the action). A profile
     read back from the record is not one the caller named, so with ``recorded=True`` its
-    source is *recorded_source* (:func:`recorded_profile_source`).
+    source is *recorded_source* (:func:`recorded_identity`).
 
     Raises:
         ValueError: When ``recorded`` is false and *actor* is seed-shaped
@@ -281,14 +281,29 @@ def actor_from_option(
     )
 
 
-def recorded_profile_source(events: Iterable[StatusEvent], wp_id: str, identity: str) -> ProfileSource:
-    """Where the newest *wp_id* row naming *identity* says its profile came from; ``unknown`` when none says."""
-    wanted = actor_full_identity(identity)
-    source: str | None = None
-    for event in events:
-        if event.wp_id == wp_id and isinstance(event.actor, Mapping) and actor_full_identity(event.actor) == wanted:
-            source = event.actor.get("profile_source")
-    return ProfileSource(source) if source else ProfileSource.UNKNOWN
+def recorded_identity(events: Iterable[StatusEvent], wp_id: str, identity: str, role: str) -> tuple[str, ProfileSource]:
+    """*identity*, read back from the record, with the profile *wp_id*'s moves recorded for it and where that came from.
+
+    A Mission's row serves the agent as its tool alone when ``--profile`` or a dispatch named the
+    profile. The newest move by that tool in *role* then says who it was; when that move named no
+    profile either, nobody described this actor and *identity* comes back as it was given.
+    A recorded seed or a value that is no compact identity is returned whole.
+    """
+    if identity.startswith(MIGRATION_ACTOR_PREFIX) or len(identity.split(":")) > _COMPACT_AGENT_SEGMENTS:
+        return identity, ProfileSource.UNKNOWN
+    actors = [event.actor for event in events if event.wp_id == wp_id and isinstance(event.actor, Mapping)]
+    actors.reverse()
+    wanted = actor_full_identity(identity) or ""
+    tool, _, rest = wanted.partition(":")
+    model, _, profile = rest.partition(":")
+    if not profile:
+        newest = next((actor for actor in actors if actor.get("role") == role and actor.get("tool") == tool), None)
+        described = actor_full_identity(newest) or ""
+        if described.endswith(":") or (model and not described.startswith(f"{tool}:{model}:")) or not described:
+            return identity, ProfileSource.UNKNOWN
+        identity = wanted = described
+    source = next((actor.get("profile_source") for actor in actors if actor_full_identity(actor) == wanted), None)
+    return identity, ProfileSource(source) if source else ProfileSource.UNKNOWN
 
 
 def with_planned_profile(actor: ActorField, feature_dir: Path, wp_id: str) -> ActorField:
@@ -309,16 +324,15 @@ def with_planned_profile(actor: ActorField, feature_dir: Path, wp_id: str) -> Ac
 
 def _planned_profile(feature_dir: Path, wp_id: str) -> str | None:
     """The ``agent_profile`` authored in *wp_id*'s file, or ``None``."""
+    from specify_cli.core.wp_task_files import match_wp_task_files  # noqa: PLC0415
     from specify_cli.frontmatter import FrontmatterError  # noqa: PLC0415 -- the frontmatter reader imports this package
 
     from ._mission_home import mission_home  # noqa: PLC0415 -- imports emit, which imports this module
-    from .wp_metadata import read_authored_wp_frontmatter, wp_task_files  # noqa: PLC0415
+    from .wp_metadata import read_authored_wp_frontmatter  # noqa: PLC0415
 
     try:
-        for path in wp_task_files(mission_home(feature_dir, "tasks") / "tasks"):
-            if path.stem == wp_id or path.stem.startswith(f"{wp_id}-"):
-                planned = (read_authored_wp_frontmatter(path)[0].agent_profile or "").strip()
-                return planned or None
+        for path in match_wp_task_files(mission_home(feature_dir, "tasks"), wp_id):
+            return (read_authored_wp_frontmatter(path)[0].agent_profile or "").strip() or None
     except (OSError, ValueError, FrontmatterError):
         return None
     return None

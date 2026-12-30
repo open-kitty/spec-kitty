@@ -173,6 +173,29 @@ def test_an_approval_that_names_no_agent_repeats_the_source_of_the_review_claim(
     assert [e["actor"] for e in _lane(_appended(m, before))] == [claim[0]["actor"]]
 
 
+def test_work_handed_in_without_an_agent_repeats_the_profile_the_claim_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hand-in and the note Core prints name no agent; the plan must not replace who claimed the work (#6721)."""
+    from typer.testing import CliRunner
+
+    from specify_cli.cli.commands.agent.tasks import app as tasks_app
+
+    m = h.build_mission(tmp_path, monkeypatch)
+    _with_frontmatter_profile(m)
+    claim = _lane(_move_ok(m, "claimed", "claude", "--profile", "java-jenny") + _move_ok(m, "in_progress", "claude", "--profile", "java-jenny"))
+    h.commit_lane_implementation(m.repo, m.feature_dir)
+    before = len(h.events(m))
+
+    for command in (["add-history", h.WP], ["move-task", h.WP, "--to", "for_review"]):
+        result = CliRunner().invoke(tasks_app, [*command, "--mission", m.mission_slug, "--note", "ready"])
+        assert result.exit_code == 0, result.output
+
+    expected = {"tool": "claude", "role": "implementer", "profile": "java-jenny", "profile_source": "flag", "model": None}
+    assert claim[-1]["actor"] == expected
+    appended = _appended(m, before)
+    assert len(_lane(appended)) == 1 and len(_annotations(appended)) >= 2
+    assert [e["actor"] for e in appended] == [expected] * len(appended)
+
+
 def test_review_override_verdict_note_is_a_reviewer_actor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FR-010: the review-override annotation event carries a reviewer actor; the override record keeps its string."""
     m = h.build_mission(tmp_path, monkeypatch)

@@ -5,7 +5,7 @@ operator decision, left the system writers on bare strings. This module pins the
 decision that closes that boundary:
 
 * :func:`build_system_actor` — the one builder: exactly the written keys, ``role``
-  ``system``, ``profile``/``model`` always ``None``, the identity kept whole in
+  ``system``, ``profile`` ``system``, ``model`` ``None``, the identity kept whole in
   ``tool`` (a ``migration:<id>`` identity is never split as a compact ``--agent``).
 * The decoder pin — ``role: "system"`` crosses ``specify_cli.status.models
   .decode_actor``, and the event survives a ``to_dict`` / ``from_dict`` round-trip.

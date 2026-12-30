@@ -1114,7 +1114,7 @@ def _record_work_package_transition(
 ) -> list[StatusEvent | InnerStateChanged]:
     """Record one durability unit through the EventBridge port; the rows under the ids the ledger minted.
 
-    The one place every work-package row passes, so an actor nobody described gets the profile its
+    The one place every work-package move and note passes, so an actor nobody described gets the profile its
     work package's frontmatter plans here (:func:`.actor.with_planned_profile`).
 
     Imported here because ``specify_cli.events`` sits above this module.

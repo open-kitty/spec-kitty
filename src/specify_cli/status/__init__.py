@@ -140,7 +140,7 @@ from .actor import (
     build_status_actor,
     build_system_actor,
     compose_status_actor,
-    recorded_profile_source,
+    recorded_identity,
     role_for_hop,
     role_for_wp,
 )
@@ -947,7 +947,7 @@ __all__ = [
     "MERGE_ACTOR",
     "role_for_wp",
     "ProfileSource",
-    "recorded_profile_source",
+    "recorded_identity",
     "role_for_hop",
     "emit_status_transition",
     "get_all_wp_lanes",

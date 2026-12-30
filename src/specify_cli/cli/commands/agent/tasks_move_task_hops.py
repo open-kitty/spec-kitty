@@ -38,7 +38,7 @@ from specify_cli.status import (
     build_status_actor,
     emission_event_verdict,
     resolve_lane_alias,
-    recorded_profile_source,
+    recorded_identity,
     role_for_hop,
 )
 
@@ -191,10 +191,6 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
     return "user"
 
 
-#: Colons before the profile segment of a compact ``tool:model:profile`` identity.
-_PROFILE_SEGMENT = 2
-
-
 def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> dict[str, str | None]:
     """The structured ``{tool, role, profile, profile_source, model}`` actor a move-task write records (#6400, #6721).
 
@@ -209,7 +205,7 @@ def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> d
     as ``tool``. A caller-supplied seed-shaped value is refused by the builder (#6754);
     the recorded path above is the only place a ``migration:`` identity is replayed. The
     dispatch binding (``--invocation-id`` / ``--profile``) wins for ``profile``/``model``.
-    A replayed profile keeps the source its row recorded. A profile nobody described is filled
+    A replayed identity keeps the profile and source its row recorded. A profile nobody described is filled
     from the work package's frontmatter where the row is recorded, not here.
     """
     # Bound explicitly: mypy widens ``specify_cli.*`` returns to ``Any`` through ``follow_imports=skip``.
@@ -219,19 +215,20 @@ def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> d
     else:
         # The identity came out of the log, not from a caller flag: replay it verbatim so a
         # recorded reconstruction seed keeps its seed status (#6754, #6400 review F3).
-        actor = actor_from_option(tool_identity, role, binding=st.resolved_binding, recorded=True, recorded_source=_mt_recorded_source(st, tool_identity))
+        identity, source = _mt_recorded_identity(st, tool_identity, role)
+        actor = actor_from_option(identity, role, binding=st.resolved_binding, recorded=True, recorded_source=source)
     return actor
 
 
-def _mt_recorded_source(st: _MoveTaskState, identity: str) -> ProfileSource:
-    """Where the row that recorded *identity* says its profile came from; the ledger is read only when *identity* has a profile."""
+def _mt_recorded_identity(st: _MoveTaskState, identity: str, role: str) -> tuple[str, ProfileSource]:
+    """*identity* as the work package's moves recorded it in *role* (:func:`~specify_cli.status.recorded_identity`)."""
     from specify_cli.cli.commands.agent import tasks as _tasks
 
-    if identity.count(":") < _PROFILE_SEGMENT or not st.mission_slug:
-        return ProfileSource.UNKNOWN
+    if not st.mission_slug:
+        return identity, ProfileSource.UNKNOWN
     events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
-    source: ProfileSource = recorded_profile_source(events, st.task_id, identity)
-    return source
+    recorded: tuple[str, ProfileSource] = recorded_identity(events, st.task_id, identity, role)
+    return recorded
 
 
 def _mt_hop_role(st: _MoveTaskState, from_lane: str | Lane | None, target: str | Lane, *, records_review_verdict: bool = False) -> str:

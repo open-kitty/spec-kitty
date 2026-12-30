@@ -348,14 +348,17 @@ records which one it was:
 | the dispatch invocation (`--invocation-id`) | `invocation` |
 | `--profile` | `flag` |
 | the profile segment of a compact `--agent`/`--actor` value | `agent_string` |
-| a person's stand-in: `human` for `user` and `implement-command`, `operator` for `operator` | `unknown` |
+| a person's stand-in: `human` for `user`, `human` and `implement-command`, `operator` for `operator` | `unknown` |
 | the `agent_profile` planned in the work package's frontmatter | `wp_frontmatter` |
 | nothing: `unknown` | `unknown` |
 
 A profile taken from the frontmatter says what was planned, not who acted, so it
 never counts as the agent's identity in the reviewer-versus-implementer check.
-A command that repeats an identity from the ledger also repeats the source
-recorded with it, or `unknown` when that row names none. `model` comes from the
+The plan names the implementer, so it can also stand on a reviewer's row when the
+reviewer named no profile: read `profile` together with `profile_source`.
+A command that names no agent repeats the agent, the profile and the source of the
+work package's newest move by that agent in the same role, or records `unknown` as
+the source when that move names none. `model` comes from the
 compact value and is `null` when it gives none.
 
 **Role.** `reviewer` for a hop into `in_review`, `approved` or `done`, for any
