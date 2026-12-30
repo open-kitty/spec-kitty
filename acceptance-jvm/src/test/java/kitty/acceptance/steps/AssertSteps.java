@@ -335,6 +335,12 @@ public final class AssertSteps {
                 .as("git status --porcelain --untracked-files=no").isEmpty();
     }
 
+    @Then("the working tree has no uncommitted changes outside {string}")
+    public void theWorkingTreeHasNoUncommittedChangesOutside(String folder) {
+        assertThat(context.world().git("status", "--porcelain", "--", ".", ":(exclude)" + folder).trim())
+                .as("git status --porcelain, without '%s'", folder).isEmpty();
+    }
+
     @Then("the working tree has no uncommitted changes")
     public void theWorkingTreeHasNoUncommittedChanges() {
         assertThat(context.world().uncommittedChanges()).as("git status --porcelain").isEmpty();
@@ -409,27 +415,9 @@ public final class AssertSteps {
         assertThat(missionFile(name, file)).as("Contents of '%s'", path).isNotBlank();
     }
 
-    @Then("the status log on the coordination branch of mission {string} records a move of {string} to {string}")
-    public void theCoordinationStatusLogRecordsAMove(String name, String wp, String lane) {
-        String log = context.world().git("show", context.lifecycle().coordinationBranch(name) + ":kitty-specs/"
-                + context.lifecycle().slug(name) + "/status.events.jsonl");
-        Pattern move = Pattern.compile("\"to_lane\"\\s*:\\s*\"" + Pattern.quote(lane) + "\"[^\\n]*\"wp_id\"\\s*:\\s*\""
-                + Pattern.quote(wp) + "\"|\"wp_id\"\\s*:\\s*\"" + Pattern.quote(wp) + "\"[^\\n]*\"to_lane\"\\s*:\\s*\""
-                + Pattern.quote(lane) + "\"");
-        assertThat(log).as("Move of %s to %s in the coordination status log of mission '%s'", wp, lane, name)
-                .containsPattern(move);
-    }
-
     @Then("the folder of mission {string} has no {string} file")
     public void theFolderOfMissionHasNoFile(String name, String file) {
         assertThat(missionFolder(name).resolve(file)).as("'%s' in the folder of mission '%s'", file, name).doesNotExist();
-    }
-
-    @Then("the status log on the coordination branch of mission {string} mentions {string}")
-    public void theCoordinationStatusLogMentions(String name, String text) {
-        String log = context.world().git("show", context.lifecycle().coordinationBranch(name) + ":kitty-specs/"
-                + context.lifecycle().slug(name) + "/status.events.jsonl");
-        assertThat(log).as("Status log on the coordination branch of mission '%s'", name).contains(text);
     }
 
     @Then("the history of branch {string} mentions {string}")
@@ -570,16 +558,10 @@ public final class AssertSteps {
     // The report checks read the operator-facing `spec-kitty migrate ledger` output.
     // ----------------------------------------------------------------------------------------- //
 
-    private static final String SPEC_KITTY_EXCLUDE = ".spec-kitty/";
+    private static final String CLONE_LOCAL_SETTING = "merge.spec-kitty-meta.driver";
 
-    /**
-     * A recorded setup step the backfill scenario checks is recognised rather than redone: a
-     * tracked-partition step above the upgrade floor (3.2.7), so it is still declared after the
-     * steps below the floor were removed (#8132). 3.2.7_heal_provenance_paths, used before, was
-     * itself retired with Saving Grace (Core 4.0.0), and 3.2.8_provision_kitty_env after it
-     * (Shattered Glass III).
-     */
-    private static final String BACKFILL_MARKER_STEP = "4.0.0rc5_retire_bundled_dashboard";
+    /** A recorded setup step of a set-up project, listed before the later one the order check names. */
+    private static final String EARLIER_SETUP_STEP = "4.0.0rc5_retire_bundled_dashboard";
 
     @Then("the previously pending setup step has taken effect")
     public void thePreviouslyPendingSetupStepHasTakenEffect() {
@@ -602,7 +584,7 @@ public final class AssertSteps {
         // The steps are listed in their declared (run) order; an earlier step precedes a later one.
         // Both steps are at or above the upgrade floor, so neither was removed with the steps
         // below it (#8132).
-        int earlier = report.indexOf(BACKFILL_MARKER_STEP);
+        int earlier = report.indexOf(EARLIER_SETUP_STEP);
         int later = report.indexOf("4.0.0rc8_narrow_agent_gitignore");
         assertThat(earlier).as("An earlier setup step is listed:%n%s", context.lastResult()).isNotNegative();
         assertThat(later).as("A later setup step is listed:%n%s", context.lastResult()).isNotNegative();
@@ -619,31 +601,6 @@ public final class AssertSteps {
                 .contains("(clone-local): not yet applied");
     }
 
-    @Then("the setup work already done is not done again")
-    public void theSetupWorkAlreadyDoneIsNotDoneAgain() {
-        // After the upgrade, the report must recognise the previously-recorded work as already done
-        // (recorded, not pending) rather than scheduling it to run again.
-        CliResult report = context.run(List.of("spec-kitty", "migrate", "ledger", "--json"));
-        assertThat(report.exitCode()).as("Reading the applied-work report:%n%s", report).isZero();
-        Pattern recognised = Pattern.compile(
-                "\"id\"\\s*:\\s*\"" + Pattern.quote(BACKFILL_MARKER_STEP)
-                        + "\"[\\s\\S]*?\"applied\"\\s*:\\s*true[\\s\\S]*?\"pending\"\\s*:\\s*false");
-        assertThat(report.stdout())
-                .as("A previously-applied setup step is recognised as done and not run again:%n%s", report)
-                .containsPattern(recognised);
-    }
-
-    @Then("the upgrade changed only the project's record of its applied setup steps")
-    public void theUpgradeChangedOnlyTheRecordOfAppliedSetupSteps() {
-        // Adopting the applied-work records moves the project's record of what ran out of the
-        // project metadata and into its own file (ADR 2026-10-17-1 §6, hard cutover); nothing
-        // else in the project may change, or already-done work was redone.
-        List<String> changed = context.world().pathsChangedSinceRecorded();
-        assertThat(changed)
-                .as("Files the upgrade changed in the project:%n%s", context.lastResult())
-                .isSubsetOf(List.of(".kittify/metadata.yaml", ".kittify/migration-ledger.jsonl"));
-    }
-
     @Then("the report flags a setup step whose content changed since it ran")
     public void theReportFlagsASetupStepWhoseContentChanged() {
         assertThat(flowed(output()))
@@ -651,18 +608,9 @@ public final class AssertSteps {
                 .contains("content changed since it ran");
     }
 
-    /** Whether this checkout's own local git setup is in place: git excludes ".spec-kitty/". */
+    /** Whether this clone's own local git setup is in place: its git config names the merge driver. */
     private boolean cloneLocalSetupInPlace() {
-        String path = context.world().git("rev-parse", "--git-path", "info/exclude").trim();
-        Path candidate = Path.of(path);
-        Path exclude = candidate.isAbsolute() ? candidate : context.world().workDir().resolve(candidate);
-        if (!Files.isRegularFile(exclude)) {
-            return false;
-        }
-        try {
-            return Files.readAllLines(exclude).stream().map(String::strip).anyMatch(SPEC_KITTY_EXCLUDE::equals);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read " + exclude, e);
-        }
+        return context.world().git("config", "--local", "--list", "--name-only").lines()
+                .anyMatch(CLONE_LOCAL_SETTING::equalsIgnoreCase);
     }
 }

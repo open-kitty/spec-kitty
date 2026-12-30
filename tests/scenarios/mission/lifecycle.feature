@@ -44,11 +44,7 @@ Feature: Take a Mission from its spec to review
     And the branch "work" holds no status file of mission "demo"
     And the folder of mission "demo" has no "status.events.jsonl" file
     And the folder of mission "demo" has no "status.json" file
-    And the status log on the coordination branch of mission "demo" mentions "MissionCreated"
-    And the status log on the coordination branch of mission "demo" mentions "TasksStarted"
-    And the status log on the coordination branch of mission "demo" mentions "WPCreated"
-    And the status log on the coordination branch of mission "demo" mentions "TasksCompleted"
-    And the status log on the coordination branch of mission "demo" records a move of "WP01" to "for_review"
+    And the work package "WP01" of mission "demo" is in lane "for_review"
 
   Scenario: Planning a coordination Mission keeps its status off the target branch
     Given a mission "demo" planned on a topic branch with the work packages "WP01"

@@ -113,14 +113,11 @@ public final class ScenarioContext {
     }
 
     /**
-     * Records the rejection the event-traceability promise is about. The approval row is planted as a
-     * teammate's clock-skewed pull delivers it (see
-     * {@link MissionLifecycle#plantFutureStampedApproval(String, String)}), then the reviewer's
-     * rejection goes through the real CLI, so the CLI's own guard decides the outcome. The result is
+     * Records the rejection the event-traceability promise is about through the real
+     * CLI, so the CLI's own guard decides the outcome. The result is
      * recorded for the assertions: a refusal is the scenario's red, never something to paper over.
      */
     CliResult rejectAfterApproval(String wp) {
-        lifecycle().plantFutureStampedApproval(SCENARIO_MISSION, wp);
         String feedback = reviewerFeedback(wp);
         CliResult result = run(List.of("spec-kitty", "agent", "status", "emit", wp, "--to", "in_progress",
                 "--mission", lifecycle().slug(SCENARIO_MISSION), "--actor", "reviewer",

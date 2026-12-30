@@ -71,22 +71,12 @@ package of the `acceptance-jvm` test sources. They share one
 Steps talk to the CLI only through the `SpecKittyDriver` port and never import Python
 code. Assertions use AssertJ.
 
-### The one Arrange write that is not the CLI's
+### What an Arrange builder may write
 
 ADR 2026-10-15-1 decision 6 lists what an Arrange builder may write: the planning files
 an agent authors, the code a work package's implementer writes, a reviewer's feedback file
 outside the repository, and plain files a user edits in git. It never writes CLI-managed
-state.
-
-There is one narrow, documented exception, for a behaviour whose subject *is* the state the
-CLI reduces: a scenario that checks how the status log's ordering is honoured may plant a
-row as a teammate's `git pull` delivers it. `MissionLifecycle.plantFutureStampedApproval`
-restamps a work package's `approved` row to a fixed ten minutes into the future and commits
-it, so the reducer sees a clock that ran ahead of the rejecting reviewer's. The row keeps
-exactly the shape the CLI writes (no `lamport_clock` on lane transitions), and everything
-after it goes through the CLI. `tests/scenarios/status/event-traceability.feature` is the
-only user, added for [#6260](https://github.com/open-kitty/spec-kitty/issues/6260); do not
-copy the pattern for a behaviour a real CLI call can arrange.
+state, the Mission history under `kitty-events/` included.
 
 ### Builders name the topology they mean
 

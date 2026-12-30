@@ -15,10 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -280,24 +277,13 @@ public final class ArrangeSteps {
 
     // ----------------------------------------------------------------------------------------- //
     // Migration-ledger arrange steps (#5230). Each builds its starting state only through the CLI
-    // and plain git, and observes the clone-local git effect the way a user would — whether git
-    // excludes ".spec-kitty/" — never by reaching into product internals. Each fails fast so a
+    // and plain git, and observes the clone-local git effect the way a user would — whether this
+    // clone's git config names the merge driver — never by reaching into product internals. Each fails fast so a
     // broken fixture never reads as a product failure.
     // ----------------------------------------------------------------------------------------- //
 
-    /** The clone-local git effect the per-clone setup step installs: a ".spec-kitty/" exclude line. */
-    private static final String SPEC_KITTY_EXCLUDE = ".spec-kitty/";
-
-    /**
-     * A recorded setup step the backfill scenario checks is recognised rather than redone: a
-     * tracked-partition step above the upgrade floor (3.2.7), so it is still declared after the
-     * steps below the floor were removed (#8132). 3.2.7_heal_provenance_paths, used before, was
-     * itself retired with Saving Grace (Core 4.0.0), and 3.2.8_provision_kitty_env after it
-     * (Shattered Glass III).
-     */
-    private static final String BACKFILL_MARKER_STEP = "4.0.0rc5_retire_bundled_dashboard";
-
-    private static final Pattern LEDGER_ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
+    /** A git setting every clone needs for itself: the merge driver of the Mission metadata file. */
+    private static final String CLONE_LOCAL_SETTING = "merge.spec-kitty-meta.driver";
 
     @Given("a setup step the project declares but has not recorded as run")
     public void aSetupStepDeclaredButNotRecordedAsRun() {
@@ -332,34 +318,6 @@ public final class ArrangeSteps {
                 .isFalse();
     }
 
-    @Given("a project set up before Spec Kitty recorded its applied setup steps")
-    public void aProjectSetUpBeforeSpecKittyRecordedItsAppliedSetupSteps() {
-        // Build a fully set-up project, then put it back into the shape a project set up before the
-        // applied-work records existed carries: its prior setup noted in the legacy project metadata,
-        // with no applied-work records yet.
-        context.missions().ensureProject();
-        succeed(List.of("spec-kitty", "upgrade", "--yes"),
-                "Setting the project up fully before recasting it as a pre-record project");
-        commitWorkingTree("commit the fully set-up project");
-        recastAsProjectWithoutAppliedRecords(true);
-        commitWorkingTree("commit the pre-record project state");
-        context.world().recordRepoState();
-    }
-
-    @Given("a project set up before Spec Kitty recorded its applied setup steps, whose metadata lists none of them")
-    public void aProjectSetUpBeforeSpecKittyRecordedItsAppliedSetupStepsListingNone() {
-        // The shape a project initialised before the applied-work records carries (#6431): its
-        // project metadata stamps the version it was set up at but lists no applied step, because
-        // init never recorded one and older steps were settled by that version stamp alone.
-        context.missions().ensureProject();
-        succeed(List.of("spec-kitty", "upgrade", "--yes"),
-                "Setting the project up fully before recasting it as a pre-record project");
-        commitWorkingTree("commit the fully set-up project");
-        recastAsProjectWithoutAppliedRecords(false);
-        commitWorkingTree("commit the pre-record project state");
-        context.world().recordRepoState();
-    }
-
     @Given("a project whose recorded setup step no longer matches its current definition")
     public void aProjectWhoseRecordedSetupStepNoLongerMatchesItsCurrentDefinition() {
         // Set the project up so its setup steps are recorded, then change the recorded fingerprint of
@@ -378,67 +336,14 @@ public final class ArrangeSteps {
         context.world().git("commit", "--allow-empty", "-m", message);
     }
 
-    /** The git exclude file this clone uses, resolved so it is correct for a linked worktree too. */
-    private Path excludeFile() {
-        String path = context.world().git("rev-parse", "--git-path", "info/exclude").trim();
-        Path candidate = Path.of(path);
-        return candidate.isAbsolute() ? candidate : context.world().workDir().resolve(candidate);
-    }
-
-    /** Whether this checkout's own local git setup is in place: git excludes ".spec-kitty/". */
+    /** Whether this clone's own local git setup is in place: its git config names the merge driver. */
     private boolean cloneLocalSetupInPlace() {
-        Path exclude = excludeFile();
-        if (!Files.isRegularFile(exclude)) {
-            return false;
-        }
-        try {
-            return Files.readAllLines(exclude).stream().map(String::strip).anyMatch(SPEC_KITTY_EXCLUDE::equals);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read " + exclude, e);
-        }
+        return context.world().git("config", "--local", "--list", "--name-only").lines()
+                .anyMatch(CLONE_LOCAL_SETTING::equalsIgnoreCase);
     }
 
     private void removeCloneLocalSetup() {
-        Path exclude = excludeFile();
-        assertThat(exclude).as("The repository's git exclude file").isRegularFile();
-        try {
-            List<String> kept = Files.readAllLines(exclude).stream()
-                    .filter(line -> !line.strip().equals(SPEC_KITTY_EXCLUDE)).toList();
-            Files.writeString(exclude, String.join("\n", kept) + "\n");
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not rewrite " + exclude, e);
-        }
-    }
-
-    private void recastAsProjectWithoutAppliedRecords(boolean listAppliedSteps) {
-        // Note each step the records show as applied in the legacy project metadata (or, for a
-        // project that predates any such note, none of them), then remove the applied-work records.
-        List<String> steps = new ArrayList<>();
-        if (listAppliedSteps) {
-            steps.addAll(new LinkedHashSet<>(recordedSuccessfulStepIds()));
-            if (!steps.contains(BACKFILL_MARKER_STEP)) {
-                steps.add(BACKFILL_MARKER_STEP);
-            }
-        }
-        StringBuilder block = new StringBuilder(steps.isEmpty() ? "migrations:\n  applied: []\n" : "migrations:\n  applied:\n");
-        for (String step : steps) {
-            block.append("  - id: ").append(step).append("\n")
-                    .append("    applied_at: '2026-01-01T00:00:00+00:00'\n")
-                    .append("    result: success\n")
-                    .append("    notes: null\n");
-        }
-        Path metadata = context.world().resolve(".kittify/metadata.yaml");
-        assertThat(metadata).as("The project metadata file").isRegularFile();
-        try {
-            String text = Files.readString(metadata);
-            // Drop any applied-steps block already present, then append the legacy one.
-            text = text.replaceAll("(?s)\\nmigrations:.*\\z", "\n");
-            Files.writeString(metadata, text.stripTrailing() + "\n" + block);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not rewrite " + metadata, e);
-        }
-        deleteRelative(".kittify/migration-ledger.jsonl");
-        deleteRelative(".kittify/migrations/clone-local.jsonl");
+        context.world().git("config", "--local", "--remove-section", "merge.spec-kitty-meta");
     }
 
     private void driftOneRecordedSetupStep() {
@@ -463,28 +368,6 @@ public final class ArrangeSteps {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not rewrite " + records, e);
         }
-    }
-
-    private List<String> recordedSuccessfulStepIds() {
-        Path records = context.world().resolve(".kittify/migration-ledger.jsonl");
-        List<String> ids = new ArrayList<>();
-        if (!Files.isRegularFile(records)) {
-            return ids;
-        }
-        try {
-            for (String line : Files.readAllLines(records)) {
-                if (line.isBlank() || !line.contains("\"result\": \"success\"")) {
-                    continue;
-                }
-                Matcher matcher = LEDGER_ID.matcher(line);
-                if (matcher.find()) {
-                    ids.add(matcher.group(1));
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not read " + records, e);
-        }
-        return ids;
     }
 
     private void deleteRelative(String relative) {

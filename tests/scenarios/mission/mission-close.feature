@@ -1,7 +1,8 @@
 # Maintainer notes (not part of the behaviour description):
 # - Restates `spec-kitty mission close --help` for `--discard` (#3716): discarding a Mission tears down
 #   its coordination worktree, records the Mission as abandoned (never as completed) and commits that
-#   record, so the working tree is left clean.
+#   record, so the working tree is left clean, except for the Mission history the Events services keep
+#   under kitty-events/, which the user commits (#8693, #8716).
 # - Mission state is built only through the CLI; the user's own files are committed with plain git.
 # - Absorbs tests/integration/test_issue_3716_discard_transactional_close_guard.py (the clean-tree and
 #   provenance cases) and tests/integration/test_mission_close_discard_single_branch.py (the discard from
@@ -21,13 +22,14 @@ Feature: Discard a Mission
     When I run "spec-kitty mission close --mission discard-demo --discard --force"
     Then the command succeeds
     And the output mentions "discarded"
-    And the working tree has no uncommitted changes
+    And the working tree has no uncommitted changes outside "kitty-events"
     And the file "retrospective.yaml" of the mission "discard-demo" mentions "kind: runtime_abandoned"
     And the file "retrospective.yaml" of the mission "discard-demo" does not mention "kind: runtime_post_completion"
 
   @lifecycle
   Scenario: Discarding a single-branch Mission returns me to the primary branch and keeps a way back
     Given a single-branch mission "discard-demo" planned for the primary branch with the work packages "WP01"
+    And every change in the project is committed
     And the tip of the mission branch of mission "discard-demo" is recorded
     When I run "spec-kitty mission close --mission discard-demo --discard --force"
     Then the command succeeds

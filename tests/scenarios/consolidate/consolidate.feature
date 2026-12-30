@@ -3,6 +3,8 @@
 #   target branch, and never commits or deletes files the user left untracked.
 # - Builders run the CLI and plain git only, plus the authored planning files and the work package's
 #   code (ADR 2026-10-15-1, decision 6). The Mission targets the topic branch "work".
+# - The user commits the Mission history the Events services write under kitty-events/ before consolidating
+#   (#8693, #8716); until then consolidate refuses.
 # - Absorbs tests/integration/test_post_merge_unrelated_untracked.py
 #   (test_merge_succeeds_with_untracked_worktrees_and_tmp).
 
@@ -16,6 +18,7 @@ Feature: Consolidate an accepted Mission
     Given a mission "demo" planned on a topic branch with the work packages "WP01"
     And the work package "WP01" of mission "demo" has been moved to lane "approved"
     And the mission "demo" has been accepted
+    And every change in the project is committed
     And the file "tmp.txt" has the uncommitted text "stray"
     And the file ".worktrees/scratch/notes.txt" has the uncommitted text "operator scratch"
     And the file "tmp.txt" is present
