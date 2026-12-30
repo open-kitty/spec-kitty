@@ -157,6 +157,11 @@
        "hidden": false,
        "deprecated": false
       },
+      "discontinue": {
+       "help": "Stop a work package's work without moving it: an operator's decision, recorded with its reason.\n\nThe work package keeps its state. Nobody is handed it, it cannot be moved, and consolidate refuses\nwork of it that is still live on a branch.\n\nExamples:\n    spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --reason \"Superseded by WP05\"\n    spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --resume --reason \"WP05 was dropped\"",
+       "hidden": false,
+       "deprecated": false
+      },
       "finalize-tasks": {
        "help": "Parse tasks.md and inject dependencies into WP frontmatter.\n\nScans tasks.md for \"Depends on: WP##\" patterns or phase groupings,\nbuilds dependency graph, validates for cycles, and writes dependencies\nfield to each WP file's frontmatter.\n\nExamples:\n    spec-kitty agent tasks finalize-tasks --mission 001-my-feature --json\n    spec-kitty agent tasks finalize-tasks --mission 021-my-feature --json",
        "hidden": false,
@@ -695,8 +700,13 @@
      "hidden": false,
      "deprecated": false
     },
+    "cancel": {
+     "help": "Cancel a whole Mission: an operator's decision that its work does not go on.\n\nThe decision is recorded in the Mission's ledger. No work package moves and no branch or worktree is\ntouched; every later status move, start, acceptance and consolidation is refused with\n``MISSION_CANCELLED``. ``spec-kitty mission reopen`` takes the Mission up again;\n``spec-kitty mission close --discard`` removes its branches and worktrees.\n\nA landed Mission, and one with a consolidation in progress, cannot be cancelled. Until the project's\nCharter names a source of authority Core can ask, the operator's authority is asserted: anyone who can\nrun this command and gives a reason can cancel the Mission.",
+     "hidden": false,
+     "deprecated": false
+    },
     "reopen": {
-     "help": "Re-open a merged/closed mission, returning it to an actionable state (FR-002).\n\nAppends a ``MissionReopened`` lifecycle event (the authority for\nactionability — ``derive_mission_lifecycle`` reports the ``reopened``\nsurface_state) and clears the ``merged_*`` markers from ``meta.json``. Does\nNOT mutate WP lanes — the operator repositions WPs explicitly afterwards.\n\nFail-closed (NFR-004): the mission is unrecoverable when ``meta.json`` is\nabsent/corrupt OR the mission branch resolves in neither the local repo nor\nany configured remote. A missing worktree directory alone is recoverable. On\nunrecoverable input the command exits non-zero with a remediation hint and\nwrites no event / no metadata change.",
+     "help": "Re-open a merged, closed or cancelled mission, returning it to an actionable state (FR-002).\n\nAppends a ``MissionReopened`` lifecycle event (the authority for\nactionability — ``derive_mission_lifecycle`` reports the ``reopened``\nsurface_state) and clears the ``merged_*`` markers from ``meta.json``. Does\nNOT mutate WP lanes — the operator repositions WPs explicitly afterwards.\n\nFail-closed (NFR-004): the mission is unrecoverable when ``meta.json`` is\nabsent/corrupt OR the mission branch resolves in neither the local repo nor\nany configured remote. A missing worktree directory alone is recoverable. On\nunrecoverable input the command exits non-zero with a remediation hint and\nwrites no event / no metadata change.",
      "hidden": false,
      "deprecated": false
     },
@@ -757,8 +767,13 @@
      "hidden": false,
      "deprecated": false
     },
+    "cancel": {
+     "help": "Cancel a whole Mission: an operator's decision that its work does not go on.\n\nThe decision is recorded in the Mission's ledger. No work package moves and no branch or worktree is\ntouched; every later status move, start, acceptance and consolidation is refused with\n``MISSION_CANCELLED``. ``spec-kitty mission reopen`` takes the Mission up again;\n``spec-kitty mission close --discard`` removes its branches and worktrees.\n\nA landed Mission, and one with a consolidation in progress, cannot be cancelled. Until the project's\nCharter names a source of authority Core can ask, the operator's authority is asserted: anyone who can\nrun this command and gives a reason can cancel the Mission.",
+     "hidden": false,
+     "deprecated": false
+    },
     "reopen": {
-     "help": "Re-open a merged/closed mission, returning it to an actionable state (FR-002).\n\nAppends a ``MissionReopened`` lifecycle event (the authority for\nactionability — ``derive_mission_lifecycle`` reports the ``reopened``\nsurface_state) and clears the ``merged_*`` markers from ``meta.json``. Does\nNOT mutate WP lanes — the operator repositions WPs explicitly afterwards.\n\nFail-closed (NFR-004): the mission is unrecoverable when ``meta.json`` is\nabsent/corrupt OR the mission branch resolves in neither the local repo nor\nany configured remote. A missing worktree directory alone is recoverable. On\nunrecoverable input the command exits non-zero with a remediation hint and\nwrites no event / no metadata change.",
+     "help": "Re-open a merged, closed or cancelled mission, returning it to an actionable state (FR-002).\n\nAppends a ``MissionReopened`` lifecycle event (the authority for\nactionability — ``derive_mission_lifecycle`` reports the ``reopened``\nsurface_state) and clears the ``merged_*`` markers from ``meta.json``. Does\nNOT mutate WP lanes — the operator repositions WPs explicitly afterwards.\n\nFail-closed (NFR-004): the mission is unrecoverable when ``meta.json`` is\nabsent/corrupt OR the mission branch resolves in neither the local repo nor\nany configured remote. A missing worktree directory alone is recoverable. On\nunrecoverable input the command exits non-zero with a remediation hint and\nwrites no event / no metadata change.",
      "hidden": false,
      "deprecated": false
     },
