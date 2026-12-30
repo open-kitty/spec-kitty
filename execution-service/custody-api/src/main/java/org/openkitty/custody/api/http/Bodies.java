@@ -108,8 +108,12 @@ final class Bodies {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("revision", revision.revision());
     body.put("committedAt", revision.committedAt());
-    body.put("authoredAt", revision.authoredAt());
-    body.put("author", revision.author());
+    if (revision.authoredAt() != null) {
+      body.put("authoredAt", revision.authoredAt());
+    }
+    if (revision.author() != null) {
+      body.put("author", revision.author());
+    }
     body.put("summary", revision.summary());
     body.put("change", revision.change());
     body.put("contentHash", revision.contentHash());

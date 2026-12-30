@@ -1,5 +1,6 @@
 package org.openkitty.custody.api.http;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.openkitty.custody.Custody;
 import org.openkitty.custody.Custody.Selector;
@@ -72,7 +73,7 @@ class UndertakingController {
     headers.set("Custody-State", source.state().wire());
     headers.set("Custody-Revision", source.revision());
     if (source.ref() != null) {
-      headers.set("Custody-Ref", source.ref());
+      headers.set("Custody-Ref", percentEncoded(source.ref()));
     }
     headers.set("Custody-Selection", source.selection().wire());
     headers.set("Custody-Content-Hash", content.contentHash());
@@ -92,14 +93,33 @@ class UndertakingController {
       @PathVariable String undertakingId,
       @RequestParam(required = false) String artefact,
       @RequestParam(required = false) String ref,
+      @RequestParam(required = false) String revision,
+      @RequestParam(required = false) String workspace,
       @RequestParam(required = false) String limit,
       @RequestParam(required = false) String after) {
+    if (revision != null || workspace != null) {
+      throw CustodyException.of(Code.SELECTOR_CONFLICT, "revisions are those of the current source or of a ref; revision and workspace do not apply");
+    }
     return Bodies.revisions(custody.revisions(undertakingId, required(artefact), ref, bounded("limit", limit), after));
   }
 
   @GetMapping("/{undertakingId}/workspaces")
   Map<String, Object> workspaces(@PathVariable String undertakingId) {
     return Bodies.workspaces(custody.workspaces(undertakingId));
+  }
+
+  /** A header value is ASCII: a ref name is sent as UTF-8 with every byte outside RFC 3986's unreserved set and {@code /} percent-encoded. */
+  static String percentEncoded(String ref) {
+    StringBuilder encoded = new StringBuilder();
+    for (byte b : ref.getBytes(StandardCharsets.UTF_8)) {
+      char c = (char) (b & 0xff);
+      if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || "-._~/".indexOf(c) >= 0) {
+        encoded.append(c);
+      } else {
+        encoded.append('%').append(Character.toUpperCase(Character.forDigit(c >> 4, 16))).append(Character.toUpperCase(Character.forDigit(c & 15, 16)));
+      }
+    }
+    return encoded.toString();
   }
 
   private static String required(String artefact) {

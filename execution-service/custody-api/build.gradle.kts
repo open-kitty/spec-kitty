@@ -14,6 +14,14 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+tasks.test {
+    // JGit, as the fixtures use it, saves what it measures of a file system under the user's XDG configuration
+    // directory. The tests never write to the real one.
+    val xdg = layout.buildDirectory.dir("test-xdg")
+    environment("XDG_CONFIG_HOME", xdg.get().asFile.path)
+    doFirst { xdg.get().asFile.mkdirs() }
+}
+
 val contractDir = rootProject.layout.projectDirectory.dir("contracts/undertaking-custody")
 
 tasks.processResources {

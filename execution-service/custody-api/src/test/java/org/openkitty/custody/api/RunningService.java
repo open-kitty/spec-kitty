@@ -55,7 +55,7 @@ final class RunningService implements AutoCloseable {
     Prepared prepared = Launcher.prepare(argv, new PrintStream(err, true, StandardCharsets.UTF_8));
     assertThat(prepared.launch()).as(err.toString(StandardCharsets.UTF_8)).isPresent();
     CopyOnWriteArrayList<Integer> exits = new CopyOnWriteArrayList<>();
-    return new RunningService(stateDir, CustodyApplication.start(prepared.launch().get(), exits::add), exits);
+    return new RunningService(stateDir, CustodyApplication.start(CustodyApplication.runtime(prepared.launch().get(), exits::add, code -> {})), exits);
   }
 
   /** The codes the service asked the process to exit with. */

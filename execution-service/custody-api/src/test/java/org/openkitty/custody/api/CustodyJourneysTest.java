@@ -352,6 +352,16 @@ class CustodyJourneysTest {
         .isEqualTo("selector_conflict");
     assertThat(service.problem(404, root + "/artefacts?workspace=0123456789abcdef").get("code").asString()).isEqualTo("workspace_not_found");
 
+    assertThat(service.problem(400, root + "/artefacts/revisions?artefact=spec.md&after=" + "1".repeat(40)).get("code").asString()).isEqualTo("revision_invalid");
+    assertThat(service.problem(400, root + "/artefacts/revisions?artefact=spec.md&after=" + withoutIt).get("code").asString()).isEqualTo("revision_invalid");
+    assertThat(service.problem(404, root + "/artefacts/revisions?artefact=absent.md&after=" + tip).get("code").asString()).isEqualTo("artefact_not_found");
+    assertThat(service.problem(400, root + "/artefacts/revisions?artefact=spec.md&revision=" + tip).get("code").asString()).isEqualTo("selector_conflict");
+    assertThat(service.problem(400, root + "/artefacts/revisions?artefact=spec.md&workspace=0123456789abcdef").get("code").asString()).isEqualTo("selector_conflict");
+    assertThat(service.problem(400, root + "/artefacts/content?artefact=spec.md&artefact=meta.json").get("code").asString()).isEqualTo("parameter_invalid");
+    assertThat(service.problem(400, root + "/artefacts?ref=" + q(branch) + "&ref=" + q(branch)).get("code").asString()).isEqualTo("parameter_invalid");
+    assertRefused(root, "STATUS.JSON", "events_record");
+    assertRefused(root, "Deploy.PEM", "credential_name");
+
     assertThat(service.problem(400, "/undertakings?pageCursor=nonsense").get("code").asString()).isEqualTo("page_cursor_invalid");
     assertThat(service.problem(400, "/undertakings?pageSize=0").get("code").asString()).isEqualTo("parameter_invalid");
     assertThat(service.problem(404, "/nowhere").get("code").asString()).isEqualTo("not_found");
@@ -481,6 +491,96 @@ class CustodyJourneysTest {
     HttpResponse<String> read = service.get(content(id, "spec.md", ""));
     assertThat(read.body()).isEqualTo("from the remote\n");
     assertThat(read.headers().firstValue("Custody-Ref")).hasValue(remote);
+  }
+
+  // D9, revised --------------------------------------------------------------------------------------------------------
+
+  @Test
+  void aSquashLandedMissionIsReadFromItsTargetNotFromItsSurvivingBranchOrABranchThatEditedIt() throws Exception {
+    String id = ulid(110);
+    String target = "refs/heads/target-iota";
+    String metaJson = meta(id, "iota", "kitty/mission-iota", "target-iota");
+    String trunk = git.commit(target, base, files("unrelated.txt", "trunk\n"));
+    // The Mission branch holds the work as it was authored; the target holds the squash of it, with a different tree.
+    git.commit("refs/heads/kitty/mission-iota", trunk, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "as authored\n", "kitty-specs/iota/scratch.md", "wip\n"));
+    String landed = git.commit(target, null, files("kitty-specs/iota/meta.json", metaJson, "kitty-specs/iota/spec.md", "as landed\n"));
+    // A later branch off the target edits the material: under the first rule it superseded the target.
+    git.commit("refs/heads/aaa-wip-iota", landed, files("kitty-specs/iota/spec.md", "someone's snapshot\n"));
+
+    JsonNode detail = service.json("/undertakings/" + id);
+    assertThat(detail.get("source").get("selection").asString()).isEqualTo("recorded-branch");
+    assertThat(detail.get("source").get("ref").asString()).isEqualTo(target);
+    assertThat(detail.get("source").get("revision").asString()).isEqualTo(landed);
+    assertThat(service.get(content(id, "spec.md", "")).body()).isEqualTo("as landed\n");
+    assertThat(detail.get("holders")).hasSize(3);
+  }
+
+  @Test
+  void whenTheRecordedBranchesAreGoneTheDefaultBranchHoldsTheCurrentState() throws Exception {
+    String id = ulid(111);
+    String metaJson = meta(id, "kappa", "deleted-mission-kappa", "deleted-target-kappa");
+    String originMain = "refs/remotes/origin/main";
+    String onDefault = git.commit(originMain, base, files("kitty-specs/kappa/meta.json", metaJson, "kitty-specs/kappa/spec.md", "on the default branch\n"));
+    git.commit("refs/heads/aaa-other-kappa", base, files("kitty-specs/kappa/meta.json", metaJson, "kitty-specs/kappa/spec.md", "elsewhere\n"));
+    // Without a default branch nothing tells the two apart.
+    assertThat(listed(id).get("resolution").asString()).isEqualTo("ambiguous");
+
+    git.symbolicRef("refs/remotes/origin/HEAD", originMain);
+    JsonNode summary = listed(id);
+    assertThat(summary.get("resolution").asString()).isEqualTo("resolved");
+    assertThat(summary.get("source").get("selection").asString()).isEqualTo("default-branch");
+    assertThat(summary.get("source").get("ref").asString()).isEqualTo(originMain);
+    assertThat(summary.get("source").get("revision").asString()).isEqualTo(onDefault);
+    HttpResponse<String> read = service.get(content(id, "spec.md", ""));
+    assertThat(read.body()).isEqualTo("on the default branch\n");
+    assertThat(read.headers().firstValue("Custody-Selection")).hasValue("default-branch");
+  }
+
+  @Test
+  void aLocalTargetAheadOfItsRemoteTrackingBranchIsTheCurrentState() throws Exception {
+    String id = ulid(112);
+    String metaJson = meta(id, "lambda", null, "target-lambda");
+    String behind = git.commit("refs/remotes/origin/target-lambda", base, files("kitty-specs/lambda/meta.json", metaJson, "kitty-specs/lambda/spec.md", "pushed\n"));
+    String ahead = git.commit("refs/heads/target-lambda", behind, files("kitty-specs/lambda/spec.md", "committed locally since\n"));
+
+    JsonNode detail = service.json("/undertakings/" + id);
+    assertThat(detail.get("source").get("selection").asString()).isEqualTo("recorded-branch");
+    assertThat(detail.get("source").get("ref").asString()).isEqualTo("refs/heads/target-lambda");
+    assertThat(detail.get("source").get("revision").asString()).isEqualTo(ahead);
+    assertThat(service.get(content(id, "spec.md", "")).body()).isEqualTo("committed locally since\n");
+  }
+
+  // Damaged and unusual repositories ------------------------------------------------------------------------------------
+
+  @Test
+  void aBranchWhoseTipCannotBeReadOrNamesNoAuthorDoesNotBreakTheOthers() throws Exception {
+    String id = ulid(113);
+    String withAuthor = git.commit(null, base, files("kitty-specs/mu/meta.json", meta(id, "mu", null, null), "kitty-specs/mu/spec.md", "mu\n"));
+    String tree = git.repository().parseCommit(org.eclipse.jgit.lib.ObjectId.fromString(withAuthor)).getTree().name();
+    String noAuthor = git.raw(org.eclipse.jgit.lib.Constants.OBJ_COMMIT, ("tree " + tree + "\ncommitter C <c@example.invalid> 1767000000 +0000\n\nno author line\n").getBytes(StandardCharsets.UTF_8));
+    git.ref("refs/heads/no-author-mu", noAuthor);
+    String missingTree = git.raw(org.eclipse.jgit.lib.Constants.OBJ_COMMIT, ("tree " + "1234567890".repeat(4) + "\nauthor A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\nno tree\n").getBytes(StandardCharsets.UTF_8));
+    git.ref("refs/heads/missing-tree-mu", missingTree);
+    String notACommit = git.raw(org.eclipse.jgit.lib.Constants.OBJ_BLOB, "a blob\n".getBytes(StandardCharsets.UTF_8));
+    git.ref("refs/heads/blob-mu", notACommit);
+
+    assertThat(listed(id).get("source").get("revision").asString()).isEqualTo(noAuthor);
+    assertThat(listed(ulid(101)).get("resolution").asString()).isEqualTo("resolved");
+    JsonNode revisions = service.json("/undertakings/" + id + "/artefacts/revisions?artefact=spec.md");
+    assertThat(revisions.get("items")).hasSize(1);
+    assertThat(revisions.get("items").get(0).has("author")).isFalse();
+    assertThat(revisions.get("items").get(0).has("authoredAt")).isFalse();
+    assertThat(revisions.get("items").get(0).get("summary").asString()).isEqualTo("no author line");
+    assertThat(service.get(content(id, "spec.md", "")).body()).isEqualTo("mu\n");
+  }
+
+  @Test
+  void aRefNameOutsideAsciiIsPercentEncodedInTheHeaderAndPlainInTheBody() throws Exception {
+    String id = ulid(114);
+    String ref = "refs/heads/kitty/übung nu";
+    git.commit(ref.replace(" ", "-"), base, files("kitty-specs/nu/meta.json", meta(id, "nu", null, null), "kitty-specs/nu/spec.md", "nu\n"));
+    assertThat(listed(id).get("source").get("ref").asString()).isEqualTo("refs/heads/kitty/übung-nu");
+    assertThat(service.get(content(id, "spec.md", "")).headers().firstValue("Custody-Ref")).hasValue("refs/heads/kitty/%C3%BCbung-nu");
   }
 
   @Test

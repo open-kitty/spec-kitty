@@ -39,21 +39,26 @@ public class CustodyApplication {
       System.exit(prepared.exitCode());
       return;
     }
-    ServiceRuntime runtime;
-    try {
-      runtime = start(prepared.launch().get(), System::exit);
-    } catch (RuntimeException e) {
-      System.err.println(Launcher.PROGRAM + ": the service cannot start (" + rootCause(e) + ")");
-      System.exit(Launcher.EXIT_FAILURE);
-      return;
-    }
-    // SIGTERM ends the service as a shutdown request does, and the process exits 0 (LAUNCH.md). After a shutdown request or
-    // the idle timeout the end has already run, and this only confirms the exit code.
+    ServiceRuntime runtime = runtime(prepared.launch().get(), System::exit, Runtime.getRuntime()::halt);
+    // Registered before anything is published: SIGTERM ends the service as a shutdown request does, and the process
+    // exits 0 (LAUNCH.md). After a shutdown request or the idle timeout the end has already run, and this only confirms
+    // the exit code.
     Runtime.getRuntime()
         .addShutdownHook(
             Thread.ofPlatform()
                 .name(Launcher.PROGRAM + "-signal")
                 .unstarted(() -> Runtime.getRuntime().halt(runtime.end())));
+    try {
+      start(runtime);
+    } catch (RuntimeException e) {
+      System.err.println(Launcher.PROGRAM + ": the service cannot start (" + rootCause(e) + ")");
+      runtime.failed();
+      System.exit(Launcher.EXIT_FAILURE);
+    }
+  }
+
+  public static ServiceRuntime runtime(Launch launch, IntConsumer exit, IntConsumer halt) {
+    return new ServiceRuntime(launch, serviceVersion(), contractVersion(), exit, halt);
   }
 
   private static String rootCause(Throwable failure) {
@@ -64,13 +69,14 @@ public class CustodyApplication {
     return cause instanceof EndpointUnpublished ? cause.getMessage() : cause.getClass().getSimpleName();
   }
 
-  /** Starts the application for a prepared launch and returns once the endpoint file is published. */
-  public static ServiceRuntime start(Launch launch, IntConsumer exit) {
-    ServiceRuntime runtime = new ServiceRuntime(launch, serviceVersion(), contractVersion(), exit);
+  /** Starts the application for a runtime and returns once the endpoint file is published. */
+  public static ServiceRuntime start(ServiceRuntime runtime) {
     SpringApplication application = new SpringApplication(CustodyApplication.class);
     application.setRegisterShutdownHook(false);
-    application.addListeners(new ConfigPin());
-    application.addInitializers(context -> context.getBeanFactory().registerSingleton("serviceRuntime", runtime));
+    application.setAddCommandLineProperties(false);
+    ConfigPin pin = new ConfigPin();
+    application.addListeners(pin);
+    application.addInitializers(pin, context -> context.getBeanFactory().registerSingleton("serviceRuntime", runtime));
     ConfigurableApplicationContext context = application.run();
     runtime.closeWith(context::close);
     return runtime;

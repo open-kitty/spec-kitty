@@ -133,6 +133,24 @@ final class GitFixture implements AutoCloseable {
     }
   }
 
+  Repository repository() {
+    return git.getRepository();
+  }
+
+  /** Writes an object as given, unchecked: what a hostile or damaged repository can hold. */
+  String raw(int type, byte[] content) throws IOException {
+    try (ObjectInserter inserter = git.getRepository().newObjectInserter()) {
+      ObjectId id = inserter.insert(type, content);
+      inserter.flush();
+      return id.name();
+    }
+  }
+
+  /** A symbolic ref, such as refs/remotes/origin/HEAD. */
+  void symbolicRef(String name, String target) throws IOException {
+    git.getRepository().getRefDatabase().newUpdate(name, false).link(target);
+  }
+
   /** Points a ref at a commit. */
   void ref(String ref, String commit) throws IOException {
     RefUpdate update = git.getRepository().updateRef(ref);

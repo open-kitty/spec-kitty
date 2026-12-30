@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -30,8 +31,10 @@ public final class ServiceRuntime {
 
   public static final List<Integer> PROTOCOL_VERSIONS = List.of(1);
   public static final String CONTRACT_NAME = "undertaking-custody";
-  static final Duration DRAIN_BUDGET = Duration.ofSeconds(5);
-  static final Duration CLOSE_BUDGET = Duration.ofSeconds(2);
+  /** The stop as a whole takes at most {@link #STOP_BUDGET}: the reads in flight, then the application's close. */
+  static final Duration DRAIN_BUDGET = Duration.ofSeconds(4);
+  static final Duration CLOSE_BUDGET = Duration.ofMillis(800);
+  static final Duration STOP_BUDGET = Duration.ofSeconds(5);
 
   private static final char[] CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toCharArray();
   private static final DateTimeFormatter STARTED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
@@ -42,6 +45,10 @@ public final class ServiceRuntime {
   private final String serviceVersion;
   private final String contractVersion;
   private final IntConsumer exit;
+  private final IntConsumer halt;
+  private final CountDownLatch stopping = new CountDownLatch(1);
+  private final CountDownLatch stopped = new CountDownLatch(1);
+  private volatile int exitStatus = Launcher.EXIT_OK;
 
   private final AtomicBoolean draining = new AtomicBoolean();
   private final AtomicBoolean ended = new AtomicBoolean();
@@ -52,7 +59,11 @@ public final class ServiceRuntime {
   private volatile int port = -1;
   private volatile Runnable closeApplication = () -> {};
 
-  public ServiceRuntime(Launch launch, String serviceVersion, String contractVersion, IntConsumer exit) {
+  /**
+   * @param exit ends the process in an orderly way (in the service, {@code System::exit})
+   * @param halt ends it at once, whatever is still running (in the service, {@code Runtime::halt})
+   */
+  public ServiceRuntime(Launch launch, String serviceVersion, String contractVersion, IntConsumer exit, IntConsumer halt) {
     SecureRandom random = new SecureRandom();
     byte[] secret = new byte[32];
     random.nextBytes(secret);
@@ -62,6 +73,30 @@ public final class ServiceRuntime {
     this.serviceVersion = serviceVersion;
     this.contractVersion = contractVersion;
     this.exit = exit;
+    this.halt = halt;
+    // The watchdog runs from the start and only waits, so that when the stop comes it needs nothing that is not already
+    // loaded: a service whose jar was replaced underneath it cannot load the rest of an orderly exit, and still ends.
+    Thread.ofPlatform().name(Launcher.PROGRAM + "-halt").daemon(true).start(this::haltWhenStopped);
+  }
+
+  /** Once a stop begins: when it completes, or when its budget passes, the endpoint file is gone and the process ends. */
+  private void haltWhenStopped() {
+    try {
+      stopping.await();
+      if (!stopped.await(STOP_BUDGET.toMillis(), TimeUnit.MILLISECONDS)) {
+        launch.directory().removeEndpoint(instanceId);
+      }
+    } catch (InterruptedException interrupted) {
+      return;
+    } catch (RuntimeException | Error unloadable) {
+      // fall through: the process ends all the same
+    }
+    halt.accept(exitStatus);
+  }
+
+  /** The start failed: the process is to exit 1, whichever way it ends. */
+  public void failed() {
+    exitStatus = Launcher.EXIT_FAILURE;
   }
 
   static String ulid(long epochMillis, SecureRandom random) {
@@ -124,6 +159,10 @@ public final class ServiceRuntime {
     contract.put("version", contractVersion);
     document.put("contract", contract);
     launch.directory().publishEndpoint(document, instanceId);
+    // Reads back what was written, and with it loads what removing the file at the end needs.
+    if (!launch.directory().endpointNames(instanceId)) {
+      throw new IOException("the endpoint file does not name this instance");
+    }
     long timeout = launch.options().idleTimeout().toNanos();
     idleTicker.scheduleWithFixedDelay(
         () -> {
@@ -160,9 +199,19 @@ public final class ServiceRuntime {
   /** Drains, removes the endpoint file, closes the application and releases the lock. Runs once; returns the exit code. */
   public int end() {
     draining.set(true);
+    stopping.countDown();
     if (!ended.compareAndSet(false, true)) {
-      return Launcher.EXIT_OK;
+      return exitStatus;
     }
+    try {
+      endOnce();
+    } finally {
+      stopped.countDown();
+    }
+    return exitStatus;
+  }
+
+  private void endOnce() {
     idleTicker.shutdownNow();
     long deadline = System.nanoTime() + DRAIN_BUDGET.toNanos();
     synchronized (inFlight) {
@@ -184,7 +233,6 @@ public final class ServiceRuntime {
     }
     launch.store().close();
     launch.lock().close();
-    return Launcher.EXIT_OK;
   }
 
   @Override

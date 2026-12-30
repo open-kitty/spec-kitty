@@ -180,19 +180,23 @@ public final class StateDirectory {
     writeWhole(ENDPOINT, instanceId + ".tmp", document);
   }
 
-  /** Removes the endpoint file only when it names this instance: never delete what cannot be shown to be ours. */
-  public boolean removeEndpoint(String instanceId) {
+  /** Whether the endpoint file is there and names this instance. */
+  public boolean endpointNames(String instanceId) {
     Path file = path.resolve(ENDPOINT);
     try {
-      if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 64 * 1024) {
-        return false;
-      }
-      if (!instanceId.equals(JSON.readTree(Files.readAllBytes(file)).path("instance_id").asString(null))) {
-        return false;
-      }
-      Files.delete(file);
-      return true;
+      return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+          && Files.size(file) <= 64 * 1024
+          && instanceId.equals(JSON.readTree(Files.readAllBytes(file)).path("instance_id").asString(null));
     } catch (IOException | RuntimeException unreadable) {
+      return false;
+    }
+  }
+
+  /** Removes the endpoint file only when it names this instance: never delete what cannot be shown to be ours. */
+  public boolean removeEndpoint(String instanceId) {
+    try {
+      return endpointNames(instanceId) && Files.deleteIfExists(path.resolve(ENDPOINT));
+    } catch (IOException | RuntimeException unremovable) {
       return false;
     }
   }

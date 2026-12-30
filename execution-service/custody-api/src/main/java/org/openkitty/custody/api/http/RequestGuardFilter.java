@@ -47,6 +47,11 @@ public class RequestGuardFilter extends OncePerRequestFilter {
       refuse(response, HttpStatus.SERVICE_UNAVAILABLE, Problems.SERVICE_DRAINING, "the service is stopping");
       return;
     }
+    // A parameter given twice has no one value; the service does not pick.
+    if (request.getParameterMap().values().stream().anyMatch(values -> values.length > 1)) {
+      refuse(response, HttpStatus.BAD_REQUEST, Problems.PARAMETER_INVALID, "a query parameter is given more than once");
+      return;
+    }
     runtime.enter();
     try {
       chain.doFilter(request, response);
