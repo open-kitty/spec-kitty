@@ -209,3 +209,42 @@ Slice B's, and they are the two refusals left above. `LIFECYCLE_NOT_RECORDABLE` 
 recorded, Core no longer holds that step for `analysis-report.md`.
 
 Still not exercised: several code lanes, a coordination branch, two performers at once.
+
+## After Slice D on top of #8734 (30 December 2026, afternoon)
+
+The same Missions, unchanged, with Slice D rebased locally onto #8734 (head `142b709343`), so that both
+slices are in. Transcripts: `transcripts/slice-d-after-8734/`.
+
+| Mission | Result |
+|---|---|
+| `glaze-trial` and its nine renamed twins | All run, are accepted and land. The transcripts differ only in the names, times and commit ids |
+| `museum-show`, `-a`, `-claimed`, `-claimed-b` | Every step runs and the Mission is accepted. `consolidate` refuses with `LANDING_NOT_DECLARED` before any branch moves: their lifecycles declare no transition that lands work, and Core does not guess one |
+| `museum-show-own-states` | Runs as authored, with no check lifted. Its transcript matches `museum-show`'s except for the names, times and commit ids. `LIFECYCLE_NOT_RECORDABLE` is gone |
+
+No name changes behaviour in these runs any more. (In `glaze-trial-c` the driver prints the end, `done`, as
+`seal-recipe`: that twin names its last step `done`, and the driver prints names back in their original form.)
+
+### A Mission not written for this test
+
+`research-inquiry` from open-kitty/open-packs#578, run with `inquiry.py` and without Charter
+(`research-inquiry.txt`, `research-inquiry-all-out-of-scope.txt`). Its work packages are lines of
+inquiry: `proposed`, `investigating`, `challenged`, `accepted`, `rejected`, `consolidated`.
+
+- One line accepted, one rejected after its challenge, and one rejected as out of scope with no commit
+  of its own: the Mission is accepted and lands, and all three stand at `consolidated`.
+- It lands the same way when every line is out of scope.
+
+It exposed faults that the gallery Missions had not, all fixed in Slice D:
+
+- After a review, Core printed the move that sends work back as the "passed" command.
+- The printed review commands named `user` instead of the reviewer, and then failed.
+- `accept` demanded an implementer for a line settled before anyone worked on it.
+- Core wrote a review record, "Approved by ...", for a line nobody had reviewed.
+- The status board had no column for a Mission's own states.
+- `consolidate` said every work package had review approval when some were never reviewed.
+
+Seen and left alone: after a challenge, Core prints `accepted` as the closing move and not `rejected`,
+which also completes the step; the acceptance table lists Core's nine states at zero; `mission create`
+still speaks of `spec.md`; the dry run lists a line without commits as "not recorded".
+
+Still not exercised: several code lanes, a coordination branch, two performers at once.
