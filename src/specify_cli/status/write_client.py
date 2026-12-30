@@ -72,7 +72,7 @@ REQUEST_TIMEOUT_S = (3.05, 30.0)
 
 #: The command that shows whether a write whose answer was lost was recorded, by the rows it wrote.
 _CHECK_WORK_PACKAGES = "spec-kitty agent tasks status"
-_CHECK_MISSION_ROWS = "spec-kitty events tail --log mission --mission <slug>"
+_CHECK_MISSION_ROWS = "spec-kitty events tail --log mission --mission {mission_id}"
 
 T = TypeVar("T")
 EndpointProvider = Callable[[], ServiceEndpoint]
@@ -316,7 +316,7 @@ class EventsWriteClient:
             lambda api, sent_at, activation_id: api.missions.record_mission_rows(
                 mission_id, WRITE_PROTOCOL_MAJOR, sent_at, request, idempotency_key=idempotency_key, activation_id=activation_id, _request_timeout=REQUEST_TIMEOUT_S
             ),
-            _CHECK_MISSION_ROWS,
+            _CHECK_MISSION_ROWS.format(mission_id=mission_id),
         )
         return tuple(ack.event_ids)
 
