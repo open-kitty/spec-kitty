@@ -73,7 +73,9 @@ final class Bodies {
 
   static Map<String, Object> holder(String undertakingId, Holder holder) {
     Map<String, Object> links = links();
-    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, Pin.ref(holder.ref()))));
+    if (holder.readable()) {
+      links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(undertakingId, Pin.ref(holder.ref()))));
+    }
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("ref", holder.ref());
     body.put("revision", holder.revision());
@@ -130,6 +132,7 @@ final class Bodies {
     page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.undertakings(pageSize, Optional.of(next)))));
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("items", page.items().stream().map(summary -> summary(summary, workingDrafts)).toList());
+    body.put("incompleteRefs", page.incompleteRefs());
     body.put("next", orNull(page.next()));
     body.put(LINKS, links);
     return body;

@@ -24,6 +24,12 @@ public interface Arrangement {
   /** The identities more than one directory of a commit claims: which of them is the undertaking cannot be told. */
   Set<String> contestedAt(String commitId);
 
+  /**
+   * The directories of a commit whose record is there and cannot be understood (damaged, or over the read cap): which
+   * undertaking each holds, if any, is not known. A record that names no identity is not one of them.
+   */
+  Set<String> unidentifiedAt(String commitId);
+
   /** Why the arrangement withholds an artefact that is otherwise eligible (another service's record); empty when it does not. */
   Optional<String> withheld(String artefactId);
 

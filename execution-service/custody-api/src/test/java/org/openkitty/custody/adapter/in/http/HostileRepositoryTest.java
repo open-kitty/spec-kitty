@@ -153,6 +153,35 @@ class HostileRepositoryTest {
   }
 
   @Test
+  void aDamagedBranchHidesNothingTheOthersHoldAndIsNoProofOfAbsence() throws Exception {
+    String id = ulid(7);
+    String first = git.commit(MAIN, null, Map.of("kitty-specs/sound/meta.json", meta(id, "sound", null, "main"), "kitty-specs/sound/spec.md", "one\n"));
+    git.commit(MAIN, null, Map.of("kitty-specs/sound/spec.md", "two\n"));
+    String unreachable = git.commit(null, first, Map.of("kitty-specs/sound/spec.md", "on no branch\n"));
+    // A tree whose bytes are no tree, below a commit whose parent is not there.
+    String malformed = git.raw(Constants.OBJ_TREE, "100644 cut-short".getBytes(StandardCharsets.UTF_8));
+    String stray = "tree " + malformed + "\nparent " + "1234567890".repeat(4) + "\nauthor A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\ncrafted\n";
+    git.ref("refs/heads/stray", git.raw(Constants.OBJ_COMMIT, stray.getBytes(StandardCharsets.UTF_8)));
+    start();
+
+    String content = "/undertakings/" + id + "/artefacts/content?artefact=spec.md";
+    assertThat(service.get(content).body()).isEqualTo("two\n");
+    assertThat(service.get(content + "&revision=" + first).body()).isEqualTo("one\n");
+    assertThat(service.problem(503, content + "&revision=" + unreachable).get("code").asString()).isEqualTo("content_inaccessible");
+    git.deleteRef("refs/heads/stray");
+    assertThat(service.problem(404, content + "&revision=" + unreachable).get("code").asString()).isEqualTo("revision_unavailable");
+  }
+
+  @Test
+  void anIdentityIsNotCalledAbsentWhileTheDefaultBranchCannotBeRead() throws Exception {
+    git.commit("refs/heads/feature", null, Map.of("README.md", "no main here\n"));
+    git.remote("origin");
+    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    start();
+    assertThat(service.problem(503, "/undertakings/" + ulid(8) + "/workspaces").get("code").asString()).isEqualTo("content_inaccessible");
+  }
+
+  @Test
   void aLinkInAWorkingTreeIsNeverFollowed() throws Exception {
     String id = ulid(3);
     String linked = ulid(4);

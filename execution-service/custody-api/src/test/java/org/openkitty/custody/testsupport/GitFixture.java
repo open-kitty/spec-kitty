@@ -174,6 +174,13 @@ public final class GitFixture implements AutoCloseable {
     git.getRepository().getRefDatabase().newUpdate(name, false).link(target);
   }
 
+  /** Records a remote in the repository's configuration, as a clone does. */
+  public void remote(String name) throws IOException {
+    var config = git.getRepository().getConfig();
+    config.setString("remote", name, "url", "https://example.invalid/" + name + ".git");
+    config.save();
+  }
+
   /** Points a ref at a commit. */
   public void ref(String ref, String commit) throws IOException {
     RefUpdate update = git.getRepository().updateRef(ref);

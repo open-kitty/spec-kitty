@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
 import org.openkitty.custody.application.port.out.WorkingTrees;
@@ -98,15 +99,18 @@ public final class Custody implements UndertakingCustody {
     final Set<String> unreadable;
     /** By identity, the refs whose commit holds it in more than one directory. */
     final Map<String, Set<String>> contested;
+    /** By ref, the directories whose record is there and cannot be understood. */
+    final Map<String, Set<String>> unidentified;
     final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     final Map<String, Boolean> reachable = new ConcurrentHashMap<>();
 
-    Snapshot(Refs refs, Map<String, List<State>> states, Set<String> unreadable, Map<String, Set<String>> contested) {
+    Snapshot(Refs refs, Map<String, List<State>> states, Set<String> unreadable, Map<String, Set<String>> contested, Map<String, Set<String>> unidentified) {
       this.tips = refs.tips();
       this.standing = new Standing(refs.defaultBranchRefs(), refs.defaultRemote());
       this.states = states;
       this.unreadable = unreadable;
       this.contested = contested;
+      this.unidentified = unidentified;
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
     }
 
@@ -117,7 +121,30 @@ public final class Custody implements UndertakingCustody {
     Set<String> unknown(String undertakingId) {
       Set<String> unknown = new HashSet<>(unreadable);
       unknown.addAll(contested.getOrDefault(undertakingId, Set.of()));
+      unidentified.forEach(
+          (ref, directories) -> {
+            if (mayHold(undertakingId, directories)) {
+              unknown.add(ref);
+            }
+          });
       return unknown;
+    }
+
+    /** Whether one of the directories, whose records say nothing, is where some branch holds the undertaking. */
+    boolean mayHold(String undertakingId, Set<String> directories) {
+      return !directories.isEmpty() && states.getOrDefault(undertakingId, List.of()).stream().anyMatch(state -> directories.contains(state.located().path()));
+    }
+
+    /** The refs that were not read in full, in the order refs are named in. */
+    List<String> incomplete() {
+      return Stream.concat(unreadable.stream(), unidentified.keySet().stream())
+          .distinct()
+          .sorted(Comparator.comparing(ref -> new RefTip(ref, ""), CurrentResolver.PREFERENCE))
+          .toList();
+    }
+
+    boolean defaultBranchIncomplete() {
+      return standing.defaultBranchRefs().stream().anyMatch(ref -> unreadable.contains(ref) || unidentified.containsKey(ref));
     }
   }
 
@@ -141,11 +168,19 @@ public final class Custody implements UndertakingCustody {
     Map<String, Map<Located, List<RefTip>>> found = new HashMap<>();
     Set<String> unreadable = new HashSet<>();
     Map<String, Set<String>> contested = new HashMap<>();
+    Map<String, Set<String>> unidentified = new HashMap<>();
+    if (!refs.tips().isEmpty() && refs.tips().stream().noneMatch(tip -> refs.defaultBranchRefs().contains(tip.ref()))) {
+      unreadable.addAll(refs.defaultBranchRefs()); // the repository names a default branch and has no commit for it
+    }
     for (RefTip tip : refs.tips()) {
       Map<String, Located> held;
       try {
         held = arrangement.undertakingsAt(tip.commit());
         arrangement.contestedAt(tip.commit()).forEach(id -> contested.computeIfAbsent(id, key -> new HashSet<>()).add(tip.ref()));
+        Set<String> directories = arrangement.unidentifiedAt(tip.commit());
+        if (!directories.isEmpty()) {
+          unidentified.put(tip.ref(), directories);
+        }
       } catch (MaterialMissing missing) {
         unreadable.add(tip.ref()); // it does not take the others down, but where it counts it is not passed over either
         continue;
@@ -154,17 +189,20 @@ public final class Custody implements UndertakingCustody {
     }
     Map<String, List<State>> states = new HashMap<>();
     found.forEach((id, byState) -> states.put(id, byState.entrySet().stream().map(entry -> new State(entry.getKey(), List.copyOf(entry.getValue()))).toList()));
-    return new Snapshot(refs, states, unreadable, contested);
+    return new Snapshot(refs, states, unreadable, contested, unidentified);
   }
 
   private List<State> statesOf(Snapshot snapshot, String undertakingId) {
     return Optional.ofNullable(snapshot.states.get(undertakingId))
         .filter(held -> UNDERTAKING_ID.matcher(undertakingId).matches())
-        .orElseThrow(
-            () ->
-                UNDERTAKING_ID.matcher(undertakingId).matches() && snapshot.standing.defaultBranchRefs().stream().anyMatch(snapshot.unreadable::contains)
-                    ? CustodyException.of(Code.CONTENT_INACCESSIBLE, "the default branch cannot be read, and no other branch holds this identity")
-                    : CustodyException.of(Code.UNDERTAKING_NOT_FOUND, "no branch that can be read holds this identity"));
+        .orElseThrow(() -> notHeld(snapshot, undertakingId));
+  }
+
+  /** No branch that could be read holds the identity: it is not there, unless the default branch could not be read in full. */
+  private static CustodyException notHeld(Snapshot snapshot, String undertakingId) {
+    return UNDERTAKING_ID.matcher(undertakingId).matches() && snapshot.defaultBranchIncomplete()
+        ? CustodyException.of(Code.CONTENT_INACCESSIBLE, "the default branch cannot be read in full, and no other branch holds this identity")
+        : CustodyException.of(Code.UNDERTAKING_NOT_FOUND, "no branch that can be read holds this identity");
   }
 
   private Outcome outcome(Snapshot snapshot, String undertakingId) {
@@ -178,7 +216,7 @@ public final class Custody implements UndertakingCustody {
             snapshot.states.get(undertakingId),
             snapshot.unknown(undertakingId),
             snapshot.standing,
-            (a, b) -> evidence(evidenceMissing, () -> materialAtForks(undertakingId, a, b)),
+            (a, b) -> evidence(evidenceMissing, () -> materialAtForks(snapshot, undertakingId, a, b)),
             (tip, state) -> evidence(evidenceMissing, () -> store.heldInHistory(tip, state.path(), state.treeId())));
     if (!evidenceMissing[0]) {
       snapshot.outcomes.put(undertakingId, outcome); // otherwise the missing object may be supplied later
@@ -197,11 +235,11 @@ public final class Custody implements UndertakingCustody {
   }
 
   /** The undertaking's material at every merge base of two commits. */
-  private List<Optional<Located>> materialAtForks(String undertakingId, String commitA, String commitB) {
+  private List<Optional<Located>> materialAtForks(Snapshot snapshot, String undertakingId, String commitA, String commitB) {
     List<Optional<Located>> atForks = new ArrayList<>();
     for (String base : store.mergeBases(commitA, commitB)) {
-      if (arrangement.contestedAt(base).contains(undertakingId)) {
-        throw new EvidenceUnreadable(null); // it holds the identity twice: which of the two was meant cannot be told
+      if (arrangement.contestedAt(base).contains(undertakingId) || snapshot.mayHold(undertakingId, arrangement.unidentifiedAt(base))) {
+        throw new EvidenceUnreadable(null); // it holds the identity twice, or a record that says nothing: what it held cannot be told
       }
       atForks.add(Optional.ofNullable(arrangement.undertakingsAt(base).get(undertakingId)));
     }
@@ -235,7 +273,7 @@ public final class Custody implements UndertakingCustody {
       }
       items.add(summary(snapshot, id));
     }
-    return new UndertakingPage(items, next);
+    return new UndertakingPage(items, next, snapshot.incomplete());
   }
 
   @Override
@@ -246,7 +284,7 @@ public final class Custody implements UndertakingCustody {
     List<Holder> holders = new ArrayList<>();
     for (State state : states) {
       for (RefTip holder : state.holders()) {
-        holders.add(new Holder(holder.ref(), holder.commit(), outcome instanceof Resolved resolved && state == resolved.current()));
+        holders.add(new Holder(holder.ref(), holder.commit(), outcome instanceof Resolved resolved && state == resolved.current(), !snapshot.contested(undertakingId, holder.ref())));
       }
     }
     holders.sort(Comparator.comparing((Holder holder) -> new RefTip(holder.ref(), holder.revision()), CurrentResolver.PREFERENCE));
@@ -304,10 +342,11 @@ public final class Custody implements UndertakingCustody {
           throw CustodyException.ambiguous(
               undertakingId,
               ambiguous.candidates().stream()
-                  .map(state -> CurrentResolver.reported(state, snapshot.standing))
                   // A branch that holds the identity twice would refuse in turn: no way on.
-                  .filter(named -> !snapshot.contested(undertakingId, named.ref()))
-                  .map(named -> new Holder(named.ref(), named.commit(), false))
+                  .map(state -> new State(state.located(), state.holders().stream().filter(holder -> !snapshot.contested(undertakingId, holder.ref())).toList()))
+                  .filter(state -> !state.holders().isEmpty())
+                  .map(state -> CurrentResolver.reported(state, snapshot.standing))
+                  .map(named -> new Holder(named.ref(), named.commit(), false, true))
                   .toList());
     };
   }
@@ -330,6 +369,9 @@ public final class Custody implements UndertakingCustody {
   private Optional<Located> reachable(Snapshot snapshot, String revision, String undertakingId) {
     Optional<Located> located = Optional.ofNullable(arrangement.undertakingsAt(revision).get(undertakingId));
     if (located.isEmpty()) {
+      if (snapshot.mayHold(undertakingId, arrangement.unidentifiedAt(revision))) {
+        throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "that commit's record of the undertaking cannot be read");
+      }
       return located;
     }
     // Reachability holds for as long as the tips do, so it is kept with the reading of the refs it was decided from.
@@ -342,9 +384,6 @@ public final class Custody implements UndertakingCustody {
     if (ref.length() > MAX_REF_LENGTH || !(ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/"))) {
       throw CustodyException.of(Code.REF_INVALID, "a ref is a full name: refs/heads/... or refs/remotes/...");
     }
-    if (snapshot.unreadable.contains(ref)) {
-      throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "the branch cannot be read");
-    }
     if (snapshot.contested(undertakingId, ref)) {
       throw CustodyException.ambiguous(undertakingId, List.of());
     }
@@ -354,6 +393,9 @@ public final class Custody implements UndertakingCustody {
           return new Origin(state.located(), committed(holder.commit(), Optional.of(ref), Selection.REQUESTED));
         }
       }
+    }
+    if (snapshot.unknown(undertakingId).contains(ref)) {
+      throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "the branch cannot be read, or its record of the undertaking cannot");
     }
     throw CustodyException.of(Code.REF_NOT_FOUND, "no such ref, or it does not hold the undertaking");
   }
@@ -639,8 +681,9 @@ public final class Custody implements UndertakingCustody {
 
   /** An undertaking no branch holds may still be a draft in a working place; only one that is nowhere is not found. */
   private void statesOfOrOnDisk(String undertakingId) {
-    if (!UNDERTAKING_ID.matcher(undertakingId).matches() || (!snapshot().states.containsKey(undertakingId) && workingPlaces.holding(undertakingId).isEmpty())) {
-      throw CustodyException.of(Code.UNDERTAKING_NOT_FOUND, "no branch holds this identity");
+    Snapshot snapshot = snapshot();
+    if (!UNDERTAKING_ID.matcher(undertakingId).matches() || (!snapshot.states.containsKey(undertakingId) && workingPlaces.holding(undertakingId).isEmpty())) {
+      throw notHeld(snapshot, undertakingId);
     }
   }
 }

@@ -123,6 +123,14 @@ class CurrentResolverTest {
     assertThat(outcome.ref()).isEqualTo(new RefTip("refs/heads/main", "m"));
   }
 
+  @Test
+  void withNoLineAHolderThatHasTheIdentityTwiceLeavesEvenOneStateUndecided() {
+    State only = state(material("t", null, null), "refs/heads/twice", "c1");
+    assertThat(resolve(ORIGIN_MAIN, only).selection()).isEqualTo(Selection.ONLY);
+    unknown = List.of("refs/heads/twice");
+    undecided(ORIGIN_MAIN, only);
+  }
+
   // The declared line -------------------------------------------------------------------------------------------------
 
   @Test

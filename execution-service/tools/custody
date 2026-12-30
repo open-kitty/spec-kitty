@@ -74,7 +74,7 @@ case "$cmd" in
       echo "already running for $ROOT (working drafts $drafts)"; exit 0
     fi
     j=$(jar); mkdir -p "$(dirname "$STATE")"
-    nohup "$(java_bin)" -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" "${extra[@]}" >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
+    nohup "$(java_bin)" -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" ${extra[@]+"${extra[@]}"} >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
     # An endpoint file alone proves nothing: one that crashed leaves its own behind.
     for _ in $(seq 1 60); do answers && break; sleep 0.25; done
     answers || die "did not start; see ${STATE%/*}/spec-kitty-custody-service.log"

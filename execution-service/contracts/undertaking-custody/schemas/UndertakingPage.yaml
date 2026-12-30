@@ -2,13 +2,21 @@ title: UndertakingPage
 description: 'One page of undertakings, newest identity first. Relations: `self`, and `next` when there is a further page.'
 type: object
 additionalProperties: false
-required: [items, next, _links]
+required: [items, incompleteRefs, next, _links]
 properties:
   items:
     type: array
     items:
       $ref: UndertakingSummary.yaml
     description: The undertakings of this page.
+  incompleteRefs:
+    type: array
+    items:
+      type: string
+    description: >-
+      The refs that could not be read in full, on every page: the tip cannot be read, or a record on
+      it cannot be understood. An undertaking only they hold is missing from the items, so an empty
+      page says "none" only when this is empty too.
   next:
     type: [string, 'null']
     description: The `pageCursor` of the next page; null on the last page. The `next` relation carries it already.

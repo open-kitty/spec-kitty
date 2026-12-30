@@ -388,4 +388,66 @@ class CurrentStateJourneysTest {
     assertThat(items.get(1).get("_links")).isEmpty();
     assertThat(items.get(1).get("contentHash").asString()).isNotEmpty();
   }
+
+  private JsonNode incompleteRefs() throws Exception {
+    return service.json("/undertakings").get("incompleteRefs");
+  }
+
+  @Test
+  void aDefaultBranchThatIsNamedAndGoneIsNotAnsweredFromAnotherBranch() throws Exception {
+    String id = ulid(725);
+    git.commit("refs/heads/feature", base, Map.of("kitty-specs/left/meta.json", meta(id, "left", null, "feature")));
+    git.symbolicRef("HEAD", "refs/heads/feature"); // the checked-out branch is not deleted
+    git.deleteRef(MAIN);
+    git.remote("origin");
+    service = RunningService.start(git.root, temp.resolve("state")); // origin/HEAD names origin/main, which has no commit
+
+    assertThat(service.problem(409, "/undertakings/" + id + "/artefacts").get("candidates")).hasSize(1);
+    assertThat(service.problem(503, "/undertakings/" + ulid(726)).get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(incompleteRefs()).extracting(JsonNode::asString).containsExactly(MAIN, ORIGIN_MAIN);
+  }
+
+  @Test
+  void aDefaultBranchThatIsAnotherNameForABranchIsThatBranch() throws Exception {
+    String id = ulid(727);
+    git.commit("refs/heads/feature", base, Map.of("kitty-specs/alias/meta.json", meta(id, "alias", null, "feature"), "kitty-specs/alias/spec.md", "stray\n"));
+    git.commit("refs/remotes/origin/trunk", base, Map.of("kitty-specs/alias/meta.json", meta(id, "alias", null, "trunk"), "kitty-specs/alias/spec.md", "trunk\n"));
+    git.symbolicRef(ORIGIN_MAIN, "refs/remotes/origin/trunk");
+    service = RunningService.start(git.root, temp.resolve("state"));
+
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("trunk\n");
+    assertThat(incompleteRefs()).isEmpty();
+  }
+
+  @Test
+  void aRecordThatCannotBeUnderstoodIsNotAnsweredFromAnotherBranchAndTheOthersAre() throws Exception {
+    String id = ulid(728);
+    String whole = ulid(729);
+    String fork = git.commit(MAIN, null, Map.of("kitty-specs/torn/meta.json", meta(id, "torn", null, "main"), "kitty-specs/whole/meta.json", meta(whole, "whole", null, "main"), "kitty-specs/old/meta.json", "{}"));
+    git.ref("refs/heads/feature", fork);
+    String torn = git.commit(MAIN, null, Map.of("kitty-specs/torn/meta.json", "<<<<<<< HEAD\n{}\n"));
+    start();
+
+    String artefacts = "/undertakings/" + id + "/artefacts";
+    assertThat(service.problem(409, artefacts).get("candidates").get(0).get("ref").asString()).isEqualTo("refs/heads/feature");
+    assertThat(service.problem(503, artefacts + "?ref=" + MAIN).get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(service.problem(503, artefacts + "?revision=" + torn).get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(service.json("/undertakings/" + whole).get("resolution").asString()).isEqualTo("resolved");
+    assertThat(incompleteRefs()).extracting(JsonNode::asString).containsExactly(MAIN, ORIGIN_MAIN);
+  }
+
+  @Test
+  void aBranchThatWouldRefuseIsNeitherACandidateNorLinkedWhereACleanOneHoldsTheSame() throws Exception {
+    String id = ulid(730);
+    String clean = git.commit("refs/heads/z-clean", base, Map.of("kitty-specs/a/meta.json", meta(id, "a", null, null)));
+    git.ref("refs/heads/a-twice", clean);
+    git.commit("refs/heads/a-twice", null, Map.of("kitty-specs/b/meta.json", meta(id, "b", null, null)));
+    start();
+
+    JsonNode candidates = service.problem(409, "/undertakings/" + id + "/artefacts").get("candidates");
+    assertThat(candidates).extracting(candidate -> candidate.get("ref").asString()).containsExactly("refs/heads/z-clean");
+    JsonNode holders = service.json("/undertakings/" + id).get("holders");
+    assertThat(holders.get(0).get("_links")).isEmpty();
+    assertThat(holders.get(1).get("_links").get("artefacts")).isNotNull();
+  }
 }

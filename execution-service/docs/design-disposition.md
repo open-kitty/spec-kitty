@@ -134,7 +134,18 @@ cannot be read, or that holds the identity in two directories, leaves the
 undertaking ambiguous, whatever the other refs hold. An unreadable ref the
 line does not name decides nothing: one damaged branch does not take the
 others down. (A ref only its own unreadable record would name cannot be told
-from one nothing names.) A history that cannot be read leaves the pair of
+from one nothing names.) With no declared line every holder counts, so there
+one holder that has the identity twice is enough.
+
+A default branch the repository names and has no commit for is unreadable, not
+unknown. A record that is there and is no JSON, or is over the read cap, makes
+its branch unreadable for one undertaking: the one another branch holds in
+that same directory. A directory renamed as well as damaged is therefore not
+recognised; the listing names its branch in `incompleteRefs`. A record whose
+object is missing makes the whole branch unreadable, because nothing under it
+can be kept as read: while `main` lacks one, every undertaking is refused.
+
+A history that cannot be read leaves the pair of
 states it was asked for undecided. Neither answer is kept, so an object
 supplied later counts at the next request.
 

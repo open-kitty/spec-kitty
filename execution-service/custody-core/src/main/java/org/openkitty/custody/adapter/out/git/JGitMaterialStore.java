@@ -7,9 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -217,23 +220,19 @@ public final class JGitMaterialStore implements MaterialStore {
     try {
       List<RefTip> tips = new ArrayList<>();
       Set<String> remotes = new LinkedHashSet<>();
-      Map<String, String> remoteHeads = new HashMap<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
         String name = ref.getName();
         int remoteEnd = name.startsWith(REMOTES) ? name.indexOf('/', REMOTES.length()) : -1;
         if (remoteEnd > 0) {
           remotes.add(name.substring(REMOTES.length(), remoteEnd));
         }
-        if (ref.isSymbolic()) {
-          // refs/remotes/<remote>/HEAD -> refs/remotes/<remote>/<branch>: the remote's default branch.
-          String target = ref.getTarget().getName();
-          if (remoteEnd > 0 && name.substring(remoteEnd).equals("/HEAD") && target.startsWith(name.substring(0, remoteEnd + 1))) {
-            remoteHeads.put(name.substring(REMOTES.length(), remoteEnd), target);
-          }
-        } else if (ref.getObjectId() != null) {
+        // A branch that is another name for a branch has that one's tip. A remote's HEAD is no branch: it says which is the default.
+        boolean remoteHead = ref.isSymbolic() && name.startsWith(REMOTES) && name.endsWith("/HEAD");
+        if (!remoteHead && ref.getObjectId() != null) {
           tips.add(new RefTip(name, ref.getObjectId().name()));
         }
       }
+      Map<String, String> remoteHeads = remoteHeads(remotes);
       // One remote says where its default branch is, or there is only one remote: that one. Otherwise none can be told.
       Optional<String> defaultRemote =
           remoteHeads.size() == 1 ? Optional.of(remoteHeads.keySet().iterator().next()) : remoteHeads.isEmpty() && remotes.size() == 1 ? Optional.of(remotes.iterator().next()) : Optional.empty();
@@ -255,6 +254,24 @@ public final class JGitMaterialStore implements MaterialStore {
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
     }
+  }
+
+  /**
+   * By remote, the branch its {@code HEAD} names. Each is read by its own name: a listing of the refs leaves out a
+   * {@code HEAD} whose branch is gone, and with it that the repository has a default branch.
+   */
+  private Map<String, String> remoteHeads(Set<String> withBranches) throws IOException {
+    Set<String> remotes = new LinkedHashSet<>(withBranches);
+    remotes.addAll(repository.getRemoteNames());
+    Map<String, String> heads = new HashMap<>();
+    for (String remote : remotes) {
+      String branches = REMOTES + remote + "/";
+      Ref head = Repository.isValidRefName(branches + Constants.HEAD) ? repository.getRefDatabase().exactRef(branches + Constants.HEAD) : null;
+      if (head != null && head.isSymbolic() && head.getTarget().getName().startsWith(branches)) {
+        heads.put(remote, head.getTarget().getName());
+      }
+    }
+    return heads;
   }
 
   /** What is derived from history, for the history that can be read now. */
@@ -305,7 +322,7 @@ public final class JGitMaterialStore implements MaterialStore {
     try (ObjectReader reader = repository.newObjectReader();
         TreeWalk walk = TreeWalk.forPath(reader, path, ObjectId.fromString(treeId))) {
       return walk == null ? Optional.empty() : Optional.of(new Entry(path, kind(walk.getFileMode(0)), walk.getObjectId(0).name()));
-    } catch (IOException e) {
+    } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the tree cannot be read", e);
     }
   }
@@ -336,7 +353,10 @@ public final class JGitMaterialStore implements MaterialStore {
         entries.add(new Entry(path, kind(walk.getFileMode(0)), walk.getObjectId(0).name()));
       }
       return entries;
-    } catch (IOException e) {
+    } catch (MaterialMissing tooMany) {
+      throw tooMany;
+    } catch (IOException | RuntimeException e) {
+      // JGit reports a malformed tree as an unchecked exception.
       throw new MaterialMissing("the tree cannot be read", e);
     }
   }
@@ -353,7 +373,7 @@ public final class JGitMaterialStore implements MaterialStore {
   public long blobSize(String blobId) {
     try (ObjectReader reader = repository.newObjectReader()) {
       return reader.getObjectSize(ObjectId.fromString(blobId), Constants.OBJ_BLOB);
-    } catch (IOException e) {
+    } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the blob cannot be read", e);
     }
   }
@@ -363,7 +383,7 @@ public final class JGitMaterialStore implements MaterialStore {
     try (ObjectReader reader = repository.newObjectReader()) {
       ObjectLoader loader = reader.open(ObjectId.fromString(blobId), Constants.OBJ_BLOB);
       return loader.getBytes();
-    } catch (IOException e) {
+    } catch (IOException | RuntimeException e) {
       throw new MaterialMissing("the blob cannot be read", e);
     }
   }
@@ -390,24 +410,56 @@ public final class JGitMaterialStore implements MaterialStore {
 
   @Override
   public boolean reachableFromAny(String commitId, Collection<String> tipCommits) {
+    if (tipCommits.contains(commitId)) {
+      return true;
+    }
     try (RevWalk walk = new RevWalk(repository)) {
       RevCommit target = walk.parseCommit(ObjectId.fromString(commitId));
       List<RevCommit> starters = new ArrayList<>();
       for (String tip : tipCommits) {
-        if (tip.equals(commitId)) {
-          return true;
-        }
         try {
           starters.add(walk.parseCommit(ObjectId.fromString(tip)));
-        } catch (MissingObjectException | IncorrectObjectTypeException notACommit) {
+        } catch (IncorrectObjectTypeException notACommit) {
           // A branch that names no commit holds no history.
         }
       }
       return walk.getObjectReader().createReachabilityChecker(walk).areAllReachable(List.of(target), starters.stream()).isEmpty();
-    } catch (MissingObjectException | IncorrectObjectTypeException e) {
+    } catch (IOException | RuntimeException damaged) {
+      return reachableInWhatCanBeRead(ObjectId.fromString(commitId), tipCommits);
+    }
+  }
+
+  /**
+   * The same in a history with a commit that cannot be read: found by any way that can be, it is reachable; not found, it
+   * could be behind what cannot be read, and that is no "no".
+   */
+  private boolean reachableInWhatCanBeRead(ObjectId sought, Collection<String> tipCommits) {
+    try (RevWalk walk = new RevWalk(repository)) {
+      Set<ObjectId> seen = new HashSet<>();
+      Deque<ObjectId> open = new ArrayDeque<>();
+      tipCommits.stream().map(ObjectId::fromString).filter(seen::add).forEach(open::add);
+      Exception unreadable = null;
+      while (!open.isEmpty()) {
+        ObjectId next = open.remove();
+        if (next.equals(sought)) {
+          return true;
+        }
+        try {
+          for (RevCommit parent : walk.parseCommit(next).getParents()) {
+            if (seen.add(parent.copy())) {
+              open.add(parent.copy());
+            }
+          }
+        } catch (IncorrectObjectTypeException notACommit) {
+          // Holds no history.
+        } catch (IOException | RuntimeException damaged) {
+          unreadable = damaged;
+        }
+      }
+      if (unreadable != null) {
+        throw new MaterialMissing("the history cannot be read", unreadable);
+      }
       return false;
-    } catch (IOException e) {
-      throw new MaterialMissing("the history cannot be read", e);
     }
   }
 

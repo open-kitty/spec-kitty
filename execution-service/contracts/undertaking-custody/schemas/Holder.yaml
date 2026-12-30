@@ -1,7 +1,8 @@
 title: Holder
 description: >-
   A branch whose tip holds the undertaking. Relation: `artefacts`, the undertaking's artefacts as
-  that branch holds them.
+  that branch holds them; absent when the branch holds the identity in two directories, because
+  asking for it is refused.
 type: object
 additionalProperties: false
 required: [ref, revision, current, _links]
@@ -17,4 +18,4 @@ properties:
     description: Whether this ref holds the current material.
   _links:
     $ref: Links.yaml
-    description: '`artefacts`.'
+    description: '`artefacts`, unless the branch holds the identity in two directories.'

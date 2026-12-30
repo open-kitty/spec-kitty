@@ -37,6 +37,10 @@ public interface MaterialStore extends AutoCloseable {
    */
   List<String> mergeBases(String commitA, String commitB);
 
+  /**
+   * Whether the commit is one of the tips or an ancestor of one. {@link MaterialMissing} when it is not found and part of
+   * the history cannot be read.
+   */
   boolean reachableFromAny(String commitId, Collection<String> tipCommits);
 
   /**
@@ -59,15 +63,15 @@ public interface MaterialStore extends AutoCloseable {
 
 
   /**
-   * The tip of every local branch and remote-tracking branch (symbolic refs left out), and what the repository says of
-   * them.
+   * The tip of every local branch and remote-tracking branch (a branch that is a symbolic ref has the tip of the branch it
+   * names; a remote's {@code HEAD} is left out), and what the repository says of them.
    *
    * @param defaultRemote the remote whose branches stand for a branch named in a record: the one remote whose
    *     {@code HEAD} names its default branch, or the only remote there is. Empty when there is no remote, or several and
    *     not exactly one of them has a {@code HEAD}.
    * @param defaultBranchRefs the full names of the refs that are the default branch: the branch the default remote's
    *     {@code HEAD} names, as its remote-tracking ref and as the local branch of that name; for a bare repository, the
-   *     branch its own {@code HEAD} names. Empty when none is known.
+   *     branch its own {@code HEAD} names. Empty when none is known. A name here need not have a tip.
    * @param historyExtent what bounds the history the store can read, as an opaque token: it changes when a shallow
    *     repository is deepened. Anything derived from walking history belongs to one extent.
    */

@@ -94,7 +94,8 @@ public final class Model {
     }
   }
 
-  public record Holder(String ref, String revision, boolean current) {
+  /** {@code readable} is false for a branch that holds the undertaking in more than one directory: asking for it is refused. */
+  public record Holder(String ref, String revision, boolean current, boolean readable) {
     public Holder {
       Objects.requireNonNull(ref, "ref");
       Objects.requireNonNull(revision, "revision");
@@ -134,9 +135,11 @@ public final class Model {
     }
   }
 
-  public record UndertakingPage(List<UndertakingSummary> items, Optional<String> next) {
+  /** {@code incompleteRefs}: the refs that could not be read in full, so that what they hold may be missing from the items. */
+  public record UndertakingPage(List<UndertakingSummary> items, Optional<String> next, List<String> incompleteRefs) {
     public UndertakingPage {
       items = List.copyOf(items);
+      incompleteRefs = List.copyOf(incompleteRefs);
       Objects.requireNonNull(next, "next");
     }
   }

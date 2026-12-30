@@ -56,7 +56,7 @@ public final class MissionLayout implements Arrangement {
 
   private static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
-  private static final Held NOTHING = new Held(Map.of(), Set.of());
+  private static final Held NOTHING = new Held(Map.of(), Set.of(), Set.of());
   private static final String NO_ROOT = "";
   /** What a record may contribute to an answer: a name or a title, not a document. */
   private static final int MAX_TEXT = 512;
@@ -67,8 +67,8 @@ public final class MissionLayout implements Arrangement {
   /** Commit to the id of its {@code kitty-specs} tree; the undertakings are kept once per tree, however many commits share it. */
   private final Lru<String, String> rootTreeOfCommit = new Lru<>(50_000);
   private final Lru<String, Held> byRootTree = new Lru<>(1_024);
-  private final Lru<String, Optional<Identified>> byDirectory = new Lru<>(100_000);
-  private final Lru<String, Optional<Identified>> byRecordBlob = new Lru<>(20_000);
+  private final Lru<String, Reading> byDirectory = new Lru<>(100_000);
+  private final Lru<String, Reading> byRecordBlob = new Lru<>(20_000);
   private final Lru<String, Kinds> kindsByTree = new Lru<>(20_000);
   private final Lru<String, Kinds> kindsByDefinitionBlob = new Lru<>(256);
 
@@ -78,8 +78,17 @@ public final class MissionLayout implements Arrangement {
 
   record Identified(String missionId, UndertakingRecord record) {}
 
-  /** What one {@code kitty-specs} tree holds, and which identities more than one of its directories claims. */
-  private record Held(Map<String, Located> undertakings, Set<String> contested) {}
+  /** What a directory's record says: the Mission it identifies, or none; {@code damaged} when it cannot be understood. */
+  private record Reading(Optional<Identified> mission, boolean damaged) {
+    static final Reading NO_MISSION = new Reading(Optional.empty(), false);
+    static final Reading DAMAGED = new Reading(Optional.empty(), true);
+  }
+
+  /**
+   * What one {@code kitty-specs} tree holds, which identities more than one of its directories claims, and which
+   * directories have a record that cannot be understood.
+   */
+  private record Held(Map<String, Located> undertakings, Set<String> contested, Set<String> unidentified) {}
 
   @Override
   public String name() {
@@ -94,6 +103,11 @@ public final class MissionLayout implements Arrangement {
   @Override
   public Set<String> contestedAt(String commitId) {
     return heldAt(commitId).contested();
+  }
+
+  @Override
+  public Set<String> unidentifiedAt(String commitId) {
+    return heldAt(commitId).unidentified();
   }
 
   private Held heldAt(String commitId) {
@@ -111,40 +125,54 @@ public final class MissionLayout implements Arrangement {
   private Held readRoot(String rootTreeId) {
     Map<String, Located> found = new HashMap<>();
     Set<String> contested = new HashSet<>();
+    Set<String> unidentified = new HashSet<>();
     for (Entry directory : store.children(rootTreeId)) {
       // A tree entry's name is repository content: one that is no plain segment (`..`, `a/b`, a dot name) is never a path.
       if (directory.kind() != EntryKind.TREE || !Eligibility.safeSegment(directory.name())) {
         continue;
       }
       // Keyed by name and tree: the handle falls back to the directory's name.
-      Optional<Identified> identified = byDirectory.get(directory.id() + "/" + directory.name(), key -> identify(directory));
-      identified
-          .filter(mission -> found.putIfAbsent(mission.missionId(), new Located(ROOT + "/" + directory.name(), directory.id(), mission.record())) != null)
+      Reading reading = byDirectory.get(directory.id() + "/" + directory.name(), key -> identify(directory));
+      String path = ROOT + "/" + directory.name();
+      if (reading.damaged()) {
+        unidentified.add(path);
+      }
+      reading
+          .mission()
+          .filter(mission -> found.putIfAbsent(mission.missionId(), new Located(path, directory.id(), mission.record())) != null)
           .ifPresent(mission -> contested.add(mission.missionId()));
     }
-    return new Held(Map.copyOf(found), Set.copyOf(contested));
+    return new Held(Map.copyOf(found), Set.copyOf(contested), Set.copyOf(unidentified));
   }
 
-  private Optional<Identified> identify(Entry directory) {
+  private Reading identify(Entry directory) {
     Optional<Entry> record = store.entry(directory.id(), RECORD).filter(entry -> entry.kind() == EntryKind.FILE);
     if (record.isEmpty()) {
-      return Optional.empty();
+      return Reading.NO_MISSION;
     }
-    Optional<Identified> parsed =
-        byRecordBlob.get(record.get().id() + "/" + directory.name(), key -> store.blobSize(record.get().id()) > Eligibility.MAX_BYTES
-            ? Optional.empty()
-            : parse(store.blob(record.get().id()), directory.name()));
-    return parsed;
+    return byRecordBlob.get(
+        record.get().id() + "/" + directory.name(),
+        key ->
+            store.blobSize(record.get().id()) > Eligibility.MAX_BYTES
+                ? Reading.DAMAGED
+                : document(store.blob(record.get().id())).map(meta -> new Reading(identified(meta, directory.name()), false)).orElse(Reading.DAMAGED));
   }
 
-  /** The Mission a {@code meta.json} identifies; empty when it carries no ULID {@code mission_id}. */
+  /** The Mission a {@code meta.json} identifies; empty when it carries no ULID {@code mission_id} or is no JSON. */
   static Optional<Identified> parse(byte[] metaJson, String directoryName) {
-    JsonNode meta;
+    return document(metaJson).flatMap(meta -> identified(meta, directoryName));
+  }
+
+  /** The JSON document; empty when the bytes are none, as an empty file or one with conflict markers is not. */
+  private static Optional<JsonNode> document(byte[] metaJson) {
     try {
-      meta = JSON.readTree(metaJson);
+      return Optional.ofNullable(JSON.readTree(metaJson)).filter(meta -> !meta.isMissingNode());
     } catch (JacksonException unreadable) {
       return Optional.empty();
     }
+  }
+
+  private static Optional<Identified> identified(JsonNode meta, String directoryName) {
     return text(meta, "mission_id")
         .filter(missionId -> ULID.matcher(missionId).matches())
         .map(
