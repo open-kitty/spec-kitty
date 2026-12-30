@@ -2126,13 +2126,12 @@ _Issue-matrix commands (structured issue-matrix.json)._
 
 ## spec-kitty migrate
 
-_Migration commands: backfill and repair state in legacy projects and Missions, and read the migration ledger._
+_Migration commands: backfill and repair state in legacy projects and Missions._
 
 ```
  Usage: spec-kitty migrate [OPTIONS] COMMAND [ARGS]...
 
- Migration commands: backfill and repair state in legacy projects and Missions,
- and read the migration ledger.
+ Migration commands: backfill and repair state in legacy projects and Missions.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show what would change without modifying the            │
@@ -2160,8 +2159,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                        acceptance-matrix.json invariants.                    │
 │ repin-hooks            Re-pin this repository's pre-commit hook to the       │
 │                        current interpreter (#254).                           │
-│ ledger                 Report the migration ledger: which setup steps have   │
-│                        run, and their state.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -2804,80 +2801,6 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
 │                                        command otherwise runs; combine with  │
 │                                        --dry-run to preview.                 │
 │ --help                   -h            Show this message and exit.           │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate ledger
-
-```
- Usage: spec-kitty migrate ledger [OPTIONS]
-
- Report the migration ledger: which setup steps have run, and their state.
-
- A **read-only** view of the two-partition migration ledger. It lists every
- declared setup step in declared (manifest) order and, for each, shows:
-
- \b
- * whether it is **already in place** (recorded, effect present here),
- * **recorded elsewhere but not here** (a per-clone step the ledger records
-   but whose effect is absent on this checkout — e.g. a freshly pulled clone),
- * **not yet applied**, and
- * whether its source **content changed since it ran** (drift).
-
- Records of steps this release no longer ships (migrations removed below the
- upgrade floor, or retired with the code they needed) are listed separately as
- retired; their history is kept.
-
- Drift is **audit-only**: it is reported, never re-applied. This command never
- commits and never writes a file.
-
- ``--json`` emits the one structured shape the human summary renders from.
-
- Examples:
-
-     spec-kitty migrate ledger
-
-     spec-kitty migrate ledger --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit the recorded setup steps and summary as structured    │
-│                   JSON (the same shape the human summary renders).           │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
- Usage: spec-kitty migrate ledger [OPTIONS]
-
- Report the migration ledger: which setup steps have run, and their state.
-
- A **read-only** view of the two-partition migration ledger. It lists every
- declared setup step in declared (manifest) order and, for each, shows:
-
- \b
- * whether it is **already in place** (recorded, effect present here),
- * **recorded elsewhere but not here** (a per-clone step the ledger records
-   but whose effect is absent on this checkout — e.g. a freshly pulled clone),
- * **not yet applied**, and
- * whether its source **content changed since it ran** (drift).
-
- Records of steps this release no longer ships (migrations removed below the
- upgrade floor, or retired with the code they needed) are listed separately as
- retired; their history is kept.
-
- Drift is **audit-only**: it is reported, never re-applied. This command never
- commits and never writes a file.
-
- ``--json`` emits the one structured shape the human summary renders from.
-
- Examples:
-
-     spec-kitty migrate ledger
-
-     spec-kitty migrate ledger --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit the recorded setup steps and summary as structured    │
-│                   JSON (the same shape the human summary renders).           │
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
