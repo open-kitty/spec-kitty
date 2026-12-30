@@ -58,7 +58,7 @@ from typing import Protocol
 # *definition* (``decode_meta``/``MetaDecodeError``) and the VCS-lock comparator
 # (absent != present-but-null, C-005) live there and are consumed here.
 from kernel.git import GitCommandError, GitPath, StatusEntry, null_object_id, status_entries, tree_paths
-from kernel.git.read_cache import cached_git_read
+from kernel.git.read_cache import Depends, cached_git_read
 from kernel.meta_decode import MetaDecodeError, decode_meta
 from kernel.vcs_lock import is_vcs_lock_only_change
 
@@ -343,13 +343,15 @@ def _list_worktrees(repo_root: Path, env: dict[str, str] | None) -> list[_Worktr
     """Parse ``git worktree list --porcelain`` into entries.
 
     #7689: inside the run's git read cache scope a repeat costs no process
-    while the worktree administrative files and refs are unchanged; any
-    worktree add/remove/prune, checkout or ref move invalidates it.
+    while the checkouts are unchanged: any worktree add/remove/prune, checkout
+    switch or detached-``HEAD`` move invalidates it. A branch's new value does not
+    (the ``HEAD <sha>`` lines may then be old), and no reader of this key uses them.
     """
     result = cached_git_read(
         repo_root,
         ("worktree-list-porcelain", str(repo_root)),
         lambda: _run_git(repo_root, ["worktree", "list", "--porcelain"], env=env),
+        depends=Depends(checkouts=True),
         env=env,
         store_if=lambda listing: listing.returncode == 0,  # a failed listing is never replayed to another reader of the key
     )

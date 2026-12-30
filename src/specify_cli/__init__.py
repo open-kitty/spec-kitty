@@ -88,6 +88,12 @@ def main_callback(
         # Windows migration must relocate legacy state before global runtime reads.
         return
 
+    # Every command reads repeated git queries through one validated cache: a repeat
+    # costs no process while the git metadata its answer depends on is unchanged.
+    from kernel.git.read_cache import git_read_cache_scope
+
+    ctx.with_resource(git_read_cache_scope())
+
     next_fast_path = _is_next_invocation(sys.argv)
     live_work_hook_path = _is_live_work_hook_invocation(sys.argv)
     session_start_path = _is_session_start_invocation(sys.argv)

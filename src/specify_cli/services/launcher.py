@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import contextlib
 import enum
+import functools
 import math
 import os
 import subprocess
@@ -57,6 +58,7 @@ from typing import IO, Any, Protocol
 import psutil
 
 from kernel.clock import now_utc_iso, parse_iso
+from kernel.git.read_cache import Depends, cached_git_read
 from kernel.git_topology import git_common_dir
 from kernel.paths import is_windows
 from kernel.service_pin import tag_version
@@ -249,8 +251,13 @@ def service_layout(repo_root: Path) -> ServiceLayout:
     never the top level of the linked worktree Core runs in.
     """
     common = git_common_dir(Path(repo_root))  # first: outside a repository this is the named NotAGitRepositoryError
-    entries = worktree_entries(Path(repo_root))
-    root = entries[0].path if entries else Path(repo_root)
+
+    def main_checkout() -> Path:
+        entries = worktree_entries(Path(repo_root))
+        return entries[0].path if entries else Path(repo_root)
+
+    # Which checkout is the main one changes only with the config or the worktree files, which the cache checks.
+    root = cached_git_read(Path(repo_root), ("service-main-checkout", str(repo_root)), main_checkout, depends=Depends(checkouts=True))
     return ServiceLayout(root=root.resolve(), git_common_dir=common)
 
 
@@ -460,7 +467,9 @@ class ServiceLauncher:
     ) -> None:
         self._resolve = _default_resolve if resolve is None else resolve
         self._spawn = spawn_detached if spawn is None else spawn
-        self._pin_version = pinned_contract_version if pin_version is None else pin_version
+        # The pin ships with the installed package: one launcher (one CLI invocation) reads it once per service.
+        # A refused pin raises and is not kept. The endpoint itself is still verified on every `ensure`.
+        self._pin_version = functools.cache(pinned_contract_version if pin_version is None else pin_version)
         self._clock = clock
         self._sleep = sleep
         self._start_timeout = start_timeout_from_env(os.environ) if start_timeout is None else start_timeout

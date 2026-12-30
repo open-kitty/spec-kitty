@@ -444,7 +444,8 @@ class WorktreeCheckouts:
 
 def _list_worktree_checkouts(repo_root: Path) -> WorktreeCheckouts:
     # #7689: the full listing is shared with every other reader of it (the same key as
-    # ``ref_advance._list_worktrees``) and fingerprinted on the whole git metadata.
+    # ``ref_advance._list_worktrees``); neither reads the ``HEAD <sha>`` lines, so both depend on
+    # the checkouts alone. Fingerprinting every ref costs more than the listing in a repository with many.
     result = cached_git_read(
         repo_root,
         ("worktree-list-porcelain", str(repo_root)),
@@ -456,6 +457,7 @@ def _list_worktree_checkouts(repo_root: Path) -> WorktreeCheckouts:
             encoding="utf-8",
             errors="replace",
         ),
+        depends=Depends(checkouts=True),
         store_if=lambda listing: listing.returncode == 0,  # a failed listing is never reused by any reader of the key
     )
     if result.returncode != 0:

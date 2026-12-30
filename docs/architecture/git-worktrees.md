@@ -245,11 +245,13 @@ Lane worktrees that already exist are brought in line by `spec-kitty doctor spar
 
 A lane that is `refused_lane_only_events` or `skipped_mid_operation` is left as it is. `spec-kitty doctor sparse-checkout` reports each such lane as `LANE_STATUS_NOT_EXCLUDED` with its remedy: for lane-only events, record each transition on the status surface with `spec-kitty agent tasks move-task`, discard the lane copy's change to the two status files, then run `spec-kitty doctor sparse-checkout --fix`.
 
-## Consolidate reads git state through a run-scoped cache
+## Every command reads git state through a run-scoped cache
 
-A consolidation run asks git the same questions many times across the repository root checkout, the coordination worktree and the lane worktrees. Examples are which branch a checkout holds, which worktree holds a branch, a branch's tip, and the remote's default branch. Since #7689, `spec-kitty consolidate` answers repeats from a cache that lives only for that one run (`kernel/git/read_cache.py`, entered by `run_consolidate`). No other command turns it on, and outside the run every read spawns git as before.
+A command asks git the same questions many times across the repository root checkout, the coordination worktree and the lane worktrees. Examples are which branch a checkout holds, which worktree holds a branch, a branch's tip, and the remote's default branch. Every `spec-kitty` command answers repeats from a cache that lives only for that one run (`kernel/git/read_cache.py`). The root callback opens it; `run_consolidate` also opens it for callers that skip the root callback. Before 4.0.0 only `consolidate` did (#7689). `upgrade`, and code that calls Core's functions directly, spawn git for every read.
 
-**What decides whether an answer is reused.** Each cached read declares which git files its answer depends on: one ref, the checkout's `HEAD`, the repository config, or, for `git worktree list`, the whole metadata tree. Before reusing an answer, the cache re-reads those files' bytes without spawning git. It reuses the answer only if the bytes are identical, comparing content and never timestamps. Any ref update, branch switch, worktree add or remove, config write or `pack-refs` therefore changes the bytes and forces git to run again, whoever made the change.
+**What decides whether an answer is reused.** Each cached read declares which git files its answer depends on: one ref, the checkout's `HEAD`, the repository config, or, for `git worktree list`, which checkouts exist and which branch each holds. Before reusing an answer, the cache re-reads those files' bytes without spawning git. It reuses the answer only if the bytes are identical, comparing content and never timestamps. A change to anything an answer depends on therefore forces git to run again, whoever made the change: a ref update for a branch's tip, a branch switch or a worktree add or remove for the worktree list, a config write for a setting.
+
+**The Events services.** A command asks for the service endpoint before every status read or write. The repository's main checkout comes from this cache, and the service pin is read once per command. The running instance is still checked for identity and health every time, and the status itself is never cached across reads.
 
 **What may be cached.** Only a read whose answer is a pure function of git metadata files may use the cache. Never cache a read of the working tree or the index (`git status`, `git diff`, file contents): their answer is not in the files the cache watches.
 
@@ -257,7 +259,7 @@ A consolidation run asks git the same questions many times across the repository
 
 **When the cache stands aside.** Every read runs uncached, exactly as without the cache, in these cases:
 
-- outside a consolidate run;
+- outside a command run;
 - when a `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_NAMESPACE`, `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG` variable redirects git;
 - for a read keyed on commit ids, also when `GIT_REPLACE_REF_BASE`, `GIT_NO_REPLACE_OBJECTS`, `GIT_GRAFT_FILE` or `GIT_SHALLOW_FILE` is set;
 - when the repository cannot be located from the read's directory;

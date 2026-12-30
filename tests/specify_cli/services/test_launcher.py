@@ -31,6 +31,7 @@ from unittest import mock
 
 import pytest
 
+from kernel.git.read_cache import git_read_cache_scope
 from kernel.git_topology import git_common_dir
 from kernel.service_artifacts import sha256_file
 from specify_cli.services import launcher as launcher_module
@@ -53,6 +54,7 @@ from specify_cli.services.launch_protocol import (
 from specify_cli.services.launch_protocol import endpoint_file_path as state_endpoint_file
 from specify_cli.services.policies import ServiceLayout, is_launchable, policy_for
 from specify_cli.services.resolution import ResolvedBinary
+from tests._support.git_spawns import count_git_spawns
 
 pytestmark = [pytest.mark.integration]
 
@@ -219,6 +221,40 @@ def test_a_second_ensure_reuses_the_running_instance(make_launcher: Callable[...
 
     assert second.instance_id == first.instance_id
     assert len(spawned) == 1
+
+
+def test_a_repeated_ensure_rediscovers_nothing_but_still_verifies_the_live_instance(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    """One command asks for the endpoint before every ledger read: the repository and the pin are looked up once,
+    while an instance that died or was replaced in between is noticed on the very next call."""
+    launcher = make_launcher()
+    with git_read_cache_scope():
+        first = launcher.ensure("write-service", repo)
+        with count_git_spawns() as spawns:
+            assert launcher.ensure("write-service", repo).instance_id == first.instance_id
+        assert spawns.count == 0
+
+        spawned[0].kill()
+        spawned[0].wait(timeout=10)
+        replacement = launcher.ensure("write-service", repo)
+        assert replacement.instance_id != first.instance_id
+        assert replacement.pid == spawned[1].pid
+
+
+def test_one_launcher_reads_the_pin_once_and_asks_again_after_a_refusal(resolved: ResolvedBinary) -> None:
+    answers: list[str | ServiceRefusal] = [ServiceRefusal(ServiceRefusalCode.PIN_INVALID, "no pin", "vendor it"), _CONTRACT_VERSION]
+
+    def pin(service: str) -> str:
+        answer = answers.pop(0)
+        if isinstance(answer, ServiceRefusal):
+            raise answer
+        return answer
+
+    launcher = ServiceLauncher(resolve=lambda service: resolved, pin_version=pin)
+    with pytest.raises(ServiceRefusal):
+        launcher._pin_version("write-service")
+    assert [launcher._pin_version("write-service") for _ in range(2)] == [_CONTRACT_VERSION] * 2
 
 
 def test_two_concurrent_starters_share_one_instance(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
