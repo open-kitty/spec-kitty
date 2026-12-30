@@ -234,12 +234,13 @@ class CreateRollbackJournal:
     #: The files this create itself hands to git from that directory.
     own_paths: tuple[Path, ...] = ()
 
-    def record_scaffold(self, scaffold_dir: Path) -> None:
+    def record_scaffold(self, scaffold_dir: Path, own_paths: tuple[Path, ...]) -> None:
         """Record the scaffold before it is written; a directory already there is not this create's."""
         if not scaffold_dir.exists():
             self.scaffold_dir = scaffold_dir
+            self.own_paths = own_paths
 
-    def release_scaffold_holding_others_files(self, own_paths: tuple[Path, ...]) -> None:
+    def release_scaffold_holding_others_files(self) -> None:
         """Give up the scaffold if git holds a file in it that this create did not write.
 
         Call it BEFORE any rollback: restoring the index forgets that someone
@@ -249,7 +250,7 @@ class CreateRollbackJournal:
         scaffold_dir = self.scaffold_dir
         if scaffold_dir is None or not scaffold_dir.is_dir():
             return
-        own = {path.relative_to(scaffold_dir).as_posix() for path in own_paths}
+        own = {path.relative_to(scaffold_dir).as_posix() for path in self.own_paths}
         try:
             held = tracked_paths(scaffold_dir)
         except (GitCommandError, OSError):

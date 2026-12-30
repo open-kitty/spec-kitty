@@ -441,7 +441,7 @@ def _create_mission_core_failure_atomic(
         # Re-raised below; the rollback is pure cleanup and must not swallow or
         # replace the original failure (that is why we re-raise unconditionally).
         if rollback_root is not None:
-            rollback_journal.release_scaffold_holding_others_files(rollback_journal.own_paths)
+            rollback_journal.release_scaffold_holding_others_files()
             _restore_git_state_after_failed_create(
                 rollback_root,
                 original_branch=original_branch,
@@ -672,9 +672,6 @@ def _create_mission_core_impl(
     # ``_build_create_meta`` (#3474), so the two can never drift.
     mid8 = resolve_mid8("", mission_id=mission_id)
     mission_slug_formatted = mission_dir_name(mission_slug, mid8=mid8)
-    if _rollback_journal is not None:
-        _rollback_journal.record_scaffold(write_root / KITTY_SPECS_DIR / mission_slug_formatted)
-
     scaffold = _scaffold_mission_dir(
         write_root=write_root,
         resolved_root=resolved_root,
@@ -687,9 +684,8 @@ def _create_mission_core_impl(
         topology=topology,
         commit_to_target=commit_to_target,
         protection=protection,
+        rollback_journal=_rollback_journal,
     )
-    if _rollback_journal is not None:
-        _rollback_journal.own_paths = scaffold.scaffold_paths
 
     meta_build = _build_create_meta(
         feature_dir=scaffold.feature_dir,

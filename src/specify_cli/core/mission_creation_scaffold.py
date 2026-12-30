@@ -29,6 +29,7 @@ from specify_cli.core.mission_creation_errors import _BOOTSTRAP_META_COMMIT_SKIP
 from specify_cli.core.mission_creation_protected_mint import _ProtectionProbe
 
 if TYPE_CHECKING:
+    from specify_cli.core.mission_creation_rollback import CreateRollbackJournal
     from runtime.next.mission_definition import MissionDefinition
 
 
@@ -152,6 +153,7 @@ def _scaffold_mission_dir(
     topology: MissionTopology,
     commit_to_target: bool,
     protection: _ProtectionProbe | None = None,
+    rollback_journal: CreateRollbackJournal | None = None,
 ) -> _Scaffold:
     """Create the mission directory tree and the (uncommitted) spec.md scaffold.
 
@@ -193,6 +195,9 @@ def _scaffold_mission_dir(
             # the repository root's copy (owned-checkout-lifecycle-authority).
             owned=owned_mission,
         )
+    if rollback_journal is not None:
+        # Before the first write: what a failed create may remove.
+        rollback_journal.record_scaffold(feature_dir, scaffold_paths)
     feature_dir.mkdir(parents=True, exist_ok=True)
 
     (feature_dir / "checklists").mkdir(exist_ok=True)
