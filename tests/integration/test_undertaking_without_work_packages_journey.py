@@ -30,20 +30,19 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from specify_cli.status.mission_rows import MissionRowType, record_mission_events
+from tests._support.in_process_cli import run_cli
 from tests._support.events_services import new_mission_id
 from tests._support.progression import progression_rows
 from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(900)]
 
-_CLI = [sys.executable, "-m", "specify_cli"]
 _TYPE = "evidence-review"
 _DEFINITION = f"""\
 schema_version: '1.0'
@@ -111,7 +110,7 @@ class _Project:
         return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
 
     def sk(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([*_CLI, *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
+        return run_cli(self.repo, self.env, *args)
 
     def ok(self, *args: str) -> str:
         proc = self.sk(*args)

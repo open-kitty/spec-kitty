@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from tests._support.in_process_cli import run_cli
 from tests._support.mission_definition import write_definition
 from tests._support.progression import events_taken, progression_rows
 
@@ -127,8 +128,8 @@ def _json(text: str) -> dict[str, Any]:
 
 
 class _Mission:
-    def __init__(self, repo: Path, env: dict[str, str], slug: str) -> None:
-        self.repo, self.env, self.slug = repo, env, slug
+    def __init__(self, repo: Path, env: dict[str, str], slug: str, run: Callable[..., subprocess.CompletedProcess[str]] = run_cli) -> None:
+        self.repo, self.env, self.slug, self.run = repo, env, slug, run
 
     def advance(self, *event: str, expect_rc: int = 0) -> dict[str, Any]:
         return self.report("success", *event, expect_rc=expect_rc)
@@ -137,12 +138,12 @@ class _Mission:
         args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", result]
         if event:
             args += ["--event", event[0]]
-        proc = _run(self.repo, self.env, *args)
+        proc = self.run(self.repo, self.env, *args)
         assert proc.returncode == expect_rc, f"{args}\nrc={proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
         return _json(proc.stdout)
 
     def query(self) -> dict[str, Any]:
-        proc = _run(self.repo, self.env, "next", "--mission", self.slug, "--json")
+        proc = self.run(self.repo, self.env, "next", "--mission", self.slug, "--json")
         assert proc.returncode == 0, proc.stderr
         return _json(proc.stdout)
 
@@ -324,7 +325,7 @@ def _clone(mission: _Mission, target: Path) -> _Mission:
     for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
         _git(target, *args)
     assert not (target / ".kittify" / "runtime").exists()
-    return _Mission(target, mission.env, mission.slug)
+    return _Mission(target, mission.env, mission.slug, _run)  # a performer of its own, in its own process
 
 
 def _at_assess(mission: _Mission) -> None:

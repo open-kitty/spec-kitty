@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.in_process_cli import run_cli
 from tests._support.progression import progression_rows, refused_transitions
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600), pytest.mark.usefixtures("real_events")]
@@ -120,12 +121,12 @@ class _Mission:
         args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", "success"]
         if event:
             args += ["--event", event[0]]
-        proc = _run(self.repo, self.env, *args)
+        proc = run_cli(self.repo, self.env, *args)
         assert proc.returncode == expect_rc, f"{args}\nrc={proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
         return _json(proc.stdout)
 
     def query(self) -> dict[str, Any]:
-        proc = _run(self.repo, self.env, "next", "--mission", self.slug, "--json")
+        proc = run_cli(self.repo, self.env, "next", "--mission", self.slug, "--json")
         assert proc.returncode == 0, proc.stdout + proc.stderr
         return _json(proc.stdout)
 
