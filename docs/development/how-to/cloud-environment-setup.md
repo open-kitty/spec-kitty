@@ -3,7 +3,7 @@ title: Set Up a Claude Code Cloud Environment for Spec Kitty
 description: Configure the Claude Code cloud environment for Spec Kitty work, covering network hosts, variables, the setup script, the standing way of working, validation and GitHub.
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -199,10 +199,10 @@ if [ -f "$PUML_PINS" ]; then
       || echo "note: plantuml jar download failed"
   fi
 fi
-# Core: warm the pinned packs and service assets (idempotent, digest-verified, cached).
+# Core: warm the dev environment and the pinned service assets (idempotent, digest-verified, cached).
 if [ -d spec-kitty ]; then
-  (cd spec-kitty && uv sync --frozen --all-extras \
-     && make sync-packs && make sync-services) || echo "note: core cache warm-up failed; sessions will retry"
+  (cd spec-kitty && uv sync --frozen --all-extras) || echo "note: core dependency sync failed; sessions will retry"
+  (cd spec-kitty && make sync-services) || echo "note: core service assets not fetched; sessions will retry"
 fi
 # Spec Kitty CLI: the released version from the Open Kitty index is the operating instrument, never an editable build. Roll by SK_VERSION.
 SK_VERSION=4.0.0rc9; SK_INDEX=https://open-kitty.github.io/spec-kitty/simple/
@@ -290,19 +290,18 @@ for that repository's `check_docs.py plantuml`. The jar is checked against the
 pinned digest and fetched again only when the placed copy does not match. A
 failure prints a note and the build goes on.
 
-**Core warm-up.** When core is attached, the script runs three steps in the
+**Core warm-up.** When core is attached, the script runs two steps in the
 checkout:
 
 - `uv sync --frozen --all-extras` installs the dev and test extras, and the
   checkout itself into `.venv`. That copy is the product under test, not the
   instrument (see [The instrument and the product under test](#the-instrument-and-the-product-under-test)).
-- `make sync-packs` fetches the pinned `packs/built-in` tree from
-  `open-kitty/open-packs` (the `repository` in `packs/built-in.source.yaml`).
-  Without it a command fails with `BuiltInPackMissing`.
-- `make sync-services` fetches the pinned service assets.
+- `make sync-services` fetches the pinned service assets. Without them a
+  command that needs a service fails with `SERVICE_BINARY_MISSING`.
 
-The step is non-fatal: a failure prints a note and the build goes on, so a
-broken pin does not lock you out of the session that fixes it.
+Each step is non-fatal and runs on its own: a failure prints a note and the
+build goes on, so a broken pin does not lock you out of the session that fixes
+it, and one failed step does not skip the other.
 
 **Released CLI install.** Releases are no longer published to PyPI. They go
 to GitHub Releases, with a PEP 503 index at
@@ -481,43 +480,32 @@ on `PATH` does not replace it, and it does not replace the instrument.
 
 ### Optional: a Maven Central mirror for Gradle
 
-The SpecKitty script above does not configure one. Add this to the script when
-parallel Gradle builds of the service repositories stall on Maven Central's
-per-address rate limit (HTTP 429). All sessions in an environment share an
-address, so such builds can stall or cache false 404s.
+The SpecKitty script above does not configure one. A build that names the
+mirror in its own settings, as `spec-kitty-charter` does, does not need this.
+Add it for other Gradle builds when they fail on Maven Central's per-address
+rate limit (HTTP 429). All sessions in an environment share an address.
 
 ```bash
-mkdir -p ~/.gradle/init.d
+mkdir -p ~/.gradle/init.d && touch ~/.gradle/gradle.properties
+grep -q repository.max.tentatives ~/.gradle/gradle.properties || printf 'systemProp.org.gradle.internal.repository.%s\n' max.tentatives=5 initial.backoff=2000 >> ~/.gradle/gradle.properties
 cat > ~/.gradle/init.d/central-mirror.gradle <<'EOF'
-// Resolve Maven Central through Google's mirror (same artifacts) to avoid Central's per-address HTTP 429.
-// The build's strict SHA-256 dependency verification still checks every artifact.
-// Plugin resolution keeps the build's own repository order (e.g. gradlePluginPortal first): only Central
-// URLs there are rewritten, so plugin-marker POMs come from where the verification metadata expects.
-def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
-def rewrite = { RepositoryHandler repos ->
-    repos.withType(MavenArtifactRepository).configureEach { r ->
-        if (r.url?.host in centralHosts) { r.url = mirror }
-    }
-}
-def useMirror = { RepositoryHandler repos ->
-    rewrite(repos)
-    if (repos.findByName('CentralMirror') == null) {
-        def m = repos.maven { url = mirror; name = 'CentralMirror' }
-        repos.remove(m)
-        repos.addFirst(m)
-    }
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'; def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
+def useMirror = { RepositoryHandler repos -> // A build that names the mirror itself is left alone.
+    if (repos.withType(MavenArtifactRepository).any { it.url?.toString() == mirror }) { return }
+    repos.withType(MavenArtifactRepository).configureEach { r -> if (r.url?.host in centralHosts) { r.url = mirror } }
+    def m = repos.maven { url = mirror; name = 'CentralMirror'; content { excludeModuleByRegex('(io\\.spring|org\\.springframework).*', '.*\\.gradle\\.plugin') } }
+    repos.remove(m); repos.addFirst(m)
 }
 settingsEvaluated { settings ->
-    rewrite(settings.pluginManagement.repositories)
-    if (!settings.dependencyResolutionManagement.repositories.isEmpty()) {
-        useMirror(settings.dependencyResolutionManagement.repositories)
-    }
+    def plugins = settings.pluginManagement.repositories
+    if (plugins.isEmpty()) { plugins.gradlePluginPortal() }
+    useMirror(plugins)
+    def managed = settings.dependencyResolutionManagement.repositories
+    if (!managed.isEmpty()) { useMirror(managed) }
 }
 allprojects {
     afterEvaluate {
-        if (!buildscript.repositories.isEmpty()) { rewrite(buildscript.repositories) }
-        if (!repositories.isEmpty()) { useMirror(repositories) }
+        if (!buildscript.repositories.isEmpty()) { useMirror(buildscript.repositories) }; if (!repositories.isEmpty()) { useMirror(repositories) }
     }
 }
 EOF
@@ -527,15 +515,14 @@ The init script lives outside every repository, so no tracked file changes,
 and the builds' strict SHA-256 dependency verification still checks every
 artifact.
 
-- **Dependency repositories** (`dependencyResolutionManagement`, and each
-  project's `repositories`) get both treatments, through `useMirror`. Central
-  URLs are rewritten, and a `CentralMirror` repository goes first.
-- **Plugin repositories** (`pluginManagement`, and each project's
-  `buildscript`) get the URL rewrite only, through `rewrite`. Their order stays
-  as the build declares it, normally `gradlePluginPortal()` first. The build's
-  dependency-verification metadata records where each plugin-marker POM came
-  from. Putting the mirror in front of the portal would fetch those POMs from
-  elsewhere and fail verification.
+- **The mirror is asked first,** for libraries and for plugins. Left first, the
+  plugin portal redirects whatever it does not host to Maven Central, which is
+  where the 429 comes from.
+- **Spring's plugin descriptors come from the portal.** The portal and the
+  mirror hold different copies of them, and a build that pins the portal's
+  copy refuses the mirror's.
+- **A refused download is tried five times** instead of Gradle's three. The
+  property is `max.tentatives`; Gradle ignores `max.retries`.
 
 ## Step 4: Check a change with a fresh session
 
@@ -554,7 +541,7 @@ does not rerun it in sessions that already exist. To check a change:
    - `grep -c CUSTODIAN_LAB ~/.claude/CLAUDE.md` (expect `2`: one block) and the
      `SessionStart` and `Stop` entries of `~/.claude/settings.json`;
    - the variables from Step 2;
-   - `uv run --frozen python scripts/sync_packs.py --check` in core.
+   - `uv run --frozen python scripts/sync_services.py --check` in core.
 
    Tell it to change nothing and to stop after reporting.
 3. Compare the report with what the script should produce. Archive the session

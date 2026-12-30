@@ -3,7 +3,7 @@ title: Set Up a Claude Code Cloud Session
 description: Prepare a Claude Code cloud session so the Spec Kitty CLI, the test package and CodeGraph are ready before you run a Mission or an Op.
 doc_status: active
 kind: How-To
-updated: '2026-12-17T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -183,7 +183,7 @@ environment gets them, and no checkout changes. See
 spec-kitty --version             # the instrument: the released version the environment pins
 command -v spec-kitty            # /root/.local/bin or /usr/local/bin, never .venv/bin
 .venv/bin/spec-kitty --version   # the product under test: installed from the checkout
-uv run --frozen python scripts/sync_packs.py --check   # packs in place: "built-in: ok", "internal: ok"
+uv run --frozen python scripts/sync_services.py --check   # pinned service assets in the cache
 make test-fast                   # test package and pytest-xdist work
 codegraph status                 # index state
 tail /tmp/codegraph-init.log     # progress of a background index build
