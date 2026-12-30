@@ -8,10 +8,26 @@
 #   custody stop [repo]                       ask it to stop
 #
 # The jar is $CUSTODY_JAR, else the newest under ~/.local/share/custody-service/.
+# Java is $CUSTODY_JAVA, else an installed Java 25 (the version the service is built and tested for),
+# else `java` on PATH when it is 25 or later.
 # The token is read from the endpoint file for each call and never printed.
 set -euo pipefail
 
 die() { echo "custody: $*" >&2; exit 1; }
+
+java_major() { "$1" -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p'; }
+
+java_bin() {
+  if [ -n "${CUSTODY_JAVA:-}" ]; then echo "$CUSTODY_JAVA"; return; fi
+  local c mac=""
+  [ -x /usr/libexec/java_home ] && mac=$(/usr/libexec/java_home -v 25 2>/dev/null || true)
+  for c in "${JAVA_HOME:-}" /usr/lib/jvm/temurin-25* /usr/lib/jvm/*-25-* "$HOME"/.sdkman/candidates/java/25*-tem "$mac"; do
+    [ -n "$c" ] && [ -x "$c/bin/java" ] && [ "$(java_major "$c/bin/java")" = 25 ] && { echo "$c/bin/java"; return; }
+  done
+  command -v java >/dev/null || die "no Java found; install Java 25 or set CUSTODY_JAVA"
+  [ "$(java_major java)" -ge 25 ] || die "Java 25 or later is needed; set CUSTODY_JAVA"
+  echo java
+}
 
 jar() {
   if [ -n "${CUSTODY_JAR:-}" ]; then echo "$CUSTODY_JAR"; return; fi
@@ -43,13 +59,14 @@ P
 
 cmd=${1:-}; shift || true
 case "$cmd" in
+  java) java_bin; exit 0 ;;
   start)
     extra=(); repo=""
     for a in "$@"; do case "$a" in --working-drafts) extra+=("$a");; *) repo=$a;; esac; done
     locate "$repo"
     if [ -f "$STATE/endpoint.json" ] && call -o /dev/null -f /api/v1/health 2>/dev/null; then echo "already running for $ROOT"; exit 0; fi
     j=$(jar); mkdir -p "$(dirname "$STATE")"
-    nohup java -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" "${extra[@]}" >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
+    nohup "$(java_bin)" -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" "${extra[@]}" >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
     for _ in $(seq 1 60); do [ -f "$STATE/endpoint.json" ] && break; sleep 0.25; done
     [ -f "$STATE/endpoint.json" ] || die "did not start; see ${STATE%/*}/spec-kitty-custody-service.log"
     echo "running for $ROOT"; call /api/v1/build; echo ;;

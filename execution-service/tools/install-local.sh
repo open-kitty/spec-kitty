@@ -6,11 +6,11 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
-java_major=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')
-[ "${java_major:-0}" -ge 25 ] || { echo "install-local: Java 25 or later is needed on PATH (found ${java_major:-none})" >&2; exit 1; }
-LC_ALL=C.UTF-8 ./gradlew --quiet -Pcustody.javaVersion="$java_major" :custody-api:bootJar
-jar=$(ls custody-api/build/libs/undertaking-custody-api-*.jar | head -1)
-line=$(java -jar "$jar" --version)            # undertaking-custody-api version <v> build <sha>
+# Gradle finds an installed Java 25 by itself (the build's toolchain). The same Java runs the service.
+LC_ALL=C.UTF-8 ./gradlew --quiet :custody-api:bootJar
+jar=$(ls -t custody-api/build/libs/undertaking-custody-api-*.jar | head -1)
+java=$(bash tools/custody java)
+line=$("$java" -jar "$jar" --version)         # undertaking-custody-api version <v> build <sha>
 version=$(echo "$line" | awk '{print $3}'); sha=$(echo "$line" | awk '{print $5}')
 dest="$HOME/.local/share/custody-service/$version-${sha:0:12}"
 mkdir -p "$dest" "$HOME/.local/bin"
