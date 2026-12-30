@@ -57,7 +57,6 @@ from .models import (
     WPInnerStateDelta,
 )
 from .standing import Standing, is_discontinued, recorded_standing
-from .work_states import recorded_work_states
 from .dependency_verdict import readiness_from_snapshot, unresolvable_readiness
 from .actor import build_status_actor, compose_status_actor
 from .resolved_binding import ResolvedBinding
@@ -479,14 +478,25 @@ def resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedCh
     no move is decided from it. A Mission without Work Packages raises
     ``MissionHasNoWorkPackagesError`` (FR-005), which its doors refuse by name first.
     """
-    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+    lifecycle, _opening_states = resolve_move_rules(planning_feature_dir, owned=owned)
+    return lifecycle
+
+
+def resolve_move_rules(planning_feature_dir: Path, *, owned: OwnedCheckout | None = None) -> tuple[RecordedLifecycle, frozenset[str]]:
+    """The lifecycle a move is decided by, and the states a move into which opens a work window, from one read of the record.
+
+    Raises what :func:`resolve_work_package_lifecycle` raises.
+    """
+    from runtime.next.lifecycle_definition import recorded_mission_work  # noqa: PLC0415 -- the runtime package loads this one
     from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
 
+    from .work_states import work_states  # noqa: PLC0415
+
     try:
-        lifecycle: RecordedLifecycle = recorded_work_package_lifecycle(_primary_planning_dir(planning_feature_dir, owned=owned))
+        lifecycle, work = recorded_mission_work(_primary_planning_dir(planning_feature_dir, owned=owned))
     except MissionDefinitionError as exc:
         raise TransitionError(f"[{exc.error_code}] Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
-    return lifecycle
+    return lifecycle, work_states(work).opening
 
 
 def _decide_before_the_lock(
@@ -1212,8 +1222,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # (FR-013). The declaration reader resolves PRIMARY WP prompts even
         # when this flat shell writes a coord fallback surface.
         readiness = _resolve_dependency_readiness(canonical_feature_dir, request.wp_id, snapshot, owned=request.owned)
-        lifecycle = resolve_work_package_lifecycle(canonical_feature_dir, owned=request.owned)
-        opening_states = recorded_work_states(canonical_feature_dir, owned=request.owned).opening
+        lifecycle, opening_states = resolve_move_rules(canonical_feature_dir, owned=request.owned)
 
         # Step 4: the status-owned pipeline (validate + build; pure).
         from .lane_head import read_lane_head  # noqa: PLC0415
@@ -1378,8 +1387,7 @@ def emit_status_transition_batch(
         _refuse_a_stopped_move(snapshot, feature_dir, wp_id)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
-        lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)
-        opening_states = recorded_work_states(feature_dir, owned=requests[0].owned).opening
+        lifecycle, opening_states = resolve_move_rules(feature_dir, owned=requests[0].owned)
         built = _prepare_batch(
             requests,
             feature_dir=feature_dir,

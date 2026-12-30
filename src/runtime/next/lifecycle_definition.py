@@ -995,12 +995,20 @@ def recorded_work_package_lifecycle(mission_dir: Path) -> RecordedLifecycle:
             content cannot be established.
         MissionHasNoWorkPackagesError: the recorded definition declares no lifecycle.
     """
+    return recorded_mission_work(mission_dir)[0]
+
+
+def recorded_mission_work(mission_dir: Path) -> tuple[RecordedLifecycle, MissionWork]:
+    """The lifecycle :func:`recorded_work_package_lifecycle` answers, with the steps recorded beside it, from one read.
+
+    Raises what :func:`recorded_work_package_lifecycle` raises.
+    """
     from runtime.next.mission_definition import frozen_definition  # imports this module
 
-    lifecycle = work_package_lifecycle(_require_recorded(mission_dir, frozen_definition(mission_dir)))
-    if lifecycle is None:
+    work = mission_work(_require_recorded(mission_dir, frozen_definition(mission_dir)))
+    if work.lifecycle is None:
         raise MissionHasNoWorkPackagesError(mission_dir.name)
-    return lifecycle
+    return work.lifecycle, work
 
 
 def _require_recorded(mission_dir: Path, definition: MissionDefinition | None) -> MissionDefinition:
