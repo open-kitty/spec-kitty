@@ -1058,6 +1058,34 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(
     assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
 
 
+@pytest.mark.parametrize(
+    "create_flags",
+    [
+        pytest.param(["--topology", "coord"], id="coord"),
+        pytest.param(["--topology", "lanes", "--start-branch", "feat/late-abort"], id="start-branch"),
+        pytest.param([], id="default-topology"),
+    ],
+)
+def test_interrupt_after_the_scaffold_commit_leaves_one_mission_on_retry(tmp_path: Path, create_flags: list[str]) -> None:
+    """A failure once the scaffold is committed: the rollback takes the commit back, so the folder is judged afterwards."""
+    _init_repo(tmp_path)
+    _check_out_feature_branch_with_main_primary(tmp_path, "develop")
+    create_args = ["create", "--mission-type", "software-dev", "late-abort", *create_flags, "--json"]
+    create_args += _mission_summary_args("Late Abort")
+
+    runner = CliRunner()
+    # Distinct mid8s: a quick retry would otherwise reuse the first folder name and hide a leftover.
+    identities = patch("specify_cli.core.mission_creation._mint_mission_id", side_effect=["01KAAAAAAAAAAAAAAAAAAAAAAA", "01KBBBBBBBBBBBBBBBBBBBBBBB"])
+    with identities, patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
+        with patch("specify_cli.core.mission_creation._build_create_result", side_effect=KeyboardInterrupt):
+            interrupted = runner.invoke(mission_app, create_args)
+        retry = runner.invoke(mission_app, create_args)
+
+    assert interrupted.exit_code != 0, interrupted.output
+    assert retry.exit_code == 0, retry.output
+    assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
+
+
 @pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])
 def test_create_of_an_unsupplied_mission_type_is_refused_with_its_code(tmp_path: Path, json_output: bool) -> None:
     """A Mission Type the project does not supply is refused at the CLI, carrying its stable code (FR-004, NFR-003)."""

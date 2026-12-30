@@ -318,8 +318,9 @@ def create_mission_core(
     the operator's branch/checkout and the pre-existing coordination branches
     *before* any mutation. On ANY
     failure it restores the original checkout, deletes the orphan coordination
-    branch the aborted run minted (#3339). It also removes the new, untracked
-    scaffold nothing can resume, or that a disposable refusal left. A caller with
+    branch the aborted run minted (#3339). It also removes the new scaffold, if
+    the rollback left it untracked, that nothing can resume or that a disposable
+    refusal left. A caller with
     a rollback of its own passes ``rollback_journal`` and re-applies
     :func:`_remove_failed_create_scaffold` to it afterwards.
     See :func:`_create_mission_core_impl` for the full parameter contract.
@@ -440,9 +441,6 @@ def _create_mission_core_failure_atomic(
         # Re-raised below; the rollback is pure cleanup and must not swallow or
         # replace the original failure (that is why we re-raise unconditionally).
         if rollback_root is not None:
-            # Judge tracking before rollback restores the index; indexed
-            # scaffold content must remain available for diagnosis.
-            rollback_journal.forget_tracked_scaffold(rollback_root)
             _restore_git_state_after_failed_create(
                 rollback_root,
                 original_branch=original_branch,
@@ -754,7 +752,8 @@ def _create_mission_core_impl(
     )
 
     # The ledger-starting write (FR-004) precedes the commits, as the creation rows always did: a
-    # create whose commit then fails keeps a scaffold the resume probe finds (#7494), with its ledger.
+    # create whose commit then fails keeps a scaffold the resume probe finds (#7494), with its ledger,
+    # as long as every branch its ``meta.json`` names survives the rollback.
     _emit_create_events(
         feature_dir=scaffold.feature_dir,
         mission_slug_formatted=mission_slug_formatted,

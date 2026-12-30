@@ -138,7 +138,7 @@ _SCAFFOLD_BRANCH_KEYS = ("mission_branch", "coordination_branch", "target_branch
 
 
 def _branch_is_gone(cwd: Path, branch: str) -> bool:
-    """True only when git answers that the local branch does not exist."""
+    """True only when git answers that ``refs/heads/<branch>`` does not resolve."""
     result = subprocess.run(
         ["git", "-C", str(cwd), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
         capture_output=True,
@@ -164,15 +164,18 @@ def _remove_failed_create_scaffold(scaffold_dir: Path | None, *, disposable: boo
     """Remove the scaffold a failed create made, if nothing can use it.
 
     Call it after ALL rollback, the CLI's ``--start-branch`` restore included:
-    the branches the rollback deleted decide. ``disposable`` marks a refusal
-    whose scaffold goes regardless. ``scaffold_dir`` is the journal's: new in
-    this create and not tracked, so every byte in it is tool-owned. The guard
-    still refuses a path outside a git checkout. Best-effort: it never masks
-    the original failure.
+    what the rollback left decides, both which branches it deleted and whether
+    git still tracks the folder. A failure after the scaffold commit leaves it
+    untracked again once that commit is taken back. ``disposable`` marks a
+    refusal whose untracked scaffold goes regardless. ``scaffold_dir`` is the
+    journal's: new in this create. The guard still refuses a path outside a git
+    checkout. Best-effort: it never masks the original failure.
     """
-    if scaffold_dir is None or not scaffold_dir.is_dir():
+    if scaffold_dir is None:
         return
     with contextlib.suppress(Exception):
+        if not scaffold_dir.is_dir() or _path_is_tracked_by_git(scaffold_dir, scaffold_dir):
+            return
         if disposable or _scaffold_is_orphaned(scaffold_dir):
             guarded_tree_delete(scaffold_dir, context=_CREATE_OWNED)
 
@@ -233,11 +236,6 @@ class CreateRollbackJournal:
         """Record the scaffold before it is written; a directory already there is not this create's."""
         if not scaffold_dir.exists():
             self.scaffold_dir = scaffold_dir
-
-    def forget_tracked_scaffold(self, repo_root: Path) -> None:
-        """Drop a scaffold git tracks. Call before the rollback restores the index."""
-        if self.scaffold_dir is not None and _path_is_tracked_by_git(repo_root, self.scaffold_dir):
-            self.scaffold_dir = None
 
     def record_coord(self, ctx: _CoordCreateRollbackContext) -> None:
         """Record the coordination surface; the first record wins, as the list holder's ``[0]`` did."""
@@ -390,8 +388,8 @@ def _restore_git_state_after_failed_create(
             current_tip = current_tip_result.stdout.strip() if current_tip_result.returncode == 0 else None
             if current_tip and current_tip != original_commit:
                 # A late failure can occur after the metadata commit. Restore
-                # only this branch ref with compare-and-swap; keep the partial
-                # scaffold in the worktree for resume-probe diagnosis.
+                # only this branch ref with compare-and-swap, leaving the worktree
+                # files; :func:`_remove_failed_create_scaffold` judges them next.
                 with contextlib.suppress(RefRestoreError):
                     restore_branch_ref(
                         repo_root,

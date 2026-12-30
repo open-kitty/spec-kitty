@@ -12,7 +12,13 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import MissionTopology
-from specify_cli.core.mission_creation import _create_mission_core_failure_atomic, create_mission_core
+from specify_cli.core.mission_creation import (
+    _create_mission_core_failure_atomic,
+    _path_is_tracked_by_git,
+    _remove_failed_create_scaffold,
+    create_mission_core,
+)
+from specify_cli.core.mission_creation_rollback import _branch_is_gone
 from specify_cli.git.commit_helpers import ProtectedBranchRefused
 
 from tests._factories import provision_test_charter
@@ -153,40 +159,50 @@ def test_rollback_preserves_a_pre_existing_mission(tmp_path: Path, monkeypatch: 
     assert _scaffolds(tmp_path) == survivors, "rollback removed a mission it did not create"
 
 
-def test_rollback_never_deletes_tracked_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A directory git tracks is never removed, even if this call created it.
-
-    A late refusal may follow a scaffold commit. The deletion decision must
-    inspect the index before rollback restores it, preserving that evidence.
-    """
+def test_rollback_never_deletes_tracked_content(tmp_path: Path) -> None:
+    """A directory git still tracks after the rollback is never removed, however disposable the refusal."""
     _init_git_repo(tmp_path)
+    scaffold = tmp_path / "kitty-specs" / "tracked-check-01KABCDE"
+    scaffold.mkdir(parents=True)
+    (scaffold / "spec.md").write_text("indexed\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, capture_output=True, check=True)
 
-    created: dict[str, Path] = {}
-    real_write_meta = __import__("specify_cli.mission_metadata", fromlist=["write_meta"]).write_meta
+    _remove_failed_create_scaffold(scaffold, disposable=True)
 
-    def _commit_then_explode(feature_dir: Path, meta: dict[str, object], *args: object, **kwargs: object) -> None:
-        real_write_meta(feature_dir, meta, *args, **kwargs)
-        created["dir"] = Path(feature_dir)
-        subprocess.run(["git", "add", "-A"], cwd=tmp_path, capture_output=True, check=True)
-        subprocess.run(["git", "commit", "-m", "operator committed the scaffold"], cwd=tmp_path, capture_output=True, check=True)
-        raise ProtectedBranchRefused(
-            destination_ref="main",
-            worktree_root=tmp_path,
-            commit_message="scaffold",
-        )
+    assert (scaffold / "spec.md").exists(), "rollback deleted a directory whose contents git tracks"
 
-    monkeypatch.setattr("specify_cli.mission_metadata.write_meta", _commit_then_explode)
+
+def test_a_failed_branch_probe_is_not_a_deleted_branch(tmp_path: Path) -> None:
+    """git failing to answer (exit 128) is not "the branch is gone", the answer that permits deletion."""
+    repo, not_a_repo = tmp_path / "repo", tmp_path / "plain"
+    repo.mkdir()
+    not_a_repo.mkdir()
+    _init_git_repo(repo)
+
+    assert _branch_is_gone(repo, "kitty/mission-probe-check") is True
+    assert _branch_is_gone(repo, _ORIGINAL_BRANCH) is False
+    assert _branch_is_gone(not_a_repo, "kitty/mission-probe-check") is False
+
+
+def test_failed_create_never_claims_a_pre_existing_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A folder already at this create's path is not this create's to delete."""
+    _init_git_repo(tmp_path)
+    notes = tmp_path / "kitty-specs" / f"taken-{_FAILED_MISSION_ID[:8]}" / "notes.md"
+    notes.parent.mkdir()
+    notes.write_text("mine\n", encoding="utf-8")
+    _fail_at_meta_write(monkeypatch, tmp_path)
 
     with pytest.raises(Exception, match="refusing to commit to protected branch"):
-        create_mission_core(
+        _create_mission_core_failure_atomic(
             tmp_path,
-            "tracked-check",
+            "taken",
             allow_worktree_context=True,
-            **{"mission": "software-dev", **_mission_summary("tracked-check")},
+            allow_duplicate=True,
+            _mission_id=_FAILED_MISSION_ID,
+            **{"mission": "software-dev", **_mission_summary("taken")},
         )
 
-    assert created, "the injected hook never ran; the test is not exercising the path it claims"
-    assert created["dir"].exists(), "rollback deleted a directory whose contents git tracks"
+    assert notes.read_text(encoding="utf-8") == "mine\n"
 
 
 def test_tracking_probe_launch_failure_preserves_scaffold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -194,28 +210,20 @@ def test_tracking_probe_launch_failure_preserves_scaffold(tmp_path: Path, monkey
 
     Reproduced for real -- ``PATH`` holds no ``git``, so launching the tracking
     probe raises ``FileNotFoundError`` (an ``OSError``).
-
-    *tmp_path* is a real repository, so with ``git`` available the untracked
-    scaffold IS removable; only the missing executable keeps it.
     """
-    from specify_cli.core.mission_creation import CreateRollbackJournal
-
     subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, capture_output=True, check=True)
     scaffold = tmp_path / "kitty-specs" / "orphan-check-01KABCDE"
     scaffold.mkdir(parents=True)
     no_git = tmp_path / "no-git-on-path"
     no_git.mkdir()
 
-    def removable() -> Path | None:
-        journal = CreateRollbackJournal(scaffold_dir=scaffold)
-        journal.forget_tracked_scaffold(tmp_path)
-        return journal.scaffold_dir
-
     # Control: with git on PATH the probe establishes the scaffold is untracked.
-    assert removable() == scaffold
+    assert _path_is_tracked_by_git(tmp_path, scaffold) is False
 
     monkeypatch.setenv("PATH", str(no_git))
-    assert removable() is None
+    assert _path_is_tracked_by_git(tmp_path, scaffold) is True
+    _remove_failed_create_scaffold(scaffold, disposable=True)
+    assert scaffold.exists()
 
 
 @pytest.mark.parametrize(("topology", "kept"), [(MissionTopology.SINGLE_BRANCH, 1), (MissionTopology.COORD, 0)], ids=["consistent", "deleted-coord-branch"])
