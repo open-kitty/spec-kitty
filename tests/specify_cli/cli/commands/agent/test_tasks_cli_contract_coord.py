@@ -528,9 +528,8 @@ def _run_all_scenarios(mkdir: Any) -> dict[str, Scenario]:
         ])  # fmt: skip
     out["planning_artifact_done"] = Scenario(code, text)
 
-    # code-change contrast: the SAME move with a code_change WP DEMANDS ancestry/override.
+    # code-change contrast: where the lifecycle lands into ``done``, the SAME move with a code_change WP DEMANDS ancestry.
     fd = _simple_mission(mkdir(), f"codechange-{_MID8}", execution_mode="code_change")
-    record_without_land(fd)
     _seed_chain(fd, [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "approved")])
     ws_code = SimpleNamespace(
         execution_mode="code_change",
@@ -832,7 +831,7 @@ class TestMoveTaskDecisionBranchesFrozen:
         assert "done" in sc.output.lower()
 
     def test_code_change_done_requires_ancestry_contrast(self, scenarios: dict[str, Scenario]) -> None:
-        """Contrast: a code_change WP demands ancestry (blocks) then an override (proceeds).
+        """Contrast: a code_change WP demands ancestry (blocks); an override answers that question only.
 
         This is the load-bearing contrast — it proves the planning-artifact arm's
         exit-0 is the FR-008a SKIP, not merely that ``done`` always succeeds.
@@ -841,7 +840,8 @@ class TestMoveTaskDecisionBranchesFrozen:
         assert blocked.exit_code == 1, blocked.output
         assert "ancestry" in blocked.output.lower()
         proceeded = scenarios["code_change_done_override"]
-        assert proceeded.exit_code == 0, proceeded.output
+        assert "Proceeding with done override" in proceeded.output
+        assert "LAND_REQUIRES_INCORPORATION" in proceeded.output, "the override answers the ancestry question; landing stays consolidation's"
 
     def test_review_currency_refusal(self, scenarios: dict[str, Scenario]) -> None:
         """A not-ready review-currency verdict refuses the for_review move (exit 1)."""

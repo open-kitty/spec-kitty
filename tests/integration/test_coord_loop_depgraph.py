@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests._support.mission_definition import foundation_lifecycle
 
 from tests.integration.coord_topology_fixture import (
     CoordTopologyContext,
@@ -165,7 +166,7 @@ class TestCheckDependentWarningsRoutesToPrimary:
             ) as mock_console,
         ):
             mock_console.print.side_effect = lambda *a, **kw: printed_args.append(" ".join(str(x) for x in a))
-            _check_dependent_warnings(ctx.repo, ctx.slug, "WP01", "for_review", json_mode=False)
+            _check_dependent_warnings(ctx.repo, ctx.slug, "WP01", "for_review", json_mode=False, work=foundation_lifecycle().work)
 
         # The dependency warning must mention WP02 — proves graph was built from PRIMARY.
         assert any("WP02" in msg for msg in printed_args), (
@@ -198,7 +199,7 @@ class TestCheckDependentWarningsRoutesToPrimary:
             patch(f"{module}.resolve_workspace_for_wp", return_value=_mock_workspace()),
             patch(f"{module}.console") as mock_console,
         ):
-            _check_dependent_warnings(ctx.repo, ctx.slug, "WP01", "for_review", json_mode=False)
+            _check_dependent_warnings(ctx.repo, ctx.slug, "WP01", "for_review", json_mode=False, work=foundation_lifecycle().work)
             # No dependents declared → no print calls about dependents.
             dep_prints = [" ".join(str(a) for a in call.args) for call in mock_console.print.call_args_list if "depend on" in " ".join(str(a) for a in call.args)]
             assert not dep_prints, f"Unexpected dependency warning on flat topology: {dep_prints}"

@@ -30,6 +30,7 @@ from tests._owned_fixtures import mint_test_fact
 from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event, status_rows
 from tests.lane_test_utils import write_mission_meta
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.git_repo]
 _MISSION = "pre-review-identity"
@@ -108,6 +109,7 @@ def _state(root: Path, status: Path) -> _MoveTaskState:
         mt_feature_dir=status,
         old_lane=Lane.IN_PROGRESS,
         target_lane=Lane.FOR_REVIEW,
+        lifecycle=foundation_lifecycle(),
     )
 
 

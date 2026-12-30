@@ -60,7 +60,7 @@ def test_self_review_fallback_requires_explicit_force_and_metadata() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=False,
-            target_lane="approved",
+            approving=True,
             force=False,
             intended_reviewer="codex",
             failure_reason=None,
@@ -71,7 +71,7 @@ def test_self_review_fallback_requires_explicit_force_and_metadata() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="for_review",
+            approving=False,
             force=True,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -82,7 +82,7 @@ def test_self_review_fallback_requires_explicit_force_and_metadata() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="approved",
+            approving=True,
             force=False,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -93,7 +93,7 @@ def test_self_review_fallback_requires_explicit_force_and_metadata() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="approved",
+            approving=True,
             force=True,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -148,19 +148,19 @@ def test_issue_matrix_in_mission_passes_approved_blocks_done(tmp_path: Path) -> 
     _write_issue_matrix(feature_dir, "in-mission", evidence_ref="WP14 (this mission)")
 
     # Accepted at per-WP approval: a later WP in this mission closes #1582.
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED) is None
+    assert _issue_matrix_approval_blocker(feature_dir) is None
     # Default (unspecified) target behaves like approval.
     assert _issue_matrix_approval_blocker(feature_dir) is None
 
     # Rejected at mission done: must reach a terminal verdict first.
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
     assert blocker is not None
     assert "in-mission" in blocker
     assert "#1582" in blocker
 
     # Resolving to a terminal verdict clears the done-time block.
     _write_issue_matrix(feature_dir, "fixed", evidence_ref="commit abc123")
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE) is None
+    assert _issue_matrix_approval_blocker(feature_dir, final=True) is None
 
 
 def test_issue_matrix_approval_blocker_fails_closed_on_evaluation_error(

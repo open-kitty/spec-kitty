@@ -1,6 +1,28 @@
 schema_version: '1.0'
 id: review-approved
 title: A reviewer approved the work package
-description: The reviewer's identity and an approving verdict with its reference are recorded and, on a move out of in_review, the review result is present and consistent with the approval. It guards every move to approved and to done (charter ADR-0054 decision 6).
+description: The reviewer's identity and an approving verdict with its reference are recorded. On a move out of a state the guard entry's config lists in review_states, an executor must also require the review result to be present and consistent with the approval. An executor must read the review states from the config, never from a state's name (#531); without review_states it checks only the reviewer, the verdict and its reference, not the review result. In foundation's work-package lifecycle it guards every approving move (charter ADR-0054 decision 6).
 interface: guard/1
 implemented_by: builtin:review-approved
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    review_states:
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        maxLength: 64
+        pattern: ^[a-z][a-z0-9]*([_-][a-z0-9]+)*$
+        not:
+          enum:
+          - 'y'
+          - 'n'
+          - 'yes'
+          - 'no'
+          - 'on'
+          - 'off'
+          - 'true'
+          - 'false'
+          - 'null'

@@ -3,7 +3,8 @@
 Red-first (T030): before WP07 the runtime walked ``tasks`` straight to
 ``implement`` while ``agent action implement`` refused on the missing analysis
 report. The report is checked by the step that declares it, when the run
-leaves that step.
+leaves that step. The pinned software-dev predates open-kitty/open-packs#575, which
+declares the report on ``analyze``; these Missions record a copy that declares it.
 
 The analysis-currency check is injected into the runtime as a callable (C-001:
 the runtime imports nothing from ``specify_cli``). The bridge-level tests pass
@@ -25,6 +26,7 @@ from typer.testing import CliRunner
 
 from runtime.next.decision import AnalysisVerdict, Decision, DecisionKind
 from specify_cli import app as cli_app
+from tests._support.mission_definition import pinned_with_analysis_report
 from tests.runtime._next_mission_scaffold import (
     CUSTOM_ANALYZE_FAMILY,
     advance_to_step,
@@ -60,7 +62,8 @@ def _raising_check() -> AnalysisVerdict:
 
 def _walked_to(repo: Path, step: str) -> str:
     """A software-dev run the real engine walked to ``step``; returns the slug."""
-    scaffold_software_dev(repo, _WALKED_SLUG, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"})
+    definition = pinned_with_analysis_report(repo.parent / "software-dev-definition")
+    scaffold_software_dev(repo, _WALKED_SLUG, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"}, definition=definition)
     advance_to_step(repo, _WALKED_SLUG, "software-dev", step)
     return _WALKED_SLUG
 
@@ -82,10 +85,16 @@ def _advance(repo: Path, slug: str, check: Callable[[], AnalysisVerdict] | None 
 _NO_ANALYZE_STEPS = ("specify", "plan", "tasks", "implement", "review")
 
 
-def _custom_board(repo: Path, *, with_analyze: bool = True) -> str:
-    """A finalized-board custom-family mission, with or without an ``analyze`` DAG step."""
-    steps = None if with_analyze else _NO_ANALYZE_STEPS
-    return scaffold_custom_analyze_mission(repo, **({"steps": steps} if steps else {}))
+#: The step that declares the report, under the pinned software-dev's name for it and under another.
+_ANALYSIS_STEPS = ("analyze", "cross-check")
+
+
+def _custom_board(repo: Path, *, analysis_step: str | None = None) -> str:
+    """A finalized-board custom-family mission; ``analysis_step`` names its step that declares ``analysis-report.md``."""
+    if analysis_step is None:
+        return scaffold_custom_analyze_mission(repo, steps=_NO_ANALYZE_STEPS)
+    steps = ("specify", "plan", "tasks", analysis_step, "implement", "review")
+    return scaffold_custom_analyze_mission(repo, steps=steps, outputs={analysis_step: "analysis-report.md"})
 
 
 def _custom_advance(repo: Path, slug: str, check: Callable[[], AnalysisVerdict]) -> Decision:
@@ -95,39 +104,41 @@ def _custom_advance(repo: Path, slug: str, check: Callable[[], AnalysisVerdict])
 
 
 class TestAnalyzeCurrencyGeneralizedToCustomFamily:
-    """Problem B (FR-003/FR-004/FR-005): the currency gate keys on the resolved DAG declaring ``analyze``."""
+    """Problem B (FR-003/FR-004/FR-005): the report is judged for the step that declares it, whatever the step is called."""
 
-    def test_currency_fact_gathered_at_analyze_for_the_custom_family_only(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("step", _ANALYSIS_STEPS)
+    def test_currency_is_read_only_at_the_step_that_declares_the_report(self, tmp_path: Path, step: str) -> None:
         from runtime.next.runtime_bridge_io import gather_artifact_presence
 
         repo = tmp_path / "repo"
-        slug = _custom_board(repo)
+        slug = _custom_board(repo, analysis_step=step)
         feature_dir = repo / "kitty-specs" / slug
         check = _verdict("stale", "spec.md")
 
-        custom = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="analyze", analysis_currency=check)
+        custom = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id=step, analysis_currency=check)
         other_step = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="implement", analysis_currency=check)
 
-        assert custom.status_facts["analysis_currency"] == {"status": "stale", "stale_inputs": ("spec.md",)}
-        assert "analysis_currency" not in other_step.status_facts
+        assert custom.analysis_currency == {"status": "stale", "stale_inputs": ("spec.md",)}
+        assert other_step.analysis_currency is None
 
-    def test_decide_reissues_analyze_on_a_stale_report_and_proceeds_when_fresh(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("step", _ANALYSIS_STEPS)
+    def test_decide_reissues_the_step_on_a_stale_report_and_proceeds_when_fresh(self, tmp_path: Path, step: str) -> None:
         repo = tmp_path / "repo"
-        slug = _custom_board(repo)
-        advance_to_step(repo, slug, CUSTOM_ANALYZE_FAMILY, "analyze")
+        slug = _custom_board(repo, analysis_step=step)
+        advance_to_step(repo, slug, CUSTOM_ANALYZE_FAMILY, step)
 
         stale = _custom_advance(repo, slug, _verdict("stale", "spec.md"))
         fresh = _custom_advance(repo, slug, _verdict("current"))
 
         assert stale.kind == _STEP, stale.reason
-        assert (stale.action, stale.step_id) == ("analyze", "analyze")
+        assert (stale.action, stale.step_id) == (step, step)
         assert stale.error_code == "ANALYSIS_REPORT_STALE"
         assert stale.guard_failures == [_STALE_SPEC]
         assert (fresh.action, fresh.wp_id) == ("implement", "WP01")
 
-    def test_decide_without_an_analyze_step_never_consults_the_check(self, tmp_path: Path) -> None:
+    def test_decide_without_a_declared_report_never_consults_the_check(self, tmp_path: Path) -> None:
         repo = tmp_path / "repo"
-        slug = _custom_board(repo, with_analyze=False)
+        slug = _custom_board(repo)
         advance_to_step(repo, slug, CUSTOM_ANALYZE_FAMILY, "tasks")
 
         decision = _custom_advance(repo, slug, _verdict("stale", "spec.md"))
@@ -301,7 +312,7 @@ def _cli_project(tmp_path: Path) -> tuple[Path, Path, str]:
     from tests.next.test_next_command_integration import _add_wp_files, _scaffold_project
 
     slug = "042-test-feature"
-    repo = _scaffold_project(tmp_path, slug)
+    repo = _scaffold_project(tmp_path, slug, definition=pinned_with_analysis_report(tmp_path / "software-dev-definition"))
     feature_dir = repo / "kitty-specs" / slug
     (feature_dir / "spec.md").write_text("# Spec\n\nFR-001.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")

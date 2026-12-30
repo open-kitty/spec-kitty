@@ -57,6 +57,9 @@ transitions:
   event: approve
   guard:
   - ref: review-approved
+    config:
+      review_states:
+      - in_review
 - from:
   - in_review
   - approved
@@ -64,6 +67,9 @@ transitions:
   event: complete
   guard:
   - ref: review-approved
+    config:
+      review_states:
+      - in_review
 - from:
   - in_review
   - approved

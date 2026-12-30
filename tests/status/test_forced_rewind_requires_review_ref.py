@@ -20,7 +20,6 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.status import app
 from specify_cli.status.models import GuardContext
 from specify_cli.status.transitions import validate_transition
-from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
 from tests._support.mission_definition import foundation_lifecycle
 from tests._support.status_seed import status_rows
 
@@ -184,46 +183,6 @@ def _ctx(**overrides: object):
     return GuardContext(**base)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    ("from_lane", "to_lane"),
-    [
-        ("for_review", "in_progress"),
-        ("approved", "in_progress"),
-        # #7080 closed the #6955 deferral. ``in_review -> in_progress`` is admitted here
-        # only when the request carries a pointer, and the status emit path now derives
-        # that pointer from the structured review result. The deferral was pinned as
-        # still admitted so it could not flip silently; this is that deliberate flip.
-        ("in_review", "in_progress"),
-    ],
-)
-def test_requires_review_ref_covers_the_gated_family(from_lane: str, to_lane: str) -> None:
-    from specify_cli.status.wp_state import requires_review_ref
-
-    assert requires_review_ref(from_lane, to_lane) is True
-
-
-@pytest.mark.parametrize(
-    ("from_lane", "to_lane"),
-    [
-        ("for_review", "planned"),
-        ("for_review", "in_review"),
-        ("in_review", "planned"),
-        ("in_review", "approved"),
-        ("approved", "planned"),
-        ("approved", "done"),
-        ("done", "in_progress"),
-        ("canceled", "planned"),
-        ("planned", "in_progress"),
-        ("nonsense-lane", "in_progress"),
-    ],
-)
-def test_requires_review_ref_excludes_every_other_edge(from_lane: str, to_lane: str) -> None:
-    """The requirement is scoped to the gated family; a malformed lane is not a member, never a raise."""
-    from specify_cli.status.wp_state import requires_review_ref
-
-    assert requires_review_ref(from_lane, to_lane) is False
-
-
 @pytest.mark.parametrize("review_ref", [None, "review-cycle://WP01/1"])
 def test_a_forced_rewind_is_admitted_with_or_without_a_pointer(review_ref: str | None) -> None:
     assert _decide("for_review", "in_progress", _ctx(review_ref=review_ref)) == (True, None)
@@ -233,15 +192,16 @@ def test_a_forced_rewind_is_admitted_with_or_without_a_pointer(review_ref: str |
 def test_a_blank_pointer_does_not_satisfy_the_requirement(review_ref: str | None) -> None:
     ok, error = _decide("for_review", "in_progress", GuardContext(actor="codex", review_ref=review_ref))
 
-    assert (ok, error) == (False, "Transition requires review_ref (review feedback reference)")
+    assert ok is False
+    assert "guard 'review-ref' fail" in str(error)
 
 
 @pytest.mark.parametrize(
     ("from_lane", "to_lane"),
-    sorted((from_lane.value, to_lane.value) for from_lane, to_lane in REVIEW_REF_REQUIRED_EDGES),
+    [("approved", "in_progress"), ("approved", "planned"), ("for_review", "in_progress")],
 )
 def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str, to_lane: str) -> None:
-    """An unforced, pointerless attempt on every member of ``REVIEW_REF_REQUIRED_EDGES`` is refused, declared edge or not."""
+    """An unforced, pointerless attempt on every edge the lifecycle gives a ``review-ref`` guard is refused."""
     ok, error = _decide(from_lane, to_lane, GuardContext(actor="codex"))
 
     assert ok is False
@@ -289,21 +249,11 @@ def test_force_elsewhere_is_unchanged(from_lane: str, to_lane: str) -> None:
     ``in_progress -> planned`` stay: they are review-rejection edges, not the gated
     rewind family.
     """
-    from specify_cli.status.wp_state import requires_review_ref
-
-    assert requires_review_ref(from_lane, to_lane) is False
     ctx = GuardContext(force=True, actor="admin", reason="operator override")
 
     ok, error = _decide(from_lane, to_lane, ctx)
 
     assert (ok, error) == (True, None), f"{from_lane} -> {to_lane} changed: {error}"
-
-
-def test_migration_actor_is_exempt_from_the_requirement() -> None:
-    """A ``migration:`` actor reconstructs state; it follows the #5446 exemption, an operator does not."""
-    migration = _decide("for_review", "in_progress", GuardContext(actor="migration:backfill"))
-    assert "guard 'review-ref' fail" in str(migration[1])  # Core's own check let it through; the authored guard has no exemption
-    assert _decide("for_review", "in_progress", GuardContext(actor="codex")) == (False, "Transition requires review_ref (review feedback reference)")
 
 
 def _plan(old_lane: str, target_lane: str = "in_progress", *, pointer: str | None = None, force: bool = False):

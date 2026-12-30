@@ -208,10 +208,6 @@ _RUNTIME_ROOT = _SRC / "runtime"
 
 _RUNTIME_ALLOWED_SPECIFY_CLI: frozenset[str] = frozenset(
     {
-        # The bulk-edit occurrence-classification gate, run as a step guard. Ends
-        # when guards are registered with the loop by their owners instead of being
-        # imported by it.
-        "bulk_edit",
         # Coordination surface refusals (``StatusSurfaceRefUnreadable``,
         # ``CoordinationBranchDeleted``, ``WorktreeRegistryUnavailable``,
         # ``CoordinationWorkspaceUnavailable``), the coordination workspace, and the
@@ -253,8 +249,6 @@ _RUNTIME_ALLOWED_SPECIFY_CLI: frozenset[str] = frozenset(
         # placement seam only. The two read refusals are not part of this row: the
         # loop imports them from ``mission_runtime``.
         "missions",
-        # Requirement-reference checks, run as step guards. Ends with ``bulk_edit``.
-        "requirement_mapping",
         # Retrospective generation, policy and lifecycle events at mission end.
         # Ends when the retrospective step is registered with the loop by its owner.
         "retrospective",
@@ -266,9 +260,6 @@ _RUNTIME_ALLOWED_SPECIFY_CLI: frozenset[str] = frozenset(
         # the event-log readers and reducer, WP state and progress. Ends when the
         # vocabulary and the read door have an owner below ``specify_cli``.
         "status",
-        # Lane acceptability rules for the terminal gate (``is_finished``,
-        # operator provenance). Ends with the status vocabulary (``status``).
-        "status_lanes",
         # WP frontmatter reading for the claimable-WP preview. Ends when the preview
         # reads WP identity through the status read door or receives it.
         "task_utils",

@@ -20,7 +20,6 @@ import pytest
 
 from specify_cli.cli.commands.agent.tasks_parsing_validation import _issue_matrix_approval_blocker
 from specify_cli.policy.merge_gates import GateVerdict, _evaluate_issue_matrix_completeness_gate
-from specify_cli.status.models import Lane
 from specify_cli.tasks.issue_matrix import detect_issue_references
 from specify_cli.tasks.issue_reference_discovery import GatingClass, gating_issue_numbers
 
@@ -165,7 +164,7 @@ def test_classification_of_newly_recognized_shapes(tmp_path: Path) -> None:
 def test_approval_blocker_names_newly_recognized_citation(tmp_path: Path, spec_line: str) -> None:
     """#6069: the approval gate blocks and names the issue (no matrix present)."""
     feature_dir = _feature_dir(tmp_path, spec_line)
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker = _issue_matrix_approval_blocker(feature_dir)
     assert blocker is not None
     assert f"#{NNNN}" in blocker
 
@@ -174,5 +173,5 @@ def test_approval_blocker_ignores_line_reference_with_positive_control(tmp_path:
     excluded = _feature_dir(tmp_path / "excluded", "see line #{n}:45")
     # Control: a recognized same-skeleton citation blocks (so the probe can see).
     control = _feature_dir(tmp_path / "control", "Issue #{n}: 45 here")
-    assert _issue_matrix_approval_blocker(control, target_lane=Lane.APPROVED) is not None
-    assert _issue_matrix_approval_blocker(excluded, target_lane=Lane.APPROVED) is None
+    assert _issue_matrix_approval_blocker(control) is not None
+    assert _issue_matrix_approval_blocker(excluded) is None

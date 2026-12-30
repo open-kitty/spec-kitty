@@ -19,6 +19,7 @@ from specify_cli.status.transitions import (
 )
 from specify_cli.status.wp_state import _check_review_result_consistency
 from tests._support.mission_definition import EVIDENCE_GUARDS, foundation_lifecycle
+from specify_cli.core.dependency_graph import DependencyReadiness
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -177,7 +178,9 @@ class TestLegalTransitions:
         to_lane: str,
         kwargs: dict,
     ) -> None:
-        ok, error = validate_transition(from_lane, to_lane, GuardContext(**kwargs), lifecycle=APPROVAL_LIFECYCLE)
+        ok, error = validate_transition(
+            from_lane, to_lane, GuardContext(**kwargs), lifecycle=APPROVAL_LIFECYCLE, readiness=DependencyReadiness(wp_id="WP01", dependencies=(), unsatisfied=())
+        )
         assert ok is True, f"Expected ok for {from_lane}->{to_lane}: {error}"
         assert error is None
 
@@ -374,6 +377,7 @@ class TestGuardConditions:
             "in_progress",
             GuardContext(workspace_context="worktree:/nonexistent/wt1"),
             lifecycle=LIFECYCLE,
+            readiness=DependencyReadiness(wp_id="WP01", dependencies=(), unsatisfied=()),
         )
         assert ok is True
 
@@ -451,12 +455,17 @@ class TestUnknownLanes:
     def test_unknown_from_lane(self) -> None:
         ok, error = validate_transition("nonexistent", "planned", GuardContext(), lifecycle=LIFECYCLE)
         assert ok is False
-        assert "Unknown lane" in error
+        assert "nonexistent -> planned is not an edge of the lifecycle" in error
 
     def test_unknown_to_lane(self) -> None:
         ok, error = validate_transition("planned", "nonexistent", GuardContext(), lifecycle=LIFECYCLE)
         assert ok is False
-        assert "Unknown lane" in error
+        assert "'nonexistent' is not a state of the lifecycle" in error
+
+    def test_a_name_no_state_can_have(self) -> None:
+        ok, error = validate_transition("planned", "two words", GuardContext(), lifecycle=LIFECYCLE)
+        assert ok is False
+        assert "Unknown lane: two words" in error
 
 
 class TestTerminalHasNoExit:
@@ -491,8 +500,8 @@ class TestTerminalHasNoExit:
 
 
 # ---------------------------------------------------------------------------
-# The shared provenance accessor: the single reader of the ``reason_source``
-# snapshot slot lives in ``specify_cli.status_lanes``.
+# The single shared reader of the ``reason_source`` slot of a served row.
+# Whether a work package has ended is ``status/standing.py``'s (tests/status/test_standing.py).
 # ---------------------------------------------------------------------------
 
 from specify_cli.status_lanes import has_operator_provenance  # noqa: E402 -- grouped with the block it serves

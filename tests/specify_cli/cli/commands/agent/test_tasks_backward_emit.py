@@ -14,8 +14,7 @@ persisted ``force`` bit is now honest per edge rather than blanket-``True``:
 - FR-008 (d): the forward control ``planned → claimed`` does NOT
   auto-promote.
 - FR-008 (e): forward skip-ahead expansion preserved
-  (``planned → in_progress`` emits two events via the existing
-  ``_lane_targets_for_emit`` helper).
+  (``planned → in_progress`` emits two events).
 - FR-011: explicit ``--force`` on a backward move preserves the
   existing path (``force=True``, ``reason == "Force move to planned"``).
 - FR-008 (f): backward emit with ``--review-feedback-file`` appends
@@ -307,13 +306,13 @@ class TestForwardControl:
 
 
 class TestForwardSkipAheadExpansion:
-    """Forward skip-ahead expansion preserved via _lane_targets_for_emit."""
+    """Forward skip-ahead expansion preserved."""
 
     def test_planned_to_in_progress_expands_intermediate(self, tmp_path: Path) -> None:
         """``planned → in_progress`` emits two events (via claimed).
 
-        FORWARD_ORDER index 0 → 2, so ``_lane_targets_for_emit`` returns
-        ``[claimed, in_progress]`` — two events. This is the true 2-step
+        FORWARD_ORDER index 0 → 2, so the move is
+        recorded as ``claimed`` and ``in_progress`` — two events. This is the true 2-step
         skip-ahead and the canonical guard for FR-008 (e).
         """
         mission_slug = "test-mission-forward-skip"

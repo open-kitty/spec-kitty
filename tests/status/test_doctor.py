@@ -30,6 +30,7 @@ from specify_cli.status.read_client import Anomaly, CoreReadCode, StatusReadRefu
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import served_history
 from tests._support.status_seed import seed_status_rows, start_ledger
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.fast
 
@@ -411,7 +412,7 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot, claimed_threshold_days=7)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work(), claimed_threshold_days=7)
         assert len(findings) == 1
         assert findings[0].category == Category.STALE_CLAIM
         assert findings[0].wp_id == "WP01"
@@ -431,7 +432,7 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot, in_progress_threshold_days=14)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work(), in_progress_threshold_days=14)
         assert len(findings) == 1
         assert findings[0].wp_id == "WP02"
         assert "in_progress" in findings[0].message
@@ -449,7 +450,7 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot, claimed_threshold_days=7)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work(), claimed_threshold_days=7)
         assert len(findings) == 0
 
     def test_non_active_lanes_are_never_stale(self, tmp_path: Path):
@@ -466,7 +467,7 @@ class TestCheckStaleClaims:
                     }
                 }
             )
-            counts[lane] = len(check_stale_claims(tmp_path, snapshot))
+            counts[lane] = len(check_stale_claims(tmp_path, snapshot, pinned_work()))
 
         assert counts == {"done": 0, "canceled": 0, "blocked": 0, "for_review": 0}
 
@@ -483,11 +484,11 @@ class TestCheckStaleClaims:
             }
         )
         # With default threshold (7 days), no finding
-        findings_default = check_stale_claims(tmp_path, snapshot)
+        findings_default = check_stale_claims(tmp_path, snapshot, pinned_work())
         assert len(findings_default) == 0
 
         # With custom threshold (1 day), finding
-        findings_custom = check_stale_claims(tmp_path, snapshot, claimed_threshold_days=1)
+        findings_custom = check_stale_claims(tmp_path, snapshot, pinned_work(), claimed_threshold_days=1)
         assert len(findings_custom) == 1
 
     def test_missing_last_transition_at(self, tmp_path: Path):
@@ -500,7 +501,7 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work())
         assert len(findings) == 0
 
     def test_malformed_timestamp(self, tmp_path: Path):
@@ -514,13 +515,13 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work())
         assert len(findings) == 0
 
     def test_empty_work_packages(self, tmp_path: Path):
         """Empty work_packages dict -> no findings."""
         snapshot = self._make_snapshot({})
-        findings = check_stale_claims(tmp_path, snapshot)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work())
         assert len(findings) == 0
 
     def test_multiple_stale_wps(self, tmp_path: Path):
@@ -548,6 +549,7 @@ class TestCheckStaleClaims:
         findings = check_stale_claims(
             tmp_path,
             snapshot,
+            pinned_work(),
             claimed_threshold_days=7,
             in_progress_threshold_days=14,
         )
@@ -566,7 +568,7 @@ class TestCheckStaleClaims:
                 }
             }
         )
-        findings = check_stale_claims(tmp_path, snapshot, claimed_threshold_days=7)
+        findings = check_stale_claims(tmp_path, snapshot, pinned_work(), claimed_threshold_days=7)
         assert len(findings) == 1
         assert "unknown" in findings[0].message
 

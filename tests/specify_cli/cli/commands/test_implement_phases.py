@@ -813,7 +813,7 @@ class TestCommitClaimThreadsTheClaimFacts:
         monkeypatch.setattr(implement_phases.implement_claim, "_commit_wp_claim_status", lambda **kwargs: seen.update(kwargs))
         ctx = SimpleNamespace(repo_root=tmp_path, mission_dir=tmp_path / "kitty-specs" / "m", mission_slug="m", auto_commit=True, wp_file=tmp_path / "WP01.md")
 
-        implement_phases.commit_claim(ctx, "WP01", SimpleNamespace(status_changed=True), allocation)  # type: ignore[arg-type]
+        implement_phases.commit_claim(ctx, "WP01", SimpleNamespace(status_changed=True, to_lane="in_progress"), allocation)  # type: ignore[arg-type]
 
         return seen
 

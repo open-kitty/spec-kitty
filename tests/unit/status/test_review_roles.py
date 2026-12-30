@@ -6,9 +6,11 @@ from typing import cast
 
 import pytest
 
-from specify_cli.status import is_latest_implementer, latest_implementer_actor, latest_implementer_event
+from specify_cli.status import is_latest_implementer, latest_implementer_actor, latest_implementer_event, settled_unstarted
 from specify_cli.status.models import ActorField, Lane, StatusEvent
 from specify_cli.status.work_package_lifecycle import _actor_key
+from tests._support.standing import pinned_work
+from tests.next.test_mission_work_authored_names import INQUIRY
 
 pytestmark = pytest.mark.unit
 
@@ -37,7 +39,7 @@ def _ev(from_lane: Lane, to_lane: Lane, actor: object, *, wp: str = "WP01", revi
 
 def test_plain_implementer_claim_is_counted() -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, IMPL)]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 def test_reviewer_rework_rejection_with_review_ref_is_skipped() -> None:
@@ -46,7 +48,7 @@ def test_reviewer_rework_rejection_with_review_ref_is_skipped() -> None:
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, IMPL),
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, REVW, review_ref="review-cycle-1.md"),
     ]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 def test_legacy_review_claim_for_review_to_in_progress_is_skipped() -> None:
@@ -54,7 +56,7 @@ def test_legacy_review_claim_for_review_to_in_progress_is_skipped() -> None:
         _ev(Lane.PLANNED, Lane.CLAIMED, IMPL),
         _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, REVW, review_ref="action-review-claim"),
     ]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 @pytest.mark.parametrize("review_ref", [None, "force-override"], ids=["cites-no-review", "older-row-marker"])
@@ -74,7 +76,7 @@ def test_forced_approved_reopen_is_counted(review_ref: str | None) -> None:
         _ev(Lane.IN_REVIEW, Lane.APPROVED, REVW),
         _ev(Lane.APPROVED, Lane.IN_PROGRESS, reworker, review_ref=review_ref),
     ]
-    assert latest_implementer_actor(events, "WP01") == reworker
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == reworker
 
 
 def test_a_real_review_pointer_on_the_approved_reopen_is_still_a_reviewer_verdict() -> None:
@@ -85,7 +87,7 @@ def test_a_real_review_pointer_on_the_approved_reopen_is_still_a_reviewer_verdic
         _ev(Lane.IN_REVIEW, Lane.APPROVED, REVW),
         _ev(Lane.APPROVED, Lane.IN_PROGRESS, REVW, review_ref="review-cycle://WP01/2"),
     ]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 def test_action_implement_takeover_without_review_ref_is_counted() -> None:
@@ -93,7 +95,7 @@ def test_action_implement_takeover_without_review_ref_is_counted() -> None:
         _ev(Lane.PLANNED, Lane.CLAIMED, IMPL),
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, "gemini:2.5-pro:python-pedro:implementer"),
     ]
-    assert latest_implementer_actor(events, "WP01") == "gemini:2.5-pro:python-pedro:implementer"
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == "gemini:2.5-pro:python-pedro:implementer"
 
 
 def test_forced_planned_claim_with_copied_review_ref_is_counted() -> None:
@@ -101,13 +103,13 @@ def test_forced_planned_claim_with_copied_review_ref_is_counted() -> None:
         _ev(Lane.PLANNED, Lane.CLAIMED, "gemini:2.5-pro:python-pedro:implementer"),
         _ev(Lane.PLANNED, Lane.CLAIMED, IMPL, review_ref="review-cycle-1.md"),
     ]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 @pytest.mark.parametrize("generic", ["user", "implement-command", "unknown"])
 def test_generic_actors_are_skipped(generic: str) -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, IMPL), _ev(Lane.CLAIMED, Lane.IN_PROGRESS, generic)]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 def test_no_qualifying_event_returns_none() -> None:
@@ -116,18 +118,18 @@ def test_no_qualifying_event_returns_none() -> None:
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, IMPL),
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, REVW),
     ]
-    assert latest_implementer_actor(events, "WP01") is None
-    assert latest_implementer_actor([], "WP01") is None
+    assert latest_implementer_actor(events, "WP01", pinned_work()) is None
+    assert latest_implementer_actor([], "WP01", pinned_work()) is None
 
 
 def test_other_wps_events_are_ignored() -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, IMPL), _ev(Lane.PLANNED, Lane.CLAIMED, REVW, wp="WP02")]
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 def test_dict_shaped_actor_is_returned_and_projects_through_actor_key() -> None:
     actor = {"tool": "codex", "model": "gpt-5", "profile": "python-pedro", "role": "implementer"}
-    result = latest_implementer_actor([_ev(Lane.PLANNED, Lane.CLAIMED, actor)], "WP01")
+    result = latest_implementer_actor([_ev(Lane.PLANNED, Lane.CLAIMED, actor)], "WP01", pinned_work())
     assert result == "codex"
     assert _actor_key(result) == _actor_key(actor) == "codex"
 
@@ -158,8 +160,8 @@ def test_is_latest_implementer_false_when_requester_projects_to_no_key() -> None
 def test_latest_implementer_event_returns_the_qualifying_event() -> None:
     claim = _ev(Lane.PLANNED, Lane.CLAIMED, IMPL)
     events = [claim, _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, REVW, review_ref="review-cycle-1.md")]
-    assert latest_implementer_event(events, "WP01") is claim
-    assert latest_implementer_event(events, "WP02") is None
+    assert latest_implementer_event(events, "WP01", pinned_work()) is claim
+    assert latest_implementer_event(events, "WP02", pinned_work()) is None
 
 
 def test_latest_implementer_event_skips_generic_and_migration_actors() -> None:
@@ -170,12 +172,12 @@ def test_latest_implementer_event_skips_generic_and_migration_actors() -> None:
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, "implement-command"),
         _ev(Lane.PLANNED, Lane.CLAIMED, SEED),
     ]
-    assert latest_implementer_event(events, "WP01") is claim
+    assert latest_implementer_event(events, "WP01", pinned_work()) is claim
 
 
 def test_latest_implementer_event_keeps_the_full_recorded_identity() -> None:
     other = "claude:opus:reviewer-renata:reviewer"
-    event = latest_implementer_event([_ev(Lane.PLANNED, Lane.CLAIMED, IMPL)], "WP01")
+    event = latest_implementer_event([_ev(Lane.PLANNED, Lane.CLAIMED, IMPL)], "WP01", pinned_work())
     assert event is not None and event.actor == IMPL and event.actor != other
 
 
@@ -205,8 +207,8 @@ def test_latest_implementer_event_skips_an_appended_backfill_seed() -> None:
     first = _ev(Lane.PLANNED, Lane.CLAIMED, IMPL)
     latest_real = _ev(Lane.CLAIMED, Lane.IN_PROGRESS, IMPL)
     events = [first, latest_real, _ev(Lane.PLANNED, Lane.CLAIMED, SEED)]
-    assert latest_implementer_event(events, "WP01") is latest_real
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_event(events, "WP01", pinned_work()) is latest_real
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 @pytest.mark.regression
@@ -216,10 +218,10 @@ def test_latest_implementer_event_skips_a_verdict_seed_into_in_progress() -> Non
     Control: the same real claim is returned when the seed is absent.
     """
     claim = _ev(Lane.PLANNED, Lane.CLAIMED, IMPL)
-    assert latest_implementer_actor([claim], "WP01") == IMPL
+    assert latest_implementer_actor([claim], "WP01", pinned_work()) == IMPL
     events = [claim, _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, VERDICT_SEED)]
-    assert latest_implementer_event(events, "WP01") is claim
-    assert latest_implementer_actor(events, "WP01") == IMPL
+    assert latest_implementer_event(events, "WP01", pinned_work()) is claim
+    assert latest_implementer_actor(events, "WP01", pinned_work()) == IMPL
 
 
 @pytest.mark.regression
@@ -229,8 +231,8 @@ def test_seeds_only_has_no_implementer(with_generic_claim: bool) -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, SEED), _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, VERDICT_SEED)]
     if with_generic_claim:
         events.insert(1, _ev(Lane.CLAIMED, Lane.IN_PROGRESS, "user"))
-    assert latest_implementer_event(events, "WP01") is None
-    assert latest_implementer_actor(events, "WP01") is None
+    assert latest_implementer_event(events, "WP01", pinned_work()) is None
+    assert latest_implementer_actor(events, "WP01", pinned_work()) is None
 
 
 @pytest.mark.regression
@@ -242,9 +244,9 @@ def test_latest_implementer_event_skips_a_dict_seed_actor() -> None:
     dict_seed = {"tool": SEED, "model": None, "profile": None, "role": None}
     dict_real = {"tool": "codex", "model": "gpt-5", "profile": None, "role": "implementer"}
     claim = _ev(Lane.PLANNED, Lane.CLAIMED, IMPL)
-    assert latest_implementer_event([claim, _ev(Lane.CLAIMED, Lane.IN_PROGRESS, dict_seed)], "WP01") is claim
+    assert latest_implementer_event([claim, _ev(Lane.CLAIMED, Lane.IN_PROGRESS, dict_seed)], "WP01", pinned_work()) is claim
     real_dict_event = _ev(Lane.CLAIMED, Lane.IN_PROGRESS, dict_real)
-    assert latest_implementer_event([claim, real_dict_event], "WP01") is real_dict_event
+    assert latest_implementer_event([claim, real_dict_event], "WP01", pinned_work()) is real_dict_event
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +260,7 @@ def test_latest_implementer_event_skips_a_dict_seed_actor() -> None:
 def _identity(events: list[StatusEvent]) -> str | None:
     from specify_cli.status import latest_implementer_identity
 
-    return latest_implementer_identity(events, "WP01")
+    return latest_implementer_identity(events, "WP01", pinned_work())
 
 
 def _submitted(events: list[StatusEvent], actor: object) -> list[StatusEvent]:
@@ -340,3 +342,13 @@ def test_a_planned_frontmatter_profile_never_fills_the_claim() -> None:
 
 def test_a_malformed_submission_never_fills_the_claim() -> None:
     assert _identity(_submitted(_claimed("claude"), "claude:m:p:r:extra")) == "claude::"
+
+
+@pytest.mark.parametrize(
+    ("way", "unstarted"),
+    [(("proposed", "rejected"), True), (("proposed", "investigating", "challenged", "rejected"), False), (("proposed", "challenged", "rejected"), False)],
+    ids=["out-of-scope", "investigated", "moved-past-the-work"],
+)
+def test_only_work_settled_straight_away_has_no_implementer_to_name(way: tuple[str, ...], unstarted: bool) -> None:
+    events = [_ev(Lane(source), Lane(target), "user") for source, target in zip(way, way[1:], strict=False)]
+    assert settled_unstarted(events, "WP01", INQUIRY) is unstarted

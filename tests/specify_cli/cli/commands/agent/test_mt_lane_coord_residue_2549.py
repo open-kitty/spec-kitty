@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -137,6 +138,7 @@ def test_mt_2549_status_never_committed_on_lane_branch(tmp_path: Path, monkeypat
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MISSION_SLUG
@@ -202,6 +204,7 @@ def test_repo_root_wp_never_auto_commits_arbitrary_dirty_paths(tmp_path: Path, m
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MISSION_SLUG

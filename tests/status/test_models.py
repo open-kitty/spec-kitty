@@ -70,10 +70,6 @@ class TestLaneEnum:
         }
         assert {str(lane) for lane in Lane} == expected
 
-    def test_lane_enum_rejects_alias(self) -> None:
-        with pytest.raises(ValueError):
-            Lane("doing")
-
     def test_lane_enum_from_string(self) -> None:
         assert Lane("in_progress") is Lane.IN_PROGRESS
         assert Lane("planned") is Lane.PLANNED

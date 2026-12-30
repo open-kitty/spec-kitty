@@ -3,9 +3,8 @@
 coord-authority-trio-degod-01KX7094: focused branch-coverage tests for the
 pure(ish) helpers extracted from ``workflow.py`` during the ``implement``
 (CC78)/``review`` (CC72)/``_resolve_review_context`` (CC37) decomposition —
-in particular the genuinely NEW pure helpers that did not exist as
-named functions before this split (``event_is_review_claim`` and, since
-#7578, ``wp_owned_files``), plus light direct coverage of the moved
+in particular the pure helper that did not exist as a
+named function before this split (``wp_owned_files``, since #7578), plus light direct coverage of the moved
 renderers/classifiers/request dataclasses. The retired review-base helpers'
 cases are re-pinned to their successors: the review range fills the review
 context (``workflow_executor._fill_review_range``) and is the one pathspec
@@ -32,7 +31,7 @@ from tests._support.status_seed import start_ledger
 from specify_cli.cli.commands.agent import workflow_cores as cores
 from specify_cli.cli.commands.agent import workflow_executor as executor
 from specify_cli.review.wp_range import RangeCommit, RangeSource, RangeStatus, WpReviewRange, resolve_wp_review_range
-from specify_cli.status import AgentAssignment, Lane, StatusEvent
+from specify_cli.status import AgentAssignment
 
 pytestmark = [pytest.mark.unit]
 
@@ -200,48 +199,6 @@ class TestWpReviewRangeOwnedPathspecs:
 
 
 # ---------------------------------------------------------------------------
-# event_is_review_claim (new, dedupes the shared predicate from
-# _find_first_for_review_wp / review())
-# ---------------------------------------------------------------------------
-
-
-def _event(*, to_lane: Lane, review_ref: str | None) -> StatusEvent:
-    return StatusEvent(
-        event_id="01TESTEVENT00000000000001",
-        mission_slug="trio-mission",
-        wp_id="WP01",
-        from_lane=Lane.FOR_REVIEW,
-        to_lane=to_lane,
-        at="2026-01-01T00:00:00+00:00",
-        actor="reviewer-renata",
-        force=False,
-        execution_mode="worktree",
-        review_ref=review_ref,
-    )
-
-
-class TestEventIsReviewClaim:
-    def test_new_canonical_shape_in_review_is_claimed(self) -> None:
-        assert cores.event_is_review_claim(_event(to_lane=Lane.IN_REVIEW, review_ref=None)) is True
-
-    def test_legacy_shape_in_progress_with_sentinel_is_claimed(self) -> None:
-        event = _event(to_lane=Lane.IN_PROGRESS, review_ref="action-review-claim")
-        assert cores.event_is_review_claim(event) is True
-
-    def test_in_progress_without_sentinel_is_not_claimed(self) -> None:
-        event = _event(to_lane=Lane.IN_PROGRESS, review_ref=None)
-        assert cores.event_is_review_claim(event) is False
-
-    def test_for_review_lane_is_not_claimed(self) -> None:
-        event = _event(to_lane=Lane.FOR_REVIEW, review_ref=None)
-        assert cores.event_is_review_claim(event) is False
-
-    def test_approved_lane_is_not_claimed(self) -> None:
-        event = _event(to_lane=Lane.APPROVED, review_ref=None)
-        assert cores.event_is_review_claim(event) is False
-
-
-# ---------------------------------------------------------------------------
 # Request dataclasses (T009/T010)
 # ---------------------------------------------------------------------------
 
@@ -328,7 +285,7 @@ class TestMovedRenderersAndClassifiers:
 
     def test_auto_claim_failure_message_default(self) -> None:
         message = cores.auto_claim_failure_message(None)
-        assert "No planned work packages found" in message
+        assert "No work package can be claimed" in message
 
 
 # ---------------------------------------------------------------------------

@@ -60,7 +60,7 @@ class TestWPTopologyEntry:
             base_branch="kitty/mission-002-feature",
         )
         assert entry.dependencies == []
-        assert entry.lane == "planned"
+        assert entry.lane == "uninitialized"
         assert entry.worktree_exists is False
         assert entry.commits_ahead_of_base == 0
 

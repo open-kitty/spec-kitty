@@ -34,6 +34,7 @@ from specify_cli.workspace.context import (
     save_context,
 )
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import ensure_recorded_lifecycle
 
 _SLUG = "owned-wp05-01M3M2ZB"
 _TARGET = "codex/owned"
@@ -79,6 +80,7 @@ def _write_mission(
     titles = titles if titles is not None else {"WP01": "WP01 title", "WP02": "WP02 title"}
     mission = root / "kitty-specs" / slug
     (mission / "tasks").mkdir(parents=True, exist_ok=True)
+    ensure_recorded_lifecycle(mission)
     (mission / "meta.json").write_text(
         json.dumps(
             {

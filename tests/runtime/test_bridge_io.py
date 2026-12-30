@@ -34,7 +34,6 @@ import pytest
 from tests._support.mission_definition import record_mission_type
 from runtime.next._internal_runtime import MissionRunRef
 from runtime.next import runtime_bridge_io as io_seam
-from runtime.next import runtime_bridge_guards as bridge_guards
 
 # Module name the WP06 (FR-010/FR-011) diagnostics log under -- matches
 # ``_logger = logging.getLogger(__name__)`` in ``runtime_bridge_io.py``.
@@ -319,22 +318,7 @@ def test_resolve_run_dir_for_mission_returns_recorded_path(tmp_path: Path, monke
 # ---------------------------------------------------------------------------
 
 
-def _stub_guard_helpers(
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    requirement_mapping_failures: list[str] | None = None,
-    occurrence_gate_failures: list[str] | None = None,
-    has_raw_dependencies_field: bool = True,
-) -> None:
-    """Stub the compat-tracked guard helpers ``gather_artifact_presence``
-    reaches via live lookup."""
-    monkeypatch.setattr(bridge_guards, "_check_requirement_mapping_ready", lambda feature_dir: requirement_mapping_failures or [])
-    monkeypatch.setattr(bridge_guards, "_occurrence_gate_failures", lambda feature_dir: occurrence_gate_failures or [])
-    monkeypatch.setattr(bridge_guards, "_has_raw_dependencies_field", lambda wp_file: has_raw_dependencies_field)
-
-
-def test_gather_artifact_presence_reads_file_presence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _stub_guard_helpers(monkeypatch)
+def test_gather_artifact_presence_reads_file_presence(tmp_path: Path) -> None:
     record_mission_type(tmp_path)  # the presence vocabulary is the recorded definition's
     (tmp_path / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (tmp_path / "plan.md").write_text("# Plan\n", encoding="utf-8")
@@ -345,58 +329,21 @@ def test_gather_artifact_presence_reads_file_presence(tmp_path: Path, monkeypatc
     assert snapshot.blocking_artifact_names == {"wps.yaml"}
     assert snapshot.mission_family == "software-dev"
     assert snapshot.step_id == "tasks-outline"
-    assert snapshot.legacy_step_id is None
-    assert snapshot.status_facts["tasks_dir_is_dir"] is False
-    assert snapshot.status_facts["wp_ids"] == ()
-
-    # An org/project whole-file manifest override that predates wps.yaml never
-    # lists it, yet the guard still requires it: presence must be gathered
-    # anyway, or the guard reports a file that is on disk as missing (#2642).
-    monkeypatch.setattr(io_seam, "_presence_filenames_for", lambda *_a, **_k: frozenset({"spec.md", "plan.md"}))
-    overridden = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks-outline")
-    assert "wps.yaml" in overridden.present_artifacts
-    # ...and the same holds for the finalize side's generated tasks.md.
-    (tmp_path / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
-    finalize = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks-finalize")
-    assert {"wps.yaml", "tasks.md"} <= finalize.present_artifacts
 
 
-def test_gather_artifact_presence_reads_research_md_presence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Disk-backed revert-discipline pin (T001 step 4 / T004): exercises the
-    real ``gather_artifact_presence`` function (not a hand-constructed
-    ``ArtifactPresenceSnapshot``), so a revert of "research.md" from
-    ``_PRESENCE_FILE_TAGS`` is actually detectable. RED today -- the file
-    exists on disk, but ``_PRESENCE_FILE_TAGS`` does not include
-    "research.md" yet, so ``present_artifacts`` comes back empty."""
-    _stub_guard_helpers(monkeypatch)
-    record_mission_type(tmp_path, "plan")  # the presence vocabulary is the recorded definition's
-    (tmp_path / "research.md").write_text("# Research\n", encoding="utf-8")
-
-    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="plan", step_id="research")
-    assert "research.md" in snapshot.present_artifacts
-
-
-def test_gather_artifact_presence_reads_wp_lane_and_dependencies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _stub_guard_helpers(monkeypatch, has_raw_dependencies_field=False)
-    monkeypatch.setattr(io_seam, "get_wp_lane", lambda feature_dir, wp_id: "for_review")
-
+def test_gather_artifact_presence_reads_work_package_files_by_their_glob(tmp_path: Path) -> None:
+    record_mission_type(tmp_path)
     tasks_dir = tmp_path / "tasks"
     tasks_dir.mkdir()
-    (tasks_dir / "WP01-writeside.md").write_text("# WP01\n", encoding="utf-8")
 
-    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="implement", legacy_step_id="tasks_finalize")
-    assert "tasks_wp_files" in snapshot.present_artifacts
-    assert snapshot.status_facts["tasks_dir_is_dir"] is True
-    assert snapshot.status_facts["wp_ids"] == ("WP01",)
-    assert snapshot.status_facts["wp_lane_raw"] == {"WP01": "for_review"}
-    assert snapshot.status_facts["wp_dependencies_present"] == {"WP01": False}
-    assert snapshot.legacy_step_id == "tasks_finalize"
+    assert "tasks/WP*.md" not in io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks").present_artifacts
+    (tasks_dir / "WP01-writeside.md").write_text("# WP01\n", encoding="utf-8")
+    assert "tasks/WP*.md" in io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks").present_artifacts
 
 
 def test_a_declared_glob_output_is_present_once_it_matches_a_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A blocking output declared as a glob (Open Packs' documentation ``generate``:
     ``docs/**/*.md``) is judged by the declared check: absent until a file matches."""
-    _stub_guard_helpers(monkeypatch)
     record_mission_type(tmp_path, "documentation")
     monkeypatch.setattr(io_seam, "_presence_filenames_for", lambda *_a, **_k: frozenset({"docs/**/*.md"}))
 
@@ -405,17 +352,6 @@ def test_a_declared_glob_output_is_present_once_it_matches_a_file(tmp_path: Path
     docs_dir.mkdir(parents=True)
     (docs_dir / "getting-started.md").write_text("# Getting started\n", encoding="utf-8")
     assert "docs/**/*.md" in io_seam.gather_artifact_presence(tmp_path, mission_family="documentation", step_id="generate").present_artifacts
-
-
-def test_gather_artifact_presence_never_decides_only_gathers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Sanity check on the FR-009 contract: the returned snapshot carries raw
-    facts, not a pass/fail verdict -- there is no boolean "guards_passed" or
-    similar decision field on the value object."""
-    _stub_guard_helpers(monkeypatch, requirement_mapping_failures=["missing refs for WPs: WP01"])
-    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks_packages")
-    assert snapshot.status_facts["requirement_mapping_failures"] == ("missing refs for WPs: WP01",)
-    assert not hasattr(snapshot, "guards_passed")
-    assert not hasattr(snapshot, "guard_failures")
 
 
 # ---------------------------------------------------------------------------

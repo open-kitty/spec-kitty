@@ -35,6 +35,7 @@ from specify_cli.status import (
 from specify_cli.status.reducer import wp_snapshot_state
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -317,7 +318,7 @@ def _make_move_task_state(tmp_path: Path, **overrides: object) -> Any:
         "mission_slug": _MISSION_SLUG,
     }
     kwargs.update(overrides)
-    return _MoveTaskState(**kwargs)
+    return _MoveTaskState(**kwargs, lifecycle=foundation_lifecycle())
 
 
 def test_mt_resolve_current_agent_reads_snapshot_slot(tmp_path: Path) -> None:

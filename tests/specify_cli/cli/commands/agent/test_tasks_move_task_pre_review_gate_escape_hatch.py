@@ -39,6 +39,7 @@ from specify_cli.review import pre_review_gate
 from specify_cli.review.gate_bindings import GateBindingResolution, GateCoverage
 from specify_cli.status import Lane
 from tests import _click_universe as typer_click
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -77,7 +78,7 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
     field_names = set(_MoveTaskState.__dataclass_fields__)
     field_overrides = {k: v for k, v in overrides.items() if k in kwargs}
     kwargs.update(field_overrides)
-    st = _MoveTaskState(**kwargs)
+    st = _MoveTaskState(**kwargs, lifecycle=foundation_lifecycle())
     for key, value in overrides.items():
         if key not in field_overrides:
             assert key in field_names, f"unknown _MoveTaskState field: {key!r}"

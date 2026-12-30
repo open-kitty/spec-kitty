@@ -31,6 +31,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_executor import _mt_prepare_
 from specify_cli.status import emit_inner_state_changed
 from specify_cli.status.models import Lane, SubtaskStatus, WPInnerStateDelta
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -59,7 +60,7 @@ def _ports(feature_dir: Path) -> SimpleNamespace:
 
 
 def _st(tmp_path: Path) -> SimpleNamespace:
-    return SimpleNamespace(main_repo_root=tmp_path, mission_slug=_SLUG, task_id="WP01")
+    return SimpleNamespace(main_repo_root=tmp_path, mission_slug=_SLUG, task_id="WP01", work=foundation_lifecycle().work)
 
 
 # --------------------------------------------------------------------------- #

@@ -39,6 +39,7 @@ from tests._support.mission_definition import foundation_lifecycle
 from tests._support.served_rows import state_mission_ledger
 from tests.integration.coord_topology_fixture import FlatTopologyContext, _git, build_flat_topology_mission
 from tests.status.conftest import seed_wp_to_planned
+from specify_cli.core.dependency_graph import DependencyReadiness
 
 #: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -185,6 +186,7 @@ def _prepare(
         at="2026-11-09T10:00:00+00:00",
         lifecycle=LIFECYCLE,
         opening_states=frozenset({"claimed", "in_progress"}),
+        readiness=DependencyReadiness(wp_id="WP01", dependencies=(), unsatisfied=()),
     )
 
 

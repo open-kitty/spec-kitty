@@ -24,6 +24,7 @@ from specify_cli.retrospective.generator import (
     _is_arbiter_event,
     _is_force_override_event,
 )
+from tests._support.standing import pinned_work
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +45,7 @@ class TestForceOverrideDetection:
                 "event_id": "e1",
             },
         ]
-        assert _detect_force_overrides(events) == {}
+        assert _detect_force_overrides(events, pinned_work()) == {}
 
     def test_operator_force_counts(self) -> None:
         """User-driven --force on a real transition is an override."""
@@ -58,7 +59,7 @@ class TestForceOverrideDetection:
                 "event_id": "e2",
             },
         ]
-        assert _detect_force_overrides(events) == {"WP02": 1}
+        assert _detect_force_overrides(events, pinned_work()) == {"WP02": 1}
 
     def test_multiple_force_overrides_per_wp(self) -> None:
         events = [
@@ -79,7 +80,7 @@ class TestForceOverrideDetection:
                 "event_id": "e4",
             },
         ]
-        assert _detect_force_overrides(events) == {"WP03": 2}
+        assert _detect_force_overrides(events, pinned_work()) == {"WP03": 2}
 
     def test_documented_rejection_force_is_excluded(self) -> None:
         """#2267: the --force a documented rejection requires is no guard bypass."""
@@ -103,7 +104,7 @@ class TestForceOverrideDetection:
                 "event_id": "f8",
             },
         ]
-        assert _detect_force_overrides(events) == {"WP07": 1}
+        assert _detect_force_overrides(events, pinned_work()) == {"WP07": 1}
 
     @pytest.mark.parametrize("marker", ["action-review-claim", "workflow-review-claim"])
     def test_review_claim_force_is_excluded(self, marker: str) -> None:
@@ -117,8 +118,8 @@ class TestForceOverrideDetection:
             "review_ref": marker,
             "event_id": "f9",
         }
-        assert _detect_force_overrides([event]) == {}
-        assert _detect_lane_friction([event]) == {}
+        assert _detect_force_overrides([event], pinned_work()) == {}
+        assert _detect_lane_friction([event], pinned_work()) == {}
 
     def test_no_op_force_is_excluded(self) -> None:
         """force=True with from_lane == to_lane carries no signal."""
@@ -132,7 +133,7 @@ class TestForceOverrideDetection:
                 "event_id": "e5",
             },
         ]
-        assert _detect_force_overrides(events) == {}
+        assert _detect_force_overrides(events, pinned_work()) == {}
 
     def test_force_false_is_excluded(self) -> None:
         events = [
@@ -145,7 +146,7 @@ class TestForceOverrideDetection:
                 "event_id": "e6",
             },
         ]
-        assert _detect_force_overrides(events) == {}
+        assert _detect_force_overrides(events, pinned_work()) == {}
 
     def test_is_force_override_event_predicate(self) -> None:
         """The predicate itself is the deciding gate."""
@@ -163,8 +164,8 @@ class TestForceOverrideDetection:
             "from_lane": "planned",
             "to_lane": "planned",
         }
-        assert _is_force_override_event(good) is True
-        assert _is_force_override_event(bootstrap) is False
+        assert _is_force_override_event(good, pinned_work()) is True
+        assert _is_force_override_event(bootstrap, pinned_work()) is False
 
 
 # ---------------------------------------------------------------------------
@@ -344,7 +345,7 @@ class TestImplementationCycleDetection:
                 "event_id": "i1",
             },
         ]
-        assert _detect_implementation_cycles(events) == {}
+        assert _detect_implementation_cycles(events, pinned_work()) == {}
 
     def test_multiple_cycles_reported(self) -> None:
         events = [
@@ -371,7 +372,7 @@ class TestImplementationCycleDetection:
             },
         ]
         # Three entries, none explained by a documented rejection: two re-entries.
-        assert _detect_implementation_cycles(events) == {"WP02": 2}
+        assert _detect_implementation_cycles(events, pinned_work()) == {"WP02": 2}
 
     def test_reentry_after_documented_rejection_is_expected(self) -> None:
         """#2267: a documented rejection licenses the next re-entry."""
@@ -381,7 +382,7 @@ class TestImplementationCycleDetection:
             {"wp_id": "WP04", "actor": "r", "from_lane": "for_review", "to_lane": "planned", "force": True, "review_ref": ref},
             {"wp_id": "WP04", "actor": "a", "from_lane": "planned", "to_lane": "in_progress"},
         ]
-        assert _detect_implementation_cycles(events) == {}
+        assert _detect_implementation_cycles(events, pinned_work()) == {}
 
     def test_sentinel_review_ref_does_not_license(self) -> None:
         """A ``force-override`` sentinel is no feedback: the re-entry is undocumented."""
@@ -390,7 +391,7 @@ class TestImplementationCycleDetection:
             {"wp_id": "WP05", "actor": "u", "from_lane": "for_review", "to_lane": "planned", "force": True, "review_ref": "force-override"},
             {"wp_id": "WP05", "actor": "a", "from_lane": "planned", "to_lane": "in_progress"},
         ]
-        assert _detect_implementation_cycles(events) == {"WP05": 1}
+        assert _detect_implementation_cycles(events, pinned_work()) == {"WP05": 1}
 
     def test_rejection_into_in_progress_consumes_its_licence(self) -> None:
         """An in_review -> in_progress rejection is the re-entry; it licenses nothing later."""
@@ -402,7 +403,7 @@ class TestImplementationCycleDetection:
             {"wp_id": "WP06", "actor": "u", "from_lane": "blocked", "to_lane": "planned", "force": True},
             {"wp_id": "WP06", "actor": "a", "from_lane": "planned", "to_lane": "in_progress"},
         ]
-        assert _detect_implementation_cycles(events) == {"WP06": 1}
+        assert _detect_implementation_cycles(events, pinned_work()) == {"WP06": 1}
 
     def test_finalize_tasks_excluded(self) -> None:
         events = [
@@ -421,7 +422,7 @@ class TestImplementationCycleDetection:
                 "event_id": "i6",
             },
         ]
-        assert _detect_implementation_cycles(events) == {}
+        assert _detect_implementation_cycles(events, pinned_work()) == {}
 
 
 # ---------------------------------------------------------------------------
@@ -431,9 +432,9 @@ class TestImplementationCycleDetection:
 
 class TestEmptyLogStability:
     def test_no_events_yields_no_findings(self) -> None:
-        assert _detect_force_overrides([]) == {}
+        assert _detect_force_overrides([], pinned_work()) == {}
         assert _detect_arbiter_overrides([]) == {}
-        assert _detect_implementation_cycles([]) == {}
+        assert _detect_implementation_cycles([], pinned_work()) == {}
 
     def test_events_without_wp_id_are_skipped(self) -> None:
         """Mission-level events (no wp_id) must not break the detectors."""
@@ -441,6 +442,6 @@ class TestEmptyLogStability:
             {"actor": "user", "force": True, "from_lane": "x", "to_lane": "y"},
             {"actor": "user", "reason": "arbiter ruling"},
         ]
-        assert _detect_force_overrides(events) == {}
+        assert _detect_force_overrides(events, pinned_work()) == {}
         assert _detect_arbiter_overrides(events) == {}
-        assert _detect_implementation_cycles(events) == {}
+        assert _detect_implementation_cycles(events, pinned_work()) == {}

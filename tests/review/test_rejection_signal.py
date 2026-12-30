@@ -8,6 +8,7 @@ from specify_cli.review.rejection_signal import (
     is_backward_rework_move,
     is_documented_review_rejection,
 )
+from tests._support.standing import pinned_work
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -24,7 +25,7 @@ _REF = "review-cycle://mission/WP01/review-cycle-1.md"
     ],
 )
 def test_documented_feedback_is_recognised(event: dict) -> None:
-    assert is_documented_review_rejection({"from_lane": "in_review", "to_lane": "planned", **event}) is True
+    assert is_documented_review_rejection({"from_lane": "in_review", "to_lane": "planned", **event}, pinned_work()) is True
 
 
 @pytest.mark.parametrize(
@@ -45,7 +46,7 @@ def test_documented_feedback_is_recognised(event: dict) -> None:
     ],
 )
 def test_markers_and_approvals_are_not_feedback(event: dict) -> None:
-    assert is_documented_review_rejection({"from_lane": "in_review", "to_lane": "planned", **event}) is False
+    assert is_documented_review_rejection({"from_lane": "in_review", "to_lane": "planned", **event}, pinned_work()) is False
 
 
 @pytest.mark.parametrize(
@@ -62,8 +63,8 @@ def test_markers_and_approvals_are_not_feedback(event: dict) -> None:
 )
 def test_backward_rework_moves(from_lane: str, to_lane: str) -> None:
     event = {"from_lane": from_lane, "to_lane": to_lane, "review_ref": _REF}
-    assert is_backward_rework_move(event) is True
-    assert is_documented_review_rejection(event) is True
+    assert is_backward_rework_move(event, pinned_work()) is True
+    assert is_documented_review_rejection(event, pinned_work()) is True
 
 
 @pytest.mark.parametrize(
@@ -78,14 +79,14 @@ def test_backward_rework_moves(from_lane: str, to_lane: str) -> None:
 )
 def test_forward_and_lateral_moves_are_not_rejections(from_lane: str, to_lane: str) -> None:
     event = {"from_lane": from_lane, "to_lane": to_lane, "review_ref": _REF}
-    assert is_backward_rework_move(event) is False
-    assert is_documented_review_rejection(event) is False
+    assert is_backward_rework_move(event, pinned_work()) is False
+    assert is_documented_review_rejection(event, pinned_work()) is False
 
 
 def test_backward_move_without_feedback_is_not_a_rejection() -> None:
     event = {"from_lane": "for_review", "to_lane": "planned", "force": True, "review_ref": "force-override"}
-    assert is_backward_rework_move(event) is True
-    assert is_documented_review_rejection(event) is False
+    assert is_backward_rework_move(event, pinned_work()) is True
+    assert is_documented_review_rejection(event, pinned_work()) is False
 
 
 @pytest.mark.parametrize(

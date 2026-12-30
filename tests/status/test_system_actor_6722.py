@@ -31,6 +31,7 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.review_roles import latest_implementer_event
 from specify_cli.status.work_package_lifecycle import _actor_key
+from tests._support.standing import pinned_work
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -172,7 +173,7 @@ def test_a_seed_is_never_the_implementer_of_record_however_it_is_shaped() -> Non
     """
     for actor in (_SEED_IDENTITY, build_system_actor(_SEED_IDENTITY)):
         seeded_claim = _claim_event(actor, event_id="01SEED00000000000000000003", at="2026-01-01T00:00:01+00:00")
-        assert latest_implementer_event([seeded_claim], "WP01") is None
+        assert latest_implementer_event([seeded_claim], "WP01", pinned_work()) is None
         assert _actor_key(actor) is not None
 
 

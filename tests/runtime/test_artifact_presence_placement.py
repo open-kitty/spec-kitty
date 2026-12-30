@@ -13,9 +13,7 @@ from mission_runtime import MissionArtifactKind, placement_seam
 from runtime.next import runtime_bridge as bridge
 from runtime.next.runtime_bridge_io import gather_artifact_presence, presence_seam
 from specify_cli.missions._read_path_resolver import coord_feature_dir
-from specify_cli.status.models import Lane, StatusEvent
 from tests._owned_fixtures import mint_test_fact
-from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -92,35 +90,15 @@ def test_non_coord_guard_control(tmp_path: Path, topology: str) -> None:
         assert bridge._check_cli_guards(step, status, mission_family="software-dev", seam=seam) == []
 
 
-def test_planning_tasks_and_coord_lifecycle_facts(tmp_path: Path) -> None:
+def test_work_package_files_are_read_in_the_planning_home(tmp_path: Path) -> None:
     repo, primary, status = _mission(tmp_path)
     tasks = primary / "tasks"
     tasks.mkdir()
-    (tasks / "WP01-guard.md").write_text(
-        "---\nwork_package_id: WP01\ndependencies: []\nrequirement_refs: []\n---\n# Guard\n",
-        encoding="utf-8",
-    )
-    (primary / "spec.md").write_text("# Spec\n\n- **FR-001**: Resolve planning authority.\n", encoding="utf-8")
-    seed_status_event(
-        status,
-        StatusEvent(
-            event_id="test-WP01-for-review",
-            mission_slug=MISSION_SLUG,
-            wp_id="WP01",
-            from_lane=Lane.IN_PROGRESS,
-            to_lane=Lane.FOR_REVIEW,
-            at="2026-09-06T00:00:00+00:00",
-            actor="test",
-            force=True,
-            execution_mode="worktree",
-        ),
-    )
-    snapshot = gather_artifact_presence(status, mission_family="software-dev", step_id="tasks_finalize", seam=presence_seam(repo, MISSION_SLUG))
-    assert "tasks_wp_files" in snapshot.present_artifacts
-    assert snapshot.status_facts["wp_lane_raw"] == {"WP01": Lane.FOR_REVIEW}
-    assert snapshot.status_facts["wp_dependencies_present"] == {"WP01": True}
-    assert snapshot.status_facts["requirement_mapping_failures"]
-    assert not (primary / "status.events.jsonl").exists()
+    (tasks / "WP01-guard.md").write_text("---\nwork_package_id: WP01\n---\n# Guard\n", encoding="utf-8")
+
+    snapshot = gather_artifact_presence(status, mission_family="software-dev", step_id="tasks", seam=presence_seam(repo, MISSION_SLUG))
+
+    assert "tasks/WP*.md" in snapshot.present_artifacts
     assert not (status / "tasks").exists()
 
 
@@ -137,17 +115,6 @@ def test_declared_glob_is_read_in_its_kinds_home(tmp_path: Path) -> None:
     snapshot = gather_artifact_presence(primary, mission_family="software-dev", step_id="specify", seam=presence_seam(repo, MISSION_SLUG))
     assert "traces/*.md" in snapshot.present_artifacts
     assert not (primary / "traces").exists()
-
-
-def test_occurrence_guard_reads_primary_metadata(tmp_path: Path) -> None:
-    repo, primary, status = _mission(tmp_path)
-    meta_path = primary / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta["change_mode"] = "bulk_edit"
-    meta_path.write_text(json.dumps(meta), encoding="utf-8")
-    snapshot = gather_artifact_presence(status, mission_family="software-dev", step_id="tasks_finalize", seam=presence_seam(repo, MISSION_SLUG))
-    assert snapshot.status_facts["occurrence_gate_failures"]
-    assert str(primary / "occurrence_map.yaml") in snapshot.status_facts["occurrence_gate_failures"][0]
 
 
 @pytest.mark.parametrize("artifact,step", [("spec.md", "specify"), ("plan.md", "plan")])

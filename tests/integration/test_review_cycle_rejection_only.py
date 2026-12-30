@@ -37,6 +37,7 @@ from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import claim_window, commit_lane_implementation
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.usefixtures("real_events"), pytest.mark.integration, pytest.mark.git_repo]
 
@@ -84,7 +85,7 @@ def _make_event(
 
 
 def _actor_for(from_lane: Lane, to_lane: Lane, *, records_review_verdict: bool) -> dict[str, str | None]:
-    role = role_for_hop(from_lane, to_lane, records_review_verdict=records_review_verdict)
+    role = role_for_hop(foundation_lifecycle().work, from_lane, to_lane, records_review_verdict=records_review_verdict)
     tool = _REVIEWER if role == "reviewer" else _IMPLEMENTER
     actor: dict[str, str | None] = compose_status_actor(role=role, tool=tool, binding=None)
     return actor

@@ -24,6 +24,7 @@ import pytest
 from specify_cli.cli.commands.agent import tasks_move_task
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState, _mt_issue_matrix_facts
 from specify_cli.status import Lane
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.fast
 
@@ -66,6 +67,7 @@ def _facts(monkeypatch: pytest.MonkeyPatch, feature_dir: Path, target_lane: Lane
         main_repo_root=feature_dir.parent.parent,
         mission_slug="demo",
         feature_dir=feature_dir,
+        lifecycle=pinned_work().lifecycle,
     )
     blocker: str | None = _mt_issue_matrix_facts(st)
     return blocker

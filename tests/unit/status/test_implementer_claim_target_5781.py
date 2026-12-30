@@ -11,10 +11,8 @@ import pytest
 
 from specify_cli.status.models import Lane
 from specify_cli.status.review_roles import implementer_claim_target, implementer_release_target
-from tests._support.mission_definition import foundation_lifecycle
-
-#: The foundation work-package lifecycle the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
+from runtime.next.lifecycle_definition import MissionWork
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.fast
 
@@ -34,26 +32,26 @@ _EXPECTED = {
 
 @pytest.mark.parametrize(("lane", "expected"), sorted(_EXPECTED.items()))
 def test_each_lane_names_only_a_claim_the_lifecycle_allows(lane: str, expected: Lane | None) -> None:
-    assert implementer_claim_target(lane, LIFECYCLE) == expected
+    assert implementer_claim_target(lane, pinned_work()) == expected
 
 
 def test_an_unknown_lane_offers_no_repair_instead_of_raising() -> None:
-    assert implementer_claim_target("not-a-lane", LIFECYCLE) is None
+    assert implementer_claim_target("not-a-lane", pinned_work()) is None
 
 
 @pytest.mark.parametrize("lane", sorted(_EXPECTED))
 def test_only_in_progress_is_released_to_planned_for_a_new_claim(lane: str) -> None:
     """in_progress -> planned needs only a reason; review lanes leave by a verdict, terminal ones not at all."""
     expected = Lane.PLANNED if lane == "in_progress" else None
-    assert implementer_release_target(lane, LIFECYCLE) == expected
+    assert implementer_release_target(lane, pinned_work()) == expected
 
 
 def test_release_target_of_an_unknown_lane_is_none() -> None:
-    assert implementer_release_target("not-a-lane", LIFECYCLE) is None
+    assert implementer_release_target("not-a-lane", pinned_work()) is None
 
 
 @pytest.mark.parametrize("lane", ["planned", "in_progress"])
 def test_a_mission_without_a_lifecycle_is_offered_no_repair(lane: str) -> None:
     """FR-005: no lifecycle, no Work Package moves, so no move is named as a repair."""
-    assert implementer_claim_target(lane, None) is None
-    assert implementer_release_target(lane, None) is None
+    assert implementer_claim_target(lane, MissionWork(lifecycle=None, steps=())) is None
+    assert implementer_release_target(lane, MissionWork(lifecycle=None, steps=())) is None

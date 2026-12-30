@@ -20,7 +20,7 @@ FR-004, FR-006). Covers both IC-03 and IC-04:
   verdict-read (axis 2) are each independently exercised.
 * **IC-04 (FR-006 terminality)**: a sibling gate reuses
   ``_issue_matrix_approval_blocker`` (``tasks_parsing_validation.py``) with
-  ``target_lane=Lane.DONE`` so an ``in-mission`` (or schema-invalid
+  ``final=True`` so an ``in-mission`` (or schema-invalid
   ``unknown``) gating row refuses in ``block`` mode (naming the row) and
   warns (without blocking) in ``warn`` mode; a terminal verdict advances
   clean in either mode (positive control).

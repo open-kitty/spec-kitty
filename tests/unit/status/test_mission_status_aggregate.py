@@ -615,8 +615,8 @@ class TestTransitionHappyPath:
         with pytest.raises(TransitionError, match="Illegal transition: claimed -> done"):
             ms.transition(bad_request)
 
-    def test_transition_coerces_unparseable_lanes_in_error_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """transition() preserves unknown-lane diagnostics instead of crashing."""
+    def test_transition_names_the_undeclared_state(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """transition() passes the refusal on instead of crashing."""
         slug = "034-coerce-bogus-lanes"
         mission_dir = _make_mission_dir(tmp_path, slug)
         _seed_history(
@@ -632,18 +632,16 @@ class TestTransitionHappyPath:
         from specify_cli.status.aggregate import MissionStatus
 
         ms = MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
-        # Force the resolved from-lane to a non-Lane string so the from-lane
-        # coercion hits the ValueError -> Lane.PLANNED fallback.
         monkeypatch.setattr(status_pkg, "get_wp_lane", lambda *a, **k: "uninitialized")
 
         bad_request = TransitionRequest(
             wp_id="WP01",
-            to_lane="not-a-real-lane",  # unparseable to-lane -> ValueError fallback too
+            to_lane="not-a-real-lane",
             actor="claude",
             feature_dir=ms.read_dir,
             mission_slug=slug,
         )
-        with pytest.raises(TransitionError, match="Unknown lane"):
+        with pytest.raises(TransitionError, match="'not-a-real-lane' is not a state of the lifecycle"):
             ms.transition(bad_request)
 
     def test_transition_preserves_guard_error_for_missing_done_evidence(self, tmp_path: Path) -> None:

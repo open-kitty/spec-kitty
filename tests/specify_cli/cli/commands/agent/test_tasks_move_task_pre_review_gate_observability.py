@@ -1705,7 +1705,7 @@ def _assert_warned_and_proceeded(result: Any, router: _RecordingCoordRouter) -> 
     assert result.exit_code == 0, result.output
     assert len(router.status_calls) == 1
     request = router.status_calls[0]
-    assert request.to_lane is Lane.FOR_REVIEW
+    assert request.to_lane == Lane.FOR_REVIEW
     metadata = (request.policy_metadata or {})["pre_review_gate"]
     assert metadata["outcome"] == pre_review_gate.GateOutcome.NO_COVERAGE.value
     assert "unverified" in (metadata.get("reason") or "").lower()

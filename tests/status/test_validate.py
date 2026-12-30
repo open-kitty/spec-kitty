@@ -16,6 +16,7 @@ from specify_cli.status.validate import (
     validate_transition_legality,
 )
 from tests._support.mission_definition import foundation_lifecycle
+from tests._support.standing import pinned_work
 
 #: The lifecycle a Mission's rows are legal under: the foundation one the pinned software-dev records.
 LIFECYCLE = foundation_lifecycle()
@@ -175,14 +176,14 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert findings == []
 
     def test_done_without_evidence_not_forced(self):
         events = [
             _make_event(from_lane="for_review", to_lane="done"),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert len(findings) == 1
         assert "done without evidence (not forced)" in findings[0]
 
@@ -195,7 +196,7 @@ class TestValidateDoneEvidence:
                 reason="emergency close",
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert findings == []
 
     def test_done_evidence_missing_reviewer(self):
@@ -212,7 +213,7 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert any("missing reviewer identity" in f for f in findings)
 
     def test_done_evidence_missing_verdict(self):
@@ -229,7 +230,7 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert any("missing verdict" in f for f in findings)
 
     def test_done_evidence_missing_reference(self):
@@ -246,7 +247,7 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert any("missing approval reference" in f for f in findings)
 
     def test_done_evidence_missing_review_section(self):
@@ -258,7 +259,7 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert any("missing review section" in f for f in findings)
 
     def test_done_evidence_not_a_dict(self):
@@ -269,7 +270,7 @@ class TestValidateDoneEvidence:
                 evidence="just-a-string",
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert any("not a dict" in f for f in findings)
 
     def test_non_done_events_skipped(self):
@@ -278,7 +279,7 @@ class TestValidateDoneEvidence:
             _make_event(from_lane="planned", to_lane="claimed"),
             _make_event(from_lane="claimed", to_lane="in_progress"),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert findings == []
 
     def test_done_evidence_with_extra_fields(self):
@@ -292,5 +293,5 @@ class TestValidateDoneEvidence:
                 evidence=evidence,
             ),
         ]
-        findings = validate_done_evidence(events)
+        findings = validate_done_evidence(events, pinned_work())
         assert findings == []

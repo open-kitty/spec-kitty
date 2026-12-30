@@ -28,6 +28,7 @@ from mission_runtime.resolution import resolve_action_context
 from specify_cli.core.owned_mission import resolve_owned_mission
 from specify_cli.task_utils.support import locate_work_package
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -57,6 +58,7 @@ def _wp_frontmatter(wp_id: str, title: str) -> str:
 def _write_mission(root: Path, wp_ids: list[str]) -> Path:
     mission = root / "kitty-specs" / _SLUG
     (mission / "tasks").mkdir(parents=True, exist_ok=True)
+    record_mission_type(mission)
     (mission / "meta.json").write_text(
         json.dumps(
             {

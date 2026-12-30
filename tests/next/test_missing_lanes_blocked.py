@@ -162,10 +162,10 @@ def test_execution_has_begun_reads_any_lane_past_planned() -> None:
     def board(*lanes: Lane) -> BoardStatus:
         return BoardStatus(lanes={f"WP0{i}": lane for i, lane in enumerate(lanes)}, wp_states={}, weighted_percentage=None, source="path")
 
-    assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.PLANNED)) is False
-    assert bridge._board_execution_has_begun(board()) is False
-    assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.CANCELED)) is True
-    assert bridge._board_execution_has_begun(cast("BoardStatus", None)) is False
+    assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.PLANNED), initial="planned") is False
+    assert bridge._board_execution_has_begun(board(), initial="planned") is False
+    assert bridge._board_execution_has_begun(board(Lane.PLANNED, Lane.CANCELED), initial="planned") is True
+    assert bridge._board_execution_has_begun(cast("BoardStatus", None), initial="planned") is False
 
 
 def test_a_rejected_board_still_points_at_doctor(tmp_path: Path) -> None:

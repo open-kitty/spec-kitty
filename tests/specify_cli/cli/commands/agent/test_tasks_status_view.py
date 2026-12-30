@@ -32,13 +32,15 @@ from specify_cli.cli.commands.agent.tasks_status_view import (
     OTHER_LANE_BUCKET,
     StatusRequest,
     StatusView,
+    authored_buckets,
     build_stale_fallback_results,
     build_status_view,
 )
 from specify_cli.core.dependency_graph import DependencyReadiness
 from specify_cli.core.stale_detection import StaleCheckResult
+from specify_cli.status import STAGE_KEY, WorkStage
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
-from tests._support.standing import served_rows
+from tests._support.standing import served_rows, stage_in
 from tests._support.status_seed import start_ledger
 from tests.mocked_env import setup_mocked_env
 
@@ -48,8 +50,8 @@ _MID8 = "01KWF08S"
 
 
 def _row(wp_id: str, lane: Lane, **extra: object) -> dict[str, object]:
-    """One status WP row as the shell freezes it (id + lane + optional fields)."""
-    return {"id": wp_id, "lane": lane, "title": f"{wp_id} title", **extra}
+    """One status WP row as the shell freezes it: id, state, the stage its served row records, and optional fields."""
+    return {"id": wp_id, "lane": lane, STAGE_KEY: stage_in(lane), "title": f"{wp_id} title", **extra}
 
 
 def _req(
@@ -75,6 +77,16 @@ def _snapshot(lanes_by_wp: dict[str, str]) -> StatusSnapshot:
         work_packages=served_rows(lanes_by_wp),
         summary={},
     )
+
+
+def test_a_state_only_the_definition_names_has_its_own_column_and_counts_as_in_progress() -> None:
+    """Filed under ``other``, a work package that is being worked on would look lost (#8712)."""
+    hanging = Lane("being-hung")
+    view = build_status_view(_req([_row("WP01", hanging, stage=WorkStage.WORKING), _row("WP02", hanging, stage=WorkStage.WORKING), _row("WP03", Lane.PLANNED)]))
+
+    assert [row["id"] for row in authored_buckets(view.lanes)[hanging]] == ["WP01", "WP02"]
+    assert OTHER_LANE_BUCKET not in view.lanes or not view.lanes[OTHER_LANE_BUCKET]
+    assert view.in_progress_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -315,6 +327,8 @@ def _sentinel_view() -> StatusView:
     lanes: dict[Lane | str, list[dict[str, object]]] = {lane: [] for lane in Lane if lane not in NON_DISPLAY_LANES}
     return StatusView(
         lanes=lanes,
+        stages={stage: [] for stage in WorkStage},
+        hand_in_target="for_review",
         lane_counts={Lane.DONE: 7},
         total_wps=999,
         done_count=7,

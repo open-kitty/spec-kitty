@@ -87,6 +87,7 @@ def _write_meta_and_lanes(repo: Path) -> None:
     """
     feature_dir = _feature_dir(repo)
     feature_dir.mkdir(parents=True, exist_ok=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {
@@ -146,6 +147,7 @@ def _write_meta_and_lanes_with_pin(repo: Path, planning_commit_sha: str | None) 
     """
     feature_dir = _feature_dir(repo)
     feature_dir.mkdir(parents=True, exist_ok=True)
+    ensure_recorded_lifecycle(feature_dir)
     (feature_dir / "meta.json").write_text(
         json.dumps(
             {

@@ -19,6 +19,8 @@ from specify_cli.status.ledger_services import bound_seams
 from tests._support.default_ledger import use_empty_services
 from tests.lane_test_utils import write_mission_meta
 from tests.utils import write_wp
+from tests._support.mission_definition import foundation_lifecycle
+from mission_runtime import ActionContextError
 
 pytestmark = [pytest.mark.fast, pytest.mark.git_repo]
 
@@ -57,9 +59,9 @@ def _feedback_history(_root: Path, mission_dir: Path) -> object:
 
 
 def _next_review(_root: Path, mission_dir: Path) -> object:
-    from mission_runtime.resolution import _resolve_review_wp_id
+    from mission_runtime.resolution import _resolve_wp_id
 
-    return _resolve_review_wp_id(mission_dir)
+    return _resolve_wp_id("review", mission_dir, None, foundation_lifecycle().work)
 
 
 def _next_review_claim(root: Path, _mission_dir: Path) -> object:
@@ -71,7 +73,8 @@ def _next_review_claim(root: Path, _mission_dir: Path) -> object:
 @pytest.mark.usefixtures("refusing")
 @pytest.mark.parametrize("read", [_canceled, _feedback_history, _next_review, _next_review_claim])
 def test_the_refusal_reaches_the_caller(tmp_path: Path, mission_dir: Path, read: Callable[[Path, Path], object]) -> None:
-    with pytest.raises(StatusReadRefused, match="did not answer"):
+    # ``next``'s picker names the refusal in its own error type; the caller still gets no empty board.
+    with pytest.raises((StatusReadRefused, ActionContextError), match="did not answer"):
         read(tmp_path, mission_dir)
 
 

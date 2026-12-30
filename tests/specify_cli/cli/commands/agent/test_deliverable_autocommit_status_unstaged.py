@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -92,6 +93,7 @@ def _drive_collector(repo: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, 
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MISSION_SLUG

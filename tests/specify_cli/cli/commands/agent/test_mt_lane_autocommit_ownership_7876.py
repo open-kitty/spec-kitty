@@ -27,6 +27,7 @@ from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.cli.commands.agent.tasks_parsing_validation import LaneFilesLeftUncommitted
 from specify_cli.task_utils.support import WorkPackage
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -100,6 +101,7 @@ def _collect(repo: Path, monkeypatch: pytest.MonkeyPatch, wp: WorkPackage | None
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MISSION_SLUG

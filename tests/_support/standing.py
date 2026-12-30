@@ -11,12 +11,12 @@ import functools
 from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from specify_cli.status import INCORPORATION_KEY, WorkStates, work_states
-from specify_cli.status.standing import Standing, standing_of
+from specify_cli.status import INCORPORATION_KEY, STAGE_KEY, WorkStates, work_states
+from specify_cli.status.standing import Standing, WorkStage, stage_of, standing_of
 from tests._support.mission_definition import pinned_definitions
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.lifecycle_definition import MissionWork, RecordedLifecycle
     from specify_cli.acceptance.summary_core import WorkPackageState
 
 
@@ -32,12 +32,18 @@ def pinned_lifecycle() -> RecordedLifecycle:
 
 
 @functools.cache
-def foundation_work_states() -> WorkStates:
-    """What each state of the pinned software-dev means for a work window."""
+def pinned_work() -> MissionWork:
+    """What the steps of the pinned software-dev do with a work package."""
     from runtime.next.lifecycle_definition import mission_work
     from runtime.next.mission_definition import load_mission_definition
 
-    return work_states(mission_work(load_mission_definition(pinned_definitions() / "software-dev")))
+    return mission_work(load_mission_definition(pinned_definitions() / "software-dev"))
+
+
+@functools.cache
+def foundation_work_states() -> WorkStates:
+    """What each state of the pinned software-dev means for a work window."""
+    return work_states(pinned_work())
 
 
 #: The states the foundation lifecycle lands work from: a move into one is an acceptance.
@@ -49,9 +55,15 @@ def standing_in(state: str) -> Standing:
     return standing_of(pinned_lifecycle(), state)
 
 
+def stage_in(state: str) -> WorkStage | None:
+    """The stage the pinned software-dev gives a work package in *state*; none for one never seeded."""
+    return stage_of(pinned_work(), state, standing_in(state)) if state in pinned_lifecycle().state_ids else None
+
+
 def served_row(state: str, **fields: Any) -> dict[str, Any]:
     """One work package's row in *state*, with any further *fields*."""
-    return {"lane": state, INCORPORATION_KEY: standing_in(state).value, **fields}
+    stage = stage_in(state)
+    return {"lane": state, INCORPORATION_KEY: standing_in(state).value, **({STAGE_KEY: stage.value} if stage is not None else {}), **fields}
 
 
 def served_rows(states: Mapping[str, str]) -> dict[str, dict[str, Any]]:

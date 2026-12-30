@@ -20,12 +20,15 @@ from tests._support.status_seed import seed_status_rows, start_ledger
 
 import dataclasses
 import json
+import shutil
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from ulid import ULID
 from tests._support.mission_definition import record_mission_type
+from tests._support.standing import pinned_work
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -64,12 +67,19 @@ LARGE_WITH_GAPS = "large-with-gaps"
 
 
 @pytest.fixture(scope="module", autouse=True)
-def _fixture_ledgers(module_real_events: None) -> None:
-    """Each fixture Mission's ledger holds the moves its ``recorded-moves.jsonl`` states."""
+def _fixture_missions(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Run on a copy of the fixtures in which each Mission records its definition, and its ledger the moves ``recorded-moves.jsonl`` states."""
+    global FIXTURES_ROOT
+    authored = FIXTURES_ROOT
+    FIXTURES_ROOT = tmp_path_factory.mktemp("retrospective") / "fixtures"
+    shutil.copytree(authored, FIXTURES_ROOT)
     for mission in (SIMPLE_CLEAN, MID_WITH_REJECTIONS, LARGE_WITH_GAPS):
         feature_dir = FIXTURES_ROOT / "kitty-specs" / mission
         moves = (feature_dir / "recorded-moves.jsonl").read_text(encoding="utf-8").splitlines()
+        record_mission_type(feature_dir)
         seed_status_rows(feature_dir, [{**json.loads(move), "event_id": "minted by the service"} for move in moves])
+    yield
+    FIXTURES_ROOT = authored
 
 
 def make_policy():
@@ -257,8 +267,8 @@ class TestFindingsClassification:
             },
         ]
 
-        assert _detect_rejection_cycles(events) == {"WP02": 1}
-        assert _detect_lane_friction(events) == {"WP01": 1, "WP03": 1}
+        assert _detect_rejection_cycles(events, pinned_work()) == {"WP02": 1}
+        assert _detect_lane_friction(events, pinned_work()) == {"WP01": 1, "WP03": 1}
 
     def test_a_served_reviewer_self_approval_is_a_process_finding(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "demo"
@@ -296,6 +306,7 @@ class TestFindingsClassification:
             self_approvals=(),
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),
+            work=pinned_work(),
         )
 
         assert not_helpful == []
@@ -331,6 +342,7 @@ class TestFindingsClassification:
             self_approvals=(),
             finding_id_counters={},
             ev_reg=_EvidenceRegistry(),
+            work=pinned_work(),
         )
 
         assert not_helpful == []
@@ -575,8 +587,8 @@ class TestRejectionAfterApproval:
             },
         ]
 
-        assert _detect_rejection_cycles(events) == {"WP02": 1}
-        assert _detect_lane_friction(events) == {"WP03": 1, "WP04": 1}
+        assert _detect_rejection_cycles(events, pinned_work()) == {"WP02": 1}
+        assert _detect_lane_friction(events, pinned_work()) == {"WP03": 1, "WP04": 1}
 
     def test_rejection_after_approval_never_lands_in_helped(self, tmp_path: Path) -> None:
         """#3687 repro: a WP rejected from approved must not get a helped finding."""

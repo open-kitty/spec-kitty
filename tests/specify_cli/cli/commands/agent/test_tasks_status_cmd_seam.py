@@ -50,7 +50,7 @@ from mission_runtime import MissionTopology, OwnedCheckout
 from specify_cli.cli.commands.agent import tasks, tasks_status_cmd
 from specify_cli.cli.commands.agent.tasks_status_cmd import _StatusState
 from specify_cli.cli.commands.agent.tasks_status_view import StatusView
-from specify_cli.status import NON_DISPLAY_LANES, Lane
+from specify_cli.status import NON_DISPLAY_LANES, Lane, WorkStage
 from tests._support.default_ledger import use_empty_services
 from tests._support.status_seed import start_ledger
 
@@ -110,6 +110,8 @@ def _view(**overrides: Any) -> StatusView:
     """A ``StatusView`` with empty lanes and overridable aggregates."""
     kwargs: dict[str, Any] = {
         "lanes": _empty_lanes(),
+        "stages": {stage: [] for stage in WorkStage},
+        "hand_in_target": "for_review",
         "lane_counts": {},
         "total_wps": 0,
         "done_count": 0,
@@ -396,7 +398,7 @@ def test_patched_stale_label_intercepts_render_active(tmp_path: Path) -> None:
     """``tasks._render_stale_status`` bites through ``_st_render_active``'s
     in-progress section, emitting via the injected Render port."""
     wp = {"id": "WP01", "title": "Latency audit", "agent": "claude", "agent_profile": ""}
-    view = _view(lanes={**_empty_lanes(), Lane.IN_PROGRESS: [wp]})
+    view = _view(stages={**{stage: [] for stage in WorkStage}, WorkStage.WORKING: [wp]})
     ports = MagicMock()
     with patch(f"{_TASKS}._render_stale_status", return_value="stale: 42m") as label_mock:
         tasks_status_cmd._st_render_active(ports, view, {})

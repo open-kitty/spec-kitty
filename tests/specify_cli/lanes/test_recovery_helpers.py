@@ -42,28 +42,27 @@ pytestmark = [pytest.mark.fast]
 
 
 @pytest.mark.parametrize(
-    ("worktree", "context", "commits", "status_lane", "expected"),
+    ("worktree", "context", "commits", "behind", "expected"),
     [
         # No worktree → recreate the worktree regardless of context/commits.
-        (False, False, False, "claimed", "recreate_worktree"),
-        (False, True, True, "claimed", "recreate_worktree"),
+        (False, False, False, True, "recreate_worktree"),
+        (False, True, True, True, "recreate_worktree"),
         # Worktree present but context gone → recreate the context.
-        (True, False, False, "claimed", "recreate_context"),
+        (True, False, False, True, "recreate_context"),
         # Everything present, commits ahead, and the lane can still advance →
         # emit the missing transitions.
-        (True, True, True, "claimed", "emit_transitions"),
+        (True, True, True, True, "emit_transitions"),
         # Everything present but no commits → nothing to do.
-        (True, True, False, "claimed", "no_action"),
-        # Commits ahead but the lane is terminal (no recovery transitions) →
-        # nothing to do (the transitions list is empty).
-        (True, True, True, Lane.DONE.value, "no_action"),
+        (True, True, False, True, "no_action"),
+        # Commits ahead of a claim that was completed → nothing to do.
+        (True, True, True, False, "no_action"),
     ],
 )
 def test_compute_recovery_action(
     worktree: bool,
     context: bool,
     commits: bool,
-    status_lane: str,
+    behind: bool,
     expected: str,
 ) -> None:
     assert (
@@ -71,7 +70,7 @@ def test_compute_recovery_action(
             worktree_exists=worktree,
             context_exists=context,
             has_commits=commits,
-            status_lane=status_lane,
+            status_behind=behind,
         )
         == expected
     )
@@ -256,6 +255,7 @@ def test_append_ready_to_start_adds_synthetic_state() -> None:
         states,
         ready_to_start=["WP02"],
         all_wp_lanes={"WP02": "planned"},
+        initial="planned",
     )
     assert len(states) == 1
     assert states[0].wp_id == "WP02"
@@ -269,6 +269,7 @@ def test_append_ready_to_start_dedupes_existing() -> None:
         states,
         ready_to_start=["WP02"],
         all_wp_lanes={},
+        initial="planned",
     )
     assert len(states) == 1  # no duplicate appended
 

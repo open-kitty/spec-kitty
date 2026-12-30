@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import foundation_lifecycle
 from tests.specify_cli.cli.commands.agent.test_mt_lane_coord_residue_2549 import (
     _DELIVERABLE_REL,
     _LANE_BRANCH,
@@ -66,6 +67,7 @@ def test_lane_auto_commit_keeps_code_and_leaves_lane_specs_write_on_disk(tmp_pat
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MISSION_SLUG

@@ -25,7 +25,8 @@ APPROVED_RESULT = ReviewResult(reviewer="reviewer-rita", verdict="approved", ref
 def _run(builtin: str, edge: tuple[str, str, str | None], **facts: Any) -> GuardOutcome:
     definition = GuardDefinition(id=builtin, implemented_by=f"builtin:{builtin}")
     inputs = GuardInputs(edge=TransitionEdge(*edge), **facts)
-    return evaluate(GuardEntry(ref=builtin), definition, inputs)
+    config = {"review_states": ("in_review",)} if builtin == "review-approved" else {}
+    return evaluate(GuardEntry(ref=builtin, config=config), definition, inputs)
 
 
 def test_core_evaluates_exactly_the_builtins_the_loader_admits() -> None:
@@ -108,10 +109,10 @@ def test_builtin_passes_and_fails_on_its_facts(builtin: str, edge: tuple[str, st
     assert failed.findings, "a failure says why"
 
 
-def test_dependency_ready_passes_when_no_verdict_is_supplied() -> None:
-    """Fail-open on ``None``, as ``PlannedState.guard_for`` is today (C-004, the S1 interim)."""
+def test_dependency_ready_refuses_when_no_verdict_is_supplied() -> None:
+    """Dependencies nobody could judge are not ready (Operator ruling, 30 December 2026)."""
     outcome = _run("dependency-ready", ("claimed", "in_progress", "start"), dependency_readiness=None)
-    assert outcome.result is GuardResult.PASS
+    assert outcome.result is GuardResult.FAIL
 
 
 def test_dependency_ready_names_the_unsatisfied_dependencies() -> None:

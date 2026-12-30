@@ -35,6 +35,7 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
 )
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent
 from specify_cli.status.reducer import ReviewResultLookup
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -141,7 +142,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=False,
-            target_lane="approved",
+            approving=True,
             force=False,
             intended_reviewer="codex",
             failure_reason=None,
@@ -152,7 +153,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=False,
-            target_lane="approved",
+            approving=True,
             force=False,
             intended_reviewer=None,
             failure_reason=None,
@@ -163,7 +164,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="for_review",
+            approving=False,
             force=True,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -174,7 +175,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="approved",
+            approving=True,
             force=False,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -185,7 +186,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="approved",
+            approving=True,
             force=True,
             intended_reviewer=" ",
             failure_reason="exit 1",
@@ -196,7 +197,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="approved",
+            approving=True,
             force=True,
             intended_reviewer="codex",
             failure_reason=" ",
@@ -207,7 +208,7 @@ def test_self_review_fallback_guard_full_matrix() -> None:
     assert (
         _self_review_fallback_option_error(
             enabled=True,
-            target_lane="done",
+            approving=True,
             force=True,
             intended_reviewer="codex",
             failure_reason="exit 1",
@@ -359,16 +360,16 @@ def test_issue_matrix_in_mission_passes_approved_blocks_done(tmp_path: Path) -> 
     (feature_dir / "spec.md").write_text("Fix Priivacy-ai/spec-kitty issue #1582.\n", encoding="utf-8")
     _write_issue_matrix(feature_dir, "in-mission", evidence_ref="WP14 (this mission)")
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED) is None
+    assert _issue_matrix_approval_blocker(feature_dir) is None
     assert _issue_matrix_approval_blocker(feature_dir) is None
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
     assert blocker is not None
     assert "in-mission" in blocker
     assert "#1582" in blocker
 
     _write_issue_matrix(feature_dir, "fixed", evidence_ref="commit abc123")
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE) is None
+    assert _issue_matrix_approval_blocker(feature_dir, final=True) is None
 
 
 # ---------------------------------------------------------------------------
@@ -399,7 +400,7 @@ def test_done_blocks_uncited_in_mission_row(tmp_path: Path) -> None:
     feature_dir = _mission_dir(tmp_path, "Fixes #1234 in this mission.\n")
     _write_issue_matrix_rows_json(feature_dir, {"#1234": "fixed", "#5678": "in-mission"})
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "#5678" in blocker
@@ -419,7 +420,7 @@ def test_done_fully_verdicted_matrix_diagnostic_names_cause_without_verdict_reme
     feature_dir = _mission_dir(tmp_path, "Fixes #1234 in this mission.\n")
     _write_issue_matrix_json(feature_dir, "fixed", evidence_ref="", issue="#1234")
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None, "an empty evidence_ref must still refuse done"
     assert "evidence_ref is empty" in blocker
@@ -432,7 +433,7 @@ def test_done_missing_verdict_keeps_the_verdict_remedy(tmp_path: Path) -> None:
     feature_dir = _mission_dir(tmp_path, "Fixes #1234 in this mission.\n")
     _write_issue_matrix_rows_json(feature_dir, {"#9999": "fixed"})
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "Missing rows: #1234" in blocker
@@ -444,7 +445,7 @@ def test_done_zero_gating_refs_judges_present_matrix_in_mission_row(tmp_path: Pa
     feature_dir = _mission_dir(tmp_path, _NO_REFS_SPEC)
     _write_issue_matrix_rows_json(feature_dir, {"#5678": "in-mission"})
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "#5678" in blocker
@@ -455,7 +456,7 @@ def test_done_zero_gating_refs_surfaces_row_diagnostic(tmp_path: Path) -> None:
     feature_dir = _mission_dir(tmp_path, _NO_REFS_SPEC)
     _write_issue_matrix_rows_json(feature_dir, {"#5678": "unknown"})
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "Row for issue '#5678'" in blocker
@@ -468,7 +469,7 @@ def test_done_context_only_citation_with_in_mission_row_blocks(tmp_path: Path) -
     feature_dir = _mission_dir(tmp_path, "see #12 for the background.\n")
     _write_issue_matrix_rows_json(feature_dir, {"#12": "in-mission"})
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "#12" in blocker
@@ -488,22 +489,22 @@ def test_approved_unchanged_for_the_same_matrices(tmp_path: Path, spec_text: str
     feature_dir = _mission_dir(tmp_path, spec_text)
     _write_issue_matrix_rows_json(feature_dir, rows)
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED) is None
+    assert _issue_matrix_approval_blocker(feature_dir) is None
     assert _issue_matrix_approval_blocker(feature_dir) is None
 
 
-@pytest.mark.parametrize("lane", [Lane.APPROVED, Lane.DONE])
-def test_zero_gating_refs_and_no_matrix_is_nothing_to_enforce(tmp_path: Path, lane: Lane) -> None:
+@pytest.mark.parametrize("final", [False, True])
+def test_zero_gating_refs_and_no_matrix_is_nothing_to_enforce(tmp_path: Path, final: bool) -> None:
     feature_dir = _mission_dir(tmp_path, _NO_REFS_SPEC)
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=lane) is None
+    assert _issue_matrix_approval_blocker(feature_dir, final=final) is None
 
 
 def test_done_zero_gating_refs_all_terminal_matrix_passes(tmp_path: Path) -> None:
     feature_dir = _mission_dir(tmp_path, _NO_REFS_SPEC)
     _write_issue_matrix_rows_json(feature_dir, {"#5678": "fixed", "#9012": "not-applicable"})
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE) is None
+    assert _issue_matrix_approval_blocker(feature_dir, final=True) is None
 
 
 def test_issue_matrix_approval_blocker_no_spec_returns_none(tmp_path: Path) -> None:
@@ -535,7 +536,7 @@ def test_zero_row_structural_failure_does_not_claim_every_row_has_a_verdict(tmp_
     feature_dir = _mission_dir(tmp_path, _NO_REFS_SPEC)
     _write_malformed_issue_matrix(feature_dir)
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
 
     assert blocker is not None
     assert "Mandatory column(s) missing: issue" in blocker
@@ -841,10 +842,7 @@ def test_apply_review_status_flags_stale_and_stalled(tmp_path: Path) -> None:
     )
 
     stale, stalled = _apply_review_status_flags(
-        [approved_wp, in_review_wp],
-        feature_dir=feature_dir,
-        events=[old_event],
-        stall_threshold_minutes=30,
+        [approved_wp, in_review_wp], feature_dir=feature_dir, events=[old_event], stall_threshold_minutes=30, work=foundation_lifecycle().work
     )
 
     assert stale and stale[0]["wp_id"] == "WP01"
@@ -1325,6 +1323,7 @@ def test_check_branch_currency_behind_blocks(tmp_path: Path) -> None:
             wp_id="WP01",
             target_lane="for_review",
             behind_commits_touch_only_planning_artifacts=lambda *_a: False,
+            work=foundation_lifecycle().work,
         )
     assert guidance is not None
     assert "behind main by 3 commit(s)" in "\n".join(guidance)
@@ -1339,6 +1338,7 @@ def test_check_branch_currency_behind_but_planning_only_passes(tmp_path: Path) -
             wp_id="WP01",
             target_lane="for_review",
             behind_commits_touch_only_planning_artifacts=lambda *_a: True,
+            work=foundation_lifecycle().work,
         )
     assert result is None
 
@@ -1352,6 +1352,7 @@ def test_check_branch_currency_up_to_date_passes(tmp_path: Path) -> None:
             wp_id="WP01",
             target_lane="for_review",
             behind_commits_touch_only_planning_artifacts=lambda *_a: False,
+            work=foundation_lifecycle().work,
         )
     assert result is None
 
@@ -1784,6 +1785,7 @@ def test_validate_worktree_state_repo_root_short_circuits(tmp_path: Path) -> Non
         behind_commits_touch_only_planning_artifacts=lambda *_a: False,
         filter_runtime_state_paths=lambda s: s,
         list_wp_branch_specs_changes_for_guard=lambda **_k: [],
+        work=foundation_lifecycle().work,
     )
     assert result == (True, [])
 
@@ -1807,6 +1809,7 @@ def _repo_root_state(tmp_path: Path, workspace: _FakeWorkspace) -> tuple[bool, l
         behind_commits_touch_only_planning_artifacts=lambda *_a: False,
         filter_runtime_state_paths=lambda s: s,
         list_wp_branch_specs_changes_for_guard=lambda **_k: [],
+        work=foundation_lifecycle().work,
     )
 
 
@@ -1865,6 +1868,7 @@ def test_validate_worktree_state_missing_worktree_falls_through(tmp_path: Path) 
         behind_commits_touch_only_planning_artifacts=lambda *_a: False,
         filter_runtime_state_paths=lambda s: s,
         list_wp_branch_specs_changes_for_guard=lambda **_k: [],
+        work=foundation_lifecycle().work,
     )
     assert result is None
 
@@ -1890,6 +1894,7 @@ def test_check_branch_currency_reports_non_ledger_count(tmp_path: Path) -> None:
             wp_id="WP01",
             target_lane="for_review",
             behind_commits_touch_only_planning_artifacts=lambda *_a: False,
+            work=foundation_lifecycle().work,
         )
     assert guidance is not None
     joined = "\n".join(guidance)
@@ -1912,6 +1917,7 @@ def test_check_branch_currency_count_failure_falls_back_to_raw_count(tmp_path: P
             wp_id="WP01",
             target_lane="for_review",
             behind_commits_touch_only_planning_artifacts=lambda *_a: False,
+            work=foundation_lifecycle().work,
         )
     assert guidance is not None
     joined = "\n".join(guidance)

@@ -1,13 +1,12 @@
-"""Patch-free characterisation of the three bridge adapter behaviours (#2561 WP01).
+"""Patch-free characterisation of the two bridge adapter behaviours (#2561 WP01).
 
-Three bridge delegates are not pure forwards; each adds behaviour the owning seam
+Two bridge delegates are not pure forwards; each adds behaviour the owning seam
 does not have on its own:
 
 * ``_load_feature_runs`` resolves the runs-index path from ``repo_root``
   (``load_feature_runs(_feature_runs_path(repo_root))``);
 * ``_build_run_ref`` threads an explicit ``run_ref_cls=`` (its seam-level
-  tests live in ``tests/runtime/test_bridge_io.py``);
-* ``_parse_requirement_refs_from_tasks_md`` injects ``grammar=``.
+  tests live in ``tests/runtime/test_bridge_io.py``).
 
 The mission deletes those delegates and moves their behaviour to the call
 sites. A naive rename already regressed once (the grounding prototype), and only
@@ -21,39 +20,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import cast
 
 import pytest
 
-from runtime.next import runtime_bridge_cores, runtime_bridge_io
+from runtime.next import runtime_bridge_io
 from runtime.next._internal_runtime import MissionRunRef
-from runtime.next.runtime_bridge_cores import RequirementGrammarLike
-from specify_cli.requirement_mapping import grammar
-from tests._support.mission_definition import record_mission_type
-from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.runtime._next_mission_scaffold import scaffold_software_dev
-from runtime.next import runtime_bridge_guards as bridge_guards
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-# The grammar module satisfies the Protocol structurally; mypy cannot see a module do so.
-_GRAMMAR = cast("RequirementGrammarLike", grammar)
-
 _SLUG = "042-characterise"
 _MISSION_TYPE = "software-dev"
-_SPEC = """# Spec
-
-## Functional Requirements
-
-| ID | Requirement | Acceptance Criteria | Status |
-| --- | --- | --- | --- |
-| FR-001 | First. | Covered. | proposed |
-| FR-006a | Suffixed. | Covered. | proposed |
-
-## Success Criteria
-
-- **SC-001**: First success criterion.
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -103,86 +80,3 @@ def test_runs_index_on_disk_maps_the_mission_to_the_started_run(started_run: tup
 
 def test_load_feature_runs_of_a_missing_index_is_empty(tmp_path: Path) -> None:
     assert runtime_bridge_io.load_feature_runs(runtime_bridge_io._feature_runs_path(tmp_path)) == {}
-
-
-# ---------------------------------------------------------------------------
-# tasks.md requirement refs: grammar injection
-# ---------------------------------------------------------------------------
-
-
-def _seed_tasks_md_mission(tmp_path: Path, tasks_md: str) -> Path:
-    """A mission whose only requirement source is the ``tasks.md`` fallback.
-
-    The WP files carry empty frontmatter refs and there is no ``wps.yaml``, so
-    the production preflight must read ``Requirement Refs:`` lines from tasks.md.
-    """
-    feature_dir = tmp_path / "kitty-specs" / "001-test"
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-    (feature_dir / "spec.md").write_text(_SPEC, encoding="utf-8")
-    (feature_dir / "meta.json").write_text("{}", encoding="utf-8")
-    record_mission_type(feature_dir, "software-dev")
-    (feature_dir / "tasks.md").write_text(tasks_md, encoding="utf-8")
-    for wp_id in ("WP01", "WP02", "WP03"):
-        glob = f"src/{wp_id.lower()}/**"
-        (tasks_dir / f"{wp_id}-test.md").write_text(
-            f'---\nwork_package_id: "{wp_id}"\ntitle: "Test {wp_id}"\nrequirement_refs: []\ndependencies: []\n'
-            f'execution_mode: "code_change"\nowned_files:\n  - "{glob}"\nauthoritative_surface: "{glob}"\n---\n\n# {wp_id}\n',
-            encoding="utf-8",
-        )
-    return feature_dir
-
-
-def _tasks_md(**refs_by_wp: str) -> str:
-    return "# Tasks\n\n" + "\n".join(f"## {wp}\n\nRequirement Refs: {refs}\n" for wp, refs in refs_by_wp.items())
-
-
-def test_preflight_accepts_suffixed_and_success_criterion_refs_from_tasks_md(tmp_path: Path) -> None:
-    """Needs the injected grammar: a hand-rolled pattern misses ``SC-001`` and ``FR-006a``."""
-    feature_dir = _seed_tasks_md_mission(tmp_path, _tasks_md(WP01="FR-001, SC-001", WP02="FR-006a", WP03="FR-001"))
-    assert bridge_guards._check_requirement_mapping_ready(feature_dir) == []
-
-
-def test_preflight_reports_an_unknown_ref_read_from_tasks_md(tmp_path: Path) -> None:
-    feature_dir = _seed_tasks_md_mission(tmp_path, _tasks_md(WP01="FR-001, SC-001", WP02="FR-006a", WP03="FR-999"))
-    (finding,) = bridge_guards._check_requirement_mapping_ready(feature_dir)
-    assert "WP03: FR-999 (unknown_spec_id)" in finding
-    assert "WP01" not in finding
-    assert "WP02" not in finding
-
-
-def test_preflight_reports_a_wp_whose_tasks_md_refs_are_all_malformed(tmp_path: Path) -> None:
-    feature_dir = _seed_tasks_md_mission(tmp_path, _tasks_md(WP01="FR-001, SC-001", WP02="FR-006a", WP03="bogus, FR-"))
-    (finding,) = bridge_guards._check_requirement_mapping_ready(feature_dir)
-    assert "missing refs for WPs: WP03" in finding
-
-
-_GRAMMAR_FORMS_TASKS_MD = """# Tasks
-
-## WP01
-
-Requirement Refs: FR-001, FR-002a, NFR-001, C-001, SC-003
-
-## WP02
-
-Requirement Refs: other-mission#FR-003, bogus, FR-
-
-## WP03
-
-No refs authored here.
-
-## WP04
-
-Requirement Refs: FR-004, FR-004
-"""
-
-
-def test_cores_parse_with_injected_grammar_pins_each_reference_form() -> None:
-    """The post-mission call shape: ``_parse_requirement_refs_from_tasks_md(content, grammar=grammar, prefixes=...)``."""
-    parsed = runtime_bridge_cores._parse_requirement_refs_from_tasks_md(_GRAMMAR_FORMS_TASKS_MD, grammar=_GRAMMAR, prefixes=SOFTWARE_DEV_KINDS.prefixes)
-    assert parsed == {
-        "WP01": ["FR-001", "FR-002a", "NFR-001", "C-001", "SC-003"],
-        "WP02": ["other-mission#FR-003"],
-        "WP03": [],
-        "WP04": ["FR-004"],
-    }

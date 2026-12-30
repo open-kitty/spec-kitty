@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from tests._support.mission_definition import foundation_lifecycle
 
 from kernel.clock import UTC, datetime, timedelta
 from tests.integration.coord_topology_fixture import (
@@ -737,6 +738,7 @@ def test_revert_committed_verdict_write_targets_coord_ref_under_coord_topology(
         json_output=False,
         main_repo_root=ctx.repo,
         mission_slug=ctx.slug,
+        lifecycle=foundation_lifecycle(),
     )
     signal = VerdictDurabilitySignal(
         outcome=created.persistence,

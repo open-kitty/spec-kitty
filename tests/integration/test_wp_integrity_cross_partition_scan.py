@@ -36,6 +36,7 @@ from specify_cli.coordination.coherence import (
 from specify_cli.missions._create import ensure_coordination_branch
 
 from tests._support.wp_ownership import work_package_owning
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -244,6 +245,7 @@ def test_sc002_no_coord_artifacts_on_lane_after_move_task(tmp_path: Path, monkey
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = _MT_SLUG

@@ -16,8 +16,6 @@ from specify_cli.cli.commands.agent import tasks_finalize_validation as tfv
 from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     CoverageResult,
     FrontmatterUpdatePlan,
-    _is_backward_transition,
-    _lane_targets_for_emit,
     _read_transactional_wp_lane,
     compute_expected_wp_ids,
     compute_wp_frontmatter_updates,
@@ -228,23 +226,6 @@ class TestComputeWpFrontmatterUpdates:
 
 
 class TestLaneHelpers:
-    def test_backward_transition_true_when_target_precedes(self) -> None:
-        assert _is_backward_transition(Lane.IN_REVIEW, Lane.IN_PROGRESS) is True
-
-    def test_backward_transition_false_when_forward(self) -> None:
-        assert _is_backward_transition(Lane.PLANNED, Lane.APPROVED) is False
-
-    def test_backward_transition_false_for_non_axis_lanes(self) -> None:
-        # blocked/canceled are outside the directional axis.
-        assert _is_backward_transition(Lane.BLOCKED, Lane.PLANNED) is False
-
-    def test_lane_targets_expands_forward_hops(self) -> None:
-        targets = _lane_targets_for_emit(Lane.FOR_REVIEW, Lane.APPROVED)
-        assert targets == [Lane.IN_REVIEW, Lane.APPROVED]
-
-    def test_lane_targets_non_forward_returns_target_only(self) -> None:
-        assert _lane_targets_for_emit(Lane.APPROVED, Lane.IN_PROGRESS) == [Lane.IN_PROGRESS]
-
     def test_read_transactional_wp_lane_is_the_recorded_lane(self, tmp_path: Path) -> None:
         """The ledger's lane for a work package it holds; ``genesis`` for one it does not."""
         from specify_cli.status import StatusEvent

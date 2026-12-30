@@ -23,6 +23,7 @@ from tests._support.status_seed import edit_status_rows
 from tests._support.landing import LANDED
 from tests._support.mission_definition import record_without_path_conventions
 from tests._support.default_ledger import use_empty_services
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration]
 
@@ -83,7 +84,7 @@ def _move(
             mission_slug=mission_slug,
             wp_id=wp_id,
             to_lane=to,
-            actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
+            actor=compose_status_actor(role=role_for_hop(foundation_lifecycle().work, frm, to), tool=tool, binding=None),
             evidence=evidence,
             review_result=review_result,
             repo_root=feature_repo,

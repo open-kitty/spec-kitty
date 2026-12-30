@@ -49,9 +49,10 @@ def test_docstring_names_side_lanes_and_no_retired_wording() -> None:
     assert "hosted sync" not in doc
 
 
-def test_to_option_help_lists_every_display_lane() -> None:
-    listed = MOVE_TASK_TO_HELP[MOVE_TASK_TO_HELP.index("(") + 1 : MOVE_TASK_TO_HELP.index(")")]
-    assert listed.split("/") == _DISPLAY_LANES
+def test_to_option_help_leaves_the_states_to_the_mission() -> None:
+    """A state is the Mission's own to name, so the help lists none of Core's."""
+    assert "recorded work package lifecycle declares" in MOVE_TASK_TO_HELP
+    assert not [lane for lane in _DISPLAY_LANES if lane in MOVE_TASK_TO_HELP]
 
 
 def _feedback_option_help() -> str:

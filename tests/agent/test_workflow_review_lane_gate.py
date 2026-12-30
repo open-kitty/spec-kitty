@@ -216,7 +216,7 @@ def test_workflow_review_rejects_planned_lane(workflow_repo: Path) -> None:
     )
 
     assert result.exit_code == 1
-    assert "not 'for_review'" in result.stdout
+    assert "is in lane 'planned', which is not up for review" in result.stdout
     frontmatter, _, _ = split_frontmatter(wp_path.read_text(encoding="utf-8"))
     assert extract_scalar(frontmatter, "lane") == "planned"
 

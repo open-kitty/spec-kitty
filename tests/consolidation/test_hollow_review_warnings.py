@@ -14,7 +14,6 @@ from specify_cli.cli.commands.consolidate import (
     _warn_or_confirm_hollow_reviews,
 )
 from specify_cli.status import emit_reviewer_self_approval
-from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.status_seed import seed_status_rows
 
 pytestmark = pytest.mark.fast
@@ -137,15 +136,15 @@ def test_the_accepting_actor_is_the_newest_recorded_acceptances(tmp_path: Path, 
         pytest.param("claude:claude-sonnet:reviewer-renata", False, id="another-model"),
     ],
 )
-def test_consolidate_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, noted: bool) -> None:
+def test_consolidate_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, reviewer: str, noted: bool) -> None:
     """Afterimage Q3: such a review is named on the landing: distinct, its profile self-declared, not independently verified."""
     from specify_cli.consolidation import preflight
 
-    ensure_recorded_lifecycle(tmp_path)
-    monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp: ("claude:claude-opus:implementer-ivan",))
-    monkeypatch.setattr(preflight, "_accepting_actor", lambda _dir, _wp, _accepting: reviewer)
+    feature_dir = tmp_path / "kitty-specs" / "034-test"
+    steps = _approvals((reviewer, "2026-10-07T12:00:00+00:00"))
+    _record(feature_dir, [{**step, "actor": "claude:claude-opus:implementer-ivan"} if step["actor"] == "claude" else step for step in steps])
 
-    notes = preflight.profile_only_review_notes(tmp_path, ["WP01"])
+    notes = preflight.profile_only_review_notes(feature_dir, ["WP01"])
 
     assert bool(notes) is noted
     if noted:

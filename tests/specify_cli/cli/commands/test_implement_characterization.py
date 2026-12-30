@@ -596,7 +596,7 @@ def test_single_branch_claim_while_another_mission_is_in_progress_is_refused(rep
     assert_refused(
         result,
         "Workspace allocation failed: other-mission WP01 is already in_progress in the shared write checkout at",
-        "on branch 'trunk'. Move WP01 out of in_progress (approve, reject, or block it) before claiming demo-mission WP01.",
+        "on branch 'trunk'. Move WP01 out of in_progress before claiming demo-mission WP01.",
         'run: spec-kitty agent tasks move-task WP01 --to blocked --mission other-mission --note "<reason>" (use --to canceled instead if the work is abandoned)',
     )
     assert snapshot(mission) == before

@@ -435,7 +435,7 @@ class TestBlockedConflictRemediationAffordance:
 
         assert decision.kind == "blocked"
         assert "spec-kitty agent tasks status --mission 042-conflict-remediation" in (decision.reason or "")
-        assert "spec-kitty agent tasks move-task <wp> --to approved" in (decision.reason or "")
+        assert "spec-kitty agent tasks move-task <wp> --to <state>" in (decision.reason or "")
 
     @pytest.mark.regression
     def test_query_mode_reason_names_recovery_commands(self, tmp_path: Path) -> None:
@@ -464,4 +464,4 @@ class TestBlockedConflictRemediationAffordance:
         assert decision.kind == "query"
         assert decision.mission_state == "blocked"
         assert "spec-kitty agent tasks status --mission 042-conflict-remediation-query" in (decision.reason or "")
-        assert "spec-kitty agent tasks move-task <wp> --to approved" in (decision.reason or "")
+        assert "spec-kitty agent tasks move-task <wp> --to <state>" in (decision.reason or "")

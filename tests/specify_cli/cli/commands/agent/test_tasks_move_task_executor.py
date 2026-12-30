@@ -10,12 +10,13 @@ import pytest
 
 from specify_cli.cli.commands.agent import tasks, tasks_move_task_executor
 from specify_cli.status import Lane
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def test_release_review_lock_is_noop_when_no_lock_edge() -> None:
-    st = SimpleNamespace(old_lane=Lane.PLANNED, target_lane=Lane.CLAIMED, owned=None)
+    st = SimpleNamespace(old_lane=Lane.PLANNED, target_lane=Lane.CLAIMED, owned=None, work=foundation_lifecycle().work)
     with patch("specify_cli.review.lock.ReviewLock.release") as release:
         tasks_move_task_executor._mt_release_review_lock(st)  # type: ignore[arg-type]
     release.assert_not_called()
@@ -29,6 +30,7 @@ def test_release_review_lock_releases_on_approval_edge() -> None:
         main_repo_root="/repo",
         mission_slug="m",
         task_id="WP01",
+        work=foundation_lifecycle().work,
     )
     ws = SimpleNamespace(worktree_path="/repo/.worktrees/x")
     with (

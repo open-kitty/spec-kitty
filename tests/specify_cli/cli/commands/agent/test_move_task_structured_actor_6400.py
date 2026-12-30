@@ -19,6 +19,7 @@ import pytest
 
 from tests.lane_test_utils import commit_lane_implementation
 from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
+from tests._support.mission_definition import foundation_lifecycle
 
 if TYPE_CHECKING:
     from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
@@ -195,7 +196,7 @@ def test_building_the_hop_actor_reads_no_wp_file(tmp_path: Path, monkeypatch: py
 
     monkeypatch.setattr(builtins, "open", _spy_open)
     monkeypatch.setattr(Path, "read_text", _spy_read_text)
-    st = SimpleNamespace(agent="claude", resolved_binding=None, feature_dir=feature_dir, task_id="WP01")
+    st = SimpleNamespace(agent="claude", resolved_binding=None, feature_dir=feature_dir, task_id="WP01", work=foundation_lifecycle().work)
 
     actor = _mt_hop_structured_actor(cast("_MoveTaskState", st), Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude")
 

@@ -58,6 +58,7 @@ from specify_cli.review.cycle import CreatedRejectedReviewCycle, create_rejected
 from specify_cli.review.verdict_commit_queue import DEFAULT_VERDICT_SAVE_TIMEOUT_SECONDS
 from specify_cli.status import FeatureStatusLockTimeoutError, feature_status_lock
 from tests._perf_helpers import assert_timing_budget
+from tests._support.mission_definition import foundation_lifecycle
 from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeCoordCommitRouter,
     FakeFsReader,
@@ -139,6 +140,7 @@ def _build_state(repo: Path) -> _MoveTaskState:
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     state.main_repo_root = repo
     state.mission_slug = _MISSION

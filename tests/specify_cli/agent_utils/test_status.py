@@ -1,8 +1,7 @@
 """Regression tests for agent_utils/status.py after WP03 migration.
 
 Verifies that:
-- progress_bucket() produces correct display semantics for all 9 lanes
-- _analyze_parallelization() uses wp_state_for() for skip logic (not raw strings)
+- _analyze_parallelization() offers only work not started whose dependencies are satisfied
 - show_kanban_status() correctly renders the kanban board using Lane enum keys
 - No raw lane-string comparisons remain in the migrated consumer code
 - Stale verdict warnings are shown for approved/done WPs with verdict=rejected
@@ -26,8 +25,9 @@ from specify_cli.agent_utils.status import (
     _get_last_event_time,
     show_kanban_status,
 )
+from specify_cli.status import STAGE_KEY
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.status.wp_state import wp_state_for
+from tests._support.standing import stage_in
 from tests._support.status_seed import seed_status_rows
 from tests.lane_test_utils import derive_mission_id
 
@@ -39,33 +39,13 @@ pytestmark = pytest.mark.fast
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "lane_str,expected_bucket",
-    [
-        ("planned", "not_started"),
-        ("claimed", "in_flight"),
-        ("in_progress", "in_flight"),
-        ("for_review", "review"),
-        ("in_review", "review"),
-        ("approved", "review"),
-        ("done", "terminal"),
-        ("blocked", "in_flight"),
-        ("canceled", "terminal"),
-    ],
-)
-def test_progress_bucket_all_9_lanes(lane_str: str, expected_bucket: str) -> None:
-    """Each lane produces the expected progress_bucket() value."""
-    state = wp_state_for(lane_str)
-    assert state.progress_bucket() == expected_bucket, f"Lane {lane_str!r} -> bucket {state.progress_bucket()!r} != {expected_bucket!r}"
-
-
 # ---------------------------------------------------------------------------
 # T008: _analyze_parallelization uses progress_bucket() (not raw strings)
 # ---------------------------------------------------------------------------
 
 
 def _make_wp(wp_id: str, lane: Lane, deps: list | None = None) -> dict:
-    return {"id": wp_id, "title": f"Title for {wp_id}", "lane": lane, "phase": "P1", "file": f"{wp_id}.md", "dependencies": deps or []}
+    return {"id": wp_id, "title": f"Title for {wp_id}", "lane": lane, STAGE_KEY: stage_in(lane), "phase": "P1", "file": f"{wp_id}.md", "dependencies": deps or []}
 
 
 def test_analyze_parallelization_skips_in_flight_wps() -> None:
@@ -288,6 +268,27 @@ def test_show_kanban_status_uses_lane_enum_grouping(mock_project: Path, monkeypa
     assert result["by_lane"]["in_progress"] == 1
     assert result["by_lane"]["done"] == 1
     assert result["by_lane"]["for_review"] == 1
+
+
+def test_a_state_the_mission_names_has_its_own_column(mock_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Work packages in an authored state are shown under its name and counted as under way, not filed under another state."""
+    feature_dir = mock_project / "kitty-specs" / "test-feature"
+    for wp_id in ("WP01", "WP02"):
+        _create_wp_file(feature_dir / "tasks", wp_id, f"Hang {wp_id}")
+    seed_status_rows(feature_dir, [{"wp_id": wp_id, "from_lane": "planned", "to_lane": "being-hung"} for wp_id in ("WP01", "WP02")])
+    monkeypatch.chdir(mock_project)
+    monkeypatch.setattr("specify_cli.agent_utils.status.locate_project_root", lambda cwd: mock_project)
+    monkeypatch.setattr("specify_cli.agent_utils.status.get_main_repo_root", lambda repo_root: mock_project)
+
+    shown = StringIO()
+    monkeypatch.setattr("specify_cli.agent_utils.status.console", Console(file=shown, width=240))
+
+    result = show_kanban_status("test-feature")
+
+    assert "error" not in result, f"Unexpected error: {result.get('error')}"
+    assert result["by_lane"] == {"being-hung": 2}
+    assert (result["in_progress_count"], result["planned_count"], result["done_count"]) == (2, 0, 0)
+    assert "Being Hung" in shown.getvalue()
 
 
 def test_show_kanban_status_separates_done_and_weighted_progress(

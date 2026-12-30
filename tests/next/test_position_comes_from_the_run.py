@@ -231,13 +231,9 @@ def test_a_planning_step_advances_to_its_successor_whatever_the_board_says(board
 _PLANNED = ["spec.md", "plan.md", "tasks.md", "tasks/WP*.md"]
 
 
-def _write_the_plan(repo: Path, feature_dir: Path, *, mapped: bool = True) -> None:
+def _write_the_plan(repo: Path, feature_dir: Path) -> None:
     for name in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / name).write_text(f"# {name}\n\n- **FR-001**: The work to be done, written by its author.\n", encoding="utf-8")
-    if mapped:
-        work_package = feature_dir / "tasks" / "WP01.md"
-        text = work_package.read_text(encoding="utf-8")
-        work_package.write_text(text.replace("title: WP01", "title: WP01\nrequirement_refs: [FR-001]"), encoding="utf-8")
     _commit(repo, "plan the Mission")
 
 
@@ -257,9 +253,9 @@ def test_steps_already_done_are_confirmed_not_performed_again(tmp_path: Path) ->
         ("specify", ["spec.md"]),
         ("plan", ["plan.md"]),
         ("tasks", ["tasks.md", "tasks/WP*.md"]),
-        ("analyze", ["analysis-report.md"]),
+        ("analyze", None),
     ]
-    for decision in issued:
+    for decision in issued[:4]:
         prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
         assert prompt.startswith("## Check before you start: this step may already be done")
         assert f"spec-kitty next --agent {_AGENT} --mission {slug} --result success" in prompt
@@ -268,18 +264,18 @@ def test_steps_already_done_are_confirmed_not_performed_again(tmp_path: Path) ->
     assert (work.mission_state, work.wp_id, work.existing_work) == ("implement", "WP01", None)
 
 
-def test_a_step_whose_own_check_fails_is_not_taken_for_work_done(tmp_path: Path) -> None:
-    """The files are filled in, but a work package maps to no requirement: ``tasks`` still has work to do."""
+def test_a_step_with_an_output_missing_is_not_taken_for_work_done(tmp_path: Path) -> None:
+    """The work packages are written but ``tasks.md`` is not: ``tasks`` still has work to do."""
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})
-    _write_the_plan(repo, feature_dir, mapped=False)
+    _write_the_plan(repo, feature_dir)
+    (feature_dir / "tasks.md").unlink()
+    _commit(repo, "no tasks.md")
     _seed_run_at(repo, slug, "plan")
 
     decision = _bridge(repo, slug)
 
     assert (decision.mission_state, decision.existing_work) == ("tasks", None), decision.to_dict()
-    prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
-    assert prompt.startswith("## Before you start: part of this step's work already exists"), "the work that is there is named"
-    assert "FR-001" in prompt.split("Mission type: ")[0], "and so is what the check misses"
+    assert "may already be done" not in Path(str(decision.prompt_file)).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("scaffold", ["template", "empty", "missing"])
@@ -351,7 +347,8 @@ def test_a_step_every_package_completes_asks_for_confirmation_on_entry(entered: 
     prompt = Path(str(decision.prompt_file)).read_text(encoding="utf-8")
     assert "has nothing left to do" in prompt
     assert f"spec-kitty next --agent {_AGENT} --mission {slug} --result success" in prompt
-    assert "agent action" not in prompt, "there is no work package to act on"
+    assert "Mission type: " in prompt, "the step's own instructions stay in the prompt"
+    assert "agent action" not in prompt.split("Mission type: ")[0], "there is no work package to act on"
     assert _bridge(repo, slug).mission_state == {"implement": "review", "review": "accept"}[entered]
 
 
@@ -480,7 +477,7 @@ def test_a_failed_step_is_still_held_by_its_own_check(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("stands_at", ["discovery", "tasks", "analyze"])
+@pytest.mark.parametrize("stands_at", ["discovery", "analyze"])
 def test_an_unreadable_task_file_never_ends_in_a_traceback(stands_at: str, tmp_path: Path) -> None:
     """An issued step is delivered whatever the files hold, and a step that needs the file says which one it is."""
     repo, slug, feature_dir = _board(tmp_path, {"WP01": Lane.PLANNED})

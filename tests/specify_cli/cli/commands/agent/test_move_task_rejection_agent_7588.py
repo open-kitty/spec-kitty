@@ -24,6 +24,7 @@ from specify_cli.status import wp_snapshot_state
 from specify_cli.status.resolved_binding import RESOLVED_PROFILE_ABSENT
 from tests.mocked_env import setup_mocked_env
 from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
+from tests._support.mission_definition import foundation_lifecycle
 from tests.specify_cli.cli.commands.agent.test_tasks_cli_contract_coord import (
     _build_coord_protected_tree,
     _invoke,
@@ -178,7 +179,15 @@ def _st(old: str, target: str, agent: str | None = "reviewer", assignee: str | N
 
     from specify_cli.status import Lane
 
-    return SimpleNamespace(old_lane=Lane(old), target_lane=Lane(target), agent=agent, assignee=assignee, resolved_binding=None, implementer_identity=None)
+    return SimpleNamespace(
+        old_lane=Lane(old),
+        target_lane=Lane(target),
+        agent=agent,
+        assignee=assignee,
+        resolved_binding=None,
+        implementer_identity=None,
+        work=foundation_lifecycle().work,
+    )
 
 
 @pytest.mark.parametrize(("old", "target"), _HANDS_BACK)

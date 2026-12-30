@@ -97,7 +97,7 @@ def test_head_mismatch_propagates_instead_of_being_swallowed(tmp_path: Path) -> 
             wp_id="WP01",
             wp_file=wp_file,
             auto_commit=True,
-            status_result=MagicMock(status_changed=True),
+            status_result=MagicMock(status_changed=True, to_lane="in_progress"),
             meta_written=True,
         )
 
@@ -143,7 +143,7 @@ def test_no_swallowed_warning_printed_on_head_mismatch(tmp_path: Path, capsys: p
             wp_id="WP01",
             wp_file=wp_file,
             auto_commit=True,
-            status_result=MagicMock(status_changed=True),
+            status_result=MagicMock(status_changed=True, to_lane="in_progress"),
             meta_written=True,
         )
 

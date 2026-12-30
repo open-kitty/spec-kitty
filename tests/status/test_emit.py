@@ -434,12 +434,12 @@ class TestEmitStatusTransition:
         events = read_events(feature_dir)
         assert len(events) == 4
 
-    def test_the_retired_doing_name_is_refused_as_an_unknown_lane(self, feature_dir: Path):
+    def test_the_retired_doing_name_is_no_state_of_the_lifecycle(self, feature_dir: Path):
         """``doing`` is no other name of ``in_progress``: the move is refused and nothing is recorded."""
         _seed_planned(feature_dir, "WP01", slug="034-test-feature")
         before = read_events(feature_dir)
 
-        with pytest.raises(TransitionError, match="Unknown lane: doing"):
+        with pytest.raises(TransitionError, match="'doing' is not a state of the lifecycle"):
             emit_status_transition(
                 TransitionRequest(
                     feature_dir=feature_dir,

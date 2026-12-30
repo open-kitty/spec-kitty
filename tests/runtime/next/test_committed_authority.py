@@ -1,15 +1,8 @@
-"""Unit contracts for ``runtime.next.committed_authority`` (WP01 T002).
+"""Unit contract of ``runtime.next.committed_authority.mission_terminal_verdict`` (WP01 T002).
 
-Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780). Pins
-the two public functions' contracts BEFORE they exist (RED-first):
-
-- ``wp_ending`` (IC-01): single reduction -> lane + ``reason_source`` ->
-  ``is_finished``/``has_operator_provenance`` fold (C-001/C-003/C-004).
-- ``mission_terminal_verdict`` (IC-02): PRIMARY-surface, ``mission_number``-keyed
-  terminal/conflict/none verdict (D9/C-005).
-
-See ``kitty-specs/next-committed-state-authority-01M1CA8W/research.md`` and
-``tracer-design-decisions.md`` (D6, D9, D11, D14) for the full disambiguation.
+PRIMARY-surface, ``mission_number``-keyed terminal/conflict/none verdict (IC-02, D9/C-005;
+issues #2947, #3780). Which states finish a work package is the recorded definition's to say
+(``MissionWork.finished``, ``tests/next/test_mission_work_authored_names.py``).
 """
 
 from __future__ import annotations
@@ -86,103 +79,6 @@ def _write_meta(feature_dir: Path, *, mission_number: int | None, merged_at: obj
 # ---------------------------------------------------------------------------
 # wp_ending (IC-01)
 # ---------------------------------------------------------------------------
-
-
-class TestWpEnding:
-    def test_approved_is_acceptable(self, tmp_path: Path) -> None:
-        from runtime.next.committed_authority import wp_ending
-
-        _seed(tmp_path, "WP01", from_lane=Lane.IN_REVIEW, to_lane=Lane.APPROVED)
-
-        ending = wp_ending(tmp_path, "WP01")
-
-        assert ending.lane == "approved"
-        assert ending.acceptable is True
-
-    def test_done_is_acceptable(self, tmp_path: Path) -> None:
-        from runtime.next.committed_authority import wp_ending
-
-        _seed(tmp_path, "WP01", from_lane=Lane.APPROVED, to_lane=Lane.DONE)
-
-        ending = wp_ending(tmp_path, "WP01")
-
-        assert ending.lane == "done"
-        assert ending.acceptable is True
-
-    def test_canceled_with_operator_provenance_is_acceptable(self, tmp_path: Path) -> None:
-        from runtime.next.committed_authority import wp_ending
-
-        _seed(
-            tmp_path,
-            "WP01",
-            from_lane=Lane.IN_PROGRESS,
-            to_lane=Lane.CANCELED,
-            reason="scope dropped by operator decision",
-            reason_source="operator",
-        )
-
-        ending = wp_ending(tmp_path, "WP01")
-
-        assert ending.lane == "canceled"
-        assert ending.reason_source == "operator"
-        assert ending.acceptable is True
-
-    def test_canceled_with_none_reason_is_synthetic_and_unacceptable(self, tmp_path: Path) -> None:
-        """A synthetic cancellation (``reason: None``) stays fail-closed (#3780)."""
-        from runtime.next.committed_authority import wp_ending
-
-        _seed(
-            tmp_path,
-            "WP01",
-            from_lane=Lane.IN_PROGRESS,
-            to_lane=Lane.CANCELED,
-            reason=None,
-            reason_source=None,
-        )
-
-        ending = wp_ending(tmp_path, "WP01")
-
-        assert ending.lane == "canceled"
-        assert ending.reason_source == "synthetic"
-        assert ending.acceptable is False
-
-    @pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.BLOCKED])
-    def test_other_lanes_are_unacceptable(self, tmp_path: Path, lane: Lane) -> None:
-        from runtime.next.committed_authority import wp_ending
-
-        _seed(tmp_path, "WP01", from_lane=Lane.GENESIS, to_lane=lane)
-
-        ending = wp_ending(tmp_path, "WP01")
-
-        assert ending.lane == str(lane)
-        assert ending.acceptable is False
-
-    @pytest.mark.regression
-    def test_absent_event_log_raises_fail_loud(self, tmp_path: Path) -> None:
-        """A Mission whose ledger was never started RAISES — never a silent None
-        (D6/C-003: the naive ``wp_snapshot_state`` swap this WP guards against)."""
-        from runtime.next.committed_authority import wp_ending
-        from specify_cli.status.lane_reader import CanonicalStatusNotFoundError
-
-        missing_dir = tmp_path / "no-status-here"
-        _write_meta(missing_dir, mission_number=None)
-        use_empty_services()
-
-        with pytest.raises(CanonicalStatusNotFoundError):
-            wp_ending(missing_dir, "WP01")
-
-    @pytest.mark.regression
-    def test_wp_ending_performs_exactly_one_status_read(self, tmp_path: Path) -> None:
-        """Single-reduction property (C-004): no ``get_wp_lane`` + ``wp_snapshot_state``
-        double read — exactly ONE status read per ``wp_ending`` invocation."""
-        import runtime.next.committed_authority as committed_authority_module
-
-        _seed(tmp_path, "WP01", from_lane=Lane.APPROVED, to_lane=Lane.DONE)
-
-        with patch.object(committed_authority_module, "materialize_snapshot", wraps=committed_authority_module.materialize_snapshot) as read_spy:
-            committed_authority_module.wp_ending(tmp_path, "WP01")
-
-        read_spy.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

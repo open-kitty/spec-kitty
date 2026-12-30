@@ -11,6 +11,7 @@ import pytest
 from specify_cli.review import pre_review_gate
 from specify_cli.review.baseline import capture_baseline
 from specify_cli.review.scope_source import DeclaredCommandScopeSource
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -199,7 +200,11 @@ def test_transition_invalid_budget_cannot_fail_open_before_capture(tmp_path: Pat
     (primary / ".kittify").mkdir(parents=True)
     (primary / ".kittify/config.yaml").write_text("review:\n  test_timeout_seconds: 1200\n")
     state = SimpleNamespace(
-        target_lane=Lane.FOR_REVIEW, repo_root=repo, owned=SimpleNamespace(owned_root=repo) if owned_mode else None, main_repo_root=primary if owned_mode else repo
+        work=foundation_lifecycle().work,
+        target_lane=Lane.FOR_REVIEW,
+        repo_root=repo,
+        owned=SimpleNamespace(owned_root=repo) if owned_mode else None,
+        main_repo_root=primary if owned_mode else repo,
     )
     monkeypatch.setattr(gates, "_mt_pre_review_gate_skip_reason", lambda _st: None)
 
@@ -301,6 +306,7 @@ def test_owned_lazy_capture_uses_owned_command_and_budget(tmp_path: Path, monkey
     primary_before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=primary)
     owned_before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=owned)
     state = SimpleNamespace(
+        work=foundation_lifecycle().work,
         old_lane=Lane.IN_PROGRESS,
         target_lane=Lane.FOR_REVIEW,
         main_repo_root=primary,

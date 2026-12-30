@@ -12,10 +12,10 @@ import pytest
 from specify_cli.acceptance.summary_core import missing_implementer_issue
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.review_roles import generic_implementation_claimants
-from tests._support.mission_definition import foundation_lifecycle
+from tests._support.standing import pinned_work
 
-#: The lifecycle the strict gate's repair moves are named from: the foundation one the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
+#: The recorded steps the strict gate's repair moves are named from: the pinned software-dev's.
+WORK = pinned_work()
 
 pytestmark = pytest.mark.fast
 
@@ -35,19 +35,21 @@ def _event(n: int, wp_id: str, from_lane: str, to_lane: str, actor: object) -> S
 
 
 def test_a_generic_claim_is_named_with_its_remedy() -> None:
-    issue = missing_implementer_issue("WP01", "approved", None, mission="m", generic_claimant="user", lifecycle=LIFECYCLE)
+    issue = missing_implementer_issue("WP01", "approved", None, mission="m", generic_claimant="user", work=WORK)
 
     assert issue is not None
+    assert "placeholder actor 'user'" in issue
 
 
 def test_without_a_generic_claim_the_refusal_does_not_mention_one() -> None:
-    issue = missing_implementer_issue("WP01", "approved", None, mission="m", lifecycle=LIFECYCLE)
+    issue = missing_implementer_issue("WP01", "approved", None, mission="m", work=WORK)
 
     assert issue is not None
+    assert "placeholder actor" not in issue
 
 
 def test_an_implementer_of_record_still_clears_the_refusal() -> None:
-    assert missing_implementer_issue("WP01", "approved", "claude", mission="m", generic_claimant="user", lifecycle=LIFECYCLE) is None
+    assert missing_implementer_issue("WP01", "approved", "claude", mission="m", generic_claimant="user", work=WORK) is None
 
 
 def test_generic_claimants_records_only_placeholder_claims() -> None:
@@ -57,4 +59,4 @@ def test_generic_claimants_records_only_placeholder_claims() -> None:
         _event(3, "WP03", "in_review", "approved", "user"),
     ]
 
-    assert generic_implementation_claimants(transitions) == {"WP01": "user"}
+    assert generic_implementation_claimants(transitions, WORK) == {"WP01": "user"}

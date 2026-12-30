@@ -11,6 +11,7 @@ from specify_cli.status import ReviewOverride, WPInnerStateDelta, emit_inner_sta
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.arbiter_overrides import get_arbiter_overrides_for_wp
 from tests._support.status_seed import seed_status_event, start_ledger
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 

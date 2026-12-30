@@ -21,6 +21,7 @@ from specify_cli.status.store import read_events
 from tests._factories import provision_test_charter
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import claim_window, lane_branch_name, lane_worktree_path, write_single_lane_manifest
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -130,7 +131,7 @@ Test content here.
                 from_lane=frm,
                 to_lane=to,
                 at=f"2025-01-01T00:00:0{idx}+00:00",
-                actor=compose_status_actor(role=role_for_hop(frm, to), tool=_IMPLEMENTER, binding=None),
+                actor=compose_status_actor(role=role_for_hop(foundation_lifecycle().work, frm, to), tool=_IMPLEMENTER, binding=None),
                 force=False,
                 execution_mode="worktree",
                 policy_metadata=claim_window(feature_dir, to),
@@ -194,7 +195,7 @@ def _record_independent_review(repo_root: Path) -> None:
                 from_lane=frm,
                 to_lane=to,
                 at=f"2025-01-02T00:00:0{idx}+00:00",
-                actor=compose_status_actor(role=role_for_hop(frm, to), tool=tool, binding=None),
+                actor=compose_status_actor(role=role_for_hop(foundation_lifecycle().work, frm, to), tool=tool, binding=None),
                 force=False,
                 execution_mode="worktree",
                 evidence=DoneEvidence(review=ReviewApproval(**review)) if to == Lane.APPROVED else None,

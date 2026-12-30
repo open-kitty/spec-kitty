@@ -254,7 +254,7 @@ def test_readiness_names_a_review_distinct_only_by_self_stated_profile(tmp_path:
     from specify_cli.consolidation import preflight
 
     repo_root = _seed_mission(tmp_path, wp02_cancel=None)
-    monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp: ("claude:claude-opus:implementer-ivan",))
+    monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp, _work: ("claude:claude-opus:implementer-ivan",))
     monkeypatch.setattr(preflight, "_accepting_actor", lambda _dir, wp, _lane: reviewer if wp == "WP01" else None)
 
     notes = [warning for warning in _summary(repo_root).warnings if _NOT_INDEPENDENT in warning]

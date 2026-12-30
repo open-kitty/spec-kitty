@@ -31,15 +31,15 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import yaml
 
 from mission_runtime import MissionTopology
 from runtime.next.decision import DecisionKind
-from runtime.next.lifecycle_definition import LifecycleNotRecordableError
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, load_mission_definition
+from specify_cli.core.dependency_graph import DependencyReadiness
 from specify_cli.status import GuardContext, Lane, StatusEvent, validate_transition
 from specify_cli.status.models import ReviewResult
 from specify_cli.status.store import read_events
@@ -160,6 +160,19 @@ def test_the_board_names_the_step_whose_moves_leave_the_standing(tmp_path: Path,
     assert decision.kind == DecisionKind.query
     assert decision.mission_state == _STEP_NAMES[mission_type][0]
     assert decision.preview_step == _STEP_NAMES[mission_type][activity]
+
+
+def test_a_finalized_board_is_known_by_its_record_not_by_a_planning_file(tmp_path: Path) -> None:
+    """A Mission whose planning wrote no ``tasks.md`` is handed its work package like any other."""
+    repo = _repo(tmp_path)
+    feature_dir, mission_slug = _mission(repo, {"WP01": Lane.PLANNED}, _RENAMED)
+    advance_to_step(repo, mission_slug, _RENAMED, _STEP_NAMES[_RENAMED][0])
+    (feature_dir / "tasks.md").unlink()
+
+    decision = _query(repo, mission_slug)
+
+    assert decision.preview_step == _STEP_NAMES[_RENAMED][0]
+    assert decision.wp_id == "WP01"
 
 
 @pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
@@ -348,9 +361,76 @@ def test_move_task_decides_from_the_renamed_definitions_lifecycle(tmp_path: Path
     assert read_events(feature_dir) == events_before
 
 
+def test_move_task_names_the_mission_s_own_states_when_it_declares_no_such_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.specify_cli.cli.commands.agent.test_tasks_move_task_cli_4899 import _PARITY_MISSION_SLUG, _build_in_review_repo, _move_task_cli
+
+    repo, feature_dir, _sub = _build_in_review_repo(tmp_path)
+    events_before = read_events(feature_dir)
+    monkeypatch.chdir(repo)
+
+    result = _move_task_cli(mission_slug=_PARITY_MISSION_SLUG, to="lit", feedback_file=None)
+
+    assert result.exit_code != 0
+    assert "Invalid lane 'lit'. Expected one of planned, claimed, in_progress, for_review, in_review, approved, blocked, done, canceled." in result.stdout
+    assert read_events(feature_dir) == events_before
+
+
+# ---------------------------------------------------------------------------
+# ``agent action`` performs a step the definition names (#8712)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mission_type", [_SOFTWARE_DEV, _RENAMED])
+@pytest.mark.parametrize(("verb", "standing"), [("implement", Lane.PLANNED), ("review", Lane.FOR_REVIEW)])
+def test_a_verb_asks_the_provider_about_the_step_it_performs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mission_type: str, verb: str, standing: Lane) -> None:
+    """A provider knows the Mission Type's steps; asked about ``implement`` it refused a type whose step is ``build``."""
+    from specify_cli.cli.commands.agent.workflow_executor import refuse_without_governance
+    from specify_cli.core import governance_provider
+
+    asked: list[str | None] = []
+
+    def _answer(_root: Path, *, mission_type: str | None, action: str | None, operation: str) -> Any:
+        asked.append(action)
+        return governance_provider.NotEstablished()
+
+    monkeypatch.setattr(governance_provider, "preflight", _answer)
+    repo = _repo(tmp_path)
+    _feature_dir, mission_slug = _mission(repo, {"WP01": standing}, mission_type)
+    performed = dict(zip(("implement", "review"), _STEP_NAMES[mission_type], strict=True))[verb]
+
+    assert refuse_without_governance(repo, mission_slug, action=verb, wp_id="WP01") == performed
+    assert asked == [performed]
+
+
+def test_the_printed_verdicts_go_where_the_judging_steps_moves_do(tmp_path: Path) -> None:
+    """``agent action review`` closes with the moves the step declares; one it does not declare is not offered."""
+    from specify_cli.cli.commands.agent.workflow_executor import render_review_completion_commands
+
+    repo = _repo(tmp_path)
+    feature_dir, mission_slug = _mission(repo, {"WP01": Lane.IN_REVIEW}, _RENAMED)
+    shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME)
+    record_mission_type(feature_dir, _RENAMED, source=_supply(tmp_path / "without", _RENAMED, _without_in_review_to_planned))
+
+    approve, send_back = render_review_completion_commands(
+        main_repo_root=repo,
+        normalized_wp_id="WP01",
+        mission_slug=mission_slug,
+        review_feedback_path=Path("feedback.md"),
+        reviewer_identity="ivan",
+        approve_note="Reviewed",
+    )
+
+    assert "move-task WP01 --to approved " in approve
+    assert "move-task WP01 --to in_progress --review-feedback-file feedback.md " in send_back
+
+
 # ---------------------------------------------------------------------------
 # The foundation lifecycle decides every move along its edges on their evidence
 # ---------------------------------------------------------------------------
+
+
+#: The verdict the write path supplies for a work package that depends on nothing.
+_READY = DependencyReadiness(wp_id="WP01", dependencies=(), unsatisfied=())
 
 
 def _complete_context(source: str, target: str) -> GuardContext:
@@ -367,7 +447,6 @@ def _complete_context(source: str, target: str) -> GuardContext:
         review_ref="review-cycle://WP01/1",
         review_result=review if source == "in_review" or target in ("approved", "done") else None,
         evidence=approval if target in ("approved", "done") and source != "in_review" else None,
-        dependency_ready=True,
     )
 
 
@@ -377,14 +456,14 @@ def test_the_foundation_lifecycle_accepts_every_move_along_its_edges_given_their
 
     for source, target in foundation.edges:
         context = _complete_context(source, target)
-        assert validate_transition(source, target, context, lifecycle=foundation) == (True, None), (source, target)
+        assert validate_transition(source, target, context, lifecycle=foundation, readiness=_READY) == (True, None), (source, target)
 
 
 @pytest.mark.parametrize(
     ("source", "target", "missing"),
     [
-        ("planned", "claimed", {"dependency_ready": False}),
-        ("claimed", "in_progress", {"dependency_ready": False}),
+        ("planned", "claimed", {"readiness": ("WP00",)}),
+        ("claimed", "in_progress", {"readiness": ("WP00",)}),
         ("in_progress", "for_review", {"subtasks_complete": False}),
         ("in_review", "approved", {"review_result": None}),
         ("approved", "planned", {"review_ref": None}),
@@ -394,33 +473,33 @@ def test_the_foundation_lifecycle_accepts_every_move_along_its_edges_given_their
 def test_the_foundation_refuses_a_move_without_its_evidence(tmp_path: Path, source: str, target: str, missing: dict[str, object]) -> None:
     import dataclasses
 
-    from specify_cli.core.dependency_graph import DependencyReadiness
+    missing = dict(missing)
 
     foundation = load_mission_definition(_supply(tmp_path, _SOFTWARE_DEV)).lifecycle
     assert foundation is not None
+    unready = cast("tuple[str, ...]", missing.pop("readiness", ()))
     context = dataclasses.replace(_complete_context(source, target), **missing)
-    # The shell gives the recorded lifecycle's ``dependency-ready`` guard its verdict as ``readiness``.
-    readiness = DependencyReadiness(wp_id="WP01", dependencies=("WP00",), unsatisfied=("WP00",)) if missing.get("dependency_ready") is False else None
+    readiness = DependencyReadiness(wp_id="WP01", dependencies=("WP00",), unsatisfied=unready)
 
     assert validate_transition(source, target, context, lifecycle=foundation, readiness=readiness)[0] is False
 
 
 # ---------------------------------------------------------------------------
-# What this Core cannot record, and a Mission with no Work Packages
+# A lifecycle with states of its own, and a Mission with no Work Packages
 # ---------------------------------------------------------------------------
 
 
-def test_the_crossroads_research_inquiry_lifecycle_is_refused_by_name(tmp_path: Path) -> None:
+def test_the_crossroads_research_inquiry_lifecycle_is_read_as_declared(tmp_path: Path) -> None:
     pack = _FIXTURES / "research-inquiry"
     definition = tmp_path / "architectural-research"
     shutil.copytree(pack / "missions" / "architectural-research", definition)
     shutil.copytree(pack / "lifecycles", definition / "lifecycles")
     shutil.copytree(pack / "guards", definition / "guards")
 
-    with pytest.raises(LifecycleNotRecordableError) as refused:
-        load_mission_definition(definition)
+    lifecycle = load_mission_definition(definition).lifecycle
 
-    assert refused.value.error_code == "LIFECYCLE_NOT_RECORDABLE"
+    assert lifecycle is not None and lifecycle.initial == "proposed"
+    assert lifecycle.terminal_states == {"accepted", "rejected"}
 
 
 def _literary_definition(root: Path) -> Path:

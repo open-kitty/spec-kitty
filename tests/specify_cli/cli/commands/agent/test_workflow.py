@@ -254,17 +254,6 @@ def test_workflow_source_has_no_doing_string() -> None:
     )
 
 
-def test_workflow_uses_lane_in_progress_not_doing_string() -> None:
-    """Verify workflow.py uses Lane.IN_PROGRESS for in_progress comparisons."""
-    from specify_cli.cli.commands.agent import workflow as workflow_module
-
-    source_path = Path(inspect.getfile(workflow_module))
-    source_text = source_path.read_text(encoding="utf-8")
-
-    # Verify Lane.IN_PROGRESS is used (not the "doing" alias)
-    assert "Lane.IN_PROGRESS" in source_text, "workflow.py should reference Lane.IN_PROGRESS for in_progress lane comparisons"
-
-
 def test_auto_claim_failure_message_preserves_dependency_reason() -> None:
     """Auto implement must not launder dependency blocking into a generic no-WP error."""
     from specify_cli.cli.commands.agent import workflow as workflow_module

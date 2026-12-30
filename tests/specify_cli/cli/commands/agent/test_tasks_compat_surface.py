@@ -97,7 +97,7 @@ def test_identity_predicate_detects_a_copy() -> None:
 
 
 #: Seam modules that expose nothing on ``tasks`` by design.
-_NO_TASKS_SURFACE = frozenset({"tasks_discontinue", "tasks_verdict_persistence"})
+_NO_TASKS_SURFACE = frozenset({"tasks_discontinue", "tasks_finalize_validation", "tasks_verdict_persistence"})
 
 
 @pytest.mark.parametrize("module_name", sorted(set(_SEAM_MODULES) - _NO_TASKS_SURFACE))

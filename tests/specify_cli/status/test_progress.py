@@ -9,11 +9,11 @@ import pytest
 
 from specify_cli.status.models import Lane, StatusEvent, StatusSnapshot
 from specify_cli.status.progress import (
-    DEFAULT_LANE_WEIGHTS,
     ProgressResult,
     WPProgress,
     compute_weighted_progress,
 )
+from tests._support.standing import served_row
 from tests._support.status_seed import seed_status_event
 
 # ---------------------------------------------------------------------------
@@ -30,13 +30,13 @@ def _make_snapshot(
 ) -> StatusSnapshot:
     """Build a StatusSnapshot directly from a WP->lane mapping."""
     work_packages = {
-        wp_id: {
-            "lane": lane,
-            "actor": "test",
-            "last_transition_at": "2026-01-01T00:00:00+00:00",
-            "last_event_id": f"01TEST{wp_id}",
-            "force_count": 0,
-        }
+        wp_id: served_row(
+            lane,
+            actor="test",
+            last_transition_at="2026-01-01T00:00:00+00:00",
+            last_event_id=f"01TEST{wp_id}",
+            force_count=0,
+        )
         for wp_id, lane in wp_lanes.items()
     }
     summary: dict[str, int] = {lane.value: 0 for lane in Lane}
@@ -72,29 +72,6 @@ def _make_event(
         force=False,
         execution_mode="worktree",
     )
-
-
-# ---------------------------------------------------------------------------
-# Default lane weights
-# ---------------------------------------------------------------------------
-
-
-def test_default_lane_weights_present():
-    """DEFAULT_LANE_WEIGHTS covers every Lane enum member (full-roster map)."""
-    expected_lanes = {lane.value for lane in Lane}
-    assert set(DEFAULT_LANE_WEIGHTS.keys()) == expected_lanes
-
-
-def test_done_weight_is_one():
-    assert DEFAULT_LANE_WEIGHTS["done"] == 1.0
-
-
-def test_planned_weight_is_zero():
-    assert DEFAULT_LANE_WEIGHTS["planned"] == 0.0
-
-
-def test_in_progress_weight_is_30_percent():
-    assert DEFAULT_LANE_WEIGHTS["in_progress"] == pytest.approx(0.3)
 
 
 # ---------------------------------------------------------------------------
@@ -209,13 +186,6 @@ def test_custom_wp_weights_change_percentage():
     snapshot = _make_snapshot("test-feature", {"WP01": "done", "WP02": "planned"})
     result = compute_weighted_progress(snapshot, wp_weights={"WP01": 3.0, "WP02": 1.0})
     assert result.percentage == pytest.approx(75.0)
-
-
-def test_custom_lane_weights_override_defaults():
-    """Custom lane weights replace the default weights."""
-    snapshot = _make_snapshot("test-feature", {"WP01": "in_progress"})
-    result = compute_weighted_progress(snapshot, lane_weights={"in_progress": 0.5})
-    assert result.percentage == pytest.approx(50.0)
 
 
 # ---------------------------------------------------------------------------

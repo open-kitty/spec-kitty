@@ -56,26 +56,3 @@ class TestReviewClaimGuardBehaviour:
         ctx = GuardContext(actor="claude", current_actor="claude")
         ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LIFECYCLE)
         assert ok, f"idempotent re-claim must succeed; error={error}"
-
-
-class TestReviewClaimDoesNotEmitInProgress:
-    """Source-level pin: workflow.review must emit Lane.IN_REVIEW for the
-    review claim, not Lane.IN_PROGRESS."""
-
-    def test_workflow_review_uses_in_review_lane(self) -> None:
-        from pathlib import Path
-
-        repo_root = Path(__file__).resolve().parents[3]
-        # The review command's implementation spans the thin Typer shell
-        # (workflow.py) and its extracted executor (workflow_executor.py) after
-        # the coord-authority trio degod (#2464). The delegation call to the
-        # shared review lifecycle lives wherever the review body sits, so scan
-        # both surfaces rather than pinning the pre-degod file location.
-        agent_dir = repo_root / "src" / "specify_cli" / "cli" / "commands" / "agent"
-        review_impl_text = "\n".join((agent_dir / name).read_text(encoding="utf-8") for name in ("workflow.py", "workflow_executor.py"))
-
-        assert "start_review_status(" in review_impl_text, "workflow.review must delegate the review claim to the shared review lifecycle"
-
-        lifecycle_path = repo_root / "src" / "specify_cli" / "status" / "work_package_lifecycle.py"
-        lifecycle_text = lifecycle_path.read_text(encoding="utf-8")
-        assert "to_lane=Lane.IN_REVIEW" in lifecycle_text, "shared review lifecycle must emit Lane.IN_REVIEW for the review claim"

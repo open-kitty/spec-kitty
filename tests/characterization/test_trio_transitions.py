@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+from tests._support.mission_definition import foundation_lifecycle
 from tests._support.status_seed import start_ledger
 
 from kernel.clock import UTC, datetime, timedelta
@@ -77,7 +78,7 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
 
         def _lane_after(event: StatusEvent) -> str | None:
             seed_status_event(feature_dir, event)
-            snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
+            snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues, foundation_lifecycle().work)
             wp = snapshot.get("WP01")
             return wp.get("lane") if wp else None
 
@@ -124,7 +125,7 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
         )
         activity_issues: list[str] = []
 
-        snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
+        snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues, foundation_lifecycle().work)
 
         assert snapshot["WP01"]["lane"] == "in_progress"
         assert activity_issues == []
@@ -137,7 +138,7 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
 
     def test_a_mission_without_a_ledger_is_refused_by_name(self, tmp_path: Path) -> None:
         with pytest.raises(AcceptanceError, match="MISSION_LEDGER_NOT_FOUND"):
-            _collect_snapshot_wps("trio-mission", self._mission(tmp_path), [])
+            _collect_snapshot_wps("trio-mission", self._mission(tmp_path), [], foundation_lifecycle().work)
 
     def test_a_status_that_cannot_be_read_raises_acceptance_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         def _unreadable(*_args: object, **_kwargs: object) -> object:
@@ -146,14 +147,14 @@ class TestCollectSnapshotWpsAcrossTheDecisionLoop:
         monkeypatch.setattr("specify_cli.status.served_status.read_seam", _unreadable)
 
         with pytest.raises(AcceptanceError, match="could not be read"):
-            _collect_snapshot_wps("trio-mission", self._mission(tmp_path), [])
+            _collect_snapshot_wps("trio-mission", self._mission(tmp_path), [], foundation_lifecycle().work)
 
     def test_a_ledger_without_work_packages_gets_the_bootstrap_hint(self, tmp_path: Path) -> None:
         feature_dir = self._mission(tmp_path)
         start_ledger(feature_dir)
         activity_issues: list[str] = []
 
-        snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues)
+        snapshot = _collect_snapshot_wps("trio-mission", feature_dir, activity_issues, foundation_lifecycle().work)
 
         assert snapshot == {}
         assert len(activity_issues) == 1

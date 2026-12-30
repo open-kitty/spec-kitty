@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from specify_cli import app as root_app
+from tests._support.mission_definition import foundation_lifecycle
 from tests.specify_cli.cli.commands.agent.test_issue_4905_coord_staging import (
     _build_two_lane_coord_mission,
     _commit_wp01_implementation,
@@ -83,7 +84,7 @@ def test_without_a_sync_point_the_remedy_says_why_it_is_a_merge(tmp_path: Path) 
     """A lane with no coordination branch to sync from has no CLI route: a merge, never a rebase, with the reason."""
     from specify_cli.cli.commands.agent.tasks_parsing_validation import _lane_refresh_lines
 
-    lines = _lane_refresh_lines(tmp_path, "kitty/mission-m", "m", "WP01", "for_review", syncs_from_check_branch=False)
+    lines = _lane_refresh_lines(tmp_path, "kitty/mission-m", "m", "WP01", "for_review", syncs_from_check_branch=False, work=foundation_lifecycle().work)
 
     assert "  git merge --no-edit kitty/mission-m" in lines
     assert any(line.startswith("No spec-kitty command refreshes this lane from kitty/mission-m") for line in lines)
@@ -97,7 +98,7 @@ def test_an_approval_move_reopens_the_wp_before_the_refresh(tmp_path: Path, targ
     """A commit after the approval is refused at consolidate, so the route reopens the WP and costs a re-review."""
     from specify_cli.cli.commands.agent.tasks_parsing_validation import _lane_refresh_lines
 
-    lines = _lane_refresh_lines(tmp_path, "kitty/mission-m", "m", "WP01", target, syncs_from_check_branch=syncs)
+    lines = _lane_refresh_lines(tmp_path, "kitty/mission-m", "m", "WP01", target, syncs_from_check_branch=syncs, work=foundation_lifecycle().work)
 
     reopen = "  spec-kitty agent tasks move-task WP01 --to planned --review-feedback-file <file> --mission m"
     reclaim = "  spec-kitty agent action implement WP01 --mission m --agent <agent>"
@@ -133,7 +134,7 @@ def test_an_approved_or_done_dependent_gets_the_reopen_route(tmp_path: Path, sta
     from specify_cli.cli.commands.agent.tasks_dependency_graph import _dependent_rebase_lines
 
     dep, current = _lane_workspaces(tmp_path)
-    text = "\n".join(_dependent_rebase_lines("WP02", dep, current, mission_slug="m", dep_lane=state, has_coordination=True))
+    text = "\n".join(_dependent_rebase_lines("WP02", dep, current, mission_slug="m", dep_lane=state, has_coordination=True, work=foundation_lifecycle().work))
 
     assert "spec-kitty agent tasks move-task WP02 --to planned --review-feedback-file <file> --mission m" in text
     assert "git merge" not in text
@@ -145,7 +146,7 @@ def test_an_in_review_dependent_gets_a_merge_not_a_reentry(tmp_path: Path) -> No
     from specify_cli.cli.commands.agent.tasks_dependency_graph import _dependent_rebase_lines
 
     dep, current = _lane_workspaces(tmp_path)
-    text = "\n".join(_dependent_rebase_lines("WP02", dep, current, mission_slug="m", dep_lane="in_review", has_coordination=True))
+    text = "\n".join(_dependent_rebase_lines("WP02", dep, current, mission_slug="m", dep_lane="in_review", has_coordination=True, work=foundation_lifecycle().work))
 
     assert "git merge --no-edit kitty/lane-a" in text
     assert "action implement" not in text

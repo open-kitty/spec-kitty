@@ -33,7 +33,6 @@ from runtime.next.mission_definition import load_mission_definition
 from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable, _wrap_with_decision_git_log
 from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
-    _count_acceptable_endings,
     board_work_step,
     _resolve_wp_board_action,
     _resolve_wp_board_step_action,
@@ -55,10 +54,6 @@ _MISSION = "char-mission"
 # ---------------------------------------------------------------------------
 # Decision mapping
 # ---------------------------------------------------------------------------
-
-
-def test_count_acceptable_endings_without_tasks_dir_is_zero(tmp_path: Path) -> None:
-    assert _count_acceptable_endings(tmp_path) == 0
 
 
 def test_wp_board_action_declines_when_mission_context_is_unresolvable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

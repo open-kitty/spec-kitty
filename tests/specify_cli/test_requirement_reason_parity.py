@@ -1,22 +1,11 @@
-"""Cross-command reason parity: finalize-tasks / map-requirements / runtime (T038).
+"""``finalize-tasks`` and ``map-requirements`` give one verdict and one reason per requirement reference (T038).
 
-Mission ``requirement-id-grammar-01M3NRCA`` / WP06 / T038 (US3 AC3, SC-007).
-
-WP02 (finalize-tasks), WP03 (map-requirements) and WP04 (the runtime
-readiness check) each independently wired the shared FR-019 verdict table
-into their own lane. WP06's lane base is the first that holds all three
-together, so this is the standing proof, once, that the three production
-entry points agree: the same pass/fail verdict AND -- for every rejected
-ref -- the same shared reason (``malformed`` / ``unknown_spec_id`` /
-``foreign_qualified``, FR-010). Entry points only, never the pure cores
-directly (``runtime_bridge_cores``/``tasks_mapping_core`` helpers).
-
-Carries forward a WP04 review finding: the "a rejected ref never un-maps a
-valid sibling" rule was pinned at cores level only, in WP04's
-``tests/runtime/test_requirement_grammar_parity.py``. This file additionally
-proves it across ALL THREE gates -- the malformed-ref fixture's valid
-sibling ``FR-001`` is asserted MAPPED (never unmapped/missing) in finalize,
-map-requirements AND the runtime.
+Mission ``requirement-id-grammar-01M3NRCA`` / WP06 / T038 (US3 AC3, SC-007). The two commands
+wired the shared FR-019 verdict table separately; this is the standing proof, through their
+production entry points, that they agree: the same pass/fail verdict and, for every rejected
+reference, the same reason (``malformed`` / ``unknown_spec_id`` / ``foreign_qualified``, FR-010),
+with the valid sibling ``FR-001`` still mapped in both. ``spec-kitty next`` no longer keeps a
+third copy of the check (#8447).
 """
 
 from __future__ import annotations
@@ -73,7 +62,7 @@ def _allow_protected_branch_commits(monkeypatch: pytest.MonkeyPatch) -> None:
 def _write_wp_frontmatter(tasks_dir: Path, wp_id: str, refs: list[str]) -> None:
     """One WP file, ``requirement_refs`` authored directly in frontmatter
     (T011's PRIMARY source). Pattern copied from
-    ``tests/runtime/test_requirement_grammar_parity.py::_write_wp_frontmatter``
+    ``tests/runtime/test_finalize_requirement_verdicts.py::_write_wp_frontmatter``
     -- distinct ``owned_files``/``authoritative_surface`` per WP keeps the
     ownership-overlap gate from firing on inferred-default globs."""
     refs_yaml = " []" if not refs else "\n" + "\n".join(f"  - {ref}" for ref in refs)
@@ -105,7 +94,7 @@ def _build_fixture(tmp_path: Path, *, wp01_refs: list[str], wp02_refs: list[str]
 def _invoke_finalize_validate_only(tmp_path: Path, feature_dir: Path):
     """The real ``finalize-tasks --validate-only`` typer command (production
     entry point, never the phase helpers). Patch set copied from
-    ``tests/runtime/test_requirement_grammar_parity.py::
+    ``tests/runtime/test_finalize_requirement_verdicts.py::
     _invoke_finalize_validate_only`` (itself copied from
     ``test_finalize_requirement_id_grammar.py::_invoke_finalize`` -- the
     only existing CliRunner finalize harness that exercises
@@ -172,13 +161,6 @@ def _invoke_map_requirements(tmp_path: Path, *, wp: str, refs: str):
         )
 
 
-def _runtime_findings(feature_dir: Path) -> list[str]:
-    """The SAME function ``runtime_bridge_io.py`` calls for ``spec-kitty next``."""
-    from runtime.next.runtime_bridge_guards import _check_requirement_mapping_ready
-
-    return _check_requirement_mapping_ready(feature_dir)
-
-
 def _last_json(stdout: str) -> dict[str, object]:
     json_lines = [line for line in stdout.splitlines() if line.strip().startswith("{")]
     assert json_lines, f"Expected JSON output, got: {stdout!r}"
@@ -194,11 +176,9 @@ _WP01_REFS = ["FR-001", "FR_009", "FR-099", "other-mission-01KAAAAA#FR-013"]
 _WP02_REFS = ["FR-002"]
 
 
-def test_all_three_gates_agree_same_verdict_and_reason(tmp_path: Path) -> None:
+def test_both_gates_agree_same_verdict_and_reason(tmp_path: Path) -> None:
     """Assertions 1-3 (T038): same pass/fail verdict, same reason per ref,
-    and the valid sibling FR-001 is unmapped/missing in NO gate (the WP04
-    review finding, carried forward here to all three gates, not just the
-    cores)."""
+    and the valid sibling FR-001 is unmapped/missing in neither gate."""
     # A fresh copy per gate: map-requirements writes to disk.
     finalize_dir = _build_fixture(tmp_path / "finalize", wp01_refs=_WP01_REFS, wp02_refs=_WP02_REFS)
     finalize_result = _invoke_finalize_validate_only(tmp_path / "finalize", finalize_dir)
@@ -210,13 +190,9 @@ def test_all_three_gates_agree_same_verdict_and_reason(tmp_path: Path) -> None:
     map_result = _invoke_map_requirements(tmp_path / "maprq", wp="WP02", refs="SC-001")
     map_payload = _last_json(map_result.stdout)
 
-    runtime_dir = _build_fixture(tmp_path / "runtime", wp01_refs=_WP01_REFS, wp02_refs=_WP02_REFS)
-    runtime_findings = _runtime_findings(runtime_dir)
-
-    # 1. Same verdict: all three gates fail.
+    # 1. Same verdict: both gates fail.
     assert finalize_result.exit_code == 1, finalize_result.stdout
     assert map_result.exit_code == 1, map_result.stdout
-    assert runtime_findings != []
 
     # 2. Same reason per ref.
     wp01_rejections = finalize_payload["rejected_requirement_refs"]["WP01"]  # type: ignore[index]
@@ -229,34 +205,25 @@ def test_all_three_gates_agree_same_verdict_and_reason(tmp_path: Path) -> None:
     assert "FR-099" in stale_reasons["unknown_spec_id"]
     assert "other-mission-01KAAAAA#FR-013" in stale_reasons["foreign_qualified"]
 
-    runtime_text = " ".join(runtime_findings)
-    assert "FR_009 (malformed)" in runtime_text
-    assert "FR-099 (unknown_spec_id)" in runtime_text
-    # The runtime reports only FAILING reasons (FR-010): foreign_qualified
-    # never fails, so the citation never appears as a rejected entry.
-    assert "other-mission-01KAAAAA#FR-013" not in runtime_text
-
     # 3. Valid sibling FR-001 counts in every gate: never unmapped/missing.
     assert "FR-001" not in finalize_payload.get("unmapped_functional_requirements", [])  # type: ignore[operator]
     assert "WP01" not in finalize_payload.get("missing_requirement_refs_wps", [])  # type: ignore[operator]
     assert "FR-001" not in stale_reasons["malformed"]
     assert "FR-001" not in stale_reasons["unknown_spec_id"]
-    assert "unmapped gated requirements: FR-001" not in runtime_text
-    assert "missing refs for WPs: WP01" not in runtime_text
 
 
 # ---------------------------------------------------------------------------
 # Positive control (same builder): only the valid ref + a foreign citation.
-# All three gates pass; finalize still reports the citation as
+# Both gates pass; finalize still reports the citation as
 # foreign_qualified (never silently dropped even on the passing path).
 # ---------------------------------------------------------------------------
 
 _WP01_REFS_CONTROL = ["FR-001", "other-mission-01KAAAAA#FR-013"]
 
 
-def test_positive_control_all_three_gates_pass(tmp_path: Path) -> None:
+def test_positive_control_both_gates_pass(tmp_path: Path) -> None:
     """Assertion 4 (T038): same builder, WP01 refs trimmed to the valid ref
-    plus a foreign citation -- all three gates pass, and finalize still
+    plus a foreign citation -- both gates pass, and finalize still
     reports the citation as ``foreign_qualified``."""
     finalize_dir = _build_fixture(tmp_path / "finalize", wp01_refs=_WP01_REFS_CONTROL, wp02_refs=_WP02_REFS)
     finalize_result = _invoke_finalize_validate_only(tmp_path / "finalize", finalize_dir)
@@ -265,12 +232,8 @@ def test_positive_control_all_three_gates_pass(tmp_path: Path) -> None:
     _build_fixture(tmp_path / "maprq", wp01_refs=_WP01_REFS_CONTROL, wp02_refs=_WP02_REFS)
     map_result = _invoke_map_requirements(tmp_path / "maprq", wp="WP02", refs="SC-001")
 
-    runtime_dir = _build_fixture(tmp_path / "runtime", wp01_refs=_WP01_REFS_CONTROL, wp02_refs=_WP02_REFS)
-    runtime_findings = _runtime_findings(runtime_dir)
-
     assert finalize_result.exit_code == 0, finalize_result.stdout
     assert map_result.exit_code == 0, map_result.stdout
-    assert runtime_findings == []
 
     assert finalize_payload["rejected_requirement_refs"]["WP01"] == [  # type: ignore[index]
         {"ref": "other-mission-01KAAAAA#FR-013", "reason": "foreign_qualified"}

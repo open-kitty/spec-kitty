@@ -62,6 +62,7 @@ from tests._support.mission_definition import foundation_lifecycle
 from tests._support.status_seed import seed_status_event, seed_status_events, start_ledger
 from tests._support.tasks_transition_request import base_request as _base_request
 from tests.mocked_env import setup_mocked_env
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.fast
 
@@ -229,7 +230,7 @@ def _implementer_of_record_past_a_seed() -> str | None:
         _ev(3, Lane.IN_PROGRESS, Lane.FOR_REVIEW, _IMPL),
         _ev(4, Lane.PLANNED, Lane.CLAIMED, "migration:backfill_runtime_state"),
     ]
-    implementer: str | None = latest_implementer_actor(events, "WP01")
+    implementer: str | None = latest_implementer_actor(events, "WP01", pinned_work())
     return implementer
 
 
@@ -254,9 +255,9 @@ def test_reviewer_arm_admits_a_third_tool_past_an_appended_seed() -> None:
     assert _guard_agent_ownership(req) is None
 
 
-@pytest.mark.parametrize("target", ["in_review", "approved", "planned"])
+@pytest.mark.parametrize("target", ["in_review", "approved"])
 def test_reviewer_arm_allows_for_review_hops(target: str) -> None:
-    req = _role_request("for_review", target, _REVW, _IMPL, feedback_provided=target == "planned")
+    req = _role_request("for_review", target, _REVW, _IMPL)
     assert _ownership_role_allowance(req) is True
     assert _guard_agent_ownership(req) is None
 
@@ -585,11 +586,29 @@ def test_blocked_resume_hint_is_fsm_gated_not_hardcoded(monkeypatch: pytest.Monk
     import specify_cli.cli.commands.agent.tasks_transition_core as core
 
     lifecycle = foundation_lifecycle()
-    without_resume = dataclasses.replace(lifecycle, edges={edge: value for edge, value in lifecycle.edges.items() if edge != ("blocked", "in_progress")})
+    resume = ("blocked", "in_progress")
+    without_resume = dataclasses.replace(
+        lifecycle,
+        edges={edge: value for edge, value in lifecycle.edges.items() if edge != resume},
+        steps=tuple(dataclasses.replace(step, moves=tuple(move for move in step.moves if move != resume)) for step in lifecycle.steps),
+    )
 
-    message = core._planned_rollback_message("WP01", "blocked", "planned", without_resume)
+    message = core._planned_rollback_message(_base_request(target_lane="planned", old_lane="blocked", lifecycle=without_resume))
     assert "--to in_progress" not in message
     assert "Legal targets from 'blocked': --to canceled." in message
+
+
+def test_sending_work_back_to_a_reachable_state_asks_for_the_feedback_file() -> None:
+    """A Mission may send reviewed work back to its working state only; the initial state is then no part of the answer."""
+    import specify_cli.cli.commands.agent.tasks_transition_core as core
+
+    lifecycle = foundation_lifecycle()
+    to_initial = ("in_review", "planned")
+    only_rework = dataclasses.replace(lifecycle, edges={edge: value for edge, value in lifecycle.edges.items() if edge != to_initial})
+
+    message = core._planned_rollback_message(_base_request(target_lane="in_progress", old_lane="in_review", lifecycle=only_rework))
+    assert "--to in_progress --review-feedback-file" in message
+    assert "not reachable" not in message
 
 
 @pytest.mark.parametrize("source_lane", ["canceled", "done"])

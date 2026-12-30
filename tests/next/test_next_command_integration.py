@@ -60,6 +60,7 @@ def _scaffold_project(
     tmp_path: Path,
     mission_slug: str = "042-test-feature",
     mission_type: str = "software-dev",
+    definition: Path | None = None,
 ) -> Path:
     """Scaffold a minimal spec-kitty project with a feature."""
     repo_root = tmp_path / "project"
@@ -94,7 +95,7 @@ def _scaffold_project(
     )
     if mission_type in PINNED_MISSION_TYPES:
         # ``agent mission create`` records the definition the Mission runs from (FR-003).
-        record_mission_type(feature_dir, mission_type)
+        record_mission_type(feature_dir, mission_type, source=definition)
     start_ledger(feature_dir)
 
     return repo_root
@@ -671,18 +672,12 @@ class TestNextCommandCLI:
 
         This drives the genuine ``decide_next`` -> ``evaluate_guards_strict``
         -> presence path (no hand-fed ``guard_failure_paths``, no patched
-        resolver) to a real composed-``tasks`` guard failure that combines
-        BOTH failure shapes in one decision: ``tasks.md`` is genuinely
-        missing (an artifact-presence failure) and WP01 genuinely has no
-        ``dependencies`` field (a free-form, non-artifact failure). Only the
-        first may grow a ``looked for`` line, and it must name the real
-        ``tasks.md`` path the presence check actually reads — never a path
-        built from the WP-dependency message text.
+        resolver) to a real guard failure of the ``tasks`` step: its declared
+        output ``tasks.md`` is missing. The ``looked for`` line names the real
+        path the presence check reads.
         """
         repo_root = _scaffold_project(tmp_path)
         feature_dir = repo_root / "kitty-specs" / "042-test-feature"
-        # No frontmatter `dependencies:` field on WP01 -- a genuine, real
-        # non-artifact guard failure (`_first_missing_dependency_failure`).
         _add_wp_files(feature_dir, {"WP01": "planned"})
         # Advance the real runtime to the composed "tasks" step without ever
         # writing tasks.md at the feature root, so its own presence check
@@ -696,16 +691,11 @@ class TestNextCommandCLI:
         )
 
         assert "Required artifact missing: tasks.md" in result.output
-        assert "missing 'dependencies' in frontmatter" in result.output
-        # (a) the genuinely missing artifact shows the real, repo-relative
+        # The genuinely missing artifact shows the real, repo-relative
         # path the presence check actually reads.
         assert "- tasks.md: looked for kitty-specs/042-test-feature/tasks.md" in result.output
-        # (b) the non-artifact WP-dependency failure shows no "looked for"
-        # line at all -- in particular never one built from its own message
-        # text (the pre-fix fabrication this pins against).
         looked_for_lines = [line for line in result.output.splitlines() if "looked for" in line]
         assert len(looked_for_lines) == 1, looked_for_lines
-        assert "dependencies" not in looked_for_lines[0]
 
     def test_nonexistent_feature_blocked(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Non-existent feature returns blocked with exit code 1."""

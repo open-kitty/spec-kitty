@@ -18,6 +18,7 @@ import pytest
 from specify_cli.cli.commands import implement_claim
 from specify_cli.git.commit_helpers import SafeCommitHeadMismatch
 from tests._support.git_cli import git_out
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -57,7 +58,8 @@ def planned_wp_on_topic(monkeypatch: pytest.MonkeyPatch) -> None:
     """The WP is ``planned`` and the seam's PRIMARY write target is the topic branch."""
     import specify_cli.status as status_pkg
 
-    monkeypatch.setattr(status_pkg, "resolve_status_read", lambda *_a, **_k: object())
+    monkeypatch.setattr(status_pkg, "resolve_status_read", lambda *_a, **_k: SimpleNamespace(parser_dir=None))
+    monkeypatch.setattr(status_pkg, "resolve_mission_work", lambda *_a, **_k: foundation_lifecycle().work)
     monkeypatch.setattr(status_pkg, "materialize_status", lambda *_a, **_k: SimpleNamespace(work_packages={"WP01": {"lane": "planned"}}))
     seam = SimpleNamespace(write_target=lambda _kind: SimpleNamespace(ref=_TOPIC))
     monkeypatch.setattr(implement_claim, "placement_seam", lambda *_a, **_k: seam)
@@ -98,7 +100,7 @@ def _claim(repo: Path, feature_dir: Path, *, auto_commit: bool) -> None:
         mission_slug=_SLUG,
         wp_id="WP01",
         auto_commit=auto_commit,
-        status_result=SimpleNamespace(status_changed=True),
+        status_result=SimpleNamespace(status_changed=True, to_lane="in_progress"),
         meta_written=True,
     )
 

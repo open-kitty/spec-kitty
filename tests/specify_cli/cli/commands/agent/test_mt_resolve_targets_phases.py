@@ -25,6 +25,7 @@ from specify_cli.cli.commands.agent import tasks, tasks_move_task, workflow
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.status import Lane
 from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -132,7 +133,7 @@ def _state(**overrides: Any) -> _MoveTaskState:
         "json_output": True,
     }
     kwargs.update(overrides)
-    return _MoveTaskState(**kwargs)
+    return _MoveTaskState(**kwargs, lifecycle=foundation_lifecycle())
 
 
 def _resolve(h: Harness, st: _MoveTaskState) -> None:
@@ -284,19 +285,3 @@ def test_resolve_binding_picks_the_role_by_target(harness: Harness, to: str, act
     assert tasks_move_task._mt_resolve_binding(st) == "binding"
     assert harness.kwargs["_resolve_dispatch_binding"]["action"] == action
     assert "placement_seam" not in harness.calls
-
-
-@pytest.mark.parametrize("lane", [Lane.DONE, Lane.CANCELED, Lane.BLOCKED])
-def test_owned_source_lane_is_only_checked_for_an_owned_checkout(lane: Lane) -> None:
-    st = _state()
-    st.old_lane = lane
-
-    tasks_move_task._mt_require_owned_source_lane(st)
-
-
-@pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED])
-def test_owned_source_lane_accepts_the_review_lifecycle(harness: Harness, lane: Lane) -> None:
-    st = _state(owned=_owned(harness))
-    st.old_lane = lane
-
-    tasks_move_task._mt_require_owned_source_lane(st)

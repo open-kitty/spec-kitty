@@ -21,7 +21,6 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANC
 from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH
 from specify_cli.core.mission_creation import create_mission_core
-from runtime.next.lifecycle_definition import LifecycleNotRecordableError
 from runtime.next.mission_definition import MissionDefinitionIdMismatchError
 from tests.core.test_charter_provider import _authored, _install, _lifecycle, _served_foundation, _Service
 
@@ -99,15 +98,15 @@ def test_the_mission_runs_the_step_transitions_charter_put_in_force(governed_rep
     assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("specify", "more_evidence"), ("end", None)]
 
 
-def test_a_served_lifecycle_core_cannot_record_refuses_the_create_by_name(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # FR-002, C-005: research-inquiry's states are outside what Events 12 records. The create refuses by name,
-    # as for a locally supplied copy, and records no Mission that would run without its lifecycle.
+def test_a_served_lifecycle_with_states_of_its_own_is_recorded(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # #8712: no state research-inquiry names is one of the foundation's.
     _install(monkeypatch, _Service(lifecycle=_lifecycle()))
 
-    with pytest.raises(LifecycleNotRecordableError, match="'proposed'"):
-        create_mission_core(governed_repo, "demo", **_CREATE)
+    created = create_mission_core(governed_repo, "demo", **_CREATE)
 
-    assert list((governed_repo / "kitty-specs").iterdir()) == []
+    definition = frozen_definition(created.feature_dir)
+    assert definition is not None and definition.lifecycle is not None
+    assert (definition.lifecycle.id, definition.lifecycle.initial) == ("research-inquiry", "proposed")
 
 
 def test_a_served_foundation_lifecycle_is_recorded_in_the_mission(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -395,6 +395,29 @@ def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[s
     return directory
 
 
+def with_blocking_outputs(directory: Path, step_id: str, *patterns: str) -> Path:
+    """Declare ``patterns`` blocking outputs of ``step_id`` in the definition under ``directory``; returns ``directory``."""
+    path = next(directory.glob("*.mission-type.yaml"))
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    step = next(step for step in data["steps"] if step["id"] == step_id)
+    step.setdefault("expected_output_artifacts", []).extend(
+        {"artifact_key": f"output.{step_id}.{index}", "artifact_class": "output", "path_pattern": pattern, "blocking": True}
+        for index, pattern in enumerate(patterns)
+    )
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return directory
+
+
+def pinned_with_analysis_report(directory: Path) -> Path:
+    """Copy the pinned software-dev into ``directory`` with ``analyze`` declaring ``analysis-report.md`` blocking.
+
+    What open-kitty/open-packs#575 declares; the pinned release predates it, and Core checks
+    the report only where a step declares it.
+    """
+    shutil.copytree(pinned_definitions() / "software-dev", directory)
+    return with_blocking_outputs(directory, "analyze", "analysis-report.md")
+
+
 def pinned_with_work_packages(directory: Path, mission_type: str) -> Path:
     """Copy the pinned ``mission_type`` into ``directory`` with the foundation work-package lifecycle added.
 

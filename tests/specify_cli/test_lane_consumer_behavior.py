@@ -121,7 +121,7 @@ def test_worktree_topology_unseeded_wp_reads_as_planned(
     """
     _repo, feature_dir, _mission_slug = unseeded_mission_repo
 
-    assert _read_canonical_lane_or_default(feature_dir, "WP01") == "planned"
+    assert _read_canonical_lane_or_default(feature_dir, "WP01", "planned") == "planned"
 
 
 # ---------------------------------------------------------------------------

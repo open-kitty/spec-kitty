@@ -22,6 +22,7 @@ from specify_cli.status.review_roles import (
     profileless_identity_warning,
 )
 from specify_cli.status.work_package_lifecycle import ActorClass, classify_actor, is_participant, is_stand_in
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.unit
 
@@ -88,20 +89,20 @@ def _rejected_by_reviewer() -> list[StatusEvent]:
 def test_a_recovery_claim_alone_names_no_implementer() -> None:
     events = _claimed_by(RECOVERY)
 
-    assert implementer_identities(events, "WP01") == ()
-    assert latest_implementer_event(events, "WP01") is None
+    assert implementer_identities(events, "WP01", pinned_work()) == ()
+    assert latest_implementer_event(events, "WP01", pinned_work()) is None
 
 
 def test_a_recovery_claim_after_a_rejection_leaves_the_record_unchanged() -> None:
     events = [*_rejected_by_reviewer(), *_claimed_by(RECOVERY)]
 
-    assert implementer_identities(events, "WP01") == (JENNY_ID,)
+    assert implementer_identities(events, "WP01", pinned_work()) == (JENNY_ID,)
 
 
 def test_a_recovery_hop_of_a_claimed_work_package_adds_no_second_implementer() -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, JENNY), _ev(Lane.CLAIMED, Lane.IN_PROGRESS, RECOVERY)]
 
-    implementers = implementer_identities(events, "WP01")
+    implementers = implementer_identities(events, "WP01", pinned_work())
 
     assert implementers == (JENNY_ID,)
     assert independent_of_implementers(implementers, RENATA_ID)
@@ -111,7 +112,7 @@ def test_the_implementer_cannot_approve_its_own_work_after_a_recovery() -> None:
     """The self-approval case: recovery re-claims the rejected work package, the implementer resubmits."""
     events = [*_rejected_by_reviewer(), *_claimed_by(RECOVERY), _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, JENNY)]
 
-    implementers = implementer_identities(events, "WP01")
+    implementers = implementer_identities(events, "WP01", pinned_work())
 
     assert not independent_of_implementers(implementers, JENNY_ID)
     assert independent_of_implementers(implementers, RENATA_ID)
@@ -122,7 +123,7 @@ def test_the_submitter_is_the_implementer_when_no_claim_names_one(claimant: dict
     """A work package only a system or placeholder actor claimed stays approvable, by someone else."""
     events = [*_claimed_by(claimant), _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, JENNY)]
 
-    implementers = implementer_identities(events, "WP01")
+    implementers = implementer_identities(events, "WP01", pinned_work())
 
     assert implementers == (JENNY_ID,)
     assert independent_of_implementers(implementers, RENATA_ID)
@@ -142,7 +143,7 @@ def test_a_reviewer_handing_its_own_rework_in_never_becomes_the_implementer() ->
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, RENATA),
     ]
 
-    implementers = implementer_identities(events, "WP01")
+    implementers = implementer_identities(events, "WP01", pinned_work())
 
     assert implementers == ()
     assert not independent_of_implementers(implementers, JENNY_ID)
@@ -151,7 +152,7 @@ def test_a_reviewer_handing_its_own_rework_in_never_becomes_the_implementer() ->
 def test_a_forced_submission_names_no_implementer() -> None:
     events = [*_claimed_by(USER), _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, JENNY, force=True)]
 
-    assert implementer_identities(events, "WP01") == ()
+    assert implementer_identities(events, "WP01", pinned_work()) == ()
 
 
 def test_a_review_handback_names_no_implementer() -> None:
@@ -163,14 +164,14 @@ def test_a_review_handback_names_no_implementer() -> None:
         _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, JENNY),
     ]
 
-    assert implementer_identities(events, "WP01") == ()
+    assert implementer_identities(events, "WP01", pinned_work()) == ()
 
 
 def test_a_real_claim_still_decides_over_a_later_submitter() -> None:
     """A submission creates the record only when there is none: it never replaces a claim."""
     events = [*_claimed_by(JENNY), _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, {**RENATA, "role": "implementer"})]
 
-    assert implementer_identities(events, "WP01")[0] == JENNY_ID
+    assert implementer_identities(events, "WP01", pinned_work())[0] == JENNY_ID
 
 
 def test_a_system_actor_gets_no_profileless_identity_warning() -> None:

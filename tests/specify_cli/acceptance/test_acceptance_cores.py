@@ -55,11 +55,8 @@ from specify_cli.acceptance import (
     _recover_normalized_text,
 )
 from specify_cli.task_utils import WorkPackage
-from tests._support.mission_definition import foundation_lifecycle
-from tests._support.standing import served_row
+from tests._support.standing import pinned_work, served_row
 
-#: The lifecycle the strict gate's repair moves are named from: the foundation one the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
 
 pytestmark = [pytest.mark.unit]
 
@@ -107,7 +104,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == [
@@ -137,7 +134,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer="claude",
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == []
@@ -147,7 +144,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent="authored-only")
 
         _state, issues = build_work_package_state(
-            wp, "WP01", served_row("approved", agent="slot-only"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved", agent="slot-only"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, work=pinned_work()
         )
 
         assert issues == [
@@ -169,7 +166,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == []
@@ -187,7 +184,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert (
@@ -207,7 +204,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer=None,
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert state.has_operator_provenance is False
@@ -222,7 +219,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent=None)
 
         state, issues = build_work_package_state(
-            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude::", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude::", work=pinned_work()
         )
 
         assert issues == []
@@ -232,7 +229,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent=None)
 
         _state, issues = build_work_package_state(
-            wp, "WP01", served_row("canceled", reason_source="operator"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE
+            wp, "WP01", served_row("canceled", reason_source="operator"), wp_path_root=tmp_path, strict_metadata=True, implementer=None, work=pinned_work()
         )
 
         assert issues == []
@@ -252,7 +249,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer="claude::",
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == []
@@ -263,7 +260,7 @@ class TestBuildWorkPackageState:
     def test_the_repair_names_the_implementing_claim_the_state_machine_allows(self, tmp_path: Path, lane: str, target: str) -> None:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md", agent=None, assignee="a", shell_pid="1")
 
-        _state, issues = build_work_package_state(wp, "WP01", {"lane": lane}, wp_path_root=tmp_path, strict_metadata=True, implementer=None, lifecycle=LIFECYCLE)
+        _state, issues = build_work_package_state(wp, "WP01", {"lane": lane}, wp_path_root=tmp_path, strict_metadata=True, implementer=None, work=pinned_work())
 
         assert issues[0] == (
             "WP01: missing agent in canonical runtime state (no implementing claim recorded; run "
@@ -280,7 +277,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=False,
             implementer=None,
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == []
@@ -305,7 +302,7 @@ class TestBuildWorkPackageState:
             wp_path_root=tmp_path,
             strict_metadata=True,
             implementer="resolved-agent",
-            lifecycle=LIFECYCLE,
+            work=pinned_work(),
         )
 
         assert issues == []
@@ -319,7 +316,7 @@ class TestBuildWorkPackageState:
     def test_canonical_lane_none_buckets_to_planned(self, tmp_path: Path) -> None:
         wp = _wp(path=tmp_path / "tasks" / "WP01.md")
 
-        state, _issues = build_work_package_state(wp, "WP01", None, wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE)
+        state, _issues = build_work_package_state(wp, "WP01", None, wp_path_root=tmp_path, strict_metadata=True, implementer="claude", work=pinned_work())
 
         assert state.lane == "planned"
         assert state.has_lane_entry is False
@@ -330,7 +327,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=wp_path)
 
         state, _issues = build_work_package_state(
-            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", work=pinned_work()
         )
 
         assert state.path == str(Path("kitty-specs") / "trio-mission" / "tasks" / "WP01.md")
@@ -339,7 +336,7 @@ class TestBuildWorkPackageState:
         wp = _wp(path=tmp_path / "WP01.md", title='"Quoted Title"')
 
         state, _issues = build_work_package_state(
-            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", lifecycle=LIFECYCLE
+            wp, "WP01", served_row("approved"), wp_path_root=tmp_path, strict_metadata=True, implementer="claude", work=pinned_work()
         )
 
         assert state.title == "Quoted Title"

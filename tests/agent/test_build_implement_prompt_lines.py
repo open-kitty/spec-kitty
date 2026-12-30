@@ -82,6 +82,7 @@ def test_feedback_present_renders_reference_and_read_instruction(tmp_path: Path)
     pointer = f"review-cycle://{mission_slug}/WP01/review-cycle-2.md"
 
     lines = build_implement_prompt_lines(
+        governed_step="implement",
         normalized_wp_id="WP01",
         wp=_wp(repo, mission_slug),
         workspace=_workspace(repo, mission_slug),
@@ -113,6 +114,7 @@ def test_feedback_absent_renders_no_crash_no_spurious_feedback(tmp_path: Path) -
     mission_slug = "001-test-mission"
 
     lines = build_implement_prompt_lines(
+        governed_step="implement",
         normalized_wp_id="WP01",
         wp=_wp(repo, mission_slug),
         workspace=_workspace(repo, mission_slug),
@@ -151,6 +153,7 @@ def test_implement_footer_recipe_names_lane_branch_not_target_branch(tmp_path: P
     workspace = _workspace(repo, mission_slug)
 
     lines = build_implement_prompt_lines(
+        governed_step="implement",
         normalized_wp_id="WP01",
         wp=_wp(repo, mission_slug),
         workspace=workspace,
@@ -195,6 +198,7 @@ def _real_lane(repo: Path, mission_slug: str) -> Path:
 
 def _implement_prompt(repo: Path, mission_slug: str, workspace: ResolvedWorkspace) -> str:
     lines = build_implement_prompt_lines(
+        governed_step="implement",
         normalized_wp_id="WP01",
         wp=_wp(repo, mission_slug),
         workspace=workspace,

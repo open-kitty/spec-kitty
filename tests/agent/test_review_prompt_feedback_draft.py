@@ -74,6 +74,7 @@ def _render_prompt(repo: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     wp = _work_package(repo)
     feedback_path = review_feedback_source_path(wp.path.parent.parent / "tasks" / _WP_SLUG, 1)
     lines = workflow_executor.build_review_prompt_lines(
+        governed_step="review",
         normalized_wp_id="WP01",
         wp=wp,
         workspace=_workspace(repo),

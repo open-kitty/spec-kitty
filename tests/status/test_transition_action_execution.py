@@ -136,8 +136,8 @@ def _in_progress_mission(root: Path, actions: list[dict[str, Any]], *, granted: 
     return repo, feature_dir
 
 
-def _move_to_blocked(*, force: bool = False, json_output: bool = False) -> Any:
-    args = ["move-task", "WP01", "--to", "blocked", "--mission", _PARITY_MISSION_SLUG, "--agent", "claude", "--no-auto-commit"]
+def _move_to_blocked(*, force: bool = False, json_output: bool = False, extra: tuple[str, ...] = ()) -> Any:
+    args = ["move-task", "WP01", "--to", "blocked", "--mission", _PARITY_MISSION_SLUG, "--agent", "claude", "--no-auto-commit", *extra]
     if force:
         args += ["--force", "--note", "forced to check that force bridges guards only"]
     if json_output:
@@ -183,7 +183,7 @@ def test_a_land_action_outside_consolidation_is_refused_and_names_consolidate(tm
     events_before = read_events(feature_dir)
     monkeypatch.chdir(repo)
 
-    refused = _move_to_blocked(force=True)
+    refused = _move_to_blocked(force=True, extra=("--done-override-reason", "the work landed by hand"))
 
     assert refused.exit_code != 0
     output = _flat(refused.stdout)

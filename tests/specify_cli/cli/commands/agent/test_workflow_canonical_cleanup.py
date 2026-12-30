@@ -501,7 +501,8 @@ class TestReviewHardFailNoCanonical:
         )
 
         assert result.exit_code != 0
-        assert "still being implemented" in result.stdout
+        assert "is in lane 'in_progress', which is not up for review" in result.stdout
+        assert "hand it in: spec-kitty agent tasks move-task WP01 --to for_review" in result.stdout
 
 
 class TestPlanningArtifactWorkflowPrompt:

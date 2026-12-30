@@ -10,6 +10,7 @@ Charter supplies is written so Core's executor reads it as it reads any other.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import enum
 import json
 import sys
@@ -27,7 +28,6 @@ from openkitty_charter_client import models
 
 from runtime.next.lifecycle_definition import (
     GuardNotApplicableToStepError,
-    LifecycleNotRecordableError,
     WorkPackageLifecycleMissingError,
 )
 from runtime.next.mission_definition import DEFINITION_SUFFIX, load_mission_definition, uncarried_assets
@@ -558,7 +558,7 @@ def _served_foundation() -> dict[str, Any]:
             var_from=source,
             to=item["to"],
             event=item.get("event", "next"),
-            guards=[_served_entry(entry["ref"]) for entry in item.get("guard", [])],
+            guards=[_served_entry(entry["ref"], config=entry.get("config")) for entry in item.get("guard", [])],
             actions=[],
             authority=item.get("authority"),
         )
@@ -642,8 +642,8 @@ def test_a_served_lifecycle_and_its_guards_are_recorded_and_reload_as_served(est
     assert recorded.lifecycle_pack == "foundation"
     definition = load_mission_definition(recorded.directory)
     authored = _authored_foundation(tmp_path)
-    assert definition.lifecycle is not None
-    assert definition.lifecycle == authored.lifecycle
+    assert definition.lifecycle is not None and authored.lifecycle is not None
+    assert replace(definition.lifecycle, steps=()) == replace(authored.lifecycle, steps=())
     plan = definition.step("plan")
     assert plan is not None
     assert (plan.work_package_moves, plan.completes_when) == ((("planned", "claimed"),), ("for_review", "in_review"))
@@ -687,7 +687,6 @@ def _builtin_guard(guard_id: str) -> Any:
 @pytest.mark.parametrize(
     ("served", "refusal", "named"),
     [
-        ({"lifecycle": _lifecycle()}, LifecycleNotRecordableError, "'proposed'"),
         ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, WorkPackageLifecycleMissingError, "'work_package_moves'"),
         ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, WorkPackageLifecycleMissingError, "'completes_when'"),
         (
@@ -699,7 +698,7 @@ def _builtin_guard(guard_id: str) -> Any:
             "'dependency-ready'",
         ),
     ],
-    ids=["unrecordable-lifecycle", "moves", "completes-when", "implicit-transition-guard"],
+    ids=["moves", "completes-when", "implicit-transition-guard"],
 )
 def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
     established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], refusal: type[Exception], named: str
@@ -1092,7 +1091,7 @@ def test_a_served_edge_authority_is_recorded_and_reloads_as_authored(established
     assert served is not None and authored is not None
     assert len(into_blocked) > 1
     assert {edge: e.authority for edge, e in served.edges.items() if e.authority} == {(t.var_from, "blocked"): "operator" for t in into_blocked}
-    assert served == authored
+    assert replace(served, steps=()) == replace(authored, steps=())
 
 
 @pytest.mark.parametrize("uri", ["ldap://directory.example/ou=deciders", None], ids=["named", "none-named"])

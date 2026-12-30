@@ -29,6 +29,7 @@ from specify_cli.cli.commands.agent import tasks_move_task
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.review.baseline import BaselineTestResult
 from specify_cli.status import Lane
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -59,6 +60,7 @@ def _make_state(*, coord_husk: Path) -> _MoveTaskState:
         auto_commit=None,
         json_output=True,
         skip_pre_review_gate=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.target_lane = Lane.FOR_REVIEW
     st.main_repo_root = coord_husk.parent / "main-repo-root"

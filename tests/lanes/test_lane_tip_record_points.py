@@ -43,6 +43,7 @@ from specify_cli.policy.lane_tip_recorder import install_lane_tip_recorder
 from tests._support.mission_definition import ensure_recorded_lifecycle
 from tests._support.wp_ownership import work_package_owning
 from tests.lane_test_utils import derive_mission_id
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -149,6 +150,7 @@ def test_for_review_auto_commit_records_tip_despite_foreign_hook(tmp_path: Path,
         skip_review_artifact_check=False,
         auto_commit=True,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     st.main_repo_root = repo
     st.mission_slug = mission_slug

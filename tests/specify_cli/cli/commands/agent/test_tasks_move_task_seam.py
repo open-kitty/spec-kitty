@@ -55,6 +55,10 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
 from specify_cli.status import Lane, ReviewResult, ReviewResultLookup, StatusEvent
 from specify_cli.status.resolved_binding import ResolvedBinding
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import foundation_lifecycle
+from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests.runtime._next_mission_scaffold import direct_on_main_meta
+import json
 
 pytestmark = pytest.mark.fast
 
@@ -94,7 +98,7 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
     }
     field_overrides = {k: v for k, v in overrides.items() if k in kwargs}
     kwargs.update(field_overrides)
-    st = _MoveTaskState(**kwargs)
+    st = _MoveTaskState(**kwargs, lifecycle=foundation_lifecycle())
     for key, value in overrides.items():
         if key not in field_overrides:
             setattr(st, key, value)
@@ -126,6 +130,9 @@ def test_mt_resolve_targets_dispatch_binding_action_by_target(tmp_path: Path, to
     ``_mt_approval_policy_metadata``'s ``policy_metadata`` sidecar. Every
     other target's resolution is unchanged (regression guard)."""
     # Explicit --no-auto-commit keeps the pre-gate (a git probe) out of the way.
+    mission_dir = tmp_path / "kitty-specs" / "034-feature"
+    ensure_recorded_lifecycle(mission_dir)
+    (mission_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     st = _make_state(to=to, auto_commit=False)
     ports = MagicMock()
     ports.coord.feature_write_dir.side_effect = _StopFlow
@@ -501,6 +508,7 @@ def test_persist_approved_review_cycle_writes_first_pass_when_no_prior_cycle(
     verdict`` (retired) to ``event_sourced_review_result``.
     """
     st = _make_state(to="approved")
+    st.target_lane = Lane.APPROVED
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.task_id = "WP01"
@@ -528,6 +536,7 @@ def test_persist_approved_review_cycle_quotes_reviewer_in_reproduction_command(
 ) -> None:
     """#6654: a multi-word reviewer with shell metacharacters must replay as ONE ``--agent`` argument."""
     st = _make_state(to="approved", reviewer=reviewer)
+    st.target_lane = Lane.APPROVED
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.task_id = "WP01"
@@ -562,6 +571,7 @@ def test_persist_approved_review_cycle_noop_on_malformed_slot(tmp_path: Path) ->
     closed rather than fabricate a verdict, and this writer must not paper
     over that ambiguity with a synthesized approval write."""
     st = _make_state(to="approved")
+    st.target_lane = Lane.APPROVED
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.task_id = "WP01"
@@ -580,6 +590,7 @@ def test_persist_approved_review_cycle_noop_on_malformed_slot(tmp_path: Path) ->
 def test_persist_approved_review_cycle_noop_when_latest_already_approved(tmp_path: Path) -> None:
     """The event-sourced verdict is already ``approved`` -> no redundant write."""
     st = _make_state(to="approved")
+    st.target_lane = Lane.APPROVED
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.task_id = "WP01"
@@ -794,28 +805,28 @@ class TestMtHopReviewRef:
         """A backward/rollback hop's plan-level ``emit_review_ref`` always
         wins, unchanged from the pre-WP04 behavior."""
         rr = ReviewResult(reviewer="claude", verdict="rejected", reference="other-ref")
-        assert tasks_move_task._mt_hop_review_ref("plan-ref", Lane.PLANNED, rr) == "plan-ref"
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, "plan-ref", Lane.PLANNED, rr) == "plan-ref"
 
     def test_derives_from_hop_review_result_for_approved(self) -> None:
         rr = ReviewResult(reviewer="reviewer-renata", verdict="approved", reference="approval:WP01")
-        assert tasks_move_task._mt_hop_review_ref(None, Lane.APPROVED, rr) == "approval:WP01"
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, None, Lane.APPROVED, rr) == "approval:WP01"
 
     def test_derives_from_hop_review_result_for_done(self) -> None:
         rr = ReviewResult(reviewer="claude", verdict="approved", reference="done:WP01")
-        assert tasks_move_task._mt_hop_review_ref(None, Lane.DONE, rr) == "done:WP01"
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, None, Lane.DONE, rr) == "done:WP01"
 
     def test_none_for_untouched_lane(self) -> None:
         rr = ReviewResult(reviewer="claude", verdict="approved", reference="x")
-        assert tasks_move_task._mt_hop_review_ref(None, Lane.CLAIMED, rr) is None
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, None, Lane.CLAIMED, rr) is None
 
     def test_none_when_hop_review_result_absent(self) -> None:
-        assert tasks_move_task._mt_hop_review_ref(None, Lane.APPROVED, None) is None
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, None, Lane.APPROVED, None) is None
 
     @pytest.mark.parametrize("reference", ["   ", "", 7, None])
     def test_none_for_blank_or_non_string_reference(self, reference: object) -> None:
         """A blank or non-string reference never becomes a ``review_ref``."""
         rr = cast(Any, SimpleNamespace(reference=reference))
-        assert tasks_move_task._mt_hop_review_ref(None, Lane.APPROVED, rr) is None
+        assert tasks_move_task._mt_hop_review_ref(foundation_lifecycle().work, None, Lane.APPROVED, rr) is None
 
 
 class TestBindingRoleForLane:
@@ -823,21 +834,21 @@ class TestBindingRoleForLane:
 
     @pytest.mark.parametrize("lane", [Lane.CLAIMED, "claimed"])
     def test_claimed_is_implementer(self, lane: Lane | str) -> None:
-        assert _binding_role_for_lane(lane) == "implementer"
+        assert _binding_role_for_lane(foundation_lifecycle().work, lane) == "implementer"
 
     @pytest.mark.parametrize("lane", [Lane.IN_REVIEW, "in_review"])
     def test_in_review_is_reviewer(self, lane: Lane | str) -> None:
-        assert _binding_role_for_lane(lane) == "reviewer"
+        assert _binding_role_for_lane(foundation_lifecycle().work, lane) == "reviewer"
 
     def test_approved_is_reviewer(self) -> None:
-        assert _binding_role_for_lane(Lane.APPROVED) == "reviewer"
+        assert _binding_role_for_lane(foundation_lifecycle().work, Lane.APPROVED) == "reviewer"
 
     def test_done_is_reviewer(self) -> None:
-        assert _binding_role_for_lane(Lane.DONE) == "reviewer"
+        assert _binding_role_for_lane(foundation_lifecycle().work, Lane.DONE) == "reviewer"
 
     @pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.IN_PROGRESS, Lane.FOR_REVIEW, "blocked"])
     def test_other_lanes_have_no_role(self, lane: Lane | str) -> None:
-        assert _binding_role_for_lane(lane) is None
+        assert _binding_role_for_lane(foundation_lifecycle().work, lane) is None
 
 
 class TestVerdictHopRecordsNoBinding:
@@ -990,6 +1001,7 @@ def test_persist_approved_review_cycle_warns_when_feedback_file_is_not_recorded(
     feedback = tmp_path / "approval-feedback.md"
     feedback.write_text("feedback\n", encoding="utf-8")
     st = _make_state(to="approved")
+    st.target_lane = Lane.APPROVED
     st.main_repo_root = tmp_path
     st.mission_slug = "034-feature"
     st.task_id = "WP01"

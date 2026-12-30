@@ -11,6 +11,7 @@ Open Packs foundation software-dev copy, which loads unedited (the positive cont
 
 from __future__ import annotations
 
+from dataclasses import replace
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -117,7 +118,8 @@ def test_a_step_renamed_definition_reads_the_same_lifecycle_and_moves(tmp_path: 
     renamed = load_mission_definition(_self_contained(tmp_path / "r", mission_type="renamed-dev"))
     original = load_mission_definition(_self_contained(tmp_path / "o"))
 
-    assert renamed.lifecycle == original.lifecycle
+    assert renamed.lifecycle is not None and original.lifecycle is not None
+    assert replace(renamed.lifecycle, steps=()) == replace(original.lifecycle, steps=()), "only the steps' names differ"
     assert [step.id for step in renamed.steps if step.work_package_moves] == ["build", "inspect"]
     assert [step.work_package_moves for step in renamed.steps if step.work_package_moves] == [
         step.work_package_moves for step in original.steps if step.work_package_moves
@@ -306,11 +308,6 @@ _STEP_GUARD = [{"to": "plan", "guard": [{"ref": "dependency-ready"}]}]
 _CANCEL_SOURCES = ["planned", "claimed", "in_progress", "for_review", "in_review", "approved", "blocked"]
 _REVIEW_REF_SCHEMA = {"type": "object", "properties": {"note": {"type": "string", "pattern": "^(?=x)"}}}
 _PLANTED: dict[str, tuple[Plant, str, str]] = {
-    "state outside Events 12": (
-        _both(_in_lifecycle(_rename_state("blocked", "parked")), _in_definition(_rename_state("blocked", "parked"))),
-        "LIFECYCLE_NOT_RECORDABLE",
-        "'parked'",
-    ),
     "incorporation other than excluded": (
         _in_lifecycle(lambda data: next(state for state in data["states"] if state["id"] == "canceled").update(incorporation="included")),
         "MISSION_DEFINITION_MALFORMED",
@@ -326,7 +323,6 @@ _PLANTED: dict[str, tuple[Plant, str, str]] = {
         "MISSION_DEFINITION_MALFORMED",
         "in_review -> done lands",
     ),
-    "initial other than planned": (_in_lifecycle(lambda data: data.update(initial="claimed")), "LIFECYCLE_NOT_RECORDABLE", "'claimed'"),
     # An edge Events 12 cannot record unforced is refused at the move, not at supply (Operator
     # ruling, 25 Dec 2026): tests/status/test_recorded_lifecycle_legality.py.
     "unknown builtin": (_in_guard("review-ref", lambda data: data.update(implemented_by="builtin:coffee-ready")), "GUARD_BUILTIN_UNKNOWN", "builtin:coffee-ready"),
@@ -492,15 +488,12 @@ def test_cores_review_independent_config_schema_is_the_packs_contracts() -> None
     assert _without_descriptions(json.loads(vendored.read_text(encoding="utf-8"))) == json.loads(json.dumps(REVIEW_INDEPENDENT_CONFIG_SCHEMA))
 
 
-def test_the_research_inquiry_specimen_is_not_recordable(tmp_path: Path) -> None:
-    """C-005: its states are not ones Events 12 records, so it is refused before its asset guards are judged."""
-    directory = _self_contained(tmp_path, RESEARCH, "architectural-research")
+def test_the_research_inquiry_specimen_is_read_as_declared(tmp_path: Path) -> None:
+    """No state it names is one of the foundation's, and none has to be (#8712)."""
+    lifecycle = load_mission_definition(_self_contained(tmp_path, RESEARCH, "architectural-research")).lifecycle
 
-    with pytest.raises(MissionDefinitionError) as refused:
-        load_mission_definition(directory)
-
-    assert refused.value.error_code == "LIFECYCLE_NOT_RECORDABLE"
-    assert "'proposed'" in str(refused.value)
+    assert lifecycle is not None and lifecycle.initial == "proposed"
+    assert lifecycle.state_ids == {"proposed", "investigating", "challenged", "accepted", "rejected"}
 
 
 # -- absence means none (FR-005) -------------------------------------------------

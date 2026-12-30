@@ -25,6 +25,7 @@ from specify_cli.status.emit import build_resolved_actor, build_self_asserting_a
 from specify_cli.status.models import Lane, ProfileSource, StatusEvent, actor_full_identity, actor_identities_independent, decode_actor, is_migration_actor
 from specify_cli.status.resolved_binding import ResolvedBinding
 from tests._support.status_seed import seed_status_event, start_ledger
+from tests._support.mission_definition import foundation_lifecycle, record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -65,14 +66,14 @@ def test_profile_source_values_are_the_contract_set() -> None:
     ],
 )
 def test_role_for_hop(from_lane: str | Lane | None, to_lane: str | Lane, expected: str) -> None:
-    assert role_for_hop(from_lane, to_lane) == expected
+    assert role_for_hop(foundation_lifecycle().work, from_lane, to_lane) == expected
 
 
 @pytest.mark.parametrize(("from_lane", "to_lane"), [("for_review", "planned"), ("for_review", "in_progress"), ("approved", "planned")])
 def test_a_hop_recording_a_review_verdict_is_a_reviewer_act(from_lane: str, to_lane: str) -> None:
     """#8099: the role agrees with the event's own ``review_result``; without a verdict the hop stays ``implementer`` (#6955)."""
-    assert role_for_hop(from_lane, to_lane, records_review_verdict=True) == "reviewer"
-    assert role_for_hop(from_lane, to_lane) == "implementer"
+    assert role_for_hop(foundation_lifecycle().work, from_lane, to_lane, records_review_verdict=True) == "reviewer"
+    assert role_for_hop(foundation_lifecycle().work, from_lane, to_lane) == "implementer"
 
 
 def test_actor_role_values() -> None:
@@ -175,6 +176,7 @@ def _feature_dir_at(tmp_path: Path, lane: Lane | None) -> Path:
     """A Mission dir whose WP01 sits in ``lane`` (``None``: a ledger without work packages)."""
     feature_dir = tmp_path / "kitty-specs" / "m"
     feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)
     start_ledger(feature_dir)
     if lane is not None:
         seed_status_event(

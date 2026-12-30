@@ -17,6 +17,7 @@ threaded through the review-cycle evidence artifact.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 from pathlib import Path
@@ -32,6 +33,7 @@ from specify_cli.status.models import StatusEvent, actor_identity_str
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event, start_ledger
 from tests.lane_test_utils import claim_window, commit_lane_implementation, write_single_lane_manifest
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.usefixtures("real_events")]
 
@@ -64,7 +66,7 @@ def _seed_hops(feature_dir: Path, mission_slug: str, hops: list[tuple], at_day: 
                 from_lane=frm,
                 to_lane=to,
                 at=f"{at_day}T00:00:0{idx}+00:00",
-                actor=compose_status_actor(role=role_for_hop(frm, to), tool=actor, binding=None),
+                actor=compose_status_actor(role=role_for_hop(foundation_lifecycle().work, frm, to), tool=actor, binding=None),
                 force=True,
                 execution_mode="worktree",
                 policy_metadata=claim_window(feature_dir, to),
@@ -307,6 +309,7 @@ def test_resolver_fills_identity_directly(tmp_path: Path, monkeypatch: pytest.Mo
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.mission_slug = mission_slug
     st.feature_dir = feature_dir
@@ -423,16 +426,32 @@ def test_render_seam_falls_back_to_user_with_no_claim(tmp_path: Path, monkeypatc
     assert resolved == "user"
 
 
-def test_render_helper_bakes_agent_into_both_approve_and_reject() -> None:
+def test_render_helper_bakes_agent_into_both_approve_and_reject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``render_review_completion_commands`` is the single seam threading
     ``--agent`` into BOTH the approval (--to approved) and rejection
     (--to planned --review-feedback-file -- there is no --to rejected lane)
     completion commands."""
     from specify_cli.cli.commands.agent.workflow_executor import render_review_completion_commands
 
+    mission_slug = f"{_MISSION_SLUG}-render-both"
+    repo, feature_dir = _build_mission(tmp_path, monkeypatch, mission_slug)
+    _seed_hops(
+        feature_dir,
+        mission_slug,
+        [
+            (Lane.GENESIS, Lane.PLANNED),
+            (Lane.PLANNED, Lane.CLAIMED),
+            (Lane.CLAIMED, Lane.IN_PROGRESS),
+            (Lane.IN_PROGRESS, Lane.FOR_REVIEW),
+            (Lane.FOR_REVIEW, Lane.IN_REVIEW),
+        ],
+        at_day="2026-01-01",
+    )
+
     approve_command, reject_command = render_review_completion_commands(
+        main_repo_root=repo,
         normalized_wp_id="WP01",
-        mission_slug="my-mission",
+        mission_slug=mission_slug,
         review_feedback_path=Path("kitty-specs/my-mission/tasks/WP01-x/review-feedback-1.md"),
         reviewer_identity=_CLAIMED_REVIEWER,
         approve_note="Review passed",
@@ -446,32 +465,25 @@ def test_render_helper_bakes_agent_into_both_approve_and_reject() -> None:
     assert "--to rejected" not in reject_command
 
 
-def test_all_six_completion_render_sites_route_through_the_single_helper() -> None:
-    """Committed-grep regression (T007): every one of the six known
-    completion-command literal sites named by #4670's brownfield scout
-    (workflow_executor.py:1960/2003/2124 approvals,
-    :1966/2014/2125 rejections, pre-fix line numbers) must be gone from the
-    raw source -- replaced by calls into the single
-    ``render_review_completion_commands``/``resolve_review_completion_reviewer``
-    seam. A partial patch or a newly hand-rolled literal fails this grep."""
-    import specify_cli.cli.commands.agent.workflow_executor as _we_module
+def test_a_review_that_starts_without_a_move_prints_its_claimants_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Mission whose review only approves or sends back records the claim as the assigned agent, and the printed verdicts name it."""
+    from runtime.next.lifecycle_definition import StepWork
+    from specify_cli.cli.commands.agent import workflow_executor
+    from specify_cli.status import WPInnerStateDelta, emit_inner_state_changed
 
-    source = Path(_we_module.__file__).read_text(encoding="utf-8")
-
-    # No raw move-task completion command literal may remain outside the
-    # render helper's own body (the helper itself legitimately contains the
-    # two f-string templates).
-    literal_hits = [
-        line
-        for line in source.splitlines()
-        if ("move-task {normalized_wp_id} --to approved" in line or "move-task {normalized_wp_id} --to planned" in line) and "spec-kitty agent tasks " in line
-    ]
-    # The only two surviving literals are inside render_review_completion_commands
-    # itself (approve_command / reject_command template strings).
-    assert len(literal_hits) == 2, f"Expected exactly the 2 template literals inside render_review_completion_commands, found {len(literal_hits)}:\n" + "\n".join(
-        literal_hits
+    mission_slug = f"{_MISSION_SLUG}-no-pickup"
+    repo, feature_dir = _build_mission(tmp_path, monkeypatch, mission_slug)
+    _seed_hops(feature_dir, mission_slug, [(Lane.GENESIS, Lane.PLANNED)], at_day="2026-01-01")
+    emit_inner_state_changed(
+        feature_dir, "WP01", WPInnerStateDelta.from_dict({"agent": _CLAIMED_REVIEWER}), actor=_CLAIMED_REVIEWER, mission_slug=mission_slug, repo_root=repo
     )
 
-    # Every one of the three call sites must route through the helpers.
-    assert source.count("render_review_completion_commands(") >= 4  # def + 3 call sites
-    assert source.count("resolve_review_completion_reviewer(") >= 3  # def + 2 call sites (banner fn + finalize summary)
+    lifecycle = foundation_lifecycle()
+    judge = StepWork(id="review", moves=(("for_review", "approved"), ("for_review", "planned")), completes_when=("approved",))
+    steps = tuple(judge if step.id == "review" else step for step in lifecycle.steps)
+    work = dataclasses.replace(lifecycle, steps=steps).work
+    assert not work.held_states()
+    monkeypatch.setattr(workflow_executor, "_mission_steps", lambda *_a, **_k: work)
+
+    named = workflow_executor.resolve_review_completion_reviewer(main_repo_root=repo, mission_slug=mission_slug, normalized_wp_id="WP01")
+    assert named == _CLAIMED_REVIEWER

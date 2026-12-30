@@ -1,16 +1,9 @@
-"""Step guards follow the steps a recorded definition declares (FR-014, WP07).
+"""A step's guards are what its recorded definition declares for it (FR-014, #8447, #8712).
 
-Operator rulings, 20 December 2026: "Key guards on step ids" and "Declared
-blocking outputs". A guard applies because the Mission's definition declares its
-step, never because of the Mission Type id; a step with no guard of its own
-checks the blocking outputs its definition declares for it and passes when there
-are none.
-
-On the base revision (09c76ee62f) the guards were looked up by Mission Type id
-(``runtime_bridge_cores._GUARD_TABLES``): research and documentation refused any
-step without a guard ("No guard registered for research action: accept"), a
-supplied type with a new id got none of software-dev's guards, and software-dev
-passed any unguarded step whatever it declared.
+``runtime_bridge_cores.evaluate_guards`` checks the step's ``completes_when`` over the
+work packages and its blocking outputs, and nothing else: neither the step's id nor the
+Mission Type's adds or removes a check. The same step under another name, or in another
+Mission Type, is guarded the same way.
 """
 
 from __future__ import annotations
@@ -21,13 +14,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from runtime.next.runtime_bridge_cores import GUARD_COVERS, evaluate_guards
-from runtime.next.runtime_bridge_io import ArtifactPresenceSnapshot, gather_artifact_presence
+from runtime.next.runtime_bridge_cores import evaluate_guards
+from runtime.next.runtime_bridge_io import gather_artifact_presence
 from tests._support.mission_definition import pinned_as, record_mission_type, write_definition
 
 pytestmark = [pytest.mark.unit]
 
-_SOFTWARE_DEV_STEPS = ("discovery", "specify", "plan", "tasks", "tasks_outline", "tasks-outline", "tasks_packages", "tasks_finalize", "accept", "charter")
+_SOFTWARE_DEV_STEPS = ("discovery", "specify", "plan", "tasks", "analyze", "tasks-outline", "tasks-packages", "tasks-finalize", "accept", "charter")
 
 
 def _mission(tmp_path: Path, name: str, mission_type: str, *, source: Path | None = None) -> Path:
@@ -80,20 +73,21 @@ def test_a_new_id_declaring_software_devs_steps_gets_identical_guards(tmp_path: 
     assert _guards(new_id, "my-dev", step_id) == _guards(software_dev, "software-dev", step_id)
 
 
-def test_software_devs_own_guards_are_unchanged(tmp_path: Path) -> None:
+def test_software_devs_steps_are_guarded_by_their_declared_outputs(tmp_path: Path) -> None:
     feature_dir = _mission(tmp_path, "sd", "software-dev")
 
     assert _guards(feature_dir, "software-dev", "specify") == ["Required artifact missing: spec.md"]
     assert _guards(feature_dir, "software-dev", "plan") == ["Required artifact missing: plan.md"]
-    assert _guards(feature_dir, "software-dev", "tasks_outline") == ["Required artifact missing: wps.yaml"]
+    assert _guards(feature_dir, "software-dev", "tasks") == ["Required artifact missing: tasks.md", "Required artifact missing: tasks/WP*.md"]
 
 
-def test_a_hyphenated_step_id_names_the_same_guard_as_the_underscored_one(tmp_path: Path) -> None:
-    feature_dir = _mission(tmp_path, "sd", "software-dev")
+@pytest.mark.parametrize("step_id", ["analyze", "tasks", "tasks_outline", "tasks-packages", "tasks_finalize", "implement", "review"])
+def test_no_step_name_carries_a_check_of_its_own(tmp_path: Path, step_id: str) -> None:
+    """A Mission Type may give its own step any of the names Core once checked by name; it declares nothing here, so nothing is checked."""
+    source = write_definition(tmp_path / "definitions" / "acme-review", "acme-review", (step_id, "check"))
+    feature_dir = _mission(tmp_path, "acme", "acme-review", source=source)
 
-    for hyphenated in ("tasks-outline", "tasks-packages", "tasks-finalize"):
-        underscored = hyphenated.replace("-", "_")
-        assert _guards(feature_dir, "software-dev", hyphenated) == _guards(feature_dir, "software-dev", underscored) != []
+    assert _guards(feature_dir, "acme-review", step_id) == []
 
 
 def _wp_driven(feature_dir: Path, mission_type: str, step_id: str) -> list[str]:
@@ -116,87 +110,6 @@ def test_declared_blocking_outputs_of_a_work_package_review_are_checked(tmp_path
     (feature_dir / "qa-traceability.yaml").write_text("trace: []\n", encoding="utf-8")
     (feature_dir / "test-report.md").write_text("# Tests\n", encoding="utf-8")
     assert _wp_driven(feature_dir, "qa", "review") == []
-
-
-_ALL_PRESENT = frozenset(
-    {
-        "spec.md",
-        "plan.md",
-        "research.md",
-        "tasks.md",
-        "wps.yaml",
-        "tasks_wp_files",
-        "tasks/WP*.md",
-        "findings.md",
-        "report.md",
-        "gap-analysis.md",
-        "audit-report.md",
-        "release.md",
-    }
-)
-_PASSING_FACTS = {
-    "tasks_dir_is_dir": True,
-    "wp_ids": (),
-    "wp_lane_raw": {},
-    "wp_dependencies_present": {},
-    "wp_dependency_records": (),
-    "requirement_mapping_failures": (),
-    "bare_prose_requirement_failures": (),
-    "occurrence_gate_failures": (),
-}
-
-
-def _snapshot(step_id: str, *, legacy_step_id: str | None = None, absent: str | None = None, declared: frozenset[str] = frozenset()) -> ArtifactPresenceSnapshot:
-    """Every fact a guard reads passes, except the one pattern named ``absent``."""
-    present = set(_ALL_PRESENT)
-    facts = dict(_PASSING_FACTS)
-    if absent == "tasks/WP*.md":
-        present -= {"tasks_wp_files", absent}
-    elif absent is not None:
-        present.discard(absent)
-    return ArtifactPresenceSnapshot(
-        present_artifacts=frozenset(present),
-        status_facts=facts,
-        mission_family="acme",
-        step_id=step_id,
-        legacy_step_id=legacy_step_id,
-        blocking_artifact_names=declared,
-    )
-
-
-_COVER_CASES = [(key, None, pattern) for key, patterns in GUARD_COVERS.items() for pattern in sorted(patterns)] + [
-    ("tasks", legacy, pattern) for legacy in ("tasks_outline", "tasks_packages") for pattern in sorted(GUARD_COVERS[legacy])
-]
-
-
-@pytest.mark.parametrize(("step_id", "legacy_step_id", "pattern"), _COVER_CASES)
-def test_each_covered_pattern_is_one_its_guard_checks(step_id: str, legacy_step_id: str | None, pattern: str) -> None:
-    """A pattern in ``GUARD_COVERS`` is skipped by the declared-outputs check, so the step's
-    own guard must fail when that pattern alone is absent, and pass when it is present
-    (WP07 review cycle 2: a wrong cover entry would skip a declared output unchecked)."""
-    assert evaluate_guards(_snapshot(step_id, legacy_step_id=legacy_step_id)) == []
-    assert evaluate_guards(_snapshot(step_id, legacy_step_id=legacy_step_id, absent=pattern)) != []
-
-
-@pytest.mark.parametrize(
-    ("step_id", "legacy_step_id", "declared"),
-    [
-        ("tasks-outline", None, "tasks.md"),
-        ("tasks-outline", None, "tasks/WP*.md"),
-        ("tasks-packages", None, "tasks.md"),
-        ("tasks-packages", None, "wps.yaml"),
-        ("tasks-finalize", None, "wps.yaml"),
-        ("tasks", None, "wps.yaml"),
-        ("tasks", "tasks_outline", "tasks.md"),
-        ("specify", None, "plan.md"),
-    ],
-)
-def test_a_declared_output_its_guard_does_not_check_is_reported(step_id: str, legacy_step_id: str | None, declared: str) -> None:
-    """The reviewer's probes: the step's own guard passes, the declared blocking output it
-    does not check is absent, and it is reported (it was skipped unchecked before)."""
-    snapshot = _snapshot(step_id, legacy_step_id=legacy_step_id, absent=declared, declared=frozenset({declared}))
-
-    assert f"Required artifact missing: {declared}" in evaluate_guards(snapshot)
 
 
 def test_research_gathering_passes_once_the_declared_source_register_exists(tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ from pathlib import Path
 from mission_runtime import MissionTopology as _MissionTopology
 from runtime.next.decision import AnalysisVerdict
 from tests._support.status_seed import start_ledger
-from tests._support.mission_definition import record_mission_type, write_definition
+from tests._support.mission_definition import record_mission_type, with_blocking_outputs, write_definition
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission as _golden_create_mission,
 )
@@ -157,12 +157,13 @@ def scaffold_software_dev(
     with_tasks_md: bool = False,
     requirement_ids: list[str] | None = None,
     wp_deps: bool = True,
+    definition: Path | None = None,
 ) -> Path:
     init_git_repo(repo_root)
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
-    record_mission_type(feature_dir, "software-dev")
+    record_mission_type(feature_dir, "software-dev", source=definition)
     start_ledger(feature_dir)
     if with_spec:
         write_spec_md(feature_dir, requirement_ids or ["FR-001"])
@@ -188,18 +189,22 @@ def scaffold_custom_analyze_mission(
     steps: tuple[str, ...] = _CUSTOM_ANALYZE_STEPS,
     wps: dict[str, str] | None = None,
     work_packages: bool = True,
+    outputs: dict[str, str] | None = None,
 ) -> str:
     """A finalized-board mission of a NON-software-dev custom family.
 
     The Mission records a definition whose steps run in ``steps`` order; pass a
     ``steps`` without ``analyze`` for the no-analyze control, and ``work_packages=False``
-    for a Mission that has none. Returns the mission slug.
+    for a Mission that has none. ``outputs`` names the blocking output a step declares. Returns the mission slug.
     """
     init_git_repo(repo_root)
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(family)), encoding="utf-8")
-    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps, work_packages=work_packages))
+    definition = write_definition(repo_root.parent / f"{family}-definition", family, steps, work_packages=work_packages)
+    for step_id, pattern in (outputs or {}).items():
+        with_blocking_outputs(definition, step_id, pattern)
+    record_mission_type(feature_dir, family, source=definition)
     write_spec_md(feature_dir, ["FR-001"])
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

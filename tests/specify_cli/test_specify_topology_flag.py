@@ -45,6 +45,7 @@ import pytest
 from tests._support.mission_definition import supply_mission_types
 from typer.testing import Result
 from tests._meta_write_support import record_fixture_acceptance
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -396,7 +397,7 @@ def _review_and_approve(feature_dir: Path, slug: str, wp_id: str) -> None:
                 mission_slug=slug,
                 wp_id=wp_id,
                 to_lane=to_lane,
-                actor=compose_status_actor(role=role_for_hop(from_lane, to_lane), tool=tool, binding=None),
+                actor=compose_status_actor(role=role_for_hop(foundation_lifecycle().work, from_lane, to_lane), tool=tool, binding=None),
                 evidence=review if to_lane == "approved" else None,
                 review_result=approval if to_lane == "approved" else None,
             )

@@ -24,6 +24,7 @@ from specify_cli.status.review_roles import (
     profileless_claim_warning,
     resubmitter_may_be_implementer,
 )
+from tests._support.standing import pinned_work
 
 pytestmark = pytest.mark.unit
 
@@ -82,13 +83,13 @@ def _resubmitted() -> list[StatusEvent]:
 
 def test_wp03_resubmission_out_of_in_review_completes_the_bare_claim() -> None:
     """Gap 2: the implementer's re-submission completes the claim; no forced rewind is needed."""
-    assert latest_implementer_identity(_resubmitted(), "WP03") == "claude::curator-carla"
+    assert latest_implementer_identity(_resubmitted(), "WP03", pinned_work()) == "claude::curator-carla"
 
 
 def test_wp03_resubmission_recorded_as_a_reviewer_hand_back_fills_nothing() -> None:
     """The 06:44:25 event as recorded (role ``reviewer``) cannot be told apart from a reviewer handing back."""
     events = [*_wp03_until_review(), _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, CARLA_AS_REVIEWER, force=True)]
-    assert latest_implementer_identity(events, "WP03") == "claude::"
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::"
 
 
 @pytest.mark.parametrize(
@@ -108,12 +109,12 @@ def test_a_reviewer_hand_back_never_makes_the_implementer_look_independent(claim
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, reviewer),
         _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, reviewer, force=True),
     ]
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), approver)
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), approver)
 
 
 def test_wp03_reviewer_under_another_profile_is_independent_after_the_resubmission() -> None:
     events = [*_resubmitted(), _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA)]
-    assert independent_of_implementers(implementer_identities(events, "WP03"), actor_full_identity(RENATA))
+    assert independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), actor_full_identity(RENATA))
 
 
 def test_wp03_log_as_recorded_fails_closed() -> None:
@@ -126,21 +127,21 @@ def test_wp03_log_as_recorded_fails_closed() -> None:
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, CARLA),
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA),
     ]
-    assert implementer_identities(events, "WP03") == ("claude::", "claude::curator-carla")
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), actor_full_identity(RENATA))
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::", "claude::curator-carla")
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), actor_full_identity(RENATA))
 
 
 def test_wp03_with_the_explicit_resubmission_is_approved_by_another_profile() -> None:
     """The route #7712 adds: re-submit with --as-implementer, then a reviewer under another profile approves."""
     events = [*_resubmitted(), _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA)]
-    assert implementer_identities(events, "WP03") == ("claude::curator-carla",)
-    assert independent_of_implementers(implementer_identities(events, "WP03"), actor_full_identity(RENATA))
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::curator-carla",)
+    assert independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), actor_full_identity(RENATA))
 
 
 def test_a_bare_claim_is_still_not_independent_of_a_same_tool_reviewer() -> None:
     """Non-goal guard: without the re-submission, one-sided segments still prove nothing (R1)."""
     events = [*_wp03_until_review(), _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA)]
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), actor_full_identity(RENATA))
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), actor_full_identity(RENATA))
 
 
 def test_a_contradicting_resubmission_out_of_in_review_never_changes_the_claim() -> None:
@@ -150,7 +151,7 @@ def test_a_contradicting_resubmission_out_of_in_review_never_changes_the_claim()
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, claim),
         _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, CARLA, force=True),
     ]
-    assert latest_implementer_identity(events, "WP03") == "claude::python-pedro"
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::python-pedro"
 
 
 def test_the_review_claimant_cannot_assert_itself_as_the_implementer() -> None:
@@ -161,14 +162,14 @@ def test_the_review_claimant_cannot_assert_itself_as_the_implementer() -> None:
         _ev(Lane.FOR_REVIEW, Lane.IN_REVIEW, RENATA),
         _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, renata_as_implementer, force=True),
     ]
-    assert latest_implementer_identity(events, "WP03") == "claude::"
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), "claude::implementer-ivan")
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::"
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), "claude::implementer-ivan")
 
 
 def test_a_compact_string_role_never_asserts_an_implementer_act() -> None:
     """S1d: only a structured actor's role counts; an older log's fourth segment is not the flag."""
     events = [*_wp03_until_review(), _ev(Lane.IN_REVIEW, Lane.FOR_REVIEW, "claude:opus:reviewer-renata:implementer", force=True)]
-    assert latest_implementer_identity(events, "WP03") == "claude::"
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::"
 
 
 def test_a_forcers_own_submission_cannot_complete_the_claim_it_rewound() -> None:
@@ -178,8 +179,8 @@ def test_a_forcers_own_submission_cannot_complete_the_claim_it_rewound() -> None
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, RENATA),
     ]
-    assert implementer_identities(events, "WP03") == ("claude::", "claude::reviewer-renata")
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), "claude:sonnet:implementer-ivan")
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::", "claude::reviewer-renata")
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), "claude:sonnet:implementer-ivan")
 
 
 @pytest.mark.parametrize("claimant", ["implement-command", "user"])
@@ -193,7 +194,7 @@ def test_a_placeholder_reclaim_from_planned_starts_a_new_cycle(claimant: str) ->
         _ev(Lane.PLANNED, Lane.CLAIMED, claimant),
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, b),
     ]
-    assert implementer_identities(events, "WP03") == ("gemini::python-pedro",)
+    assert implementer_identities(events, "WP03", pinned_work()) == ("gemini::python-pedro",)
 
 
 @pytest.mark.parametrize(
@@ -223,9 +224,9 @@ def test_a_third_identitys_forced_rewind_does_not_become_the_implementer_of_reco
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, claim),
         _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, intruder, force=True),
     ]
-    assert latest_implementer_identity(events, "WP03") == "claude::python-pedro"
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::python-pedro"
     # The original implementer still cannot approve its own work...
-    identities = implementer_identities(events, "WP03")
+    identities = implementer_identities(events, "WP03", pinned_work())
     assert not independent_of_implementers(identities, "claude::python-pedro")
     # ...and the re-opener, who may have reworked it, cannot approve it either (#6955).
     assert not independent_of_implementers(identities, actor_full_identity(intruder))
@@ -238,8 +239,8 @@ def test_a_forced_same_tool_rewind_with_another_profile_does_not_replace_the_cla
         _ev(Lane.PLANNED, Lane.CLAIMED, claim),
         _ev(Lane.APPROVED, Lane.IN_PROGRESS, RENATA, force=True),
     ]
-    assert latest_implementer_identity(events, "WP03") == "claude::python-pedro"
-    assert implementer_identities(events, "WP03") == ("claude::python-pedro", "claude::reviewer-renata")
+    assert latest_implementer_identity(events, "WP03", pinned_work()) == "claude::python-pedro"
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::python-pedro", "claude::reviewer-renata")
 
 
 def test_a_forced_rewind_that_agrees_with_a_bare_claim_is_kept_beside_it() -> None:
@@ -248,13 +249,13 @@ def test_a_forced_rewind_that_agrees_with_a_bare_claim_is_kept_beside_it() -> No
         *_wp03_until_review(),
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, RENATA, force=True),
     ]
-    assert implementer_identities(events, "WP03") == ("claude::", "claude::reviewer-renata")
-    assert not independent_of_implementers(implementer_identities(events, "WP03"), "claude:sonnet:implementer-ivan")
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::", "claude::reviewer-renata")
+    assert not independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), "claude:sonnet:implementer-ivan")
 
 
 def test_the_claims_own_unforced_hop_refines_it() -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, BARE_IMPL), _ev(Lane.CLAIMED, Lane.IN_PROGRESS, CARLA)]
-    assert implementer_identities(events, "WP03") == ("claude::curator-carla",)
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::curator-carla",)
 
 
 def test_an_unforced_takeover_is_kept_beside_the_implementer_of_record() -> None:
@@ -263,7 +264,7 @@ def test_an_unforced_takeover_is_kept_beside_the_implementer_of_record() -> None
         _ev(Lane.PLANNED, Lane.CLAIMED, _actor("claude", "python-pedro", "implementer")),
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, _actor("gemini", "python-pedro", "implementer")),
     ]
-    assert implementer_identities(events, "WP03") == ("claude::python-pedro", "gemini::python-pedro")
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::python-pedro", "gemini::python-pedro")
 
 
 @pytest.mark.parametrize("unblocker", ["X", "A"])
@@ -278,7 +279,7 @@ def test_an_unforced_unblock_does_not_wipe_the_forced_reopener(unblocker: str) -
         _ev(Lane.IN_PROGRESS, Lane.BLOCKED, x),
         _ev(Lane.BLOCKED, Lane.IN_PROGRESS, x if unblocker == "X" else a),
     ]
-    identities = implementer_identities(events, "WP03")
+    identities = implementer_identities(events, "WP03", pinned_work())
     assert not independent_of_implementers(identities, "claude::python-pedro")
     assert not independent_of_implementers(identities, "codex::operator-olga")
 
@@ -290,16 +291,16 @@ def test_a_fresh_planned_claim_starts_a_new_cycle() -> None:
         _ev(Lane.IN_PROGRESS, Lane.PLANNED, _actor("codex", "operator-olga", "reviewer"), review_ref="review-cycle-2.md"),
         _ev(Lane.PLANNED, Lane.CLAIMED, _actor("gemini", "python-pedro", "implementer")),
     ]
-    assert implementer_identities(events, "WP03") == ("gemini::python-pedro",)
+    assert implementer_identities(events, "WP03", pinned_work()) == ("gemini::python-pedro",)
 
 
 def test_a_forced_claim_with_no_earlier_claim_is_the_implementer() -> None:
     events = [_ev(Lane.PLANNED, Lane.CLAIMED, CARLA, force=True)]
-    assert implementer_identities(events, "WP03") == ("claude::curator-carla",)
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude::curator-carla",)
 
 
 def test_no_implementer_is_independent_of_nothing() -> None:
-    assert implementer_identities([], "WP03") == ()
+    assert implementer_identities([], "WP03", pinned_work()) == ()
     assert not independent_of_implementers((), "claude::reviewer-renata")
     assert not independent_of_implementers(("claude::python-pedro",), None)
 
@@ -319,7 +320,7 @@ def test_no_implementer_is_independent_of_nothing() -> None:
     ],
 )
 def test_profileless_claim_warning(actor: object, warns: bool) -> None:
-    warning = profileless_claim_warning(_ev(Lane.PLANNED, Lane.CLAIMED, actor))
+    warning = profileless_claim_warning(_ev(Lane.PLANNED, Lane.CLAIMED, actor), pinned_work())
     if not warns:
         assert warning is None
         return
@@ -334,9 +335,9 @@ def test_profileless_claim_warning(actor: object, warns: bool) -> None:
 
 
 def test_no_claim_warning_for_a_non_claim_or_a_review_verdict() -> None:
-    assert profileless_claim_warning(_ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, BARE_IMPL)) is None
-    assert profileless_claim_warning(_ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, BARE_REVIEW, review_ref="review-cycle-1.md")) is None
-    assert profileless_claim_warning(None) is None
+    assert profileless_claim_warning(_ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, BARE_IMPL), pinned_work()) is None
+    assert profileless_claim_warning(_ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, BARE_REVIEW, review_ref="review-cycle-1.md"), pinned_work()) is None
+    assert profileless_claim_warning(None, pinned_work()) is None
 
 
 def test_a_placeholder_reclaim_keeps_the_record_until_a_real_claim() -> None:
@@ -352,7 +353,7 @@ def test_a_placeholder_reclaim_keeps_the_record_until_a_real_claim() -> None:
         _ev(Lane.CLAIMED, Lane.IN_PROGRESS, "implement-command"),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, a),
     ]
-    identities = implementer_identities(events, "WP03")
+    identities = implementer_identities(events, "WP03", pinned_work())
     assert identities == ("claude::python-pedro",)
     assert not independent_of_implementers(identities, "claude::python-pedro")
     assert independent_of_implementers(identities, actor_full_identity(RENATA))
@@ -367,8 +368,8 @@ def test_the_implementer_completes_its_bare_claim_after_pulling_its_work_back() 
         _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True),
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude:sonnet:implementer-ivan"),
     ]
-    assert implementer_identities(events, "WP03") == ("claude:sonnet:implementer-ivan",)
-    assert independent_of_implementers(implementer_identities(events, "WP03"), actor_full_identity(RENATA))
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude:sonnet:implementer-ivan",)
+    assert independent_of_implementers(implementer_identities(events, "WP03", pinned_work()), actor_full_identity(RENATA))
 
 
 def test_a_forced_claim_never_ends_a_pending_cycle() -> None:
@@ -383,7 +384,7 @@ def test_a_forced_claim_never_ends_a_pending_cycle() -> None:
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, a),
         _ev(Lane.IN_REVIEW, Lane.IN_PROGRESS, x, force=True),
     ]
-    identities = implementer_identities(events, "WP03")
+    identities = implementer_identities(events, "WP03", pinned_work())
     assert identities == ("claude::python-pedro", "codex::operator-olga")
     assert not independent_of_implementers(identities, "claude::python-pedro")
 
@@ -395,4 +396,4 @@ def test_a_less_specific_pull_back_by_the_implementer_adds_nothing() -> None:
         _ev(Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude:sonnet:implementer-ivan"),
         _ev(Lane.FOR_REVIEW, Lane.IN_PROGRESS, BARE_IMPL, force=True),
     ]
-    assert implementer_identities(events, "WP03") == ("claude:sonnet:implementer-ivan",)
+    assert implementer_identities(events, "WP03", pinned_work()) == ("claude:sonnet:implementer-ivan",)

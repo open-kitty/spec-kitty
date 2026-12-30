@@ -180,7 +180,7 @@ def _claim(env: SimpleNamespace, *, auto_commit: bool | None = True, meta_writte
         mission_slug=_SLUG,
         wp_id="WP01",
         auto_commit=auto_commit,
-        status_result=SimpleNamespace(status_changed=True),
+        status_result=SimpleNamespace(status_changed=True, to_lane="in_progress"),
         meta_written=meta_written,
         meta_dirty_before=meta_dirty_before,
     )

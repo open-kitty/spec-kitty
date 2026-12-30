@@ -246,7 +246,7 @@ def test_force_never_leaves_a_terminal_state(tmp_path: Path, source: str, target
 
 
 def test_cores_integrity_checks_hold_whatever_the_lifecycle_declares(tmp_path: Path) -> None:
-    """Plan D2: review_result present and consistent on an unforced exit from in_review; review_ref on the gated rewinds."""
+    """Plan D2: review_result present and consistent on an unforced exit from the state a reviewer holds."""
     lifecycle = _recorded_lifecycle(tmp_path)
     review = ReviewResult(reviewer="rita", verdict="changes_requested", reference="review-cycle://WP01/1")
 
@@ -259,7 +259,8 @@ def test_cores_integrity_checks_hold_whatever_the_lifecycle_declares(tmp_path: P
     forced_rewind = validate_transition("for_review", "in_progress", GuardContext(actor="op", reason="rewind", force=True), lifecycle=lifecycle)
     assert forced_rewind == (False, "Illegal transition: for_review -> in_progress is not an edge of the lifecycle 'work-package'")
     unforced_rewind = validate_transition("approved", "in_progress", GuardContext(actor="op"), lifecycle=lifecycle)
-    assert unforced_rewind == (False, "Transition requires review_ref (review feedback reference)")
+    assert unforced_rewind[0] is False
+    assert "guard 'review-ref' fail: Transition requires review_ref (review feedback reference)" in str(unforced_rewind[1])
     assert validate_transition("planned", "genesis", GuardContext(actor="op", reason="x", force=True), lifecycle=lifecycle)[0] is False
 
 

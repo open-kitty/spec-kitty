@@ -50,6 +50,7 @@ from specify_cli.cli.commands.agent import mission_feature_resolution
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState, _mt_issue_matrix_facts
 from specify_cli.missions._read_path_resolver import _compose_primary_feature_dir
 from specify_cli.status import Lane
+from tests._support.mission_definition import foundation_lifecycle
 from tests.specify_cli._read_seam_migration_fixtures import (
     build_coord_branch_deleted,
     build_coord_husk,
@@ -232,6 +233,7 @@ def test_issue_matrix_facts_reads_spec_dir_regardless_of_coord_state(tmp_path: P
         skip_review_artifact_check=False,
         auto_commit=None,
         json_output=True,
+        lifecycle=foundation_lifecycle(),
     )
     st.target_lane = Lane.APPROVED
     st.main_repo_root = fixture.repo

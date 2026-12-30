@@ -141,11 +141,12 @@ def _issued_prompt(repo: Path, slug: str) -> str:
 
 
 def _analyze_project(tmp_path: Path) -> tuple[Path, str]:
+    from tests._support.mission_definition import pinned_with_analysis_report
     from tests.next.test_next_command_integration import _add_wp_files, _scaffold_project
     from tests.runtime._next_mission_scaffold import advance_to_step
 
     slug = "043-analyze"
-    repo = _scaffold_project(tmp_path, slug)
+    repo = _scaffold_project(tmp_path, slug, definition=pinned_with_analysis_report(tmp_path / "software-dev-definition"))
     feature_dir = repo / "kitty-specs" / slug
     (feature_dir / "spec.md").write_text("# Spec\n\nFR-001.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")

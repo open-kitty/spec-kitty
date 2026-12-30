@@ -159,11 +159,12 @@ def test_any_work_package_left_planned_reads_history_and_ignores_migrations() ->
 
     from specify_cli.lanes.persistence import any_work_package_left_planned
 
-    def event(to_lane: str, actor: str = "claude") -> SimpleNamespace:
-        return SimpleNamespace(to_lane=to_lane, actor=actor)
+    def event(from_lane: str, to_lane: str, actor: str = "claude") -> SimpleNamespace:
+        return SimpleNamespace(from_lane=from_lane, to_lane=to_lane, actor=actor)
 
-    assert any_work_package_left_planned([event("planned"), event("claimed"), event("planned")])
-    assert not any_work_package_left_planned([event("planned"), event("claimed", actor="migration:backfill")])
+    assert any_work_package_left_planned([event("genesis", "planned"), event("planned", "claimed"), event("claimed", "planned")])
+    assert any_work_package_left_planned([event("genesis", "raw"), event("raw", "shaped")]), "whatever the initial state is called"
+    assert not any_work_package_left_planned([event("genesis", "planned"), event("planned", "planned"), event("planned", "claimed", actor="migration:backfill")])
     assert not any_work_package_left_planned([])
 
 

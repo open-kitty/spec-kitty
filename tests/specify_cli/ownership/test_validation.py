@@ -247,10 +247,9 @@ class TestValidateExecutionModeConsistency:
         m = _manifest(mode=WorkProductKind.CODE_CHANGE, owned=owned, surface="docs/")
         assert validate_execution_mode_consistency(m) == []
 
-    def test_code_change_with_docs_and_other_non_code_path_still_warns(self) -> None:
+    def test_code_change_outside_src_and_tests_no_warning(self) -> None:
         m = _manifest(mode=WorkProductKind.CODE_CHANGE, owned=("docs/x.md", "scripts/run.sh"), surface="docs/")
-        warnings = validate_execution_mode_consistency(m)
-        assert len(warnings) == 1
+        assert validate_execution_mode_consistency(m) == []
 
     def test_planning_artifact_with_kitty_specs_no_warning(self) -> None:
         m = _manifest(

@@ -44,6 +44,7 @@ from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status.models import Lane, ReviewResult, StatusEvent, StatusSnapshot
 from specify_cli.status.reducer import ReviewResultLookup
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -217,7 +218,7 @@ def test_board_shows_snapshot_rejected_despite_approved_frontmatter(tmp_path: Pa
     )
     work_packages: list[dict[str, object]] = [{"id": "WP01", "lane": Lane.DONE}]
 
-    stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30)
+    stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30, work=foundation_lifecycle().work)
 
     assert stale and stale[0]["wp_id"] == "WP01"
     assert work_packages[0]["_stale_verdict"] is True
@@ -272,7 +273,7 @@ def test_status_display_fails_closed_on_damaged_record(tmp_path: Path) -> None:
         "specify_cli.cli.commands.agent.tasks_parsing_validation.event_sourced_review_result",
         return_value=_DAMAGED,
     ):
-        stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30)
+        stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30, work=foundation_lifecycle().work)
 
     assert stale and stale[0]["damaged"] is True
     assert work_packages[0]["_damaged_verdict"] is True
@@ -288,7 +289,7 @@ def test_status_display_does_not_flag_a_cleared_slot(tmp_path: Path) -> None:
         "specify_cli.cli.commands.agent.tasks_parsing_validation.event_sourced_review_result",
         return_value=cleared,
     ):
-        stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30)
+        stale, _ = _apply_review_status_flags(work_packages, feature_dir=feature_dir, events=[], stall_threshold_minutes=30, work=foundation_lifecycle().work)
 
     assert not stale
     assert "_damaged_verdict" not in work_packages[0]

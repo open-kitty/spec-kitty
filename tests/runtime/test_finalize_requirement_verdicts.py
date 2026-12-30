@@ -1,23 +1,11 @@
-"""Standing parity gate: runtime readiness vs. ``finalize-tasks --validate-only``.
+"""``finalize-tasks`` judges every requirement reference of a work package, one by one.
 
-Mission ``requirement-id-grammar-01M3NRCA`` / WP04 / T020 / T023.
-
-Proves, through the production entry points only (never
-``runtime_bridge_cores`` directly), that ``_check_requirement_mapping_ready``
-(``runtime.next.runtime_bridge``, the function ``runtime_bridge_io.py``
-calls for ``spec-kitty next``) and ``finalize-tasks --validate-only``
-(``specify_cli.cli.commands.agent.mission``, typer ``CliRunner``) agree on
-per-WP requirement-ref verdicts -- pass/fail AND, for every rejected ref,
-the same shared reason (``malformed`` / ``unknown_spec_id`` /
-``foreign_qualified``).
-
-Before WP04, the runtime readiness check carried its own second
-requirement-ID authority (``runtime_bridge_cores.py``'s
-``_REQUIREMENT_REF_PATTERN``, ``FR|NFR|C`` only -- no ``SC``, no letter
-suffix) and an all-or-nothing rule (one unknown ref un-mapped every valid
-ref on that WP). WP04 injects the shared grammar (C-001/C-002) into the
-runtime cores and switched to per-ref verdicts (FR-019), closing that gap;
-this module is the standing regression gate that keeps it closed.
+Mission ``requirement-id-grammar-01M3NRCA`` / WP04 / T020 / T023, through the production
+entry point (``finalize-tasks --validate-only``): each rejected reference names its reason
+(``malformed`` / ``unknown_spec_id`` / ``foreign_qualified``) and never un-maps a valid one
+beside it. ``spec-kitty next`` read the same mapping a second time at the ``tasks`` steps by
+their names; that copy is gone (#8447), and this is the one gate no work package passes
+unmapped.
 
 #3519 (part 2) / #2991, US6, SC-007, FR-016.
 """
@@ -36,7 +24,8 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
-from tests._support.mission_definition import pinned_with_work_packages, record_mission_type
+from tests._support.mission_definition import pinned_with_work_packages, record_mission_type, write_definition
+from tests._support.requirement_kinds import declare, with_requirement_kinds
 from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.git_repo]
@@ -190,35 +179,23 @@ def _str_list(payload: dict[str, object], key: str) -> list[str]:
     return cast("list[str]", value)
 
 
-def _runtime_findings(feature_dir: Path) -> list[str]:
-    """The SAME function ``runtime_bridge_io.py`` calls for ``spec-kitty next``."""
-    from runtime.next.runtime_bridge_guards import _check_requirement_mapping_ready
-
-    return _check_requirement_mapping_ready(feature_dir)
-
-
 # ---------------------------------------------------------------------------
 # 1/2. Accepting case + the undeclared-SC-009 positive control, both variants.
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("variant", ["frontmatter", "tasks_md"])
-def test_accepting_case_both_gates_agree(tmp_path: Path, variant: str) -> None:
-    """Pre-WP04 this was RED for ``variant="tasks_md"``: the cores' own
-    pattern could not see ``SC-001``/``FR-006a`` (no ``SC`` kind, no letter
-    suffix), so the runtime reported ``unmapped gated requirements: FR-006a`` while
-    finalize accepted. Now both gates read the injected grammar."""
+def test_every_declared_kind_and_suffix_is_accepted(tmp_path: Path, variant: str) -> None:
+    """``SC-001`` and the suffixed ``FR-006a`` are read from frontmatter and from ``tasks.md`` alike."""
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["FR-001", "SC-001"], "WP02": ["FR-006a"]}, variant=variant)
 
     finalize_result = _invoke_finalize_validate_only(tmp_path, feature_dir)
-    runtime_findings = _runtime_findings(feature_dir)
 
     assert finalize_result.exit_code == 0, finalize_result.stdout
-    assert runtime_findings == []
 
 
 @pytest.mark.parametrize("variant", ["frontmatter", "tasks_md"])
-def test_research_kind_parity_both_gates_agree(tmp_path: Path, variant: str) -> None:
+def test_a_research_missions_own_kinds_are_accepted(tmp_path: Path, variant: str) -> None:
     # #8389: research declares DR, AR and QR only; its C-001 row below is not a requirement ID.
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["DR-001", "AR-001", "QR-001"]}, variant=variant)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": "001-test", "mission_type": "research"}))
@@ -231,55 +208,42 @@ def test_research_kind_parity_both_gates_agree(tmp_path: Path, variant: str) -> 
     )
     result = _invoke_finalize_validate_only(tmp_path, feature_dir)
     assert result.exit_code == 0, result.stdout
-    assert _runtime_findings(feature_dir) == []
 
 
 @pytest.mark.parametrize("variant", ["frontmatter", "tasks_md"])
-def test_undeclared_sc_positive_control_both_gates_fail_same_reason(tmp_path: Path, variant: str) -> None:
-    """Pre-WP04 this was RED: the runtime finding said ``unknown refs: ...``
-    and carried no reason vocabulary, so it could never contain the literal
-    ``unknown_spec_id`` finalize's ``rejected_requirement_refs`` uses. Both
-    gates now share FR-010's reason vocabulary."""
+def test_an_undeclared_id_is_refused_by_name(tmp_path: Path, variant: str) -> None:
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["FR-001", "SC-001"], "WP02": ["FR-006a", "SC-009"]}, variant=variant)
 
     finalize_result = _invoke_finalize_validate_only(tmp_path, feature_dir)
-    runtime_findings = _runtime_findings(feature_dir)
 
     assert finalize_result.exit_code == 1
     payload = _last_json(finalize_result.stdout)
     assert {"ref": "SC-009", "reason": "unknown_spec_id"} in _rejected_refs(payload, "WP02")
-    assert runtime_findings != []
-    assert any("SC-009" in finding and "unknown_spec_id" in finding for finding in runtime_findings)
 
 
 # ---------------------------------------------------------------------------
-# 3. Malformed parity (frontmatter variant only).
+# 3. Malformed (frontmatter variant only).
 # ---------------------------------------------------------------------------
 
 
-def test_malformed_ref_parity(tmp_path: Path) -> None:
-    """Pre-WP04 this was RED: the all-or-nothing rule un-mapped the valid
-    sibling ``FR-001`` too, and the finding text never named a reason."""
+def test_a_malformed_ref_is_refused_without_unmapping_its_sibling(tmp_path: Path) -> None:
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["FR-001", "SC-001", "C-007-mission"], "WP02": ["FR-006a"]}, variant="frontmatter")
 
     finalize_result = _invoke_finalize_validate_only(tmp_path, feature_dir)
-    runtime_findings = _runtime_findings(feature_dir)
 
     assert finalize_result.exit_code == 1
     payload = _last_json(finalize_result.stdout)
     assert _rejected_refs(payload, "WP01") == [{"ref": "C-007-mission", "reason": "malformed"}]
     assert "FR-001" not in _str_list(payload, "unmapped_functional_requirements")
-    assert runtime_findings != []
-    assert any("C-007-mission (malformed)" in finding for finding in runtime_findings)
 
 
 # ---------------------------------------------------------------------------
-# 4. Foreign parity (frontmatter variant only).
+# 4. Foreign (frontmatter variant only).
 # ---------------------------------------------------------------------------
 
 
-def test_foreign_qualified_ref_parity(tmp_path: Path) -> None:
-    """A qualified citation never fails either gate; the citation itself is
+def test_another_missions_id_is_reported_and_accepted(tmp_path: Path) -> None:
+    """A qualified citation never fails the gate; the citation itself is
     still reported (as ``foreign_qualified``) rather than silently dropped."""
     feature_dir = _seed_fixture(
         tmp_path,
@@ -288,23 +252,21 @@ def test_foreign_qualified_ref_parity(tmp_path: Path) -> None:
     )
 
     finalize_result = _invoke_finalize_validate_only(tmp_path, feature_dir)
-    runtime_findings = _runtime_findings(feature_dir)
 
     assert finalize_result.exit_code == 0, finalize_result.stdout
     payload = _last_json(finalize_result.stdout)
     assert _rejected_refs(payload, "WP01") == [{"ref": "other-mission-01KAAAAA#FR-013", "reason": "foreign_qualified"}]
-    assert runtime_findings == []
 
 
 # ---------------------------------------------------------------------------
-# 5. Foreign-only WP is "missing" in both gates (Decision Moment
+# 5. Foreign-only WP is "missing" (Decision Moment
 #    01M3NYFZ1P6QBD2DX4DVDA323W), frontmatter variant only.
 # ---------------------------------------------------------------------------
 
 
-def test_foreign_only_wp_is_missing_in_both_gates(tmp_path: Path) -> None:
-    """A WP whose only ref is a foreign-qualified citation is 'missing' in
-    both gates (a citation of another mission's id traces nothing here),
+def test_a_wp_citing_only_another_missions_id_is_missing(tmp_path: Path) -> None:
+    """A WP whose only ref is a foreign-qualified citation is 'missing'
+    (a citation of another mission's id traces nothing here),
     and the citation is never reported as a failing/unknown reason."""
     feature_dir = _seed_fixture(
         tmp_path,
@@ -313,12 +275,23 @@ def test_foreign_only_wp_is_missing_in_both_gates(tmp_path: Path) -> None:
     )
 
     finalize_result = _invoke_finalize_validate_only(tmp_path, feature_dir)
-    runtime_findings = _runtime_findings(feature_dir)
 
     assert finalize_result.exit_code == 1
     payload = _last_json(finalize_result.stdout)
     assert "WP02" in _str_list(payload, "missing_requirement_refs_wps")
     assert payload.get("unknown_requirement_refs", {}) == {}
-    assert runtime_findings != []
-    assert any("missing refs for WPs" in finding and "WP02" in finding for finding in runtime_findings)
-    assert not any("unknown_spec_id" in finding and "WP02" in finding for finding in runtime_findings)
+
+
+def test_a_mission_type_without_requirement_kinds_is_finalized_without_a_specification(tmp_path: Path) -> None:
+    """No kind declared: there is nothing to trace, so no ``spec.md`` is asked for and no work package is unmapped."""
+    feature_dir = _seed_fixture(tmp_path, {"WP01": []}, variant="frontmatter")
+    source = write_definition(tmp_path / "supply" / "museum", "museum", ["build", "review"], work_packages=True)
+    with_requirement_kinds(source, declare())
+    shutil.rmtree(feature_dir / "mission-type")
+    record_mission_type(feature_dir, "museum", source=source)
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": "001-test", "mission_type": "museum"}), encoding="utf-8")
+    (feature_dir / "spec.md").unlink()
+
+    result = _invoke_finalize_validate_only(tmp_path, feature_dir)
+
+    assert result.exit_code == 0, result.stdout

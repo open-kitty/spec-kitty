@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -23,15 +24,14 @@ def page() -> str:
 def test_the_page_names_the_gated_family(page: str) -> None:
     """Every gated edge's ``from -> to`` spelling is on the page, read off the authority.
 
-    Driven from ``REVIEW_REF_REQUIRED_EDGES`` so the page and the owning edge set
-    cannot drift: a member added to the set must appear on the page, and a member
-    removed from the set leaves no stale spelling behind.
+    Read off the foundation lifecycle's ``review-ref`` guards, which the page describes.
     """
-    from specify_cli.status.wp_state import REVIEW_REF_REQUIRED_EDGES
-
     assert "Forced rewinds out of review" in page
-    for from_lane, to_lane in sorted(REVIEW_REF_REQUIRED_EDGES):
-        spelling = f"`{from_lane.value} -> {to_lane.value}`"
+    lifecycle = foundation_lifecycle()
+    gated = [edge for edge in lifecycle.edges if lifecycle.work.cites_review(*edge)]
+    assert gated
+    for from_lane, to_lane in gated:
+        spelling = f"`{from_lane} -> {to_lane}`"
         assert spelling in page, f"{spelling} missing from the reference page"
 
 

@@ -127,6 +127,7 @@
           "resolved_role": "str",
           "shell_pid": "str",
           "shell_pid_created_at": "NoneType",
+          "stage": "str",
           "title": "str",
           "workspace_kind": "str"
         }

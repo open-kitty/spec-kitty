@@ -90,16 +90,6 @@ def _observe_gate_is_bulk_edit_mission(tmp_path: Path, change_mode: str | None) 
     return _is_bulk_edit_mission(feature_dir)
 
 
-def _observe_runtime_bridge_occurrence_gate(tmp_path: Path, change_mode: str | None) -> object:
-    """Reader ``runtime/next/runtime_bridge_guards.py`` — ``_occurrence_gate_failures``
-    consumes ``GateResult.errors`` only, never ``.change_mode``."""
-    from runtime.next.runtime_bridge_guards import _occurrence_gate_failures
-
-    feature_dir = tmp_path / f"occ_gate_{_slug(change_mode)}"
-    _write_meta(feature_dir, change_mode)
-    return _occurrence_gate_failures(feature_dir)
-
-
 def _observe_workflow_executor_review_gate(tmp_path: Path, change_mode: str | None) -> object:
     """Reader ``workflow_executor.py:1609`` — ``gate_result.change_mode == "bulk_edit"``
     decides whether per-file diff compliance is enforced."""
@@ -163,7 +153,6 @@ def _observe_implement_gate_and_inference(tmp_path: Path, change_mode: str | Non
 
 _READER_PROBES: list[tuple[str, Callable[[Path, str | None], object]]] = [
     ("bulk_edit.gate._is_bulk_edit_mission", _observe_gate_is_bulk_edit_mission),
-    ("runtime_bridge_guards._occurrence_gate_failures", _observe_runtime_bridge_occurrence_gate),
     ("workflow_executor.review_enforce_bulk_edit_gate", _observe_workflow_executor_review_gate),
     ("implement_phases._run_bulk_edit_gate_and_inference", _observe_implement_gate_and_inference),
 ]

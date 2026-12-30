@@ -29,6 +29,7 @@ from specify_cli.cli.commands.agent.tasks_dependency_graph import (
 from specify_cli.core.dependency_graph import get_dependents
 from specify_cli.status import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -150,14 +151,14 @@ def test_get_dependents_surfaces_direct_dependents() -> None:
 def test_check_dependent_warnings_skips_non_for_review() -> None:
     """No graph build, no resolution when the target lane is not for_review."""
     with patch("specify_cli.cli.commands.agent.tasks_dependency_graph.build_dependency_graph") as build_mock:
-        _check_dependent_warnings(Path("/repo"), MISSION_SLUG, "WP01", Lane.IN_PROGRESS, json_mode=False)
+        _check_dependent_warnings(Path("/repo"), MISSION_SLUG, "WP01", Lane.IN_PROGRESS, json_mode=False, work=foundation_lifecycle().work)
     build_mock.assert_not_called()
 
 
 def test_check_dependent_warnings_skips_json_mode() -> None:
     """JSON mode suppresses the warning path entirely."""
     with patch("specify_cli.cli.commands.agent.tasks_dependency_graph.build_dependency_graph") as build_mock:
-        _check_dependent_warnings(Path("/repo"), MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=True)
+        _check_dependent_warnings(Path("/repo"), MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=True, work=foundation_lifecycle().work)
     build_mock.assert_not_called()
 
 
@@ -187,7 +188,7 @@ def test_check_dependent_warnings_emits_alert_for_incomplete_dependent(tmp_path:
         patch(f"{seam}.resolve_workspace_for_wp", return_value=dep_ws),
         patch(f"{seam}.console") as console_mock,
     ):
-        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False)
+        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False, work=foundation_lifecycle().work)
 
     printed = " ".join(str(call.args[0]) for call in console_mock.print.call_args_list if call.args)
     assert "Dependency Alert" in printed
@@ -227,7 +228,7 @@ def test_check_dependent_warnings_emits_rebase_commands_per_lane(tmp_path: Path,
         patch(f"{seam}._coordination_branch", return_value=coordination),
         patch(f"{seam}.console") as console_mock,
     ):
-        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False)
+        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False, work=foundation_lifecycle().work)
 
     printed = " ".join(str(call.args[0]) for call in console_mock.print.call_args_list if call.args)
     assert "WP02: shares lane-current" in printed
@@ -270,7 +271,7 @@ def _planning_lane_alert(tmp_path: Path, *, coordination: str | None, write_ref:
         patch(f"{seam}._coordination_branch", return_value=coordination),
         patch(f"{seam}.console") as console_mock,
     ):
-        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False)
+        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False, work=foundation_lifecycle().work)
     return [str(call.args[0]) for call in console_mock.print.call_args_list if call.args]
 
 
@@ -319,7 +320,7 @@ def test_check_dependent_warnings_silent_on_graph_build_failure(tmp_path: Path) 
         patch(f"{seam}.build_dependency_graph", side_effect=RuntimeError("boom")),
         patch(f"{seam}.console") as console_mock,
     ):
-        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False)
+        _check_dependent_warnings(tmp_path, MISSION_SLUG, "WP01", Lane.FOR_REVIEW, json_mode=False, work=foundation_lifecycle().work)
 
     console_mock.print.assert_not_called()
 

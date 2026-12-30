@@ -1,8 +1,8 @@
 """The recovery scan reads the served status once per scan (#7539 item 2, pre-PR squad row 9).
 
 ``scan_recovery_state`` looks each live lane's work packages up in the Mission's served status. The
-outcomes pinned here (#7310, ``968fdc8e``): a WP's recorded lane, ``planned`` for a WP the status
-does not hold or holds with an unknown lane, a refused read or door refusal (an unreadable ref)
+outcomes pinned here (#7310, ``968fdc8e``): a WP's state as recorded, whatever its name, ``planned`` (the
+recorded lifecycle's initial state) for a WP the status does not hold, a refused read or door refusal (an unreadable ref)
 propagating, and ``planned`` without a status surface.
 The scan's git and filesystem probes are stubbed; the status reader is spied on the
 ``specify_cli.status`` package attribute, which the helpers import at call time.
@@ -20,13 +20,14 @@ import specify_cli.lanes.recovery as recovery
 import specify_cli.status as status_pkg
 from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
 from specify_cli.status import StatusReadSurface, StoreError
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
 SLUG = "recovery-reads-7539"
 _LANE_WPS = {"lane-a": ["WP01", "WP02"], "lane-b": ["WP03", "WP04"]}
-_RECORDED = {"WP01": {"lane": "in_progress"}, "WP02": {"lane": "for_review"}, "WP03": {"lane": "bogus"}}
-_EXPECTED_LANES = {"WP01": "in_progress", "WP02": "for_review", "WP03": "planned", "WP04": "planned"}
+_RECORDED = {"WP01": {"lane": "in_progress"}, "WP02": {"lane": "for_review"}, "WP03": {"lane": "not a state name"}}
+_EXPECTED_LANES = {"WP01": "in_progress", "WP02": "for_review", "WP03": "not a state name", "WP04": "planned"}
 
 #: Status reads per scan, for ``consult_status_events`` True and False.
 _READS = {True: 1, False: 1}
@@ -39,6 +40,7 @@ def _surface() -> StatusReadSurface:
 def _stub_scan(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, surface: StatusReadSurface | None) -> None:
     primary_dir = tmp_path / "primary"
     primary_dir.mkdir()
+    record_mission_type(primary_dir)
     seam = SimpleNamespace(read_dir=lambda _kind: primary_dir)
     monkeypatch.setattr(recovery, "placement_seam", lambda _root, _slug: seam)
     monkeypatch.setattr(recovery, "_resolve_recovery_status_surface", lambda _root, _slug: surface)

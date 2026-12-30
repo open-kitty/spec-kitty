@@ -808,7 +808,10 @@ def test_start_review_allows_second_reviewer_when_holder_binding_less(tmp_path: 
 
 
 def test_start_review_rejects_non_review_lane(tmp_path: Path) -> None:
+    from tests._support.mission_definition import record_mission_type
+
     feature_dir = _feature_dir(tmp_path)
+    record_mission_type(feature_dir)
 
     with pytest.raises(WorkPackageStartRejected, match="cannot start review"):
         start_review_status(
@@ -1032,7 +1035,7 @@ def test_slot_occupant_resume_does_no_extra_event_read(tmp_path: Path, monkeypat
 
 
 def test_for_review_refusal_with_no_implementer_on_record_says_so() -> None:
-    message = str(WorkPackageClaimConflict("WP01", "unknown", "gemini", submitted=True))
+    message = str(WorkPackageClaimConflict("WP01", "unknown", "gemini", submitted="for_review"))
 
     assert "implementer of record (none on record)" in message
     assert "'unknown'" not in message
@@ -1046,11 +1049,14 @@ def test_for_review_refusal_with_no_implementer_on_record_says_so() -> None:
         pytest.param("in_progress", None, id="other-lane"),
     ],
 )
-def test_review_lane_hint_names_the_route(lane: str, expected: str | None, capsys: pytest.CaptureFixture[str]) -> None:
+def test_review_lane_hint_names_the_route(lane: str, expected: str | None, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     from specify_cli.cli.commands.agent.workflow_executor import _print_review_lane_hint
-    from specify_cli.status import Lane
+    from tests._support.mission_definition import record_mission_type
 
-    _print_review_lane_hint(Lane(lane), "WP01")
+    feature_dir = _feature_dir(tmp_path)
+    record_mission_type(feature_dir)
+
+    _print_review_lane_hint(feature_dir, lane, "WP01")
 
     out = capsys.readouterr().out
     assert (expected in out) if expected else out == ""

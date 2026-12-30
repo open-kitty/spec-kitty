@@ -47,7 +47,6 @@ from specify_cli.cli.commands.review import MissionReviewMode
 from specify_cli.cli.commands.review import _evaluate_issue_matrix as _gate4_evaluate_issue_matrix
 from specify_cli.policy.merge_gates import GateVerdict, _evaluate_issue_matrix_completeness_gate
 from specify_cli.status.doctor import check_issue_matrix
-from specify_cli.status.models import Lane
 from specify_cli.tasks.issue_reference_discovery import gating_issue_numbers
 
 pytestmark = [pytest.mark.fast]
@@ -121,7 +120,7 @@ def test_context_only_and_pr_ref_are_non_gating_at_all_three_sites(tmp_path: Pat
     # Ground truth: WP01's classifier finds zero GATING references.
     assert gating_issue_numbers(feature_dir) == set()
 
-    blocker_msg = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker_msg = _issue_matrix_approval_blocker(feature_dir)
     gate = _evaluate_issue_matrix_completeness_gate(tmp_path, "demo", is_blocking=True)
     doctor_findings = check_issue_matrix(feature_dir)
     gate4_result, gate4_findings = _run_gate4(feature_dir)
@@ -163,7 +162,7 @@ def test_bare_unmarked_reference_still_gates_at_all_three_sites(tmp_path: Path) 
 
     assert gating_issue_numbers(feature_dir) == {"#2003"}
 
-    blocker_msg = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker_msg = _issue_matrix_approval_blocker(feature_dir)
     gate = _evaluate_issue_matrix_completeness_gate(tmp_path, "demo", is_blocking=True)
     doctor_findings = check_issue_matrix(feature_dir)
     gate4_result, gate4_findings = _run_gate4(feature_dir)
@@ -235,7 +234,7 @@ def test_invalid_verdict_row_is_unresolved_not_missing_at_blocker_and_doctor(
     # The invalid verdict is still surfaced -- just not as "missing".
     assert any("#2004" in finding.message and "unknown" in finding.message for finding in doctor_findings)
 
-    blocker_msg = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker_msg = _issue_matrix_approval_blocker(feature_dir)
     assert blocker_msg is not None
     assert "Missing rows" not in blocker_msg
     assert "#2004" in blocker_msg
@@ -279,7 +278,7 @@ def test_source_issue_gates_at_all_four_sites_7011(tmp_path: Path) -> None:
 
     assert gating_issue_numbers(feature_dir) == {"#6926"}
 
-    blocker_msg = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker_msg = _issue_matrix_approval_blocker(feature_dir)
     gate = _evaluate_issue_matrix_completeness_gate(tmp_path, "demo", is_blocking=True)
     doctor_findings = check_issue_matrix(feature_dir)
     gate4_result, gate4_findings = _run_gate4(feature_dir)
@@ -309,6 +308,6 @@ def test_omitted_source_issue_row_is_reported_missing_7011(tmp_path: Path) -> No
     assert referenced_issues == {"#6926"}
     assert missing_issues == ["#6926"]
 
-    blocker_msg = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED)
+    blocker_msg = _issue_matrix_approval_blocker(feature_dir)
     assert blocker_msg is not None
     assert "Missing rows: #6926" in blocker_msg

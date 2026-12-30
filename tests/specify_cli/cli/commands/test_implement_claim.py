@@ -221,7 +221,7 @@ def _claim(
         mission_slug=_SLUG,
         wp_id="WP01",
         auto_commit=auto_commit,
-        status_result=SimpleNamespace(status_changed=True) if status_result is None else status_result,
+        status_result=SimpleNamespace(status_changed=True, to_lane="in_progress") if status_result is None else status_result,
         meta_written=meta_written,
         meta_dirty_before=meta_dirty_before,
         wp_file=env.wp_file,
@@ -438,7 +438,7 @@ def test_a_non_git_failure_to_gather_the_claim_bundle_is_reported_as_unstaged(tm
         raise OSError("meta.json: permission denied")
 
     with console.capture() as capture:
-        implement_claim._stage_claim_writes(tmp_path, "WP01", _unreadable_bundle)
+        implement_claim._stage_claim_writes(tmp_path, "WP01", "in_progress", _unreadable_bundle)
 
     text = " ".join(capture.get().split())
     assert "Warning: Could not stage the claim's changes: meta.json: permission denied" in text

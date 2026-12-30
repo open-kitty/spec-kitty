@@ -238,7 +238,6 @@ class TestGuard4ApproveGateReadSurface:
         from specify_cli.cli.commands.agent.tasks_parsing_validation import (
             _issue_matrix_approval_blocker,
         )
-        from specify_cli.status.models import Lane
         from specify_cli.tasks.issue_matrix_migration import (
             issue_matrix_artifact_present,
         )
@@ -258,7 +257,6 @@ class TestGuard4ApproveGateReadSurface:
 
         blocker = _issue_matrix_approval_blocker(
             coord_husk_dir,
-            target_lane=Lane.APPROVED,
             primary_feature_dir=primary_dir,
         )
 
@@ -283,7 +281,6 @@ class TestGuard4ApproveGateReadSurface:
         from specify_cli.cli.commands.agent.tasks_parsing_validation import (
             _issue_matrix_approval_blocker,
         )
-        from specify_cli.status.models import Lane
 
         # No issue references anywhere → the gate short-circuits to None (refs is
         # empty). This is the minimal, robust "not blocked" control that does not
@@ -294,7 +291,6 @@ class TestGuard4ApproveGateReadSurface:
 
         blocker = _issue_matrix_approval_blocker(
             feature_dir,
-            target_lane=Lane.APPROVED,
             primary_feature_dir=feature_dir,
         )
         assert blocker is None

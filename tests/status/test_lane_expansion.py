@@ -2,7 +2,7 @@
 
 import pytest
 
-from specify_cli.task_utils import LANES, TaskCliError, ensure_lane
+from specify_cli.task_utils import LANES
 
 pytestmark = pytest.mark.fast
 
@@ -13,105 +13,3 @@ class TestLaneExpansion:
         # Arrange / Assumption check — constant from import
         # Act / Assert
         assert LANES == ("planned", "claimed", "in_progress", "for_review", "in_review", "approved", "done", "blocked", "canceled")
-
-    def test_doing_not_in_lanes(self):
-        """'doing' is not a lane, and naming it is refused."""
-        assert "doing" not in LANES
-        with pytest.raises(TaskCliError, match="Invalid lane"):
-            ensure_lane("doing")
-
-    def test_ensure_lane_claimed_valid(self):
-        """ensure_lane('claimed') returns 'claimed' unchanged."""
-        # Arrange / Assumption check
-        assert "claimed" in LANES
-        # Act / Assert
-        assert ensure_lane("claimed") == "claimed"
-
-    def test_ensure_lane_blocked_valid(self):
-        """ensure_lane('blocked') returns 'blocked' unchanged."""
-        # Arrange / Assumption check
-        assert "blocked" in LANES
-        # Act / Assert
-        assert ensure_lane("blocked") == "blocked"
-
-    def test_ensure_lane_canceled_valid(self):
-        """ensure_lane('canceled') returns 'canceled' unchanged."""
-        # Arrange / Assumption check
-        assert "canceled" in LANES
-        # Act / Assert
-        assert ensure_lane("canceled") == "canceled"
-
-    def test_ensure_lane_in_progress_valid(self):
-        """ensure_lane('in_progress') returns 'in_progress' unchanged."""
-        # Arrange / Assumption check
-        assert "in_progress" in LANES
-        # Act / Assert
-        assert ensure_lane("in_progress") == "in_progress"
-
-    def test_ensure_lane_planned_valid(self):
-        """ensure_lane('planned') returns 'planned' unchanged."""
-        # Arrange / Assumption check
-        assert "planned" in LANES
-        # Act / Assert
-        assert ensure_lane("planned") == "planned"
-
-    def test_ensure_lane_for_review_valid(self):
-        """ensure_lane('for_review') returns 'for_review' unchanged."""
-        # Arrange / Assumption check
-        assert "for_review" in LANES
-        # Act / Assert
-        assert ensure_lane("for_review") == "for_review"
-
-    def test_ensure_lane_approved_valid(self):
-        """ensure_lane('approved') returns 'approved' unchanged."""
-        # Arrange / Assumption check
-        assert "approved" in LANES
-        # Act / Assert
-        assert ensure_lane("approved") == "approved"
-
-    def test_ensure_lane_done_valid(self):
-        """ensure_lane('done') returns 'done' unchanged."""
-        # Arrange / Assumption check
-        assert "done" in LANES
-        # Act / Assert
-        assert ensure_lane("done") == "done"
-
-    def test_ensure_lane_case_insensitive(self):
-        """ensure_lane normalises input to lowercase before resolving."""
-        # Arrange
-        inputs = [("IN_PROGRESS", "in_progress"), ("Planned", "planned"), ("BLOCKED", "blocked")]
-        # Assumption check
-        assert len(inputs) == 3
-        # Act / Assert
-        for raw, expected in inputs:
-            assert ensure_lane(raw) == expected
-
-    def test_ensure_lane_strips_whitespace(self):
-        """ensure_lane strips surrounding whitespace before resolving."""
-        # Arrange
-        inputs = [("  in_progress  ", "in_progress"), (" planned ", "planned")]
-        # Assumption check
-        assert len(inputs) == 2
-        # Act / Assert
-        for raw, expected in inputs:
-            assert ensure_lane(raw) == expected
-
-    def test_ensure_lane_invalid_raises(self):
-        """Unknown lane name raises TaskCliError with 'Invalid lane' message."""
-        # Arrange
-        bad = "invalid_lane"
-        # Assumption check
-        assert bad not in LANES
-        # Act / Assert
-        with pytest.raises(TaskCliError, match="Invalid lane"):
-            ensure_lane(bad)
-
-    def test_ensure_lane_empty_raises(self):
-        """Empty string raises TaskCliError with 'Invalid lane' message."""
-        # Arrange
-        bad = ""
-        # Assumption check
-        assert bad not in LANES
-        # Act / Assert
-        with pytest.raises(TaskCliError, match="Invalid lane"):
-            ensure_lane(bad)

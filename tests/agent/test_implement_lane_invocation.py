@@ -267,6 +267,7 @@ def _review_prompt(repo: Path, workspace: ResolvedWorkspace, monkeypatch: pytest
     wp = _review_wp(repo)
     state_mission_ledger(repo / "kitty-specs" / _REVIEW_SLUG)
     lines = workflow_executor.build_review_prompt_lines(
+        governed_step="review",
         normalized_wp_id="WP01",
         wp=wp,
         workspace=workspace,

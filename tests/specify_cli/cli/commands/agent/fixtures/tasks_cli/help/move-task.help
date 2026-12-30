@@ -26,7 +26,7 @@ spec-kitty agent tasks move-task WP03 --to planned --review-feedback-file feedba
 Arguments
 * task_id <str> Task ID (e.g., WP01) [required]
 Options
-* --to <str> Target lane (planned/claimed/in_progress/for_review/in_review/approved/done/blocked/canceled) [required]
+* --to <str> Target state, one the Mission's recorded work package lifecycle declares (an unknown name is refused with the list) [required]
 --mission <str> Mission slug
 --agent,--actor <str> Agent name (alias: --actor, matching issue-verdict's vocabulary). When the move hands the WP back for work (a rejection, a reopen, for_review -> in_progress) it records only who acted and does not reassign the WP; use --assignee for that. If both --agent and --actor are given, the one supplied LAST on the command line wins.
 --model <str> Refused: the dispatch Op carries no model identifier (#7013); omit it

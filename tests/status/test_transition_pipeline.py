@@ -111,6 +111,7 @@ class _Fakes:
 
 
 def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **extra: Any) -> PreparedTransition:
+    extra.setdefault("readiness", DependencyReadiness(wp_id="WP01", dependencies=(), unsatisfied=()))
     return prepare_transition(
         request=request,
         feature_dir=feature_dir,
@@ -347,16 +348,9 @@ class TestValidation:
         with pytest.raises(TransitionError, match="Illegal transition"):
             _prepare(feature_dir, _request(to_lane="done"), Lane.PLANNED)
 
-    @pytest.mark.parametrize(
-        "readiness",
-        [None, DependencyReadiness(wp_id="WP01", dependencies=("WP00",), unsatisfied=())],
-        ids=["none", "satisfied"],
-    )
-    def test_readiness_passes_through(self, feature_dir: Path, readiness: DependencyReadiness | None) -> None:
-        # WP04 wires the guard; until then both verdicts are accepted and inert.
-        prepared = _prepare(feature_dir, _request(), Lane.PLANNED, readiness=readiness)
-        assert prepared.event is not None
-        assert prepared.event.to_lane == Lane.CLAIMED
+    def test_a_move_without_a_readiness_verdict_is_refused(self, feature_dir: Path) -> None:
+        with pytest.raises(TransitionError, match="no verdict"):
+            _prepare(feature_dir, _request(), Lane.PLANNED, readiness=None)
 
 
 class TestPurity:
@@ -698,11 +692,11 @@ class TestWireReviewRefDerivation:
     def test_a_blank_structured_reference_is_not_a_pointer(self, feature_dir: Path, reference: str | None) -> None:
         """A blank/non-string reference leaves the pointer absent, so the rewind is refused.
 
-        Unforced: on this edge, which the lifecycle declares, a forced rewind yields to the authored
-        ``review-ref`` guard, which force bridges (Operator ruling, 26 Dec 2026)."""
+        Unforced, so the verdict itself is judged: Core asks for its reference before the authored
+        ``review-ref`` guard is reached."""
         verdict = ReviewResult(reviewer="reviewer-renata", verdict="changes_requested", reference=reference)  # type: ignore[arg-type]
 
-        with pytest.raises(TransitionError, match="requires review_ref"):
+        with pytest.raises(TransitionError, match="requires review_result with reference"):
             _prepare(
                 feature_dir,
                 _request(feature_dir=feature_dir, to_lane="in_progress", review_result=verdict, reason="operator rewind"),

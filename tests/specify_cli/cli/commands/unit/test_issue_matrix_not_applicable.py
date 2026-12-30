@@ -28,7 +28,6 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
     _issue_matrix_approval_blocker,
 )
 from specify_cli.cli.commands.review._issue_matrix import IssueMatrixVerdict
-from specify_cli.status.models import Lane
 
 pytestmark = pytest.mark.fast
 
@@ -105,8 +104,6 @@ def test_not_applicable_row_does_not_block_approved_transition(tmp_path: Path) -
     (feature_dir / "spec.md").write_text("Fix Priivacy-ai/spec-kitty issue #1582.\n", encoding="utf-8")
     _write_issue_matrix(feature_dir, "not-applicable")
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.APPROVED) is None
-    # Default target_lane (unspecified) behaves like `approved`.
     assert _issue_matrix_approval_blocker(feature_dir) is None
 
 
@@ -123,7 +120,7 @@ def test_not_applicable_row_is_terminal_at_done(tmp_path: Path) -> None:
     (feature_dir / "spec.md").write_text("Fix Priivacy-ai/spec-kitty issue #1582.\n", encoding="utf-8")
     _write_issue_matrix(feature_dir, "not-applicable")
 
-    assert _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE) is None
+    assert _issue_matrix_approval_blocker(feature_dir, final=True) is None
 
 
 def test_in_mission_still_blocks_done_unlike_not_applicable(tmp_path: Path) -> None:
@@ -135,7 +132,7 @@ def test_in_mission_still_blocks_done_unlike_not_applicable(tmp_path: Path) -> N
     (feature_dir / "spec.md").write_text("Fix Priivacy-ai/spec-kitty issue #1582.\n", encoding="utf-8")
     _write_issue_matrix(feature_dir, "in-mission", evidence_ref="WP14 (this mission)")
 
-    blocker = _issue_matrix_approval_blocker(feature_dir, target_lane=Lane.DONE)
+    blocker = _issue_matrix_approval_blocker(feature_dir, final=True)
     assert blocker is not None
     assert "in-mission" in blocker
 

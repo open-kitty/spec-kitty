@@ -42,6 +42,7 @@ from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.frontmatter import SHELL_PID_BASELINE_FIELD
 from specify_cli.task_utils.support import split_frontmatter
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -117,7 +118,7 @@ def _make_state(**overrides: Any) -> _MoveTaskState:
     field_names = set(_MoveTaskState.__dataclass_fields__)
     field_overrides = {k: v for k, v in overrides.items() if k in kwargs}
     kwargs.update(field_overrides)
-    st = _MoveTaskState(**kwargs)
+    st = _MoveTaskState(**kwargs, lifecycle=foundation_lifecycle())
     for key, value in overrides.items():
         if key not in field_overrides:
             assert key in field_names, f"unknown _MoveTaskState field: {key!r}"

@@ -46,6 +46,7 @@ from specify_cli.workspace.context import (
 from tests._support.git_cli import git_out
 from tests._support.standing import served_row
 from tests._support.status_seed import start_ledger
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -322,6 +323,7 @@ def test_the_waiver_still_requires_code_lanes_for_an_explicit_planning_lane_off_
     _approve_code(monkeypatch)
     git_out(repo, "checkout", "-q", "-b", "scratch")
 
+    record_mission_type(repo / "kitty-specs" / SLUG)
     result = check_claim_ancestry(repo, SLUG, repo / "kitty-specs" / SLUG, PLANNING_WP, repo)
 
     assert result.ok is False
@@ -354,6 +356,7 @@ def test_a_default_single_branch_missions_waiver_is_unchanged(tmp_path: Path) ->
     workspace = resolve_workspace_for_wp(repo, SLUG, PLANNING_WP)
     assert workspace.resolution_kind == "repo_root"
 
+    record_mission_type(repo / "kitty-specs" / SLUG)
     result = check_claim_ancestry(repo, SLUG, repo / "kitty-specs" / SLUG, PLANNING_WP, repo)
 
     assert result.code_lanes_deferred_to is None

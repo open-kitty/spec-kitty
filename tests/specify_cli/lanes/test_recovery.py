@@ -1,13 +1,4 @@
-"""Tests for WP06: Migrate Slice 4 — lanes/recovery.py typed Lane enum migration.
-
-Verifies that:
-- _RECOVERY_TRANSITIONS dict is removed; _get_recovery_transitions() is used instead
-- _get_recovery_transitions() delegates to validate_transition() from status module
-- Recovery transition paths are unchanged: planned->claimed->in_progress, claimed->in_progress
-- Recovery ceiling is IN_PROGRESS (never advances past it)
-- Non-recovery lanes (for_review, done, blocked, etc.) return empty transitions
-- scan_recovery_state() and reconcile_status() are callable and work correctly
-"""
+"""Crash recovery: which moves it may still make, and that a scan and a reconcile run on a real repository."""
 
 from __future__ import annotations
 
@@ -18,139 +9,24 @@ import pytest
 
 from specify_cli.lanes.recovery import (
     RECOVERY_ACTOR,
-    _get_recovery_transitions,
+    _recovery_path,
     reconcile_status,
     scan_recovery_state,
 )
-from specify_cli.status.models import GuardContext, Lane
-from specify_cli.status.transitions import validate_transition
+from specify_cli.status.models import Lane
 from tests._support.mission_definition import ensure_recorded_lifecycle, foundation_lifecycle
-
-#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
+from tests._support.standing import pinned_work
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.integration, pytest.mark.git_repo]
-# ---------------------------------------------------------------------------
-# T016: _get_recovery_transitions() replaces _RECOVERY_TRANSITIONS dict
-# ---------------------------------------------------------------------------
 
 
-def test_recovery_transitions_dict_removed() -> None:
-    """_RECOVERY_TRANSITIONS dict must not exist in the recovery module."""
-    import specify_cli.lanes.recovery as _recovery_module
-
-    assert not hasattr(_recovery_module, "_RECOVERY_TRANSITIONS"), "_RECOVERY_TRANSITIONS must be removed; use _get_recovery_transitions() instead"
+_PATHS = {"planned": ("claimed", "in_progress"), "claimed": ("in_progress",)}
 
 
-def test_get_recovery_transitions_helper_exists() -> None:
-    """_get_recovery_transitions() must exist as the replacement for _RECOVERY_TRANSITIONS."""
-    import specify_cli.lanes.recovery as _recovery_module
-
-    assert hasattr(_recovery_module, "_get_recovery_transitions"), "_get_recovery_transitions() helper must exist"
-    assert callable(_recovery_module._get_recovery_transitions)
-
-
-# ---------------------------------------------------------------------------
-# T016: Verify recovery transition paths are preserved
-# ---------------------------------------------------------------------------
-
-
-def test_planned_lane_has_two_recovery_transitions() -> None:
-    """planned -> claimed, in_progress (same as old _RECOVERY_TRANSITIONS[planned])."""
-    result = _get_recovery_transitions(Lane.PLANNED)
-    assert result == [Lane.CLAIMED, Lane.IN_PROGRESS], f"planned should transition to [claimed, in_progress], got {result}"
-
-
-def test_claimed_lane_has_one_recovery_transition() -> None:
-    """claimed -> in_progress (same as old _RECOVERY_TRANSITIONS[claimed])."""
-    result = _get_recovery_transitions(Lane.CLAIMED)
-    assert result == [Lane.IN_PROGRESS], f"claimed should transition to [in_progress], got {result}"
-
-
-def test_in_progress_lane_has_no_recovery_transitions() -> None:
-    """in_progress is the ceiling; no further recovery transitions."""
-    result = _get_recovery_transitions(Lane.IN_PROGRESS)
-    assert result == [], "in_progress is the recovery ceiling; must return empty list"
-
-
-def test_for_review_lane_has_no_recovery_transitions() -> None:
-    """for_review is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.FOR_REVIEW)
-    assert result == [], "for_review has no recovery transitions"
-
-
-def test_in_review_lane_has_no_recovery_transitions() -> None:
-    """in_review is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.IN_REVIEW)
-    assert result == [], "in_review has no recovery transitions"
-
-
-def test_approved_lane_has_no_recovery_transitions() -> None:
-    """approved is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.APPROVED)
-    assert result == [], "approved has no recovery transitions"
-
-
-def test_done_lane_has_no_recovery_transitions() -> None:
-    """done is terminal; no recovery transitions."""
-    result = _get_recovery_transitions(Lane.DONE)
-    assert result == [], "done has no recovery transitions"
-
-
-def test_blocked_lane_has_no_recovery_transitions() -> None:
-    """blocked is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.BLOCKED)
-    assert result == [], "blocked has no recovery transitions"
-
-
-def test_canceled_lane_has_no_recovery_transitions() -> None:
-    """canceled is terminal; no recovery transitions."""
-    result = _get_recovery_transitions(Lane.CANCELED)
-    assert result == [], "canceled has no recovery transitions"
-
-
-# ---------------------------------------------------------------------------
-# T016: Verify validate_transition() is used (structural delegation)
-# ---------------------------------------------------------------------------
-
-
-def test_recovery_transitions_align_with_canonical_matrix() -> None:
-    """Recovery transitions must be a subset of ALLOWED_TRANSITIONS."""
-    # planned -> claimed must be in the canonical matrix
-    ok_pc, _ = validate_transition(
-        Lane.PLANNED.value,
-        Lane.CLAIMED.value,
-        GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-        lifecycle=LIFECYCLE,
-    )
-    assert ok_pc, "planned -> claimed must be in canonical transition matrix"
-
-    # claimed -> in_progress must be in the canonical matrix
-    ok_ci, _ = validate_transition(
-        Lane.CLAIMED.value,
-        Lane.IN_PROGRESS.value,
-        GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
-        lifecycle=LIFECYCLE,
-    )
-    assert ok_ci, "claimed -> in_progress must be in canonical transition matrix"
-
-
-def test_planned_cannot_jump_directly_to_in_review_via_recovery() -> None:
-    """planned -> in_review is not in the recovery progression (ceiling is in_progress)."""
-    result = _get_recovery_transitions(Lane.PLANNED)
-    assert Lane.IN_REVIEW not in result, "in_review is above the recovery ceiling"
-
-
-def test_planned_cannot_jump_directly_to_done_via_recovery() -> None:
-    """planned -> done is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.PLANNED)
-    assert Lane.DONE not in result, "done is above the recovery ceiling"
-
-
-def test_planned_cannot_jump_directly_to_approved_via_recovery() -> None:
-    """planned -> approved is not in the recovery progression."""
-    result = _get_recovery_transitions(Lane.PLANNED)
-    assert Lane.APPROVED not in result, "approved is above the recovery ceiling"
+@pytest.mark.parametrize("state", sorted(foundation_lifecycle().state_ids))
+def test_recovery_finishes_an_interrupted_claim_and_nothing_else(state: str) -> None:
+    """It walks the claiming step's own moves, and stops where that step works."""
+    assert _recovery_path(state, pinned_work()) == _PATHS.get(state, ())
 
 
 # ---------------------------------------------------------------------------

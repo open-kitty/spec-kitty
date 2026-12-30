@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from specify_cli import _get_app
@@ -447,15 +448,23 @@ def test_a_type_the_pack_does_not_hold_is_not_found(project: Path) -> None:
     assert _supplied_ids(project) == []
 
 
-def test_a_lifecycle_events_cannot_record_is_refused_and_nothing_is_supplied(project: Path) -> None:
-    """C-005: the Crossroads research-inquiry lifecycle has states outside the nine Events 12 records."""
-    code, output = _add_from_pack(_LIFECYCLE_PACKS / "research-inquiry", "architectural-research")
+def test_a_lifecycle_with_states_of_its_own_is_supplied(project: Path, tmp_path: Path) -> None:
+    """#8712: no state of the Crossroads research-inquiry lifecycle is one of the foundation's; its guards' assets are not carried, so they are left out."""
+    pack = tmp_path / "pack"
+    shutil.copytree(_LIFECYCLE_PACKS / "research-inquiry", pack)
+    (lifecycle,) = (pack / "lifecycles").glob("*.yaml")
+    data = yaml.safe_load(lifecycle.read_text(encoding="utf-8"))
+    for transition in data["transitions"]:
+        transition.pop("guard", None)
+    lifecycle.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
-    assert code == 1
-    assert _refusal_code(output) == "LIFECYCLE_NOT_RECORDABLE"
-    assert "'proposed'" in _refusal_message(output)
-    assert _supplied_ids(project) == []
-    assert _no_staging_left(project)
+    code, output = _add_from_pack(pack, "architectural-research")
+
+    assert code == 0, output
+    from runtime.next.mission_definition import supplied_definition
+
+    definition = supplied_definition(project, "architectural-research")
+    assert definition is not None and definition.lifecycle is not None and definition.lifecycle.initial == "proposed"
 
 
 def test_a_type_directory_carrying_a_different_lifecycle_from_its_pack_is_refused(project: Path, tmp_path: Path) -> None:

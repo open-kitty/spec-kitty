@@ -157,8 +157,8 @@ It does **not** see:
    (``TestFR015StructuralTighteningMeasurement`` below is the reproducible,
    re-runnable form of that measurement), it produces a **non-zero**
    false-positive count: reproducible false hits include calls to
-   ``resolve_workspace_for_wp``, ``locate_work_package``,
-   ``behind_commits_touch_only_planning_artifacts`` and ``get_wp_lane`` —
+   ``resolve_workspace_for_wp``, ``locate_work_package`` and
+   ``behind_commits_touch_only_planning_artifacts`` —
    each a dependency-injected work-package/lane lookup function called through
    a same-named ``Callable``-typed parameter, not a transport. Per FR-015's
    acceptance criteria a non-zero count is itself the outcome: **the matcher is
@@ -719,7 +719,7 @@ class TestCompletenessLimitsDocstring:
             "entry documents a real blind spot in _transmits_a_body: update this "
             "assertion to match new wording, do not delete it."
         )
-        assert "resolve_workspace_for_wp" in doc and "get_wp_lane" in doc, (
+        assert "resolve_workspace_for_wp" in doc and "locate_work_package" in doc, (
             "Limit 8 must keep naming the reproducible FR-015 false-positive "
             "functions, or the recorded reason the matcher was left alone silently "
             "disappears from the one place a future reader would look."
@@ -821,8 +821,8 @@ class TestGuardBites:
                         "structural tightening (bare-Name callee resolving to an enclosing "
                         "FunctionDef parameter) BEFORE any matcher edit and found a "
                         "non-zero false-positive count over src/ (resolve_workspace_for_wp, "
-                        "locate_work_package, behind_commits_touch_only_planning_artifacts, "
-                        "get_wp_lane), so per FR-015's acceptance criteria the matcher is "
+                        "locate_work_package, behind_commits_touch_only_planning_artifacts), "
+                        "so per FR-015's acceptance criteria the matcher is "
                         "left alone and this case is pinned red rather than fixed. Red-first "
                         "quoted: 'AssertionError: scanner went blind to transport-call / "
                         "assert []'."
@@ -1129,17 +1129,18 @@ class TestFR015StructuralTighteningMeasurement:
     planning-time figure of 211 sites / 13 files; the 5 named false positives
     reproduce identically under either count, so the FR-015 decision — decline
     — does not depend on reconciling the totals. See WP10's transition note
-    for the fuller reconciliation.)
+    for the fuller reconciliation.) The injected ``get_wp_lane`` parameter left
+    the code with #8712; the other three still reproduce.
 
     Per FR-015's acceptance criteria a non-zero false-positive count is itself
     the outcome: **the matcher is left alone.** This test pins that
     measurement rather than only asserting it once: it fails loudly if the
-    four named false positives stop reproducing (the measurement rotted) or if
+    named false positives stop reproducing (the measurement rotted) or if
     the false-positive count ever drops to zero (the signal that FR-015's
     scanner restructure is now funded and this decision should be revisited).
     """
 
-    #: The four functions FR-015's planning-time measurement named. Each is a
+    #: The functions FR-015's planning-time measurement named that are still injected. Each is a
     #: real function elsewhere in the tree, reached here through a same-named
     #: ``Callable``-typed parameter (a dependency-injection pattern) — not a
     #: transport of any kind.
@@ -1148,7 +1149,6 @@ class TestFR015StructuralTighteningMeasurement:
             "resolve_workspace_for_wp",
             "locate_work_package",
             "behind_commits_touch_only_planning_artifacts",
-            "get_wp_lane",
         }
     )
 
@@ -1163,7 +1163,7 @@ class TestFR015StructuralTighteningMeasurement:
 
         reproduced = {c.snippet for c in new_offenders if c.snippet in self._KNOWN_FALSE_POSITIVE_CALLEES}
         assert reproduced == self._KNOWN_FALSE_POSITIVE_CALLEES, (
-            f"Expected all four named FR-015 false positives to reproduce; got {sorted(reproduced)} "
+            f"Expected all the named FR-015 false positives to reproduce; got {sorted(reproduced)} "
             f"of {sorted(self._KNOWN_FALSE_POSITIVE_CALLEES)}. Input: {len(files_scanned)} .py files "
             f"scanned, {len(candidates)} candidate sites in {len(candidate_files)} files, "
             f"{len(new_offenders)} new-offender sites in {len(new_offender_files)} files. If this set "

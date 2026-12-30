@@ -25,6 +25,7 @@ import pytest
 from specify_cli.cli.commands.agent import tasks_move_task_gates
 from specify_cli.cli.commands.agent.tasks_move_task import _MoveTaskState
 from specify_cli.status import Lane
+from tests._support.mission_definition import foundation_lifecycle
 
 pytestmark = pytest.mark.fast
 
@@ -57,6 +58,7 @@ def _make_state(*, old_lane: Lane, target_lane: Lane, feature_dir: Path) -> _Mov
         auto_commit=None,
         json_output=True,
         skip_pre_review_gate=False,
+        lifecycle=foundation_lifecycle(),
     )
     st.old_lane = old_lane
     st.target_lane = target_lane

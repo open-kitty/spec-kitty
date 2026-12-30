@@ -13,6 +13,7 @@ import pytest
 
 from specify_cli.status.models import Lane, StatusEvent, StatusSnapshot
 from specify_cli.status.progress import compute_weighted_progress
+from tests._support.standing import served_row
 from tests._support.status_seed import seed_status_event
 
 # ---------------------------------------------------------------------------
@@ -29,13 +30,7 @@ def _make_snapshot(
 ) -> StatusSnapshot:
     """Build a StatusSnapshot directly from a WP->lane mapping."""
     work_packages = {
-        wp_id: {
-            "lane": lane,
-            "actor": "test",
-            "last_transition_at": "2026-01-01T00:00:00+00:00",
-            "last_event_id": f"01TEST{wp_id}",
-            "force_count": 0,
-        }
+        wp_id: served_row(lane, actor="test", last_transition_at="2026-01-01T00:00:00+00:00", last_event_id=f"01TEST{wp_id}", force_count=0)
         for wp_id, lane in wp_lanes.items()
     }
     summary: dict[str, int] = {lane.value: 0 for lane in Lane}

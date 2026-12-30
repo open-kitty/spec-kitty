@@ -27,6 +27,7 @@ from specify_cli.workspace.context import (
     resolve_workspace_for_wp,
 )
 from tests._support.git_cli import git_out
+from tests._support.mission_definition import foundation_lifecycle
 
 _SLUG = "pw-01M8BBBB"
 _MISSION_ID = "01M8BBBBBBBBBBBBBBBBBBBBBB"
@@ -429,7 +430,7 @@ def test_the_status_view_fallback_treats_the_mission_branch_checkout_as_shared()
     assert results[_CODE_WP].stale.reason == "stale_detection_unavailable"
 
 
-_ALERT_ARGS: dict[str, Any] = {"mission_slug": "m", "dep_lane": "in_progress", "has_coordination": True}
+_ALERT_ARGS: dict[str, Any] = {"work": foundation_lifecycle().work, "mission_slug": "m", "dep_lane": "in_progress", "has_coordination": True}
 
 
 @pytest.mark.integration
@@ -477,7 +478,9 @@ def test_a_dependent_sharing_the_repository_root_checkout_needs_no_separate_refr
     current = replace(_mission_branch_workspace(tmp_path, "WP01"), resolution_kind="repo_root", branch_name=None)
     dependent = replace(_mission_branch_workspace(tmp_path, _CODE_WP), resolution_kind="repo_root", branch_name=_MISSION_BRANCH)
 
-    lines = _dependent_rebase_lines(_CODE_WP, dependent, current, mission_slug="m", dep_lane=dep_lane, has_coordination=has_coordination)
+    lines = _dependent_rebase_lines(
+        _CODE_WP, dependent, current, work=foundation_lifecycle().work, mission_slug="m", dep_lane=dep_lane, has_coordination=has_coordination
+    )
 
     assert lines == [f"     {_CODE_WP}: shares the checkout of WP01 ({tmp_path}) — no separate refresh needed"]
 
@@ -577,7 +580,14 @@ def test_a_planning_lane_move_never_names_a_none_base(
     dependent = replace(_mission_branch_workspace(lane_path, _CODE_WP), resolution_kind="lane_workspace", branch_name="kitty/lane-a")
 
     lines = _dependent_rebase_lines(
-        _CODE_WP, dependent, current, mission_slug="m", dep_lane=dep_lane, has_coordination=has_coordination, moved_write_branch=moved_write_branch
+        _CODE_WP,
+        dependent,
+        current,
+        work=foundation_lifecycle().work,
+        mission_slug="m",
+        dep_lane=dep_lane,
+        has_coordination=has_coordination,
+        moved_write_branch=moved_write_branch,
     )
 
     assert lines == [line.replace("LANE", str(lane_path)) for line in expected]
