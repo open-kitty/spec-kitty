@@ -140,15 +140,15 @@ One run of the 15-command journey on #8716 at `853e1dd1ae`, with the lookups tim
 - **What one repeated read costs:** about 14 ms. About 11 ms of that finds and checks the service: the version pin 6 ms, the worktree list 2 ms, identity and health about 3 ms. Fetching the data takes 2 to 3 ms.
 - **What follows:** remove the repeated discovery and keep every status read fresh. Caching the status would save 2 to 3 ms per read and risk stale answers just before a change is written.
 
-The branch `claude/repeated-lookups` does this and waits for #8716. It opens Core's existing read cache for every command that goes through the root callback, reads the pin once per command, and still checks the service before each use.
+Pull request #8731 does this. It opens Core's existing read cache for every command that goes through the root callback, reads the pin once per command, and still checks the service before each use.
 
-| Same journey, one run each | Before | After |
+| Same journey, median of three runs each | Before | After |
 |---|---|---|
 | Git processes, all 15 commands | 1,984 | 459 |
 | Git processes, `move-task` to `approved` | 377 | 33 |
-| Time inside the commands | 27.8 s | 23.9 s |
+| Time inside the commands | 26.1 s (25.0 to 27.8) | 22.7 s (21.6 to 23.9) |
 
-The process counts are reliable; the times are single runs and only indicative. The issue for this work is #8725.
+The process counts were the same in every run. The times come from one machine. The issue for this work is #8725.
 
 ### Recommendations, with the cutover in mind
 
