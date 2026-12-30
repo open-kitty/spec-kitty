@@ -1,0 +1,369 @@
+(commit: start)
+grant: exit 0 
+(commit: connect and grant)
+
+## Create
+$ agent mission create first --mission-type <type>
+  exit 0
+  says it created: <project>/kitty-specs/<mission>/spec.md, <project>/kitty-specs/<mission>/meta.json, <project>/kitty-specs/<mission>/tasks/README.md
+  of these, on disk: meta.json, README.md
+  next_step: Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`.
+  plan_guard: SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED
+  files: meta.json, tasks/.gitkeep, tasks/README.md
+
+## choose-pieces, without pieces and then with two
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "choose-pieces"
+  action: "choose-pieces"
+  step_id: "choose-pieces"
+  prompt: governed, look-twice
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "choose-pieces"
+  action: "choose-pieces"
+  guard_failures: ["Required artifact missing: tasks/WP*.md"]
+  guard_failure_paths: {"tasks/WP*.md": "kitty-specs/<mission>/tasks/WP*.md"}
+  step_id: "choose-pieces"
+  prompt: governed, look-twice
+(write tasks/WP01-vase.md)
+(write tasks/WP02-bowl.md)
+(commit: two pieces)
+$ next --result success
+  exit 1
+  kind: "blocked"
+  mission_state: "hang-pieces"
+  reason: "Step 'hang-pieces' hands out work packages, and this Mission has none finalized. Write them under tasks/ (WP01-<title>.md, ...), then run: spec-kitty agent mission finalize-tasks --mission <mission>"
+  step_id: "hang-pieces"
+  stderr: Authority 'curator' for step 'choose-pieces': asserted
+
+## The pieces are not work packages yet: finalize them, first without the spec.md this Mission does not declare
+$ spec-kitty agent mission finalize-tasks --mission <mission>
+  exit 0
+  | Branch: main (target for this mission)
+  | Warning: This Mission Type declares no requirement kinds, so nothing in spec.md 
+  | is a requirement ID and no work-package coverage applies.
+  | ✓ Bootstrapped canonical status: 2 WPs seeded
+  | ✓ Computed 1 execution lane(s)
+  |  Scaffolded kitty-specs/<mission>/acceptance-matrix.json
+  | ✓ primary (kitty/mission-<mission>): committed 48f6fec — 7 files
+  | Updated 2 WP files with dependencies
+  | INFO: WP01: owned_files path 'pieces/WP01.md' has no match — suppressed by 
+  | create_intent (planned-new-file).
+  | INFO: WP02: owned_files path 'pieces/WP02.md' has no match — suppressed by 
+  | create_intent (planned-new-file).
+(write spec.md)
+(commit: an empty spec.md)
+$ spec-kitty agent mission finalize-tasks --mission <mission>
+  exit 0
+  | Branch: main (target for this mission)
+  | Warning: This Mission Type declares no requirement kinds, so nothing in spec.md 
+  | is a requirement ID and no work-package coverage applies.
+  | ✓ Computed 1 execution lane(s)
+  |  Scaffolded kitty-specs/<mission>/acceptance-matrix.json
+  | ✓ primary (kitty/mission-<mission>): committed 524b26e — 7 files
+  | Updated 0 WP files with dependencies
+  | INFO: WP01: owned_files path 'pieces/WP01.md' has no match — suppressed by 
+  | create_intent (planned-new-file).
+  | INFO: WP02: owned_files path 'pieces/WP02.md' has no match — suppressed by 
+  | create_intent (planned-new-file).
+  board: WP01=planned, WP02=planned
+
+## The Mission stands at hang-pieces and hands out a piece; the prompt names the command to claim it
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "hang-pieces"
+  wp_id: "WP01"
+  step_id: "hang-pieces"
+  preview_step: "hang-pieces"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "hang-pieces"
+  action: "hang-pieces"
+  wp_id: "WP01"
+  workspace_path: "<project>"
+  step_id: "hang-pieces"
+  prompt: governed, look-twice
+  prompt says: spec-kitty agent action implement WP01 --agent claude --mission <mission>
+  prompt says: spec-kitty agent action implement WP01 --agent claude --mission <mission>
+$ spec-kitty agent action implement WP01 --mission <mission> --agent claude:model:rigger
+  exit 0
+  | After implementation, run:
+  |   1. git status && spec-kitty safe-commit <your-files> -m "feat(WP01): <description>" --to-branch kitty/mission-<mission>
+  |   2. spec-kitty agent tasks mark-status <subtask-ids> --wp WP01 --status done --mission <mission>
+  |   3. spec-kitty agent tasks move-task WP01 --to for_review --mission <mission> --note "Ready for review"
+  |      (Pre-flight check will verify no uncommitted changes)
+  | Authority 'rigger' for step 'hang-pieces': asserted
+  board: WP01=in_progress, WP02=planned
+
+## The other routes to the declared move planned -> in_progress
+
+## An undeclared move, and the declared one
+(commit: WP01 hung)
+$ spec-kitty agent tasks move-task WP01 --to approved --mission <mission> --agent claude:model:rigger
+  exit 1
+  | Branch: on 'kitty/mission-<mission>', mission targets 'main'
+  | Error: [GUARD_FAILED] Transition for_review -> approved (event 'light') refused 
+  | by the lifecycle 'museum-piece': guard 'label-written' fail: the piece has no 
+  | label
+  | Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  |   Script: '<project>/kitty-specs/<mission>/mission-type/assets/label_written.py' (guard 'label-written')
+  |   Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:38:17.861747+00:00'.
+  |   Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+  board: WP01=for_review, WP02=planned
+$ spec-kitty agent tasks move-task WP01 --to for_review --mission <mission> --agent claude:model:rigger
+  exit 1
+  | Branch: on 'kitty/mission-<mission>', mission targets 'main'
+  | Pre-review regression gate: no_coverage — no changed files detected for this WP 
+  | — skipping the gate cheaply
+  | Note: WP01 runs in the repository root checkout; commit your WP work yourself 
+  | before moving to for_review (no auto-commit).
+  | Error: Illegal transition: for_review -> for_review is not an edge of the 
+  | lifecycle 'museum-piece'
+  board: WP01=for_review, WP02=planned
+$ spec-kitty agent status emit WP01 --to for_review --mission <mission> --actor claude:model:rigger
+  exit 1
+  | Error: Illegal transition: for_review -> for_review is not an edge of the 
+  | lifecycle 'museum-piece'
+  board: WP01=for_review, WP02=planned
+
+## The board runs ahead: WP01 is lit, once its label satisfies the authored guard, while the Mission still hangs pieces, and WP02 is still in its crate
+$ spec-kitty agent status emit WP01 --to approved --mission <mission> --actor claude:model:rigger
+  exit 1
+  | label
+  | Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  |   Script: '<project>/kitty-specs/<mission>/mission-type/assets/label_written.py' (guard 'label-written')
+  |   Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:38:17.861747+00:00'.
+  |   Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+  board: WP01=for_review, WP02=planned
+(write labels/WP01.md)
+(commit: label WP01)
+$ spec-kitty agent status emit WP01 --to approved --mission <mission> --actor claude:model:rigger
+  exit 0
+  | OK WP01: for_review -> approved (event: 01MB3P8WV1DJ...)
+  | Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  |   Script: '<project>/kitty-specs/<mission>/mission-type/assets/label_written.py' (guard 'label-written')
+  |   Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:38:17.861747+00:00'.
+  |   Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+  board: WP01=approved, WP02=planned
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "hang-pieces"
+  wp_id: "WP02"
+  step_id: "hang-pieces"
+  preview_step: "hang-pieces"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "hang-pieces"
+  action: "hang-pieces"
+  wp_id: "WP02"
+  workspace_path: "<project>"
+  step_id: "hang-pieces"
+  prompt: governed, look-twice
+
+## WP02 is lit too: every piece is finished, and the Mission has not moved
+$ spec-kitty agent action implement WP02 --mission <mission> --agent claude:model:rigger
+  exit 0
+  | After implementation, run:
+  |   1. git status && spec-kitty safe-commit <your-files> -m "feat(WP02): <description>" --to-branch kitty/mission-<mission>
+  |   2. spec-kitty agent tasks mark-status <subtask-ids> --wp WP02 --status done --mission <mission>
+  |   3. spec-kitty agent tasks move-task WP02 --to for_review --mission <mission> --note "Ready for review"
+  |      (Pre-flight check will verify no uncommitted changes)
+  | Authority 'rigger' for step 'hang-pieces': asserted
+(commit: WP02 hung)
+(write labels/WP02.md)
+(commit: label WP02)
+$ spec-kitty agent status emit WP02 --to for_review --mission <mission> --actor claude:model:rigger
+  exit 0
+  | OK WP02: in_progress -> for_review (event: 01MB3P9KVK2H...)
+  board: WP01=approved, WP02=for_review
+$ spec-kitty agent status emit WP02 --to approved --mission <mission> --actor claude:model:rigger
+  exit 0
+  | OK WP02: for_review -> approved (event: 01MB3P9TYKK9...)
+  | Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  |   Script: '<project>/kitty-specs/<mission>/mission-type/assets/label_written.py' (guard 'label-written')
+  |   Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:38:17.861747+00:00'.
+  |   Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+  board: WP01=approved, WP02=approved
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "hang-pieces"
+  step_id: "hang-pieces"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+
+## Only the reported completion moves it, to the step that has no work packages
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "night-watch"
+  action: "night-watch"
+  step_id: "night-watch"
+  events: ["dry->judge-light", "damp->hang-pieces"]
+  prompt: governed, look-twice
+  stderr: Authority 'rigger' for step 'hang-pieces': asserted
+$ next --result success --event dry
+  exit 0
+  kind: "step"
+  mission_state: "night-watch"
+  action: "night-watch"
+  guard_failures: ["Required artifact missing: watch.md"]
+  guard_failure_paths: {"watch.md": "kitty-specs/<mission>/watch.md"}
+  step_id: "night-watch"
+  events: ["dry->judge-light", "damp->hang-pieces"]
+  prompt: governed, look-twice
+(write watch.md)
+
+## The Mission goes back to the hanging although every piece is lit, and forward again on report
+$ next --result success --event damp
+  exit 0
+  kind: "step"
+  mission_state: "hang-pieces"
+  action: "hang-pieces"
+  step_id: "hang-pieces"
+  prompt: governed, look-twice
+  stderr: Authority 'warden' for step 'night-watch': asserted
+(commit: a damp night)
+
+## Resumption: a fresh clone, back at hang-pieces with every piece lit
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "hang-pieces"
+  step_id: "hang-pieces"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "night-watch"
+  action: "night-watch"
+  step_id: "night-watch"
+  events: ["dry->judge-light", "damp->hang-pieces"]
+  prompt: governed, look-twice
+  stderr: Authority 'rigger' for step 'hang-pieces': asserted
+$ next --result success --event dry
+  exit 0
+  kind: "step"
+  mission_state: "judge-light"
+  action: "judge-light"
+  step_id: "judge-light"
+  prompt: governed, look-twice
+  stderr: Authority 'warden' for step 'night-watch': asserted
+
+## judge-light and open-doors
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "open-doors"
+  action: "open-doors"
+  step_id: "open-doors"
+  prompt: governed, look-twice
+  stderr: Authority 'critic' for step 'judge-light': asserted
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "open-doors"
+  action: "open-doors"
+  guard_failures: ["Required artifact missing: notice.md"]
+  guard_failure_paths: {"notice.md": "kitty-specs/<mission>/notice.md"}
+  step_id: "open-doors"
+  prompt: governed, look-twice
+(write notice.md)
+$ next --result success
+  exit 0
+  kind: "terminal"
+  mission_state: "done"
+  reason: "The run reached the definition's end"
+  stderr: Authority 'curator' for step 'open-doors': asserted
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "done"
+  next_command: "spec-kitty accept --mission <mission>"
+(commit: open)
+
+## Acceptance and consolidation
+$ spec-kitty accept --mission <mission> --mode local
+  exit 1
+  | Work Packages by Lane         
+  | ┏━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━┓
+  | ┃ Lane        ┃ Count ┃ Work Packages ┃
+  | ┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━┩
+  | │ planned     │     0 │ -             │
+  | │ claimed     │     0 │ -             │
+  | │ in_progress │     0 │ -             │
+  | │ for_review  │     0 │ -             │
+  | │ in_review   │     0 │ -             │
+  | │ approved    │     2 │ WP01, WP02    │
+  | │ done        │     0 │ -             │
+  | │ blocked     │     0 │ -             │
+  | │ canceled    │     0 │ -             │
+  | └─────────────┴───────┴───────────────┘
+  | 
+  | Outstanding items
+  | - activity
+  |     • Acceptance matrix verdict is 'pending' — criteria or invariants have not 
+  | been verified
+  | 
+  | Warnings
+  | - path conventions not checked: the Mission's recorded definition declares none
+  | 
+  | Outstanding acceptance issues detected. Resolve them before merging or rerun 
+  | with --allow-fail for a checklist-only report.
+
+## The matrix finalize-tasks wrote holds one placeholder criterion; it is recorded as passed so that acceptance can go on
+$ spec-kitty agent mission acceptance-verdict --mission <mission> --criterion AC-001 --result pass --actor curator --verification-method manual_check --evidence watch.md
+  exit 0
+  | ✓ primary (kitty/mission-<mission>): committed 82e3c55 — 1 files
+  | ✓ AC-001=pass recorded for <mission> (overall_verdict=pass, 
+  | write=committed)
+$ spec-kitty accept --mission <mission> --mode local
+  exit 0
+  | │ canceled    │     0 │ -             │
+  | └─────────────┴───────┴───────────────┘
+  | 
+  | No outstanding acceptance issues detected.
+  | 
+  | Warnings
+  | - path conventions not checked: the Mission's recorded definition declares none
+  | 
+  | Acceptance metadata
+  | • Mission: <mission>
+  | • Accepted at: 2026-12-30T14:41:08Z
+  | • Accepted by: system
+  | • Acceptance commit: <sha>
+  | • Parent commit: <sha>
+  | • Accepted WPs: WP01, WP02
+  | • Already merged WPs: WP01, WP02
+  | 
+  | Next steps
+  |   1. Acceptance passed. Run the mission consolidation: `spec-kitty consolidate 
+  | --mission <mission>`
+  |   2. After merge, run /spec-kitty-mission-review and the retrospective workflow.
+  | 
+  | Cleanup
+  |   1. `spec-kitty consolidate --mission <mission>` owns the Mission branch 
+  | removal through its guarded cleanup; run `spec-kitty doctor workspaces --prune` 
+  | for anything it leaves behind.
+  | 
+  | Notes
+  |   - Acceptance commit: <sha>
+  |   - Accepted from parent commit: <sha>
+$ spec-kitty consolidate --mission <mission>
+  exit 1
+  | Error: LANDING_NOT_DECLARED: Lifecycle 'museum-piece' declares no 
+  | executor_action: land on any transition, so it does not say how its work is 
+  | incorporated. Nothing was consolidated.
+  |   Next step: This Mission runs from the definition recorded when it was created,
+  | so correcting the supplied definition or granting it execution now helps only 
+  | Missions created afterwards. Declare executor_action: land on the transition 
+  | that lands accepted work.
+  | Consolidation refused before any branch moved.

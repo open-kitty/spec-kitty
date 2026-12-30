@@ -1,0 +1,27 @@
+schema_version: '1.0'
+id: museum-piece-claimed
+title: Museum piece
+description: A piece is in its crate, being hung, hung, or lit.
+initial: planned
+states:
+- id: planned
+  title: In its crate
+- id: claimed
+  title: Taken from the store
+- id: in_progress
+  title: Being hung
+- id: for_review
+  title: Hung
+- id: approved
+  title: Lit
+  terminal: true
+transitions:
+- {from: planned, to: claimed, event: take}
+- {from: claimed, to: in_progress, event: uncrate}
+- {from: in_progress, to: for_review, event: level}
+- from: for_review
+  to: approved
+  event: light
+  guard:
+  - ref: label-written
+- {from: for_review, to: in_progress, event: rehang}

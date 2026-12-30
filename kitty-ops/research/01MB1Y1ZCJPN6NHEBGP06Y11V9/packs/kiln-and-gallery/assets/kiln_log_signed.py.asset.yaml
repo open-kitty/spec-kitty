@@ -1,0 +1,8 @@
+id: kiln-log-signed-check
+mime: text/x-python
+path: kiln_log_signed.py
+title: The kiln log is signed (guard/1)
+executable:
+  runtime: python
+  min_version: '3.11'
+  entry: kiln_log_signed.py

@@ -1,0 +1,8 @@
+id: label-written-check
+mime: text/x-python
+path: label_written.py
+title: The piece has a label (guard/1)
+executable:
+  runtime: python
+  min_version: '3.11'
+  entry: label_written.py
