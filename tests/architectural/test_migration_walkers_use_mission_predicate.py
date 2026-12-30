@@ -1,15 +1,13 @@
 """#6627: every ``kitty-specs/`` walker on the migration surface decides residue through ``is_mission_dir``.
 
-``test_mission_resolver_walker_gate`` exempts ``upgrade/migrations/`` and
-``migration/`` wholesale, so a migration walker could treat every directory as a
+``test_mission_resolver_walker_gate`` exempts ``migration/`` wholesale, so a migration walker could treat every directory as a
 Mission (and fabricate an identity into residue) unseen. This gate closes that:
 
-* every raw walker site in those trees is inventoried here with how it handles a
+* every raw walker site in that tree is inventoried here with how it handles a
   residue directory. A new site fails until it is classified, so its author has
   to route it through :func:`specify_cli.context.mission_resolver.is_mission_dir`
   or record why a residue directory cannot be written by it;
-* the shared seams the walkers hand a directory to (the shipped, byte-frozen
-  migrations included) must call ``is_mission_dir`` (or its single-directory
+* the shared seams the walkers hand a directory to must call ``is_mission_dir`` (or its single-directory
   wrapper ``is_kitty_specs_residue``) themselves.
 
 The rule (#6669): a ``kitty-specs/`` child with ``spec.md`` or ``meta.json`` on
@@ -43,7 +41,7 @@ from tests.architectural.test_mission_resolver_walker_gate import _REPO_ROOT, _f
 
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
-_SCANNED_DIRS = ("src/specify_cli/upgrade/migrations", "src/specify_cli/migration", "src/specify_cli/upgrade")
+_SCANNED_DIRS = ("src/specify_cli/migration",)
 
 _FILTERS = "filters with is_mission_dir"
 _REQUIRES_META = "touches only a directory that already has meta.json, which is never residue (is_kitty_specs_residue)"

@@ -232,7 +232,6 @@ modules:
   - tests/specify_cli/lanes
 - module: upgrade
   roots:
-  - src/specify_cli/upgrade/**
   - src/specify_cli/audit/**
   - src/specify_cli/context/**
   - src/specify_cli/frontmatter.py
@@ -245,7 +244,6 @@ modules:
   - src/specify_cli/task_utils/**
   - src/specify_cli/template/**
   cov_targets:
-  - specify_cli.upgrade
   - specify_cli.audit
   - specify_cli.context
   - specify_cli.frontmatter
@@ -827,18 +825,6 @@ out_of_matrix_test_dirs:
     absorbed.
   dirs:
   - tests/specify_cli/review
-
-- reason: >-
-    Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
-    upgrade (cov_targets specify_cli.upgrade; import census confirms 20x
-    specify_cli.upgrade.registry, 18x .migrations, 9x .metadata). Not in the Phase-S
-    capped promotion set (merge/status/dashboard/auth only) -- promotion warranted;
-    deferred to a follow-up (#4732) to respect the bounded single-PR cap, never
-    silently absorbed. Both dirs are the same owner/decision (non-nesting guard: promote
-    together, never parent-only).
-  dirs:
-  - tests/specify_cli/upgrade
-  - tests/specify_cli/upgrade/migrations
 
 - reason: >-
     Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): none of the 20

@@ -77,12 +77,11 @@ def test_a_live_identifier_is_not_a_hit(line: str) -> None:
 # --- Retired slash commands ------------------------------------------------------------
 
 
-def test_the_retired_slash_commands_are_the_historical_ones_no_longer_installed() -> None:
-    """Source of truth: every ``spec-kitty.<cmd>.md`` ever written, minus the commands installed today."""
+def test_no_retired_slash_command_is_installed_today_and_each_is_a_gated_surface() -> None:
+    """A command Spec Kitty installs is never listed as retired, and every retired one is searched for."""
     from specify_cli.skills.command_installer import CANONICAL_COMMANDS
-    from specify_cli.upgrade.migrations.m_4_0_0rc8_retire_antigravity_workflows import HISTORICAL_COMMANDS
 
-    assert set(retired_surfaces.RETIRED_SLASH_COMMANDS) == set(HISTORICAL_COMMANDS) - set(CANONICAL_COMMANDS)
+    assert not set(retired_surfaces.RETIRED_SLASH_COMMANDS) & set(CANONICAL_COMMANDS)
     ids = {surface.id for surface in retired_surfaces.docs_retired_surfaces()}
     assert {f"/spec-kitty.{command}" for command in retired_surfaces.RETIRED_SLASH_COMMANDS} <= ids
 

@@ -42,9 +42,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 _AUTHORITY = "src/specify_cli/skills/command_skill_names.py"
 
-#: Frozen historical migrations (pre-4.x): never edited, so never scanned.
-_FROZEN_MIGRATION = re.compile(r"^src/specify_cli/upgrade/migrations/m_[0-3]_[^/]*\.py$")
-
 _PLACEHOLDER = "{}"
 _TEXT_SHAPES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\.agents/skills/spec-kitty[.\-]"),
@@ -116,7 +113,7 @@ def _scanned_files() -> list[str]:
     files = []
     for path in sorted(_SRC.rglob("*.py")):
         rel = path.relative_to(_REPO_ROOT).as_posix()
-        if rel == _AUTHORITY or _FROZEN_MIGRATION.match(rel):
+        if rel == _AUTHORITY:
             continue
         files.append(rel)
     return files

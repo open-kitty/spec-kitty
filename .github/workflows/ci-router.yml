@@ -339,7 +339,6 @@ jobs:
               - 'src/specify_cli/tasks/**'
               - 'src/specify_cli/workspace/**'
             upgrade:
-              - 'src/specify_cli/upgrade/**'
               - 'src/specify_cli/audit/**'
               - 'src/specify_cli/context/**'
               - 'src/specify_cli/frontmatter.py'

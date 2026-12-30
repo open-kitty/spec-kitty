@@ -30,7 +30,7 @@ exemption of G4/G5: ``effective_root`` under ``src/charter/**``,
 ``analysis_inputs.py`` is ``OrgPackConfig.effective_root`` -- the org-pack
 root, a different concept from the owned checkout.  The remaining named
 scanner rules (org-pack method call, carrier fields, ``CLI_CLAIM_INPUT_RULE``,
-``MIGRATIONS_CHECKOUT_ROOT_RULE``, ``PROJECTED_CHARTER_INVOCATION_RULE``) are
+``PROJECTED_CHARTER_INVOCATION_RULE``) are
 each pinned by a self-mutation pair in
 ``test_owned_checkout_gate_selftest.py``.
 

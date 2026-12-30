@@ -588,14 +588,11 @@ _RETIRED_CHECKOUT_GRAMMAR_ALLOWLIST: frozenset[str] = frozenset(
 #: (empirically confirmed; see T014), so the prefix was pure unused blanket
 #: scope, not an active sanction. Removing it restores "any module" scan
 #: precision (SC-002/NFR-001) without allow-listing anything new. The
-#: remaining two entries (``mission_runtime/``, ``upgrade/migrations/``) are
-#: untouched (C-002). The SEPARATE, intentional ``migration/`` blanket in
+#: remaining entry (``mission_runtime/``) is untouched (C-002); ``upgrade/migrations/``
+#: went with the migration chain (ADR 2026-12-30-1). The SEPARATE, intentional ``migration/`` blanket in
 #: ``test_mission_resolver_walker_gate.py::_MIGRATION_WALKER_DIR_PREFIXES``
 #: (C-004) is a different scan and is NOT affected by this change.
-_PINNED_BOUNDARY_SANCTIONED_PREFIXES: tuple[str, ...] = (
-    "src/mission_runtime/",
-    "src/specify_cli/upgrade/migrations/",
-)
+_PINNED_BOUNDARY_SANCTIONED_PREFIXES: tuple[str, ...] = ("src/mission_runtime/",)
 
 
 @dataclass(frozen=True)

@@ -160,7 +160,7 @@ phase('Inventory')
 
 const CLUSTERS = [
   { label: 'specify_cli-cli', dirs: 'tests/specify_cli/cli tests/specify_cli/invocation tests/specify_cli/decisions tests/specify_cli/ownership tests/specify_cli/widen tests/specify_cli/agent_utils' },
-  { label: 'specify_cli-upgrade', dirs: 'tests/specify_cli/upgrade tests/specify_cli/migration tests/specify_cli/compat tests/specify_cli/skills tests/specify_cli/tool_surface tests/specify_cli/bulk_edit' },
+  { label: 'specify_cli-upgrade', dirs: 'tests/specify_cli/migration tests/specify_cli/compat tests/specify_cli/skills tests/specify_cli/tool_surface tests/specify_cli/bulk_edit' },
   { label: 'specify_cli-core', dirs: 'tests/specify_cli/core tests/specify_cli/coordination tests/specify_cli/status tests/specify_cli/missions tests/specify_cli/next tests/specify_cli/doctrine tests/specify_cli/lanes tests/specify_cli/runtime tests/specify_cli/session_presence tests/specify_cli/integration tests/specify_cli/dossier tests/specify_cli/saas_client tests/specify_cli/charter_preflight tests/specify_cli/context tests/specify_cli/tasks' },
   { label: 'charter', dirs: 'tests/charter' },
   { label: 'integration', dirs: 'tests/integration' },

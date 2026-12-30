@@ -327,18 +327,11 @@ def test_g5_negative_owned_checkout_option_helper_form_is_not_flagged() -> None:
     assert bare_owned_root_paths(tree, "src/specify_cli/cli/commands/fake.py") == []
 
 
-def test_g5_flags_checkout_root_outside_migrations() -> None:
+def test_g5_flags_checkout_root() -> None:
     src = "def f(checkout_root: Path | None): ...\n"
     tree = _parse(src)
     offenders = bare_owned_root_paths(tree, "src/specify_cli/core/fake.py")
     assert len(offenders) == 1
-
-
-def test_g5_negative_checkout_root_under_migrations_is_not_flagged() -> None:
-    src = "def f(checkout_root: Path | None): ...\n"
-    tree = _parse(src)
-    offenders = bare_owned_root_paths(tree, "src/specify_cli/upgrade/migrations/m_1_2_3.py")
-    assert offenders == []
 
 
 def test_g5_negative_carrier_fields_under_the_defining_module_are_not_flagged() -> None:

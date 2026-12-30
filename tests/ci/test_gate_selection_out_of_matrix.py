@@ -164,9 +164,9 @@ def test_verified_per_pr_home_has_no_violation(run: str) -> None:
     assert _violations(_one_record("tests-docs"), _workflow_with("tests-docs", run)) == []
 
 
-def test_live_registry_names_an_upgrade_test_as_nightly_only() -> None:
-    hits = out_of_matrix_test_paths(["tests/specify_cli/upgrade/x.py"], registry_path=DEFAULT_REGISTRY_PATH)
-    assert [path for path, _ in hits] == ["tests/specify_cli/upgrade/x.py"]
+def test_live_registry_names_a_review_test_as_nightly_only() -> None:
+    hits = out_of_matrix_test_paths(["tests/specify_cli/review/x.py"], registry_path=DEFAULT_REGISTRY_PATH)
+    assert [path for path, _ in hits] == ["tests/specify_cli/review/x.py"]
 
 
 @pytest.mark.parametrize(

@@ -242,7 +242,6 @@ INTERPRETER_SHARDS: tuple[InterpreterShard, ...] = (
             "tests/specify_cli/test_requirement_mapping_coord_surface.py",
             "tests/specify_cli/test_requirement_mapping_text.py",
             "tests/specify_cli/test_wp_frontmatter_fold.py",
-            "tests/specify_cli/upgrade",
             "tests/test_test_venv_bootstrap.py",
         ),
         suite_key="interpreter-3.13-shard-3",

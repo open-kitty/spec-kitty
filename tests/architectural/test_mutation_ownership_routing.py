@@ -80,14 +80,12 @@ from tests.architectural._destructive_op_census import (
     enclosing_qualname,
     from_import_map,
     import_alias_map,
-    iter_py_files,
     parse,
     read_sources,
     render_census_key,
     scan_planted_source,
     with_leading_argument,
 )
-from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = pytest.mark.architectural
 
@@ -110,12 +108,13 @@ pytestmark = pytest.mark.architectural
 _INIT_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "init.py"
 _AGENT_CONFIG_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "agent" / "config.py"
 _RESEARCH_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "research.py"
-_MIGRATIONS_DIR = SPECIFY_CLI_ROOT / "upgrade" / "migrations"
-#: Removal rules that `init` on an existing project runs, moved out of the migrations
-#: directory so they outlive it; they stay in the scan.
+#: Removal rules that `init` on an existing project runs (the converging step `upgrade`
+#: shares). They were moved out of the migration chain before it was deleted (ADR
+#: 2026-12-30-1), and stay in the scan.
 _CONVERGENCE_REMOVALS = (
     SPECIFY_CLI_ROOT / "skills" / "generated_copy_removal.py",
     SPECIFY_CLI_ROOT / "agent_utils" / "project_command_files.py",
+    SPECIFY_CLI_ROOT / "core" / "retired_dashboard.py",
 )
 
 _GUARD_CALL = "guard_destructive_removal("
@@ -128,7 +127,6 @@ def _module_set() -> list[Path]:
         _AGENT_CONFIG_PY,
         _RESEARCH_PY,
         *_CONVERGENCE_REMOVALS,
-        *iter_py_files(_MIGRATIONS_DIR),
     ]
 
 
@@ -302,15 +300,10 @@ _ROUTED_MODULES: frozenset[str] = frozenset(
     {
         "cli/commands/init.py",
         "cli/commands/agent/config.py",
-        "upgrade/migrations/m_4_0_0rc5_retire_bundled_dashboard.py",
-        # #6470: proven Spec Kitty .agent/workflows files are archived (copy, then
-        # remove) through the guard's backup_parent branch, never deleted.
-        "upgrade/migrations/m_4_0_0rc8_retire_antigravity_workflows.py",
-        # #6954: proven generated command files and empty command directories
-        # are removed through the guard, preserving every unproven user file.
-        "upgrade/migrations/m_4_0_0rc8_stamp_globalize_commands.py",
+        # The two runtime files the retired dashboard of 3.2.7 left are removed through the guard.
+        "core/retired_dashboard.py",
         # Manifest-proven, unchanged copies of surfaces Core no longer generates are removed
-        # through the guard (by `init` and the 4.0.0 upgrade step); everything else is kept.
+        # through the guard (by the converging step); everything else is kept.
         "skills/generated_copy_removal.py",
         # Marked project-local command files (written before 3.1.2) and the folder they
         # leave empty are removed through the guard; an unmarked file is kept.
@@ -362,12 +355,9 @@ def _census_partition(sources: Mapping[str, str]) -> tuple[set[CensusKey], set[C
     return census_partition(_census_keys(sources), _ALLOWLIST)
 
 
-#: Non-vacuity (NFR-002) by reach, not by a stored count (#8394): the migrations walk must
-#: read every tracked ``*.py`` under ``_MIGRATIONS_DIR`` (``_scan_non_vacuity``). ``read_sources``
+#: Non-vacuity (NFR-002): the scanned set is a fixed list of named modules. ``read_sources``
 #: skips an unreadable file, so a missing named module is caught by ``_live_routed_modules``,
 #: whose ``parse`` of every module fails closed (``test_pinned_routed_module_set_is_complete``).
-#: The former floor was re-pinned after six
-#: deletion waves (120, 56, 55, 54, 53, 33).
 
 #: Every file carrying an allowlisted site; the line-drift test runs per file.
 _DRIFT_FILES: tuple[str, ...] = tuple(sorted({key.rel for key in _ALLOWLIST}))
@@ -378,8 +368,6 @@ _NON_WIDENING_OP = "Path.unlink"
 
 def test_every_destructive_literal_is_allowlisted() -> None:
     sources = _live_sources()
-    gaps = scan_coverage_shortfall([REPO_ROOT / rel for rel in sources], _MIGRATIONS_DIR)
-    assert not gaps, f"the census missed tracked migration modules: {gaps}"
     unexpected, suppressed = _census_partition(sources)
     stale = set(_ALLOWLIST) - suppressed
 
@@ -630,7 +618,7 @@ def test_reverting_a_routed_call_to_a_raw_literal_is_caught(tmp_path: Path) -> N
     for a raw ``shutil.rmtree(``, and feeds the mutated source through the
     exact same planted-source scan helper the other self-mutation checks use.
     A new unrouted-literal hit must appear at the reverted call site."""
-    routed_module = SPECIFY_CLI_ROOT / "upgrade" / "migrations" / "m_4_0_0rc5_retire_bundled_dashboard.py"
+    routed_module = SPECIFY_CLI_ROOT / "core" / "retired_dashboard.py"
     real_source = routed_module.read_text(encoding="utf-8")
     assert real_source.count("guard_destructive_removal(") == 1, "fixture assumption: exactly one guard call site in this routed module"
 

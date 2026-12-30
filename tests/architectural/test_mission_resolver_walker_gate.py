@@ -87,10 +87,7 @@ _PREDICATE_ROUTED_WALKERS: dict[tuple[str, str], str] = {
         "build_changelog_block",
     ): "release changelog: a leftover folder is not a released Mission",
 }
-_MIGRATION_WALKER_DIR_PREFIXES = (
-    "src/specify_cli/upgrade/migrations/",
-    "src/specify_cli/migration/",
-)
+_MIGRATION_WALKER_DIR_PREFIXES = ("src/specify_cli/migration/",)
 _ENUMERATION_METHODS = frozenset({"iterdir", "glob", "scandir"})
 _SPECS_NAME_VOCABULARY = frozenset(
     {

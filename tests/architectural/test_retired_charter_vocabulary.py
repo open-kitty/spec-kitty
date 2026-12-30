@@ -37,9 +37,7 @@ Exemptions are path-based only, never content-based:
   bold headline starts ``Charter pack cutover:`` are exempt (the FR-017 Before/After
   must spell the old names). The other files under ``docs/changelog/`` that hold
   released notes are listed by name in :data:`_RELEASED_CHANGELOG_FILES`;
-* the tombstone files, each with its reason in :data:`_TOMBSTONE_FILES`, and every
-  ``src/specify_cli/upgrade/migrations/m_*.py`` module (historical migrations whose
-  ``migration_id`` values are recorded in consumer projects).
+* the tombstone files, each with its reason in :data:`_TOMBSTONE_FILES`.
 
 One exemption is an orchestrator ruling beyond the spec's closed list (escalated to
 the owner, mission ``charter-pack-cutover-01M491G6``, WP22/WP25; the WP24 glossary-pack
@@ -197,23 +195,17 @@ _RELEASED_CHANGELOG_FILES: tuple[str, ...] = (
     "docs/changelog/release-notes-3.2.6rc1.md",
 )
 
-_MIGRATIONS = "src/specify_cli/upgrade/migrations/"
-
 #: Tombstone files: their job is to name retired things.
 _TOMBSTONE_FILES: dict[str, str] = {
     "src/specify_cli/skills/retired.py": "RETIRED_CANONICAL_SKILL_NAMES lists the removed skill ids",
     "src/specify_cli/skills/data/historical_skill_renders.json": (
         "frozen digests of every render each skill ever shipped, retired ids included, so the sync can prove and drain them (#7700)"
     ),
-    "src/specify_cli/core/project_metadata.py": "recorded migration ids of consumer projects",
     "src/specify_cli/core/incumbent_notice.py": (
         "the upgrade notice lists, by existence, the incumbent governance paths 4.0.0 no longer reads, "
         "the retired project doctrine layer directory among them (core-consumes-only-01MA3P9W FR-008)"
     ),
 }
-#: Historical migrations: their ``migration_id`` values are recorded in consumer projects.
-_HISTORICAL_MIGRATION = re.compile(r"^src/specify_cli/upgrade/migrations/m_[^/]*\.py$")
-
 #: Orchestrator ruling (WP22, escalated): generated from every docs page; only the
 #: blocks of living pages are scanned (``scripts/docs/docs_index.py``).
 _RETRIEVAL_INDEX = "docs/development/docs-retrieval-index.yaml"
@@ -251,9 +243,7 @@ def _is_archive(path: str) -> bool:
 
 
 def _exempt_file(path: str) -> bool:
-    if path in _TOMBSTONE_FILES or path in _RELEASED_CHANGELOG_FILES:
-        return True
-    return bool(_HISTORICAL_MIGRATION.match(path))
+    return path in _TOMBSTONE_FILES or path in _RELEASED_CHANGELOG_FILES
 
 
 def in_scope(path: str) -> bool:
@@ -463,7 +453,7 @@ def test_drop_reasons_name_each_rule(tmp_path: Path) -> None:
     assert drop_reason(tmp_path, "docs/adr/a.md") == "historical root"
     assert drop_reason(tmp_path, "docs/archive/a.md") == "historical root"
     assert drop_reason(tmp_path, "src/pkg/archive/a.md") == "archive directory"
-    assert drop_reason(tmp_path, f"{_MIGRATIONS}m_9_9_9_x.py") == "exempt file"
+    assert drop_reason(tmp_path, "src/specify_cli/skills/retired.py") == "exempt file"
 
 
 def test_token_list_is_closed() -> None:
@@ -493,7 +483,10 @@ def test_planted_token_is_reported(token: str, rel: str, tmp_path: Path) -> None
     assert _found(tmp_path, rel) == [token]
 
 
-@pytest.mark.parametrize("rel", ["docs/adr/0001-old.md", "docs/plans/p.md", "docs/migrations/m.md", "tests/x.py", "pkg/archive/x.md", f"{_MIGRATIONS}m_9_9_9_x.py"])
+@pytest.mark.parametrize(
+    "rel",
+    ["docs/adr/0001-old.md", "docs/plans/p.md", "docs/migrations/m.md", "tests/x.py", "pkg/archive/x.md", "src/specify_cli/skills/retired.py"],
+)
 def test_planted_token_on_historical_root_is_not_reported(rel: str, tmp_path: Path) -> None:
     _plant(tmp_path, rel, f"{_PROSE_TOKENS[0]} and {_IDENTIFIER_TOKENS[0]}\n")
     assert _found(tmp_path, rel) == []

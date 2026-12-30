@@ -124,10 +124,7 @@ BOUNDARY_SANCTIONED_MODULES: dict[str, str] = {
 #: equality). Do not confuse with the separate, intentional ``migration/``
 #: blanket in ``test_mission_resolver_walker_gate.py`` (C-004) -- a different
 #: scan, untouched by this change.
-BOUNDARY_SANCTIONED_PREFIXES: tuple[str, ...] = (
-    "src/mission_runtime/",
-    "src/specify_cli/upgrade/migrations/",
-)
+BOUNDARY_SANCTIONED_PREFIXES: tuple[str, ...] = ("src/mission_runtime/",)
 
 
 def iter_src_modules(*, src_root: Path = SRC_ROOT) -> list[Path]:

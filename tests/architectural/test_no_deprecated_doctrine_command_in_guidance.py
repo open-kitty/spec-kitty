@@ -17,14 +17,13 @@ the living docs, the CI workflows, ``Makefile``, ``AGENTS.md``, ``CLAUDE.md``,
 ``scripts/``, docstrings and comments included (the group they used to describe
 no longer exists). The walk is compared with git's tracked files, not with a
 count (#8399). There is no allowlist; the out-of-scope
-roots are listed in ``_EXCLUDED_PREFIXES`` and ``_EXCLUDED_GLOBS`` with a
+roots are listed in ``_EXCLUDED_PREFIXES`` with a
 reason each (see docs/development/reference/terminology-exemptions.md).
 """
 
 from __future__ import annotations
 
 import re
-from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -72,8 +71,6 @@ _EXCLUDED_PREFIXES = (
     "docs/changelog/",
     "docs/development/docs-retrieval-index.yaml",
 )
-#: The cutover migration must spell the legacy literals it rewrites (occurrence-map exception).
-_EXCLUDED_GLOBS = ("src/specify_cli/upgrade/migrations/m_*charter_pack_cutover*.py",)
 
 #: The scope the module docstring promises, written out independently of the walk's
 #: constants above: each entry must contribute at least one scanned file. A root ending in
@@ -103,7 +100,7 @@ def _offenders(text: str) -> list[tuple[int, str]]:
 
 
 def _is_excluded(rel: str) -> bool:
-    return rel.startswith(_EXCLUDED_PREFIXES) or any(fnmatch(rel, glob) for glob in _EXCLUDED_GLOBS)
+    return rel.startswith(_EXCLUDED_PREFIXES)
 
 
 def _candidates(text_roots: tuple[str, ...], python_roots: tuple[str, ...], single_files: tuple[str, ...]) -> list[Path]:

@@ -59,9 +59,6 @@ so the self-tests can exercise them without any path context.
   alias ``OwnedCheckoutOption``, or its help-preserving
   ``Annotated[Path | None, owned_checkout_option(help=...)]`` form, is exempt
   from G5.
-- ``MIGRATIONS_CHECKOUT_ROOT_RULE``: the ``checkout_root`` name under
-  ``src/specify_cli/upgrade/migrations/**`` is exempt from G5 (historical
-  migrations, an unrelated sense); the other G5 names and G4 still apply.
 - ``PROJECTED_CHARTER_INVOCATION_RULE``: ``OwnedCharterInvocation.owned_root``
   (the one frozen projection the activation seam renders a fetch stanza from)
   is exempt from G5, and every ``OwnedCharterInvocation(`` construction in
@@ -120,9 +117,6 @@ CLI_CLAIM_INPUT_ALIAS_NAME = "OwnedCheckoutOption"
 CLI_CLAIM_INPUT_ALIAS_QUALIFIER = "_owned_checkout"
 CLI_CLAIM_INPUT_HELPER_CALL_NAME = "owned_checkout_option"
 
-#: MIGRATIONS_CHECKOUT_ROOT_RULE: checkout_root is exempt from G5 here only.
-MIGRATIONS_MODULE_PREFIX = "src/specify_cli/upgrade/migrations/"
-
 #: PROJECTED_CHARTER_INVOCATION_RULE: the charter activation seam carries the
 #: owned root to render a fetch stanza, but only through one frozen projection
 #: class and one construction door. ``OwnedCharterInvocation.owned_root`` is
@@ -148,10 +142,6 @@ class Offender:
 
 def _is_org_pack_module(rel_path: str) -> bool:
     return any(rel_path == p or rel_path.startswith(p) for p in ORG_PACK_MODULE_PATHS)
-
-
-def _is_migrations_module(rel_path: str) -> bool:
-    return rel_path.startswith(MIGRATIONS_MODULE_PREFIX)
 
 
 def _is_carrier_module(rel_path: str) -> bool:
@@ -487,8 +477,6 @@ def projected_invocation_calls(tree: ast.Module, rel_path: str) -> list[Offender
 
 
 def _applies_g5_name(name: str, rel_path: str) -> bool:
-    if name == "checkout_root" and _is_migrations_module(rel_path):
-        return False
     return not (name == "effective_root" and _is_org_pack_module(rel_path))
 
 

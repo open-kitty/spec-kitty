@@ -97,7 +97,9 @@ def test_reducer_readers_route_the_indirect_consumers(census: ReducerLockCensus)
     """The modules that consume the reducer only through the CLI (no file of theirs imports the
     package) come from the second census level, not from a hand list."""
     via_reducer = frozenset().union(*census.reducer_owners.values())
-    for module in ("consolidation", "lanes", "upgrade"):
+    # ``upgrade`` left this list with the migration chain (ADR 2026-12-30-1): its lane-status
+    # exclusion and in-flight stop were that module's only readers of the reducer.
+    for module in ("consolidation", "lanes"):
         assert module in via_reducer, f"{module!r} reads the CLI reducer but the second census level lost it"
     assert "src/specify_cli/consolidation/reconciliation_claim.py" in census.reducer_owners
 

@@ -50,13 +50,6 @@ from mission_runtime.artifacts import (
 )
 from specify_cli.cli.commands import init as _init_command
 from specify_cli.lanes.consolidation import _MERGE_DRIVERS
-from specify_cli.upgrade.migrations import (
-    auto_discover_migrations as _auto_discover_migrations,
-)
-from specify_cli.upgrade.migrations._merge_driver_seeding import (
-    MergeDriverSeedingMigration as _MergeDriverSeedingMigration,
-)
-from specify_cli.upgrade.registry import MigrationRegistry as _MigrationRegistry
 
 pytestmark = [pytest.mark.architectural]
 
@@ -569,16 +562,16 @@ def test_review_cycle_driver_downgraded_to_non_aborting(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# T013b — driver-registry parity across the fresh/upgraded-repo seed surfaces
+# T013b — driver-registry parity with what ``init`` writes
 #
-# The driver spec is declared in FOUR places: the in-code ``_MERGE_DRIVERS``
-# registry, root ``.gitattributes`` (bound bidirectionally above), the ``init``
-# seed (fresh repos), and the upgrade migrations (existing repos). The
-# ``.gitattributes`` binding alone does NOT protect a NEW driver added to the
-# registry+``.gitattributes`` but forgotten in the init seed or a migration:
-# fresh/upgraded repos then silently re-inherit #2709 for that artifact because
-# their ``.gitattributes`` never gains the mapping. These two lints bind the
-# remaining two surfaces to the registry (superset direction).
+# The driver spec is declared in the in-code ``_MERGE_DRIVERS`` registry and in
+# root ``.gitattributes`` (bound bidirectionally above), and ``init`` writes it
+# into a project: a fresh one, and an existing one through the converging step
+# ``init`` and ``upgrade`` share (the same writer). The ``.gitattributes``
+# binding alone does NOT protect a NEW driver added to the registry and forgotten
+# by that writer: projects then silently re-inherit #2709 for that artifact
+# because their ``.gitattributes`` never gains the mapping. These lints bind the
+# writer to the registry.
 # ---------------------------------------------------------------------------
 
 _MERGE_ATTRIBUTES_LINE = re.compile(r"^\S+ merge=\S+$")
@@ -603,24 +596,6 @@ def _init_seed_attribute_lines() -> set[str]:
     return {line for line in written if _MERGE_ATTRIBUTES_LINE.match(line)}
 
 
-def _migration_seed_attribute_lines() -> set[str]:
-    """Every gitattributes ``merge=`` line the upgrade migrations seed.
-
-    Discovered, not enumerated: every registered migration deriving from
-    ``MergeDriverSeedingMigration`` contributes its ``drivers``. Their UNION is the upgraded-repo seed surface.
-
-    Discovery matters here: an enumeration listing specific modules goes stale
-    the moment a new driver migration lands, and this guard then passes a driver
-    that no migration actually seeds — the exact failure it exists to catch.
-    """
-    lines: set[str] = set()
-    _auto_discover_migrations()  # registration fires on import; discovery is lazy
-    for migration in _MigrationRegistry.get_all():
-        if isinstance(migration, _MergeDriverSeedingMigration):
-            lines.update(driver.attributes_entry for driver in migration.drivers)
-    return lines
-
-
 def test_init_seed_is_superset_of_registry_merge_drivers() -> None:
     """T013b (fresh repos): every driver in ``_MERGE_DRIVERS`` MUST also be seeded
     by ``init`` into ``.gitattributes`` — else a freshly ``init``-ed repo never
@@ -631,29 +606,14 @@ def test_init_seed_is_superset_of_registry_merge_drivers() -> None:
         "Merge driver(s) declared in specify_cli.lanes.consolidation._MERGE_DRIVERS but NOT "
         "seeded by the init command (fresh repos re-inherit #2709 — no .gitattributes "
         "mapping). init writes the lines of "
-        f"specify_cli.upgrade.init_seed.merge_attribute_seed_lines: {sorted(missing)}"
+        f"specify_cli.lanes.consolidation.merge_driver_attribute_lines: {sorted(missing)}"
     )
 
 
-def test_init_seed_matches_the_upgrade_seed_exactly() -> None:
-    """#6416: ``init`` seeds exactly the merge lines an upgrade would, no more, no fewer.
+def test_init_seed_matches_the_registry_exactly() -> None:
+    """#6416: ``init`` writes exactly the registry's merge lines, no more, no fewer.
 
-    A line an upgrade migration seeds but ``init`` does not is committed by the
-    first ``upgrade`` of a just-initialized project; a line ``init`` seeds that no
-    registry driver or migration declares is an unowned mapping.
+    A line ``init`` writes that no registry driver declares is an unowned mapping, which
+    the merge attribute guard refuses when a merge is judged.
     """
-    upgrade_seed = _migration_seed_attribute_lines() | _registry_attribute_lines()
-    assert _init_seed_attribute_lines() == upgrade_seed
-
-
-def test_migration_seed_is_superset_of_registry_merge_drivers() -> None:
-    """T013b (upgraded repos): every driver in ``_MERGE_DRIVERS`` MUST also be seeded
-    by an upgrade migration (m_3_1_1 event-log ∪ m_3_2_6 meta/traces) — else an
-    UPGRADED repo never activates the driver and re-inherits #2709 for that
-    artifact. RED when a registry driver is in neither migration."""
-    missing = _registry_attribute_lines() - _migration_seed_attribute_lines()
-    assert not missing, (
-        "Merge driver(s) declared in specify_cli.lanes.consolidation._MERGE_DRIVERS but NOT "
-        "seeded by any upgrade migration (upgraded repos re-inherit #2709). Add the "
-        f"driver to an m_*_meta_traces / event-log migration: {sorted(missing)}"
-    )
+    assert _init_seed_attribute_lines() == _registry_attribute_lines()

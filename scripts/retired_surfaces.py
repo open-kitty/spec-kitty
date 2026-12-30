@@ -45,8 +45,8 @@ RETIRED_PATHS: Final[tuple[str, ...]] = (
     "src/specify_cli/core/batch_partition.py",
     "src/specify_cli/migration/envelope_seam.py",
     # The bundled local dashboard (``spec-kitty dashboard``) and its generator
-    # skill were removed in #5530; the retiring migration
-    # (``m_4_0_0rc5_retire_bundled_dashboard.py``) and the ``skills/retired.py``
+    # skill were removed in #5530; the cleanup of what it left
+    # (now ``core/retired_dashboard.py``) and the ``skills/retired.py``
     # registry entry for it are the sanctioned survivors and stay off this list.
     "src/specify_cli/dashboard",
     "src/specify_cli/cli/commands/dashboard.py",
@@ -102,10 +102,10 @@ def _command_pattern(words: tuple[str, ...]) -> str:
 
 
 #: Slash commands Spec Kitty once installed as ``spec-kitty.<cmd>.md`` and installs no more,
-#: with what replaced each. Source of truth: ``HISTORICAL_COMMANDS`` in
-#: ``src/specify_cli/upgrade/migrations/m_4_0_0rc8_retire_antigravity_workflows.py`` minus
-#: ``CANONICAL_COMMANDS`` in ``src/specify_cli/skills/command_installer.py``; a test pins the
-#: two equal (``tests/docs/test_retired_surface_gate.py``).
+#: with what replaced each. This list is the record: the migration that held the historical
+#: command names went with the migration chain (ADR 2026-12-30-1). A test keeps it disjoint
+#: from ``CANONICAL_COMMANDS`` in ``src/specify_cli/skills/command_installer.py``
+#: (``tests/docs/test_retired_surface_gate.py``).
 RETIRED_SLASH_COMMANDS: Final[Mapping[str, str]] = {
     "checklist": "removed (m_2_1_4_enforce_command_file_state); no replacement",
     "clarify": "removed (m_2_0_11_remove_clarify_command); no replacement",

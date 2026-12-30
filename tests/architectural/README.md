@@ -49,7 +49,7 @@ Gates are ordered alphabetically within each axis group.
 
 ### Axis 4 — Lifecycle Presence
 
-- **`test_migration_chain_integrity.py`** — Confirms the migration chain is contiguous (no version gaps), ordered, and that every migration file is referenced from the chain manifest. Forward-staged migrations (see `src/specify_cli/upgrade/migrations/README.md`) are permitted: the chain target may lead `pyproject.toml`'s version.
+No gate sits on this axis at present: the migration chain it guarded was deleted (ADR `2026-12-30-1`).
 
 ### Axis 5 — Dependency Hygiene
 
