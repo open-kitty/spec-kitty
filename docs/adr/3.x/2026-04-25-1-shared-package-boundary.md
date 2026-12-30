@@ -135,7 +135,7 @@ in 10 work packages. Concretely:
   - [`tests/architectural/test_pyproject_shape.py`](../../../tests/architectural/test_pyproject_shape.py)
   - [`tests/architectural/test_events_tracker_public_imports.py`](../../../tests/architectural/test_events_tracker_public_imports.py) (public symbols only; see Amendment 2026-10-22)
 - Consumer contracts:
-  - [`tests/contract/spec_kitty_events_consumer/`](../../../tests/contract/spec_kitty_events_consumer/)
+  - `tests/contract/spec_kitty_events_consumer/` (removed)
   - [`tests/contract/spec_kitty_tracker_consumer/`](../../../tests/contract/spec_kitty_tracker_consumer/)
 - Packaging assertions:
   - [`tests/contract/test_packaging_no_vendored_events.py`](../../../tests/contract/test_packaging_no_vendored_events.py)
