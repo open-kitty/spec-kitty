@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-02-09'
-updated: '2026-10-22T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -164,3 +164,10 @@ Operator ruling, 2026-10-22: amend this record to what the code does, and pursue
 - **The Neutral consequence "`status emit` ticks the logical clock on every event"** is not true of the CLI and is withdrawn.
 - **The 2026-09 reconciliation note above is superseded.** The consolidation gate reads WP membership through `materialize_snapshot`, which is the same wall-clock fold as `reduce`. There is no separate Lamport wrapper, and #4990 is closed.
 - **Lamport-primary ordering** (a clock stamped on every row by the canonical writer, a clock-first reducer in `spec-kitty-events`, re-pinned goldens) is the post-GA direction in #6609. It needs its own ADR before it is built. #6117 decision 1, which recommends Lamport with a `(time, id)` tiebreak, is held to that direction and does not apply to 4.0.0.
+
+## Amendment 2026-12-29: status is ordered by receipt
+
+Core no longer orders or folds status. The Events write service mints each `event_id` and refuses a move that does
+not continue the recorded state; the read service folds in that order. This replaces the wall-clock order of
+Amendment 2026-10-22 for a Mission's status, and with it the residual that a move minted on a slow clock sorts before
+the move it follows. See ADR [2026-10-29-1](../4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendments 2026-12-25 and 2026-12-29.

@@ -5,7 +5,7 @@ status: Superseded
 doc_status: superseded
 kind: ADR
 date: '2026-06-19 (original) · **Amended**: 2026-06-21 · **Amended**: 2026-10-01'
-updated: '2026-10-01T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 **loud primary fallback** decision in the Amendment section below.
@@ -334,3 +334,7 @@ decision is made, and no parallel resolver can contradict it.
    resolver is a read-side authority; mutating topology as a side effect of a
    read would be surprising and could mask a genuine teardown the operator
    intended. The repair path is offered as an explicit command instead.
+
+## Amendment 2026-12-29: status is recorded in the Mission's ledger
+
+A coordination worktree is still materialized on demand, and a write still never lands on the repository root checkout instead. What it no longer gets is a seeded status log: an empty surface has its coordination records restored from the coordination branch, or just its directory made. See ADR [2026-10-29-1](../4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.

@@ -158,9 +158,9 @@ the bytes are written into. That second question belongs to `PlacementSeam.write
   placement of the next arm, because consolidate still projects the coordination branch
   onto the target;
 - every other COORD kind of a coordination-routed Mission →
-  `specify_cli.coordination.coord_seed.establish_coord_write_location`
-  (`src/specify_cli/coordination/coord_seed.py`), the one place that **materializes,
-  seeds, restores or refuses**.
+  `specify_cli.coordination.coord_write_location.establish_coord_write_location`
+  (`src/specify_cli/coordination/coord_write_location.py`), the one place that **materializes,
+  restores or refuses**.
 
 The difference from `read_dir` is the whole point: a reader may fall back to the PRIMARY
 partition on an `EMPTY` coordination surface (the loud fallback of ADR 2026-06-19-1, which
@@ -208,18 +208,12 @@ cannot see this, because canonicality and routing-compliance are orthogonal axes
 recognize. `None` means exactly one thing to every consumer: **"not a coordination
 record."** An unclassified path is primary-bound on write and is **never** projected by the
 squash projection (`consolidation/bookkeeping_projection.py:_post_checkpoint_mission_paths`)
-as coordination bookkeeping. Both the projection and the workflow commit partition
-(`cli/commands/agent/workflow.py:_partition_paths_by_primary_kind`) decide this through the
+as coordination bookkeeping. The projection decides this through the
 single authority `coordination/coherence.py:is_coordination_kind_file` (which returns `False`
 for `None`) — the same authority the write side (`commit_router`, `is_coord_residue_churn`)
-already used. Before #5697 those two consumers each re-derived the opposite answer locally
+already used. Before #5697 the projection re-derived the opposite answer locally
 (`None` → coordination bookkeeping), which let a byte-identical planning/research file be
 primary on write yet projected-and-refused by a squash `consolidate` (the #5552 class).
-
-The same unified rule routes a **non-mission path** — a repo-root `meta.json` or config file a
-caller stages that never classifies — to primary-bound on the workflow commit partition. That
-is deliberate alignment with the write-side authority (#2533: an unrecognized path routes
-PRIMARY unconditionally), not a regression.
 
 #5697 also classified the Mission files that previously fell through to `None`, all in the
 PRIMARY partition: `research/**` → `RESEARCH` (directory-anchored); `findings.md` /

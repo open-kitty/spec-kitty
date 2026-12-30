@@ -136,9 +136,9 @@ When a WP moves to `doing` or `for_review`, Python uses the **safe-commit patter
 
 This prevents accidentally committing agent work-in-progress alongside the lane change.
 
-### Status Events Are Not Auto-Committed
+### Status moves commit nothing
 
-`emit_status_transition()` updates the event log (`status.events.jsonl`) and snapshot (`status.json`), but does not commit these files. They accumulate as uncommitted changes until the next lane transition or the agent's next commit. This is intentional -- status events happen frequently, and committing each one individually would create excessive git noise.
+A lane move is recorded in the Mission's ledger by the Events write service. It writes no status file and makes no commit, on any topology. Commit `kitty-events/` with the Mission's other files: that is how another clone gets the history.
 
 ### Configuration
 
@@ -149,7 +149,7 @@ auto_commit: true    # default
 
 When `false`, spec-kitty commits nothing for you: committing planning artifacts and lane transitions is the agent's job.
 
-Per-command override: `--no-auto-commit` on `spec-kitty implement`. With auto-commit off, `implement` still records the claim, then stages the files the auto-commit would have committed, less `.kittify/config.yaml` (the WP file, `meta.json` and, where the mission keeps its status in the repository root checkout, `status.events.jsonl`, `status.json` and `tasks.md`), without committing them. It says "changes staged only", or "changes left unstaged" with a warning when staging fails. The next `implement --no-auto-commit` claim does not treat these uncommitted claim writes as uncommitted planning edits, so consecutive claims need no commit in between. Any other uncommitted planning edit still blocks the claim.
+Per-command override: `--no-auto-commit` on `spec-kitty implement`. With auto-commit off, `implement` still records the claim in the ledger, then stages the files the auto-commit would have committed, less `.kittify/config.yaml` (the WP file, `meta.json`), without committing them. It says "changes staged only", or "changes left unstaged" with a warning when staging fails. The next `implement --no-auto-commit` claim does not treat these uncommitted claim writes as uncommitted planning edits, so consecutive claims need no commit in between. Any other uncommitted planning edit still blocks the claim.
 
 ## What Agents Must Do Manually
 

@@ -100,7 +100,7 @@ The exit code tells you how it went:
 
 ## What is never removed
 
-- Committed Mission records: `status.events.jsonl` and `decisions.events.jsonl`.
+- Committed Mission records: the ledgers under `kitty-events/`, and the `status.events.jsonl` and `decisions.events.jsonl` files of earlier releases.
 - The Op records under `kitty-ops/` and the Op index, `kitty-ops/ops-index.jsonl`. `spec-kitty invocations list` reads the index as it is, so removing it would hide Op history. An Op's glossary log can go while its record stays.
 - The run index file, `.kittify/runtime/feature-runs.json`. Only the entries of deleted runs leave it.
 - Lock files.

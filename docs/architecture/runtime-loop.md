@@ -215,7 +215,7 @@ The board says which work to hand out while the run stands at a step that moves 
   The `reason` is the error's own message. `next_command` is
   `spec-kitty agent mission finalize-tasks --mission <slug>` while every work package is still
   `planned`, and `spec-kitty doctor mission-state --fix --mission <slug>` once any work package has
-  left `planned` (finalize-tasks refuses then; the doctor rebuilds `lanes.json` from the event log).
+  left `planned` (finalize-tasks refuses then; the doctor rebuilds `lanes.json` from the recorded status).
 - **A corrupt `lanes.json`** returns `kind: "blocked"`. The `reason` says to restore the file from git
   history, and `next_command` lists its versions.
 - **Any other work package that cannot be dispatched** (such as an unreadable task file) returns

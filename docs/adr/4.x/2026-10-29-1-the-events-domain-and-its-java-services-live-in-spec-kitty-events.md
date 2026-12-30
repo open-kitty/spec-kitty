@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-29'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 # The events domain and its Java services live in spec-kitty-events; core consumes a released, pinned service
@@ -302,3 +302,29 @@ Nothing else in this record changes.
 **What this does not decide.** A service shared by several projects, with activation-based registration, is separate design work (spec-kitty-events #417). Per `01MAQ93ANZXV38N132XNQ5M67K`, reads move to the read service in the same release as the write switch.
 
 Nothing else in this record changes.
+
+## Amendment 2026-12-29: Core reads and writes status through the services
+
+Amendment 2026-12-25 is now in force in Core (Mission `authored-states-and-asset-guards-01MAPJKZ`): every
+work-package move and annotation goes to the write service, every status read comes from the read service, and
+Core's reducer, its status-log writers and its status commits are gone. The consequences for other records, each
+of which stays as written apart from the clause named here:
+
+| Record | What changes |
+|---|---|
+| `2026-02-09-3` (Amendment 2026-10-22) | Status is ordered by receipt (`event_id`, minted by the write service), not by the writer's `at`. |
+| `2026-06-19-1` | A coordination worktree is opened or restored, never seeded with a status log. |
+| `2026-07-16-1` | Annotations are rows of the Mission's ledger; there is no Core reducer to fold them. |
+| `2026-09-19-1` | `done` is recorded after the reconciliation gate passed, outside the rollback. Nothing records it early, so there is no stranded `done` to heal. |
+| `2026-10-04-5` | A planning work package's evidence window starts where its recorded work window opens, not at the commit that introduced its claim. |
+| `2026-10-06-3` | No branch carries status, so none is checked for it (its Amendment 2026-12-29). |
+| `2026-11-06-2` | The status read door names a checkout, not the source of status (its Amendment 2026-12-29). |
+| `2026-11-06-4` | Status is not on the coordination branch, by commit or otherwise. The other coordination records are unaffected. |
+| `2026-11-08-2` | A review range comes from recorded stamps only; none is derived from committed status events. |
+
+**A recorded move is not rolled back.** The ledger is append-only and Core commits nothing for it. A claim whose
+lane sync is then refused stays claimed, and the command says so and names the remedies.
+
+**Files an earlier release committed.** `status.events.jsonl` and `status.json` in a Mission directory are that
+Mission's archive. Core does not read them for status, rewrite them or migrate them. The guards that protect a
+committed log from losing rows stay until they are retired as their own work (WP07 of the Mission above).

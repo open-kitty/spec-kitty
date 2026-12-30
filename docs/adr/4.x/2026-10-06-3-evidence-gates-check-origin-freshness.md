@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-06'
-updated: '2026-12-25T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 **Status:** Accepted
@@ -136,3 +136,25 @@ exist, so the rows and envelope codes this record gives them (`MISSION_NOT_READY
 `origin_gated` bypass parameter are withdrawn. The derived entry set of
 `tests/architectural/test_evidence_gates_check_origin.py` no longer reaches `orchestrator_api/`.
 `consolidate`, `accept` and `agent action review` keep every rule this record decides.
+
+## Amendment 2026-12-29: status is no longer read from a branch, so only lanes are checked
+
+Core reads and writes status through the Events services
+([`2026-10-29-1`](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md),
+Amendment 2026-12-25). No branch carries a Mission's status, so a branch that is behind origin says
+nothing about it. The status-evidence half of this check is withdrawn:
+
+- `ORIGIN_STATUS_STALE` no longer exists.
+- `accept` reads status only. It has no branch to check, so it no longer contacts a remote and no longer
+  takes `--origin-check`; its `--json` output no longer has an `advisories` key.
+- `consolidate` checks its approved code lanes, `agent action review` the work package's lane, both as
+  decided above. `git/origin_gate.py` is removed; `consolidation/origin_gate.py` calls the freshness
+  check itself.
+- `consolidate` and `accept` still refuse, by name, a Mission branch that no checkout holds
+  (`PLANNING_CHECKOUT_MISSING`).
+
+**What this takes away.** The refusal this record was written for (#5780) worked because a teammate's
+rejection reached origin on a branch. It does not any more. Whether one machine's ledger holds a move
+recorded on another is for the Events services to answer; Core neither checks it nor claims it. Until
+they answer it, two people who work on one Mission from two machines are not warned that the other
+rejected a work package. A lane fix a teammate pushed is still refused as `ORIGIN_LANE_STALE`.

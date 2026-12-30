@@ -31,15 +31,14 @@ Terminology note:
 
 These notes are the hand-authored companion to the generated sections below. They apply to a
 Mission whose topology is `coord` or `lanes_with_coord`; the user-facing counterparts
-(`accept`, `consolidate`, `materialize`, `spec-commit`, `doctor decisions`) are in
+(`accept`, `consolidate`, `spec-commit`, `doctor decisions`) are in
 [`cli-commands.md`](cli-commands.md#coordination-routed-missions-where-writes-land). Design
 record: the 2026-10-01 amendment of
 [ADR 2026-06-19-1](../adr/3.x/2026-06-19-1-coord-empty-surface-fallback.md).
 
-- **`agent mission create`** materializes the coordination worktree, seeds it, and commits the
+- **`agent mission create`** materializes the coordination worktree and commits the
   creation records on the coordination branch. The target branch receives no coordination
-  record. An `--owned-checkout` coordination create keeps its status log in the owned
-  checkout's own PRIMARY dir (a named residual).
+  record.
 - **`agent mission finalize-tasks`** refreshes the recorded planning-commit pin automatically
   and reports it in the additive `planning_commit_refresh` JSON field. See
   [`finalize-tasks-internals.md`](finalize-tasks-internals.md#4-automatic-planning-pin-refresh-and-planning_commit_refresh).
@@ -47,37 +46,12 @@ record: the 2026-10-01 amendment of
   rows as `DECISION_LEDGER_DIVERGED` and **exits 1 regardless of `--fail-on-stale`**. A ledger that
   exists only on the coordination branch is repaired with `doctor decisions --repair`. Coordination
   teardown and `consolidate` refuse with `COORDINATION_LEDGER_UNREPAIRED` until it is repaired.
-- **Agent writes of coordination records** (status events, decision events, review cycles,
-  tracer files) take their directory from the placement seam's write accessor, so a write on a
-  not-yet-materialized or empty coordination surface materializes or seeds it (or refuses
-  with `COORDINATION_WORKTREE_UNMATERIALIZED` / `COORD_SEED_FORK_REFUSED` / `STATUS_LOCK_HELD`)
-  instead of landing on the repository root checkout.
-
-## Coordination status writes: refusal on a diverged status log
-
-Applies to `agent status emit`, `agent tasks move-task` and every other agent command that
-records a lane transition, on every topology (before #8096: `coord` and `lanes_with_coord` only). The
-rule and its recovery are stated once, in the
-[status model](../architecture/status-model.md#coordination-status-write-guard); this section
-only describes what a caller sees.
-
-| Code | Meaning |
-|---|---|
-| `COORD_STATUS_SURFACE_DIVERGED` | The coordination worktree's status log lost events its branch HEAD has committed. |
-| `STATUS_LOG_DROPS_COMMITTED_EVENTS` | The same loss on any other checkout (a Mission without a coordination topology), #8096. Any commit that carries such a log, and `agent status validate`, report it under this code on every checkout. |
-| `COORD_STATUS_SURFACE_UNREADABLE` | The committed status log (or the working-tree log) cannot be read or is not a valid event log (a malformed line, or rows that share an event id over different payloads), so the check cannot be answered. On any topology. |
-
-All three exit `1` and write nothing: the event log, `status.json` and the coordination branch are
-unchanged.
-
-- **Human mode** prints `Error: <CODE>: <message>`.
-- **`--json` mode** prints one object with a single `error` key whose value starts with the
-  code, for example `{"error": "COORD_STATUS_SURFACE_DIVERGED: the coordination worktree ..."}`.
-  There is no separate `error_code` key on this refusal, so match on the prefix of `error`.
-
-The `COORD_STATUS_SURFACE_DIVERGED` message contains both recovery commands with the real
-paths and the Mission slug filled in. Do not retry the write unchanged: it refuses again until the worktree log
-holds every committed event.
+- **Agent writes of coordination records** (review cycles, tracer files) take their directory
+  from the placement seam's write accessor, so a write on a not-yet-materialized or empty
+  coordination surface materializes it or restores its records from the coordination branch
+  (or refuses with `COORDINATION_WORKTREE_UNMATERIALIZED` / `STATUS_LOCK_HELD`) instead of
+  landing on the repository root checkout. Lane moves and decision rows go to the Mission's
+  ledger and need no coordination worktree.
 
 ## Owned Missions: where `agent tracer-append` writes
 
@@ -1718,12 +1692,11 @@ _Canonical status management commands_
 │ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ emit         Emit a status transition event for a work package.              │
-│ materialize  Rebuild status.json from the canonical event log.               │
-│ doctor       Run health checks for status hygiene.                           │
-│ lifecycle    Show the canonical lifecycle state for one mission.             │
-│ validate     Validate canonical status model integrity.                      │
-│ reconcile    [REMOVED] Cross-repo reconciliation has been removed.           │
+│ emit       Emit a status transition event for a work package.                │
+│ doctor     Run health checks for status hygiene.                             │
+│ lifecycle  Show the canonical lifecycle state for one mission.               │
+│ validate   Validate canonical status model integrity.                        │
+│ reconcile  [REMOVED] Cross-repo reconciliation has been removed.             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -1737,8 +1710,14 @@ _Canonical status management commands_
  Detects project-level issues (stale claims, orphan workspaces, drift).
  Exit code 0 = healthy, 1 = issues found.
 
+ An interrupted write can leave an incomplete last row in a ledger. Reads leave
+ it out and
+ no finding names it, but writes to the Mission are refused. --fix repairs it
+ and says so.
+
  Examples:
      spec-kitty agent status doctor
+     spec-kitty agent status doctor --mission 034-my-feature --fix
      spec-kitty agent status doctor --mission 034-my-feature
      spec-kitty agent status doctor --stale-claimed-days 3 --json
 
@@ -1749,6 +1728,10 @@ _Canonical status management commands_
 │ --stale-in-progress-days          <int>  Threshold for stale in-progress     │
 │                                          (days)                              │
 │                                          [default: 14]                       │
+│ --fix                                    First repair a torn last row of the │
+│                                          Mission's ledgers (a complete       │
+│                                          unreadable line stays for you to    │
+│                                          correct)                            │
 │ --json                                   Machine-readable JSON output        │
 │ --help                    -h             Show this message and exit.         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -1761,7 +1744,7 @@ _Canonical status management commands_
 
  Emit a status transition event for a work package.
 
- Records a lane transition in the canonical event log, validates the
+ Records a lane transition in the Mission's ledger, validates the
  transition against the state machine, materializes a snapshot, and
  updates legacy compatibility views.
 
@@ -1838,35 +1821,6 @@ _Canonical status management commands_
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## spec-kitty agent status materialize
-
-```
- Usage: spec-kitty agent status materialize [OPTIONS]
-
- Rebuild status.json from the canonical event log.
-
- Reads all events from status.events.jsonl, applies the deterministic
- reducer to produce a snapshot, writes status.json, and updates legacy
- compatibility views.
-
- status.json is written into the checkout that holds the declared status
- source (the write checkout, the coordination worktree, or for a landed
- Mission the consolidated target). When no checkout holds it (the
- coordination worktree is empty or absent, or no checkout holds the
- Mission branch) the command refuses, writes nothing and names the remedy.
-
- Examples:
-     spec-kitty agent status materialize
-     spec-kitty agent status materialize --mission 034-my-feature
-     spec-kitty agent status materialize --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission          <str>  Mission slug (required in multi-mission repos)     │
-│ --json                    Machine-readable JSON output                       │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
 ## spec-kitty agent status reconcile
 
 ```
@@ -1877,7 +1831,7 @@ _Canonical status management commands_
  The canonical status model uses the event log as sole authority.
  Cross-repo drift detection via frontmatter scanning is no longer
  supported. Use ``spec-kitty agent status validate`` to check
- event log integrity.
+ the Mission's ledger.
 
  Examples:
      spec-kitty agent status validate --mission 034-feature-name
@@ -1901,8 +1855,8 @@ _Canonical status management commands_
 
  Validate canonical status model integrity.
 
- Runs all validation checks: event schema, transition legality,
- done-evidence completeness, materialization drift, and derived-view drift.
+ Checks the Mission's served history: transition legality against the recorded
+ lifecycle, and done-evidence completeness.
 
  Exit code 0 for pass (no errors), exit code 1 for fail (any errors).
  Warnings do not cause failure.
@@ -1937,7 +1891,7 @@ _Task workflow commands for AI agents_
 │                      done).                                                  │
 │ mark-status          Record subtask status for one or more tasks.            │
 │ list-tasks           List tasks with optional lane filtering.                │
-│ add-history          Record a history note in the WP status event log.       │
+│ add-history          Record a history note in the Mission's ledger.          │
 │ finalize-tasks       Parse tasks.md and inject dependencies into WP          │
 │                      frontmatter.                                            │
 │ map-requirements     Register requirement-to-WP mappings with immediate      │
@@ -1958,7 +1912,7 @@ _Task workflow commands for AI agents_
 ```
  Usage: spec-kitty agent tasks add-history [OPTIONS] {task_id}
 
- Record a history note in the WP status event log.
+ Record a history note in the Mission's ledger.
 
  Examples:
  spec-kitty agent tasks add-history WP01 --note "Completed implementation"
@@ -2064,7 +2018,7 @@ _Task workflow commands for AI agents_
 
  Examples:
  spec-kitty agent tasks list-tasks --json
- spec-kitty agent tasks list-tasks --lane doing --json
+ spec-kitty agent tasks list-tasks --lane in_progress --json
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --lane             <str>  Filter by lane                                     │
@@ -2091,12 +2045,6 @@ _Task workflow commands for AI agents_
 │ --replace                                         Replace existing refs      │
 │                                                   instead of merging         │
 │                                                   (default: merge/union)     │
-│ --tracker-ref                             <str>   External tracker reference │
-│                                                   (e.g., '#1298' or          │
-│                                                   'JIRA-123'). Repeatable;   │
-│                                                   requires --wp. Persists to │
-│                                                   the WP frontmatter as      │
-│                                                   tracker_refs.              │
 │ --mission                                 <str>   Mission slug               │
 │ --json                                            Output JSON format         │
 │ --auto-commit         --no-auto-commit            Automatically commit WP    │
@@ -2122,7 +2070,7 @@ _Task workflow commands for AI agents_
  Record subtask status for one or more tasks.
 
  Accepts multiple task IDs separated by spaces. Status is recorded in the
- mission event log. Use --wp when the same ID appears in more than one WP.
+ Mission's ledger. Use --wp when the same ID appears in more than one WP.
 
  Examples:
      # Single task:
@@ -2182,8 +2130,7 @@ _Task workflow commands for AI agents_
  Move task between lanes (planned → claimed → in_progress → for_review →
  in_review → approved → done).
 
- ``blocked`` and ``canceled`` are reachable from the other lanes. ``doing`` is
- accepted as an input alias of ``in_progress`` and is never recorded.
+ ``blocked`` and ``canceled`` are reachable from the other lanes.
 
  Review-rejection edges (a backward move out of review — ``--to planned`` from
  in_progress/for_review/in_review/approved, or ``in_review → in_progress``)
@@ -2224,9 +2171,6 @@ _Task workflow commands for AI agents_
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --to                                         <str>   Target lane          │
 │                                                         (planned/claimed/in… │
-│                                                         doing is accepted as │
-│                                                         an alias of          │
-│                                                         in_progress)         │
 │                                                         [required]           │
 │    --mission                                    <str>   Mission slug         │
 │    --agent,--actor                              <str>   Agent name (alias:   │
@@ -2363,14 +2307,6 @@ _Task workflow commands for AI agents_
 │                                                         in_review or         │
 │                                                         approved it needs    │
 │                                                         --note.              │
-│    --tracker-ref                                <str>   External tracker     │
-│                                                         reference (e.g.,     │
-│                                                         '#1298' or           │
-│                                                         'JIRA-123').         │
-│                                                         Repeatable; appended │
-│                                                         to the WP            │
-│                                                         frontmatter          │
-│                                                         tracker_refs.        │
 │    --skip-review-arti…                                  Override a rejected  │
 │                                                         latest review        │
 │                                                         artifact when        │
@@ -2422,7 +2358,7 @@ _Task workflow commands for AI agents_
  Shows a beautiful overview of work package statuses, progress metrics,
  and next steps based on dependencies.
 
- WPs in "doing" with no commits for --stale-threshold minutes are flagged
+ WPs in "in_progress" with no commits for --stale-threshold minutes are flagged
  as potentially stale (agent may have stopped).
 
  Example:

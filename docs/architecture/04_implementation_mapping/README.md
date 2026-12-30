@@ -51,7 +51,7 @@ modules within a single-process CLI application. The main ones map as follows.
 |---|---|---|---|
 | **Control Plane** | `src/specify_cli/cli/` | `specify_cli` | Typer-based CLI. Single user entry point for all commands. |
 | **Kitty-core** | `src/specify_cli/core/`, `mission.py`, `mission_v1/`, `missions/`, `template/`, `runtime/` | `specify_cli` | Planning pipeline (specify→plan→tasks). The next-action loop itself lives at `src/runtime/next/_internal_runtime/` (`specify_cli/next` is gone). |
-| **Event Store** | `src/specify_cli/status/` | `specify_cli` | JSONL event logs (`store.py`), reducer (`reducer.py`), WP frontmatter, `meta.json`. Filesystem-only today. |
+| **Event Store** | `src/specify_cli/status/` | `specify_cli` | Clients of the Events write and read services, which hold each Mission's ledger (`write_client.py`, `read_client.py`, `served_status.py`); WP frontmatter and `meta.json` stay files of the Mission. |
 | **Orchestration** | `consolidation/`, `post_merge/`, `lanes/`, `workspace/` | `specify_cli` | Lifecycle engine, worktree management, lane consolidation. (The former local `sync/` transport was retired in the convergence, and the tracker projection with the tracker integration, ADR 2026-12-17-1.) |
 | **Dashboard** | None in the CLI (the former dashboard package was removed, #5530) | external | The container now lives outside the CLI. Interim read path: `spec-kitty agent tasks status --json`. Replacement UIs, in their own repository, will consume the planned Mission Status Read API (#5528; [ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface). |
 | **Agent Tool Connectors** | Core's command shells in `src/specify_cli/assets/commands/` → deployed as `.claude/`, `.codex/`, `.amazonq/`, etc.; step prompts come at runtime from the Mission's recorded definition (`kitty-specs/<mission>/mission-type/`) | `specify_cli` | One rendered shell per command per agent. Since 4.0.0 no pack is pinned or rendered: Mission Type definitions come from Open Packs or the Charter provider. |
@@ -106,7 +106,7 @@ them as live.
 | **Human In Charge** | CLI commands, interview prompts | `src/specify_cli/cli/commands/` (Typer command groups) |
 | **Human In Charge** (read) | Lane status board | `spec-kitty agent tasks status` (bundled browser dashboard removed, #5530) |
 | **Agent Tools** | Command template prompts | `.claude/commands/`, `.codex/prompts/`, etc. (12 agent directories) |
-| **Project Repository** | Filesystem read/write | `kitty-specs/`, `.kittify/`, `status.events.jsonl`, WP frontmatter |
+| **Project Repository** | Filesystem read/write | `kitty-specs/`, `.kittify/`, WP frontmatter |
 
 ### Boundary rule compliance
 
@@ -190,7 +190,7 @@ returns depth-2 (full bootstrap); subsequent calls return depth-1 (compact).
 
 ```
 User runs: spec-kitty agent tasks status [--json]
-  → reduces status.events.jsonl for the Mission
+  → asks the Events read service for the Mission's status
   → prints the lane board (read-only)
 ```
 
@@ -219,8 +219,8 @@ registers no handler by default.
 | **Runtime Asset Lifecycle Coordinator** | `runtime/` | Bootstrap, tier selection, compatibility |
 | **Tiered Template Resolution Pipeline** | `template/` | Prompt/template resolution by configured precedence |
 | **Mission Context Detection** | `core/` | Active mission detection |
-| **Event Semantics Reducer** | `status/reducer.py` | Deterministic event→snapshot materialization |
-| **Persistence Layer** | `status/store.py` | JSONL append/read, corruption detection |
+| **Served status** | `status/served_status.py`, `status/reducer.py` | Maps the read service's status to Core's snapshot |
+| **Persistence Layer** | `status/write_client.py`, `status/read_client.py` | The Events services' clients; Core persists no status itself |
 | **Lifecycle Command Gateway** | `status/emit.py` | `emit_status_transition()` — single entry point for state changes |
 | **WP Lifecycle Engine** | `status/transitions.py` | 16-pair transition matrix, guard conditions |
 | **Target-Line Router** | `mission_runtime/lifecycle_phase.py`, `core/` | Phase resolution, target branch routing |
@@ -414,7 +414,7 @@ update and a valid fixture update.
 | Mission templates as first-class doctrine artifacts | 🟡 Partial | Templates relocated to `packs/built-in/missions/` (mission 054; loader code at `charter.offering.missions`). Action indexes operational. Formal `MissionTemplateRepository` deferred. (removed in 4.0.0) |
 | Explicit per-agent connector adapters | 🟡 Partial | 12-agent command template system is the seed. Architecture envisions SDK/shell/remote adapters (Phase 2). |
 | Non-software-dev mission parity | 🟡 Partial | `documentation`, `plan`, `research` missions have action directories but thinner indexes than `software-dev`. |
-| Event Store behind interface contract | 🟡 Partial | `store.py`/`reducer.py` provide the interface pattern. Not yet formally abstracted for alternative backends (Phase 3). |
+| Event Store behind interface contract | 🟢 Aligned | Core reaches a Mission's status only through the Events services' public contracts (`mission-write`, `mission-status`). |
 | Control Plane as swappable surface | 🔴 Conceptual | CLI is tightly coupled. No interface abstraction exists yet for TUI/web alternatives |
 | Dashboard as independent read surface | 🟡 Partial | The bundled dashboard was removed (#5530); no UI ships in the CLI. Target: a Mission Status Read API in the `specify_cli` layer (overview and detail granularities); replacement UIs live outside the CLI ([ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface) |
 
@@ -438,14 +438,6 @@ architecture:
    markdown template. There is no formal `Connector` interface that alternative
    dispatch mechanisms (SDK, shell, remote API) could implement.
 
-4. **No single status read contract yet:** The former bundled dashboard's
-   `dashboard/scanner.py` read WP frontmatter files directly, bypassing the
-   Event Store abstraction; it was removed (#5530). The
-   `agent tasks status` and other readers each reduce the event log again, and do not
-   all use the same reducer. The fix is
-   one Mission Status Read API that every display and external consumer reads
-   through ([ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface).
-
 These are not bugs — they reflect the natural state of a system evolving toward
 its target architecture. The landscape document establishes where the boundaries
 *should* be, and the gap between as-is and target architecture guides future
@@ -457,7 +449,7 @@ refactoring priorities.
 
 The companion document [code-patterns.md](code-patterns.md) catalogs the
 recurring code patterns applied across the codebase: rule-based pipelines
-(chain-of-responsibility), append-only event log + reducer, two-source
+(chain-of-responsibility), append-only ledger, two-source
 doctrine repository, preflight validation with structured results, and the
 pure-function finding shape. Each entry links to its doctrine tactic and
 points at canonical implementations in the tree. Reach for it when picking

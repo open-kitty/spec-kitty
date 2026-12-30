@@ -39,7 +39,7 @@ method.
 - **Runs the recorded steps.** `spec-kitty next` issues the next step of the recorded definition, with the
   step's prompt and, in a governed project, the governance in force for it.
 - **Keeps the artifacts.** A Mission's specification, plan, work packages and status live under
-  `kitty-specs/<mission>/`. Status moves only through the status event log (`status.events.jsonl`), which
+  `kitty-specs/<mission>/`. Status moves only through the Mission's ledger, which
   `spec-kitty agent tasks status` reads.
 - **Checks what it can check.** Requirement IDs in the spec are parsed with one grammar (below);
   `finalize-tasks` validates that work packages cite declared requirements and that their dependencies

@@ -28,7 +28,7 @@ compressing would mean force-pushing `main`, which is forbidden.
 ## Why not `git rebase -i`
 
 Mission branches interleave planning-artifact edits (`kitty-specs/*/spec.md`,
-`plan.md`, `tasks.md`, `status.events.jsonl`) with code and doc commits across
+`plan.md`, `tasks.md`) with code and doc commits across
 many phase boundaries. Reordering those with `git rebase -i` produces a
 conflict storm — the same `kitty-specs/` files are touched by nearly every
 commit in the branch, so reordering forces a manual conflict resolution at
@@ -73,7 +73,7 @@ the recipe is mechanical, not interactive.
 
    | Bucket | Paths |
    |---|---|
-   | Mission admin | `kitty-specs/*/meta.json`, `status.events.jsonl`, `tasks/.gitkeep`, `tasks/README.md` |
+   | Mission admin | `kitty-specs/*/meta.json`, `tasks/.gitkeep`, `tasks/README.md` |
    | Mission planning substance | `spec.md`, `plan.md`, `tasks.md`, `decisions/`, `occurrence_map.yaml` |
    | Documentation | `docs/` |
    | Code + tests | `src/`, `tests/` |
@@ -83,7 +83,7 @@ the recipe is mechanical, not interactive.
    shows the mission's real work-package seams.
 
    ```bash
-   git add kitty-specs/<mission>/meta.json kitty-specs/<mission>/status.events.jsonl \
+   git add kitty-specs/<mission>/meta.json \
      kitty-specs/<mission>/tasks/.gitkeep kitty-specs/<mission>/tasks/README.md
    git commit -m "chore(<mission>): mission admin bookkeeping"
 

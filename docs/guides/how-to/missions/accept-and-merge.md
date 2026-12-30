@@ -352,8 +352,8 @@ delete the Mission and lane branches or run `spec-kitty doctor workspaces --prun
    `git branch <mission-branch> <sha>^2`. After a squash, fetch the head GitHub keeps for the pull
    request: `git fetch origin refs/pull/<number>/head:<mission-branch>`.
 2. **Each lane branch**, at the commit its last approval covered. That is the `lane_head` of the newest
-   `approved` row among the lane's work packages, in the Mission branch's `status.events.jsonl`:
-   `git branch <lane-branch> <lane_head>`.
+   `approved` row among the lane's work packages in the Mission's ledger, which
+   `spec-kitty events tail --mission <handle> --once --json` prints: `git branch <lane-branch> <lane_head>`.
 3. **The coordination worktree**, for a Mission that has one:
    `spec-kitty doctor coordination --mission <handle> --fix`. After a squash it also reports that the
    branch has diverged from the target and exits 1. The worktree is there; go on with `accept`.

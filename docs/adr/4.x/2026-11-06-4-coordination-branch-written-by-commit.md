@@ -5,7 +5,7 @@ status: Proposed
 doc_status: active
 kind: ADR
 date: '2026-11-06'
-updated: '2026-11-06T00:00:00Z'
+updated: '2026-12-29T00:00:00Z'
 ---
 
 # A coordination branch is written by commit, not through a coordination worktree
@@ -220,3 +220,7 @@ Named here, **to be written by the step-4 Mission**; none exists yet:
 - Mission discovery map: `kitty-specs/lane-worktree-model-hardening-01M6QY1M/upstream/doctrine-and-write-service-adr-map.md` (Part 2).
 - Mission research R-10 (`kitty-specs/lane-worktree-model-hardening-01M6QY1M/research.md`).
 - The events records: `docs/adr/0007-write-service-commits-coordination-status-by-ref.md` and `docs/adr/0008-read-service-reads-coordination-ledger-from-git-objects.md` in `spec-kitty/spec-kitty-events`, branch `main` (merged from `issue-7284-coordination-ref-write-adrs`), PR [#215](https://github.com/spec-kitty/spec-kitty-events/pull/215); the contract change is `contracts/mission-write/CHANGELOG.md` there.
+
+## Amendment 2026-12-29: status is recorded in the Mission's ledger
+
+Status is not kept on the coordination branch, so the write service commits nothing there for it. The records that stay on that branch (review cycles, traces, the gate matrices) are not affected. See ADR [2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.

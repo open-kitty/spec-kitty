@@ -121,7 +121,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 
 | | |
 |---|---|
-| **Definition** | The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI writes each move as a `StatusEvent` row in `status.events.jsonl`, and `build_status_event_payload` (`src/specify_cli/status/wire_payload.py`) renders that row as a `WPStatusChanged` payload. |
+| **Definition** | The event type that carries a work package's move from one status lane to another (e.g., from `planned` to `claimed`). Part of the status model's event contract: the CLI sends each move to the Events write service, which records it in the Mission's ledger, and `build_status_event_payload` (`src/specify_cli/status/wire_payload.py`) renders a move as a `WPStatusChanged` payload. |
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -134,7 +134,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 | | |
 |---|---|
 | **Definition** | A logical counter included in event envelopes that tracks the order events happened in, without relying on wall-clock time. Each new event increments the counter, ensuring events can be reliably ordered even across different machines. |
-| **Note** | The field is optional in the envelope. The CLI's status lane transitions carry no Lamport clock, and the status reducer orders them by the writer's `at` timestamp, then `event_id` (ADR [2026-02-09-3](../adr/2.x/2026-02-09-3-event-log-merge-semantics.md), Amendment 2026-10-22). Do not describe the status path as Lamport-ordered. |
+| **Note** | The field is optional in the envelope. The CLI's status lane transitions carry no Lamport clock, and a Mission's ledger is ordered by receipt: the write service mints each `event_id` (ADR [2026-10-29-1](../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-25). Do not describe the status path as Lamport-ordered. |
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -146,7 +146,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 
 | | |
 |---|---|
-| **Definition** | The reader's resumable position in `spec-kitty events tail` -- a byte offset into the selected log of a named Mission (`status.events.jsonl` by default; `--log` selects `decisions`, `mission`, `run`, `glossary` or `ops`), plus a content invariant (a fixed-size SHA-256 hex digest of the last-consumed line/boundary bytes at that offset, never the raw bytes themselves) used to re-verify on every poll that growth at that offset is a true continuation and not a rollback-then-regrow landing back at or above the same size. Always caller-supplied/caller-owned: `events tail` is stateless across invocations and never persists cursor or resume state to disk anywhere. |
+| **Definition** | The reader's resumable position in `spec-kitty events tail` -- for the status log (the default) the `event_id` of the last row read from the Mission's ledger (`--from-event`). For a file log it is a byte offset into the selected log of a named Mission (`--log` selects `decisions`, `mission`, `run`, `glossary` or `ops`), plus a content invariant (a fixed-size SHA-256 hex digest of the last-consumed line/boundary bytes at that offset, never the raw bytes themselves) used to re-verify on every poll that growth at that offset is a true continuation and not a rollback-then-regrow landing back at or above the same size. Always caller-supplied/caller-owned: `events tail` is stateless across invocations and never persists cursor or resume state to disk anywhere. |
 | **Context** | System Events |
 | **Status** | candidate |
 | **Applicable to** | `3.x` |

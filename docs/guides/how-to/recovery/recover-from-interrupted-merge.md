@@ -135,7 +135,7 @@ The resume proves that before it deletes anything, and refuses when it cannot:
   stay on the target — a projection can only bring content forward — so the
   resume REFUSES the window instead of treating the deletion as landed.
 - It refuses if any change made in that window is not on the target: a
-  coordination record, a status event, or a file the target authors for itself
+  coordination record or a file the target authors for itself
   (see [What the late window proves](#what-the-late-window-proves)).
 
 **This is stricter than earlier releases.** On ANY `--resume` -- not only one
@@ -182,23 +182,6 @@ Every other refusal names its own repair:
   the coordination branch (`git checkout <coordination-branch> -- <path>` in the
   target checkout, then commit it), or, if it must not exist at all, delete it on
   both branches.
-- **A status event that is not in the target's log:** the resume folds the
-  coordination **worktree's** working-tree `status.events.jsonl`, not the
-  coordination branch's commits, so add the missing events to that copy. Save a
-  copy of the file first, then append each line of `git show
-  <coordination-branch>:<the log the refusal names>` whose `event_id` it does not
-  already hold, and keep every line it has. Do **not** check the branch file out
-  over it: the working-tree log can hold events nobody has committed yet. You can
-  instead append the events to the target's log the same way and rematerialize
-  `status.json` from the union. Do **not** copy the coordination file over the
-  target's log either: that would drop the events the target already holds.
-- **A status log that cannot be reconciled:** `status.events.jsonl` on the
-  coordination branch either does not parse as events, or carries an event id with
-  different bytes than the target's log — the pair the merge's own event union
-  refuses. Repair it **on the coordination branch**: revert the commit that
-  corrupted or forked it, or rewrite the event so the two sides agree, then run
-  `spec-kitty consolidate --resume` again. Checking the same bytes out into the
-  coordination worktree cannot help: they are the bytes the union already refused.
 - **A file the target authors for itself (for example `meta.json`) that the
   target's copy does not carry:** merge your intended change into the target's
   own copy **by hand** and commit it, or revert the coordination commit that made
@@ -220,15 +203,6 @@ Each one is either landed on the target, or excluded by a rule that says why its
 bytes carry nothing the target lacks:
 
 - **Landed:** the file is byte-identical on the target branch.
-- **Landed by the status union:** every event id committed to the coordination
-  branch's `status.events.jsonl` is present in the target's committed event log.
-  The two logs must also reconcile: an event id carrying different bytes on the
-  two sides is refused, exactly as the merge's own event union refuses it.
-- **Derived, so not proved:** `status.json` is a reduced snapshot the
-  consolidation rematerializes from the unioned event log, so its own bytes are
-  not an independent record — but only while the target's committed snapshot
-  really is that reduction. A Mission with no event log keeps `status.json` as a
-  record, and it is judged like any other document.
 - **Carried by the target's own copy:** a document the target authors for itself
   (for example `meta.json`) when the change the window made is already on the
   target's committed copy. The comparison is the change since the window began,
@@ -261,8 +235,7 @@ proves it landed, exactly as a resume does:
 - A late record that can be landed is committed on the target, then proven
   there, and only then does the coordination branch go.
 - A record that cannot be landed (a deletion, a copy that would lose evidence, an
-  unreadable matrix, a status event the union could not see, a target-authored
-  file the target does not carry) refuses with
+  unreadable matrix, a target-authored file the target does not carry) refuses with
   `Error code: COORD_LATE_PROJECTION_REFUSED.`, keeps the coordination branch,
   worktree and marker, and names its own repair — the same per-kind remedies
   listed above.
@@ -281,10 +254,10 @@ consolidation instead of refusing a landing it just completed.
 
 The window is read once, at the coordination tip the teardown opened it on. A
 commit that lands on the coordination branch while the teardown runs is not in
-that window: unless it is a status event in the worktree, which the union folds in, it is not projected, the approved tip does not move to it, and the
+that window: it is not projected, the approved tip does not move to it, and the
 teardown refuses at the projection teardown gate with the branch kept. Run
-`spec-kitty consolidate --resume` again, and the next window judges it: a status
-event or coordination record lands or is refused with its remedy, and a change to
+`spec-kitty consolidate --resume` again, and the next window judges it: a
+coordination record lands or is refused with its remedy, and a change to
 a primary artifact such as `meta.json` is refused until it is on the target.
 
 A Mission whose coordination directory is named `<slug>-<mid8>` (a bare-slug

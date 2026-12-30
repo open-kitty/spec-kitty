@@ -874,9 +874,8 @@ are the contract check.
   the lock and pytest configuration, `tests/conftest.py`, the job's own test files and fixture, and
   Core's launchers and client seams, spelled `**/<module path>` so the group stays non-src. The
   module shards run the same files when their own `src/` changes.
-- **`tests (corpus-blocking)`** runs the corpus-marked `tests/contract/test_example_round_trip.py`,
-  `tests/integration/test_mission_review_contract_gate.py` and
-  `tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py`; Packs' advisory corpus run
+- **`tests (corpus-blocking)`** runs the corpus-marked `tests/contract/test_example_round_trip.py`
+  and `tests/integration/test_mission_review_contract_gate.py`; Packs' advisory corpus run
   deselects them, so each runs once. `tests/ci/test_contracts_routing.py` fails when a
   corpus-marked `tests/contract` module is not named by that job, when Packs deselects a module
   that does not exist, and when a pin, the lock or a launcher/seam change does not select

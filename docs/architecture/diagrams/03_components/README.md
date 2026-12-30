@@ -53,8 +53,8 @@ flowchart TB
     subgraph Mission["Mission Management Module"]
       missionLifecycle["Mission + WP Lifecycle"]
       lifecycleGateway["Lifecycle Command Gateway (status/ facade)"]
-      reducer["Event Reducer + Snapshot Materializer"]
-      eventStore["Append-only Event Store"]
+      reducer["Events services clients (write + read)"]
+      eventStore["Mission ledger (held by the Events services)"]
       laneState["WP Lane State (State pattern)"]
     end
 
@@ -253,13 +253,13 @@ sequenceDiagram
     participant User as Human/Agent
     participant Gateway as Lifecycle Command Gateway (status/)
     participant State as WP Lane State
-    participant Reducer as Event Reducer
+    participant Reducer as Events services
     participant Target as CommitTarget(ref, kind)
     participant Guard as commit_guard.evaluate
 
     User->>Gateway: request lifecycle transition
     Gateway->>State: validate guarded transition
-    State->>Reducer: append event + materialize snapshot
+    State->>Reducer: record the move, read the status
     Gateway->>Target: take resolved destination
     Target->>Guard: evaluate(target, protection_state, capability)
     Guard-->>Gateway: GuardVerdict (resolved_destination echoes target.ref)
@@ -336,7 +336,6 @@ Guard summary:
 1. Canonical lanes: `planned`, `claimed`, `in_progress`, `for_review`,
    `in_review`, `approved`, `done`, `blocked`, `canceled`.
 2. `done` and `canceled` are terminal unless an explicit force override is used.
-3. `doing` is an input alias for `in_progress` and is never persisted.
 4. Transition guards are transition-specific (actor, workspace context, review
    reference, done evidence, explicit reason fields).
 5. Dependency gating: a WP cannot be claimed/implemented until every dependency

@@ -69,7 +69,7 @@ JWT tokens for sessions, bcrypt for password hashing.
 
 ### 5. Parallel Execution (Both Agents)
 - **Claude** handles research prompts (`/spec-kitty.research`) or explanatory work packages
-- **Cursor** moves implementation prompts to `doing` via:
+- **Cursor** moves implementation prompts to `in_progress` via:
   ```bash
   spec-kitty agent action implement WP01
   ```

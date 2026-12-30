@@ -122,7 +122,7 @@ Nothing is copied when supplying refuses.
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory name. |
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
 | `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition, its lifecycle or one of its guards declares a field Spec Kitty does not execute, for example a retired `requires_inputs`. The message names the field. |
-| `LIFECYCLE_NOT_RECORDABLE` | The lifecycle has a state, an initial state or an edge Spec Kitty's status log cannot record yet (see the limitations below). The message names it. |
+| `LIFECYCLE_NOT_RECORDABLE` | The lifecycle has a state or an initial state Spec Kitty cannot hold yet (see the limitations below). The message names it. |
 | `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, or one id is named from two packs. |
 | `WORK_PACKAGE_LIFECYCLE_MISSING` | A step declares `work_package_moves` or `completes_when` and the definition declares no `work_package_lifecycle`. The message names the steps. |
 | `LIFECYCLE_INITIAL_NOT_A_STATE`, `LIFECYCLE_STATE_UNKNOWN`, `LIFECYCLE_EDGE_UNKNOWN`, `LIFECYCLE_EDGE_AMBIGUOUS`, `LIFECYCLE_TERMINAL_HAS_EXIT` | The lifecycle, or a step's moves or completion condition, contradicts itself: an initial state, state or edge that is not declared, two transitions on one edge, or a transition out of a terminal state. The message names the state or edge. |
@@ -137,10 +137,10 @@ message names the supply command.
 
 ### Limitations of supplied Mission Types
 
-- **Work-package lifecycles are limited to the status log's states** (#8538). A definition's lifecycle may
-  use only the nine states the status log records (`planned`, `claimed`, `in_progress`, `for_review`,
-  `in_review`, `approved`, `done`, `blocked`, `canceled`), must start in `planned`, and may declare only the moves
-  between them that the log records without `--force`. Anything else is refused with `LIFECYCLE_NOT_RECORDABLE`,
+- **Work-package lifecycles are limited to nine states** (#8538). A definition's lifecycle may
+  use only the states Spec Kitty holds (`planned`, `claimed`, `in_progress`, `for_review`,
+  `in_review`, `approved`, `done`, `blocked`, `canceled`), and must start in `planned`. It may declare any
+  moves between them. Anything else is refused with `LIFECYCLE_NOT_RECORDABLE`,
   so a lifecycle such as a research inquiry's (`proposed`, `investigating`, `challenged`, ...) cannot be run yet.
   A guard implemented by an `asset:` runs only with an execution grant (`--trust-assets` at supply, or
   `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
@@ -251,10 +251,10 @@ message names the supply command.
 
 ## 2. Upgrade a project that has unfinished Missions
 
-**Finish open Missions with Spec Kitty 3.2.7 before you upgrade, or start them again afterwards.** 4.0 keeps part
-of a Mission's history in its [Events services](install-spec-kitty.md#the-events-services), and a Mission an
-earlier release made has none there. So 4.0 refuses to plan such a Mission, record its decisions or reopen it
-(`MISSION_LEDGER_NOT_FOUND`). `next` and `accept` also refuse a Mission that records no Mission Type definition
+**Finish open Missions with Spec Kitty 3.2.7 before you upgrade, or start them again afterwards.** 4.0 keeps a
+Mission's status and history in its [Events services](install-spec-kitty.md#the-events-services), and a Mission an
+earlier release made has none there. So 4.0 refuses to read such a Mission's status, plan it, record its decisions
+or reopen it (`MISSION_LEDGER_NOT_FOUND`). `next` and `accept` also refuse a Mission that records no Mission Type definition
 (`MISSION_DEFINITION_NOT_FOUND`), and no Mission from an earlier release records one.
 
 4.0 keeps every Mission an earlier release made as an archive: its files stay in `kitty-specs/` and in git,
@@ -319,8 +319,8 @@ that only a release candidate needed are no longer run; the files `.kittify/migr
 
 #### Record a definition into an old Mission
 
-`next` and `accept` read an old Mission only once a definition is recorded in it. Recording does not lift the
-refusals above: planning, decisions and reopening stay refused.
+Recording a definition does not give an old Mission a ledger, so the refusals above stay: 4.0 still cannot read its
+status or continue it. Record one only when you want the Mission's definition kept beside its documents.
 
 ```bash
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev

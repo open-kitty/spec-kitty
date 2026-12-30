@@ -86,14 +86,10 @@ mission has no lane branch, so there is no lane side to compare.
 conflict resolution off `mission_runtime.kind_for_mission_file` — the #2709
 "target-newer canonical state is *reconciled*, not *replaced*" principle extended
 from meta **fields** (the `_TARGET_AUTHORITATIVE_META_FIELDS` driver) to
-primary-artifact-kind **files**. This is the #2709 → #3942 lineage. It also
-establishes the disposition of the dead module
-`src/specify_cli/consolidation/conflict_resolver.py` (`ConflictType` /
-`classify_conflict` / `resolve_owned_conflicts`): it is a **competing** conflict
-taxonomy, reachable only through the `consolidation/__init__.py` re-export (the live
-auto-rebase classifier is the different module `consolidation/conflict_classifier.py`).
-The #3942 fix deliberately did **not** wire into it. It should be **retired** as
-part of #2907's taxonomy consolidation, so the classifier authority stays single.
+primary-artifact-kind **files**. This is the #2709 → #3942 lineage.
+The competing taxonomy it did not wire into, `consolidation/conflict_resolver.py`, was unused
+and has since been removed (#8538); the live auto-rebase classifier is
+`src/specify_cli/consolidation/conflict_classifier.py`.
 
 ## Track B — the read seam (which surface a reader trusts)
 
@@ -134,7 +130,9 @@ the single canonical post-merge authority on the PRIMARY surface — the husk is
 never re-blessed as a second read home; the guard re-anchors past it by data.
 This is a **coord-authority decision** for the #2160 owner to ratify.
 
-**#4091 disposition (D-B2 — separable, verified-already-fixed).** #4090 is fixed
+**#4091 disposition (D-B2 — separable, verified-already-fixed).** (A record of
+that time: since 4.0.0 status is read from the Events services and nothing
+projects or re-reduces a status log.) #4090 is fixed
 by the marker alone. #4091 is a *distinct* measure mismatch: `event_count` is by
 definition the count of unique `WPStatusChanged` transition events, which is
 `< len(status.events.jsonl)` (annotations, lifecycle, and decision events are not

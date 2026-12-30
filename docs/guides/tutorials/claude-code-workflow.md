@@ -50,7 +50,7 @@ This copies Claude-specific commands into `.claude/commands/` and registers `cla
 
 ## Running Claude Against Prompts
 
-Prompt files live under `kitty-specs/<mission-slug>/tasks/WPxx-slug.md` (flat directory, no lane subdirectories). Lane state is tracked in the append-only `status.events.jsonl` event log, not in file frontmatter — see [Status Model](../../architecture/status-model.md). Each file contains:
+Prompt files live under `kitty-specs/<mission-slug>/tasks/WPxx-slug.md` (flat directory, no lane subdirectories). Lane state is recorded in the Mission's ledger by the Events services, not in file frontmatter — see [Status Model](../../architecture/status-model.md). Each file contains:
 
 - Mission-aligned context.
 - Checklist of subtasks.
@@ -80,7 +80,7 @@ Claude will use the template metadata to understand scope, file boundaries, and 
 ## Status Integration
 
 - Lane transitions triggered by action commands (`spec-kitty agent action implement/review`) surface immediately in `spec-kitty agent tasks status`. The full lane model is: `planned`, `claimed`, `in_progress` (alias: `doing`), `for_review`, `in_review`, `approved`, `done`, `blocked`, and `canceled`; `approved` means review passed and merge pending, while `done` means merged/integrated.
-- Each lane move records `agent` and `shell_pid` as event metadata in `status.events.jsonl`—Claude can add a summary note with `spec-kitty agent tasks add-history WP02 --note "..."`, which is also recorded in the event log.
+- Each lane move records `agent` and `shell_pid` as metadata in the Mission's ledger—Claude can add a summary note with `spec-kitty agent tasks add-history WP02 --note "..."`, which is recorded there too.
 - When Claude finishes a work package, use the workflow command to move it to `for_review` so the status log and reviewers stay in sync:
   ```bash
   spec-kitty agent action review WP02
@@ -100,7 +100,7 @@ Claude will use the template metadata to understand scope, file boundaries, and 
 | Claude asks for missing context | Prompt not in `in_progress` lane yet | Move prompt to `in_progress` (or `doing` alias) via action commands so metadata is injected |
 | Claude edits unexpected files | Prompt instructions unclear | Refine `tasks.md` and regenerate prompt |
 | Status shows stale lane | Prompt moved manually | Always use `spec-kitty agent action` commands for lane transitions |
-| Claude session interrupted | CLI lost connection | Resume by re-running Claude against the same prompt file; `status.events.jsonl` tracks prior progress |
+| Claude session interrupted | CLI lost connection | Resume by re-running Claude against the same prompt file; the Mission's ledger holds the prior progress |
 
 ## Merge and Cleanup
 
