@@ -204,12 +204,22 @@ Hang it.
 """
 
 
+#: The same moves in the words of the variant that authors its own state names.
+OWN = {"planned": "crated", "in_progress": "hanging", "for_review": "hung", "approved": "lit"}
+
+
+def named(state: str) -> str:
+    return OWN.get(state, state) if TYPE == "museum-show-own-states" else state
+
+
 def move(wp: str, to: str, *extra: str) -> None:
+    to = named(to)
     sk("agent", "tasks", "move-task", wp, "--to", to, "--mission", slug, "--agent", "claude:model:rigger", *extra, tail=8)
     board()
 
 
 def emit(wp: str, to: str) -> None:
+    to = named(to)
     args = ("agent", "status", "emit", wp, "--to", to, "--mission", slug, "--actor", "claude:model:rigger")
     sk(*args, tail=5)
     board()
@@ -245,12 +255,12 @@ def work(path: str, text: str, message: str) -> None:
 
 def start(wp: str) -> None:
     """The piece's own declared way into in_progress, by move-task first and by status emit when that is refused."""
-    if state(wp) == "in_progress":
+    if state(wp) == named("in_progress"):
         return
     if TYPE.startswith("museum-show-claimed"):
         move(wp, "claimed")
     move(wp, "in_progress")
-    if state(wp) != "in_progress":
+    if state(wp) != named("in_progress"):
         emit(wp, "in_progress")
 
 

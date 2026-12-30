@@ -188,3 +188,24 @@ change belongs in Open Packs, next to the removal in Core.
 
 Rows 1 to 10 and 13 to 15 go into Slice D, one pull request after Slice A (#8716) lands. Rows 11 and 12
 belong to Slice B, whose owner is told.
+
+## After Slice D (30 December 2026)
+
+The same Missions, unchanged, run again on Core branch `claude/s1b-beta-slice-d` at `3fa4f2d4aa`, with
+the current `walk.py` and a running Charter service. Transcripts: `transcripts/slice-d/`.
+
+| Mission | Then | Now |
+|---|---|---|
+| `glaze-trial` | Runs, accepted, lands | The same |
+| `museum-show` | Stops at `hang-pieces`: `CHARTER_ACTION_NOT_FOUND`, then no route through its own moves | Every step runs with the commands Core prints. Accepted. `consolidate` puts the content on the target, then exits 1: this lifecycle has no `done` to record the landing in (row 11) |
+| `museum-show-claimed-b` | As above | As `museum-show` |
+| `museum-show-own-states` | Refused at create | Still refused at create (not run again; the check is unchanged) |
+| `museum-show-own-states`, with that check lifted in the test only | Not tried | Every step runs through `crated`, `hanging`, `hung` and `lit`. `accept` refuses `lit`, because it asks for `approved` or `done` (row 12) |
+
+Rows 1 to 10 and 13 to 15 are gone. Rows 11 and 12 are
+Slice B's, and they are the two refusals left above. `LIFECYCLE_NOT_RECORDABLE` stays until both slices are in.
+
+`software-dev`'s `analyze` declares its report in open-kitty/open-packs#575. Until that is released and
+recorded, Core no longer holds that step for `analysis-report.md`.
+
+Still not exercised: several code lanes, a coordination branch, two performers at once.
