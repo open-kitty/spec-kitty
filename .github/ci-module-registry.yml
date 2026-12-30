@@ -1053,7 +1053,6 @@ out_of_matrix_test_dirs:
   - tests/cli_gate
   - tests/compat
   - tests/context
-  - tests/cross_branch
   - tests/cross_cutting/packaging
   - tests/cross_cutting/versioning
   - tests/git_ops

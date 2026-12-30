@@ -50,8 +50,7 @@ from specify_cli.lanes.consolidation import (
     _complete_merge_after_target_owned_resolution,
     _ephemeral_merge_driver_activation,
     make_merge_env,
-    own_mission_dir_names,
-    reconcile_derived_status_snapshot_conflicts,
+    keep_receiving_status_files,
 )
 from specify_cli.lanes.lane_checkout import LaneCheckoutRequest, LaneCheckoutRoute, lane_mission_dir_name, open_lane_checkout
 from specify_cli.lanes.lane_tip import AbsorptionUnsupported, is_absorbed, read_tip, record_tip, tip_ref
@@ -387,11 +386,7 @@ def _canonical_wp_lane_value(repo_root: Path, mission_slug: str, wp_id: str) -> 
     """Return the canonical WP lane value from the COORD status surface.
 
     #4889 T004: reads via ``placement_seam(...).read_dir(STATUS_STATE)`` (the
-    coord-aware seam, already imported at module scope) rather than
-    hand-rolling ``materialize(repo_root/"kitty-specs"/mission_slug)`` -- on a
-    coord-topology mission the latter reads the sparse-excluded PRIMARY tree
-    and silently no-ops (never seeing the real event log), which would mean
-    this guard never fires on the create-time-default coord topology (#2514).
+    coord-aware seam, already imported at module scope).
 
     Deliberately does NOT catch ``CanonicalStatusNotFoundError`` (raised when
     the event log has never been bootstrapped, or the resolved status surface
@@ -1644,11 +1639,10 @@ def _merge_recorded_planning_commit(
     if is_ancestor.returncode == 0:
         return
     # #2709/#2711 self-heal: ``spec-kitty init`` writes the ``.gitattributes``
-    # mapping (e.g. ``kitty-specs/**/status.events.jsonl merge=spec-kitty-
-    # event-log``) but cannot always register the matching git-config driver
+    # mapping (e.g. ``kitty-specs/**/meta.json merge=spec-kitty-meta``) but cannot always register the matching git-config driver
     # definitions at init time (the project may not be a git repo yet). Without
     # the git-config half, a divergent-on-both-sides bookkeeping file
-    # (status.events.jsonl, meta.json, traces/*.md, ...) falls back to a plain
+    # (meta.json, traces/*.md, ...) falls back to a plain
     # 3-way merge and conflicts here instead of reconciling via its custom
     # driver. Mirrors ``auto_rebase.attempt_auto_rebase``'s identical self-heal
     # call (performed inside the activation context manager below).
@@ -1660,20 +1654,16 @@ def _merge_recorded_planning_commit(
     # worktree's checked-out tree may carry no committed ``.gitattributes`` at
     # all (fresh repos, projects initialized before the mapping landed, or a
     # lane base cut before the commit that added it). Without an active
-    # mapping, the add/add collision this merge is EXPECTED to produce on the
-    # append-only ``status.events.jsonl`` (a lone finalize-tasks bootstrap event
-    # on the lane side against the full specify/plan history on the planning
-    # side, both added after a merge-base that predates the file) is not
-    # union-merged by the ``spec-kitty-event-log`` driver — it surfaces as a
-    # raw git conflict the operator must splice by hand. Activate the driver
+    # mapping, a bookkeeping file both sides added surfaces as a raw git conflict
+    # the operator must splice by hand. Activate the driver
     # attribute mappings ephemerally for exactly this merge — the same
     # ``_ephemeral_merge_driver_activation`` the squash mission→target merge
-    # uses — so the union drivers fire regardless of what the branch committed.
+    # uses — so the drivers fire regardless of what the branch committed.
     # The seeding is torn down before returning (never persisted into a later
     # ``auto_rebase`` — the #2709/#2711 regression), and a genuinely conflicting
     # tree still fails closed below.
     # Issue #87: the registered drivers invoke bare ``spec-kitty ...`` (e.g.
-    # ``merge-driver-event-log``), so the merge subprocess must resolve that
+    # ``merge-driver-meta``), so the merge subprocess must resolve that
     # name to the RUNNING CLI, not to whatever the ambient PATH happens to
     # carry — an agent harness / CI wrapper may not have this CLI on PATH at
     # all. Route through the pipeline's single env authority (AC-F1).
@@ -1691,13 +1681,12 @@ def _merge_recorded_planning_commit(
         # is still open.
         wp_task_conflicts = _wp_task_file_conflict_paths(worktree_path, env)
         # #5457 / #5160 friction 1: a conflict confined to target-owned
-        # bookkeeping (the lane keeps its own copy) and/or a both-sides-divergent
-        # DERIVED ``status.json`` (regenerated from the union-merged event log)
-        # is not a real conflict -- resolve it through the dependency-merge
+        # bookkeeping and/or a stored ``status.json`` (the lane keeps its own
+        # copy) is not a real conflict -- resolve it through the dependency-merge
         # resolver and commit with this merge's own message. Genuine
         # (human-authored) conflicts, a WP task-file conflict and an unreadable
         # conflict state (``None``: fail closed) still fall through to abort + raise.
-        if wp_task_conflicts == [] and _auto_resolve_dependency_merge(worktree_path, env, own_dir_names=own_mission_dir_names(repo_root, mission_slug)):
+        if wp_task_conflicts == [] and _auto_resolve_dependency_merge(worktree_path, env):
             return
         _abort_merge_guarded(repo_root, worktree_path, mission_slug, env)
         raise PlanningCommitMergeConflictError(lane_id, planning_commit_sha, wp_task_conflicts=wp_task_conflicts)
@@ -1769,19 +1758,16 @@ def _current_head(worktree_path: Path) -> str | None:
 def _auto_resolve_dependency_merge(
     worktree_path: Path,
     env: dict[str, str],
-    *,
-    own_dir_names: frozenset[str] | None = None,
 ) -> bool:
     """Try to complete an in-progress dependency merge whose conflicts are not lane work.
 
     * #5457: a conflict confined to target-owned bookkeeping (plus, FR-007,
-      any derived ``status.json`` left beside it) keeps the dependent lane's
+      any stored ``status.json`` left beside it) keeps the dependent lane's
       own copy (stage 2) and completes the merge. Any other mixed set falls
-      through to the status reconcile, which then sees only what the
+      through to the ``status.json`` rule, which then sees only what the
       target-owned resolver left.
-    * #5160 friction 1: a both-sides-divergent DERIVED ``status.json`` is not a
-      real conflict — it is regenerated from the union-merged event log and the
-      merge is committed.
+    * #5160 friction 1: a divergent stored ``status.json`` is not a real conflict —
+      the lane keeps its own copy and the merge is committed.
 
     Returns ``True`` only when the merge was committed. ``False`` leaves the
     merge in progress for the caller's atomic abort + reset path (#1915) — and
@@ -1790,9 +1776,9 @@ def _auto_resolve_dependency_merge(
     fail closed atomically, never escape past the rollback.
     """
     try:
-        if _complete_merge_after_target_owned_resolution(worktree_path, env, own_dir_names=own_dir_names):
+        if _complete_merge_after_target_owned_resolution(worktree_path, env):
             return True
-        if not reconcile_derived_status_snapshot_conflicts(worktree_path, env, own_dir_names=own_dir_names):
+        if not keep_receiving_status_files(worktree_path, env):
             return False
     except RuntimeError:
         return False
@@ -1901,7 +1887,7 @@ def _merge_dependency_lane_tips(
                 env=env,
             )
             if merge.returncode != 0:
-                if _auto_resolve_dependency_merge(worktree_path, env, own_dir_names=own_mission_dir_names(repo_root, mission_slug)):
+                if _auto_resolve_dependency_merge(worktree_path, env):
                     continue
                 # Fail closed AND atomic (#1915): abort the half-merge, then reset
                 # hard to the pre-loop ref so no EARLIER clean dep merge survives

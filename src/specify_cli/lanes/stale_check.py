@@ -333,10 +333,7 @@ def _stale_remediation(
     ``.worktrees/`` entry -- it resolves to the repository-root checkout on
     the mission's target branch. The lane sync point skips repository-root
     lanes, so no ``spec-kitty`` command refreshes it and its remedy keeps the
-    manual steps. A raw ``git merge`` on the planning lane frequently conflicts
-    on ``status.json``, a derived projection of ``status.events.jsonl``;
-    ``spec-kitty agent status materialize`` rebuilds it from the event log
-    (the cross-schema edge is tracked separately as #3531).
+    manual steps.
 
     A code lane's worktree may be absent (cleaned up, or never created on this
     clone); the re-entry command recreates it, so the remedy never names a
@@ -347,12 +344,7 @@ def _stale_remediation(
             f"Lane {lane.lane_id} must incorporate mission changes before merging. "
             f"This lane runs in the repository-root checkout (no worktree) on "
             f"branch '{lane_branch}'. From the repository root: "
-            f"git checkout {lane_branch} && git merge {mission_branch}. "
-            f"If that merge reports a conflict on status.json (a derived "
-            f"projection of status.events.jsonl that git cannot text-merge), "
-            f"do not hand-edit it -- rebuild it from the event log instead: "
-            f"spec-kitty agent status materialize --mission <id> && "
-            f"git add kitty-specs/<id>/status.json"
+            f"git checkout {lane_branch} && git merge {mission_branch}."
         )
     handle = mission_slug or MISSION_PLACEHOLDER
     halt = _halt_sentence(lane, mission_branch, auto_rebase_halt)

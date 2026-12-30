@@ -1,7 +1,7 @@
 """Acceptance matrix — derived evidence view for feature acceptance.
 
 The acceptance matrix is NOT an authoritative state source. The canonical
-state authority remains status.events.jsonl + meta.json. This module
+state authority is the Mission's ledger and meta.json. This module
 provides a structured evidence artifact that the acceptance gate reads
 to validate evidence completeness before emitting transitions through
 the existing event pipeline.
@@ -1261,20 +1261,15 @@ def populate_criteria_from_review_evidence(status_feature_dir: Path, criteria: l
     from specify_cli.status import (
         StoreError,
         event_sourced_review_result,
-        read_event_stream,
-        reduce,
+        materialize_snapshot,
     )
 
     try:
-        stream = read_event_stream(status_feature_dir)
-        wp_states = reduce(stream.transitions, stream.annotations).work_packages
+        wp_states = materialize_snapshot(status_feature_dir).work_packages
     except StoreError:
         # Degrade to a no-op (leave rows pending → the block-on-pending gate still
         # holds accept closed) rather than break an otherwise-passing accept when
-        # ``read_event_stream`` cannot read a missing/corrupt status log. The
-        # ``reduce()`` call is kept inside this ``try`` defensively (pre-merge review
-        # MINOR: it was outside the guard), though it operates on already-parsed
-        # events and does not itself raise ``StoreError``.
+        # the Mission's status cannot be read.
         return criteria
     if not wp_states:
         return criteria

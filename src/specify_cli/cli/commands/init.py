@@ -691,7 +691,7 @@ def _converge_existing_project_git_files(project_path: Path, report: Convergence
         _changed(report, f"{verb} .gitignore to ignore only Spec Kitty's generated agent files and runtime state")
     for warning in (*narrowed.warnings, *protected_warnings):
         _warned(report, warning)
-    attributes_changed = _ensure_event_log_merge_attributes(project_path, write=not dry)
+    attributes_changed = _ensure_merge_attributes(project_path, write=not dry)
     if attributes_changed:
         _changed(report, ("Would update" if dry else "Updated") + " .gitattributes for Spec Kitty generated artifacts")
 
@@ -1141,10 +1141,17 @@ def _say_earlier_release_missions(project_path: Path, report: ConvergenceReport)
 #: driver merges ``issue-matrix.json`` only, and the merge attribute guard refuses a judged
 #: merge of a path under an unregistered pattern (#7217). Matched as a whole line, so a
 #: line the team wrote differently is never touched.
-_RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset({"kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix"})
+_RETIRED_GITATTRIBUTES_ENTRIES: frozenset[str] = frozenset(
+    {
+        "kitty-specs/**/issue-matrix.md merge=spec-kitty-issue-matrix",
+        # Status and decisions live in the Mission's ledger; their old logs have no merge driver.
+        "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log",
+        "kitty-specs/**/decisions.events.jsonl merge=spec-kitty-event-log",
+    }
+)
 
 
-def _ensure_event_log_merge_attributes(project_path: Path, *, write: bool = True) -> bool:
+def _ensure_merge_attributes(project_path: Path, *, write: bool = True) -> bool:
     """Bring ``.gitattributes`` to the lines Spec Kitty writes: add the missing ones, drop the retired ones.
 
     Returns whether the file differs from those lines; with ``write=False`` nothing is written.
@@ -2307,7 +2314,7 @@ def init(  # noqa: C901
     _console.print()
     _console.print(enhancements_panel)
 
-    if _ensure_event_log_merge_attributes(project_path):
+    if _ensure_merge_attributes(project_path):
         _console.print("[dim]Updated .gitattributes for Spec Kitty generated artifacts[/dim]")
 
     # #4146: the attribute mapping above is inert without its git-config half

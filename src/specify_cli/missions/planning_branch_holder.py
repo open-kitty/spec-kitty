@@ -57,7 +57,6 @@ __all__ = [
 ]
 
 _KITTY_SPECS = "kitty-specs"
-_EVENTS_FILENAME = "status.events.jsonl"
 
 
 class HolderKind(Enum):
@@ -424,7 +423,7 @@ def root_less_candidates(repo_root: Path) -> list[str]:
     worktrees = repo_root / ".worktrees"
     if worktrees.is_dir():
         for coord in worktrees.glob(coord_worktree_glob()):
-            names.update(child.name for child in (coord / _KITTY_SPECS).glob("*") if (child / _EVENTS_FILENAME).is_file())
+            names.update(child.name for child in (coord / _KITTY_SPECS).glob("*") if child.is_dir())
     branches = (ref.removeprefix(LOCAL_REFS_PREFIX) for ref in _mission_branch_refs(repo_root, mission_branch_ref_glob()))
     names.update(name for name in map(mission_dir_of_branch, branches) if name is not None)
     return sorted(name for name in names if not (specs / name / "meta.json").is_file())

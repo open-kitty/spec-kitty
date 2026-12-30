@@ -333,10 +333,9 @@ def _bucket_counts(wp_files: list[Path], wp_lanes: Mapping[str, str]) -> dict[st
 
 
 def _path_weighted_percentage(lane_read_dir: Path) -> float | None:
-    """Weighted progress from a PURE snapshot reduce of ``lane_read_dir`` (the Path form).
+    """Weighted progress from the served status of ``lane_read_dir`` (the Path form).
 
-    FR-017: this is a query, so it must never rewrite the tracked status.json the
-    way the writing ``materialize`` does. The fallback is logged, not swallowed;
+    FR-017: this is a query and writes nothing. The fallback is logged, not swallowed;
     ``None`` means the figure is omitted.
     """
     try:
@@ -394,9 +393,7 @@ def _find_first_wp_by_lane(
 ) -> str | None:
     """Find the first WP file with the given lane value (from event log).
 
-    Accepts canonical lane strings (e.g. ``"planned"``) or legacy aliases
-    (e.g. ``"doing"``).  Comparison is done via :func:`wp_state_for` so
-    that aliases resolve to their canonical ``Lane`` enum member. Lanes come
+    Accepts a canonical lane string (e.g. ``"planned"``). Lanes come
     from ``board`` when given (the preferred form), else from ``status_dir``
     (or ``feature_dir``) as before.
     """

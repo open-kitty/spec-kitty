@@ -24,8 +24,6 @@ from specify_cli.core.constants import (
 from kernel.clock import UTC, date, datetime, now_utc_iso, parse_iso
 from specify_cli.core.utils import safe_is_dir
 from specify_cli.mission_metadata import META_FILENAME, load_meta_or_empty
-from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-import json
 from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generator, Literal, cast
@@ -191,57 +189,6 @@ def _mission_is_in_flight(mission_dir: Path) -> bool:
     terminal = {"done", "canceled", "failed", "completed"}
     # If status is explicitly non-terminal (planned, in_progress, claimed …)
     return bool(status) and status not in terminal
-
-
-# ---------------------------------------------------------------------------
-# Internal: proposal-lifecycle event reader
-# ---------------------------------------------------------------------------
-
-
-def _read_proposal_events(
-    project_path: Path,
-    mission_slug: str | None,
-    *,
-    resolver: MissionResolver | None = None,
-) -> tuple[int, int, int]:
-    """Return (generated, applied, rejected) event counts for a mission.
-
-    Reads kitty-specs/<slug>/status.events.jsonl.  Returns (0, 0, 0) on any
-    error, including missing slug, missing log, or corrupt lines.
-
-    ``resolver`` is the caller's request-scoped resolver; ``build_summary``
-    passes one so its per-mission lookups share a single ``kitty-specs/``
-    walk instead of walking the tree on every lookup (#6788).
-    """
-    if not mission_slug:
-        return 0, 0, 0
-
-    feature_dir = candidate_feature_dir_for_mission(project_path, mission_slug, resolver=resolver)
-    events_path = feature_dir / "status.events.jsonl"
-    if not events_path.exists():
-        return 0, 0, 0
-
-    generated = applied = rejected = 0
-    try:
-        for raw_line in events_path.read_text(encoding="utf-8").splitlines():
-            raw_line = raw_line.strip()
-            if not raw_line:
-                continue
-            try:
-                evt = json.loads(raw_line)
-            except json.JSONDecodeError:
-                continue
-            name = evt.get("event_name", "")
-            if name == "retrospective.proposal.generated":
-                generated += 1
-            elif name == "retrospective.proposal.applied":
-                applied += 1
-            elif name == "retrospective.proposal.rejected":
-                rejected += 1
-    except OSError:
-        pass
-
-    return generated, applied, rejected
 
 
 # ---------------------------------------------------------------------------
@@ -494,9 +441,6 @@ def build_summary(
                 total_proposals += len(gen_record.proposals)
                 pending_proposals += len(gen_record.proposals)
 
-                slug = gen_record.mission_slug
-                gen_evt, app_evt, rej_evt = _read_proposal_events(project_path, slug, resolver=resolver)
-                _ = (gen_evt, app_evt, rej_evt)
                 continue
 
             # Try to extract mission_id from raw YAML for the error entry
@@ -599,18 +543,6 @@ def build_summary(
                 pending_proposals += 1
             elif status == "superseded":
                 superseded_proposals += 1
-
-        # Proposal-lifecycle events from status.events.jsonl
-        slug = record.mission.mission_slug
-        gen_evt, app_evt, rej_evt = _read_proposal_events(project_path, slug, resolver=resolver)
-        # Events supplement the YAML state — note we don't double-count,
-        # events are informational for acceptance metrics when YAML state
-        # is available.  The contract says "read ... events"; we track
-        # them as additional data for consistency.
-        # Per R-008: acceptance metrics come from both YAML proposal states
-        # and from event counts.  We use YAML as primary and events as a
-        # cross-check.  The acceptance metrics below already come from YAML.
-        _ = (gen_evt, app_evt, rej_evt)  # Available for future use / cross-check
 
     snapshot = SummarySnapshot(
         project_path=str(project_path),

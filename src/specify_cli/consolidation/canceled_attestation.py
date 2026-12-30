@@ -150,12 +150,12 @@ def record_canceled_superseded_attestation(
     reason: str,
     actor: str,
     retarget: tuple[str, str] | None = None,
-) -> StatusEvent | None:
-    """Append ONE attestation for *wp_id* through the canonical transactional seam.
+) -> StatusEvent:
+    """Record ONE attestation for *wp_id* through the canonical transactional seam.
 
     *feature_dir* is the PRIMARY, meta-bearing mission dir (the transactional
     shell resolves and commits to the coordination branch itself). Returns the
-    persisted event (``None`` only for the seam's alias-collapse no-op arm).
+    persisted event.
 
     *retarget* (#7692): a consolidate retarget's ``(recorded, new)`` pair; the seam then lands
     the attestation on the new target where it would land on the old one (a coordination-less

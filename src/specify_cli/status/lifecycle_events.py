@@ -11,14 +11,12 @@ Decision Moment 01MASGC2E0CR4T75DPBNMESCCK); with it went the last local appende
 
 What stays local:
 
-* The event-type registry (:data:`LIFECYCLE_EVENT_TYPES`, :data:`AUTHORITATIVE_NON_LANE_EVENT_TYPES`)
-  lets the readers and repairs of ``status.events.jsonl`` skip the lifecycle rows earlier releases
-  wrote there. Those files stay as they are; nothing reads their lifecycle rows.
+* :data:`LIFECYCLE_EVENT_TYPES` names the lifecycle rows earlier releases wrote to
+  ``status.events.jsonl``, so the audit can tell them apart. Those files stay as they are.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +25,6 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from kernel.clock import now_utc_iso
 
-from .models import Lane as _Lane
 from .mission_rows import MissionRowType
 
 if TYPE_CHECKING:
@@ -92,49 +89,6 @@ LIFECYCLE_EVENT_TYPES = frozenset(
     }
 )
 
-MISSION_EVENTS_FILENAME = "status.events.jsonl"
-
-
-# ---------------------------------------------------------------------------
-# Authoritative non-lane event-type registry (#4897)
-# ---------------------------------------------------------------------------
-
-# The Decision Moment Protocol's own ``event_type`` vocabulary
-# (``decisions/emit.py``, ``widen/flow.py``). ``status.events.jsonl`` is
-# these events' CANONICAL store, NOT a prunable mirror:
-# ``decisions/index_fold.py`` rebuilds ``decisions/index.json`` FROM this
-# log. Before this registry existed, ``migration/mission_state.py``'s
-# ``_is_preserved_non_lane_row`` believed the opposite -- that
-# ``decisions/index.json`` was canonical and this copy disposable -- and
-# quarantined these rows out of a healthy mission on every
-# ``doctor mission-state --fix`` (#4897).
-_DECISION_POINT_EVENT_TYPES: frozenset[str] = frozenset(
-    {
-        "DecisionPointOpened",
-        "DecisionPointResolved",
-        "DecisionPointDeferred",
-        "DecisionPointCanceled",
-        "DecisionPointWidened",
-    }
-)
-
-#: SINGLE authority (#4897) for "this ``event_type`` row is an authoritative
-#: non-lane record that shares ``status.events.jsonl`` and MUST survive
-#: every repair/prune pass over that file". Consulted by BOTH the durable
-#: reader (:func:`specify_cli.status.store.is_non_lane_event`) and the
-#: mission-state repair
-#: (:func:`specify_cli.migration.mission_state._is_preserved_non_lane_row`).
-#: Before this registry existed the two consulted divergent hand-maintained
-#: sets -- the reader treated ANY ``event_type`` as non-lane while the
-#: repair preserved only :data:`LIFECYCLE_EVENT_TYPES` -- which silently
-#: quarantined ``DecisionPoint*`` rows out from under a healthy mission
-#: (#4897), continuing a recurring whack-a-field class (#2376 retrospective,
-#: #3066 ``WPStatusChanged``, #3541 ``review_result``). A future event type
-#: that both the reader and the repair must agree is non-lane-and-preserved
-#: belongs in this union, not in a new parallel list in either consumer.
-AUTHORITATIVE_NON_LANE_EVENT_TYPES: frozenset[str] = LIFECYCLE_EVENT_TYPES | _DECISION_POINT_EVENT_TYPES
-
-
 #: ``schema_version`` of the rows the retired ``migrate_lifecycle_envelope`` migration wrote.
 _REWRITTEN_ENVELOPE_SCHEMA_VERSION = "3.0.0"
 
@@ -165,24 +119,9 @@ def is_rewritten_lifecycle_envelope(row: Mapping[str, Any]) -> bool:
     )
 
 
-def is_authoritative_non_lane_event_type(event_type: object) -> bool:
-    """Return True when *event_type* is a known authoritative non-lane type.
-
-    Typed ``object`` (not ``str``) because every call site passes
-    ``row.get("event_type")`` directly, which may be any JSON value -- or
-    absent, i.e. ``None`` -- for a malformed row.
-    """
-    return isinstance(event_type, str) and event_type in AUTHORITATIVE_NON_LANE_EVENT_TYPES
-
-
 # ---------------------------------------------------------------------------
 # Path resolvers
 # ---------------------------------------------------------------------------
-
-
-def mission_event_log_path(feature_dir: Path) -> Path:
-    """Return the canonical mission-level event log path for *feature_dir*."""
-    return feature_dir / MISSION_EVENTS_FILENAME
 
 
 # ---------------------------------------------------------------------------
@@ -527,68 +466,16 @@ def emit_follow_up_recorded(
 # ---------------------------------------------------------------------------
 
 
-def _iter_status_event_objects(text: str) -> Iterable[dict[str, Any]]:
-    """Yield reducer-style status events from raw mission log text."""
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(obj, dict) and "event_type" not in obj:
-            yield obj
-
-
-def _is_bootstrap_status_event(obj: Mapping[str, Any]) -> bool:
-    """Return True when the reducer event is a canonical bootstrap seed.
-
-    Post-FSM (#1775 review M6) the canonical seed is ``genesis -> planned`` with
-    ``force=False`` (``genesis -> planned`` is a real allowed edge, so finalize no
-    longer forces it). The legacy forced ``planned -> planned`` seed is still
-    recognised so historical event logs keep classifying correctly.
-    """
-    to_lane = obj.get("to_lane")
-    if to_lane != "planned":
-        return False
-    from_lane = obj.get("from_lane")
-    if from_lane == _Lane.GENESIS:
-        return True
-    # Legacy forced bootstrap seed (pre-FSM): planned -> planned with force=True.
-    return bool(obj.get("force")) and from_lane in (None, "planned")
-
-
 def has_non_bootstrap_status_history(feature_dir: Path) -> bool:
-    """Return True when the mission status log contains a non-bootstrap event.
+    """Whether any work package ever left its first placement in ``planned`` (issue #1069).
 
-    Bootstrap-only history is the pathological state described in
-    issue #1069: the canonical event log contains only forced
-    ``planned -> planned`` events emitted by ``finalize-tasks`` even
-    though work packages have advanced past planned on the local
-    filesystem. This helper reads ``status.events.jsonl`` directly
-    (without invoking the status reducer) so it can be used as a
-    cheap pre-merge guard.
+    A Mission whose recorded history only places its work packages cannot prove any of them
+    advanced. Raises ``StatusReadRefused`` when the history cannot be read.
     """
-    log_path = mission_event_log_path(feature_dir)
-    if not log_path.exists():
-        return False
-    try:
-        text = log_path.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    for obj in _iter_status_event_objects(text):
-        to_lane = obj.get("to_lane")
-        if to_lane != "planned":
-            return True
-        if _is_bootstrap_status_event(obj):
-            # Bootstrap planned event — skip.
-            continue
-        # Non-bootstrap planned event (e.g. legitimate planned -> planned
-        # repair with a non-None from_lane mismatch is unreachable but
-        # treat any other planned event defensively as real history).
-        return True
-    return False
+    from .models import Lane
+    from .store import read_events
+
+    return any(event.to_lane != Lane.PLANNED for event in read_events(feature_dir))
 
 
 __all__ = [
@@ -604,11 +491,7 @@ __all__ = [
     "MISSION_REOPENED",
     "FOLLOW_UP_RECORDED",
     "LIFECYCLE_EVENT_TYPES",
-    "AUTHORITATIVE_NON_LANE_EVENT_TYPES",
-    "is_authoritative_non_lane_event_type",
     "is_rewritten_lifecycle_envelope",
-    "MISSION_EVENTS_FILENAME",
-    "mission_event_log_path",
     "emit_mission_created",
     "is_missing_ledger_refusal",
     "specify_started_payload",

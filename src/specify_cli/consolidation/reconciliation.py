@@ -23,17 +23,9 @@ Claim integrity (D3+, non-negotiable):
   approval stamps (#5668): a lane tip holding content beyond what review approved
   refuses before any collector reads it (:func:`_approved_bound_verdict`);
 * WP membership (approved vs canceled) is read through
-  :func:`specify_cli.status.reducer.materialize_snapshot`, which reduces via
-  ``spec_kitty_events.status.reduce`` — the **wall-clock** diary reducer (it is
-  NOT the Lamport ``reduce_status_events``; CLI lane rows carry no Lamport
-  clock). A wall-clock-later approval cannot green-wash a committed rejection
-  *in the gate's own claim* because that reducer (spec-kitty-events PR #102,
-  fixing issue #101; ``spec-kitty-events>=10.5.1``) sorts a non-seed departure
-  from ``approved`` after the approval it followed, so a real-time ``approved -> in_progress``
-  rejection applies even when a clock-ahead approval carried a later ``at``
-  (spec-kitty#4941 / #6213 corrected the earlier "Lamport wrapper" claim). The
-  consolidation module reaches the reducer through the ``specify_cli.status``
-  facade, not a direct ``spec_kitty_events`` import (C-002);
+  :func:`specify_cli.status.reducer.materialize_snapshot`: the status the Events read
+  service serves, folded in the order the write service received the moves. Core folds
+  nothing itself, so a writer's clock cannot put an approval after a rejection;
 * the claim is **fail-closed**: an unresolved/unmaterialized coord surface, or a
   claim that is empty while the manifest lists WPs, refuses rather than passing
   vacuously (closes PP-F3). This claim-integrity refusal is **strategy-

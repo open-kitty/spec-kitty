@@ -33,7 +33,6 @@ from specify_cli.consolidation.canceled_attestation import ATTEST_REASON_FLAG, A
 from specify_cli.consolidation.wp_evidence import EVIDENCE_WINDOW_UNCOMPUTABLE, LOST_WINDOW
 from specify_cli.coordination.types import Refused
 from specify_cli.lanes.models import LanesManifest
-from specify_cli.status import StoreError
 
 if TYPE_CHECKING:
     from specify_cli.status.emit import DoneMoveEvidence
@@ -51,18 +50,17 @@ def _done_move_evidence(
 ) -> Mapping[str, DoneMoveEvidence]:
     """The guard's evidence for each approved work package the run would record ``done``.
 
-    Empty when the Mission's status or definition cannot be read here (the run's own readers refuse that by name).
+    Empty when the Mission's definition cannot be read here (the run's own readers refuse that by name).
     """
     from mission_runtime import MissionArtifactKind, placement_seam
 
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.status import TransitionError, done_move_evidence
 
     planning_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     wp_ids = [wp_id for lane in lanes_manifest.lanes for wp_id in lane.wp_ids if wp_id not in excluded_canceled_wp_ids]
     try:
         found: dict[str, DoneMoveEvidence] = done_move_evidence(main_repo, mission_slug, planning_dir, wp_ids)
-    except (TransitionError, FileNotFoundError, StoreError, StatusSurfaceRefUnreadable):
+    except (TransitionError, FileNotFoundError):
         return {}
     return found
 

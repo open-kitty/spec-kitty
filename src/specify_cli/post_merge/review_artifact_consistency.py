@@ -8,8 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from mission_runtime import MissionArtifactKind
-from specify_cli.missions._read_path_resolver import resolve_partition_read_dir
 from specify_cli.review.artifacts import TERMINAL_REVIEW_LANES
 from specify_cli.status import materialize_snapshot
 from specify_cli.status import ReviewOverride
@@ -39,20 +37,6 @@ class RejectedReviewArtifactFinding:
 # can never discover a malformed one. ``RejectedReviewArtifactFinding`` is now the
 # sole finding kind; the alias is retained so downstream signatures stay stable.
 ReviewArtifactFinding = RejectedReviewArtifactFinding
-
-
-def _resolve_lane_state_read_dir(feature_dir: Path) -> Path:
-    """Resolve the ``STATUS_STATE`` home (coord husk for a materialised coord mission).
-
-    FR-006 / gate-execution-context C1 (#2885): a WP's lane state must be read
-    from its own declared partition, never from whichever dir the caller handed
-    in -- reading LANE STATE off a PRIMARY dir under a coord topology saw an
-    empty log and passed a rejected review by default. Resolution, including
-    the #154 phantom-partition degrade, is owned by the single handed-dir
-    authority :func:`~specify_cli.missions._read_path_resolver.resolve_partition_read_dir`
-    (#5180), which the render and verdict reads share.
-    """
-    return resolve_partition_read_dir(feature_dir, MissionArtifactKind.STATUS_STATE)
 
 
 def _snapshot_review_override(state: Mapping[str, Any]) -> ReviewOverride | None:
@@ -185,25 +169,11 @@ def find_rejected_review_artifact_conflicts(
     artifact at all. See :func:`_terminal_event_conflict` for what was
     retired and why.
 
-    The lane snapshot resolves from its ``STATUS_STATE`` home (coord husk for
-    a materialised coord-topology mission) — never trusted from the single
-    ``feature_dir`` the caller happened to pass (that trust WAS #2885: the
-    dry-run preview handed a PRIMARY dir, so the reduce read an empty status
-    log and every WP looked stateless, passing a rejected review by default).
-
-    Reduces via the read-only :func:`materialize_snapshot`, NOT :func:`materialize`
-    (#2934): this is a merge-readiness *check*, so it must not mutate the working
-    tree. ``materialize`` writes ``status.json`` as a side effect; on a mission
-    whose event log is empty/absent that write orphans a derived ``status.json``
-    with no backing ``status.events.jsonl`` (the invalid state ``validate`` flags),
-    which the merge then commits alone. A gate reads; it does not persist.
-
     ``cli/commands/review/_lane_gate.py``'s ``check_wp_lanes`` (Gate 1) calls
     this same function, so it consults the event-sourced answer too, with no
     separate call needed there.
     """
-    lane_state_dir = _resolve_lane_state_read_dir(feature_dir)
-    snapshot = materialize_snapshot(lane_state_dir)
+    snapshot = materialize_snapshot(feature_dir)
     selected_wp_ids = wp_ids or sorted(snapshot.work_packages)
     findings: list[ReviewArtifactFinding] = []
 

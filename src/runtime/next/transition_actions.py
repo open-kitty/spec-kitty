@@ -15,9 +15,10 @@ non-empty list whose every entry is exactly one of
 Core records the actions with the edge, in authored order, and executes them when a move
 takes the edge (``specify_cli.status.transition_action_executor``; Operator rulings, 28 Dec
 2026, superseding "Record, don't execute"): ``run`` to action/1 under the Mission's
-execution grant, ``land`` inside consolidation, and ``emit`` refused at execution. Supply
-names an ``emit`` with the notice ``TRANSITION_ACTION_NOT_EXECUTABLE``
-(``definition_notices``).
+execution grant, ``land`` inside consolidation, and ``emit`` as an emission fact on the Mission's
+ledger. An event written as the joined identifier does not say where its namespace ends, and the
+fact names the two apart, so such an ``emit`` is recorded, named at supply
+(``definition_notices``) and refused at execution.
 
 :func:`read_transition_actions` reads one authored list and refuses a malformed entry by
 name (``MISSION_DEFINITION_MALFORMED``): no kind, two kinds, a member outside the
@@ -70,12 +71,15 @@ class TransitionAction:
 
     ``operand`` is the executor action's id, the ``run`` asset reference, or the ``emit``
     event's identifier (``namespace.type`` for the tuple form, which is how the contract
-    joins it). ``config`` is the action's configuration, empty when it states none.
+    joins it). ``event`` is that event as ``(namespace, type)``, ``None`` for any other kind and
+    for an ``emit`` authored as the joined identifier, whose two parts cannot be told apart.
+    ``config`` is the action's configuration, empty when it states none.
     """
 
     kind: _ActionKind
     operand: str
     config: Mapping[str, Any] = field(default_factory=dict)
+    event: tuple[str, str] | None = None
 
     @property
     def lands(self) -> bool:
@@ -131,7 +135,7 @@ def _action(reader: DefinitionReader | _StandaloneReader, item: object, at: str)
         raise reader.fail(at, f"'config' belongs to an executor_action; a {kind} action carries its configuration inside its operand, if at all")
     if kind == "run":
         return _run(reader, data["run"], f"{at}, run")
-    return TransitionAction(kind="emit", operand=_emit(reader, data["emit"], f"{at}, emit"))
+    return _emit(reader, data["emit"], f"{at}, emit")
 
 
 def _executor_action(reader: DefinitionReader | _StandaloneReader, data: Mapping[str, Any], at: str) -> TransitionAction:
@@ -154,11 +158,11 @@ def _run(reader: DefinitionReader | _StandaloneReader, value: object, at: str) -
     return TransitionAction(kind="run", operand=asset, config=dict(config))
 
 
-def _emit(reader: DefinitionReader | _StandaloneReader, value: object, at: str) -> str:
+def _emit(reader: DefinitionReader | _StandaloneReader, value: object, at: str) -> TransitionAction:
     if isinstance(value, str):
         if len(value) > _JOINED_EVENT_MAX or not _JOINED_EVENT.fullmatch(value):
             raise reader.fail(at, f"{value!r} is not an event identifier (<namespace>.<type>, for example com.acme.review.requested.v1)")
-        return value
+        return TransitionAction(kind="emit", operand=value)
     event = reader.mapping(value, at)
     if set(event) != _EVENT_FIELDS:
         raise reader.fail(at, f"an event reference is {{namespace, type}} or the joined identifier; got the members {', '.join(sorted(map(str, event))) or 'none'}")
@@ -167,4 +171,4 @@ def _emit(reader: DefinitionReader | _StandaloneReader, value: object, at: str) 
         raise reader.fail(at, f"'namespace' {namespace!r} is not a registry namespace (for example com.acme)")
     if not isinstance(event_type, str) or len(event_type) > _EVENT_TYPE_MAX or not _EVENT_TYPE.fullmatch(event_type):
         raise reader.fail(at, f"'type' {event_type!r} is not an event type (for example review.requested.v1)")
-    return f"{namespace}.{event_type}"
+    return TransitionAction(kind="emit", operand=f"{namespace}.{event_type}", event=(namespace, event_type))

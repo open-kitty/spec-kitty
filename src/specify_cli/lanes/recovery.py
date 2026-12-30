@@ -390,24 +390,13 @@ def _read_wp_dependencies(wp_files: dict[str, Path], wp_id: str) -> list[str]:
 
 
 def _get_all_wp_lanes_from_events(status_surface: StatusReadSurface | None) -> dict[str, str]:
-    """Return {wp_id: lane} mapping from the status event log on *status_surface*.
-
-    Returns an empty dict when the event log is absent or holds a corrupt line; a door
-    refusal (an unreadable ref) propagates.
-    """
+    """Return the served {wp_id: lane} mapping; a refused read propagates, never as "no work packages"."""
     if status_surface is None:
         return {}
-    from specify_cli.status import StoreError, reduce, read_status_events  # noqa: PLC0415
+    from specify_cli.status import materialize_status  # noqa: PLC0415
 
-    try:
-        events = read_status_events(status_surface)
-        if not events:
-            return {}
-        snapshot = reduce(events)
-        return {wp_id: str(state.get("lane", "planned")) for wp_id, state in snapshot.work_packages.items()}
-    except (StoreError, ValueError):
-        logger.debug("Could not read all WP lanes from %s", status_surface)
-        return {}
+    snapshot = materialize_status(status_surface)
+    return {wp_id: str(state.get("lane", "planned")) for wp_id, state in snapshot.work_packages.items()}
 
 
 def _compute_recovery_action(
@@ -646,20 +635,20 @@ def scan_recovery_state(
     workspace contexts and status events to detect inconsistencies.
 
     When ``consult_status_events=True`` (the default), the scanner also
-    reads ``kitty-specs/<mission_slug>/status.events.jsonl`` and:
+    reads the Mission's served status and:
 
-    - Marks WPs whose branch is absent but whose event-log lane is ``done``
+    - Marks WPs whose branch is absent but whose recorded lane is ``done``
       as ``merged_and_deleted`` rather than reporting them as missing.
     - Populates ``RecoveryState.ready_to_start_from_target`` for WPs whose
-      declared dependencies are ALL ``done`` according to the event log.
+      declared dependencies are ALL ``done`` in the served status.
 
     When ``consult_status_events=False``, only the live-branch scan runs
-    (legacy path, no event-log consultation).
+    (legacy path, no merged-and-deleted scan).
 
     PRIMARY/STATUS read split (FR-002 / #2185, C-001): planning artifacts
     (``lanes.json`` / ``tasks/``, PRIMARY-partition) resolve through the
-    kind-aware seam onto the PRIMARY checkout; the status event log (STATUS)
-    stays coord-aware so it reads the worktree-local ``status.events.jsonl``.
+    kind-aware seam onto the PRIMARY checkout; status is
+    read for the Mission the coord-aware directory names.
 
     Returns a list of RecoveryState objects for WPs that need attention.
     The returned list now also contains synthetic RecoveryState entries
@@ -870,10 +859,9 @@ def reconcile_status(
     # (``placement_seam(...).write_dir``), never a read resolver (FR-014) --
     # ``resolve_feature_dir_for_mission`` (the prior resolver here) silently
     # substituted the repository root checkout on an EMPTY/UNMATERIALIZED
-    # coordination surface instead of materializing/seeding it. The status
-    # event log still lives on the coordination worktree for coord-topology
-    # missions; ``write_dir`` is the coord-aware authority that now owns
-    # getting it there (materialize, seed, restore, or refuse loudly).
+    # coordination surface instead of materializing it. For
+    # coord-topology missions ``write_dir`` is the coord-aware authority that
+    # owns getting that worktree there (materialize, restore, or refuse loudly).
     feature_dir = placement_seam(repo_root, mission_slug).write_dir(MissionArtifactKind.STATUS_STATE).path
     current_lane = state.status_lane
 

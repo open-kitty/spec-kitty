@@ -180,11 +180,11 @@ def _scan_missions(
         all_findings.extend(classify_meta_json(candidate))
 
         # 2. status.events.jsonl — returns (findings, has_corrupt_jsonl)
-        findings_events, has_corrupt = classify_status_events_jsonl(candidate)
+        findings_events, _ = classify_status_events_jsonl(candidate)
         all_findings.extend(findings_events)
 
-        # 3. status.json — skip drift check if events are corrupt
-        all_findings.extend(classify_status_json(candidate, skip_drift=has_corrupt))
+        # 3. status.json
+        all_findings.extend(classify_status_json(candidate))
 
         # 4. mission-events.jsonl
         all_findings.extend(classify_mission_events_jsonl(candidate))

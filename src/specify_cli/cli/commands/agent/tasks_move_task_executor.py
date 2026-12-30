@@ -535,8 +535,7 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
       ``policy_metadata`` sidecar (FR-004; see :func:`_mt_hop_policy_metadata`)
       and is flagged on ``st.claim_emitted`` — it is NOT re-emitted here. A
       reassignment/refresh OUTSIDE the claim transition is an off-axis delta.
-    - ``assignee``, the Activity-Log ``note`` (FR-007), and the ``tracker_refs``
-      **union** (FR-006) are off-axis deltas.
+    - ``assignee`` and the Activity-Log ``note`` (FR-007) are off-axis deltas.
     - A rollback to ``planned`` carries a ``subtasks`` reset so the review gate
       re-blocks off the snapshot (#2513, via the log — not the checkbox).
 
@@ -548,9 +547,7 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
     True) the post-transition annotation is emitted through the commit-durable
     ``emit_inner_state_changed_transactional`` — the sibling of the lane hop's
     own ``emit_status_transition_transactional`` — so on a coordination
-    topology the coord ``status.events.jsonl`` / ``status.json`` are committed in
-    their OWN atomic status transaction (mirroring the transition), leaving no
-    dirty status tree when ``move-task`` returns. On a coord-less topology it
+    topology it is recorded in its own status transaction, like the transition. On a coord-less topology it
     degrades to the same uncommitted write the pre-fix path used (no-op parity).
 
     ``st.resolved_auto_commit`` False (``--no-auto-commit`` / a caller that
@@ -611,8 +608,6 @@ def _mt_emit_runtime_state(st: _MoveTaskState, ports: TasksPorts) -> None:
     # no longer carries runtime state at all -- the event log is sole authority).
     if st.note_text:
         fields["note"] = st.note_text
-    if st.tracker_ref_values:
-        fields["tracker_refs"] = list(st.tracker_ref_values)
     # #4899 (WP01, Fold 5 -- KEEP AS-IS): claim-review-override stays scoped
     # to the ``PLANNED`` target only. The re-implement edge (in_review ->
     # in_progress) does not release the runtime claim to the pool -- it

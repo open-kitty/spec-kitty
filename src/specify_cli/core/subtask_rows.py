@@ -396,37 +396,15 @@ def unchecked_subtask_ids_from_snapshot(feature_dir: Path, wp_id: str, roster: I
     if not roster_ids:
         return []
     # Lazy import: see ``authored_subtask_roster`` — avoids the core->status cycle.
-    from specify_cli.status import is_subtask_terminal, wp_snapshot_state
+    from specify_cli.status import wp_snapshot_state
 
-    wp_state = wp_snapshot_state(feature_dir, wp_id)
-    subtasks: Mapping[str, Any] = {}
-    if wp_state is not None:
-        raw = wp_state.get("subtasks")
-        if isinstance(raw, Mapping):
-            subtasks = raw
-    return [task_id for task_id in roster_ids if not is_subtask_terminal(subtasks.get(task_id, ""))]
+    return unchecked_subtask_ids_from_state(wp_snapshot_state(feature_dir, wp_id), roster_ids)
 
 
-def unchecked_subtask_ids_from_event_stream(
-    event_stream: Any,
-    wp_id: str,
-    roster: Iterable[str],
-) -> list[str]:
-    """Return incomplete roster ids from an already-resolved event stream.
+def unchecked_subtask_ids_from_state(state: Mapping[str, Any] | None, roster: Iterable[str]) -> list[str]:
+    """The roster ids not complete in one work package's served *state* (``None``: nothing recorded, so all of them)."""
+    from specify_cli.status import is_subtask_terminal
 
-    Transactional callers use this form when canonical status lives on a
-    coordination branch that has no materialized worktree.  The completion
-    semantics are identical to :func:`unchecked_subtask_ids_from_snapshot`.
-    """
-    from specify_cli.status import is_subtask_terminal, reduce
-
-    roster_ids = [str(task_id) for task_id in roster]
-    if not roster_ids:
-        return []
-    state = reduce(
-        event_stream.transitions,
-        event_stream.annotations,
-    ).work_packages.get(wp_id)
-    raw_subtasks = state.get("subtasks") if state is not None else None
-    subtasks: Mapping[str, Any] = raw_subtasks if isinstance(raw_subtasks, Mapping) else {}
-    return [task_id for task_id in roster_ids if not is_subtask_terminal(subtasks.get(task_id, ""))]
+    raw = state.get("subtasks") if state is not None else None
+    subtasks: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    return [task_id for task_id in (str(entry) for entry in roster) if not is_subtask_terminal(subtasks.get(task_id, ""))]

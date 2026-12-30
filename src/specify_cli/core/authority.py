@@ -27,9 +27,8 @@ The decision (:func:`decide`) has three answers:
 ``force`` bridges guards, not authority (ADR-0097 decision 5; Operator ruling 26 Dec 2026,
 Decision Moment 01MARP9XKE14B02Z3YSTZFY29G): no caller passes it here.
 
-Until Events 13.0.0 carries the field (spec-kitty-events #429, WP05), an admitted
-decision is shown in the move's output only (:attr:`AuthorityDecision.record`); no row
-records it yet.
+An admitted decision is shown in the move's output and recorded on the row of the move it
+was decided for (:func:`row_records`, spec-kitty-events #429).
 """
 
 from __future__ import annotations
@@ -57,6 +56,7 @@ __all__ = [
     "decided",
     "pending_step_requirement",
     "resolver_registered",
+    "row_records",
     "settle_step",
 ]
 
@@ -173,7 +173,7 @@ class AuthorityDecision:
 
     @property
     def record(self) -> dict[str, str]:
-        """``{kind, basis, source?}``: the value the row will carry from Events 13.0.0 (FR-019); ``source`` only when verified."""
+        """``{kind, basis, source?}``: the value the row carries (FR-019); ``source`` only when verified."""
         record = {"kind": self.requirement.kind, "basis": self.basis.value}
         if self.basis is Basis.VERIFIED and self.source is not None:
             record["source"] = self.source.uri
@@ -282,6 +282,17 @@ def decide_all(requirements: Sequence[AuthorityRequirement], actor: Actor, proje
         return ()
     situation = source_situation(project_root)
     return tuple(decide(requirement, actor, situation) for requirement in requirements)
+
+
+def row_records(decisions: Sequence[AuthorityDecision], moves: Sequence[tuple[str, str]]) -> list[dict[str, str] | None]:
+    """The authority record of each ``(from, to)`` move's row, in order; ``None`` for a move that required none.
+
+    A row carries one record: the authority of its own edge. The role of the step the operation acts for is
+    decided with the first move, so it goes on the first move's row when that edge declares none itself.
+    """
+    edges = {decision.requirement.subject: decision.record for decision in decisions if decision.requirement.origin == "edge"}
+    role = next((decision.record for decision in decisions if decision.requirement.origin == "step"), None)
+    return [edges.get(f"{source} -> {target}", role if index == 0 else None) for index, (source, target) in enumerate(moves)]
 
 
 def settle_step(decisions: Sequence[AuthorityDecision]) -> None:

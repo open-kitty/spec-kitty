@@ -34,9 +34,6 @@ __all__ = ["is_blocking", "main", "render"]
 #: GitHub truncates a step summary at 1 MiB; stay well under it.
 SUMMARY_BUDGET_BYTES = 900 * 1024
 DETAIL_LIMIT = 300
-#: More unrelated Missions than this drifting at once points at a reducer/dependency change.
-MANY_DRIFT_THRESHOLD = 5
-SNAPSHOT_DRIFT = "SNAPSHOT_DRIFT"
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
 NO_BLOCKERS = "No blockers."
 NO_MISSIONS_NOTE = "The report has no `missions` list, so no blockers could be listed; see the uploaded artifact."
@@ -44,9 +41,7 @@ ANNOTATION_TITLE = "mission-state audit"
 SUMMARY_HEADING = "## Mission-state audit"
 TABLE_HEADER = ("| Mission | Code | Artifact | Detail | Remedy |", "|---|---|---|---|---|")
 REPAIR_DOC = "docs/api/cli-commands.md"  # the live `doctor mission-state` reference
-REMEDY_SNAPSHOT_DRIFT = "spec-kitty agent status materialize --mission {slug}"
-REMEDY_DEFAULT = f"spec-kitty doctor mission-state --audit --mission {{slug}} (see {REPAIR_DOC})"
-MANY_DRIFT_HINT = f"{{count}} Missions report {SNAPSHOT_DRIFT} in one run: suspect a reducer or dependency change (see #6058) before re-materializing anything."
+REMEDY = f"spec-kitty doctor mission-state --audit --mission {{slug}} (see {REPAIR_DOC})"
 
 Blocker = tuple[str, Mapping[str, Any]]
 
@@ -54,11 +49,6 @@ Blocker = tuple[str, Mapping[str, Any]]
 def is_blocking(finding: Mapping[str, Any]) -> bool:
     """Whether a finding blocks mission-state readiness: error severity OR a blocker code."""
     return bool(is_blocker_payload(finding.get("code"), finding.get("severity")))
-
-
-def _remedy(code: str, slug: str) -> str:
-    template = REMEDY_SNAPSHOT_DRIFT if code == SNAPSHOT_DRIFT else REMEDY_DEFAULT
-    return template.format(slug=slug)
 
 
 def _blockers(report: Mapping[str, Any]) -> Iterator[Blocker]:
@@ -102,7 +92,7 @@ def _cell(text: object, limit: int | None = None, *, markup: bool = False) -> st
 
 def _log_line(slug: str, finding: Mapping[str, Any]) -> str:
     code = str(finding.get("code"))
-    message = f"{slug} {code} {finding.get('artifact_path')}: {finding.get('detail')} → remedy: {_remedy(code, slug)}"
+    message = f"{slug} {code} {finding.get('artifact_path')}: {finding.get('detail')} → remedy: {REMEDY.format(slug=slug)}"
     return f"::error title={ANNOTATION_TITLE}::{_annotation_escape(message)}"
 
 
@@ -113,7 +103,7 @@ def _table_row(slug: str, finding: Mapping[str, Any]) -> str:
         f"`{_cell(code)}`",
         f"`{_cell(finding.get('artifact_path'))}`",
         _cell(finding.get("detail"), DETAIL_LIMIT, markup=True),
-        f"`{_cell(_remedy(code, slug))}`",
+        f"`{_cell(REMEDY.format(slug=slug))}`",
     )
     return "| " + " | ".join(cells) + " |"
 
@@ -122,11 +112,6 @@ def _counts_line(blockers: Sequence[Blocker]) -> str:
     by_code = Counter(str(finding.get("code")) for _, finding in blockers)
     counts = ", ".join(f"{code} x{n}" for code, n in by_code.most_common())
     return _annotation_escape("By code: " + counts)
-
-
-def _drift_hint(blockers: Sequence[Blocker]) -> str | None:
-    drifted = {slug for slug, finding in blockers if finding.get("code") == SNAPSHOT_DRIFT}
-    return MANY_DRIFT_HINT.format(count=len(drifted)) if len(drifted) > MANY_DRIFT_THRESHOLD else None
 
 
 def _stat(value: object) -> str:
@@ -162,9 +147,6 @@ def _markdown(report: Mapping[str, Any], exit_code: int, blockers: Sequence[Bloc
     if not blockers:
         return "\n".join([*head, _no_blockers_text(report), ""])
     head.append(_md_escape(_counts_line(blockers)))
-    hint = _drift_hint(blockers)
-    if hint:
-        head += ["", f"**{hint}**"]
     head += ["", *TABLE_HEADER]
     rows, left_out = _fit_rows(
         [_table_row(slug, finding) for slug, finding in blockers],
@@ -177,9 +159,6 @@ def _markdown(report: Mapping[str, Any], exit_code: int, blockers: Sequence[Bloc
 def _log_text(report: Mapping[str, Any], blockers: Sequence[Blocker], exit_code: int) -> str:
     lines = [_counts_line(blockers)] if blockers else [_no_blockers_text(report)]
     lines += [_log_line(slug, finding) for slug, finding in blockers]
-    hint = _drift_hint(blockers)
-    if hint:
-        lines.append(f"::warning title={ANNOTATION_TITLE}::{_annotation_escape(hint)}")
     lines.append(f"mission-state audit exit code: {exit_code}")
     return "\n".join(lines) + "\n"
 

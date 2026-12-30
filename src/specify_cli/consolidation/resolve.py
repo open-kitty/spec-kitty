@@ -170,10 +170,8 @@ def _iter_merge_states_for_slug(
         # ANOTHER mission's merge state (#2899 pre-PR squad) -- this scan
         # enumerates every mission's runtime dir, unlike a single explicit
         # ``load_state(repo_root, mission_id)`` call, which stays
-        # fail-closed. Mirrors the two scan-all loops in ``merge/state.py``
-        # (``load_state``'s own no-``mission_id`` scan and the
-        # ``pending_coord_reconcile`` enumeration generator) that already
-        # skip a sibling's unreadable state rather than propagating.
+        # fail-closed. Mirrors ``load_state``'s own no-``mission_id`` scan, which already
+        # skips a sibling's unreadable state rather than propagating.
         try:
             state = load_state(repo_root, candidate.name)
         except ConsolidationStateReadError:

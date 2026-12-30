@@ -80,47 +80,17 @@ from specify_cli.consolidation.run_state import (
 #: run-movable branch at a tip the record cannot explain.
 UNEXPLAINED_BRANCH_MOVE = "UNEXPLAINED_BRANCH_MOVE"
 
-#: #8030 (squad G): the remedy that finishes a resume-start coord-strand heal.
-_DOCTOR_COORDINATION_FIX = "spec-kitty doctor coordination --mission {mission} --fix"
-
-
-def _print_partial_heal_note(heal_branch: str, mission_slug: str) -> None:
-    """#8030 (squad G): explain a coordination branch the resume-start heal left half-reverted.
-
-    The verdict is unchanged; only the explanation and the first remedy differ:
-    the unexplained commits are this consolidation's own partial strand revert
-    (its ``pending_coord_reconcile`` marker is still set), not another actor's.
-    """
-    console.print(
-        f"  {heal_branch}: the resume-start heal of this consolidation could not finish (its pending_coord_reconcile marker is still set), "
-        "so these commits are its own partial coordination-strand revert, not another actor's, unless the git log below shows otherwise.",
-        markup=False,
-        soft_wrap=True,
-    )
-    console.print(
-        f"  - finish that heal first: {_DOCTOR_COORDINATION_FIX.format(mission=mission_slug)}; it clears the marker but does not "
-        f"settle {heal_branch}, so once the log below shows only revert commits, keep them with the release below.",
-        markup=False,
-        soft_wrap=True,
-    )
-
 
 def _exit_unexplained_branch_move(
     rows: Sequence[tuple[str, str, str]],
-    *,
-    heal_branch: str | None = None,
-    mission_slug: str | None = None,
 ) -> NoReturn:
     """Refuse (exit 1) over ``(branch, restore target, live tip)`` rows the record cannot explain.
 
     Shared by the executor's read-only pre-check (before the operator
-    attestations and the coord-strand heal) and the claim's ``begin_attempt``,
+    attestations) and the claim's ``begin_attempt``,
     so both refuse with identical text. Only non-destructive remedies (C-002), in
     order: inspect, move the branch yourself, or release it (which keeps every
-    listed commit). ``heal_branch`` (the claim only) names the coordination
-    branch a still-pending ``pending_coord_reconcile`` marker covers; when it is
-    one of the rows, a heal-specific note and remedy come first
-    (:func:`_print_partial_heal_note`).
+    listed commit).
     """
     console.print(
         "\n[red]Error:[/red] Refusing to continue this consolidation: the merge record cannot explain where these branches are now "
@@ -130,8 +100,6 @@ def _exit_unexplained_branch_move(
     for branch, target, live in rows:
         console.print(f"  {branch}: restore target {target}, live {live}", markup=False, soft_wrap=True)
     console.print("Nothing was changed and the merge record is kept. To continue:", markup=False, soft_wrap=True)
-    if heal_branch is not None and mission_slug is not None and any(row[0] == heal_branch for row in rows):
-        _print_partial_heal_note(heal_branch, mission_slug)
     for branch, target, live in rows:
         console.print(f"  - inspect the unexplained commits on {branch}: git log {target}..{live}", markup=False, soft_wrap=True)
     console.print(
@@ -179,10 +147,10 @@ def _assert_mission_terminal_ready(run: _MergeRunState) -> None:
     ``expected_wp_ids`` keyword) — this call no longer re-derives it locally
     (dedup fold, #4764).
     """
-    from specify_cli.status import read_events, reduce
+    from specify_cli.status import materialize_snapshot
     from specify_cli.status_lanes import mission_terminal_acceptability
 
-    snapshot = reduce(read_events(run.feature_dir))
+    snapshot = materialize_snapshot(run.feature_dir)
     work_packages = snapshot.work_packages if hasattr(snapshot, "work_packages") else {}
     relevant = {wp_id: work_packages[wp_id] for wp_id in run.all_wp_ids if wp_id in work_packages}
     ok, missing = mission_terminal_acceptability(relevant, expected_wp_ids=run.all_wp_ids)
@@ -712,12 +680,6 @@ def _verified_landing_exempt_branches(state: ConsolidationState, coord_ref: str 
     return frozenset(b for b in (state.target_branch, coord_ref or state.pre_mutation_coord_ref) if b)
 
 
-def _pending_heal_branch(state: ConsolidationState) -> str | None:
-    """The coordination branch a still-set ``pending_coord_reconcile`` marker names (a partial heal); else ``None``."""
-    marker = state.pending_coord_reconcile
-    return str(marker["coord_ref"]) if marker and marker.get("coord_ref") else None
-
-
 def _capture_snapshot_and_begin_attempt(run: _MergeRunState) -> None:
     """Capture the pre-mutation snapshot ONCE and begin this attempt (T013).
 
@@ -727,8 +689,7 @@ def _capture_snapshot_and_begin_attempt(run: _MergeRunState) -> None:
     not snapshotted -- warn so the operator knows a rollback will not cover it.
 
     ``run.own_pre_claim_moves`` (#5686) lets ``begin_attempt`` judge this
-    process's own pre-claim moves (the coord-strand heal, the operator
-    attestations) by their pre-move tip, while the branch is still where those
+    process's own pre-claim moves (the operator attestations) by their pre-move tip, while the branch is still where those
     steps left it. A branch it still cannot explain
     refuses with ``UNEXPLAINED_BRANCH_MOVE``, exactly like the executor's
     pre-check; the record is then unchanged. A resume whose reconciliation PASS
@@ -752,8 +713,6 @@ def _capture_snapshot_and_begin_attempt(run: _MergeRunState) -> None:
         restore_to = {**run.state.pre_mutation_refs, **run.state.restore_targets}
         _exit_unexplained_branch_move(
             [(branch, restore_to[branch], live.get(branch) or "") for branch in unexplained],
-            heal_branch=_pending_heal_branch(run.state),
-            mission_slug=run.mission_slug,
         )
 
 

@@ -126,8 +126,8 @@ def _parse_wp_id(wp_file: Path) -> str:
     return wp_file.stem
 
 
-def _resolve_status_read_dir(repo_root: Path, mission_dir: Path) -> Path | None:
-    """Resolve the mission's status-surface read dir (#6612 / G-13), or None.
+def _resolve_status_read_dir(repo_root: Path, mission_dir: Path) -> Path:
+    """Resolve the mission's status-surface read dir (#6612 / G-13).
 
     Routes the read through the placement seam
     (``placement_seam(...).read_dir(MissionArtifactKind.STATUS_STATE)``), so
@@ -135,12 +135,9 @@ def _resolve_status_read_dir(repo_root: Path, mission_dir: Path) -> Path | None:
     returned, never the primary checkout's possibly-stale copy (the #1735
     split-brain class).
 
-    Returns None when no authoritative log is readable anywhere (the
-    coordination worktree is not materialized — the fresh-clone window
-    #4959), leaving the caller's legacy frontmatter fallback in charge.
-    Returns the mission dir itself when the placement is unresolvable
-    (``StatusReadPathNotFound`` without a coordination verdict), which is
-    the historical surface for pre-3.x features.
+    Returns the mission dir itself when the placement is unresolvable, or when
+    the coordination worktree is not materialized (the fresh-clone window
+    #4959): the ledger is found by the Mission's identity, which any checkout holds.
 
     A deleted coordination branch raises ``CoordinationBranchDeleted`` —
     the #1848 data-loss guard — and any other seam failure (e.g.
@@ -151,77 +148,51 @@ def _resolve_status_read_dir(repo_root: Path, mission_dir: Path) -> Path | None:
     from mission_runtime import MissionArtifactKind, placement_seam  # noqa: PLC0415
     from specify_cli.coordination.surface_resolver import (  # noqa: PLC0415
         CoordinationBranchDeleted,
-        CoordinationWorktreeUnmaterialized,
         StatusReadPathNotFound,
     )
 
     try:
         return placement_seam(repo_root, mission_dir.name).read_dir(MissionArtifactKind.STATUS_STATE)
-    except CoordinationWorktreeUnmaterialized:
-        # Fresh-clone window (#4959): the coordination branch is declared and
-        # present, but its worktree is not materialized, so the authoritative
-        # log is not readable anywhere. No lane answer — the caller's legacy
-        # frontmatter fallback applies. NEVER read the stale primary copy
-        # (the split-brain class this function exists to stop reading).
-        return None
     except CoordinationBranchDeleted:
         # #1848 data-loss guard: the mission's authoritative surface was
         # deleted mid-flight. Propagate — a release-prep changelog must not
         # silently classify WPs off the stale primary copy.
         raise
     except StatusReadPathNotFound:
-        # Unresolvable placement: a legacy mission the seam cannot resolve
-        # keeps its historical surface, the mission dir itself. (Both
-        # coordination-specific subclasses are handled above.)
+        # Unresolvable placement, or a coordination worktree this clone has not made.
         return mission_dir
 
 
-def _wp_lanes_from_event_log(read_dir: Path | None) -> dict[str, Lane] | None:
+def _wp_lanes_from_event_log(read_dir: Path) -> dict[str, Lane] | None:
     """Return the reduced lane map for every WP on the resolved status surface.
 
     Reads through the canonical lane reader
     (``status.lane_reader.get_all_wp_lanes``), so each lane is the REDUCED
-    lane every other CLI lane read sees (ordered by ``at`` then ``event_id``
-    with from-lane continuity and the approved-departure lift), never the
-    last ``to_lane`` in file order (#6612 / G-13). Reading the whole map
-    once per mission (not per WP) reads and reduces the log once.
+    lane every other CLI lane read sees (#6612 / G-13). Reading the whole map
+    once per mission (not per WP) asks the read service once.
 
-    Returns None when *read_dir* is None (no readable authoritative
-    surface), there is no event log to consult (pre-3.x features), or the
-    log is unreadable (``OSError`` — the legacy reader's behavior: fall
-    back to the frontmatter, never crash release prep on one bad
-    permission bit), so the caller can fall back to the legacy frontmatter
-    ``status`` field. A corrupt log raises ``StoreError`` — the same loud
-    failure every other reader of the log shares.
+    Returns None when the Mission has no ledger (an earlier release made it), so the
+    caller can fall back to the legacy frontmatter ``status`` field. Any other
+    refused read raises ``StoreError``.
     """
     from specify_cli.status import (  # noqa: PLC0415
         CanonicalStatusNotFoundError,
         get_all_wp_lanes,
     )
 
-    if read_dir is None:
-        return None
     try:
         lanes: dict[str, Lane] = get_all_wp_lanes(read_dir)
         return lanes
     except CanonicalStatusNotFoundError:
-        # No event log on the resolved surface (pre-3.x feature).
-        return None
-    except OSError:
-        # Legacy parity: the pre-#6612 reader fell back to the frontmatter
-        # when the log file could not be read (permissions and the like).
         return None
 
 
 def _is_accepted_wp(wp_lanes: dict[str, Lane] | None, wp_file: Path) -> bool:
     """Return True if the WP is in an accepted/done state.
 
-    Checks the 3.x canonical lane first: the reduced lane from the event log
-    on the mission's resolved status surface (the coordination branch under
-    coordination topology), read through the canonical lane reader
-    (FR-605, #6612). Falls back to the legacy YAML frontmatter ``status``
-    field for pre-3.x features that have not been migrated to the
-    event-log model.
+    Checks the served lane first, through the canonical lane reader (FR-605, #6612).
+    Falls back to the legacy YAML frontmatter ``status`` field for a Mission with no
+    ledger; a 3.x Mission has no such field, so it is left out of the draft.
     """
     if wp_lanes is not None:
         # A WP absent from the reduced snapshot has no lane answer (the
@@ -256,7 +227,7 @@ def build_changelog_block(
         - ``mission_slug_list`` is a list of mission-slug strings that were
           included in the changelog block.
 
-    No network calls are made. Uses ``git tag --list`` and filesystem reads only.
+    Contacts no remote: ``git tag --list``, files and the local Events read service.
 
     Lists Missions only (#6758): a ``kitty-specs/`` child that
     :func:`~specify_cli.context.mission_resolver.is_selectable_mission_dir` rejects is

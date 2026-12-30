@@ -359,6 +359,11 @@ def _diff_paths(repo_root: Path, old: str, new: str) -> tuple[str, ...]:
     return _by_objects(repo_root, (old, new), ("diff", old, new), lambda: tuple(str(path) for path in changed_paths(repo_root, old, new)))
 
 
+def _coordination_line(repo_root: Path, mission_tip: str, landing_ref: str) -> frozenset[str]:
+    """The Mission branch's own first-parent commits: coordination history, never a lane's work (Tier R confirm 2 B1)."""
+    return frozenset(_git_lines(repo_root, "rev-list", "--first-parent", mission_tip, f"^{landing_ref}", revs=(mission_tip, landing_ref)))
+
+
 def _lane_own_commits(repo_root: Path, tip: str, landing_ref: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """The lane's own commits, each with its parents: first-parent commits no merged-in branch's line holds.
 
@@ -431,14 +436,20 @@ def _taken_whole_from_merged_in(repo_root: Path, commit: str, merged_in: Sequenc
     return any(_blob_id(repo_root, parent, path) == version for parent in merged_in)
 
 
-def _authored_paths(repo_root: Path, tip: str, landing_ref: str) -> frozenset[str]:
+def _authored_paths(repo_root: Path, tip: str, landing_ref: str, *, mission_tip: str | None = None) -> frozenset[str]:
     """Paths a commit the lane made itself changed.
+
+    With ``mission_tip``, the coordination history the lane forked from is told apart also when the
+    lane never merged that branch again: a status move commits nothing, so nothing need advance it.
 
     A merge authors a path only when its result is none of its merged-in parents' versions: a
     merge driver's or a conflict resolution's result counts as the lane's own authoring.
     """
+    coordination = _coordination_line(repo_root, mission_tip, landing_ref) if mission_tip is not None else frozenset()
     authored: set[str] = set()
     for commit, parents in _lane_own_commits(repo_root, tip, landing_ref):
+        if commit in coordination:
+            continue
         for path in _paths_changed_by(repo_root, commit, parents):
             if len(parents) > 1 and _taken_whole_from_merged_in(repo_root, commit, parents[1:], path):
                 continue
@@ -495,7 +506,7 @@ class _MissionFileJudge:
         self._mission_dir = f"{_MISSION_ROOT}/{mission_slug}"
         self._log_path = f"{self._mission_dir}/{EVENTS_FILENAME}"
         self._snapshot_path = f"{self._mission_dir}/{SNAPSHOT_FILENAME}"
-        self._authored = _authored_paths(repo_root, tip, landing_ref)
+        self._authored = _authored_paths(repo_root, tip, landing_ref, mission_tip=integrated_by)
         self._bases = _git_lines(repo_root, "merge-base", "--all", tip, landing_ref, revs=(tip, landing_ref))
 
     def _unchanged_since_base(self, path: str, lane_blob: str | None) -> bool:
@@ -656,9 +667,8 @@ class _ApprovedWork:
     def __init__(self, repo_root: Path, tip: str, mission_tip: str, landing_ref: str, approved_tips: Sequence[str]) -> None:
         self._repo_root = repo_root
         self._tip = tip
-        # The Mission branch's own first-parent line is coordination history, never a lane's work: a
-        # lane forked from it walks those commits on its own first-parent chain (Tier R confirm 2 B1).
-        coordination = set(_git_lines(repo_root, "rev-list", "--first-parent", mission_tip, f"^{landing_ref}", revs=(mission_tip, landing_ref)))
+        # A lane forked from the Mission branch walks its commits on its own first-parent chain.
+        coordination = _coordination_line(repo_root, mission_tip, landing_ref)
         self._commits = [
             (commit, paths)
             for other in approved_tips

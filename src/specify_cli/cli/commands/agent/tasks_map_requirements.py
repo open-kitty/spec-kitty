@@ -18,9 +18,8 @@ through the WP02 ports (``FsReader.primary_anchor_dir`` fold,
 
 **C-001 divergence wiring**: ``map_requirements`` sits on the REFUSE arm —
 when auto-commit resolves on, ``_mr_resolve_context`` resolves the placement
-and refuses exit-1 through ``_tasks._protected_branch_status_commit_error``
-with NO ``_skip_target_branch_commit`` pre-gate (that skip-exit-0 pre-gate is
-``move_task``-only). The wiring moved untouched; the coord harness refuse-arm
+and refuses exit-1 through ``_tasks._protected_branch_status_commit_error``.
+The wiring moved untouched; the coord harness refuse-arm
 case (harness label T005) pins it.
 
 **Seam bridge** (research.md D1/D7): the relocated bodies reach every patched
@@ -56,7 +55,6 @@ from mission_runtime import OwnedCheckout
 
 from specify_cli.agent_tasks_ports import CommitArtifactResult, MissionHandle, TasksPorts
 from specify_cli.cli.commands.agent.tasks_mapping_core import (
-    TRACKER_ONLY_MODE,
     MappingPlan,
     MappingRequest,
 )
@@ -68,11 +66,6 @@ from specify_cli.coordination.commit_outcome import (
 )
 from specify_cli.requirement_mapping import CoverageSummary, RequirementKinds, grammar
 from specify_cli.status import mission_write_lock
-
-#: ``actor`` recorded on the ``tracker_refs`` ``InnerStateChanged`` annotation
-#: (WP08 / T030) -- mirrors the ``<FOO>_COMMAND_NAME`` convention used by the
-#: sibling agent commands (e.g. ``mission.FINALIZE_TASKS_COMMAND_NAME``).
-MAP_REQUIREMENTS_COMMAND_NAME = "spec-kitty agent tasks map-requirements"
 
 
 def _requirement_id_grammar_hint(kinds: RequirementKinds) -> str:
@@ -157,14 +150,10 @@ class _MapReqState:
     refs: str | None
     batch: str | None
     replace: bool
-    tracker_ref: list[str] | None
     mission: str | None
     json_output: bool
     auto_commit: bool | None
     owned: OwnedCheckout | None = None
-    # --- phase A: input-mode facts ---
-    tracker_ref_values: list[str] = field(default_factory=list)
-    tracker_only_mode: bool = False
     # --- phase B: resolved context ---
     repo_root: Path = field(default_factory=Path)
     mission_slug: str = ""
@@ -204,33 +193,17 @@ class _MapReqState:
 
 
 def _mr_validate_modes(st: _MapReqState) -> None:
-    """Phase A: the operator-mode gates (batch vs wp/refs vs tracker-only)."""
+    """Phase A: the operator-mode gates (batch vs wp/refs)."""
     from specify_cli.cli.commands.agent import tasks as _tasks
-
-    # T040 / FR-011 (F-10): tracker_ref values are persisted alongside
-    # requirement_refs.  --tracker-ref is repeatable and requires --wp.
-    st.tracker_ref_values = [t.strip() for t in (st.tracker_ref or []) if t and t.strip()]
 
     if st.batch and (st.wp or st.refs):
         _tasks._output_error(st.json_output, "Cannot combine --batch with --wp/--refs. Use one mode.")
         raise typer.Exit(1)
 
-    if st.tracker_ref_values and (st.batch or st.wp is None):
+    if not st.batch and not (st.wp and st.refs):
         _tasks._output_error(
             st.json_output,
-            "--tracker-ref requires --wp (cannot be combined with --batch).",
-        )
-        raise typer.Exit(1)
-
-    # When only --tracker-ref is supplied (no --refs), allow the persistence of
-    # tracker refs without changing requirement_refs.  This is the primary usage
-    # shape per the WP10 spec.
-    st.tracker_only_mode = bool(st.tracker_ref_values and st.wp is not None and not st.refs)
-
-    if not st.batch and not (st.wp and st.refs) and not st.tracker_only_mode:
-        _tasks._output_error(
-            st.json_output,
-            "Provide either --wp + --refs (individual), --batch, or --wp + --tracker-ref.",
+            "Provide either --wp + --refs (individual) or --batch.",
         )
         raise typer.Exit(1)
 
@@ -303,11 +276,6 @@ def _mr_build_new_mappings(st: _MapReqState) -> None:
                 )
                 raise typer.Exit(1)
             st.new_mappings[wp_id.upper()] = _canonical_input_refs(grammar.tokenize_refs(ref_list), st.kinds)
-    elif st.tracker_only_mode:
-        # Only --wp + --tracker-ref: no requirement refs to validate, but we still
-        # register the WP key so the persistence loop visits it.
-        assert st.wp is not None  # narrowed by tracker_only_mode
-        st.new_mappings[st.wp.upper()] = []
     else:
         if st.wp is None or st.refs is None:
             _tasks._output_error(st.json_output, "Both --wp and --refs are required in individual mode.")
@@ -456,12 +424,6 @@ def _mr_plan(st: _MapReqState) -> None:
 
         tasks_md_refs = _parse_requirement_refs_from_tasks_md(tasks_md_file.read_text(encoding="utf-8"), kinds=st.kinds)
 
-    if st.tracker_only_mode:
-        _mapping_mode = TRACKER_ONLY_MODE
-    elif st.batch:
-        _mapping_mode = "batch"
-    else:
-        _mapping_mode = "wp_refs"
     bare_prose_requirement_ids = _mr_detect_bare_prose_requirement_ids(st.spec_content, st.kinds)
     st.mapping_plan = _tasks.plan_mapping(
         MappingRequest(
@@ -470,7 +432,6 @@ def _mr_plan(st: _MapReqState) -> None:
             new_mappings=st.new_mappings,
             existing_all_refs=existing_all_refs,
             tasks_md_refs=tasks_md_refs,
-            mode=_mapping_mode,
             replace=st.replace,
             bare_prose_requirement_ids=bare_prose_requirement_ids,
             kinds=st.kinds,
@@ -539,20 +500,12 @@ def _mr_set_requirement_refs(frontmatter: dict[str, Any], *, refs: list[str]) ->
 
 
 def _mr_write_frontmatter(st: _MapReqState) -> None:
-    """Phase E: apply the core's ``to_write`` to WP frontmatter + emit the
-    ``tracker_refs`` annotation (WP08 / FR-006).
+    """Phase E: apply the core's ``to_write`` to WP frontmatter.
 
     Fires BEFORE the post-write stale gate — partial-write-on-refusal timing is
-    preserved (NFR-001/WP04). ``tracker_refs`` is no longer a frontmatter field
-    (evicted to the event log): the merge semantics move onto WP01's reducer —
-    this emits the *new* refs on the default (union) path, or the full
-    replacement set via the dedicated ``tracker_refs_replace`` channel on
-    ``--replace`` (never degraded to a union). No frontmatter read/write is
-    involved in the tracker_refs path any more (C-002 typed delta).
+    preserved (NFR-001/WP04).
     """
     from specify_cli.frontmatter import locked_update_frontmatter
-    from specify_cli.status import emit_inner_state_changed
-    from specify_cli.status import WPInnerStateDelta
 
     assert st.mapping_plan is not None
     for wp_id in st.new_mappings:
@@ -560,44 +513,17 @@ def _mr_write_frontmatter(st: _MapReqState) -> None:
         if wp_file is None:
             continue
 
-        # Only update requirement_refs when refs were supplied; preserves backward
-        # compatibility for the tracker-only invocation. The merged value is the
-        # pure core's ``to_write`` (WP04) — the inline replace/union is deleted.
+        # The merged value is the pure core's ``to_write`` (WP04) — the inline replace/union is deleted.
         # mission-writer-followups WP04 (FR-002): the write is a locked read-modify-write of
         # the frontmatter and body as they are NOW, so a field or note another writer landed
         # since the plan was read survives; ``_do_map_requirements`` also holds the same
         # (re-entrant) Mission lock from the plan read to here, so ``to_write`` is never stale.
-        if not st.tracker_only_mode:
-            locked_update_frontmatter(
-                wp_file,
-                functools.partial(_mr_set_requirement_refs, refs=list(st.mapping_plan.to_write[wp_id])),
-                feature_dir=st.primary_dir,
-                repo_root=st.main_repo_root,
-            )
-
-        # T030 / WP08 / FR-006: tracker_refs is event-sourced now. Emit the
-        # delta instead of pre-merging a frontmatter read — the reducer owns
-        # the union. ``--replace`` MUST route through WP01's dedicated
-        # ``tracker_refs_replace`` channel (set-replace); it must never
-        # degrade to a union emit (that would resurrect stale refs).
-        if st.tracker_ref_values and st.wp is not None and wp_id == st.wp.upper():
-            delta = (
-                WPInnerStateDelta(tracker_refs_replace=sorted(set(st.tracker_ref_values)))
-                if st.replace
-                else WPInnerStateDelta(tracker_refs=list(st.tracker_ref_values))
-            )
-            # destination_ref/feature_dir resolves from the map-requirements
-            # feature dir (``_map_requirements_feature_dir``, topology-based),
-            # never Path.cwd() (C-003 / #2647).
-            emit_inner_state_changed(
-                st.feature_dir,
-                wp_id,
-                delta,
-                actor=MAP_REQUIREMENTS_COMMAND_NAME,
-                mission_slug=st.mission_slug,
-                repo_root=st.main_repo_root,
-                **({"owned": st.owned} if st.owned is not None else {}),
-            )
+        locked_update_frontmatter(
+            wp_file,
+            functools.partial(_mr_set_requirement_refs, refs=list(st.mapping_plan.to_write[wp_id])),
+            feature_dir=st.primary_dir,
+            repo_root=st.main_repo_root,
+        )
 
 
 def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], kinds: RequirementKinds) -> dict[str, dict[str, list[str]]]:
@@ -774,8 +700,6 @@ def _mr_auto_commit(st: _MapReqState, ports: TasksPorts) -> None:
         wp_file = next((f for f in st.tasks_dir.glob(f"{wp_id}*.md")), None)
         if wp_file is not None:
             written_files.append(wp_file.resolve())
-    if st.owned is not None and st.tracker_ref_values:
-        written_files.extend(p for name in ("status.events.jsonl", "status.json") if (p := st.feature_dir / name).exists())
     if not written_files:
         return
     spec_number = st.mission_slug.split("-")[0] if "-" in st.mission_slug else st.mission_slug
@@ -904,7 +828,6 @@ def _do_map_requirements(
     refs: str | None,
     batch: str | None,
     replace: bool,
-    tracker_ref: list[str] | None,
     mission: str | None,
     json_output: bool,
     auto_commit: bool | None,
@@ -928,7 +851,6 @@ def _do_map_requirements(
         refs=refs,
         batch=batch,
         replace=replace,
-        tracker_ref=tracker_ref,
         mission=mission,
         json_output=json_output,
         auto_commit=auto_commit,

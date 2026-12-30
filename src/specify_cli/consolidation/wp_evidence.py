@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
-from specify_cli.consolidation.git_probes import GitProbeError, changed_paths_in_range, resolve_commit, sha_reachable_from
+from specify_cli.consolidation.git_probes import GitProbeError, _has_branch_ref, changed_paths_in_range, resolve_commit, sha_reachable_from
 from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.for_review_gate import status_only_excluded_prefixes
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -48,7 +48,7 @@ from specify_cli.status import OwnedFilesDeclaration, is_migration_actor
 from specify_cli.status_lanes import REVIEWED_LANES
 
 if TYPE_CHECKING:
-    from mission_runtime import ClaimCommitUnresolved, OwnedCheckout
+    from mission_runtime import OwnedCheckout
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ class PlanningWindowUnresolved(Exception):
         self.code = code
         self.detail = detail
         #: ``False`` when no window-opening (claim) status event is recorded (one reopen then starts a
-        #: window), ``True`` when one is recorded but no single commit introduced it (two reopens),
+        #: window), ``True`` when one is recorded but its window is not usable (two reopens),
         #: ``None`` when the cause says nothing about the opener (an unreadable log, write branch or
         #: git; review 8), so :func:`planning_window_restart` prints its shared text (review 7).
         self.opener_recorded = opener_recorded
@@ -123,22 +123,22 @@ _RECOMMIT = (
 
 
 def planning_window_restart(wp: str, mission: str, *, opener_recorded: bool | None = None) -> str:
-    """How to start a new evidence window for a planning work package whose claim commit cannot be proven (#7860 review 6).
+    """How to start a new evidence window for a planning work package whose recorded window is not usable (#7860 review 6).
 
     Driven end to end through the CLI for an approved work package with no claim event and for one
-    whose claim event more than one commit introduced: ``implement`` refuses an approved work package
+    whose recorded window is not on the branch: ``implement`` refuses an approved work package
     (#7754), and a move to ``planned`` out of review is rework that keeps the old claim as the window
     start (``window_opener_events(cycle=True)``), so only a move to ``planned`` from ``claimed`` or
     ``in_progress`` starts a new window. The old work predates the new claim and no longer counts.
 
     *opener_recorded* (review 7, :attr:`PlanningWindowUnresolved.opener_recorded`) picks the steps:
     ``False`` (no window-opening event is recorded, so the first claim opens the window) needs one
-    reopen; ``True`` (one is recorded but no single commit introduced it) needs two; ``None`` (a
+    reopen; ``True`` (one is recorded but its window is not usable) needs two; ``None`` (a
     shared text that cannot know) prints both and says which applies when.
     """
     reopen = f"`spec-kitty agent tasks move-task {wp} --to planned --review-feedback-file <file> --mission {mission}`"
     implement = f"`spec-kitty agent action implement {wp} --agent <agent> --mission {mission}`"
-    starts = f"whose claim's status commit on {MISSION_BRANCH_PHRASE} starts it"
+    starts = f"which starts it at the head of {MISSION_BRANCH_PHRASE}"
     if opener_recorded is False:
         return (
             f"{_NO_OPENER} for {wp}, so its first claim starts the window: if {wp} is approved, done, for_review or in_review, "
@@ -153,8 +153,8 @@ def planning_window_restart(wp: str, mission: str, *, opener_recorded: bool | No
             f"again); then start a new window: {second}; {_RECOMMIT}"
         )
     return (
-        f"{first}(the work package is reviewed and approved again); when a window-opening (claim) status event is recorded but no "
-        f"single commit introduced it, a move out of review keeps that old claim as the window start, so then start a new window: "
+        f"{first}(the work package is reviewed and approved again); when a window-opening (claim) status event is recorded but "
+        f"its window is not usable, a move out of review keeps that old claim as the window start, so then start a new window: "
         f"{second}; when none is recorded, that first claim already starts the window; {_RECOMMIT}"
     )
 
@@ -175,53 +175,32 @@ def _planning_window_end(repo_root: Path, lanes_manifest: LanesManifest) -> str 
     return ref.branch if ref.on_mission_branch else None
 
 
+def _planning_upstreams(repo_root: Path, lanes_manifest: LanesManifest, mission_branch: str) -> Callable[[], tuple[str, ...]]:
+    return functools.partial(_upstream_refs, repo_root, lanes_manifest.mission_slug, mission_branch, None)
+
+
 def _planning_window_start(repo_root: Path, lanes_manifest: LanesManifest, wp_id: str, events: Sequence[Any] | None, mission_branch: str) -> str:
-    """The commit on *mission_branch* that introduced *wp_id*'s window-opening status event (operator ruling 2026-11-25).
+    """The commit *wp_id*'s recorded work window opens at on *mission_branch* (operator ruling 2026-11-25).
 
-    The opener is the review range's: the first candidate of
-    :func:`~specify_cli.status.window_opener_events` (``cycle=True``), else the first skipped one.
-    Its commit is the event-commit leg of the review range's derivation. Raises
-    :class:`PlanningWindowUnresolved` when the log is unreadable, no opener is recorded, or no
-    single commit on the Mission branch introduced it.
+    The ``wp_window`` its current cycle's opening move recorded, read by the rule every other work
+    window uses (:func:`_work_window_open`, a rebased branch included). Raises
+    :class:`PlanningWindowUnresolved` when the history or git is unreadable, no opener is recorded, or
+    the recorded window is not usable on the Mission branch.
     """
-    import mission_runtime
-
     from specify_cli.status import window_opener_events
 
     if events is None:
-        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, "the status event log could not be read")
+        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, "the status history could not be read")
     selection = window_opener_events(events, wp_id, cycle=True)
-    openers = (*selection.candidates, *selection.skipped)
-    if not openers:
+    if not (selection.candidates or selection.skipped):
         raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"{_NO_OPENER} for {wp_id}", opener_recorded=False)
-    event_id = str(openers[0].event_id)
-    surface = mission_runtime.StatusRef(repo_root=repo_root, ref=mission_branch, events_relpath=f"kitty-specs/{lanes_manifest.mission_slug}/status.events.jsonl")
     try:
-        start: str = mission_runtime.commit_introducing_status_event(surface, wp_id, event_id, rev=mission_branch)
-    except mission_runtime.ClaimCommitUnresolved as exc:
-        raise _unresolved_start(exc, mission_branch, event_id) from exc
+        start, why = _work_window_open(repo_root, events, wp_id, mission_branch, _planning_upstreams(repo_root, lanes_manifest, mission_branch))
+    except GitProbeError as exc:
+        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, f"git could not read the history of the Mission branch {mission_branch} ({exc})") from exc
+    if start is None:
+        raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"on the Mission branch {mission_branch}, {why}", opener_recorded=True)
     return start
-
-
-def _unresolved_start(exc: ClaimCommitUnresolved, mission_branch: str, event_id: str) -> PlanningWindowUnresolved:
-    """The refusal for a window start that ``commit_introducing_status_event`` could not prove, worded by its reason.
-
-    ``git_unavailable`` means git could not read the Mission branch's history
-    (``IMPLEMENTATION_UNREADABLE``), not that the claim event is uncommitted, so its detail never
-    tells the operator to commit status events (#7860, WP04 review).
-    """
-    if exc.reason == "git_unavailable":
-        return PlanningWindowUnresolved(
-            IMPLEMENTATION_UNREADABLE,
-            f"git could not read the history of the Mission branch {mission_branch} to find the commit that introduced its "
-            f"window-opening status event {event_id} ({exc})",
-        )
-    return PlanningWindowUnresolved(
-        EVIDENCE_WINDOW_UNCOMPUTABLE,
-        f"no single commit on the Mission branch {mission_branch} introduced its window-opening status event {event_id} ({exc}); "
-        f"commit its status events on {MISSION_BRANCH_PHRASE}, then re-run",
-        opener_recorded=True,
-    )
 
 
 def _newest_forced_approval(events: Sequence[Any], wp_id: str) -> Any | None:
@@ -242,38 +221,39 @@ def _newest_forced_approval(events: Sequence[Any], wp_id: str) -> Any | None:
 
 
 def planning_approval_end(repo_root: Path, lanes_manifest: LanesManifest, wp_id: str, events: Sequence[Any] | None) -> str:
-    """The commit on the Mission branch that introduced *wp_id*'s newest approval, the end of its credit window (#7860 review M1).
+    """The head of the Mission branch that *wp_id*'s newest approval recorded, the end of its credit window (#7860 review M1).
 
-    The planning lane has no approval stamp, so this is its approval bound: a change to an owned
-    path after the commit that recorded the approval is never approved authorship. The approval is
+    The planning lane's approval bound, as the approval stamp is a code lane's: a change to an owned
+    path after the head the approval was recorded at is never approved authorship. The approval is
     the one the code lanes' bound reads (``approved_bound.newest_approval_event``: not the
     ``approved -> done`` restamp, not a migration event, not a forced move that records no review);
-    with none, the newest forced move into ``approved`` (:func:`_newest_forced_approval`). Looked up
-    on the live Mission branch, like the window start (:func:`_planning_window_start`): the commit
-    that introduced an event does not change when the branch moves, and an approval recorded after
-    the run froze its coordination base (a resume after the printed remedy) is still found.
-    Raises :class:`PlanningWindowUnresolved` when the log is unreadable, no approval is recorded,
-    the shape is not the Mission-branch window, or no single commit introduced the approval.
+    with none, the newest forced move into ``approved`` (:func:`_newest_forced_approval`). Its
+    ``lane_head`` is followed to its copy on a rebased branch, like the window start.
+    Raises :class:`PlanningWindowUnresolved` when the history or git is unreadable, no approval is
+    recorded, the shape is not the Mission-branch window, or the approval recorded no head that is on it.
     """
-    import mission_runtime
-
     from specify_cli.consolidation.approved_bound import newest_approval_event
+    from specify_cli.status import stamp_of
 
     if events is None:
-        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, "the status event log could not be read")
+        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, "the status history could not be read")
     mission_branch = _planning_window_end(repo_root, lanes_manifest)
     if mission_branch is None:
         raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"the planning lane of {lanes_manifest.mission_slug} does not write to the Mission branch")
     approval = newest_approval_event(events, wp_id) or _newest_forced_approval(events, wp_id)
     if approval is None:
         raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"no approval is recorded for {wp_id}")
-    event_id = str(approval.event_id)
-    surface = mission_runtime.StatusRef(repo_root=repo_root, ref=mission_branch, events_relpath=f"kitty-specs/{lanes_manifest.mission_slug}/status.events.jsonl")
+    recorded = stamp_of(approval)
+    if recorded is None:
+        raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"the approval of {wp_id} recorded no branch head")
     try:
-        end: str = mission_runtime.commit_introducing_status_event(surface, wp_id, event_id, rev=mission_branch)
-    except mission_runtime.ClaimCommitUnresolved as exc:
-        code = IMPLEMENTATION_UNREADABLE if exc.reason == "git_unavailable" else EVIDENCE_WINDOW_UNCOMPUTABLE
-        raise PlanningWindowUnresolved(code, f"no single commit on {mission_branch} introduced the approval {event_id} of {wp_id} ({exc})") from exc
+        if sha_reachable_from(repo_root, recorded, mission_branch):
+            return recorded
+        end, miss = _rebased_open(repo_root, recorded, mission_branch, _planning_upstreams(repo_root, lanes_manifest, mission_branch))
+    except GitProbeError as exc:
+        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, f"git could not read the history of the Mission branch {mission_branch} ({exc})") from exc
+    if end is None:
+        raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"the head {recorded} the approval of {wp_id} recorded is not on {mission_branch}, and {miss}")
     return end
 
 
@@ -287,8 +267,8 @@ def planning_evidence_window(
     """The ONE decision of a planning work package's evidence window (#7860, FR-003/FR-005/FR-010).
 
     ``(start, mission_branch)`` for a work package of the planning lane of a default Mission that
-    has not landed: the start is the commit on the Mission branch that introduced the work
-    package's window-opening status event, so Mission content authored before the claim never
+    has not landed: the start is where the work package's recorded work window opens on the
+    Mission branch, so Mission content authored before the claim never
     counts. ``None`` for every other shape (a code lane, an explicit topology, a landed or legacy
     Mission), where the planning-lane credit rule does not apply. *events* returns the status events in
     append order (``None`` when unreadable); it is called only for the shape that needs it.
@@ -385,6 +365,38 @@ def _upstream_refs(repo_root: Path, mission_slug: str, branch: str, owned: Owned
     return upstream_refs_of(repo_root, branch, target if isinstance(target, str) else "")
 
 
+def _planning_window_before_landing(
+    repo_root: Path, mission_slug: str, wp_id: str, events: Sequence[Any], landed_head: str, written_to: str
+) -> tuple[str, str] | None:
+    """``(open SHA, Mission branch tip)`` of a planning work package whose window opened before its Mission landed, else ``None``.
+
+    A default Mission's planning lane writes to the Mission branch until the landing and to
+    *written_to*, the target, after it. ``consolidate`` records ``done`` after the landing, and a
+    squash leaves the recorded window start off the target, so that window is read where the work
+    was written. ``None`` when the start is on *landed_head*, or there is no such branch.
+    Raises :class:`GitProbeError` when git fails.
+    """
+    from specify_cli.lanes.single_branch_landing import stored_mission_meta
+    from specify_cli.status import WindowGapReason, WindowOpen, window_open_of
+
+    def is_ancestor(ancestor: str, descendant: str) -> bool:
+        reachable: bool = sha_reachable_from(repo_root, ancestor, descendant)
+        return reachable
+
+    outcome = window_open_of(events, wp_id, on_lane=lambda sha: is_ancestor(sha, landed_head), is_ancestor=is_ancestor)
+    if isinstance(outcome, WindowOpen) or outcome.reason is not WindowGapReason.NOT_ON_LANE:
+        return None
+    mission_branch = stored_mission_meta(repo_root, mission_slug).get("mission_branch")
+    if not isinstance(mission_branch, str) or not mission_branch or mission_branch == written_to:
+        return None
+    ref = f"refs/heads/{mission_branch}"
+    if not _has_branch_ref(repo_root, ref):
+        return None
+    tip = resolve_commit(repo_root, ref)
+    start, _why = _work_window_open(repo_root, events, wp_id, tip, functools.partial(_upstream_refs, repo_root, mission_slug, mission_branch, None))
+    return None if start is None else (start, tip)
+
+
 def owned_change_verdict(
     repo_root: Path,
     mission_slug: str,
@@ -401,7 +413,8 @@ def owned_change_verdict(
     (:func:`~specify_cli.status.read_lane_head`, with the same *owned* fact). It is a tree diff
     without Mission bookkeeping, so a change committed and then reverted counts as nothing. When a
     rebase took the recorded opening commit off that branch, the window opens at its one rebased
-    copy (:func:`_rebased_open`). *events*
+    copy (:func:`_rebased_open`). A planning work package of a landed Mission is read where its
+    window opened (:func:`_planning_window_before_landing`). *events*
     returns the status events in append order (``None`` when unreadable).
     """
     from specify_cli.status import read_lane_head
@@ -412,18 +425,22 @@ def owned_change_verdict(
         return OwnedChangeVerdict(code=EVIDENCE_WINDOW_UNCOMPUTABLE, detail=why)
     recorded = events()
     if recorded is None:
-        return OwnedChangeVerdict(code=IMPLEMENTATION_UNREADABLE, detail="the status event log could not be read")
+        return OwnedChangeVerdict(code=IMPLEMENTATION_UNREADABLE, detail="the Mission's recorded status could not be read")
+    tip = reading.sha
+    open_sha: str | None
     try:
-        open_sha, why = _work_window_open(
-            repo_root, recorded, wp_id, reading.sha, functools.partial(_upstream_refs, repo_root, mission_slug, reading.branch, owned)
-        )
+        planned = _planning_window_before_landing(repo_root, mission_slug, wp_id, recorded, tip, reading.branch) if reading.planning_lane else None
+        if planned is not None:
+            (open_sha, tip), why = planned, ""
+        else:
+            open_sha, why = _work_window_open(repo_root, recorded, wp_id, tip, functools.partial(_upstream_refs, repo_root, mission_slug, reading.branch, owned))
     except GitProbeError as exc:
         return OwnedChangeVerdict(code=IMPLEMENTATION_UNREADABLE, detail=str(exc))
     if open_sha is None:
         return OwnedChangeVerdict(code=EVIDENCE_WINDOW_UNCOMPUTABLE, detail=why)
-    verdict = OwnedChangeVerdict(code=None, window=(open_sha, reading.sha))
+    verdict = OwnedChangeVerdict(code=None, window=(open_sha, tip))
     try:
-        paths = evidence_paths(repo_root, (open_sha, reading.sha), mission_slug)
+        paths = evidence_paths(repo_root, (open_sha, tip), mission_slug)
     except GitProbeError as exc:
         return replace(verdict, code=IMPLEMENTATION_UNREADABLE, detail=str(exc))
     if has_owned_change(paths, patterns):

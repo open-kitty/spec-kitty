@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 # strict-metadata gate requires the active-phase artifacts (``assignee`` and the
 # live-shell ``shell_pid``). A terminal (done/approved) WP is exempt — the
 # ``assignee`` and ``shell_pid`` gates key on exactly this set (#2369).
-_ACTIVE_METADATA_LANES = frozenset({"doing", "in_progress", "for_review"})
+_ACTIVE_METADATA_LANES = frozenset({"in_progress", "for_review"})
 
 _PATH_CONVENTIONS_NOT_SATISFIED = "Path conventions not satisfied."
 _MOVE_TASK_CMD = "spec-kitty agent tasks move-task"

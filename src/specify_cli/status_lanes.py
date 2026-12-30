@@ -41,11 +41,6 @@ NON_AUTHORABLE_LANES: frozenset[str] = frozenset({"genesis"})
 #: ``tests/status/test_status_lanes_derivation.py``.
 CANONICAL_LANES: tuple[str, ...] = tuple(lane for lane in PACKAGE_LANES if lane not in NON_AUTHORABLE_LANES)
 
-LANE_ALIASES: dict[str, str] = {
-    "doing": "in_progress",
-    # NOTE: "in_review" is NO LONGER an alias — it is a first-class lane (FR-012a)
-}
-
 TERMINAL_LANES: frozenset[str] = frozenset({"done", "canceled"})
 
 #: Lanes a work package reaches only through a passed review: ``approved`` and

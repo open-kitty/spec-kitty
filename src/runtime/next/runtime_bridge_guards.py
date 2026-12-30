@@ -112,8 +112,6 @@ def _should_advance_wp_step(
     moves = step.moves_work_packages
 
     tasks_dir = anchor_dir / "tasks"
-    if board is not None and not board.has_log:
-        board = None
     # A file-based WP count cannot distinguish an empty pre-finalize board
     # from finalized lane state whose canonical task file disappeared. Keep
     # the run in its WP step so the board selector can emit the canonical
@@ -391,8 +389,6 @@ def waits_on_reopened_work(work: MissionWork, step_ids: Iterable[str], task_boar
     True when one of ``step_ids`` moves no work package itself but declares ``completes_when``,
     and that condition does not hold on ``board``. The advance and the query both decide by it.
     """
-    if not board.has_log:
-        return False
     waiting = (step for step in map(work.step, step_ids) if step is not None and not step.moves_work_packages and step.completes_when is not None)
     return any(not _should_advance_wp_step(step.id, task_board_dir, work=work, board=board) for step in waiting)
 

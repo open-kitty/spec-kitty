@@ -174,20 +174,14 @@ def _render_create_failure(tracker: StepTracker, exc: Exception, workspace_creat
     if workspace_created:
         # #4888/T025: the workspace was already created (`create_lane_workspace`
         # returned) and the failure happened inside `_start_wp_implementation_status`
-        # -- possibly AFTER its status commit already landed (e.g. a
-        # `SafeCommitRecoveryFailed` whose `commit_sha` is set). Printing
-        # the generic "Workspace allocation failed" line here would
-        # contradict a WP that is already `claimed`/`in_progress` and
-        # committed, so name the actual failure point instead.
+        # -- possibly AFTER the claim was recorded. Printing the generic
+        # "Workspace allocation failed" line here would contradict a WP that is
+        # already `claimed`/`in_progress`, so name the actual failure point.
         commit_sha = getattr(exc, "commit_sha", None)
-        landed_note = (
-            f" A status commit (sha={commit_sha}) may have already landed on the lane branch."
-            if commit_sha
-            else " The WP status transition may have already landed on the lane branch."
-        )
+        landed_note = f" The claim's commit {commit_sha} may have landed." if commit_sha else ""
         console.print(
             f"\n[red]Error:[/red] Workspace was created but starting the WP status failed: {exc}.{landed_note} "
-            "Run `spec-kitty agent tasks status` to check the WP's actual lane before retrying."
+            "The claim may already be recorded: run `spec-kitty agent tasks status` to check, then run this command again."
         )
     else:
         console.print(f"\n[red]Error:[/red] Workspace allocation failed: {exc}")

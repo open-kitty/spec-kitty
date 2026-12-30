@@ -7,17 +7,16 @@ validated and its :class:`StatusEvent` is built (decision Q4,
 ``coordination/status_transition.py::_prepare_event`` into the ``status``
 package, verbatim and in step order:
 
-    1. alias-resolve ``to_lane``;
+    1. normalize the name in ``to_lane``;
     2. infer the review gates (``subtasks_complete``,
        ``implementation_evidence_present``) only for
        ``in_progress -> for_review`` without ``force``;
-    3. alias-collapse check -> ``PreparedTransition(event=None, ...)``;
-    4. build done-evidence;
-    5. build the :class:`GuardContext`;
-    6. ``validate_transition`` under the Mission's lifecycle (``lifecycle=``, read
+    3. build done-evidence;
+    4. build the :class:`GuardContext`;
+    5. ``validate_transition`` under the Mission's lifecycle (``lifecycle=``, read
        by the shell beside the dependency verdict) -- the only call per emit
        anywhere in the tree;
-    7. ``build_status_event`` and attach the claim annotation.
+    6. ``build_status_event`` and attach the claim annotation.
 
 Layering (constraint C-006): ``status`` never imports ``coordination``. This
 module imports ``status.models``, ``status.transitions``, ``status.wp_state``
@@ -35,8 +34,8 @@ own the lock, the append, the materialize, and the fan-out.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -90,15 +89,21 @@ _REVIEW_INDEPENDENT = "review-independent"
 
 @dataclass(frozen=True)
 class PreparedTransition:
-    """The pipeline's value-level output (contract §1, data-model §4).
+    """The pipeline's value-level output (contract §1, data-model §4)."""
 
-    ``event is None`` marks the alias-collapse no-op arm: a legacy alias
-    resolved to the WP's current lane, so no transition is appended.
-    """
-
-    event: StatusEvent | None
+    event: StatusEvent
     resolved_lane: str
     annotation: InnerStateChanged | None
+
+    @property
+    def rows(self) -> list[StatusEvent | InnerStateChanged]:
+        """The durability unit: the transition, then its claim annotation (a binding never lags its claim)."""
+        return [row for row in (self.event, self.annotation) if row is not None]
+
+    def as_recorded(self, rows: Iterator[StatusEvent | InnerStateChanged]) -> PreparedTransition:
+        """This move with its rows as the ledger recorded them, taken from *rows* in order."""
+        recorded: list[Any] = [next(rows) for _row in self.rows]
+        return replace(self, event=recorded[0], annotation=recorded[1] if self.annotation is not None else None)
 
 
 def _default_resolve_subtasks_dir(
@@ -441,8 +446,7 @@ def prepare_transition(
             selects it.
 
     Returns:
-        A :class:`PreparedTransition`. ``event is None`` is the alias-collapse
-        no-op arm (nothing to append).
+        A :class:`PreparedTransition`.
 
     Raises:
         TypeError: when ``wp_id``/``to_lane``/``actor`` is missing.
@@ -452,8 +456,7 @@ def prepare_transition(
     if request.wp_id is None or request.to_lane is None or request.actor is None:
         raise TypeError("Each status transition requires wp_id, to_lane, and actor")
 
-    # Step 1: alias-resolve.
-    raw_to_lane = str(request.to_lane).strip().lower()
+    # Step 1: normalize the lane name.
     resolved_lane = resolve_lane_alias(str(request.to_lane))
 
     workspace_context = request.workspace_context
@@ -490,22 +493,14 @@ def prepare_transition(
     if not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _REVIEW_INDEPENDENT):
         history = (read_history or _emit._wp_status_events)(feature_dir, request.wp_id)
 
-    # Step 3: alias-collapse -> no-op arm.
-    if _emit._legacy_alias_collapses_to_current_lane(raw_to_lane, resolved_lane, from_lane):
-        return PreparedTransition(
-            event=None,
-            resolved_lane=resolved_lane,
-            annotation=None,
-        )
-
     _refuse_unnoted_review_exit(request, from_lane)
 
-    # Step 4: done-evidence.
+    # Step 3: done-evidence.
     done_evidence: DoneEvidence | None = None
     if request.evidence is not None:
         done_evidence = _emit._build_done_evidence(request.evidence)
 
-    # Step 5 + 6: guard context and the tree's only validate_transition call.
+    # Step 4 + 5: guard context and the tree's only validate_transition call.
     # The dependency verdict is tri-state (FR-012): the shell's in-lock
     # readiness becomes ``dependency_ready``; no verdict stays ``None`` and the
     # guard passes (C-004 fail-open, decision Q8). The pointer is derived ONCE

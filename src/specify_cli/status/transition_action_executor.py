@@ -13,8 +13,11 @@ execution permits recording the progression.
 4. When one fails, the move is refused (``TRANSITION_ACTION_FAILED``). The outcomes of the
    actions that already ran stay in the refusal, because an unchanged lifecycle state
    does not mean the world is unchanged.
-5. The progression is recorded only when every action succeeded. The outcomes are recorded
-   on the transition row (``policy_metadata["transition_actions"]``, :func:`with_outcomes`).
+5. The progression is recorded only when every action succeeded.
+
+What happened is recorded as facts of the attempt, beside the transition row
+(``status.outcome_facts``): an emission or a landing when its action runs, and the
+progression's outcome, taken or refused, when the attempt ends.
 
 The three kinds:
 
@@ -24,55 +27,55 @@ The three kinds:
   ``land`` of each edge it takes records that one incorporation. Several land actions
   executed through one incorporation are one landing, not several. Anywhere else,
   ``land`` is not executable here: the move is refused and consolidation is named.
-  An edge that declares ``land`` beside another action is refused too: consolidation takes
-  the edge before its landing is final (interim, Operator ruling 28 Dec 2026), so the other
-  action would run on content that may be rolled back, and could not be undone with it.
+  Consolidation takes the edge once its landing is verified, so ``land`` has happened before
+  any action of the edge can run: an edge that lists an action before its ``land`` is refused,
+  because the authored order could not be kept.
 * ``run: {asset, config?}`` runs a code asset the Mission's recorded copy carries, to
   action/1 (``asset_runner.run_asset_action``), under the copy's execution grant, as an
   asset guard runs. Exit 0 is done; anything else failed.
-* ``emit: <event>`` is refused by name: no Events capability can carry an authored event
-  today (Events 13.0.0-rc.1). Core never treats it as optional (Operator ruling, 28 Dec
-  2026, "Refuse execution, not definition supply").
+* ``emit: {namespace, type}`` is performed by recording the emission fact, whose row is the
+  authored event. An event written as one joined identifier is refused by name: the fact names
+  the namespace and the type apart, and Core does not guess where one ends.
 
 Which edge carries ``land`` is read from the recorded lifecycle, never from a state name.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import contextlib
+import logging
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from specify_cli.status.emit import TransitionError
-from specify_cli.status.mission_write import append_refusal_to_error
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
     from runtime.next.transition_actions import TransitionAction
     from specify_cli.status.guards.asset_runner import ActionRequest, AssetActionOutcome, AssetExecutable
+    from specify_cli.status.outcome_facts import MoveAttempt
 
 __all__ = [
-    "ACTIONS_RECORD_KEY",
     "LAND_REQUIRES_INCORPORATION",
     "TRANSITION_ACTION_FAILED",
     "TRANSITION_ACTION_NOT_EXECUTABLE",
     "ActionContext",
     "ActionOutcome",
     "Incorporation",
+    "PerformedMove",
+    "PerformedMoves",
     "TransitionActionRefused",
     "actions_on",
     "check_executable",
     "mission_definition",
     "mission_lifecycle",
-    "note_unrecorded",
     "perform",
-    "with_outcomes",
 ]
-
-#: Where a taken progression records its actions' outcomes (``policy_metadata``).
-ACTIONS_RECORD_KEY = "transition_actions"
 
 #: An action of the edge cannot be performed by this Core here; nothing ran.
 TRANSITION_ACTION_NOT_EXECUTABLE = "TRANSITION_ACTION_NOT_EXECUTABLE"
@@ -92,7 +95,8 @@ class Incorporation:
 
     It is the record a ``land`` action's outcome points to. One incorporation can execute
     the ``land`` of several Work Packages' edges; they all name this one
-    ``consolidation_id``. The fields follow the Events 13 ``LandingFact``.
+    ``consolidation_id``. The fields follow the Events 13 ``LandingFact``; ``landed_at`` is
+    when the landing happened, the same however often it is told (``None``: when it is recorded).
     """
 
     consolidation_id: str
@@ -100,30 +104,16 @@ class Incorporation:
     target: str
     target_revision: str | None = None
     strategy: str | None = None
-
-    def to_record(self) -> dict[str, str]:
-        record = {"consolidation_id": self.consolidation_id, "content_revision": self.content_revision, "target": self.target}
-        if self.target_revision:
-            record["target_revision"] = self.target_revision
-        if self.strategy:
-            record["strategy"] = self.strategy
-        return record
+    landed_at: str | None = None
 
 
 @dataclass(frozen=True)
 class ActionOutcome:
-    """What performing one action came to, as recorded: its kind, operand, result and detail."""
+    """What performing one action came to: its kind, operand, result and detail."""
 
     action: TransitionAction
     result: ActionResult
     detail: str
-    incorporation: Incorporation | None = None
-
-    def to_record(self) -> dict[str, Any]:
-        record: dict[str, Any] = {"kind": self.action.kind, "operand": self.action.operand, "result": self.result, "detail": self.detail}
-        if self.incorporation is not None:
-            record["incorporation"] = self.incorporation.to_record()
-        return record
 
     def describe(self) -> str:
         return f"{self.action.kind} {self.action.operand!r} {self.result}: {self.detail}"
@@ -176,6 +166,7 @@ class TransitionActionRefused(TransitionError):
     def __init__(self, code: str, message: str, outcomes: Sequence[ActionOutcome] = ()) -> None:
         super().__init__(f"[{code}] {message}")
         self.code = code
+        self.message = message
         self.outcomes = tuple(outcomes)
 
 
@@ -215,21 +206,23 @@ def check_executable(actions: Sequence[TransitionAction], context: ActionContext
             code, why = problem
             named = f"its action {index + 1} of {len(actions)}, {action.kind} {action.operand!r}"
             raise TransitionActionRefused(code, f"{context.wp_id} cannot take {context.edge}: {named}, {why}. The move was not made and none of its actions ran.")
-    if len(actions) > 1 and any(action.lands for action in actions):
+    if any(action.lands for action in actions[1:]):
         raise TransitionActionRefused(
             TRANSITION_ACTION_NOT_EXECUTABLE,
-            f"{context.wp_id} cannot take {context.edge}: it declares land beside another action, and this Core performs land only as an edge's one action, "
-            "because consolidation takes the edge before the landing is final and could not undo the other action. "
+            f"{context.wp_id} cannot take {context.edge}: it lists another action before its land, and consolidation takes the edge only once the content "
+            "has landed, so that action could not run first. List land first. "
             "The move was not made and none of its actions ran.",
         )
 
 
 def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[str, str] | None:
     if action.kind == "emit":
-        return (
-            TRANSITION_ACTION_NOT_EXECUTABLE,
-            f"emits the event {action.operand!r}, and no Events capability this Core uses can carry an authored event",
-        )
+        if action.event is None:
+            return (
+                TRANSITION_ACTION_NOT_EXECUTABLE,
+                "names its event as one joined identifier, which does not say where the namespace ends; the definition must write it as {namespace, type}",
+            )
+        return None
     if action.kind == "executor_action":
         if not action.lands:
             return TRANSITION_ACTION_NOT_EXECUTABLE, "is not an executor action this Core performs"
@@ -245,18 +238,22 @@ def _not_executable(action: TransitionAction, context: ActionContext) -> tuple[s
     return (TRANSITION_ACTION_NOT_EXECUTABLE, prepared) if isinstance(prepared, str) else None
 
 
-def perform(actions: Sequence[TransitionAction], context: ActionContext, *, earlier: Sequence[ActionOutcome] = ()) -> tuple[ActionOutcome, ...]:
+def perform(
+    actions: Sequence[TransitionAction], context: ActionContext, attempt: MoveAttempt, *, earlier: Sequence[ActionOutcome] = ()
+) -> tuple[ActionOutcome, ...]:
     """Perform *actions* in authored order, after :func:`check_executable`; their outcomes when all succeeded.
 
     Raises :class:`TransitionActionRefused` (``TRANSITION_ACTION_FAILED``) at the first
     failure, carrying the outcomes so far, the failed one last; no later action runs.
+    An emission or a landing is recorded through *attempt* as it is performed, and one the
+    ledger does not take has failed.
     *earlier* are outcomes of the same operation's earlier moves (a batch): a refusal
     carries them too, ahead of this edge's.
     """
     check_executable(actions, context)
     outcomes: list[ActionOutcome] = []
-    for action in actions:
-        outcome = _perform_one(action, context)
+    for index, action in enumerate(actions):
+        outcome = _perform_one(action, index, context, attempt)
         outcomes.append(outcome)
         if outcome.result == "failed":
             done = [ran.describe() for ran in (*earlier, *outcomes[:-1])]
@@ -269,17 +266,14 @@ def perform(actions: Sequence[TransitionAction], context: ActionContext, *, earl
     return tuple(outcomes)
 
 
-def _perform_one(action: TransitionAction, context: ActionContext) -> ActionOutcome:
-    if action.kind == "executor_action":
-        incorporation = context.incorporation
-        if incorporation is None:  # check_executable refused it; kept truthful
-            return ActionOutcome(action, "failed", "no incorporation was performed")
-        return ActionOutcome(
-            action,
-            "succeeded",
-            f"landed by consolidation {incorporation.consolidation_id} on {incorporation.target} at {incorporation.content_revision}",
-            incorporation=incorporation,
-        )
+def _perform_one(action: TransitionAction, index: int, context: ActionContext, attempt: MoveAttempt) -> ActionOutcome:
+    if action.kind != "run":
+        from specify_cli.status.write_client import StatusWriteRefused  # noqa: PLC0415
+
+        try:
+            return _perform_recorded(action, index, context, attempt)
+        except StatusWriteRefused as exc:
+            return ActionOutcome(action, "failed", f"the ledger did not take its record ({exc})")
     prepared = _run_inputs(action, context)
     if isinstance(prepared, str):  # cannot happen after check_executable; kept truthful
         return ActionOutcome(action, "failed", prepared)
@@ -293,6 +287,20 @@ def _perform_one(action: TransitionAction, context: ActionContext) -> ActionOutc
     if result.kind == "done":
         return ActionOutcome(action, "succeeded", "the asset exited 0")
     return ActionOutcome(action, "failed", result.cause or "the asset failed")
+
+
+def _perform_recorded(action: TransitionAction, index: int, context: ActionContext, attempt: MoveAttempt) -> ActionOutcome:
+    """Perform an ``emit`` or a ``land``, each of which is on the ledger once performed."""
+    if action.event is not None:
+        event_id = attempt.record_emission(action.event, index)
+        return ActionOutcome(action, "succeeded", f"emitted as {event_id}")
+    incorporation = context.incorporation
+    if incorporation is None:  # check_executable refused it; kept truthful
+        return ActionOutcome(action, "failed", "no incorporation was performed")
+    attempt.record_landing(incorporation)
+    return ActionOutcome(
+        action, "succeeded", f"landed by consolidation {incorporation.consolidation_id} on {incorporation.target} at {incorporation.content_revision}"
+    )
 
 
 def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[AssetExecutable, ActionRequest] | str:
@@ -334,26 +342,66 @@ def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[Asset
     return executable, request
 
 
-def note_unrecorded(error: BaseException, events: Sequence[Any]) -> None:
-    """Append to *error*, raised while recording moves whose actions already ran, what those actions did.
+@dataclass
+class PerformedMove:
+    """One attempted move whose edge declares actions, and what those that ran came to."""
 
-    *events* are the moves' built rows; the outcomes are read from their
-    :data:`ACTIONS_RECORD_KEY` record. The actions are not undone, so the error says so.
-    """
-    ran = [
-        f"{record.get('kind')} {record.get('operand')!r} {record.get('result')}: {record.get('detail')}"
-        for event in events
-        for record in ((getattr(event, "policy_metadata", None) or {}).get(ACTIONS_RECORD_KEY) or ())
-        if isinstance(record, Mapping)
-    ]
-    if ran:
-        append_refusal_to_error(error, f"Performed before the progression could be recorded, and not undone: {'; '.join(ran)}.")
+    attempt: MoveAttempt
+    outcomes: tuple[ActionOutcome, ...] = ()
 
 
-def with_outcomes(policy_metadata: Mapping[str, Any] | None, outcomes: Sequence[ActionOutcome]) -> dict[str, Any] | None:
-    """*policy_metadata* with the outcomes recorded under :data:`ACTIONS_RECORD_KEY`; unchanged when there are none."""
-    if not outcomes:
-        return dict(policy_metadata) if policy_metadata is not None else None
-    merged = dict(policy_metadata or {})
-    merged[ACTIONS_RECORD_KEY] = [outcome.to_record() for outcome in outcomes]
-    return merged
+@dataclass
+class PerformedMoves:
+    """The moves of one operation whose edges' actions ran, until their progressions are on the ledger."""
+
+    moves: list[PerformedMove] = field(default_factory=list)
+
+    def refused(self, reason: str) -> str | None:
+        """Record each attempt as refused; why, when the ledger did not take it (the refusal itself stands)."""
+        from specify_cli.status.write_client import StatusWriteRefused  # noqa: PLC0415
+
+        try:
+            for move in self.moves:
+                move.attempt.record_refused(reason)
+        except StatusWriteRefused as exc:
+            return f"The refusal could not be recorded on the ledger: {exc}"
+        return None
+
+    def taken(self, recorded: Sequence[Any]) -> None:
+        """Record each attempt as taken, by the transition rows in *recorded* (their minted ids, in the moves' order).
+
+        The progression is already on the ledger, so an outcome the ledger then does not take
+        does not undo or fail the move: it is reported by name.
+        """
+        from specify_cli.status.write_client import StatusWriteRefused  # noqa: PLC0415
+
+        for move, event in zip(self.moves, recorded, strict=True):
+            try:
+                move.attempt.record_taken(str(event.event_id))
+            except StatusWriteRefused as exc:
+                logger.warning("%s took %s -> %s, but the outcome of its actions could not be recorded: %s", event.wp_id, event.from_lane, event.to_lane, exc)
+
+    @contextlib.contextmanager
+    def until_recorded(self) -> Iterator[None]:
+        """Name, on an error raised while the progressions are recorded, the actions that already ran.
+
+        No refusal is recorded here: after such an error the ledger may or may not hold the
+        progression, and Core does not state which.
+        """
+        try:
+            yield
+        except BaseException as exc:
+            ran = [outcome.describe() for move in self.moves for outcome in move.outcomes]
+            if ran:
+                _append_to_error(exc, f"Performed before the progression could be recorded, and not undone: {'; '.join(ran)}.")
+            raise
+
+
+def _append_to_error(exc: BaseException, text: str) -> None:
+    """Add *text* to the message of *exc*, so whatever prints the error shows it."""
+    if exc.args and isinstance(exc.args[0], str):
+        exc.args = (f"{exc.args[0]} [{text}]", *exc.args[1:])
+    elif isinstance(exc, OSError) and exc.strerror:
+        exc.strerror = f"{exc.strerror} [{text}]"
+    else:
+        exc.add_note(text)

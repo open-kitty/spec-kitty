@@ -160,8 +160,7 @@ CLI_COMMAND_MODULE_FANOUT: dict[str, frozenset[str]] = {
     "cli_cmd_next": frozenset({"next"}),
     "cli_cmd_mission_type": frozenset({"missions", "core_misc", "unit"}),
     "cli_cmd_merge_driver": frozenset({"consolidation"}),
-    # materialize.py -> status; _decisions_doctor.py -> status + core_misc. One group with the union
-    # (materialize picks up core_misc, a one-module over-route) keeps the diff to a single group.
+    # _decisions_doctor.py -> status + core_misc.
     "cli_cmd_status": frozenset({"status", "core_misc"}),
     "cli_cmd_plugin": frozenset({"core_misc"}),
     # #6590: service.py delegates into specify_cli.services, whose owner tests (tests/specify_cli/services) run in core_misc.

@@ -9,36 +9,27 @@ surfaces:
   empty history, a missing or unreadable ref raises
   :class:`StatusSurfaceRefUnreadable` (FR-004, ADR 2026-11-06-2);
 * move-task/review handoff: read-only transactional snapshots use the same
-  target as transactional writes;
-* planning-artifact commits: append-preserving coordination event-log merge is a
-  named helper, never a raw overwrite;
-* event-log writes: primary-checkout appends and coordination-transaction
-  appends are separate write contracts;
-* bootstrap/repair: intentionally mutating paths remain outside read-only
-  contracts and should call primary/coordination write contracts explicitly.
+  target as transactional writes.
 
-The key rule is visibility at the call site: callers choose a read source or a
-write target by name. There is no global event-log path redirect.
+The key rule is visibility at the call site: callers choose a read source by
+name. Status rows are written by the Events write service, not from here; this
+module only refuses a status write aimed at a lane checkout.
 
-A repository-root-labelled (``StatusReadSource.WRITE_CHECKOUT`` read /
-``EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND`` write) contract may additionally carry the validated ``owned`` ownership fact
-(WP06, FR-013/FR-014). Classification of whether such a contract's path
-targets a coordination worktree is delegated entirely to
+A repository-root-labelled (``StatusReadSource.WRITE_CHECKOUT``) contract may
+additionally carry the validated ``owned`` ownership fact (WP06, FR-013/FR-014).
+Classification of whether such a contract's path targets a coordination worktree
+is delegated entirely to
 :func:`specify_cli.coordination.surface_resolver.primary_read_targets_coord_worktree`,
-which consults the fact before path shape. There is deliberately no new
-``StatusReadSource`` / ``EventLogWriteTarget`` member for an owned read (C-002):
-an owned repository-root-labelled contract IS a ``primary_checkout`` contract,
-just one that carries proof its path is safe.
+which consults the fact before path shape. There is deliberately no
+``StatusReadSource`` member for an owned read (C-002).
 """
 
 from __future__ import annotations
 
-import enum
-import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 # The ONE status read-source enum (review cycle 1, N6): the read door's declared sources. A
 # ``primary_checkout`` contract reads ``WRITE_CHECKOUT``, a ``coordination_worktree`` contract
@@ -51,16 +42,9 @@ if TYPE_CHECKING:
     from specify_cli.status import (
         CurrentWpState,
         EventStream,
-        InnerStateChanged,
+        StatusSnapshot,
         StatusEvent,
     )
-
-
-class EventLogWriteTarget(enum.StrEnum):
-    """Explicit event-log mutation target."""
-
-    PRIMARY_CHECKOUT_APPEND = "primary_checkout_append"
-    COORDINATION_TRANSACTION_APPEND = "coordination_transaction_append"
 
 
 class StatusContractError(TypeError):
@@ -179,41 +163,9 @@ class EventLogReadContract:
         )
 
 
-@dataclass(frozen=True)
-class EventLogWriteContract:
-    """Mutating event-log contract.
-
-    ``owned`` mirrors :attr:`EventLogReadContract.owned` (WP06): the validated
-    fact for a ``PRIMARY_CHECKOUT_APPEND`` contract whose path lives under an
-    owned checkout. Last field, default ``None``, for the same positional-
-    compatibility reason.
-    """
-
-    target: EventLogWriteTarget
-    feature_dir: Path
-    owned: OwnedCheckout | None = None
-
-    @classmethod
-    def primary_checkout_append(cls, feature_dir: Path, *, owned: OwnedCheckout | None = None) -> EventLogWriteContract:
-        return cls(
-            target=EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND,
-            feature_dir=feature_dir,
-            owned=owned,
-        )
-
-    @classmethod
-    def coordination_transaction_append(cls, feature_dir: Path) -> EventLogWriteContract:
-        return cls(
-            target=EventLogWriteTarget.COORDINATION_TRANSACTION_APPEND,
-            feature_dir=feature_dir,
-        )
-
-
 STATUS_SURFACE_REF_UNREADABLE = "STATUS_SURFACE_REF_UNREADABLE"
 """Error code of :class:`StatusSurfaceRefUnreadable` (``contracts/error-codes.yaml``)."""
 
-STATUS_SURFACE_REF_REMOTE_ONLY = "STATUS_SURFACE_REF_REMOTE_ONLY"
-"""Error code of :class:`StatusSurfaceRefRemoteOnly` (#5287; ADR 2026-11-06-2, Amendment 2026-11-20)."""
 
 _BATCH_MISSING_MARKERS = (b"missing", b"ambiguous")
 
@@ -239,41 +191,12 @@ class StatusSurfaceRefUnreadable(RuntimeError):
         )
 
 
-class StatusSurfaceRefRemoteOnly(StatusSurfaceRefUnreadable):
-    """The status read's branch has no local head; a remote holds it (#5287).
-
-    A kind of :class:`StatusSurfaceRefUnreadable`, so every caller that handles an
-    unreadable ref handles this one, and relays its own ``error_code``. The door
-    never reads the remote-tracking ref instead (one declared source, no
-    fallback; ADR 2026-11-06-2): the message carries the canonical remedy from
-    :mod:`mission_runtime.coord_remedy`, which creates the local branch.
-    """
-
-    error_code: str = STATUS_SURFACE_REF_REMOTE_ONLY
-
-    def __init__(self, *, repo_root: Path, ref: str, path: str, branch: str, remedy: str) -> None:
-        self.repo_root = repo_root
-        self.ref = ref
-        self.path = path
-        self.detail = "no local branch"
-        self.branch = branch
-        self.remedy = remedy
-        RuntimeError.__init__(
-            self,
-            f"Cannot read {path}: the branch {branch!r} exists only on a remote; this checkout has no "
-            f"local branch for it. A status history is never read from a remote-tracking ref. "
-            f"{remedy} Error code: {STATUS_SURFACE_REF_REMOTE_ONLY}.",
-        )
-
-
 @dataclass(frozen=True)
 class RefRead:
     """Typed result of a ref read: ``ABSENT`` or ``PRESENT(data)`` (data model §2).
 
     ``ABSENT`` means the ref resolved to a commit whose tree has no file at the
-    path; readers map it to an empty history. A status read door applies its
-    declared pre-seed fallback BEFORE reading an ABSENT result as empty
-    (ADR 2026-11-06-2); this reader itself never falls back.
+    path; readers map it to an empty history.
     """
 
     data: bytes | None = None
@@ -331,28 +254,6 @@ def _run_cat_file_batch(repo_root: Path, request: bytes, *, ref: str, path: str)
     return result.stdout
 
 
-def ref_names_object(repo_root: Path, ref: str) -> bool:
-    """True when *ref* names an object in *repo_root* (``rev-parse --verify``; no object read).
-
-    Named apart from ``specify_cli.lanes._git.ref_exists``, which peels to a commit
-    (``<ref>^{commit}``) and so answers ``False`` for a ref naming a missing object; this one
-    answers ``True`` there, so the object read reports the corruption (renamed in WP05).
-
-    The one home of the declared ref-missing arm (FR-004) that a status read door
-    checks before :func:`read_status_ref`: a ref that does not resolve, and a
-    *repo_root* that is not a git repository, both answer ``False``. A ref that
-    exists but names an object the repository lacks answers ``True``, so its read
-    still raises :class:`StatusSurfaceRefUnreadable` (never read as genesis).
-    """
-    result = subprocess.run(
-        ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", "--end-of-options", ref],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    return result.returncode == 0
-
-
 def read_status_ref(repo_root: Path, ref: str, path: str) -> RefRead:
     """Read *path* at *ref* with ONE ``git cat-file --batch`` subprocess (NFR-001).
 
@@ -387,106 +288,53 @@ def read_status_ref(repo_root: Path, ref: str, path: str) -> RefRead:
     return RefRead.present(body)
 
 
-def _read_ref_events_text(contract: EventLogReadContract) -> str | None:
-    """Read a ``COORD_BRANCH_REF`` contract's log text, or ``None`` when ABSENT."""
-    from specify_cli.status import EVENTS_FILENAME  # noqa: PLC0415
-
-    if contract.repo_root is None or contract.destination_ref is None:
-        raise StatusContractError("coordination_branch_ref reads require repo_root and destination_ref")
-    path = f"kitty-specs/{contract.feature_dir.name}/{EVENTS_FILENAME}"
-    result = read_status_ref(contract.repo_root, contract.destination_ref, path)
-    if result.data is None:
-        return None
-    return result.data.decode("utf-8", errors="replace")
+def _ledger_dir(contract: EventLogReadContract) -> Path:
+    """The Mission directory that names the ledger *contract* reads, whatever surface it declares."""
+    if not isinstance(contract, EventLogReadContract):
+        raise StatusContractError("a status read requires EventLogReadContract")
+    if contract.source in {StatusReadSource.WRITE_CHECKOUT, StatusReadSource.COORD_WORKTREE}:
+        _validate_read_labels(contract)
+        return contract.feature_dir
+    if contract.source == StatusReadSource.COORD_BRANCH_REF:
+        return contract.parser_feature_dir or contract.feature_dir
+    raise StatusContractError(f"unsupported status read source: {contract.source}")
 
 
 def read_event_log(contract: EventLogReadContract) -> list[StatusEvent]:
-    """Read events from the contract's explicit source without mutation."""
-    from specify_cli.status import read_events, read_events_from_text  # noqa: PLC0415
+    """The Mission's transitions, for the surface *contract* declares."""
+    from specify_cli.status import read_events  # noqa: PLC0415
 
-    if not isinstance(contract, EventLogReadContract):
-        raise StatusContractError("read_event_log requires EventLogReadContract")
-
-    if contract.source in {
-        StatusReadSource.WRITE_CHECKOUT,
-        StatusReadSource.COORD_WORKTREE,
-    }:
-        _validate_read_labels(contract)
-        return read_events(contract.feature_dir)
-
-    if contract.source == StatusReadSource.COORD_BRANCH_REF:
-        text = _read_ref_events_text(contract)
-        if text is None:
-            return []
-        parser_feature_dir = contract.parser_feature_dir or contract.feature_dir
-        return read_events_from_text(parser_feature_dir, text)
-
-    raise StatusContractError(f"unsupported status read source: {contract.source}")
+    return read_events(_ledger_dir(contract))
 
 
 def read_event_stream_log(contract: EventLogReadContract) -> EventStream:
-    """Read transitions and annotations from an explicit status source.
+    """The Mission's transitions and annotations, for the surface *contract* declares."""
+    from specify_cli.status import read_event_stream  # noqa: PLC0415
 
-    This is the annotation-aware counterpart to :func:`read_event_log`.  It
-    preserves the same source-label validation and branch-ref semantics while
-    returning the complete event stream required by runtime-state reducers.
-    """
-    from specify_cli.status import (  # noqa: PLC0415
-        EventStream,
-        read_event_stream,
-        read_event_stream_from_text,
-    )
-
-    if not isinstance(contract, EventLogReadContract):
-        raise StatusContractError("read_event_stream_log requires EventLogReadContract")
-
-    if contract.source in {
-        StatusReadSource.WRITE_CHECKOUT,
-        StatusReadSource.COORD_WORKTREE,
-    }:
-        _validate_read_labels(contract)
-        return read_event_stream(contract.feature_dir)
-
-    if contract.source == StatusReadSource.COORD_BRANCH_REF:
-        text = _read_ref_events_text(contract)
-        if text is None:
-            return EventStream()
-        parser_feature_dir = contract.parser_feature_dir or contract.feature_dir
-        return read_event_stream_from_text(parser_feature_dir, text)
-
-    raise StatusContractError(f"unsupported status read source: {contract.source}")
+    return read_event_stream(_ledger_dir(contract))
 
 
-def wp_lane_actor_from_events(
-    events: list[StatusEvent],
+def read_status_snapshot(contract: EventLogReadContract) -> StatusSnapshot:
+    """The Mission's current status, for the surface *contract* declares."""
+    from specify_cli.status import materialize_snapshot  # noqa: PLC0415
+
+    return materialize_snapshot(_ledger_dir(contract))
+
+
+def current_wp_state(
+    snapshot: StatusSnapshot,
     wp_id: str,
-    annotations: list[InnerStateChanged] | None = None,
 ) -> CurrentWpState:
-    """Reduce already-read events into a :class:`CurrentWpState` snapshot.
+    """The lane, actor and role *snapshot* holds for *wp_id*; one that never moved is at ``Lane.GENESIS`` (FR-008).
 
-    Lane and actor come from the transition fold; ``role`` is read from the
-    resolved-binding ``role`` slot of the SAME reduction (C-002: no second
-    reduce, no split-brain reader). ``role`` is annotation-folded, so callers
-    that need it (the in-lock re-claim read) MUST pass ``annotations`` — the
-    ``.lane``-only consumers (coherence / done bookkeeping) omit them and simply
-    see ``role=None``. Role is never derived by splitting the compound actor
-    string (#2861): ``actor`` is projected to its bare tool identity while
-    ``role`` rides its own reduced slot.
-
-    An *unseeded* WP (no events at all, or no snapshot entry for wp_id)
-    defaults to ``Lane.GENESIS`` — matching the write-side
-    ``_derive_from_lane`` behaviour (Contract 3, FR-008).
+    The role is its own served slot, never split off the compound actor string (#2861).
     """
     from specify_cli.status import (  # noqa: PLC0415
         CurrentWpState,
         Lane,
         actor_identity_str,
-        reduce,
     )
 
-    if not events and not annotations:
-        return CurrentWpState(Lane.GENESIS, None, None)
-    snapshot = reduce(events, annotations)
     state = snapshot.work_packages.get(wp_id)
     if not state:
         return CurrentWpState(Lane.GENESIS, None, None)
@@ -501,89 +349,11 @@ def wp_lane_actor_from_events(
     return CurrentWpState(lane, actor_key or None, role)
 
 
-def append_event_stream_log(
-    contract: EventLogWriteContract,
-    events: list[StatusEvent | InnerStateChanged],
-) -> None:
-    """Atomically append one mixed transition/annotation durability unit."""
-    from specify_cli.status._unsafe import append_event_stream_atomic_verified as _append_event_stream_atomic_verified
-
-    if not isinstance(contract, EventLogWriteContract):
-        raise StatusContractError("append_event_stream_log requires EventLogWriteContract")
-    _validate_write_contract(contract)
-    _append_event_stream_atomic_verified(contract.feature_dir, events)
-
-
-def _validate_write_contract(contract: EventLogWriteContract) -> None:
-    """Mirrors :func:`_validate_read_labels` for the write contracts (WP06).
-
-    Both :class:`EventLogWriteTarget` members are guarded: a
-    ``PRIMARY_CHECKOUT_APPEND`` must not target a coordination worktree path,
-    and a ``COORDINATION_TRANSACTION_APPEND`` must target one.
-
-    NFR-002: zero git subprocess calls. The FR-041 registry check (a target
-    inside a registered lane checkout refuses) runs where the write already
-    pays for git: :class:`~specify_cli.coordination.transaction.BookkeepingTransaction`
-    resolves its write contract through :func:`refuse_status_write_into_lane_checkout`.
-    """
-    from specify_cli.coordination.surface_resolver import (  # noqa: PLC0415 -- cold path
-        primary_read_targets_coord_worktree,
-    )
-
-    owned = contract.owned if contract.target == EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND else None
-    targets_coord = primary_read_targets_coord_worktree(contract.feature_dir, owned=owned)
-    if contract.target == EventLogWriteTarget.PRIMARY_CHECKOUT_APPEND and targets_coord:
-        raise StatusContractError("primary_checkout_append must not target coordination worktree paths")
-    if contract.target == EventLogWriteTarget.COORDINATION_TRANSACTION_APPEND and not targets_coord:
-        raise StatusContractError("coordination_transaction_append requires a coordination worktree path")
-
-
-def merge_append_preserving_coordination_event_log_bytes(
-    existing_coordination: bytes,
-    incoming_primary_checkout: bytes,
-) -> bytes:
-    """Append-only union keyed by ``event_id`` for coordination writes.
-
-    The existing coordination log is authoritative. Incoming primary-checkout
-    rows may add new lifecycle/envelope rows or just-emitted transitions, but
-    they must never remove a row already present on the coordination branch.
-    """
-
-    def _key(line: str) -> str:
-        try:
-            obj: Any = json.loads(line)
-        except (json.JSONDecodeError, ValueError):
-            return f"raw:{line}"
-        if isinstance(obj, dict):
-            event_id = obj.get("event_id")
-            if isinstance(event_id, str) and event_id:
-                return f"id:{event_id}"
-        return f"raw:{line}"
-
-    existing_lines = [line for line in existing_coordination.decode("utf-8", "replace").splitlines() if line.strip()]
-    seen = {_key(line) for line in existing_lines}
-    merged = list(existing_lines)
-    for line in incoming_primary_checkout.decode("utf-8", "replace").splitlines():
-        if not line.strip():
-            continue
-        key = _key(line)
-        if key not in seen:
-            seen.add(key)
-            merged.append(line)
-    if not merged:
-        return b""
-    return ("\n".join(merged) + "\n").encode("utf-8")
-
-
 __all__ = [
+    "current_wp_state",
+    "read_status_snapshot",
     "EventLogReadContract",
-    "StatusSurfaceRefRemoteOnly",
-    "EventLogWriteContract",
-    "append_event_stream_log",
-    "merge_append_preserving_coordination_event_log_bytes",
     "read_event_log",
     "read_event_stream_log",
-    "ref_names_object",
     "refuse_status_write_into_lane_checkout",
-    "wp_lane_actor_from_events",
 ]

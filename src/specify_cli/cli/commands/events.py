@@ -24,20 +24,22 @@ event (deterministic renderer, cursor keys omitted); ``--json`` opts into the
 pre-#6611 JSON-lines envelope (byte-identical, cursor keys included) — the
 ``docs query --json`` precedent.
 
-The shell does exactly four things, none of them novel domain logic (plan.md's CLI
+The shell does five things, none of them novel domain logic (plan.md's CLI
 Surface section):
 
 1. FR-004's own-flag-combo usage check (``--from-invariant`` without ``--from-offset``).
 2. Resolve the mission slug via the existing ``resolve_mission_handle()`` (FR-009 --
    zero new resolution code), then dispatch on ``--log``: the log's directory comes
    from the one status read door ``resolve_status_read()`` (ADR 2026-11-06-2,
-   #5466) — but ONLY for the COORD-partition kinds (``status``/``decisions``); the other
+   #5466) — but ONLY for the COORD-partition kind ``decisions``; the other
    kinds never touch the coordination surface. The ``run`` kind maps the helper's
    ``RunLogUnavailable`` to the typed ``run_log_unavailable`` refusal.
-3. If ``--from-offset`` is given, call ``validate_resume_cursor()`` (against the
+3. The ``status`` kind is not a file: its rows come from the Events read service, in record order, and a
+   resume names the last ``event_id`` consumed (``--from-event``). Steps 4 and 5 are for the file kinds.
+4. If ``--from-offset`` is given, call ``validate_resume_cursor()`` (against the
    SELECTED log) and turn a ``ResumeRefused`` into the FR-013 stderr envelope +
    non-zero exit.
-4. Drive the core -- ``--once`` calls ``poll_once()`` directly, once; otherwise it
+5. Drive the core -- ``--once`` calls ``poll_once()`` directly, once; otherwise it
    iterates ``tail_events()``.
 
 Every error/usage/refusal signal (``usage_error``, ``mission_not_found``,
@@ -67,22 +69,25 @@ import typer
 from specify_cli.cli.console import err_console as _err_console
 from specify_cli.cli.selector_resolution import resolve_mission_handle
 from specify_cli.context.mission_resolver import ResolvedMission
-from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
 from specify_cli.coordination.surface_resolver import StatusReadPathNotFound, WorktreeRegistryUnavailable
 from specify_cli.coordination.workspace import CoordinationWorkspaceBranchMismatch
 from specify_cli.core.paths import locate_project_root
-from specify_cli.status import ref_source_remedy, resolve_status_read
+from specify_cli.status import resolve_status_read
 from specify_cli.status import (
     EMPTY_DIGEST,
     ResumeRefused,
+    StoreError,
     TailCursor,
+    follow_served_rows,
     poll_once,
+    served_rows,
     tail_events,
     validate_resume_cursor,
 )
 
 from ._events_tail_logs import (
     COORD_LOG_KINDS,
+    SERVED_KIND,
     SUPPORTED_LOG_KINDS,
     RunLogUnavailable,
     render_event_line,
@@ -126,20 +131,20 @@ def _resolve_event_log_dir(repo_root: Path, resolved: ResolvedMission) -> Path:
     The directory comes from the one status read door
     (:func:`~specify_cli.status.read_surface.resolve_status_read`, ADR 2026-11-06-2): the
     coordination worktree when it is materialized, the write checkout for the coordination-less
-    topologies (and the declared pre-seed fallback), the landed target's copy once consolidated.
+    topologies, the landed target's copy once consolidated.
     It falls back to the handed Mission dir only when no Mission directory exists yet.
 
     Refusals (the command never tails the repository root checkout's stale copy):
 
     * ``status_surface_unavailable`` -- the door fails closed (``StatusReadPathNotFound``, e.g. a
       deleted coordination branch; the coordination worktree on another branch; an unreadable
-      worktree registry; an unreadable coordination ref);
+      worktree registry);
     * ``status_surface_on_ref`` -- the declared source is a committed ref (the coordination
       worktree is empty or absent). ``tail`` follows a file by byte offset and a ref has no
       file, so it refuses instead of printing an empty history (WP06; the cursor source over a
       ref is ADR 2026-11-06-6's).
 
-    Called LAZILY, only for the COORD-partition kinds (``status``/``decisions``):
+    Called LAZILY, only for the COORD-partition kind ``decisions``:
     a closed coordination surface never blocks the project-scoped or
     primary-partition kinds (#6611).
 
@@ -151,17 +156,27 @@ def _resolve_event_log_dir(repo_root: Path, resolved: ResolvedMission) -> Path:
     except FileNotFoundError:
         fallback: Path = resolved.feature_dir
         return fallback
-    except (StatusReadPathNotFound, CoordinationWorkspaceBranchMismatch, WorktreeRegistryUnavailable, StatusSurfaceRefUnreadable) as exc:
+    except (StatusReadPathNotFound, CoordinationWorkspaceBranchMismatch, WorktreeRegistryUnavailable) as exc:
         raise _refuse("status_surface_unavailable", str(exc), 1) from exc
     if surface.path is None:
         raise _refuse(
             "status_surface_on_ref",
             f"the status of {resolved.mission_slug} lives on {surface.ref} and no checkout holds its log, so there is no file to tail. "
-            f"{ref_source_remedy(surface, resolved.mission_slug)}",
+            f"Give it one with 'spec-kitty doctor coordination --mission {resolved.mission_slug} --fix' (or check out {surface.ref}), then re-run.",
             1,
         )
     surface_dir: Path = surface.path
     return surface_dir
+
+
+def _tail_ledger(feature_dir: Path, *, after: str | None, once: bool, max_events: int | None, json_output: bool) -> None:
+    """Print the Mission's served work-package rows after *after*; a refused read is named, never an empty history."""
+    try:
+        rows = served_rows(feature_dir, after=after) if once else itertools.islice(follow_served_rows(feature_dir, after=after), max_events)
+        for row in rows:
+            print(json.dumps(row) if json_output else render_event_line(row))
+    except StoreError as exc:
+        raise _refuse(str(getattr(exc, "error_code", "status_unreadable")), str(exc), 1) from exc
 
 
 @app.command("tail")
@@ -175,15 +190,14 @@ def tail_command(
         _LOG_KIND_DEFAULT,
         "--log",
         help=(
-            "Which canonical ledger to tail: status (default, status.events.jsonl), decisions, mission, run (the mission's latest run journal), glossary, or ops."
+            "Which canonical ledger to tail: status (default, the ledger the Events read service serves), decisions, "
+            "mission, run (the mission's latest run journal), glossary, or ops."
         ),
     ),
     json_output: bool = typer.Option(
         False,
         "--json",
-        help=(
-            "Emit one JSON line per event (byte-identical to the pre-#6611 output, cursor keys included). Default: one human-readable plain-text line per event."
-        ),
+        help=("Emit one JSON line per event (its event_id or cursor keys included). Default: one human-readable plain-text line per event."),
     ),
     once: bool = typer.Option(
         False,
@@ -195,10 +209,15 @@ def tail_command(
         "--max-events",
         help="Stop the stream after emitting this many events/signals.",
     ),
+    from_event: str | None = typer.Option(
+        None,
+        "--from-event",
+        help="Resume the status ledger after this event_id (the last one consumed).",
+    ),
     from_offset: int | None = typer.Option(
         None,
         "--from-offset",
-        help="Resume from this byte offset in the selected log (FR-004/FR-013).",
+        help="Resume from this byte offset in the selected log file (not for --log status) (FR-004/FR-013).",
     ),
     from_invariant: str | None = typer.Option(
         None,
@@ -230,6 +249,10 @@ def tail_command(
     # ------------------------------------------------------------------
     if from_invariant is not None and from_offset is None:
         raise _refuse("usage_error", "--from-invariant requires --from-offset to anchor it", 2)
+    if log.value == SERVED_KIND and from_offset is not None:
+        raise _refuse("usage_error", "the status ledger has no byte offsets: resume it with --from-event <event_id>", 2)
+    if log.value != SERVED_KIND and from_event is not None:
+        raise _refuse("usage_error", "--from-event resumes the status ledger only; resume a log file with --from-offset", 2)
 
     # ------------------------------------------------------------------
     # 2. FR-009 mission resolve -- zero new resolution code. On an
@@ -258,6 +281,9 @@ def tail_command(
     #     the shell's stderr-envelope pattern.
     # ------------------------------------------------------------------
     kind: str = log.value
+    if kind == SERVED_KIND:
+        _tail_ledger(resolved.feature_dir, after=from_event, once=once, max_events=max_events, json_output=json_output)
+        return
     surface_dir: Path | None = None
     if kind in COORD_LOG_KINDS:
         surface_dir = _resolve_event_log_dir(repo_root, resolved)

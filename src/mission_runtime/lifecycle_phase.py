@@ -247,14 +247,10 @@ def _terminal_completion_evidence(feature_dir: Path) -> bool:
 
 
 def _all_work_packages_done(feature_dir: Path) -> bool:
-    """``True`` iff the status event log has at least one WP and every WP is ``done``."""
-    from specify_cli.status.reducer import reduce
-    from specify_cli.status.store import read_events
+    """``True`` iff the Mission's status has at least one WP and every WP is ``done``."""
+    from specify_cli.status.reducer import materialize_snapshot
 
-    events = read_events(feature_dir)
-    if not events:
-        return False
-    snapshot = reduce(events)
+    snapshot = materialize_snapshot(feature_dir)
     if not snapshot.work_packages:
         return False
     return all(str(state.get("lane", "")) == "done" for state in snapshot.work_packages.values())

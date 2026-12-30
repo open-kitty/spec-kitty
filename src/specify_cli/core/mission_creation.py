@@ -93,7 +93,6 @@ from specify_cli.core.mission_creation_decisions import (
     created_file_sets as created_file_sets,
     decide_protected_mint as decide_protected_mint,
     is_abandoned as is_abandoned,
-    is_coordination_routed as is_coordination_routed,
     is_same_mission_type as is_same_mission_type,
     meta_flag_patch as meta_flag_patch,
     orphan_scaffold_candidates as orphan_scaffold_candidates,
@@ -160,7 +159,6 @@ from specify_cli.mission_metadata import (
 from specify_cli.core.mission_creation_errors import (
     MissionTypeNotChosenError as MissionTypeNotChosenError,
     MissionCreationError as MissionCreationError,
-    CoordCreateEventsCommitError as CoordCreateEventsCommitError,
     ScaffoldCommitFailedError as ScaffoldCommitFailedError,
     MissionAlreadyExistsError as MissionAlreadyExistsError,
     MissionCreationResult as MissionCreationResult,
@@ -231,9 +229,7 @@ from specify_cli.core.mission_creation_meta import (
 )
 from specify_cli.core.mission_creation_events import (
     _emit_create_events as _emit_create_events,
-    _commit_coord_create_events as _commit_coord_create_events,
-    _CoordCreateSeed as _CoordCreateSeed,
-    _seed_coord_surface_for_create as _seed_coord_surface_for_create,
+    _open_coord_surface_for_create as _open_coord_surface_for_create,
 )
 from specify_cli.core.mission_creation_commit import (
     _commit_feature_file as _commit_feature_file,
@@ -648,28 +644,10 @@ def _create_mission_core_impl(
     write_root = roots.write_root
     current_branch = roots.current_branch
 
-    # B5' (review cycle 2, ruling reversed): an owned-checkout create
-    # combined with a coordination-routed topology (``coord`` /
-    # ``lanes_with_coord``) is a SUPPORTED, ratcheted path (FR-022,
-    # ``tests/integration/test_owned_lifecycle_acceptance_next.py::
-    # TestFr022CoordinationTwin`` -- an owned sibling-checkout
-    # ``create --topology lanes_with_coord`` followed by ``next`` must be a
-    # non-error decision), not an operator override to refuse. ADR
-    # 2026-09-03-1's "owned mode mints only single_branch" covers lifecycle
-    # commands (``LIFECYCLE_OWNED_TOPOLOGIES``), not create + ``next``
-    # (``NEXT_OWNED_TOPOLOGIES`` includes ``LANES_WITH_COORD``). A prior
-    # cycle-2 fix refused this combination with
-    # ``ActionContextError(OWNED_TOPOLOGY_UNSUPPORTED)``; that refusal broke
-    # the ratchet and was removed. The real gap it was trying to close --
-    # ``_scaffold_mission_dir`` keying its coordination-routed scaffold
-    # change on ``topology`` alone, dropping ``status.events.jsonl`` from an
-    # owned create's own scaffold commit -- is fixed at the source instead
-    # (``_scaffold_mission_dir`` / ``_build_create_result`` now also gate on
-    # ``owned is None``), so an owned coordination-routed create's status log
-    # stays in its own PRIMARY dir, committed exactly as at base
-    # (``e7b085d26c``). This is a named residual (INV-COORD-HOME): an owned
-    # coordination create is never seeded onto the coordination surface
-    # itself -- tracked as a follow-up, not fixed here.
+    # An owned-checkout create combined with a coordination-routed topology is supported
+    # (FR-022: ``create --topology lanes_with_coord`` then ``next``). ADR 2026-09-03-1's "owned mode
+    # mints only single_branch" covers lifecycle commands (``LIFECYCLE_OWNED_TOPOLOGIES``), not
+    # create + ``next`` (``NEXT_OWNED_TOPOLOGIES``).
 
     # IC-13 (S7 #7282): a default create's implicit target never resolves to another
     # Mission's branch.
@@ -782,14 +760,10 @@ def _create_mission_core_impl(
         # readable yet), never a hand-built CommitTarget.
         create_time_target = resolve_create_time_write_target(meta_build.minted_mission_branch)
 
-    # D6/T031: for a coordination-routed topology, materialize + seed the
-    # coordination surface, so its status log lives on the coordination
-    # Mission dir from birth instead of the target branch's scaffold
-    # (#5440). Runs after ``_write_create_meta`` (the
-    # coordination branch must already be minted and ``meta.json`` written,
-    # since ``write_dir`` reads it back) and before the target scaffold
-    # commit below (D6 "create order").
-    coord_seed = _seed_coord_surface_for_create(
+    # D6/T031: a coordination-routed topology has its coordination surface from birth. Runs after
+    # ``_write_create_meta`` (the coordination branch must be minted and ``meta.json`` written:
+    # ``write_dir`` reads it back) and before the target scaffold commit below (D6 "create order").
+    _open_coord_surface_for_create(
         resolved_root=resolved_root,
         mission_slug_formatted=mission_slug_formatted,
         mid8=mid8,
@@ -813,13 +787,6 @@ def _create_mission_core_impl(
         spec_file=scaffold.spec_file,
     )
 
-    if coord_seed.status_dir is not None:
-        # T031/T032: committed unconditionally, outside the target scaffold
-        # commit's bootstrap-skip handling (FR-002a) -- a refusal here raises
-        # so the failure-atomic wrapper's rollback (coord_seed.rollback_ctx,
-        # recorded above) runs.
-        _commit_coord_create_events(resolved_root, mission_slug_formatted, mission_id, coord_seed.status_dir)
-
     commit_outcome = _commit_create_scaffold(
         scaffold=scaffold,
         resolved_root=resolved_root,
@@ -830,11 +797,6 @@ def _create_mission_core_impl(
         meta=meta_build.meta,
     )
 
-    if coord_seed.status_dir is None:
-        # No coordination surface holds the status log (a topology without one, or a skipped
-        # coordination mint): it keeps its primary home, present from birth as the scaffold reports it.
-        (scaffold.feature_dir / "status.events.jsonl").touch(exist_ok=True)
-
     result: MissionCreationResult = _build_create_result(
         scaffold=scaffold,
         commit_outcome=commit_outcome,
@@ -844,7 +806,6 @@ def _create_mission_core_impl(
         coordination_branch_created=meta_build.coordination_branch_created,
         resolved_root=resolved_root,
         owned_create_root=roots.owned,
-        status_log_path=(coord_seed.status_dir / "status.events.jsonl") if coord_seed.status_dir is not None else None,
     )
     result.target_replacement = target_replacement
     return result

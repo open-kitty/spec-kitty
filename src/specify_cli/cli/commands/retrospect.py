@@ -21,7 +21,6 @@ from specify_cli.coordination.commit_outcome import (
     render_commit_outcome,
 )
 from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
-from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
 from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, RETROSPECTIVE_FILENAME
 from specify_cli.core.utils import safe_is_dir
 from specify_cli.mission_metadata import load_meta_or_empty
@@ -73,9 +72,7 @@ from specify_cli.retrospective.summary import (
     latest_retrospective_row,
     legacy_registry_record_dir,
 )
-from specify_cli.status import read_events
-from specify_cli.status import StatusEvent
-from specify_cli.status import read_status_events, resolve_status_read
+from specify_cli.status import StatusSnapshot, StoreError, materialize_snapshot, materialize_status, resolve_status_read
 from specify_cli.status import TERMINAL_LANES
 from specify_cli.core.errors import StructuredError
 
@@ -143,24 +140,22 @@ class _CapturedRowRefused(Exception):
     """The backfill wrote the record, but its RetrospectiveCaptured row was refused (a named :class:`StructuredError`)."""
 
 
-def _canonical_status_events(repo_root: Path, mission_slug: str) -> list[StatusEvent]:
-    """Lane transitions of *mission_slug* from its declared status source (FR-005, #1735).
+def _canonical_status(repo_root: Path, mission_slug: str) -> StatusSnapshot:
+    """Current status of *mission_slug* from its declared status source (FR-005, #1735).
 
     Retrospect status READS go through the one status read door
     (:func:`~specify_cli.status.read_surface.resolve_status_read`, ADR 2026-11-06-2): the
-    coordination worktree's file, the committed coordination branch when that worktree is
-    empty or absent, the write checkout, or the landed target's copy. Falls back to the
+    status comes from the Events read service. Falls back to the
     primary-checkout feature dir only when the door cannot find the Mission or its
-    ``meta.json`` is malformed (a legacy Mission). An unreadable coordination ref raises
-    ``StatusSurfaceRefUnreadable``: it is never read as an empty history (FR-004).
+    ``meta.json`` is malformed (a legacy Mission). A read the services refuse
+    raises: it is never an empty history (FR-004).
     """
     try:
         surface = resolve_status_read(repo_root, mission_slug)
     except (FileNotFoundError, ValueError):
         feature_dir: Path = candidate_feature_dir_for_mission(repo_root, mission_slug)
-        return list(read_events(feature_dir))
-    events: list[StatusEvent] = read_status_events(surface)
-    return events
+        return materialize_snapshot(feature_dir)
+    return materialize_status(surface)
 
 
 def _resolve_handle(
@@ -217,22 +212,14 @@ def _check_mission_completed(
     TERMINAL = TERMINAL_LANES  # frozenset{"done", "canceled"}
 
     # FR-005 (#1735): read the declared status source through the one read door, not the
-    # primary-checkout feature dir, so completion checks see coord-owned events. An
-    # unreadable coordination ref propagates: it is never read as "no events" (FR-004).
+    # primary-checkout feature dir, so completion checks see coord-owned events. A
+    # refused read propagates: it is never "no open work packages" (FR-004).
     try:
-        events = _canonical_status_events(_repo_root, resolved.mission_slug)
-    except StatusSurfaceRefUnreadable:
+        snapshot = _canonical_status(_repo_root, resolved.mission_slug)
+    except StoreError:
         raise
     except Exception:
         return []
-
-    if not events:
-        return []
-
-    # Build per-WP lane snapshot from events
-    from specify_cli.status import reduce as reduce_events
-
-    snapshot = reduce_events(events)
 
     open_wps: list[dict[str, str]] = []
     for wp_id, wp_state in snapshot.work_packages.items():

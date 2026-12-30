@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from specify_cli.coordination.coherence import is_status_state_path
 from specify_cli.git.commit_signing import commit_command, ensure_commit_signing_ready
 from specify_cli.git.merge_conclusion import MergeConclusionRefused, conclude_in_progress_op, mint_fresh_worktree, run_committing_op
 from specify_cli.git.ref_advance import RefAdvanceDirtyWorktreeError, advance_branch_ref
@@ -76,30 +77,8 @@ class _MergeDriverSpec:
 
 # C-006: the canonical merge-driver registry. Every both-sides-divergent
 # ``kitty-specs/**`` bookkeeping artifact that must reconcile (not clobber) under
-# ``git merge --squash`` carries a driver here. Generalized from the
-# single event-log driver (DIRECTIVE_044 — parametrized, not cloned).
+# ``git merge --squash`` carries a driver here (DIRECTIVE_044 — parametrized, not cloned).
 _MERGE_DRIVERS: tuple[_MergeDriverSpec, ...] = (
-    _MergeDriverSpec(
-        config_key="spec-kitty-event-log",
-        name="Spec Kitty event log union merge",
-        command="spec-kitty merge-driver-event-log %O %A %B",
-        pattern="kitty-specs/**/status.events.jsonl",
-    ),
-    # coord-write-placement-closure-01KYCF83 WP06 (out-of-owned-files leeway,
-    # documented in the move-task note): decisions.events.jsonl
-    # (events/decision_log.py's DecisionGitLog) is structurally identical to
-    # status.events.jsonl -- an append-only JSONL log with an `event_id` +
-    # `at` envelope (merge_event_payloads's only schema requirement) -- so it
-    # reuses the SAME driver command/config, just a second pattern, rather
-    # than a new dedicated driver. Surfaced by
-    # test_merge_reconciliation_class_guard.py's completeness check once WP02
-    # classified DECISION_LOG as a COORD-partition (both-sides-divergent) kind.
-    _MergeDriverSpec(
-        config_key="spec-kitty-event-log",
-        name="Spec Kitty event log union merge",
-        command="spec-kitty merge-driver-event-log %O %A %B",
-        pattern="kitty-specs/**/decisions.events.jsonl",
-    ),
     _MergeDriverSpec(
         config_key="spec-kitty-meta",
         name="Spec Kitty mission meta field merge",
@@ -662,9 +641,8 @@ def _remove_info_attributes(repo_root: Path, added_lines: list[str]) -> None:
     *definitions* persist (intended, inert without an attribute mapping), but the
     ``info/attributes`` *activation* is repo-global across worktrees and MUST NOT
     outlive the ephemeral squash merge — otherwise a later ``auto_rebase`` in the
-    same repo finds the git driver pre-activated and resolves
-    ``status.events.jsonl`` via ``spec-kitty merge-driver-event-log`` on PATH
-    before its in-process ``R-STATUS-EVENTS-JSONL-UNION`` classifier can run.
+    same repo finds the git drivers pre-activated and resolves bookkeeping files via
+    ``spec-kitty merge-driver-*`` on PATH before its in-process classifier can run.
     """
     if not added_lines:
         return
@@ -685,8 +663,7 @@ def _ensure_merge_driver_git_config(repo_root: Path) -> None:
     """Ensure every custom merge driver's git-*config* is present (no attributes).
 
     Sets the ``merge.<key>.name`` / ``merge.<key>.driver`` git-config for the
-    whole :data:`_MERGE_DRIVERS` registry (event-log union, ``meta.json`` field
-    merge, ``traces/*.md`` union) so the drivers are *defined*. ``spec-kitty
+    whole :data:`_MERGE_DRIVERS` registry (``meta.json`` field merge, ``traces/*.md`` union) so the drivers are *defined*. ``spec-kitty
     init`` calls this directly (#4146), so a fresh init inside an existing git
     repository gets both halves of the driver wiring; when the project is not
     a git repository yet at init time, this helper's own ``.git`` guard makes
@@ -696,8 +673,7 @@ def _ensure_merge_driver_git_config(repo_root: Path) -> None:
     It deliberately does **not** seed ``.git/info/attributes``: defining a driver
     is inert until an attribute maps a path to it. This is the entry point the
     stale-lane auto-rebase pipeline uses. Auto-rebase owns its own in-process
-    event-log union classifier (``R-STATUS-EVENTS-JSONL-UNION``) as the fallback
-    for repos that have not committed a ``.gitattributes`` mapping; pre-seeding
+    classifier as the fallback for repos that have not committed a ``.gitattributes`` mapping; pre-seeding
     ``.git/info/attributes`` here would pre-activate the git driver and silently
     pre-empt that fallback (the #2709/#2711 regression), coupling auto-rebase to
     the external ``spec-kitty merge-driver-*`` subcommands being on PATH.
@@ -763,6 +739,27 @@ def is_git_checkout_root(repo_root: Path) -> bool:
         return False
 
 
+#: The driver earlier releases installed for ``status.events.jsonl`` and ``decisions.events.jsonl``.
+#: Its command is gone, so a clone that keeps it would fail a merge that still maps to it.
+_RETIRED_EVENT_LOG_DRIVER = "merge.spec-kitty-event-log"
+_RETIRED_EVENT_LOG_COMMAND = "spec-kitty merge-driver-event-log %O %A %B"
+
+
+def _remove_retired_event_log_driver(repo_root: Path) -> bool:
+    """Drop the retired event-log driver from this clone's git config; a driver you set yourself stays."""
+    if _git_config_get(repo_root, f"{_RETIRED_EVENT_LOG_DRIVER}.driver") != _RETIRED_EVENT_LOG_COMMAND:
+        return False
+    subprocess.run(
+        ["git", "config", "--local", "--remove-section", _RETIRED_EVENT_LOG_DRIVER],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=True,
+        env=make_merge_env(),
+    )
+    return True
+
+
 def install_merge_driver_config(repo_root: Path) -> Literal["installed", "present", "customized"]:
     """Install the per-clone merge-driver git config and report what it did.
 
@@ -770,7 +767,7 @@ def install_merge_driver_config(repo_root: Path) -> Literal["installed", "presen
     release shipped; a value you set yourself is kept (User Customization
     Preservation). ``customized`` when at least one key was kept that way
     (:func:`merge_driver_customization_warnings` names them), else ``installed``
-    when at least one value was written or changed, ``present`` when the clone
+    when at least one value was written or changed or the retired event-log driver was removed, ``present`` when the clone
     already had every one (and for a directory that is not a git repository,
     where the install is a no-op). Idempotent. This is the one public seam
     ``init`` and ``upgrade`` call (#5759); it does not seed attributes. The
@@ -785,13 +782,14 @@ def install_merge_driver_config(repo_root: Path) -> Literal["installed", "presen
     if not is_git_checkout_root(repo_root):
         return "present"
     before = _merge_driver_config_snapshot(repo_root)
+    removed = _remove_retired_event_log_driver(repo_root)
     for key, shipped, accepted in _driver_config_entries():
         current = _git_config_get(repo_root, key)
         if current is None or current in accepted:
             _set_local_git_config(repo_root, key, shipped)
     if _customized_driver_values(repo_root):
         return "customized"
-    return "installed" if _merge_driver_config_snapshot(repo_root) != before else "present"
+    return "installed" if removed or _merge_driver_config_snapshot(repo_root) != before else "present"
 
 
 def _restore_merge_driver_config(
@@ -857,7 +855,7 @@ def make_merge_env() -> dict[str, str]:
     """Single environment authority for the lane-merge pipeline (AC-F1).
 
     Prepends the current venv's bin directory to PATH so that git's merge
-    driver invocation of ``spec-kitty merge-driver-event-log`` resolves to the
+    driver invocation of ``spec-kitty merge-driver-*`` resolves to the
     same spec-kitty binary that is currently running, not a stale global one.
 
     Every subprocess invocation in this module routes its ``env`` through
@@ -1094,23 +1092,6 @@ def own_mission_dir_names(repo_root: Path, mission_slug: str | None) -> frozense
     return names
 
 
-#: The one rule id for a conflicted status file of ANOTHER Mission (#7887, #7929): it keeps the
-#: side nearer the target and is never reduced or union-merged. Two seams apply it:
-#:
-#: * :func:`_keep_receiving_side` (``status.json``, stage 2 "ours"): the squash seam
-#:   (Mission branch merged INTO the target) and the lane -> Mission merge (lane merged INTO the
-#:   Mission branch), so the receiving side is the one nearer the target.
-#: * ``lanes.auto_rebase`` (``status.json`` and ``status.events.jsonl``, stage 3 "theirs"): the
-#:   auto-rebase runs ``git merge <mission branch>`` INSIDE the lane checkout, so the incoming
-#:   side is the one nearer the target.
-#:
-#: Outside the auto-rebase, another Mission's ``status.events.jsonl`` is union-merged by its
-#: ``spec-kitty-event-log`` driver and never conflicts, so it is not resolved here: a foreign
-#: change it carries on the squash and lane paths is caught by the reconciliation gate of
-#: ``spec-kitty consolidate`` as ``OTHER_MISSION_STATUS_CHANGED`` (#7930).
-RULE_ID_OTHER_MISSION_STATUS = "R-OTHER-MISSION-STATUS-KEEP-TARGET-SIDE"
-
-
 def is_other_mission_path(rel: str, own_dir_names: frozenset[str] | None) -> bool:
     """Whether repo-relative *rel* lies in ANOTHER Mission's ``kitty-specs/<dir>/`` (#7887, #7929).
 
@@ -1125,13 +1106,11 @@ def is_other_mission_path(rel: str, own_dir_names: frozenset[str] | None) -> boo
 
 
 def _keep_receiving_side(worktree: Path, rel: str, env: dict[str, str]) -> bool:
-    """Resolve one unmerged path to the receiving side (stage 2), never reducing it (#7929).
+    """Resolve one unmerged path to the receiving side (stage 2) (#7929).
 
-    Used for another Mission's ``status.json`` (rule :data:`RULE_ID_OTHER_MISSION_STATUS`): its
-    bytes are that Mission's archive, and on these merges (Mission branch into the target, lane
-    into the Mission branch) stage 2 is the side nearer the target. A path
-    present on disk is checked out from stage 2; a sparse-excluded one (a lane checkout) is
-    staged through the index only and stays excluded. When the receiving side deleted it,
+    A path present on disk is checked out from stage 2 (``--sparse``: git writes a conflicted file to
+    disk even where the checkout excludes it); one absent from disk is staged through the index only
+    and stays excluded. When the receiving side deleted it,
     the deletion stands. ``False`` leaves the path unmerged.
     """
     stages = unmerged_stages(worktree, rel, env)
@@ -1144,7 +1123,7 @@ def _keep_receiving_side(worktree: Path, rel: str, env: dict[str, str]) -> bool:
         (worktree / rel).unlink(missing_ok=True)
         return True
     if on_disk:
-        return _git_in(worktree, ["checkout", "--ours", "--", rel], env) and _git_in(worktree, ["add", "--", rel], env)
+        return _git_in(worktree, ["checkout", "--ours", "--", rel], env) and _git_in(worktree, ["add", "--sparse", "--", rel], env)
     ours = [entry for entry in index_entries(worktree, pathspecs=[rel], env=env) if entry.stage == 2 and str(entry.path) == rel]
     if len(ours) != 1:
         return False
@@ -1153,130 +1132,32 @@ def _keep_receiving_side(worktree: Path, rel: str, env: dict[str, str]) -> bool:
     return _git_in(worktree, ["update-index", "--skip-worktree", "--", rel], env)
 
 
-def reconcile_derived_status_snapshot_conflicts(
-    worktree: Path,
-    env: dict[str, str],
-    *,
-    own_dir_names: frozenset[str] | None = None,
-) -> bool:
-    """Regenerate any unmerged derived ``status.json`` from its union-merged event log.
+def keep_receiving_status_files(worktree: Path, env: dict[str, str]) -> bool:
+    """Resolve a conflict set made only of stored status files to the receiving side.
 
-    #4955 / #5160: ``status.json`` is a derived, disposable reduced snapshot of the
-    append-only ``status.events.jsonl`` (the sole authority per the Status Model).
-    The event log union-merges via its ``spec-kitty-event-log`` driver, but the
-    snapshot carries no driver, so a both-sides divergence conflicts. A git
-    ``merge=`` driver cannot fix this — it would see only ``status.json``'s own
-    blobs, never the merged sibling event log — so the reconciliation is a
-    post-merge regeneration at the seam: when EVERY still-unmerged path is a
-    ``status.json`` snapshot, regenerate each from its (now union-merged) event log
-    via the single canonical authority
-    (:func:`specify_cli.status.reconcile_status_snapshot`) and stage it, so the
-    caller can complete the merge instead of failing closed on a disposable view.
+    Core writes no status file: the read service serves a Mission's status, so a stored one is a
+    Mission's archive. The merges that call this (the squash landing, lane into Mission branch, lane
+    allocation) run in the receiving checkout, whose side is nearer the target (#7929).
 
-    This is the ONE authority both the mission→target squash seam
-    (:func:`_run_squash_merge`) and lane allocation
-    (``worktree_allocator``) use, so the reduce→materialize logic is never forked.
-
-    Returns ``True`` when there were unmerged paths and ALL of them were derived
-    snapshots that were regenerated + staged; ``False`` when there is nothing to
-    resolve OR any unmerged path is a non-derived (genuinely divergent) artifact —
-    in which case the caller MUST fail closed (no green-washing of a real conflict).
-
-    #7929: with ``own_dir_names`` (the merging Mission's own directory names), another
-    Mission's snapshot is never regenerated: it keeps the receiving side's bytes
-    (:func:`_keep_receiving_side`), since reducing it rewrites a landed Mission's archive.
+    Returns ``False`` when nothing is unmerged, or when any unmerged path is something else: the
+    caller must then fail closed on a real conflict (#4955, #5160).
     """
-    from specify_cli.status import SNAPSHOT_FILENAME
-
     unmerged = _unmerged_paths(worktree, env)
-    if not unmerged:
+    if not unmerged or not all(is_status_state_path(rel) for rel in unmerged):
         return False
-    if any(Path(rel).name != SNAPSHOT_FILENAME for rel in unmerged):
+    if not all(_keep_receiving_side(worktree, rel, env) for rel in unmerged):
         return False
-    for rel in unmerged:
-        # Fail closed if the snapshot was NOT actually regenerated: git leaves
-        # conflict markers in an unmerged file, and there may be no authoritative
-        # event log to derive from (absent, empty, or itself unmerged). In a lane
-        # checkout the log is sparse-excluded from disk (Mission WP09), so it is
-        # read from its merged index entry instead. Staging a non-regenerated
-        # snapshot would commit conflict markers, so refuse and let the caller abort.
-        if is_other_mission_path(rel, own_dir_names):
-            if not _keep_receiving_side(worktree, rel, env):
-                return False
-        elif not _regenerate_snapshot(worktree, rel, env):
-            return False
+    # Take an excluded file git wrote for the conflict off the disk again.
+    if _is_sparse(worktree, env) and not _git_in(worktree, ["sparse-checkout", "reapply"], env):
+        return False
     # Never trust the add alone: only report success when the index is clean.
     return not _unmerged_paths(worktree, env)
 
 
-def _regenerate_snapshot(worktree: Path, rel: str, env: dict[str, str]) -> bool:
-    """Regenerate one unmerged ``status.json`` and stage it; ``False`` leaves it unmerged.
-
-    When the merged event log is on disk, regenerate in place and ``git add``.
-    In a lane checkout the status files are sparse-excluded (Mission WP09,
-    FR-040, every topology with code lanes): the union-merged log is then a
-    stage-0 index entry with no file on disk. Regenerate from that index blob
-    in a scratch directory and stage the result through the index only, so
-    the lane checkout keeps showing no status file.
-    """
-    from specify_cli.status import EVENTS_FILENAME, reconcile_status_snapshot
-
-    if (worktree / rel).parent.joinpath(EVENTS_FILENAME).exists():
-        return reconcile_status_snapshot((worktree / rel).parent) and _git_in(worktree, ["add", "--", rel], env)
-    return _regenerate_snapshot_in_index(worktree, rel, env)
-
-
-def _regenerate_snapshot_in_index(worktree: Path, rel: str, env: dict[str, str]) -> bool:
-    """Stage a ``status.json`` regenerated from the index's merged event log, never touching disk.
-
-    The snapshot is reduced in a scratch Mission directory of the same name
-    that carries what an in-place regeneration would read beside the log: the
-    Mission's ``meta.json`` (``mission_type`` / ``mission_number`` come from
-    it) and the lane's own pre-merge snapshot (stage 2, whose recorded
-    ``schema_version`` the reducer keys on). Nothing is written to disk in the
-    checkout (the scratch log is seeded through the status store): the status-owned
-    :func:`~specify_cli.status.materialize_snapshot` /
-    :func:`~specify_cli.status.materialize_to_json` render it in memory.
-    """
-    import tempfile
-
-    from specify_cli.status import EVENTS_FILENAME, materialize_snapshot, materialize_to_json, seed_scratch_event_log
-
-    mission_rel = Path(rel).parent
-    log = _index_blob(worktree, f":0:{(mission_rel / EVENTS_FILENAME).as_posix()}", env)
-    # No merged log, or an empty one: no authoritative state to reduce (fail closed).
-    if log is None or not log.strip():
-        return False
-    with tempfile.TemporaryDirectory(prefix="spec-kitty-status-") as scratch:
-        scratch_dir = Path(scratch) / mission_rel.name
-        scratch_dir.mkdir()
-        try:
-            seed_scratch_event_log(scratch_dir, log)
-        except ValueError:
-            return False  # an unreadable merged log: no authoritative state (fail closed)
-        _seed_scratch(scratch_dir, "meta.json", _index_blob(worktree, f":0:{(mission_rel / 'meta.json').as_posix()}", env))
-        _seed_scratch(scratch_dir, Path(rel).name, _index_blob(worktree, f":2:{rel}", env))
-        snapshot = materialize_to_json(materialize_snapshot(scratch_dir)).encode("utf-8")
-    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=str(worktree), input=snapshot, capture_output=True, env=env, check=False)
-    if blob.returncode != 0:
-        return False
-    sha = blob.stdout.decode().strip()
-    if not _git_in(worktree, ["update-index", "--cacheinfo", f"100644,{sha},{rel}"], env):
-        return False
-    # The conflicted copy git wrote to disk goes; the path stays excluded (skip-worktree).
-    (worktree / rel).unlink(missing_ok=True)
-    return _git_in(worktree, ["update-index", "--skip-worktree", "--", rel], env)
-
-
-def _index_blob(worktree: Path, spec: str, env: dict[str, str]) -> bytes | None:
-    """The bytes of one index entry (``:<stage>:<path>``), or ``None`` when there is none."""
-    result = subprocess.run(["git", "show", spec], cwd=str(worktree), capture_output=True, env=env, check=False)
-    return result.stdout if result.returncode == 0 else None
-
-
-def _seed_scratch(scratch_dir: Path, name: str, content: bytes | None) -> None:
-    if content is not None:
-        (scratch_dir / name).write_bytes(content)
+def _is_sparse(worktree: Path, env: dict[str, str]) -> bool:
+    """Whether *worktree* excludes paths from disk; a disabled sparse checkout stores ``false``."""
+    probe = subprocess.run(["git", "config", "--type=bool", "--get", "core.sparseCheckout"], cwd=str(worktree), capture_output=True, text=True, env=env)
+    return probe.stdout.strip() == "true"
 
 
 def _git_in(worktree: Path, args: list[str], env: dict[str, str]) -> bool:
@@ -1346,14 +1227,12 @@ def resolve_target_owned_conflicts(worktree: Path, env: dict[str, str]) -> list[
 def _complete_merge_after_target_owned_resolution(
     worktree: Path,
     env: dict[str, str],
-    *,
-    own_dir_names: frozenset[str] | None = None,
 ) -> bool:
     """Resolve target-owned conflicts and commit the in-progress merge when nothing else is unmerged.
 
     FR-007: once the target-owned paths are resolved, a remainder made only of
-    derived ``status.json`` snapshots is regenerated through
-    :func:`reconcile_derived_status_snapshot_conflicts` (the same order as the
+    stored ``status.json`` files keeps the receiving side through
+    :func:`keep_receiving_status_files` (the same order as the
     squash and dependency-lane sites); any other remainder stays unmerged.
 
     Returns ``True`` only when at least one target-owned path was resolved, no
@@ -1366,7 +1245,7 @@ def _complete_merge_after_target_owned_resolution(
     try:
         if not resolve_target_owned_conflicts(worktree, env):
             return False
-        if _unmerged_paths(worktree, env) and not reconcile_derived_status_snapshot_conflicts(worktree, env, own_dir_names=own_dir_names):
+        if _unmerged_paths(worktree, env) and not keep_receiving_status_files(worktree, env):
             return False
     except RuntimeError:
         return False
@@ -1452,15 +1331,13 @@ def _run_squash_merge(
     source_branch: str,
     target_branch: str,
     env: dict[str, str],
-    *,
-    own_dir_names: frozenset[str] | None = None,
 ) -> bool:
     """Stage a squash merge of ``source_branch`` into the ``worktree`` index.
 
     Returns ``False`` when ``git merge --squash`` staged cleanly. Returns
     ``True`` when the squash conflicted and a reconciliation was needed to
     clear every unmerged path: the PRIMARY planning policy, the target-owned
-    bookkeeping resolver (#5457) or the derived ``status.json`` regeneration
+    bookkeeping resolver (#5457) or the stored ``status.json`` rule
     (#4955). ``True`` does NOT promise staged content: when the reconciled index
     equals the target tree (for example a conflict set of only target-owned
     paths), nothing is staged and the caller reports an honest no-op.
@@ -1497,11 +1374,9 @@ def _run_squash_merge(
         # It runs BEFORE the status reconcile, which declines any mixed set.
         if conflicts and resolve_target_owned_conflicts(worktree, env):
             conflicts = _unmerged_paths(worktree, env)
-        # #4955: a both-sides-divergent DERIVED status.json is not a real conflict
-        # — regenerate it from the union-merged event log and stage it, so a
-        # routine snapshot divergence never blocks integration. Genuine
-        # (non-derived) conflicts still fail closed below.
-        if conflicts and reconcile_derived_status_snapshot_conflicts(worktree, env, own_dir_names=own_dir_names):
+        # #4955: a divergent stored status.json is not a real conflict; it keeps
+        # the target's copy. Genuine conflicts still fail closed below.
+        if conflicts and keep_receiving_status_files(worktree, env):
             conflicts = _unmerged_paths(worktree, env)
         if conflicts:
             raise _SquashMergeConflict(
@@ -1617,7 +1492,6 @@ def _merge_branch_into(
     """
 
     residue_context = mission_residue_context(repo_root, mission_slug)
-    own_dir_names = own_mission_dir_names(repo_root, mission_slug)
 
     # Single environment authority for the lane-merge pipeline (AC-F1).
     _env = make_merge_env()
@@ -1660,7 +1534,6 @@ def _merge_branch_into(
                     source_branch,
                     target_branch,
                     _env,
-                    own_dir_names=own_dir_names,
                 )
             except RuntimeError:
                 # ``git merge --squash`` leaves no MERGE_HEAD, so this abort is a
@@ -1781,7 +1654,7 @@ def _merge_branch_into(
             # #5457: a conflict confined to target-owned bookkeeping resolves to
             # the receiving side (stage 2) and the merge completes; anything else
             # aborts and raises exactly as before.
-            if result.returncode != 0 and not _complete_merge_after_target_owned_resolution(tmp_path, _env, own_dir_names=own_dir_names):
+            if result.returncode != 0 and not _complete_merge_after_target_owned_resolution(tmp_path, _env):
                 abort_scratch_merge(tmp_path, env=_env)
                 raise RuntimeError(f"Merge of {source_branch} into {target_branch} failed: {result.stderr.strip() or result.stdout.strip()}")
             post_merge_head = subprocess.run(

@@ -14,6 +14,8 @@ never imports the command shim.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,10 +23,8 @@ import typer
 
 from specify_cli.version_utils import cli_version
 from specify_cli.cli.console import console
-from specify_cli.coordination.surface_resolver import (
-    CoordinationBranchDeleted,
-    CoordinationWorktreeUnmaterialized,
-)
+from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
+from specify_cli.status import StatusReadRefused
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import get_main_repo_root, resolve_merge_retention
 from specify_cli.consolidation.claim_inputs import ClaimInputContext, ClaimInputSource, build_claim, claim_inputs
@@ -122,6 +122,20 @@ def _emit_dry_run_error(*, error_msg: str, json_output: bool, error_code: str | 
         console.print(f"[red]Error:[/red] {error_msg}")
 
 
+@contextmanager
+def refused_read_ends_the_forecast(*, json_output: bool) -> Iterator[None]:
+    """A refused status read renders as this dry run's error, with its code, and exits 1; ``consolidate`` runs the forecast inside it."""
+    try:
+        yield
+    except (CoordinationBranchDeleted, StatusReadRefused) as exc:
+        _emit_dry_run_error(error_msg=str(exc), json_output=json_output, error_code=exc.error_code)
+        if not json_output:
+            console.print(
+                "[yellow]Dry run aborted before any state change.[/yellow] Resolve the refusal above, then re-run [bold]spec-kitty consolidate --dry-run[/bold]."
+            )
+        raise typer.Exit(1) from exc
+
+
 def _preview_review_artifacts(
     repo_root: Path,
     resolved_feature: str,
@@ -131,24 +145,14 @@ def _preview_review_artifacts(
 ) -> tuple[Path, ReviewArtifactPreflightResult]:
     """Resolve the preview dir and run the review-artifact preflight, failing closed.
 
-    The preflight reads WP lane state from the STATUS_STATE (coord) partition. On
-    a coord-topology mission whose coordination branch was deleted, or whose
-    coordination worktree is not materialized (#4959), that read raises
-    :class:`CoordinationBranchDeleted` / :class:`CoordinationWorktreeUnmaterialized`
-    -- ``StatusReadPathNotFound(Exception)`` subclasses, not ``RuntimeError`` /
-    ``OSError``. #5110: render the exception's own remediation (its ``next_step``
-    is folded into ``str(exc)``) and exit 1, mirroring the real consolidation
-    path's STATUS_STATE read in ``executor.py``, with a valid ``--json`` error
-    object carrying the stable ``error_code`` -- never a raw traceback.
+    The preflight reads the Mission's status from the Events services. A refused read
+    (a Mission without a ledger, a service that does not answer) or a deleted
+    coordination branch renders its own remedy and exits 1, as the real run does, with a
+    valid ``--json`` error object carrying the stable ``error_code`` (#5110).
     """
     main_repo = get_main_repo_root(repo_root)
-    try:
-        # FR-006 (#2885): the review-artifact consistency preflight needs facts from
-        # TWO partitions — WP lane state (STATUS_STATE, the coord husk for a coord
-        # mission) and review-cycle artifacts (WORK_PACKAGE_TASK, PRIMARY) — and it
-        # resolves each from its OWN declared home internally (see
-        # ``find_rejected_review_artifact_conflicts``). The dir below stays PRIMARY
-        # because it ALSO drives the ``would_assign_mission_number`` scan
+    with refused_read_ends_the_forecast(json_output=json_output):
+        # FR-006 (#2885): the dir below is PRIMARY because it ALSO drives the ``would_assign_mission_number`` scan
         # (``meta.json`` is a PRIMARY-partition fact for every topology); passing it
         # into the preflight only supplies the mission slug (``.name``). Routed
         # through the ONE affirmative surface→filesystem seam
@@ -159,15 +163,6 @@ def _preview_review_artifacts(
             MissionArtifactKind.WORK_PACKAGE_TASK,
         ).path
         preflight = run_review_artifact_consistency_preflight(feature_dir_for_preview, wp_ids=wp_ids)
-    except (CoordinationBranchDeleted, CoordinationWorktreeUnmaterialized) as exc:
-        _emit_dry_run_error(error_msg=str(exc), json_output=json_output, error_code=exc.error_code)
-        if not json_output:
-            console.print(
-                "[yellow]Dry run aborted before any state change.[/yellow] "
-                "Restore the mission's coordination worktree/branch as described above, "
-                "then re-run [bold]spec-kitty consolidate --dry-run[/bold]."
-            )
-        raise typer.Exit(1) from exc
     return feature_dir_for_preview, preflight
 
 
@@ -401,27 +396,15 @@ def _declared_with_recorded(
     return tuple(dict.fromkeys([*recorded.dependency_refs, *cli_refs])), dict(recorded.dependency_ref_pins)
 
 
-def _forecast_claim_status_dir(main_repo: Path, mission: str, *, json_output: bool) -> Path:
+def _forecast_claim_status_dir(main_repo: Path, mission: str) -> Path:
     """The Mission dir the dry-run claim reads, from the one status read door.
 
-    Resolved read-only: the forecast never seeds or materializes a coordination surface. The
-    claim builder reads a directory, so a ref-sourced status (an empty or unmaterialized
-    coordination worktree, or a default Mission's topic branch no checkout holds) refuses with
-    the door's remedy instead of forecasting an empty history.
+    Resolved read-only: the forecast never seeds or materializes a coordination surface.
     """
-    from specify_cli.status import ref_source_remedy, resolve_status_read
+    from specify_cli.status import resolve_status_read
 
-    surface = resolve_status_read(main_repo, mission)
-    if surface.path is not None:
-        # Local annotation re-narrows to ``Path`` (the narrow-file mypy override erases the surface's type).
-        status_dir: Path = surface.path
-        return status_dir
-    _emit_dry_run_error(
-        error_msg=f"the Mission's status is read from {surface.ref}, which has no checkout for the forecast to read. {ref_source_remedy(surface, mission)}",
-        json_output=json_output,
-        error_code=CLAIM_REFUSED_FORECAST,
-    )
-    raise typer.Exit(1)
+    status_dir: Path = resolve_status_read(main_repo, mission).parser_dir
+    return status_dir
 
 
 def _forecast_landing_refs(lanes_manifest: LanesManifest, target_branch: str, excluded_canceled_wp_ids: frozenset[str]) -> tuple[str, ...]:
@@ -484,7 +467,7 @@ def _refuse_unattributable_in_forecast(
         return None
     claim: ApprovedWpCommitSet | None = None
     try:
-        status_dir = _forecast_claim_status_dir(main_repo, resolved_feature, json_output=json_output)
+        status_dir = _forecast_claim_status_dir(main_repo, resolved_feature)
         # FR-012 (WP09) / FR-013 (WP17): the LIVE source excludes the canceled work packages the
         # fresh run excludes and resolves the coordination base the fresh run resolves; it keeps its
         # own (read-door) status dir.
@@ -892,4 +875,4 @@ def run_dry_run_forecast(
         console.print_json(json.dumps(payload))
 
 
-__all__ = ["run_dry_run_forecast"]
+__all__ = ["refused_read_ends_the_forecast", "run_dry_run_forecast"]

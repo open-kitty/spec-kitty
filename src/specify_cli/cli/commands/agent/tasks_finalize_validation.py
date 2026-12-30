@@ -25,10 +25,9 @@ from pathlib import Path
 import re
 
 from mission_runtime import OwnedCheckout
-from specify_cli.coordination.status_transition import read_events_transactional
+from specify_cli.coordination.status_transition import read_current_wp_state_transactional
 from specify_cli.status import (
     Lane,
-    StatusEvent,
     WPMetadata,
     read_wp_frontmatter,
     resolve_lane_alias,
@@ -80,19 +79,6 @@ def _lane_targets_for_emit(current_lane: str, requested_lane: str) -> list[str]:
     return [target]
 
 
-def _wp_lane_from_status_events(events: list[StatusEvent], wp_id: str) -> Lane:
-    """Return a WP's current lane from canonical status events."""
-    if not events:
-        return Lane.GENESIS
-    from specify_cli.status import reduce as _reduce_status_events
-
-    snapshot = _reduce_status_events(events)
-    state = snapshot.work_packages.get(wp_id)
-    if not state:
-        return Lane.GENESIS
-    return Lane(state.get("lane", Lane.GENESIS))
-
-
 def _read_transactional_wp_lane(
     *,
     feature_dir: Path,
@@ -102,15 +88,7 @@ def _read_transactional_wp_lane(
     owned: OwnedCheckout | None = None,
 ) -> Lane:
     """Read the WP lane from the same status target transactional writes use."""
-    return _wp_lane_from_status_events(
-        read_events_transactional(
-            feature_dir=feature_dir,
-            mission_slug=mission_slug,
-            repo_root=repo_root,
-            owned=owned,
-        ),
-        wp_id,
-    )
+    return read_current_wp_state_transactional(feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id, repo_root=repo_root, owned=owned).lane
 
 
 # ---------------------------------------------------------------------------

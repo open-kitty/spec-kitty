@@ -36,7 +36,7 @@ import re
 import shlex
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
@@ -51,7 +51,6 @@ from . import _doctor_shared
 from ._doctor_shared import console
 
 if TYPE_CHECKING:
-    from specify_cli.coordination.coherence import CoordRepairOutcome
     from specify_cli.missions._read_path_resolver import BranchOnlyMission
 
 # ``__all__`` lists this sibling's cross-module contract: the entrypoint +
@@ -113,15 +112,8 @@ _COORD_BRANCH_REMOTE_ERROR_SKIP_HINT = (
     "could not be verified against the remote (network error or timeout); leaving meta.json unchanged until connectivity is restored -- not flattened"
 )
 
-#: Stable error code for a coord strand that survives a rollback (#2786 / #2367-B,
-#: FR-007). Emitted only when the committed coordination ref *still* reduces a
-#: this-merge ``done`` WP to ``DONE`` — a marker whose ref re-derives coherent is
-#: stale and yields NO finding (US2-S5 negative AC). Downstream tooling keys off
-#: this constant, so it must stay stable.
-_STRANDED_COORD_REVERT_CODE = "COORDINATION_STRANDED_COORD_REVERT"
-
 #: #7552 (FR-001): ``--fix`` with no named scope refuses, mutating nothing. A repair
-#: is destructive (a flatten, a strand revert), so its blast radius is never implicit.
+#: is destructive (a flatten), so its blast radius is never implicit.
 _FIX_SCOPE_REQUIRED_CODE = "COORDINATION_FIX_SCOPE_REQUIRED"
 _FIX_SCOPE_REQUIRED_MESSAGE = (
     "`doctor coordination --fix` repairs only the Missions you name. Pass "
@@ -133,84 +125,6 @@ _FIX_SCOPE_CONFLICT_CODE = "COORDINATION_FIX_SCOPE_CONFLICT"
 _FIX_SCOPE_CONFLICT_MESSAGE = "`--mission` and `--all-missions` cannot be combined: name one Mission, or all of them. Nothing was changed."
 #: #7552 (FR-006): a Mission branch whose ``meta.json`` could not be read.
 _BRANCH_META_UNREADABLE_CODE = "COORDINATION_BRANCH_META_UNREADABLE"
-
-#: Recovery hint for a live strand — points at the ``--fix`` repair path.
-_STRANDED_COORD_REVERT_HINT = (
-    "Run `spec-kitty doctor coordination --fix --mission <mission>` to revert the stranded coordination `done` commit(s) and clear the reconcile marker."
-)
-
-#: STUCK variant (FR-007): a live strand whose recorded coordination worktree no
-#: longer exists. It is STILL a committed-ref split-brain, so it stays an
-#: ``error`` (exit 1 — the coord branch carries a wrong ``done``; the doctor must
-#: NOT report the mission healthy). ``--fix`` cannot revert it (nothing to run the
-#: revert in), so it carries a distinct code + a *manual-recovery* ``next_step``
-#: instead of looping the user back to ``--fix`` (debugger-debbie HIGH: a
-#: ``warning`` here would exit 0 and hide the split-brain).
-_STRANDED_COORD_REVERT_STUCK_CODE = "COORDINATION_STRANDED_COORD_REVERT_STUCK"
-_STRANDED_COORD_REVERT_STUCK_HINT = (
-    "The coordination worktree recorded for this strand no longer exists, so "
-    "`--fix` cannot revert it. Recreate the coordination worktree (see the "
-    "worktree hints from `spec-kitty doctor coordination`) then re-run `--fix`, or "
-    "clear the stale `pending_coord_reconcile` marker after manually reconciling "
-    "the coordination ref."
-)
-
-#: BRANCH_MISMATCH variant (sibling of #4920/#4950, FR-007): a live strand
-#: whose recorded coordination worktree exists but is checked out on a branch
-#: other than the coord ref (`CoordRepairOutcome.branch_mismatch`,
-#: `coordination/coherence.py`). `repair_coord_strand` refuses to run the
-#: revert there rather than mutate whatever foreign branch happens to be
-#: checked out. It is STILL a committed-ref split-brain, so it stays an
-#: ``error`` (exit 1); `--fix` cannot heal it without first putting the
-#: worktree back on the coord branch, so this carries a distinct code + a
-#: manual-recovery `next_step` instead of looping the operator back to
-#: `_STRANDED_COORD_REVERT_HINT`'s "run `--fix`", which can never succeed
-#: while the worktree stays off the coord branch.
-_STRANDED_COORD_REVERT_BRANCH_MISMATCH_CODE = "COORDINATION_STRANDED_COORD_REVERT_BRANCH_MISMATCH"
-_STRANDED_COORD_REVERT_BRANCH_MISMATCH_HINT = (
-    "The coordination worktree recorded for this strand is checked out on the "
-    "wrong branch, so `--fix` refuses to revert there (it would mutate the "
-    "wrong branch instead of the coordination ref). Switch the worktree back "
-    f"to the coordination branch (see `{_WORKSPACE_RECOVERY_CMD}`), then "
-    "re-run `--fix`."
-)
-
-#: UNRECORDED_STRAND variant (#5572): a live strand whose reconcile marker either
-#: recorded no strand commit SHAs (written by an older release, or the range was
-#: unreadable when it was written) or no longer matches the status
-#: log in ``captured_sha..HEAD`` (a reviewer's reopen or another status event landed
-#: after the strand). `repair_coord_strand` reverts ONLY the commits the marker
-#: recorded, so it refuses rather than guess — a revert would erase the later status
-#: event. It is STILL a committed-ref split-brain, so it stays an ``error`` (exit 1)
-#: and carries a manual-reconcile `next_step`, never the "run `--fix`" loop.
-_STRANDED_COORD_REVERT_UNRECORDED_CODE = "COORDINATION_STRANDED_COORD_REVERT_UNRECORDED"
-_STRANDED_COORD_REVERT_UNRECORDED_HINT_TEMPLATE = (
-    "`--fix` reverts only the strand commits recorded when the failed consolidation "
-    "wrote its marker, and will not guess. Reconcile the coordination status log "
-    "manually: list the status-log commits in the recorded range, revert only the "
-    "stranded `done` commit(s) yourself (keeping any later reopen), then clear the "
-    "stale `pending_coord_reconcile` marker in "
-    "`.kittify/runtime/merge/{mission_id}/state.json`."
-)
-
-#: An enumerated ``pending_coord_reconcile`` marker that cannot be parsed into
-#: repair inputs (missing ref/sha/worktree or an empty strand). A safety-net
-#: checker must NOT silently drop it — surface a ``warning`` (reviewer-renata LOW).
-_MARKER_UNPARSEABLE_CODE = "COORDINATION_RECONCILE_MARKER_UNPARSEABLE"
-_MARKER_UNPARSEABLE_HINT = (
-    "A `pending_coord_reconcile` marker could not be parsed into repair inputs "
-    "(missing coord_ref/captured_sha/coord_worktree or an empty strand). Inspect "
-    "`.kittify/runtime/merge/<mission_id>/state.json` and clear or repair the marker."
-)
-
-#: A marker whose mission slug cannot be resolved to a planning directory
-#: (unsafe/ambiguous handle). Surface a ``warning`` rather than a silent skip.
-_MARKER_UNRESOLVABLE_MISSION_CODE = "COORDINATION_RECONCILE_MISSION_UNRESOLVABLE"
-_MARKER_UNRESOLVABLE_MISSION_HINT = (
-    "A `pending_coord_reconcile` marker names a mission that could not be resolved "
-    "to a planning directory (unsafe or ambiguous handle). Run "
-    "`spec-kitty doctor identity --json` and disambiguate before re-running `--fix`."
-)
 
 
 def _detect_git_version() -> tuple[int, int] | None:
@@ -670,67 +584,9 @@ def _check_coordination_worktree_health(
 
 
 #: #5764: a plain, unregistered directory sits where the coordination worktree belongs (a "husk";
-#: released 4.0.0rc5's ``mark-status`` left one when the worktree was not materialized). Every
-#: status reader takes it as the coordination surface, so the board reads ``genesis``.
+#: released 4.0.0rc5's ``mark-status`` left one when the worktree was not materialized). Commands
+#: that read coordination files take it as the coordination surface.
 _COORD_HUSK_CODE = "COORDINATION_WORKTREE_HUSK"
-
-
-def _status_event_ids(text: str) -> list[str]:
-    """The ``event_id`` of every parseable row of a ``status.events.jsonl`` text, in order."""
-    ids: list[str] = []
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("event_id"), str):
-            ids.append(row["event_id"])
-    return ids
-
-
-_STATUS_EVENTS_FILE = "status.events.jsonl"
-
-
-def _husk_status_log(repo_root: Path, husk: Path, mission_slug: str) -> PurePosixPath | None:
-    """The Mission's status log path relative to the husk, from the one status read door (#5764).
-
-    With a husk at the coordination worktree path, the door (``resolve_status_read``,
-    ADR 2026-11-06-2) reads the husk: its ``path`` is the Mission's directory inside it, and the
-    log is that directory's ``status.events.jsonl``. The same relative path names it in the kept
-    copy and on the coordination branch. ``None`` when the door refuses or reads elsewhere; both
-    paths derive from *repo_root* as given, so no path is resolved.
-    """
-    from mission_runtime import ActionContextError, MissionSelectorAmbiguous, StatusReadPathNotFound
-
-    from specify_cli.status import resolve_status_read
-
-    try:
-        status_dir = resolve_status_read(repo_root, mission_slug).path
-        relative = status_dir.relative_to(husk) if status_dir is not None else None
-    except (ActionContextError, MissionSelectorAmbiguous, StatusReadPathNotFound, ValueError):
-        return None
-    return PurePosixPath(relative.as_posix()) / _STATUS_EVENTS_FILE if relative is not None else None
-
-
-def _husk_events_off_branch(repo_root: Path, husk: Path, coord_branch: str, mission_slug: str) -> list[str]:
-    """The event ids in the husk's status log that the coordination branch's log does not hold (#5764)."""
-    log = _husk_status_log(repo_root, husk, mission_slug)
-    if log is None:
-        return []
-    try:
-        husk_ids = _status_event_ids((husk / log).read_text(encoding="utf-8"))
-    except OSError:
-        return []
-    try:
-        branch_text = subprocess.check_output(
-            ["git", "-C", str(repo_root), "show", f"{coord_branch}:{log}"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        branch_text = ""
-    on_branch = set(_status_event_ids(branch_text))
-    return [event_id for event_id in husk_ids if event_id not in on_branch]
 
 
 def _is_registered_checkout(repo_root: Path, worktree: Path) -> bool:
@@ -761,8 +617,6 @@ def _coord_worktree_husk_finding(repo_root: Path, worktree: Path, coord_branch: 
     registered = registered_worktree_paths(repo_root)
     if registered.error is not None or worktree.resolve() in registered.paths:
         return None
-    off_branch = _husk_events_off_branch(repo_root, worktree, coord_branch, mission_slug)
-    recorded = f" Its status log holds {len(off_branch)} event(s) the coordination branch does not: {', '.join(off_branch)}." if off_branch else ""
     fixable = _coord_branch_exists(repo_root, coord_branch)
     if fixable:
         next_step = (
@@ -779,8 +633,8 @@ def _coord_worktree_husk_finding(repo_root: Path, worktree: Path, coord_branch: 
         severity="warning",
         message=(
             f"Coordination worktree path {worktree} for mission {mission_slug!r} is a plain directory "
-            f"that is not a registered git worktree (a husk); status readers take it as the "
-            f"coordination surface instead of the branch {coord_branch!r}.{recorded}"
+            f"that is not a registered git worktree (a husk); commands that read coordination files take it as the "
+            f"coordination surface instead of the branch {coord_branch!r}."
         ),
         next_step=next_step,
         error_code=_COORD_HUSK_CODE,
@@ -789,7 +643,6 @@ def _coord_worktree_husk_finding(repo_root: Path, worktree: Path, coord_branch: 
             "mid8": mid8,
             "coord_branch": coord_branch,
             "husk_path": str(worktree),
-            "off_branch_events": off_branch,
             "fixable": fixable,
         },
     )
@@ -1130,8 +983,6 @@ class _MissionScan:
 
     missions: list[_ScannedMission]
     warnings: list[DoctorFinding]
-    scoped_mission_id: str | None
-    scoped_mission_slug: str | None = None
 
 
 #: #7552: marks a ``COORDINATION_WORKTREE_MISSING`` finding for a Mission only its
@@ -1242,13 +1093,11 @@ def _scan_scoped(repo_root: Path, handle: str) -> _MissionScan:
             error_code=_META_UNREADABLE_CODE,
             extra={"mission_dir": str(mission_dir)},
         )
-        return _MissionScan(missions=[], warnings=[unreadable], scoped_mission_id=None, scoped_mission_slug=mission_dir.name)
+        return _MissionScan(missions=[], warnings=[unreadable])
     scanned = _ScannedMission(meta=meta, mission_dir=_root_dir_or_none(repo_root, mission_dir))
     return _MissionScan(
         missions=[scanned],
         warnings=[],
-        scoped_mission_id=_str_or_none(meta.get("mission_id")),
-        scoped_mission_slug=_str_or_none(meta.get("mission_slug")) or mission_dir.name,
     )
 
 
@@ -1277,17 +1126,10 @@ def _scan_off_root_handle(repo_root: Path, handle: str) -> _MissionScan:
         raise AmbiguousHandleError(handle, [])
     if not matches:
         raise MissionNotFoundError(handle)
-    meta = matches[0].meta
     return _MissionScan(
         missions=matches,
         warnings=[],
-        scoped_mission_id=_str_or_none(meta.get("mission_id")),
-        scoped_mission_slug=_str_or_none(meta.get("mission_slug")),
     )
-
-
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def _root_dir_or_none(repo_root: Path, mission_dir: Path) -> Path | None:
@@ -1308,26 +1150,7 @@ def _scan_missions(repo_root: Path, mission_filter: str | None) -> _MissionScan:
         if meta is not None:
             missions.append(_ScannedMission(meta=meta, mission_dir=mission_dir))
     off_root, warnings = _off_root_missions(repo_root, frozenset(root_names))
-    return _MissionScan(missions=missions + off_root, warnings=warnings, scoped_mission_id=None)
-
-
-def _strands_in_scope(findings: list[DoctorFinding], scan: _MissionScan, mission_filter: str | None) -> list[DoctorFinding]:
-    """FR-003: under ``--mission`` keep only that Mission's reconcile-marker findings.
-
-    A marker finding that names no Mission (unparseable) belongs to no scope, so only
-    an unscoped run reports (and may act on) it.
-    """
-    if mission_filter is None:
-        return findings
-    return [f for f in findings if _strand_belongs_to(f, scan)]
-
-
-def _strand_belongs_to(finding: DoctorFinding, scan: _MissionScan) -> bool:
-    """A marker finding is the scoped Mission's by ``mission_id``, else (no id on either side) by slug."""
-    marker_id = finding.extra.get("mission_id")
-    if scan.scoped_mission_id is not None and marker_id is not None:
-        return bool(marker_id == scan.scoped_mission_id)
-    return scan.scoped_mission_slug is not None and finding.extra.get("mission_slug") == scan.scoped_mission_slug
+    return _MissionScan(missions=missions + off_root, warnings=warnings)
 
 
 def _mission_findings(repo_root: Path, scanned: _ScannedMission, check_staleness: bool) -> list[DoctorFinding]:
@@ -1357,9 +1180,8 @@ def _collect_coordination_findings(
     coordinated mission. Off by default so the baseline ``doctor
     coordination`` output stays unchanged.
 
-    ``mission_filter`` (FR-012, ``--mission``) scopes the per-Mission checks AND
-    the stranded-revert markers (#7552, FR-003) to the single Mission the handle
-    names; the read-only repo-level checks (git version, tracked-worktrees
+    ``mission_filter`` (FR-012, ``--mission``) scopes the per-Mission checks
+    to the single Mission the handle names; the read-only repo-level checks (git version, tracked-worktrees
     hygiene) always run. Without a filter the scan covers the root checkout's
     Missions plus the Missions only a coordination worktree or a Mission branch
     carries (#7552, FR-005/FR-006). Unresolvable / ambiguous handles raise (see
@@ -1370,8 +1192,6 @@ def _collect_coordination_findings(
     findings.extend(_check_git_version())
     # FR-035 (#1772 Bug 0): repo-level tracked-.worktrees/ hygiene check.
     findings.extend(_check_tracked_worktrees_content(repo_root))
-    # FR-007 (#2786 / #2367-B): stranded-coord-revert re-verification, scoped (#7552).
-    findings.extend(_strands_in_scope(_check_stranded_coord_revert(repo_root), scan, mission_filter))
     findings.extend(scan.warnings)
     for scanned in scan.missions:
         findings.extend(_mission_findings(repo_root, scanned, check_staleness))
@@ -1461,341 +1281,6 @@ def _fix_never_created_branches(findings: list[DoctorFinding], repo_root: Path |
     return fixed
 
 
-def _parse_reconcile_marker(
-    marker: dict[str, object] | None,
-) -> tuple[str, str, str, list[str]] | None:
-    """Validate a ``pending_coord_reconcile`` marker into repair inputs.
-
-    Returns ``(coord_ref, captured_sha, coord_worktree, stranded_wp_ids)`` or
-    ``None`` when the marker is malformed (missing ref/sha/worktree or an empty
-    strand — an empty strand is not a strand, per the data-model derivation
-    contract). ``coord_worktree`` stays a ``str`` so the finding's ``extra`` dict
-    remains JSON-serializable; the fixer rehydrates it to a ``Path``.
-    """
-    if not marker:
-        return None
-    coord_ref = marker.get("coord_ref")
-    captured_sha = marker.get("captured_sha")
-    coord_worktree = marker.get("coord_worktree")
-    stranded = marker.get("stranded_wp_ids")
-    if not (isinstance(coord_ref, str) and coord_ref):
-        return None
-    if not (isinstance(captured_sha, str) and captured_sha):
-        return None
-    if not (isinstance(coord_worktree, str) and coord_worktree):
-        return None
-    if not (isinstance(stranded, list) and stranded):
-        return None
-    return coord_ref, captured_sha, coord_worktree, [str(w) for w in stranded]
-
-
-def _marker_extra(state: object, coord_ref: str, captured_sha: str, coord_worktree: str, candidate_wps: list[str], remaining: list[str]) -> dict[str, object]:
-    """Assemble the stable ``extra`` payload shared by the strand findings."""
-    from specify_cli.consolidation.state import STRAND_SHAS_KEY, marker_strand_shas
-
-    return {
-        "mission_id": getattr(state, "mission_id", None),
-        "mission_slug": getattr(state, "mission_slug", None),
-        "coord_ref": coord_ref,
-        "captured_sha": captured_sha,
-        "coord_worktree": coord_worktree,
-        "candidate_wps": candidate_wps,
-        "stranded_wp_ids": remaining,
-        STRAND_SHAS_KEY: marker_strand_shas(getattr(state, "pending_coord_reconcile", None)),
-    }
-
-
-def _finding_for_reconcile_marker(state: object, repo_root: Path) -> DoctorFinding | None:
-    """Re-verify one ``pending_coord_reconcile`` marker → a single finding (or None).
-
-    Returns ``None`` only for a genuinely-stale marker (the committed ref
-    re-derives coherent, US2-S5). Every other terminal path yields a finding — a
-    safety-net checker must never silently drop a marker (reviewer-renata LOW):
-
-    * un-parseable marker → ``warning`` (:data:`_MARKER_UNPARSEABLE_CODE`);
-    * unresolvable/ambiguous mission slug → ``warning``
-      (:data:`_MARKER_UNRESOLVABLE_MISSION_CODE`);
-    * live strand whose coord worktree is pruned → ``warning`` STUCK
-      (:data:`_STRANDED_COORD_REVERT_STUCK_CODE`) — ``--fix`` cannot revert it;
-    * live strand with an intact worktree → ``error``
-      (:data:`_STRANDED_COORD_REVERT_CODE`), healable by ``--fix``.
-    """
-    from mission_runtime import MissionArtifactKind
-
-    from specify_cli.coordination.coherence import coord_incoherent_done_wps
-    from specify_cli.missions._read_path_resolver import (
-        MissionSelectorAmbiguous,
-        resolve_planning_read_dir,
-    )
-
-    mission_slug = getattr(state, "mission_slug", None)
-    mission_id = getattr(state, "mission_id", None)
-    base_extra: dict[str, object] = {"mission_id": mission_id, "mission_slug": mission_slug}
-
-    parsed = _parse_reconcile_marker(getattr(state, "pending_coord_reconcile", None))
-    if parsed is None:
-        return DoctorFinding(
-            severity="warning",
-            message=(f"Mission {mission_slug!r} carries a `pending_coord_reconcile` marker that could not be parsed into repair inputs."),
-            next_step=_MARKER_UNPARSEABLE_HINT,
-            error_code=_MARKER_UNPARSEABLE_CODE,
-            extra=base_extra,
-        )
-    coord_ref, captured_sha, coord_worktree, candidate_wps = parsed
-    if mission_slug is None:
-        # No slug to resolve a planning directory — surface a warning rather
-        # than passing None into the read seam and crashing the doctor sweep.
-        return DoctorFinding(
-            severity="warning",
-            message=("A `pending_coord_reconcile` marker is present but its mission carries no `mission_slug` to resolve a planning directory."),
-            next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
-            error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
-            extra=base_extra,
-        )
-    try:
-        # Same canonicalizing WORK_PACKAGE_TASK read seam the executor's mark/heal
-        # use (folds a bare handle → `<slug>-<mid8>`), so all three strand sites
-        # resolve the identical feature_dir — a raw resolver here would read a
-        # divergent path on a non-canonical slug and silently miss the strand.
-        feature_dir = resolve_planning_read_dir(
-            repo_root,
-            mission_slug,
-            kind=MissionArtifactKind.WORK_PACKAGE_TASK,
-        )
-    except (ValueError, MissionSelectorAmbiguous):
-        # Unsafe/ambiguous mission_slug — surface a warning rather than silently drop.
-        return DoctorFinding(
-            severity="warning",
-            message=(f"Mission {mission_slug!r} on a `pending_coord_reconcile` marker could not be resolved to a planning directory."),
-            next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
-            error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
-            extra=base_extra,
-        )
-    remaining = coord_incoherent_done_wps(
-        coord_ref,
-        candidate_wps,
-        repo_root=repo_root,
-        feature_dir=feature_dir,
-    )
-    if not remaining:
-        # Stale marker: the committed ref re-derives coherent (US2-S5). No finding.
-        return None
-    extra = _marker_extra(state, coord_ref, captured_sha, coord_worktree, candidate_wps, remaining)
-    if not Path(coord_worktree).exists():
-        # Live strand, but the coord worktree is pruned — `--fix` cannot revert it.
-        # It is STILL a committed-ref split-brain, so it stays an `error` (exit 1):
-        # the coord branch carries a wrong `done` and the mission is NOT healthy.
-        # Only the `next_step` changes — a manual-recovery hint instead of looping
-        # the user back to `--fix` (debugger-debbie HIGH: a `warning` here exits 0
-        # and hides the split-brain).
-        return DoctorFinding(
-            severity="error",
-            message=(
-                f"Coordination ref {coord_ref!r} for mission {mission_slug!r} still "
-                f"strands WP(s) {remaining} at `done`, but its coordination worktree "
-                f"{coord_worktree!r} no longer exists — `--fix` cannot revert it."
-            ),
-            next_step=_STRANDED_COORD_REVERT_STUCK_HINT,
-            error_code=_STRANDED_COORD_REVERT_STUCK_CODE,
-            extra=extra,
-        )
-    return DoctorFinding(
-        severity="error",
-        message=(
-            f"Coordination ref {coord_ref!r} for mission {mission_slug!r} still reduces WP(s) {remaining} to `done` after a merge rollback (expected `approved`)."
-        ),
-        next_step=_STRANDED_COORD_REVERT_HINT.replace("<mission>", mission_slug or mission_id or "<mission>"),
-        error_code=_STRANDED_COORD_REVERT_CODE,
-        extra=extra,
-    )
-
-
-def _check_stranded_coord_revert(repo_root: Path) -> list[DoctorFinding]:
-    """FR-007: re-verify each reconcile marker against the **committed** coord ref.
-
-    Enumerate ``pending_coord_reconcile`` markers via WP02's
-    :func:`~specify_cli.consolidation.state.iter_pending_coord_reconcile_markers` — NOT
-    ``load_state(mission_id=None)`` (it *raises* ``MergeAmbiguousStateError`` on
-    >=2 markers) and NOT a re-implemented runtime-path scan (a second path
-    authority / DIR-044 breach). Each marker is re-verified by
-    :func:`_finding_for_reconcile_marker`, which re-derives the strand **from the
-    committed ref** (never from marker-presence) and returns exactly one finding —
-    ``error`` for a healable live strand, ``warning`` for a pruned-worktree STUCK
-    strand or an un-parseable/unresolvable marker, and ``None`` only for a
-    genuinely-stale marker (US2-S5, the load-bearing negative AC).
-    """
-    from specify_cli.consolidation.state import iter_pending_coord_reconcile_markers
-
-    findings: list[DoctorFinding] = []
-    for state in iter_pending_coord_reconcile_markers(repo_root):
-        finding = _finding_for_reconcile_marker(state, repo_root)
-        if finding is not None:
-            findings.append(finding)
-    return findings
-
-
-def _clear_pending_marker(repo_root: Path, mission_id: str) -> None:
-    """Atomically clear a mission's ``pending_coord_reconcile`` marker after a heal."""
-    from specify_cli.consolidation.state import load_state, save_state
-
-    state = load_state(repo_root, mission_id=mission_id)
-    if state is None:
-        return
-    state.pending_coord_reconcile = None
-    save_state(state, repo_root)
-
-
-def _unrecorded_strand_finding(outcome: CoordRepairOutcome, mission_id: str, mission_slug: str, coord_ref: str) -> DoctorFinding:
-    """#5572: the honest ``error`` for a heal refused over unrecorded status commits.
-
-    Never a success claim: nothing was reverted and the marker is kept. A marker that
-    recorded no strand commits is named as such; otherwise the foreign commits are listed so the operator
-    can see what a revert would have erased.
-    """
-    if outcome.legacy_marker:
-        detail = "its reconcile marker recorded no strand commits (written by an older release, or the range was unreadable when it was written)"
-    elif outcome.foreign_status_commits:
-        foreign = ", ".join(sha[:12] for sha in outcome.foreign_status_commits)
-        detail = f"the status log holds commit(s) the marker did not record ({foreign}), e.g. a later reopen"
-    else:
-        detail = "the status log no longer matches the commits the marker recorded"
-    return DoctorFinding(
-        severity="error",
-        message=(f"Refusing to revert the stranded `done` on {coord_ref!r} for mission {mission_slug!r}: {detail}. Nothing was reverted; the marker is kept."),
-        next_step=_STRANDED_COORD_REVERT_UNRECORDED_HINT_TEMPLATE.format(mission_id=mission_id),
-        error_code=_STRANDED_COORD_REVERT_UNRECORDED_CODE,
-        extra={"mission_id": mission_id, "mission_slug": mission_slug},
-    )
-
-
-def _heal_one_strand(f: DoctorFinding, repo_root: Path) -> tuple[str | None, DoctorFinding | None]:
-    """Attempt to heal one live-strand finding.
-
-    Returns ``(healed_slug, warning)``: at most one is non-``None``. A genuine heal
-    yields ``(slug, None)`` (and clears the marker); an un-parseable marker, an
-    unresolvable mission, a repair that reports a pruned worktree
-    (``worktree_missing``), or a repair refused because the coordination
-    worktree is checked out on the wrong branch (``branch_mismatch``, sibling
-    of #4920/#4950) all yield ``(None, warning)`` — a safety-net fixer must
-    never silently drop a marker, and neither refusal is one simply re-running
-    ``--fix`` can resolve on its own. ``head_advanced`` / generic revert-error
-    outcomes yield ``(None, None)``: the strand is intentionally left for the
-    next pass and the check's persistent ``error`` finding still surfaces it.
-    """
-    from mission_runtime import MissionArtifactKind
-
-    from specify_cli.consolidation.state import marker_strand_shas
-    from specify_cli.coordination.coherence import repair_coord_strand
-    from specify_cli.missions._read_path_resolver import (
-        MissionSelectorAmbiguous,
-        resolve_planning_read_dir,
-    )
-
-    parsed = _parse_reconcile_marker(f.extra)
-    mission_id = f.extra.get("mission_id")
-    mission_slug = f.extra.get("mission_slug")
-    if parsed is None or not isinstance(mission_id, str) or not isinstance(mission_slug, str):
-        return None, DoctorFinding(
-            severity="warning",
-            message="A live-strand finding carried an unparseable reconcile marker.",
-            next_step=_MARKER_UNPARSEABLE_HINT,
-            error_code=_MARKER_UNPARSEABLE_CODE,
-            extra={"mission_id": mission_id, "mission_slug": mission_slug},
-        )
-    coord_ref, captured_sha, coord_worktree, candidate_wps = parsed
-    try:
-        # Mirror the check + the executor: the canonicalizing WORK_PACKAGE_TASK
-        # read seam (one feature_dir authority across all three strand sites).
-        feature_dir = resolve_planning_read_dir(
-            repo_root,
-            mission_slug,
-            kind=MissionArtifactKind.WORK_PACKAGE_TASK,
-        )
-    except (ValueError, MissionSelectorAmbiguous):
-        return None, DoctorFinding(
-            severity="warning",
-            message=(f"Mission {mission_slug!r} on a live-strand finding could not be resolved to a planning directory; skipping its heal."),
-            next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
-            error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
-            extra={"mission_id": mission_id, "mission_slug": mission_slug},
-        )
-    outcome = repair_coord_strand(
-        coord_ref=coord_ref,
-        captured_sha=captured_sha,
-        coord_worktree=Path(coord_worktree),
-        candidate_wps=candidate_wps,
-        repo_root=repo_root,
-        feature_dir=feature_dir,
-        strand_shas=marker_strand_shas(f.extra),
-    )
-    if outcome.healed:
-        _clear_pending_marker(repo_root, mission_id)
-        return mission_slug, None
-    if outcome.legacy_marker or outcome.strand_mismatch:
-        return None, _unrecorded_strand_finding(outcome, mission_id, mission_slug, coord_ref)
-    if outcome.worktree_missing:
-        # Still a committed-ref split-brain `--fix` couldn't heal — stays `error`
-        # (exit 1) with a manual-recovery hint; a `warning` would exit 0 and hide it.
-        return None, DoctorFinding(
-            severity="error",
-            message=(f"Coordination worktree {coord_worktree!r} for mission {mission_slug!r} no longer exists — `--fix` cannot revert its strand."),
-            next_step=_STRANDED_COORD_REVERT_STUCK_HINT,
-            error_code=_STRANDED_COORD_REVERT_STUCK_CODE,
-            extra={"mission_id": mission_id, "mission_slug": mission_slug},
-        )
-    if outcome.branch_mismatch:
-        # Sibling of #4920/#4950: the repair refused to run the revert because
-        # the coord worktree is on a foreign branch — `--fix` re-run alone
-        # can never succeed, so this must not fall through to the silent
-        # `(None, None)` "leave it for the next pass" case below (that case
-        # is for outcomes the CHECK's own persistent `error` finding still
-        # surfaces; a branch-mismatch refusal needs its own actionable
-        # `next_step`, not the generic "run `--fix`" hint, which would keep
-        # telling the operator to do the one thing that cannot work).
-        actual = _coord_worktree_actual_head(Path(coord_worktree)).removeprefix("refs/heads/")
-        return None, DoctorFinding(
-            severity="error",
-            message=(
-                f"Coordination worktree {coord_worktree!r} for mission "
-                f"{mission_slug!r} is on {actual!r}, not {coord_ref!r} — `--fix` "
-                "refuses to revert its strand there."
-            ),
-            next_step=_STRANDED_COORD_REVERT_BRANCH_MISMATCH_HINT,
-            error_code=_STRANDED_COORD_REVERT_BRANCH_MISMATCH_CODE,
-            extra={"mission_id": mission_id, "mission_slug": mission_slug},
-        )
-    return None, None
-
-
-def _fix_stranded_reverts(findings: list[DoctorFinding], repo_root: Path) -> tuple[list[str], list[DoctorFinding]]:
-    """Heal every live-strand finding via WP02's shared repair primitive.
-
-    Delegates to
-    :func:`~specify_cli.coordination.coherence.repair_coord_strand` (strand-gated +
-    self-sufficient: it re-derives the strand from the committed ref, HEAD-freshness
-    guards the concurrency TOCTOU, and it performs the scoped clean-to-HEAD so the
-    forward revert applies over the byte-restored dirty tree) and clears the marker
-    only on a genuine heal — so ``--fix`` run twice is byte-stable and the marker is
-    cleared exactly once. Never re-implements the revert.
-
-    Returns ``(healed_slugs, warnings)``: the mission slugs healed on this call, and
-    ``warning``-severity findings for markers that could not be healed and would
-    otherwise be silently dropped (unparseable marker, unresolvable mission, pruned
-    coord worktree).
-    """
-    healed: list[str] = []
-    warnings: list[DoctorFinding] = []
-    for f in findings:
-        if f.error_code != _STRANDED_COORD_REVERT_CODE:
-            continue
-        slug, warning = _heal_one_strand(f, repo_root)
-        if slug is not None:
-            healed.append(slug)
-        if warning is not None:
-            warnings.append(warning)
-    return healed, warnings
-
-
 def _apply_never_created_fix(findings: list[DoctorFinding], repo_root: Path) -> None:
     """Flatten missions with a stale ``coordination_branch`` key, then re-backfill topology.
 
@@ -1817,19 +1302,6 @@ def _apply_never_created_fix(findings: list[DoctorFinding], repo_root: Path) -> 
         for slug in fixed_slugs:
             backfill_topology_repo(repo_root, mission_slug=slug, runtime_reading=True)
         console.print("[green]Topology backfilled.[/green] Run `spec-kitty doctor coordination` to verify.")
-
-
-def _apply_stranded_revert_fix(findings: list[DoctorFinding], repo_root: Path) -> list[DoctorFinding]:
-    """Heal live coord strands (FR-007) via the shared repair primitive.
-
-    Returns the ``warning`` findings for strands that could not be healed (pruned
-    worktree / unparseable / unresolvable) so the caller can fold them into the
-    post-fix findings — a safety-net fixer never silently drops a marker.
-    """
-    healed, warnings = _fix_stranded_reverts(findings, repo_root)
-    for slug in healed:
-        console.print(f"[green]Healed:[/green] reverted the stranded coordination `done` and cleared the reconcile marker for {slug}.")
-    return warnings
 
 
 def _branch_only_skip_warning(mission_slug: str) -> DoctorFinding:
@@ -1940,8 +1412,7 @@ def _apply_coordination_fixes(findings: list[DoctorFinding], repo_root: Path, *,
     Extracted so adding a fixer keeps the caller (:func:`run_coordination_health`)
     and this dispatch each well under the CC-15 ceiling. Each handler is
     error-code-scoped and idempotent, so the order is irrelevant. Returns any
-    ``warning`` findings the fixers raised (e.g. a strand whose coord worktree is
-    pruned, or a remote-only branch the missing-worktree fixer refused to
+    ``warning`` findings the fixers raised (e.g. a remote-only branch the missing-worktree fixer refused to
     auto-materialize) so the entrypoint surfaces them in the post-fix output.
 
     The WP06 Gap-1 fast-forward (:func:`_apply_coord_staleness_fixes`) is
@@ -1954,7 +1425,7 @@ def _apply_coordination_fixes(findings: list[DoctorFinding], repo_root: Path, *,
     _apply_never_created_fix(findings, repo_root)
     warnings = _apply_husk_fix(findings, repo_root, scoped=scoped)
     warnings += _apply_missing_worktree_fix(findings, repo_root, scoped=scoped)
-    return warnings + _apply_stranded_revert_fix(findings, repo_root)
+    return warnings
 
 
 def _husk_preserve_dir(repo_root: Path, husk: Path) -> Path | None:
@@ -2032,13 +1503,6 @@ def _fix_one_husk(repo_root: Path, f: DoctorFinding, mission_slug: str, husk: Pa
     if failure is not None:
         return _husk_warning(mission_slug, f"Could not materialize the coordination worktree for mission {mission_slug!r}: {failure}", failure)
     console.print(f"[green]Materialized:[/green] coordination worktree for mission {mission_slug!r}; the husk is kept at {keep}.")
-    recorded = f.extra.get("off_branch_events")
-    off_branch = [str(event_id) for event_id in recorded] if isinstance(recorded, list) else []
-    if off_branch:
-        console.print(
-            f"[yellow]Not on the coordination branch:[/yellow] {len(off_branch)} status event(s) from the husk "
-            f"({', '.join(off_branch)}); see the husk's status log under {keep} and re-record them."
-        )
     return None
 
 

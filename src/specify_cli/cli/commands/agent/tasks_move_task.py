@@ -11,19 +11,11 @@ registration shim's).
 surface; ``_do_move_task`` gathers facts (I/O), runs the pure
 ``decide_transition`` core (``tasks_transition_core``), and executes the
 resulting ``Emit`` through the two coord WRITE capabilities
-(``commit_status`` for each lane hop, ``commit_artifact`` for the primary
-WP-file commit) and the coord READ authority (``feature_write_dir`` resolves
+(``commit_status`` for each lane hop, ``commit_artifact`` for a review
+record) and the coord READ authority (``feature_write_dir`` resolves
 the FR-010 coord husk — NEVER a primary kind). The
 partial-write-on-refusal timing (override/arbiter persists at their OLD guard
-positions) and the coord skip-exit-0 arm are preserved verbatim.
-
-**C-001 divergence wiring**: ``move_task`` is the ONLY command with the
-``_skip_target_branch_commit`` pre-gate (skip-exit-0 on coord topology +
-protected branch). The pre-gate call sits at its original position in
-``_mt_resolve_targets`` — before the protected-branch refusal and the
-authoritative event-log read — reaching the shared helper via
-``_tasks._skip_target_branch_commit``; the coord harness T004 (skip arm +
-wrong-leg detector) pins it.
+positions) is preserved verbatim.
 
 **Seam bridge** (research.md D1/D7): the relocated bodies reach every patched
 seam symbol through a lazy in-function import of the ``tasks`` module
@@ -95,9 +87,7 @@ from specify_cli.cli.commands.agent.tasks_finalize_validation import (
 from specify_cli.cli.commands.agent.tasks_parsing_validation import (
     LaneFilesLeftUncommitted,
     _issue_matrix_approval_blocker,
-    _self_review_fallback_option_error,
 )
-from specify_cli.cli.commands.agent.tasks_shared import _wp_file_commit_branch
 from specify_cli.cli.commands.agent.tasks_transition_core import (
     Emit,
     MoveTaskRequest,
@@ -132,8 +122,6 @@ from specify_cli.review.cycle import (
     synthetic_auto_approval_ref,
 )
 from specify_cli.status import (
-    EVENTS_FILENAME,
-    EventPersistenceError,
     Lane,
     ReviewResult,
     ResolvedBinding,
@@ -143,6 +131,7 @@ from specify_cli.status import (
     WPInnerStateDelta,
     actor_compact_identity,
     read_authored_wp_frontmatter,
+    require_project_activation,
     resolve_lane_alias,
 )
 from specify_cli.status import is_stand_in, latest_implementer_actor, latest_implementer_identity
@@ -267,7 +256,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_gates import (
 _LANES_MISSING_ON_PLANNED_EXIT_MESSAGE = (
     "Cannot move {task_id} out of 'planned': lanes.json is absent for mission "
     "'{mission_slug}'. Run `spec-kitty doctor mission-state --fix --mission "
-    "{mission_slug}` to rebuild execution lanes from the canonical event log, "
+    "{mission_slug}` to rebuild execution lanes from the Mission's recorded status, "
     "then retry."
 )
 
@@ -324,7 +313,6 @@ class _MoveTaskState:
     reviewer_failure_reason: str | None
     done_override_reason: str | None
     force: bool
-    tracker_ref: list[str] | None
     skip_review_artifact_check: bool
     auto_commit: bool | None
     json_output: bool
@@ -344,12 +332,7 @@ class _MoveTaskState:
     repo_root: Path = field(default_factory=Path)
     main_repo_root: Path = field(default_factory=Path)
     target_branch: str = ""
-    #: The branch the WP-file commit runs on (``_wp_file_commit_branch``, #7601): what the
-    #: protected-branch checks judge. ``target_branch`` stays for banners and display.
-    commit_branch: str = ""
     mission_slug: str = ""
-    tracker_ref_values: tuple[str, ...] = ()
-    skip_target_branch_commit: bool = False
     resolved_auto_commit: bool = False
     #: #3933 F-39/F-73: commit this move's status record (the lane hop, its
     #: annotation and its review-cycle verdict) as one unit. True unless the
@@ -595,7 +578,6 @@ def _mt_apply_owned_targets(st: _MoveTaskState, owned: OwnedCheckout) -> None:
             assignee=st.assignee,
             note=st.note,
             shell_pid=int(st.shell_pid) if st.shell_pid else None,
-            tracker_refs=st.tracker_ref,
         )
     except (ValueError, TypeError) as exc:
         raise ActionContextError(OwnedRefusalCode.OWNED_INPUT_INVALID, str(exc)) from exc
@@ -660,41 +642,6 @@ def _mt_resolve_binding(st: _MoveTaskState) -> ResolvedBinding:
     return binding
 
 
-def _mt_refuse_protected_status_commit(st: _MoveTaskState) -> None:
-    """Validate: refuse an auto-committed status change the target branch's protection forbids.
-
-    Consulted only when the status commit would land on the target branch
-    (auto-commit on, not skipped). A ``--self-review-fallback`` option error
-    is reported in place of the protected-branch error; either exits 1.
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    # #3933: keyed on the operator's own intent, not ``commits_status_record``.
-    # With only the config default ``auto_commit: false`` a protected target is
-    # not refused: the status door then leaves the whole record uncommitted
-    # (never half of it), as before.
-    if not st.resolved_auto_commit or st.skip_target_branch_commit:
-        return
-    # #7601: judge the branch the WP-file commit runs on (``st.commit_branch``, empty only
-    # before ``_mt_resolve_targets`` filled it), not the root checkout's display branch.
-    judged_branch = st.commit_branch or st.target_branch
-    protected_error = _tasks._protected_branch_status_commit_error(judged_branch, st.main_repo_root, "spec-kitty agent tasks move-task", st.mission_slug)
-    if protected_error is None:
-        return
-    self_review_error = _self_review_fallback_option_error(
-        enabled=st.self_review_fallback,
-        target_lane=str(st.target_lane),
-        force=st.force,
-        intended_reviewer=st.intended_reviewer,
-        failure_reason=st.reviewer_failure_reason,
-    )
-    if self_review_error is not None:
-        _tasks._output_error(st.json_output, self_review_error)
-        raise typer.Exit(1)
-    _tasks._output_error(st.json_output, protected_error)
-    raise typer.Exit(1)
-
-
 def _mt_require_owned_source_lane(st: _MoveTaskState) -> None:
     """Validate: an owned checkout moves a WP only out of the local review lifecycle, up to approval."""
     if st.owned is not None and st.old_lane not in _OWNED_LIFECYCLE_LANES:
@@ -709,8 +656,7 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
 
     Thin orchestration (#7410): resolvers (``_mt_locate_checkout``,
     ``_mt_resolve_binding``) return values, validators
-    (``_mt_refuse_protected_status_commit``,
-    ``_mt_require_owned_source_lane``, ``_mt_guard_planned_boundary_lanes``)
+    (``_mt_require_owned_source_lane``, ``_mt_guard_planned_boundary_lanes``)
     refuse or return, and only this function writes the resolved targets into
     *st*. The order is load-bearing: every refusal fires before the first read
     that would mask it (#1386) and before any mission write.
@@ -732,17 +678,6 @@ def _mt_resolve_targets(st: _MoveTaskState, ports: TasksPorts) -> None:
         st.mission_slug = _tasks._find_mission_slug(explicit_mission=st.mission, json_output=st.json_output, repo_root=repo_root)
         st.main_repo_root, st.target_branch = _tasks._ensure_target_branch_checked_out(repo_root, st.mission_slug, st.json_output)
     st.resolved_binding = _mt_resolve_binding(st)
-    st.commit_branch = st.target_branch if owned is not None else _wp_file_commit_branch(st.main_repo_root, st.mission_slug, st.target_branch)
-    st.skip_target_branch_commit = (
-        _tasks._skip_target_branch_commit(st.main_repo_root, st.mission_slug, st.commit_branch) if commits_status_record(st) and st.owned is None else False
-    )
-    # Protected-branch status-commit refusal — a hard early exit that MUST fire
-    # before the authoritative event-log read below (``_read_transactional_wp_lane``),
-    # matching the pre-rewire order. Deferring it into the decision core (pass 1)
-    # let an un-bootstrapped event log raise "Canonical status not found" first,
-    # masking the protected-branch refusal (issue #1386 regression).
-    _mt_refuse_protected_status_commit(st)
-    st.tracker_ref_values = tuple(t.strip() for t in (st.tracker_ref or []) if t and t.strip())
     _mt_warn_worktree_kitty_specs(st)
     # WP06 FR-010 (T027): the shared coord-status dir STAYS on the coord husk.
     # ``feature_write_dir`` wraps ``resolve_feature_dir_for_mission`` (the kind-blind
@@ -885,7 +820,6 @@ def _mt_resolve_feedback(st: _MoveTaskState) -> tuple[str | None, bool, bool, st
 def _mt_build_request(
     st: _MoveTaskState,
     *,
-    protected_error: str | None,
     review_verdict: str | None,
     review_artifact_name: str | None,
     feedback: tuple[str | None, bool, bool, str | None],
@@ -907,15 +841,11 @@ def _mt_build_request(
         note=st.note,
         auto_commit=commits_status_record(st),
         target_branch=st.target_branch,
-        commit_branch=st.commit_branch or None,
-        skip_target_branch_commit=st.skip_target_branch_commit,
-        tracker_ref_values=tuple(st.tracker_ref_values),
         assignee=st.assignee,
         shell_pid=st.shell_pid,
         self_review_fallback=st.self_review_fallback,
         intended_reviewer=st.intended_reviewer,
         reviewer_failure_reason=st.reviewer_failure_reason,
-        protected_error=protected_error,
         review_verdict=review_verdict,
         review_artifact_name=review_artifact_name,
         skip_review_artifact_check=st.skip_review_artifact_check,
@@ -1551,10 +1481,6 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
     from specify_cli.cli.commands.agent import tasks as _tasks
 
     assert st.wp is not None
-    # Protected-branch refusal already fired as a hard early exit in
-    # ``_mt_resolve_targets`` (before the event-log read) — if the branch were
-    # protected we would never reach here, so this is always None by construction.
-    protected_error: str | None = None
     review_verdict: str | None = None
     review_artifact_name: str | None = None
     if st.target_lane in (Lane.APPROVED, Lane.DONE):
@@ -1623,7 +1549,6 @@ def _mt_gather_review_facts(st: _MoveTaskState) -> None:
         st.implementer_identity = None
     st.request = _mt_build_request(
         st,
-        protected_error=protected_error,
         review_verdict=review_verdict,
         review_artifact_name=review_artifact_name,
         feedback=feedback,
@@ -1901,6 +1826,22 @@ def _mt_resolve_active_reviewer_identity(st: _MoveTaskState) -> str | None:
 # --- phase E: emit the lane transition(s) via commit_status ------------------
 
 
+def _mt_move_may_be_recorded(st: _MoveTaskState, error: Exception) -> bool:
+    """Whether the ledger may hold the move although *error* ended the command.
+
+    A write whose answer was lost may have been recorded. Its review record is then the one the
+    ledger names, so it is kept unless the ledger still shows another state.
+    """
+    from specify_cli.status import StoreError
+
+    if getattr(error, "error_code", None) != "EVENTS_SERVICE_UNREACHABLE":
+        return False
+    try:
+        return _mt_current_event_lane(st) == str(st.target_lane)
+    except StoreError:
+        return True
+
+
 def _mt_current_event_lane(st: _MoveTaskState) -> str:
     """The WP's current canonical lane (the emit chain's from-lane seed)."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -1937,9 +1878,6 @@ def _mt_output(st: _MoveTaskState) -> None:
 
     assert st.decision is not None and st.wp is not None
     event_fields = _tasks._status_event_result_fields(st.event)
-    # WP03: the coord skip arm's polymorphic ``--json`` envelope is driven by the
-    # core decision (``Emit.skip_primary``), not the raw fact.
-    status_events_path = _tasks._coord_status_events_path(st.main_repo_root, st.mission_slug) if st.decision.skip_primary else None
     result: dict[str, object] = {
         "result": "success",
         "transition_applied": True,
@@ -1950,13 +1888,7 @@ def _mt_output(st: _MoveTaskState) -> None:
         "event_id": event_fields["event_id"],
         "work_package_id": st.task_id,
         "to_lane": event_fields["to_lane"] or st.canonical_lane,
-        "status_events_path": str(status_events_path or (st.feature_dir / EVENTS_FILENAME)),
     }
-    if st.decision.skip_primary:
-        result["wp_file_update"] = "skipped"
-        result["wp_file_update_reason"] = "protected branch with coordination topology; status event is authoritative on the coordination branch"
-        if _mt_agent_binds_owner(st):
-            result["frontmatter_fields_skipped"] = ["agent"]
     if st.review_feedback_pointer is not None:
         result["review_feedback"] = st.review_feedback_pointer
     result["retired_feedback_draft"] = st.retired_feedback_draft
@@ -2109,7 +2041,6 @@ class _MoveTaskArgs:
     reviewer_failure_reason: str | None
     done_override_reason: str | None
     force: bool
-    tracker_ref: list[str] | None
     skip_review_artifact_check: bool
     auto_commit: bool | None
     json_output: bool
@@ -2175,7 +2106,6 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         reviewer_failure_reason=args.reviewer_failure_reason,
         done_override_reason=args.done_override_reason,
         force=args.force,
-        tracker_ref=args.tracker_ref,
         skip_review_artifact_check=args.skip_review_artifact_check,
         auto_commit=args.auto_commit,
         json_output=args.json_output,
@@ -2189,6 +2119,9 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         # #7582 FR-013: a narrowed reset is refused before any write (the rejection's
         # review-cycle record is committed by ``_mt_finalize_plan``).
         _mt_validate_reset_subtasks(st, ports)
+        # A verdict or review record is committed before the move is recorded, so a project
+        # whose Charter pointer cannot be read is refused here, with nothing changed.
+        require_project_activation(st.main_repo_root)
         _mt_require_self_approval_ledger(st)
         _mt_require_as_implementer_hop(st)
         # Fail on an unbootstrapped event log before review/workspace gates can
@@ -2209,7 +2142,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
                     execute_error,
                     st.pending_verdict_write,
                 ) from execute_error
-            if st.pending_verdict_write is not None:
+            if st.pending_verdict_write is not None and not _mt_move_may_be_recorded(st, execute_error):
                 try:
                     revert_committed_verdict_write(st, st.pending_verdict_write)
                 except Exception as revert_error:
@@ -2280,7 +2213,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
         elif isinstance(e, TransitionError):
             diagnostic = _transition_error_diagnostic(e, st)
         else:
-            diagnostic = e.to_diagnostic() if isinstance(e, EventPersistenceError) else None
+            diagnostic = None
         if diagnostic is not None and st.canonical_lane is not None and not isinstance(e, TransitionError):
             diagnostic["failed_event_to_lane"] = diagnostic.get("to_lane")
             diagnostic["to_lane"] = st.canonical_lane
@@ -2317,8 +2250,7 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # WP09 (tasks-py-degod-wave2-01KWH9EQ / FR-008, IC-07): the final
 # registration-shim sweep relocates the move_task-family stragglers that
 # remained ``tasks.py``-resident after WP05 — the arbiter override pair
-# (``_detect_arbiter_override`` / ``_run_arbiter_override``), the coord
-# event-path probe (``_coord_status_events_path``), the event-field shaper
+# (``_detect_arbiter_override`` / ``_run_arbiter_override``), the event-field shaper
 # (``_status_event_result_fields``) and the reviewer detector
 # (``_detect_reviewer_name``). Moved VERBATIM except that patched seam
 # symbols (``resolve_topology``, ``subprocess``, ``read_events_transactional``,
@@ -2328,33 +2260,6 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # ``tasks.py`` re-imports each name in the explicit ``as`` re-export form, so
 # ``tasks.<name>`` stays a module attribute (NFR-002).
 # ===========================================================================
-
-
-def _coord_status_events_path(repo_root: Path, mission_slug: str) -> Path | None:
-    """Return coord-worktree status event path when coord topology is active."""
-    try:
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-        from specify_cli.lanes.branch_naming import mission_dir_name, resolve_transaction_mid8
-        from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-        from specify_cli.status import EVENTS_FILENAME
-
-        # Topology resolver (FR-004): resolve the on-disk mid8 from the embedded
-        # ``<slug>-<mid8>`` tail; "" for a legacy/flattened mission (no coord dir).
-        mid8 = resolve_transaction_mid8(mission_slug, mission_id=None, mid8=None, coordination_branch=None)
-        if not mid8:
-            return None
-        # Delegate the idempotent ``<slug>-<mid8>`` compose to the seam so the
-        # inline endswith-dedup (the #1949 reinvention WP09 bans) lives only in
-        # lanes.branch_naming (FR-010).
-        mission_dir = mission_dir_name(mission_slug, mid8=mid8)
-        coord_root = CoordinationWorkspace.worktree_path(repo_root, mission_slug, mid8)
-        if not coord_root.exists():
-            return None
-        coord_feature_dir: Path = candidate_feature_dir_for_mission(coord_root, mission_dir)
-        events_path: Path = coord_feature_dir / EVENTS_FILENAME
-        return events_path
-    except Exception:
-        return None
 
 
 def _status_event_result_fields(event: object | None) -> dict[str, str | None]:

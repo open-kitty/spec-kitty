@@ -21,7 +21,6 @@ longer re-exports them (implement-degod, #5635).
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -37,7 +36,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from specify_cli.frontmatter import WP_CLAIM_PROVENANCE_FIELDS, WP_RUNTIME_FIELDS
-from specify_cli.status import EVENTS_FILENAME, SNAPSHOT_FILENAME, StoreError, is_dossier_snapshot, materialize_snapshot, materialize_to_json
+from specify_cli.status import is_dossier_snapshot
 from specify_cli.task_utils.support import split_frontmatter
 
 _META_JSON_FILENAME = "meta.json"
@@ -59,12 +58,6 @@ _WP_SELF_WRITE_FILENAME_RE = re.compile(r"^WP\d{2}(?:[-_.].+)?\.md$", re.IGNOREC
 # without a ``base_commit`` change is an operator edit and still blocks. Both names
 # come from the declared provenance set the writer builds its stamp from.
 _, _ALLOCATOR_STAMP_ANCHOR, _ALLOCATOR_STAMP_FIELD = WP_CLAIM_PROVENANCE_FIELDS
-
-# #3471: the status transitions a claim appends (``start_implementation_status``).
-# On a topology without a coordination branch the claim leaves them, and the
-# snapshot materialized from them, uncommitted under ``--no-auto-commit``.
-_CLAIM_TRANSITIONS = frozenset({("planned", "claimed"), ("claimed", "in_progress")})
-
 
 # ---------------------------------------------------------------------------
 # Git port (T015): the sole I/O boundary in this module.
@@ -511,60 +504,6 @@ def _is_runtime_frontmatter_only_wp_diff(
     return bool(changed_keys) and changed_keys <= WP_RUNTIME_FIELDS | {_ALLOCATOR_STAMP_FIELD}
 
 
-def _is_claim_append_only_event_log(committed: str, working: str) -> bool:
-    """Pure decision (#3471): is *working* the *committed* event log plus
-    nothing but claim transitions (:data:`_CLAIM_TRANSITIONS`)?
-
-    Fails closed: a rewritten prefix, a blank or non-JSON line, or any other
-    appended event (a ``move-task``, a review verdict, a hand edit) is not a
-    claim self-write and keeps the log in the "not committed" set.
-    """
-    if working == committed or not working.startswith(committed) or (committed and not committed.endswith("\n")):
-        return False
-    for line in working[len(committed) :].splitlines():
-        if not line.strip():
-            return False
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            return False
-        if not isinstance(event, dict) or (event.get("from_lane"), event.get("to_lane")) not in _CLAIM_TRANSITIONS:
-            return False
-    return True
-
-
-def _is_claim_status_self_write(
-    repo_root: Path,
-    repo_rel: str,
-    ref: str | None,
-    working_text: str,
-    *,
-    git: GitPort = DEFAULT_GIT_PORT,
-) -> bool:
-    """#3471: is this status-log / snapshot diff only the claim's own write?
-
-    The event log qualifies when it is the committed log plus claim transitions
-    only. The snapshot qualifies when the log itself qualifies and its working
-    bytes are exactly what that log materializes to (a hand edit never is). The
-    log is judged first, so a corrupt log keeps both files in the "not
-    committed" set instead of raising out of the materialization; a log the
-    status store cannot read is likewise "not a self-write".
-    """
-    rel = Path(repo_rel)
-    if rel.name == SNAPSHOT_FILENAME:
-        if not _is_self_write_only_diff(repo_root, (rel.parent / EVENTS_FILENAME).as_posix(), ref, git=git):
-            return False
-        try:
-            materialized: str = materialize_to_json(materialize_snapshot((repo_root / rel.parent).resolve()))
-        except StoreError:
-            return False
-        return working_text == materialized
-    committed_blob = git.show_blob(repo_root, resolve_precondition_ref(repo_rel, ref), repo_rel)
-    if committed_blob is None:
-        return False
-    return _is_claim_append_only_event_log(committed_blob.decode("utf-8", errors="replace"), working_text)
-
-
 def _is_self_write_only_diff(
     repo_root: Path,
     repo_rel: str,
@@ -573,9 +512,8 @@ def _is_self_write_only_diff(
     git: GitPort = DEFAULT_GIT_PORT,
 ) -> bool:
     """True iff *repo_rel*'s only diff vs *ref* is the runtime's OWN claim-time
-    self-write -- a vcs-lock-only ``meta.json`` change (#2222 / C-003), a
-    runtime-frontmatter-only ``tasks/WP##.md`` change (#2570.1), or a claim's
-    own status-log append and the snapshot materialized from it (#3471).
+    self-write -- a vcs-lock-only ``meta.json`` change (#2222 / C-003) or a
+    runtime-frontmatter-only ``tasks/WP##.md`` change (#2570.1).
 
     WP14 (IC-07d) structural merge of the retired ``_drop_vcs_lock_only_meta``
     / ``_drop_runtime_frontmatter_only_wp`` twins: identical shape (a single
@@ -618,14 +556,9 @@ def _is_self_write_only_diff(
         working = _decode_meta_fail_closed(raw, source_id=str(source))
         committed = _committed_meta_mapping(repo_root, repo_rel, ref, git=git)
         return is_vcs_lock_only_change(committed, working)
-    # The status log/snapshot pair is classified by the owner (STATUS_STATE kind).
-    is_claim_status = is_status_state_path(repo_rel)
-    if not (is_claim_status or _WP_SELF_WRITE_FILENAME_RE.match(name)):
+    if not _WP_SELF_WRITE_FILENAME_RE.match(name):
         return False
-    # One working-tree read for both text legs (the trio gate pins this token to one site).
     working_text = source.read_text(encoding="utf-8-sig")
-    if is_claim_status:
-        return _is_claim_status_self_write(repo_root, repo_rel, ref, working_text, git=git)
     committed_blob = git.show_blob(repo_root, resolve_precondition_ref(repo_rel, ref), repo_rel)
     if committed_blob is None:
         return False

@@ -56,7 +56,7 @@ top_level_implement(wp_id=wp_id, ...)
 - **Validate lane metadata** (`lanes.json` must exist and contain the WP)
 - Create workspace via top-level implement
 - Display implementation prompt
-- Update WP lane to "doing" with agent/PID tracking
+- Update WP lane to "in_progress" with agent/PID tracking
 
 **Implementation:**
 ```python

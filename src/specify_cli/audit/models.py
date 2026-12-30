@@ -26,7 +26,6 @@ BLOCKER_CODES: frozenset[str] = frozenset(
         "IDENTITY_INVALID",
         "IDENTITY_MISSING",
         "LEGACY_KEY",
-        "SNAPSHOT_DRIFT",
     }
 )
 

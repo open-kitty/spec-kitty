@@ -5,16 +5,23 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
-import click
 import typer
 from rich.table import Table
 from kernel.git import StatusEntry
 from kernel.paths import to_posix
-from mission_runtime import ActionContextError, MissionArtifactKind, OwnedCheckout, OwnedRefusalCode, TopologySurface
+from mission_runtime import (
+    ActionContextError,
+    MissionArtifactKind,
+    OwnedCheckout,
+    OwnedRefusalCode,
+    PlanningCheckoutMissing,
+    PlanningWriteRefUnavailable,
+    TopologySurface,
+)
 
 if TYPE_CHECKING:
     # WP16: annotation-only import (``from __future__ import annotations``
@@ -45,13 +52,6 @@ from specify_cli.consolidation.baseline import (
     landing_recorded_by_pr_merge,
     verify_pr_merge_evidence,
 )
-from specify_cli.git.origin_freshness import (
-    ORIGIN_CHECK_CHOICES,
-    READ_ONLY_ORIGIN_CHECK,
-    OriginFreshnessRefused,
-    resolve_origin_check_mode,
-)
-from specify_cli.git.origin_gate import run_origin_gate, verdict_payloads
 from specify_cli.cli import StepTracker
 from specify_cli.cli.commands._owned_checkout import OwnedCheckoutOption, emit_owned_refusal, resolve_owned_or_adopt
 from specify_cli.cli.selector_resolution import resolve_mission_dir_with_bare_modern_fold
@@ -552,18 +552,6 @@ def _summary_payload(summary: AcceptanceSummary) -> dict[str, object]:
     return payload
 
 
-def _with_advisories(payload: dict[str, object], notes: Iterable[str]) -> dict[str, object]:
-    """Inject a top-level ``advisories`` array into a non-error JSON payload.
-
-    Advisories (today the origin-freshness warnings) are a CLI-layer concern
-    (#3255, C-005): they are never threaded into ``AcceptanceSummary`` /
-    ``AcceptanceResult``. The array is present (``[]``) when there is nothing
-    to say, so JSON consumers can rely on the key always existing.
-    """
-    payload["advisories"] = list(notes)
-    return payload
-
-
 def _report_encoding_repair(repo_root: Path, repaired: list[Path]) -> None:
     """Surface which acceptance artifacts the encoding repair rewrote.
 
@@ -703,7 +691,6 @@ class _AcceptRun:
     actual_mode: str
     commit_required: bool
     lenient: bool
-    origin_warnings: tuple[str, ...] = ()
     #: #7566: the per-run path-conventions waiver reason, ``None`` when not waived.
     path_conventions_waiver_reason: str | None = None
 
@@ -995,27 +982,6 @@ def _verify_merge_commit(
     return _PrMergeRequest(evidence, merge_commit, target_branch, attest_first_landing)
 
 
-def _check_origin_freshness(run: _AcceptRun, origin_check: str | None, *, read_only: bool) -> _AcceptRun:
-    """Refuse on stale or unreachable origin status evidence BEFORE any acceptance read or write (FR-003).
-
-    ``--no-commit`` / ``--diagnose`` are read-only: the verdict is reported, never
-    refused. Warnings (warn mode, read-only, a bad opt-out value) go to stderr so a
-    ``--json`` stdout stays one payload, and ride the payload's ``advisories``.
-    """
-    setting = READ_ONLY_ORIGIN_CHECK if read_only else resolve_origin_check_mode(origin_check)
-    try:
-        warnings = run_origin_gate(run.repo_root, run.mission_slug, setting=setting, owned=run.owned)
-    except OriginFreshnessRefused as exc:
-        _fail(
-            run.json_output,
-            str(exc),
-            extra_json={"error_code": exc.error_code, "error_codes": exc.error_codes, "origin_freshness": verdict_payloads(exc.verdicts)},
-        )
-    for warning in warnings:
-        typer.echo(f"Warning: {warning}", err=True)
-    return replace(run, origin_warnings=tuple(warnings))
-
-
 #: #7566: the narrow per-run escape from path conventions (metadata stays strict).
 WAIVE_PATH_CONVENTIONS_FLAG = "--waive-path-conventions"
 WAIVE_REASON_FLAG = "--waive-reason"
@@ -1036,6 +1002,23 @@ def _validated_path_conventions_waiver(json_output: bool, waive: bool, reason: s
     return reason.strip() if waive and reason is not None else None
 
 
+def _refuse_without_a_record_checkout(run: _AcceptRun) -> None:
+    """Refuse by name when no checkout holds the branch the acceptance record is written to (#8176).
+
+    Asked first: every later read would report the absent ``meta.json`` as something else. Any
+    other placement refusal is left to the read that meets it, which renders its own remedy.
+    """
+    from mission_runtime import placement_seam
+
+    try:
+        placement_seam(run.repo_root, run.mission_slug, owned=run.owned).write_target(MissionArtifactKind.PRIMARY_METADATA)
+    except ActionContextError:
+        return
+    except (PlanningCheckoutMissing, PlanningWriteRefUnavailable) as exc:
+        extra: dict[str, object] = {"error_code": exc.error_code, "error_codes": [exc.error_code]}
+        _fail(run.json_output, str(exc), tracker=run.tracker, step="verify", extra_json=extra)
+
+
 def _collect_summary_or_exit(
     run: _AcceptRun,
     *,
@@ -1046,6 +1029,7 @@ def _collect_summary_or_exit(
     """Collect the acceptance summary; a blocking collection error exits 1 with nothing written."""
     if not run.json_output:
         run.tracker.start("verify")
+    _refuse_without_a_record_checkout(run)
     try:
         summary = _collect_summary_with_optional_repair(
             run.repo_root,
@@ -1105,7 +1089,7 @@ def _report_diagnosis(run: _AcceptRun, summary: AcceptanceSummary) -> None:
     if run.json_output:
         payload = _summary_payload(summary)
         payload["diagnose"] = True
-        print(json.dumps(_with_advisories(payload, run.origin_warnings), indent=2))
+        print(json.dumps(payload, indent=2))
         return
     run.tracker.start("guide")
     run.tracker.complete("guide", "diagnostics ready")
@@ -1117,7 +1101,7 @@ def _report_summary(run: _AcceptRun, summary: AcceptanceSummary, *, raw: bool = 
     """Print the readiness summary; ``raw`` selects the bare ``summary.to_dict()`` JSON shape."""
     if run.json_output:
         payload = summary.to_dict() if raw else _summary_payload(summary)
-        print(json.dumps(_with_advisories(payload, run.origin_warnings), indent=2))
+        print(json.dumps(payload, indent=2))
     else:
         _print_acceptance_summary(summary)
 
@@ -1317,7 +1301,7 @@ def _render_accept_result(
     never formatted by hand here (contract rule 6).
     """
     if run.json_output:
-        payload = _with_advisories(result.to_dict(), run.origin_warnings)
+        payload = result.to_dict()
         if residual_commit_result is not None:
             from specify_cli.coordination.commit_outcome import commit_outcome_payload
 
@@ -1365,18 +1349,6 @@ def accept(
         help="Repair acceptance-artifact encoding (Windows-1252/Latin-1 -> UTF-8) before validating.",
     ),
     owned_checkout: OwnedCheckoutOption = None,
-    origin_check: Annotated[
-        str | None,
-        typer.Option(
-            "--origin-check",
-            click_type=click.Choice(ORIGIN_CHECK_CHOICES),
-            help=(
-                "Refuse (enforce, the default) or only warn (warn) when the mission's status evidence is behind "
-                "or unreachable on its remote; off contacts nothing and accepts stale evidence. "
-                "Overrides SPEC_KITTY_ORIGIN_CHECK. --no-commit and --diagnose always warn."
-            ),
-        ),
-    ] = None,
     merge_commit: Annotated[
         str | None,
         typer.Option(
@@ -1470,7 +1442,6 @@ def accept(
     )
     _refuse_during_open_consolidation(run)
     pr_merge = _verify_merge_commit(run, merge_commit, target_branch, attest_first_landing)
-    run = _check_origin_freshness(run, origin_check, read_only=no_commit or diagnose)
     summary = _collect_summary_or_exit(run, lenient=lenient, diagnose=diagnose, normalize_encoding=normalize_encoding)
     if not run.json_output:
         run.tracker.complete("verify", "ready" if summary.ok else "issues found")

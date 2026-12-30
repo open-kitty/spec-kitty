@@ -32,7 +32,7 @@ A tracked-mission-to-run compatibility index currently lives at
 # (``_check_cli_guards``) and the owned-coordination workspace helpers
 # (``_resolve_owned_coordination_workspace`` /
 # ``_is_transient_git_worktree_contention``, imported from here by
-# ``specify_cli.coordination.coord_seed``). Everything else lives in one
+# ``specify_cli.coordination.coord_write_location``). Everything else lives in one
 # owning seam under ``runtime/next/``; the bridge calls each name on its seam
 # (``_<seam>.<name>``) and keeps no forwarder, so a test patches a name on
 # the seam that owns it:
@@ -477,7 +477,7 @@ def _door_unreadable_decision(agent: str, mission_slug: str, mission_type: str, 
 
 
 class _OwnedDoorUnavailable(Exception):
-    """A bootstrap's door read hit an unreadable ref or worktree registry (``cause``)."""
+    """A bootstrap's door read hit a refused status read or an unreadable worktree registry (``cause``)."""
 
     def __init__(self, cause: Exception) -> None:
         super().__init__(str(cause))
@@ -492,20 +492,19 @@ def _dn_status_board(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout
 
     ``None`` when the door cannot answer for a reason the board phase reports itself (a
     deleted coordination branch, a Mission the door cannot find): bootstrap then keeps today's
-    path progress. An unreadable ref or worktree registry raises
-    :class:`_OwnedDoorUnavailable` on every call, for the typed ``blocked`` decision (never stale
-    path progress). A corrupt log line raises ``StoreError``, as the path read's lanes step does.
+    path progress. A status read the services refuse, or an unreadable
+    worktree registry, raises :class:`_OwnedDoorUnavailable` on every call, for the typed
+    ``blocked`` decision (never stale path progress).
     """
     from runtime.next.board_status import board_status_from_surface
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     from mission_runtime import StatusReadPathNotFound
-    from specify_cli.status import resolve_status_read
+    from specify_cli.status import StoreError, resolve_status_read
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
         return _mapping.StatusBoardRead(surface=surface, board=board_status_from_surface(surface))
-    except (StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
+    except (StoreError, WorktreeRegistryUnavailable) as exc:
         raise _OwnedDoorUnavailable(exc) from exc
     except (StatusReadPathNotFound, FileNotFoundError, MissionSelectorAmbiguous) as exc:
         logger.debug("decide_next bootstrap: no status surface for %s, keeping path progress: %s", mission_slug, exc)
@@ -526,7 +525,7 @@ def _dn_progress(
     ``feature_dir``. An owned call's ``feature_dir`` becomes the door's status directory
     (:func:`_owned_status_dir`); a non-owned one keeps the directory it resolved before the
     decision-log wrap, the one ``sync_emitter`` is built from. Raises
-    :class:`_OwnedDoorUnavailable` for a registry or ref failure.
+    :class:`_OwnedDoorUnavailable` for a registry failure or a refused read.
     """
     status_read = _dn_status_board(repo_root, mission_slug, owned=owned)
     if status_read is None:

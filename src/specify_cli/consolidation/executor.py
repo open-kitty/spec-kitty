@@ -32,7 +32,6 @@ helpers it calls. Module map:
 * ``resume_recovery``   -- behind-own-HEAD lag advice and in-place resume repair
 * ``phase_claim``       -- merge-ready gates, resume anchors, reconciliation claim
 * ``phase_advance``     -- lanes -> mission branch, bake, mission -> target
-* ``coord_strand``      -- coordination strand mark / heal / byte-restore
 * ``phase_bookkeeping`` -- mission_number on target, done + projection, commit + asserts
 * ``phase_gate``        -- reconciliation gate and squash projection proof
 * ``phase_teardown``    -- lane cleanup and the coordination triple
@@ -101,13 +100,13 @@ from specify_cli.consolidation.state import (
 )
 from specify_cli.mission_metadata import resolve_mission_identity
 from mission_runtime import (
+    ActionContextError,
     consolidation_run,
     MissionArtifactKind,
     PlacementSeam,
+    PlanningCheckoutMissing,
+    PlanningWriteRefUnavailable,
     placement_seam,
-)
-from specify_cli.consolidation.coord_strand import (
-    _heal_pending_coord_reconcile,
 )
 from specify_cli.consolidation.entry_preflight import (
     _refuse_protected_status_target_or_continue,
@@ -122,8 +121,8 @@ from specify_cli.consolidation.entry_preflight import (
 )
 from specify_cli.consolidation.phase_advance import (
     _capture_pre_target_gate_artifacts,
-    _phase_bake_and_pre_target_done,
-    _phase_baseline_and_surface,
+    _phase_bake_mission_number,
+    _phase_target_baseline,
     _phase_merge_lanes,
     _phase_mission_to_target,
     _phase_retarget_record,
@@ -133,13 +132,13 @@ from specify_cli.consolidation.phase_bookkeeping import (
     _phase_capture_and_baseline,
     _phase_commit_and_assert,
     _phase_porcelain_invariant,
-    _phase_record_done_and_project,
+    _phase_project_bookkeeping,
+    _phase_record_done,
 )
 from specify_cli.consolidation.phase_claim import (
     _capture_reconciliation_claim,
     _clear_fresh_record_on_pre_mutation_exit,
     _exit_unexplained_branch_move,
-    _pending_heal_branch,
     _persist_executed_strategy,
     _verified_landing_exempt_branches,
     _phase_gates_and_state,
@@ -178,15 +177,11 @@ def _refuse_unexplained_branch_moves(main_repo: Path, canonical_id: str) -> dict
     right after it (:func:`_own_moves_after_step`); they never make a later move
     this process's own by themselves.
 
-    Runs before the operator attestations and the coord-strand heal, so a re-run
+    Runs before the operator attestations, so a re-run
     or ``--resume`` facing a move its record cannot explain refuses with
     ``UNEXPLAINED_BRANCH_MOVE`` before anything could move a branch. Nothing is
     written: the record is loaded read-only and never saved. No record, or a
     record without a snapshot (zero progress), has nothing to check (``{}``).
-
-    The branch a ``pending_coord_reconcile`` marker names is left to the heal
-    (orchestrator ruling, WP03): it is settled after a heal that clears the
-    marker, and otherwise ``begin_attempt`` refuses it at the claim.
 
     A record whose reconciliation PASS still holds for the live target tip (a
     verified landing, mid-teardown; #5021 / #5570) exempts only the target and
@@ -199,33 +194,13 @@ def _refuse_unexplained_branch_moves(main_repo: Path, canonical_id: str) -> dict
     state = load_state(main_repo, canonical_id)
     if state is None or not state.pre_mutation_refs:
         return {}
-    healed = _pending_heal_branch(state)
-    rows = [row for row in rollback.unexplained_branches(main_repo, state) if row[0] != healed]
+    rows = list(rollback.unexplained_branches(main_repo, state))
     if rows and landing_verified_for_resume(main_repo, state):
         exempt = _verified_landing_exempt_branches(state, None)
         rows = [row for row in rows if row[0] not in exempt]
     if rows:
         _exit_unexplained_branch_move(rows)
     return {branch: tip for branch, tip in rollback.movable_branch_tips(main_repo, state).items() if tip is not None}
-
-
-def _settle_healed_coordination_branch(run: _MergeRunState, marker: Mapping[str, Any] | None) -> None:
-    """Orchestrator ruling (WP03): a heal that cleared its marker settles the coordination branch it names.
-
-    The heal (``repair_coord_strand``) reverted this run's stranded ``done``
-    forward, so nothing of this run remains unrestored on that branch. Settling
-    it, and dropping it from this process's own pre-claim moves (an attestation
-    may have moved the same branch), lets ``begin_attempt`` classify it as a
-    settled branch: it re-anchors to the live tip (ADR A2) and keeps the other
-    actor's commit. The heal's own move is never folded into the own moves
-    (#8030, squad S9): a heal that could not clear the marker leaves the branch
-    unsettled, and the claim refuses any move on it (``UNEXPLAINED_BRANCH_MOVE``).
-    """
-    if not marker or run.state.pending_coord_reconcile is not None:
-        return
-    branch = str(marker["coord_ref"])
-    rollback.settle_branch(run.main_repo, run.state, branch)
-    run.own_pre_claim_moves.pop(branch, None)
 
 
 def _chains_from_reports(reports: Iterable[tuple[str, str, str]]) -> dict[str, list[str]]:
@@ -680,18 +655,6 @@ def _run_lane_based_consolidation_locked(
         claim_inputs=resume_inputs if is_resume else None,
     )
 
-    # FR-006: at resume startup, heal any coord strand a prior attempt left
-    # durably marked (strand-gated + atomic-clear via the coordination primitive).
-    # Placed BEFORE the frozen phase list (not a phase-driver wrapper — INV-5),
-    # so it is never part of ``expected_order``.
-    if run.is_resume:
-        pending_marker = run.state.pending_coord_reconcile
-        _heal_pending_coord_reconcile(run)
-        # #8030 (squad S9): the heal's move is never folded into this process's own moves. A heal
-        # that cleared its marker settles the branch (ADR A2 keeps any other commit); a partial heal
-        # leaves it unsettled, so the claim refuses any move on it (UNEXPLAINED_BRANCH_MOVE).
-        _settle_healed_coordination_branch(run, pending_marker)
-
     with _clear_fresh_record_on_pre_mutation_exit(run):
         # terminus-integrity-followups WP05 (T020, FR-003, F14): mirror the C-1 target
         # reseed above for strategy — persist the strategy attempt-1 ACTUALLY executes
@@ -732,13 +695,6 @@ def _run_lane_based_consolidation_locked(
     # ``anchor_before`` / ``coord_tip_before`` (the PASS anchor and its #7491 coordination tip) let ``_report_rollback`` undo THIS run's own PASS anchor
     # (BLOCKER 1) while an EARLIER attempt's anchor keeps its verified landing.
     # The phase calls stay inline: the phase-boundary pins index them here.
-    #
-    # Landing reconciliation (#5444): main independently added the narrower,
-    # phase-local ``_phase_record_done_and_project_or_roll_back`` (it caught only a
-    # ``typer.Exit`` from the done-and-project phase). This single door subsumes it
-    # with the identical ``anchor_before`` + ``_report_rollback`` mechanism over the
-    # whole span, so the interim variant is removed and the done-and-project phase
-    # calls the base ``_phase_record_done_and_project`` inside this try.
     anchor_before, coord_tip_before = run.state.reconciliation_pass_pair()
     # #5686 (FR-006): every advance inside the span persists its intent first, so a
     # kill between the compare-and-swap write and the phase recorder stays provable.
@@ -748,17 +704,17 @@ def _run_lane_based_consolidation_locked(
                 # #7692: the retarget record is the first mutation inside the door (a no-op without one).
                 _phase_retarget_record(run)
                 _phase_merge_lanes(run)
-                _phase_baseline_and_surface(run)
-                _phase_bake_and_pre_target_done(run)
+                _phase_target_baseline(run)
+                _phase_bake_mission_number(run)
                 _capture_pre_target_gate_artifacts(run)
                 _phase_mission_to_target(run)
                 _switch_write_checkout_after_single_branch_landing(run)
                 _phase_capture_and_baseline(run)
-                _phase_record_done_and_project(run)
+                _phase_project_bookkeeping(run)
                 _phase_porcelain_invariant(run)
                 _phase_commit_and_assert(run)
             else:
-                # Skipped ``_phase_baseline_and_surface`` above never set
+                # Skipped ``_phase_target_baseline`` above never set
                 # ``run.target_baseline_sha`` (default ``"HEAD~1"``, a stale window for
                 # a target that has not moved in THIS run) — ``_phase_dossier_and_stale``
                 # still runs unconditionally below and would otherwise scan an
@@ -780,6 +736,8 @@ def _run_lane_based_consolidation_locked(
     # projection proof both succeeded (or an earlier attempt's PASS still holds for
     # this tip), so the target is settled; never before the whole span completed.
     rollback.settle_branch(run.main_repo, run.state, run.lanes_manifest.target_branch)
+    # Before the cleanup: the lane branches still exist, so each ``done`` row records its lane head.
+    _phase_record_done(run)
     _phase_dossier_and_stale(run)
     _phase_push(run)
     tip_before_cleanup = _resolve_ref_sha(run.main_repo, run.lanes_manifest.target_branch)
@@ -912,6 +870,21 @@ def _load_lanes_manifest(
     return manifest
 
 
+def _refuse_without_a_record_checkout(seam: PlacementSeam) -> None:
+    """Refuse by name when no checkout holds the branch the Mission is recorded on (#8176); exit 1, nothing has moved.
+
+    Asked before the first read that would report the absent ``meta.json`` or ``lanes.json`` as
+    something else. Any other placement refusal is left to the resolver that renders its remedy.
+    """
+    try:
+        seam.write_target(MissionArtifactKind.PRIMARY_METADATA)
+    except ActionContextError:
+        return
+    except (PlanningCheckoutMissing, PlanningWriteRefUnavailable) as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(1) from exc
+
+
 def _enforce_origin_gate(main_repo: Path, seam: PlacementSeam, origin_check: str | None) -> None:
     """Print the origin gate's warnings, or its refusal text and exit 1 (nothing has moved yet)."""
     try:
@@ -921,45 +894,6 @@ def _enforce_origin_gate(main_repo: Path, seam: PlacementSeam, origin_check: str
         raise typer.Exit(1) from exc
     for warning in warnings:
         console.print(warning, markup=False)
-
-
-def _warn_on_materialization_drift(feature_dir: Path, mission_slug: str) -> None:
-    """Warn when a Mission's status.json has drifted from its event log (#5863).
-
-    The event log is the sole authority for WP lane state; a committed
-    ``status.json`` that no longer materializes from it (a writer appended
-    events without re-materializing) means the board a reviewer/operator read
-    does not reflect the recorded history. Surface the drift before any branch
-    moves and name the fix (``spec-kitty agent status materialize``).
-
-    Scoped to the #5863 scenario: a snapshot that is PRESENT and whose CONTENT
-    diverges from the reduced log. A snapshot that is simply absent (not yet
-    materialized — the common state for a Mission that writes its status lazily)
-    is not drift: ``validate_materialization_drift`` reports that as a
-    file-existence finding, not a ``Materialization drift:`` content finding, so
-    the gate keys on the content findings alone.
-
-    Emitted as a WARNING, not a refusal (#5863 asks to "refuse, or at least
-    warn"). A hard refusal on the consolidate hot path false-blocks the many
-    consolidation fixtures — and edge-state real Missions — that seed or leave
-    ``status.json`` loosely rather than re-materializing it; tightening this to
-    a refusal needs a dedicated status-fidelity adjudication pass across those
-    callers first (see the PR notes).
-    """
-    from specify_cli.status import SNAPSHOT_FILENAME, validate_materialization_drift
-
-    if not (feature_dir / SNAPSHOT_FILENAME).exists():
-        return  # no committed snapshot to drift — #5863 is a PRESENT, drifted status.json
-    findings = [f for f in validate_materialization_drift(feature_dir) if f.startswith("Materialization drift:")]
-    if not findings:
-        return
-    console.print(
-        "[yellow]Warning: this Mission's status.json has drifted from its event log "
-        "(the event log is the sole authority for lane state); the landed snapshot may be dishonest.[/yellow]"
-    )
-    for finding in findings:
-        console.print(f"  [yellow]•[/yellow] {escape(finding)}")
-    console.print(f"Re-materialize it with [bold]spec-kitty agent status materialize --mission {escape(mission_slug)}[/bold] and commit the refreshed status.json.")
 
 
 def _resume_cleanup_choice(explicit: bool | None, persisted: bool | None, flag: str) -> bool | None:
@@ -1087,9 +1021,9 @@ def _run_lane_based_consolidation(
     _refuse_unaccepted_mission_or_continue(main_repo, mission_slug, target_override)
     # #5780: the origin freshness check runs BEFORE the status dir is resolved (that
     # resolution can seed or commit the coordination surface) and before any branch moves.
+    _refuse_without_a_record_checkout(seam)
     _enforce_origin_gate(main_repo, seam, origin_check)
     feature_dir = _resolve_run_status_dir(seam)
-    _warn_on_materialization_drift(feature_dir, mission_slug)
     # PRIMARY-partition reads (FR-002 #2185), routed per-leg DIRECTLY (NOT threaded
     # from the ``:887`` ``target_feature_dir`` anchor in the *locked* function): the
     # mission identity (PRIMARY_METADATA) and ``lanes.json`` (LANE_STATE) live ONLY

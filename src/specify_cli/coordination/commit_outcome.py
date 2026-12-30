@@ -28,7 +28,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Literal, Protocol, runtime_checkable
 
-from specify_cli.coordination.coord_seed import CoordSeedForkRefused
 from specify_cli.coordination.surface_resolver import (
     CoordinationBranchDeleted,
     CoordinationWorktreeUnmaterialized,
@@ -47,7 +46,6 @@ __all__ = [
     "PROTECTED_BRANCH_REFUSED",
     "COORDINATION_BRANCH_DELETED",
     "COORDINATION_WORKTREE_UNMATERIALIZED",
-    "COORD_SEED_FORK_REFUSED",
     "render_commit_outcome",
     "commit_outcome_payload",
     "commit_outcome_exit_code",
@@ -132,7 +130,6 @@ WRONG_SURFACE: Final[str] = "WRONG_SURFACE"
 #: name consumers import, backed by the class attribute value.
 COORDINATION_BRANCH_DELETED: Final[str] = CoordinationBranchDeleted.error_code
 COORDINATION_WORKTREE_UNMATERIALIZED: Final[str] = CoordinationWorktreeUnmaterialized.error_code
-COORD_SEED_FORK_REFUSED: Final[str] = CoordSeedForkRefused.error_code
 
 
 # ---------------------------------------------------------------------------

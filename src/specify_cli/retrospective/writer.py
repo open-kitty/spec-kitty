@@ -141,9 +141,9 @@ def canonical_record_path(repo_root: Path, mission_slug: str, *, resolver: Missi
 def repo_relative_record_path(path: Path, repo_root: Path) -> str:
     """Return ``path`` as a POSIX path relative to the main repository root.
 
-    The SINGLE authority for the ``record_path`` persisted into tracked event
+    The SINGLE authority for the ``record_path`` persisted into event
     payloads (#5868): an absolute path would leak the operator's home directory
-    into ``status.events.jsonl``. Anchored on ``get_main_repo_root(repo_root)`` --
+    into the Mission's ledger. Anchored on ``get_main_repo_root(repo_root)`` --
     the same base :func:`resolve_retrospective_home` composes the durable home
     from -- so a worktree or unresolved ``repo_root`` cannot make it raise for a
     path produced by :func:`canonical_record_path`.

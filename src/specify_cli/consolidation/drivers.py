@@ -7,7 +7,6 @@ custom driver takes over conflict resolution on the paths it is registered for,
 so target-newer canonical state is reconciled rather than clobbered or
 hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 
-- ``merge-driver-event-log``         — ``status.events.jsonl`` union (append-only log).
 - ``merge-driver-meta``              — ``meta.json`` field merge, base-aware for
   ordinary merges (a key changed or deleted on one side only survives from that
   side; on a genuine conflict the keys in ``_TARGET_AUTHORITATIVE_META_FIELDS``
@@ -106,7 +105,6 @@ from specify_cli.decisions.index_fold import is_allowed_terminal_reopen
 from specify_cli.decisions.models import DecisionIndex, DecisionStatus
 from specify_cli.migration.backfill_topology import FLATTEN_COUPLED_KEYS
 from specify_cli.mission_metadata import MERGE_FIELDS, parse_meta_file
-from specify_cli.status import EventLogMergeError, detect_concurrent_fork, merge_event_log_files
 from specify_cli.tasks.issue_matrix import _SCAFFOLD_VERDICT_PLACEHOLDER, ISSUE_MATRIX_SCHEMA_VERSION
 
 # meta.json serialization identical to ``mission_metadata.write_meta`` so the
@@ -222,49 +220,6 @@ def _resolve_merge_driver_paths(base_path: str, ours_path: str, theirs_path: str
     return resolved
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Parse a ``status.events.jsonl`` merge-blob, tolerating an absent/blank side."""
-    if not path.exists():
-        return []
-    rows: list[dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        try:
-            payload = json.loads(stripped)
-        except json.JSONDecodeError:
-            # Let merge_event_log_files raise the precise, line-numbered error.
-            return []
-        if isinstance(payload, dict):
-            rows.append(payload)
-    return rows
-
-
-def run_event_log_driver(base_path: str, ours_path: str, theirs_path: str) -> MergeDriverOutcome:
-    """Merge ``status.events.jsonl`` conflict inputs using event-log semantics.
-
-    #5967: a union fold cannot safely resolve two teammates' CONCURRENT
-    divergence on the same work package (one side cancels/rejects while the
-    other, not pulled, moves it elsewhere). Refuse such a fold so git leaves a
-    conflict for a human (the safe pre-#5759 behaviour), rather than silently
-    LWW-dropping the pushed cancel/rejection.
-    """
-    base, ours, theirs = _resolve_merge_driver_paths(base_path, ours_path, theirs_path)
-    fork = detect_concurrent_fork(_read_jsonl(base), _read_jsonl(ours), _read_jsonl(theirs))
-    if fork is not None:
-        raise MergeDriverError(fork)
-    try:
-        merge_event_log_files(
-            base_path=base,
-            ours_path=ours,
-            theirs_path=theirs,
-        )
-    except EventLogMergeError as exc:
-        raise MergeDriverError(str(exc)) from exc
-    return MergeDriverOutcome()
-
-
 # ---------------------------------------------------------------------------
 # meta.json field merge (FR-004)
 # ---------------------------------------------------------------------------
@@ -279,22 +234,26 @@ def run_event_log_driver(base_path: str, ours_path: str, theirs_path: str) -> Me
 _L2_NON_OBJECT_PREFIX = "Expected JSON object in "
 
 
-def _blob_meta_error(path: Path, exc: ValueError) -> EventLogMergeError:
+class _MetaMergeError(Exception):
+    """A ``meta.json`` blob the meta driver cannot merge safely."""
+
+
+def _blob_meta_error(path: Path, exc: ValueError) -> _MetaMergeError:
     """Translate a path-named L2 ``parse_meta_file`` failure into the driver's error.
 
     ``parse_meta_file(on_malformed="raise")`` raises a path-named
     :class:`ValueError` (:class:`kernel.meta_decode.MetaDecodeError` is a
     ``ValueError`` subclass; L2 re-expresses it as a plain path-named
     ``ValueError``) for both a non-object top level and a malformed body. Both
-    arms become a single :class:`EventLogMergeError` so :func:`run_meta_driver`'s
-    existing ``except EventLogMergeError`` still translates them to
+    arms become a single :class:`_MetaMergeError` so :func:`run_meta_driver`'s
+    existing ``except _MetaMergeError`` still translates them to
     :class:`MergeDriverError`. The non-object arm keeps the historical ``"is not a
     JSON object"`` wording; any other decode failure names the path and surfaces
     the underlying reason.
     """
     if str(exc).startswith(_L2_NON_OBJECT_PREFIX):
-        return EventLogMergeError(f"{path}: meta.json is not a JSON object")
-    return EventLogMergeError(f"{path}: malformed meta.json ({exc})")
+        return _MetaMergeError(f"{path}: meta.json is not a JSON object")
+    return _MetaMergeError(f"{path}: malformed meta.json ({exc})")
 
 
 def _load_json_object(path: Path, *, empty_side: str | None = None) -> dict[str, Any]:
@@ -308,7 +267,7 @@ def _load_json_object(path: Path, *, empty_side: str | None = None) -> dict[str,
     Decoding routes through the public L2 reader
     :func:`specify_cli.mission_metadata.parse_meta_file` (``on_malformed="raise"``)
     so a corrupt merge-blob ``meta.json`` fails LOUD and NAMED — an
-    :class:`EventLogMergeError` carrying the path — rather than the pre-routing
+    :class:`_MetaMergeError` carrying the path — rather than the pre-routing
     bare, unnamed :class:`json.JSONDecodeError` (mission
     ``meta-json-fail-closed-routing-01KZPJ1F`` / site E). The empty/whitespace-only
     short-circuit (C-010) is preserved *before* decoding.
@@ -321,7 +280,7 @@ def _load_json_object(path: Path, *, empty_side: str | None = None) -> dict[str,
         raise _blob_meta_error(path, exc) from exc
     if is_blank:
         if empty_side is not None:
-            raise EventLogMergeError(f"{path}: {empty_side} meta.json is empty; refusing a base-aware merge that would treat it as deleting every key")
+            raise _MetaMergeError(f"{path}: {empty_side} meta.json is empty; refusing a base-aware merge that would treat it as deleting every key")
         return {}
     try:
         data = parse_meta_file(path, on_malformed="raise")
@@ -503,7 +462,7 @@ def run_meta_driver(
             _load_json_object(theirs, empty_side=empty_theirs),
             base_payload,
         )
-    except (json.JSONDecodeError, EventLogMergeError) as exc:
+    except (json.JSONDecodeError, _MetaMergeError) as exc:
         raise MergeDriverError(str(exc)) from exc
     ours.write_text(json.dumps(merged, **_META_JSON_KWARGS) + "\n", encoding="utf-8")
     return MergeDriverOutcome()
@@ -1792,7 +1751,6 @@ def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) 
 
 MERGE_DRIVER_BODIES: Mapping[str, MergeDriverBody] = MappingProxyType(
     {
-        "merge-driver-event-log": run_event_log_driver,
         "merge-driver-meta": run_meta_driver,
         "merge-driver-traces": run_traces_driver,
         "merge-driver-issue-matrix": run_issue_matrix_driver,

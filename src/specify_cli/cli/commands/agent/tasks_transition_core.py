@@ -49,9 +49,7 @@ Design (functional core / imperative shell):
   rendering, or clock access — and returns a :data:`TransitionOutcome`:
   - :class:`RefuseExit1` — a guard failed; the shell prints the error (plus any
     ``console_warning`` lines) and exits 1.
-  - :class:`Emit` — the transition proceeds; ``skip_primary`` encodes the coord
-    skip-exit-0 arm (the WP-file commit to the protected primary is skipped, the
-    coord emission still happens), and the proceed-authorisation flags tell the
+  - :class:`Emit` — the transition proceeds; the proceed-authorisation flags tell the
     shell which side effects (review-artifact override, planned-rollback review
     cycle, arbiter decision) to execute before the emit loop.
 * The two DURABLE proceed persists (override + arbiter) are additionally gated by
@@ -59,11 +57,6 @@ Design (functional core / imperative shell):
   helpers, which the shell consults to fire each persist at its OLD guard
   position — before the later guards that could still refuse — preserving the
   original partial-write-on-refusal behaviour.
-
-The coord skip arm is encoded as ``Emit(skip_primary=True)`` — **not** a no-emit
-terminal — because ``move_task`` still emits the transition to the coordination
-branch and exits 0 in that arm (spec §Behavior-parity guard). ``move_task`` has
-no exit-0-without-emit path, so no separate ``SkipExit0`` terminal is minted here.
 
 The guard sequence mirrors the live command exactly, except for the inserted
 done-exit guard (EXCEPTION #5447 above); order is load-bearing — the first
@@ -154,15 +147,11 @@ class MoveTaskRequest:
     note: str | None
     auto_commit: bool
     target_branch: str
-    skip_target_branch_commit: bool
-    tracker_ref_values: tuple[str, ...]
     assignee: str | None
     shell_pid: str | None
     self_review_fallback: bool
     intended_reviewer: str | None
     reviewer_failure_reason: str | None
-    # Pre-computed protected-branch refusal string (None when not applicable).
-    protected_error: str | None
     # Latest review-cycle verdict + artifact name (APPROVAL_LANES only).
     review_verdict: str | None
     review_artifact_name: str | None
@@ -209,9 +198,6 @@ class MoveTaskRequest:
     # The current review was claimed without a name (a stand-in such as ``user``), so a named
     # reviewer may complete it.
     review_claim_unnamed: bool = False
-    # #7601: the branch the WP-file commit runs on (the branch the protected-branch
-    # checks judged). ``None`` (default) means ``target_branch``, as before.
-    commit_branch: str | None = None
     # FR-003: the lifecycle the Mission's moves are decided by, read by the shell
     # (``runtime.next.lifecycle_definition.recorded_work_package_lifecycle``).
     # ``None`` means the shell holds none (no Mission resolved): the plan asks no
@@ -245,7 +231,6 @@ class Emit:
     """The transition proceeds; the shell executes the plan + authorised effects."""
 
     plan: TransitionPlan
-    skip_primary: bool
     evidence_dict: dict[str, Any] | None
     note_text: str | None
     authorize_review_override: bool = False
@@ -260,49 +245,6 @@ TransitionOutcome = Emit | RefuseExit1
 # ---------------------------------------------------------------------------
 # Pure lane-hop shaper (arbiter / force / backward / coord skip inputs)
 # ---------------------------------------------------------------------------
-
-
-def _wire_contract_allows_force_free(
-    old_lane: str,
-    new_lane: str,
-    reason: str | None,
-    review_ref: str | None,
-) -> bool:
-    """Ask the SHARED ``spec-kitty-events`` contract whether this backward edge
-    is legal *without* ``force`` (#3307).
-
-    The emit decision must be governed by the shared wire contract — not only
-    the CLI-local FSM. The two historically gave
-    opposite answers for the review-rejection family (``*-> planned`` and
-    ``in_review -> in_progress``): the local FSM accepted them force-free given
-    plan-layer evidence, while the shared package declares them
-    ``force=True``-required, so contract-invalid ``force=False`` events were
-    emitted and queued silently, only to be rejected 11+ days later at sync.
-
-    Fail-closed: if the candidate cannot even be represented as a force-free
-    wire payload, treat the edge as force-required.
-    """
-    from spec_kitty_events import validate_transition as _wire_validate
-    from spec_kitty_events.status import ExecutionMode, Lane, StatusTransitionPayload
-
-    try:
-        candidate = StatusTransitionPayload(
-            mission_slug="_wire_probe",
-            mission_id=None,
-            wp_id="_wire_probe",
-            from_lane=Lane(old_lane),
-            to_lane=Lane(new_lane),
-            actor="cli",
-            force=False,
-            reason=reason,
-            execution_mode=ExecutionMode("direct_repo"),
-            review_ref=review_ref,
-            evidence=None,
-            summary=None,
-        )
-    except (ValueError, TypeError):
-        return False
-    return bool(_wire_validate(candidate).valid)
 
 
 def _planned_hops(old_lane: str, target_lane: str, *, force: bool) -> list[str]:
@@ -339,27 +281,13 @@ def build_transition_plan(
     is deliberately **no hard-coded edge list** (it would rot if the transition
     matrix changes; ``contracts/emit-force.md``).
 
-    #3307: the FSM verdict alone is NOT sufficient to stay force-free. The wire
-    event we emit must conform to the **shared** ``spec-kitty-events``
-    contract — and that contract declares the
-    review-rejection family (``in_progress|for_review|in_review|approved ->
-    planned`` and ``in_review -> in_progress``) ``force=True``-required
-    regardless of evidence. So we gate on BOTH: stay force-free only when the
-    internal FSM *and* the shared wire contract agree (see
-    :func:`_wire_contract_allows_force_free`); otherwise emit ``force=True`` with
-    the structured rewind rationale. This keeps the emitted event conformant with
-    the very package this project vendors, instead of producing ``force=False``
-    events its own dependency rejects.
-
     ``review_result`` is the seam WP06 threads its structured review outcome
     (reviewer + verdict + reference) into for the two ``in_review -> *`` edges; it
-    still feeds the internal FSM verdict, but the shared wire contract is now the
-    binding gate for the family's force flag.
+    feeds the lifecycle's verdict.
 
     ``lifecycle`` is the Mission's (FR-003): the force-free question is asked of it.
     ``None`` (a plan built without a Mission) has no lifecycle to ask, so the move is not
-    force-free. The
-    force this plan adds to a rollback is for the wire contract only; in a Mission
+    force-free. In a Mission
     with a recorded lifecycle, :func:`_guard_lifecycle_edge` has already refused a
     rollback along an edge the lifecycle does not declare, so it never bridges one.
     """
@@ -375,13 +303,8 @@ def build_transition_plan(
     if arb_review_ref and emit_review_ref is None:
         emit_review_ref = arb_review_ref
 
-    # #3307: the shared wire contract requires a ``review_ref`` on the
-    # review-rollback edges out of ``for_review`` / ``in_review`` / ``approved``
-    # into ``in_progress`` / ``planned`` — and, for ``in_review -> in_progress``,
-    # ``force=True`` does NOT exempt it (that edge is outside the mandatory-force
-    # ``*-> planned`` family). When a structured ``review_result`` carries a
-    # reference, thread it onto the wire so the emitted event conforms instead of
-    # being rejected at sync for a missing ``review_ref``.
+    # A review rollback records which review sent the work back (#3307): a structured
+    # ``review_result`` that carries a reference gives the row its ``review_ref``.
     if emit_review_ref is None and review_result is not None:
         review_result_ref = getattr(review_result, "reference", None)
         if isinstance(review_result_ref, str) and review_result_ref.strip():
@@ -413,14 +336,7 @@ def build_transition_plan(
             review_result=review_result,
         )
         legal_force_free = lifecycle is not None and validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=lifecycle)[0]
-        # #3307: stay force-free ONLY when the internal FSM *and* the shared
-        # ``spec-kitty-events`` wire contract both
-        # accept the edge force-free. When the wire contract requires force —
-        # the review-rejection family does — emit ``force=True`` and carry the
-        # structured rewind rationale below, rather than silently emitting a
-        # contract-invalid ``force=False`` event.
-        wire_allows_force_free = _wire_contract_allows_force_free(old_lane, canonical_lane, emit_reason, emit_review_ref)
-        emit_force = not (legal_force_free and wire_allows_force_free)
+        emit_force = not legal_force_free
         original_reason = None if emit_reason is None or emit_reason.startswith("move-task: ") else emit_reason
         reason_parts = [f"backward rewind: {old_lane} -> {canonical_lane}"]
         if review_feedback_pointer and not is_operator_rewind_sentinel(review_feedback_pointer):
@@ -440,7 +356,7 @@ def build_transition_plan(
     #
     # #6955: the fill follows the owning edge set, so widening it to cover the
     # ``approved -> in_progress`` reopen made this arm apply to that edge too -- the row that used to record
-    # ``force=True`` with ``review_ref: null``, which the wire contract rejects. The
+    # ``force=True`` with ``review_ref: null``, which the status validator refuses. The
     # command's forced behaviour is unchanged; only the pointer on the wire is, and it
     # now matches what ``start_implementation_status`` already emits on this hop.
     if emit_review_ref is None and emit_force and requires_review_ref(old_lane, canonical_lane):
@@ -460,8 +376,8 @@ def build_transition_plan(
 def guards_not_evaluated(plan: TransitionPlan, *, old_lane: str, force: bool, lifecycle: RecordedLifecycle | None) -> tuple[str, ...]:
     """The guards of the edge a rollback that this command forced itself left unevaluated (FR-008).
 
-    When the operator did not pass ``--force`` but the plan emits ``force=True`` (the
-    wire contract's rollback family, :func:`build_transition_plan`), the transition
+    When the operator did not pass ``--force`` but the plan emits ``force=True`` (a
+    rollback without the evidence its edge asks for, :func:`build_transition_plan`), the transition
     pipeline bridges the edge's guards, built-in and asset alike, unrun. This names them,
     in authored order, from the Mission's recorded lifecycle; ``()`` when the operator
     forced the move, the plan is unforced, or the lifecycle declares no guard on the edge.
@@ -488,42 +404,6 @@ def _guard_self_review(req: MoveTaskRequest) -> RefuseExit1 | None:
         failure_reason=req.reviewer_failure_reason,
     )
     return RefuseExit1(error) if error else None
-
-
-def _guard_unsupported_skip_metadata(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if not req.skip_target_branch_commit:
-        return None
-    unsupported: list[str] = []
-    if req.tracker_ref_values:
-        unsupported.append("tracker_refs")
-    if req.assignee:
-        unsupported.append("assignee")
-    if req.shell_pid:
-        unsupported.append("shell_pid")
-    if req.note:
-        unsupported.append("activity_log")
-    if not unsupported:
-        return None
-    mission_hint = f" --mission {req.mission_slug}" if req.mission_slug else " --mission <slug>"
-    return RefuseExit1(
-        "Cannot persist WP frontmatter/activity metadata on protected "
-        f"branch '{req.commit_branch or req.target_branch}' while coordination topology is active: "
-        f"{', '.join(unsupported)}. Rerun from an allowed "
-        "branch, omit those metadata flags, use --no-auto-commit, or run "
-        f"`spec-kitty doctor mission-state --fix{mission_hint}` if canonical "
-        "state also needs to be re-established.",
-        diagnostic={
-            "error": "WP_METADATA_UNSUPPORTED_ON_PROTECTED_COORD_BRANCH",
-            "target_branch": req.target_branch,
-            "fields": unsupported,
-        },
-    )
-
-
-def _guard_protected_branch(req: MoveTaskRequest) -> RefuseExit1 | None:
-    if req.auto_commit and not req.skip_target_branch_commit and req.protected_error:
-        return RefuseExit1(req.protected_error)
-    return None
 
 
 _REVIEWER_ARM_TARGETS = frozenset({Lane.IN_REVIEW.value, Lane.APPROVED.value, Lane.PLANNED.value})
@@ -686,7 +566,7 @@ def _guard_rejected_verdict(req: MoveTaskRequest) -> RefuseExit1 | None:
         return None
     if req.review_verdict is None:
         return RefuseExit1(
-            f"{req.task_id} has no parseable review verdict: the review result recorded in the status event log is unreadable.\n"
+            f"{req.task_id} has no parseable review verdict: the review result recorded in the Mission's ledger is unreadable.\n"
             f"Send {req.task_id} back with `spec-kitty agent tasks move-task {req.task_id} --to planned "
             "--review-feedback-file <file>`, then run a new review before approving or marking done."
         )
@@ -849,9 +729,9 @@ def invalid_transition_diagnostic(error: str, *, current_lane: str, requested_la
     return diagnostic
 
 
-def _refuse_invalid_transition(req: MoveTaskRequest, error: str, *, codes: tuple[str, ...] = ()) -> RefuseExit1:
+def _refuse_invalid_transition(req: MoveTaskRequest, error: str) -> RefuseExit1:
     current, requested = resolve_lane_alias(req.old_lane), resolve_lane_alias(req.target_lane)
-    return RefuseExit1(error, diagnostic=invalid_transition_diagnostic(error, current_lane=current, requested_lane=requested, codes=codes))
+    return RefuseExit1(error, diagnostic=invalid_transition_diagnostic(error, current_lane=current, requested_lane=requested))
 
 
 def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
@@ -859,8 +739,8 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
 
     Every hop the plan would emit (:func:`_planned_hops`) must be an edge of
     the lifecycle. It runs before any guard whose proceed arm persists anything, so a
-    refused move writes nothing, and before :func:`build_transition_plan` adds the
-    wire contract's force to a rollback, which must not bridge a missing edge. A
+    refused move writes nothing, and before :func:`build_transition_plan` adds
+    force to a rollback whose guards the evidence does not satisfy, which must not bridge a missing edge. A
     request with no lifecycle (``req.lifecycle`` ``None``: no Mission resolved) is
     left to the transition pipeline. A ``--force`` move is held to the same edges:
     force bridges the guards of a declared edge, never the edge (FR-009).
@@ -879,33 +759,8 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
                 f"Cannot move {req.task_id} from '{source}' to '{target}': {source} -> {target} is not an edge of this "
                 f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}.",
             )
-        if not req.force and not _is_backward_transition(source, target) and not _events_records_unforced(source, target):
-            return _refuse_invalid_transition(
-                req,
-                f"Cannot move {req.task_id} from '{source}' to '{target}': LIFECYCLE_NOT_RECORDABLE: the lifecycle "
-                f"{lifecycle.id!r} declares {source} -> {target}, but this Core's status log (Events 12) cannot record "
-                "that move unforced. Nothing was written.",
-                codes=("LIFECYCLE_NOT_RECORDABLE",),
-            )
         source = target
     return None
-
-
-def _events_records_unforced(source: str, target: str) -> bool:
-    """Whether Events 12 records ``source -> target`` without force, asked through its public ``validate_transition``.
-
-    Spec C-005 at the move (Operator ruling, 25 Dec 2026): a lifecycle edge outside Events 12's
-    table is refused here, before anything is written. The payload is built without validation
-    and carries a reason and a review reference, so the only answer left is the table's: the
-    remaining checks are a terminal source (no lifecycle edge leaves one) and the review-rejection
-    rewinds, which are backward moves the caller does not ask about.
-    """
-    from spec_kitty_events import StatusTransitionPayload  # noqa: PLC0415 -- the shared package, read at the move
-    from spec_kitty_events import validate_transition as _events_validate  # noqa: PLC0415 -- the shared package, read at the move
-    from spec_kitty_events.status import Lane as _EventsLane  # noqa: PLC0415 -- the shared package, read at the move
-
-    probe = StatusTransitionPayload.model_construct(from_lane=_EventsLane(source), to_lane=_EventsLane(target), force=False, reason="probe", review_ref="probe")
-    return _events_validate(probe).valid
 
 
 def _snapshot_unchecked_subtasks(req: MoveTaskRequest) -> tuple[str, ...] | None:
@@ -1002,8 +857,6 @@ def _guard_issue_matrix(req: MoveTaskRequest) -> RefuseExit1 | None:
 
 _GUARDS = (
     _guard_self_review,
-    _guard_unsupported_skip_metadata,
-    _guard_protected_branch,
     _guard_agent_ownership,
     _guard_lifecycle_edge,
     _guard_rejected_verdict,
@@ -1113,7 +966,7 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
 
     Runs the guard sequence in the live command's order and returns the first
     :class:`RefuseExit1`; if every guard clears, returns an :class:`Emit` carrying
-    the lane-hop plan, the coord ``skip_primary`` flag, approval evidence, and the
+    the lane-hop plan, approval evidence, and the
     proceed-authorisation flags the shell executes side effects from.
     """
     for guard in _GUARDS:
@@ -1136,7 +989,6 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
     )
     return Emit(
         plan=plan,
-        skip_primary=req.skip_target_branch_commit,
         evidence_dict=_approval_evidence(req),
         note_text=note_text,
         authorize_review_override=_authorize_review_override(req),

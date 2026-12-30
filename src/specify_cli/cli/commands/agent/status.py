@@ -1,16 +1,16 @@
 """Canonical status management commands for AI agents.
 
-Provides CLI access to the status emit/materialize pipeline:
+Provides CLI access to the status pipeline:
 - ``spec-kitty agent status emit`` -- record a lane transition
-- ``spec-kitty agent status materialize`` -- rebuild status.json from event log
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from mission_runtime import MissionArtifactKind, placement_seam
@@ -24,20 +24,17 @@ from specify_cli.missions._read_path_resolver import (
     MissionSelectorAmbiguous,
     resolve_bare_modern_mission_dir_name,
 )
-from specify_cli.status import feature_status_lock, mission_lock_key
-from specify_cli.status import EVENTS_FILENAME, EventPersistenceError, StoreError
+from specify_cli.status import StoreError
 from specify_cli.status import normalize_wp_id, parse_review_result_json, refuse_seed_shaped_identity
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
-    from specify_cli.status import MissionStatus
+    from specify_cli.status import LedgerRepair, MissionStatus
     from specify_cli.status.read_surface import StatusReadSurface
 
 logger = logging.getLogger(__name__)
 
-#: A ref-sourced status surface (no checkout holds the log) refused by a command that needs a file.
-STATUS_SURFACE_ON_REF = "status_surface_on_ref"
-#: The read door failed closed (an unreadable coordination ref, a deleted coordination branch,
+#: The read door failed closed (a deleted coordination branch,
 #: a worktree on the wrong branch, an unreadable worktree registry).
 STATUS_SURFACE_UNAVAILABLE = "status_surface_unavailable"
 
@@ -177,62 +174,38 @@ def _load_mission_status_for_command(
 def _read_surface_or_refuse(ms: MissionStatus, json_output: bool) -> StatusReadSurface | None:
     """The aggregate's declared status read source, or a structured refusal.
 
-    The door fails closed (an unreadable coordination ref is never read as an empty history,
-    FR-004); each failure becomes a ``status_surface_unavailable`` error, with a JSON envelope
+    The door fails closed; each failure becomes a ``status_surface_unavailable`` error, with a JSON envelope
     under ``--json``, never an escaped exception.
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import WorktreeRegistryUnavailable
     from specify_cli.coordination.workspace import CoordinationWorkspaceBranchMismatch
     from specify_cli.missions._read_path_resolver import StatusReadPathNotFound
 
     try:
         return ms.status_read_surface()
-    except (StatusSurfaceRefUnreadable, StatusReadPathNotFound, CoordinationWorkspaceBranchMismatch, WorktreeRegistryUnavailable) as exc:
+    except (StatusReadPathNotFound, CoordinationWorkspaceBranchMismatch, WorktreeRegistryUnavailable) as exc:
         diagnostic = {"error": str(exc), "error_code": STATUS_SURFACE_UNAVAILABLE, "cause": getattr(exc, "error_code", type(exc).__name__)}
         _output_error(json_output, str(exc), diagnostic=diagnostic)
         raise typer.Exit(1) from exc
 
 
-def _refuse_ref_surface(ms: MissionStatus, surface: StatusReadSurface, json_output: bool, consequence: str) -> NoReturn:
-    """Refuse a ref-sourced surface for a command that needs a file, naming a remedy that gives it one."""
-    from specify_cli.status import ref_source_remedy
-
-    remedy = ref_source_remedy(surface, ms.mission_slug)
-    message = f"status for {ms.mission_slug} lives on {surface.ref} ({surface.source.value}); no checkout holds its status.events.jsonl, so {consequence}. {remedy}"
-    diagnostic = {"error": message, "error_code": STATUS_SURFACE_ON_REF, "source": surface.source.value, "ref": surface.ref, "remedy": remedy}
-    _output_error(json_output, message, diagnostic=diagnostic)
-    raise typer.Exit(1)
-
-
-def _status_path_or_refuse(ms: MissionStatus, json_output: bool, command: str) -> Path:
-    """The Mission directory a path-based status check reads, from the declared source.
-
-    ``doctor``, ``lifecycle`` and ``validate`` inspect files on disk. On a ref-sourced
-    surface (the coordination worktree is empty or absent, ADR 2026-11-06-2) no file holds
-    the authoritative log, so the command refuses, names the ref and the remedy that gives the
-    Mission a checkout, rather than inspecting the repository root checkout's stale copy.
-    """
+def _status_dir_or_refuse(ms: MissionStatus, json_output: bool) -> Path:
+    """The Mission directory a status check reads: the declared source's, or the PRIMARY one when no checkout holds it."""
     surface = _read_surface_or_refuse(ms, json_output)
-    if surface is None:
-        return ms.read_dir
-    if surface.path is not None:
-        return surface.path
-    _refuse_ref_surface(ms, surface, json_output, f"'agent status {command}' cannot inspect it")
+    return ms.read_dir if surface is None else surface.parser_dir
 
 
 def _status_dir_for_command(
     explicit_mission: str | None,
     *,
     json_output: bool,
-    command: str,
 ) -> tuple[Path, str, Path]:
     """``(status_dir, mission_slug, main_repo_root)`` for a path-based status check.
 
-    ``status_dir`` is the declared source's Mission directory (:func:`_status_path_or_refuse`).
+    ``status_dir`` is the declared source's Mission directory (:func:`_status_dir_or_refuse`).
     """
     ms, mission_slug, main_repo_root = _load_mission_status_for_command(explicit_mission, json_output=json_output)
-    return _status_path_or_refuse(ms, json_output, command), mission_slug, main_repo_root
+    return _status_dir_or_refuse(ms, json_output), mission_slug, main_repo_root
 
 
 def _read_mission_events(ms: MissionStatus) -> list[Any]:
@@ -265,7 +238,6 @@ def _resolve_mission_status_for_repo(
         typer.Exit: If the slug is invalid or the coord authority is
             unavailable / metadata cannot be trusted (fail closed).
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
     from specify_cli.status import (
         CoordAuthorityUnavailable,
@@ -275,14 +247,24 @@ def _resolve_mission_status_for_repo(
     )
 
     try:
-        return MissionStatus.load(repo_root=main_repo_root, mission_slug=mission_slug)
+        ms = MissionStatus.load(repo_root=main_repo_root, mission_slug=mission_slug)
     # ``CoordinationBranchDeleted`` (WP05 / T025): the aggregate now propagates the
     # converged coord-deleted hard-fail VERBATIM, so the CLI surfaces it as a clean
-    # fail-closed error (#1848) rather than letting it escape uncaught. An unreadable
-    # coordination ref (FR-004) is never read as an empty history.
-    except (CoordinationBranchDeleted, CoordAuthorityUnavailable, MissionMetadataUnavailable, InvalidMissionSlug, StatusSurfaceRefUnreadable) as exc:
+    # fail-closed error (#1848) rather than letting it escape uncaught.
+    except (CoordinationBranchDeleted, CoordAuthorityUnavailable, MissionMetadataUnavailable, InvalidMissionSlug) as exc:
         _output_error(json_output, str(exc))
         raise typer.Exit(1)
+    if ms.mission_id is None:
+        # A checkout without the Mission's ``meta.json`` cannot say which ledger is meant. When
+        # that is because the Mission lives on another branch, the placement names it (#8176).
+        from mission_runtime import ActionContextError, MissionArtifactKind, PlanningCheckoutMissing, resolve_placement_only
+
+        try:
+            resolve_placement_only(main_repo_root, mission_slug, kind=MissionArtifactKind.STATUS_STATE)
+        except (ActionContextError, PlanningCheckoutMissing) as exc:
+            _output_error(json_output, str(exc))
+            raise typer.Exit(1)
+    return ms
 
 
 def _enforce_emit_for_review_gate(
@@ -361,7 +343,7 @@ def _emit_actor(ms: MissionStatus, wp_id: str, to_lane: str, actor: str, *, reco
     return structured
 
 
-def _emit_result(event: Any, events_path: Path, actor: str, decided: list[authority.AuthorityDecision]) -> tuple[dict[str, object], str]:
+def _emit_result(event: Any, actor: str, decided: list[authority.AuthorityDecision]) -> tuple[dict[str, object], str]:
     """``agent status emit``'s result and its human line; the authority the move required is shown until Events 13.0.0 records it (FR-019, WP05)."""
     result: dict[str, object] = {
         "event_id": event.event_id,
@@ -369,7 +351,6 @@ def _emit_result(event: Any, events_path: Path, actor: str, decided: list[author
         "work_package_id": event.wp_id,
         "from_lane": str(event.from_lane),
         "to_lane": str(event.to_lane),
-        "status_events_path": str(events_path),
         # The output keeps echoing ``--actor`` as given; the event stores the structured actor.
         "actor": actor,
     }
@@ -439,7 +420,7 @@ def emit(
 ) -> None:
     """Emit a status transition event for a work package.
 
-    Records a lane transition in the canonical event log, validates the
+    Records a lane transition in the Mission's ledger, validates the
     transition against the state machine, materializes a snapshot, and
     updates legacy compatibility views.
 
@@ -543,18 +524,12 @@ def emit(
         if event.to_lane == Lane.FOR_REVIEW:
             record_tip_for_wp(main_repo_root, mission_slug, wp_id)
 
-        # ``transition()`` can materialize the coordination worktree and write
-        # there even when the initial aggregate read from primary during the
-        # create→first-write window. Reload so machine output points at the
-        # event log affected by this command.
-        output_feature_dir = feature_dir
         reloaded = ms
         try:
             reloaded = type(ms).load(
                 repo_root=main_repo_root,
                 mission_slug=mission_slug,
             )
-            output_feature_dir = reloaded.read_dir
         except Exception as reload_exc:  # noqa: BLE001
             logger.debug(
                 "Could not reload mission status after transition for %s: %s",
@@ -578,7 +553,7 @@ def emit(
         if claim_warning is not None and not json_output:
             typer.echo(claim_warning, err=True)
 
-        _output_result(json_output, *_emit_result(event, output_feature_dir / EVENTS_FILENAME, actor, decided))
+        _output_result(json_output, *_emit_result(event, actor, decided))
 
     except typer.Exit:
         raise
@@ -592,91 +567,6 @@ def emit(
                 raise typer.Exit(1)
         except ImportError:
             pass
-        diagnostic = exc.to_diagnostic() if isinstance(exc, EventPersistenceError) else None
-        _output_error(json_output, str(exc), diagnostic=diagnostic)
-        raise typer.Exit(1)
-
-
-@app.command()
-def materialize(
-    mission: Annotated[str | None, typer.Option("--mission", help="Mission slug (required in multi-mission repos)")] = None,
-    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable JSON output")] = False,
-) -> None:
-    """Rebuild status.json from the canonical event log.
-
-    Reads all events from status.events.jsonl, applies the deterministic
-    reducer to produce a snapshot, writes status.json, and updates legacy
-    compatibility views.
-
-    status.json is written into the checkout that holds the declared status
-    source (the write checkout, the coordination worktree, or for a landed
-    Mission the consolidated target). When no checkout holds it (the
-    coordination worktree is empty or absent, or no checkout holds the
-    Mission branch) the command refuses, writes nothing and names the remedy.
-
-    Examples:
-        spec-kitty agent status materialize
-        spec-kitty agent status materialize --mission 034-my-feature
-        spec-kitty agent status materialize --json
-    """
-    try:
-        # Resolve repo root
-        cwd = Path.cwd().resolve()
-        repo_root = locate_project_root(cwd)
-        if repo_root is None:
-            _output_error(json_output, PROJECT_ROOT_NOT_FOUND)
-            raise typer.Exit(1)
-
-        main_repo_root = get_main_repo_root(repo_root)
-
-        # Resolve feature slug
-        mission_slug = _find_mission_slug(explicit_mission=mission, json_output=json_output, repo_root=repo_root)
-
-        # The declared read source (ADR 2026-11-06-2) and the write anchor, via the aggregate.
-        ms = _resolve_mission_status_for_repo(main_repo_root, mission_slug, json_output)
-        surface = _read_surface_or_refuse(ms, json_output)
-        if surface is not None and surface.path is None:
-            # A pure ref source has no checkout to write status.json into: refuse, never
-            # report a write that did not happen.
-            _refuse_ref_surface(ms, surface, json_output, "'agent status materialize' did not write status.json")
-        feature_dir = ms.read_dir if surface is None or surface.path is None else surface.path
-
-        events_path = feature_dir / EVENTS_FILENAME
-        if not events_path.exists():
-            _output_error(
-                json_output,
-                f"No event log found at {events_path}\n"
-                "Run 'spec-kitty agent status emit' to create the first event, "
-                "or run a migration to initialize the event log.",
-            )
-            raise typer.Exit(1)
-
-        with feature_status_lock(main_repo_root, mission_lock_key(ms.read_dir, repo_root=main_repo_root)):
-            # Reduce the declared source and write status.json into its checkout
-            # (MissionStatus.materialize; a landed Mission's is the consolidated target's).
-            snapshot = ms.materialize(surface)
-
-        # Build output
-        if json_output:
-            print(json.dumps(snapshot.to_dict()))
-        else:
-            # Human-readable summary
-            wp_count = len(snapshot.work_packages)
-            event_count = snapshot.event_count
-
-            console.print(f"[green]Materialized[/green] {mission_slug}: {event_count} events -> {wp_count} WPs")
-
-            # Lane distribution
-            lane_parts = []
-            for lane_name, count in sorted(snapshot.summary.items()):
-                if count > 0:
-                    lane_parts.append(f"{lane_name}: {count}")
-            if lane_parts:
-                console.print(f"  {', '.join(lane_parts)}")
-
-    except typer.Exit:
-        raise
-    except Exception as exc:
         _output_error(json_output, str(exc))
         raise typer.Exit(1)
 
@@ -684,6 +574,18 @@ def materialize(
 # ---------------------------------------------------------------------------
 # Doctor command (WP12)
 # ---------------------------------------------------------------------------
+
+
+def _repair_ledgers_or_exit(feature_dir: Path, json_output: bool) -> list[LedgerRepair]:
+    """Repair the Mission's ledgers; a refusal is reported by its own code and exits 1."""
+    from specify_cli.core.errors import StructuredError
+    from specify_cli.status import repair_ledgers
+
+    try:
+        return list(repair_ledgers(feature_dir, actor="operator"))
+    except (StructuredError, StoreError) as exc:
+        _output_error(json_output, f"The ledgers were not repaired: {exc}")
+        raise typer.Exit(1) from exc
 
 
 @app.command()
@@ -703,6 +605,10 @@ def doctor(
             help="Threshold for stale in-progress (days)",
         ),
     ] = 14,
+    fix: Annotated[
+        bool,
+        typer.Option("--fix", help="First repair a torn last row of the Mission's ledgers (a complete unreadable line stays for you to correct)"),
+    ] = False,
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Machine-readable JSON output"),
@@ -713,14 +619,19 @@ def doctor(
     Detects project-level issues (stale claims, orphan workspaces, drift).
     Exit code 0 = healthy, 1 = issues found.
 
+    An interrupted write can leave an incomplete last row in a ledger. Reads leave it out and
+    no finding names it, but writes to the Mission are refused. --fix repairs it and says so.
+
     Examples:
         spec-kitty agent status doctor
+        spec-kitty agent status doctor --mission 034-my-feature --fix
         spec-kitty agent status doctor --mission 034-my-feature
         spec-kitty agent status doctor --stale-claimed-days 3 --json
     """
     from specify_cli.status import run_doctor
 
-    feature_dir, mission_slug, repo_root = _status_dir_for_command(mission, json_output=json_output, command="doctor")
+    feature_dir, mission_slug, repo_root = _status_dir_for_command(mission, json_output=json_output)
+    repairs = _repair_ledgers_or_exit(feature_dir, json_output) if fix else []
 
     try:
         result = run_doctor(
@@ -754,10 +665,14 @@ def doctor(
                 for f in result.findings
             ],
         }
+        if fix:
+            report["repairs"] = [asdict(repair) for repair in repairs]
         console.print_json(json.dumps(report))
     else:
         # Project-specific section
         console.print(f"\n[bold]Mission Status: {result.mission_slug}[/bold]")
+        for repair in repairs:
+            console.print(f"  Repair, {repair.summary}")
         if result.is_healthy:
             console.print("  [green]Healthy[/green]")
         else:
@@ -804,10 +719,11 @@ def lifecycle(
     whether a mission is active, recently completed, stale, abandoned, or
     now just recoverable/archive history.
     """
-    from specify_cli.status import derive_mission_lifecycle
+    from specify_cli.status import derive_mission_lifecycle, materialize_snapshot
 
-    feature_dir, mission_slug, _repo_root = _status_dir_for_command(mission, json_output=json_output, command="lifecycle")
+    feature_dir, mission_slug, _repo_root = _status_dir_for_command(mission, json_output=json_output)
     try:
+        materialize_snapshot(feature_dir)  # a Mission without a ledger is refused, not shown as one with no work
         result = derive_mission_lifecycle(feature_dir)
     except StoreError as exc:
         _output_error(json_output, str(exc))
@@ -830,7 +746,6 @@ def lifecycle(
     table.add_row("Review WPs", str(result.review_wp_count))
     table.add_row("Blocked WPs", str(result.blocked_wp_count))
     table.add_row("Terminal WPs", str(result.terminal_wp_count))
-    table.add_row("Event Log", "present" if result.has_event_log else "missing")
     table.add_row("Age", f"{result.age_days}d" if result.age_days is not None else "unknown")
     table.add_row(
         "Last Activity",
@@ -858,50 +773,21 @@ def lifecycle(
 
 
 def _collect_status_validation_findings(feature_dir: Path, result: Any) -> bool:
-    """Populate validation findings from status.events.jsonl.
+    """Populate validation findings from the Mission's served history.
 
     Returns False when there are no events to validate.
     """
-    from specify_cli.status import read_events, read_events_raw
-    from specify_cli.status import (
-        validate_done_evidence,
-        validate_event_schema,
-        validate_materialization_drift,
-        validate_timestamp_continuity,
-        validate_transition_legality,
-    )
+    from specify_cli.status import read_events, validate_done_evidence, validate_transition_legality
 
-    history_findings = _committed_history_findings(feature_dir)
-    try:
-        raw_events = read_events_raw(feature_dir)
+    status_events = [event.to_dict() for event in read_events(feature_dir)]
+    if not status_events:
+        # A Mission with no work-package move needs no lifecycle to be judged by.
+        return False
 
-        if not raw_events:
-            # An emptied or deleted log has no events to validate, but it may have lost all of them (#8096).
-            result.errors.extend(history_findings)
-            return bool(history_findings)
-
-        status_events = [event.to_dict() for event in read_events(feature_dir)]
-
-        # A log with no Work Package transition needs no lifecycle: a Mission without Work Packages is clean.
-        lifecycle = _recorded_lifecycle_or_finding(feature_dir, result) if status_events else None
-        for event in status_events:
-            result.errors.extend(validate_event_schema(event))
-
-        if lifecycle is not None:
-            result.errors.extend(validate_transition_legality(status_events, lifecycle))
-        result.errors.extend(validate_done_evidence(status_events))
-        # Clock-skew ordering anomalies are warnings, not errors (spec-kitty#4941):
-        # the reducer re-orders them correctly, but the log's timestamps are out
-        # of causal order and the operator should know. Warnings never fail validate.
-        result.warnings.extend(validate_timestamp_continuity(status_events))
-
-        # Drift detection: event log is sole authority, drift is always an error
-        drift_findings = validate_materialization_drift(feature_dir)
-        result.errors.extend(drift_findings)
-    except StoreError as exc:
-        result.errors.append(f"status.events.jsonl is corrupt: {exc}")
-
-    result.errors.extend(history_findings)
+    lifecycle = _recorded_lifecycle_or_finding(feature_dir, result)
+    if lifecycle is not None:
+        result.errors.extend(validate_transition_legality(status_events, lifecycle))
+    result.errors.extend(validate_done_evidence(status_events))
     return True
 
 
@@ -924,28 +810,6 @@ def _recorded_lifecycle_or_finding(feature_dir: Path, result: Any) -> RecordedLi
         return None
 
 
-def _committed_history_findings(feature_dir: Path) -> list[str]:
-    """An error when the working-tree log lacks events its checkout's HEAD has committed (#8096).
-
-    The continuity check cannot tell a missing event from clock skew; committed history can.
-    The question is answered by the predicate every status write asks before it commits.
-    A directory outside a git checkout has no committed history to compare and yields nothing.
-    """
-    from specify_cli.coordination.status_surface_guard import committed_events_missing_from_checkout
-    from specify_cli.coordination.transaction_errors import BookkeepingStatusSurfaceUnreadable, StatusLogDropsCommittedEvents
-    from specify_cli.status import EVENTS_FILENAME
-
-    events_path = feature_dir / EVENTS_FILENAME
-    try:
-        loss = committed_events_missing_from_checkout(events_path)
-    except BookkeepingStatusSurfaceUnreadable as exc:
-        return [f"{exc.error_code}: committed history could not be compared: {exc.reason}"]
-    if loss is None:
-        return []
-    root, missing = loss
-    return [str(StatusLogDropsCommittedEvents(worktree_root=root, events_path=events_path.resolve(), missing_event_ids=missing))]
-
-
 @app.command()
 def validate(
     mission: Annotated[
@@ -959,8 +823,8 @@ def validate(
 ) -> None:
     """Validate canonical status model integrity.
 
-    Runs all validation checks: event schema, transition legality,
-    done-evidence completeness, materialization drift, and derived-view drift.
+    Checks the Mission's served history: transition legality against the recorded
+    lifecycle, and done-evidence completeness.
 
     Exit code 0 for pass (no errors), exit code 1 for fail (any errors).
     Warnings do not cause failure.
@@ -985,7 +849,7 @@ def validate(
 
     main_repo_root = get_main_repo_root(repo_root)
     ms = _resolve_mission_status_for_repo(main_repo_root, mission_slug, json_output)
-    feature_dir = _status_path_or_refuse(ms, json_output, "validate")
+    feature_dir = _status_dir_or_refuse(ms, json_output)
 
     if not feature_dir.exists():
         msg = f"Mission directory not found: {feature_dir}"
@@ -994,7 +858,11 @@ def validate(
 
     result = ValidationResult()
 
-    has_events = _collect_status_validation_findings(feature_dir, result)
+    try:
+        has_events = _collect_status_validation_findings(feature_dir, result)
+    except StoreError as exc:
+        _output_error(json_output, str(exc))
+        raise typer.Exit(1) from exc
     if not has_events:
         if json_output:
             print(
@@ -1082,7 +950,7 @@ def reconcile(
     The canonical status model uses the event log as sole authority.
     Cross-repo drift detection via frontmatter scanning is no longer
     supported. Use ``spec-kitty agent status validate`` to check
-    event log integrity.
+    the Mission's ledger.
 
     Examples:
         spec-kitty agent status validate --mission 034-feature-name
@@ -1092,8 +960,8 @@ def reconcile(
 
     msg = (
         "The reconcile command has been removed. "
-        "The event log is now the sole authority for WP state. "
-        "Use 'spec-kitty agent status validate' to check event log integrity."
+        "The Mission's ledger is the sole authority for work-package state. "
+        "Use 'spec-kitty agent status validate' to check it."
     )
     if json_output:
         print(json.dumps({"error": msg}))

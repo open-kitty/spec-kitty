@@ -175,7 +175,7 @@ def require_lanes_json(feature_dir: Path) -> LanesManifest:
             "Run 'spec-kitty agent mission finalize-tasks' to compute execution "
             "lanes, or if the mission has already begun executing, run "
             "'spec-kitty doctor mission-state --fix --mission <slug>' to rebuild "
-            "lanes.json from the event log."
+            "lanes.json from the Mission's recorded status."
         )
     return manifest
 

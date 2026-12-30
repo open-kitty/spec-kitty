@@ -225,7 +225,7 @@ def _planning_window_starts(
     wp_ids: Sequence[str],
     events: Callable[[], Sequence[Any] | None] | None,
 ) -> dict[str, str] | None:
-    """Each work package's window start, the commit that introduced its claim on the Mission branch, or ``None``.
+    """Each work package's window start, where its recorded work window opens on the Mission branch, or ``None``.
 
     Read through the evidence axis' one decision (:func:`~specify_cli.consolidation.wp_evidence.planning_evidence_window`,
     operator ruling R2, 2026-11-27). ``None`` (the lane then authors nothing) when no event reader
@@ -253,7 +253,7 @@ def _planning_window_ends(
     wp_ids: Sequence[str],
     events: Callable[[], Sequence[Any] | None] | None,
 ) -> dict[str, str] | None:
-    """Each work package's window end, the commit on the Mission branch that introduced its newest approval, or ``None``.
+    """Each work package's window end, the Mission branch head its newest approval recorded, or ``None``.
 
     The planning lane's approval bound (review M1, mirroring ``approved_bound`` on a code lane): a
     change to an owned path after the approval is not approved authorship, so it is
@@ -277,7 +277,7 @@ def _planning_window_ends(
 class _PlanningScope:
     """Per approved work package: its ``owned_files`` and its window's commits (ruling R2).
 
-    The window holds the commits of ``<claim commit>..<approval commit>`` that descend from the claim
+    The window holds the commits of ``<window open>..<approval head>`` that descend from its open
     commit, less every merge commit (review 6): a merge that resolved a conflict lists the resolved path
     and its blob can carry a change made before the claim, so no merge is ever credited.
     """

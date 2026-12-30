@@ -103,6 +103,10 @@ jobs:
       - name: Install the locked test environment
         if: needs.build-wheel.outputs.build-required != 'false'
         run: uv sync --frozen --all-extras
+      # The fixture Mission's status lives in the Events services (#8538).
+      - name: Sync the pinned service builds
+        if: needs.build-wheel.outputs.build-required != 'false'
+        uses: ./.github/actions/sync-services
       # The verification is the test (#8457): it installs the wheel built above, alone, into a
       # fresh venv, asserts spec-kitty-runtime is absent and not imported, and requires
       # `spec-kitty next` to exit 0 with the fixture Mission's state. No second oracle here.

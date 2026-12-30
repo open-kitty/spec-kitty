@@ -19,9 +19,8 @@ Mission lane-worktree-model-hardening WP05): the source decision of a status rea
 :func:`resolve_status_surface_with_anchor` delegates its decision there and only projects it to
 the legacy path form for the callers WP06/WP07 have not moved onto the door yet. The former
 loud repository-root fallback for an EMPTY coordination worktree (Option B, ADR
-``2026-06-19-1``) is gone for status reads: an empty or unmaterialized coordination worktree
-reads the committed coordination branch, and only a branch that holds no log yet takes the
-declared pre-seed fallback to the write checkout. (The coord-*deleted* case stays a hard-fail
+``2026-06-19-1``) is gone for status reads: the Mission's status is one ledger, the same from
+every checkout. (The coord-*deleted* case stays a hard-fail
 -- :class:`CoordinationBranchDeleted`, #1848 -- because a deleted branch carrying unmerged
 status is data loss, not a degraded read.)
 
@@ -160,20 +159,6 @@ class WorktreeRegistryUnavailable(RuntimeError):
         super().__init__(f"Could not read the git worktree registry at {repo_root}: {detail}. Topology cannot be determined from path shape alone; fail closed.")
 
 
-def _target_log_shows_landing(repo_root: Path, primary_candidate: Path) -> str | None:
-    """The latest done date when the target's status log shows a landing, else ``None`` (#7433).
-
-    The one terminal-WP rule (:mod:`specify_cli.status.landing_evidence`, ADR ``2026-11-06-2``)
-    applied to the log consolidation lands on the target. ``mission_number`` plays no part
-    (#5471 assigns it to Missions that never landed). Non-raising: an absent or unreadable log
-    answers ``None`` (the ordinary flatten remedy).
-    """
-    from specify_cli.status import landing_evidence_at_target
-
-    evidence = landing_evidence_at_target(repo_root, primary_candidate)
-    return evidence.merged_at if evidence.holds else None
-
-
 class CoordinationBranchDeleted(StatusReadPathNotFound):
     """#1889 row R3: ``coordination_branch`` is declared in ``meta.json`` but the
     branch no longer exists in git (deleted), and the coord worktree is absent.
@@ -201,31 +186,14 @@ class CoordinationBranchDeleted(StatusReadPathNotFound):
         primary_candidate: Path,
     ) -> None:
         self.coordination_branch = coordination_branch
-        landed_at = _target_log_shows_landing(repo_root, primary_candidate)
-        if landed_at is not None:
-            # A landed Mission whose coordination branch consolidation removed, recorded before
-            # ``merged_at`` existed (#4090): flattening would be the wrong repair. No command
-            # stamps the landing marker (``spec-kitty upgrade`` no longer runs the backfill),
-            # so the remedy is the edit itself. The terminal-WP evidence only picks the remedy
-            # text here; the landed verdict stays ``mission_has_landed`` alone.
-            self.next_step = (
-                f"The coordination branch {coordination_branch!r} declared in "
-                f"meta.json no longer exists, and the status log on the target shows "
-                f"every work package done or canceled (last done {landed_at}) but "
-                f"meta.json has no merged_at: this Mission landed before the landing "
-                f"marker was recorded. Record the landing by hand: add "
-                f'`"merged_at": "{landed_at}"` to the Mission\'s meta.json on the target branch '
-                f"and commit it; do not drop the `coordination_branch` key."
-            )
-        else:
-            self.next_step = (
-                f"The coordination branch {coordination_branch!r} declared in "
-                f"meta.json does not exist in git (never created or deleted). "
-                f"Flatten the mission — drop the `coordination_branch` key from "
-                f"meta.json — to recover: run `spec-kitty doctor coordination --fix --mission {mission_slug}` "
-                f"to flatten automatically, or remove the key manually and run "
-                f"`spec-kitty migrate backfill-topology`."
-            )
+        self.next_step = (
+            f"The coordination branch {coordination_branch!r} declared in "
+            f"meta.json does not exist in git (never created or deleted). "
+            f"Flatten the mission — drop the `coordination_branch` key from "
+            f"meta.json — to recover: run `spec-kitty doctor coordination --fix --mission {mission_slug}` "
+            f"to flatten automatically, or remove the key manually and run "
+            f"`spec-kitty migrate backfill-topology`."
+        )
         super().__init__(
             repo_root=repo_root,
             mission_slug=mission_slug,
@@ -1369,37 +1337,28 @@ def resolve_status_surface_with_anchor(
     * ``WRITE_CHECKOUT`` / ``COORD_WORKTREE`` / ``CONSOLIDATED_TARGET``: the surface's own
       ``status.events.jsonl``;
     * ``COORD_BRANCH_REF`` (empty or unmaterialized coordination worktree): the composed
-      coordination path (the ref has no path; the door reads the committed branch);
-    * the declared pre-seed fallback: the repository root checkout's log.
+      coordination path (the ref has no path);
 
     ``primary_anchor`` is the canonical PRIMARY Mission dir (a husk surface anchors on itself).
 
     ``for_write`` keeps the placement callers' commit-ref orientation
-    (coord-artifact-single-home-01M3V4BE WP04, FR-017): no landed check, no ref probe, never a
-    fallback to the write checkout, and no side effect.
+    (coord-artifact-single-home-01M3V4BE WP04, FR-017): no landed check and no side effect.
 
     Raises FileNotFoundError when meta.json is absent.
     Raises ValueError when meta.json is malformed.
     Raises CoordinationBranchDeleted when the coordination branch was deleted without landing.
     Raises StatusReadPathNotFound when the coord-worktree mid8 cannot be derived.
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.status import decide_status_read
 
     # The one read door decides the source (ADR 2026-11-06-2, WP05): root normalization
     # (lane and coordination worktree roots re-anchor; an unreadable registry fails closed),
     # the landed check before any coordination probe, the husk rule, the stored topology,
-    # the coordination state and the declared pre-seed fallback. This function only projects
+    # and the coordination state. This function only projects
     # that decision to the legacy path form its callers read until WP06/WP07 move them onto
     # the door. The loud repository-root fallback for an EMPTY coordination worktree is gone
     # (reverses coord-artifact-single-home-01M3V4BE#C-002 / #FR-017): an empty or
-    # unmaterialized coordination worktree whose branch holds the log projects to the composed
+    # unmaterialized coordination worktree projects to the composed
     # coordination path, never to the repository root checkout's copy.
-    try:
-        decision = decide_status_read(repo_root, mission_slug, topology, for_write=for_write)
-    except StatusSurfaceRefUnreadable:
-        # The door fails closed on an unreadable coordination ref; this legacy projection
-        # keeps the path it always returned (the composed coordination path) and lets its
-        # path reader see what is on disk, until its callers migrate (WP06/WP07).
-        decision = decide_status_read(repo_root, mission_slug, topology, for_write=True)
+    decision = decide_status_read(repo_root, mission_slug, topology, for_write=for_write)
     return ResolvedStatusSurface(surface_path=decision.legacy_path, primary_anchor=decision.primary_anchor)

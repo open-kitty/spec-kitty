@@ -334,6 +334,8 @@ def archive_mission(
         # AM-4 backstop: an archive must name a human operator.
         raise MissionArchiveRefused("AM-4", "archiving requires an operator identity (--by)")
 
+    # Before the state is read: the ledger is addressed by this id, so a Mission without one is named here.
+    mission_id = _recorded_mission_id(project_root, feature_dir)
     terminal_state = terminal_state_resolver(feature_dir)
     invariants = invariants_reader(feature_dir)
 
@@ -352,7 +354,6 @@ def archive_mission(
 
     cleared = resolve_deferrals_for_cancellation(invariants, terminal_state=terminal_state)
 
-    mission_id = _recorded_mission_id(project_root, feature_dir)
     record = ArchivedMission(
         mission_id=mission_id,
         archived_by=archived_by.strip(),

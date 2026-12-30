@@ -19,21 +19,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
-from specify_cli.status.models import EventStream, ReviewOverride
-from specify_cli.status.reducer import reduce
-from specify_cli.status.store import read_event_stream
+from specify_cli.status.models import ReviewOverride
+from specify_cli.status.reducer import wp_snapshot_state
 
 
-def resolve_event_stream_review(
-    event_stream: EventStream,
-    wp_id: str,
-) -> ReviewOverride | None:
-    """Return the review override from an already-resolved event stream."""
-    snapshot = reduce(
-        event_stream.transitions,
-        event_stream.annotations,
-    ).work_packages.get(wp_id)
+def review_override_of(snapshot: Mapping[str, Any] | None) -> ReviewOverride | None:
+    """The review override one work package's served state carries, or ``None``."""
     if snapshot is None:
         return None
     review_raw = snapshot.get("review")
@@ -50,4 +43,4 @@ def resolve_snapshot_review(feature_dir: Path, wp_id: str) -> ReviewOverride | N
     snapshot entry or carries no ``review`` slot — never raises for the
     absent case.
     """
-    return resolve_event_stream_review(read_event_stream(feature_dir), wp_id)
+    return review_override_of(wp_snapshot_state(feature_dir, wp_id))

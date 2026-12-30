@@ -36,11 +36,10 @@ from typing import Any, NoReturn
 import typer
 
 from kernel.git import StatusEntry
-from mission_runtime import ActionContextError, MissionArtifactKind, MissionTopology, OwnedCheckout, placement_seam
+from mission_runtime import MissionArtifactKind, MissionTopology, OwnedCheckout, placement_seam
 from specify_cli.agent_tasks_ports import Render
 from specify_cli.coordination.surface_authority import (
     Refuse,
-    RouteToCoord,
     resolve_surface_authority,
 )
 from specify_cli.cli.commands.agent.tasks_outline import TaskIdResolutionOutcome, TaskIdResult
@@ -420,98 +419,6 @@ def _protected_branch_status_commit_error(branch: str, repo_root: Path, command:
     )
 
 
-def _coord_topology_active(repo_root: Path, mission_slug: str) -> bool:
-    """Return True if the coordination worktree exists for this mission."""
-    try:
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-        from specify_cli.lanes.branch_naming import resolve_transaction_mid8
-
-        # Authoritative topology resolver (FR-004/#1918): a coord-worktree lookup
-        # needs the REAL mid8 to name its dir. With no declared mission_id/mid8 the
-        # seam falls back to the embedded ``<slug>-<mid8>`` tail (genuine slug) and
-        # returns "" only for a legacy/flattened mission with no coord topology —
-        # exactly the historical mid8_from_slug behaviour for resolvable slugs.
-        mid8 = resolve_transaction_mid8(mission_slug, mission_id=None, mid8=None, coordination_branch=None)
-        path = CoordinationWorkspace.worktree_path(repo_root, mission_slug, mid8)
-        exists: bool = path.exists()
-        return exists
-    except Exception:
-        return False
-
-
-def _wp_file_commit_branch(main_repo_root: Path, mission_slug: str, target_branch: str) -> str:
-    """The branch the WP-file commit runs on: the one checked out in the WP file's holder (#7601).
-
-    The holder is the placement seam's ``WORK_PACKAGE_TASK`` write location
-    (``surface_root``): a default Mission's topic holder until it lands, else the
-    repository root checkout. For the repository root checkout -- every non-settled
-    Mission -- the answer is *target_branch*, the branch
-    ``_ensure_target_branch_checked_out`` already read there, so nothing is read again.
-    A topic holder's branch is read through the one shared checkout-HEAD helper
-    (``git.checkout_head.checkout_branch_or_fallback``, tracked #2453). A placement that
-    does not resolve keeps *target_branch* (operator ruling, decision
-    ``01M78JFMRQS6GE04BENPXGQX8J``, option B).
-    """
-    from specify_cli.core.paths import is_main_repo_root
-    from specify_cli.git.checkout_head import checkout_branch_or_fallback
-    from specify_cli.coordination.surface_resolver import StatusReadPathNotFound
-
-    try:
-        holder = placement_seam(main_repo_root, mission_slug).write_dir(MissionArtifactKind.WORK_PACKAGE_TASK).surface_root
-    except (ActionContextError, StatusReadPathNotFound):
-        return target_branch
-    if is_main_repo_root(holder, main_repo_root):
-        return target_branch
-    # Typed bind: the ``specify_cli.*`` follow_imports=skip boundary widens the deferred import's return to Any.
-    commit_branch: str = checkout_branch_or_fallback(holder, target_branch)
-    return commit_branch
-
-
-def _skip_target_branch_commit(repo_root: Path, mission_slug: str, commit_branch: str) -> bool:
-    """Return True when the direct WP-file commit to a protected primary must be skipped.
-
-    *commit_branch* is the branch the WP-file commit runs on
-    (:func:`_wp_file_commit_branch`): the repository root checkout's branch for every
-    non-settled Mission, a default Mission's topic branch until it lands (#7601).
-
-    NOT a routing authority (write-surface-coherence WP02 / T032 / G-1): the
-    commit DESTINATION for the WP file is owned solely by the kind authority
-    (``resolve_placement_only(kind=WORK_PACKAGE_TASK)``). This flag only decides
-    whether to SKIP the direct primary commit in the genuine protected-primary
-    case — coord topology active AND the primary ``target_branch`` is protected —
-    where committing directly to the protected ref is refused and the status
-    transition committed to the coordination branch is authoritative. It selects
-    no ref; it suppresses a commit that the protection policy would refuse anyway.
-
-    The skip/no-skip verdict is DERIVED from the single ``resolve_surface_authority``
-    rule (#2300 / contract §2 rule 1): a lifecycle/coordination kind under a
-    coordination-routing topology with a protected primary yields
-    :class:`RouteToCoord` (the redundant direct-to-protected-primary commit is
-    suppressed; the coord commit is authoritative) → skip. The coord-worktree
-    probe (``_coord_topology_active``) stands in for the coord-routing topology and
-    is evaluated FIRST so the short-circuit keeps its no-policy-I/O-on-flat-missions
-    contract (the ``ProtectionPolicy`` resolve is skipped entirely when no coord
-    worktree exists).
-    """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    # Short-circuit preserved: probe the coord worktree first; only a coord-routing
-    # mission ever reaches the protection resolve (no policy I/O on flat missions).
-    if not _tasks._coord_topology_active(repo_root, mission_slug):
-        return False
-    # ProtectionPolicy.resolve_for_mission is the sole I/O boundary (FR-007/NFR-003):
-    # config+hatch+meta reads happen once; is_protected() is I/O-free.
-    primary_protected = _tasks.ProtectionPolicy.resolve_for_mission(repo_root, mission_slug).is_protected(commit_branch)
-    verdict = resolve_surface_authority(
-        topology=MissionTopology.COORD,
-        primary_target=commit_branch,
-        primary_protected=primary_protected,
-        current_branch=commit_branch,
-        artifact_kind=MissionArtifactKind.STATUS_STATE,
-    )
-    return isinstance(verdict.non_committable, RouteToCoord)
-
-
 def _mission_identity_payload(feature_dir: Path) -> dict[str, str | int | None]:
     # ``mission_number`` is ``int | None`` on ``MissionIdentity`` (display-only,
     # ``null`` pre-merge); slug/type are ``str``. The value is threaded verbatim
@@ -601,9 +508,9 @@ def _check_unchecked_subtasks(
         return []
     from specify_cli.core.subtask_rows import (
         authored_subtask_roster,
-        unchecked_subtask_ids_from_event_stream,
+        unchecked_subtask_ids_from_state,
     )
-    from specify_cli.status import read_status_stream, resolve_status_read
+    from specify_cli.status import materialize_status, resolve_status_read
 
     roster = authored_subtask_roster(feature_dir, wp_id)
     if not roster:
@@ -612,7 +519,7 @@ def _check_unchecked_subtasks(
     # door (ADR 2026-11-06-2): the committed coordination branch when the coordination
     # worktree is empty or absent, the owned checkout's own dir for an owned run.
     surface = resolve_status_read(main_repo_root, mission_slug, owned=owned)
-    incomplete: list[str] = unchecked_subtask_ids_from_event_stream(read_status_stream(surface), wp_id, roster)
+    incomplete: list[str] = unchecked_subtask_ids_from_state(materialize_status(surface).work_packages.get(wp_id), roster)
     return incomplete
 
 

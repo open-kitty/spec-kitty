@@ -65,28 +65,12 @@ COORD_MOVED_AFTER_LANDING_EXIT_CODE = 75
 # elsewhere (75 is the code above); the operator commits inside ``kitty-specs/<mission>/`` or
 # moves the files out, then runs ``spec-kitty consolidate --resume``. Not added to ``__all__``
 # (its set is pinned); import it from ``coordination.teardown``.
-# Stable code of the FR-006 / #5651 refusal: the coordination seed commit was refused
-# (a rejecting git hook, a protection policy, a transient git failure), so the seeded
-# status files sit uncommitted in the coordination worktree. ``spec-kitty consolidate``
-# stops before any branch moves with exit 1. Nothing is deleted: the files are kept and
-# the next run retries the commit (I-SEED-10). Rendered as a SUFFIX, like the code above.
-COORD_SEED_COMMIT_REFUSED = "COORD_SEED_COMMIT_REFUSED"
-COORD_SEED_COMMIT_REFUSED_SUFFIX = f" Error code: {COORD_SEED_COMMIT_REFUSED}."
-
 # Stable code of the #6791 refusal: a ``--resume`` found a coordination record in the late window
 # (everything the coordination branch changed since the merge began) that it cannot prove landed on
 # the target, so it kept the coordination branch, worktree and marker and did NOT roll the verified
 # landing back. Exit code 1. Rendered as a SUFFIX, like the codes above.
 COORD_LATE_PROJECTION_REFUSED = "COORD_LATE_PROJECTION_REFUSED"
 COORD_LATE_PROJECTION_REFUSED_SUFFIX = f" Error code: {COORD_LATE_PROJECTION_REFUSED}."
-
-# Stable code of the #5750 refusal: the one-directory fold of a bare-slug coordination
-# Mission found an event in the composed ``<slug>-<mid8>`` directory's status log that
-# the primary Mission directory's event log lacks (or a log it cannot read), so it removed nothing.
-# ``spec-kitty consolidate`` rolls the run back and exits 1. Rendered as a SUFFIX, like
-# the codes above.
-ALIAS_STATUS_EVENTS_NOT_PRESERVED = "ALIAS_STATUS_EVENTS_NOT_PRESERVED"
-ALIAS_STATUS_EVENTS_NOT_PRESERVED_SUFFIX = f" Error code: {ALIAS_STATUS_EVENTS_NOT_PRESERVED}."
 
 # Stable code of the sibling refusal (#5651): the one-directory fold found a coordination-kind
 # file in the composed directory (a trace, a matrix, the decision log, a review cycle) that it
@@ -129,10 +113,6 @@ def error_code_suffix(code: str) -> str:
     return f" Error code: {code}."
 
 
-# Canonical status-surface filenames.
-_STATUS_EVENTS_FILENAME = "status.events.jsonl"
-_STATUS_FILENAME = "status.json"
-
 # Mission-slug path-segment guard diagnostic prefix.
 _SAFE_PATH_SEGMENT_DIAGNOSTIC = "Mission slug is not a single safe path segment"
 
@@ -157,8 +137,6 @@ __all__ = [
     "TARGET_BRANCH_CONTENT_CONFLICT",
     "TARGET_BRANCH_CONTENT_CONFLICT_HEADER",
     "TARGET_BRANCH_CONTENT_CONFLICT_REMEDIATION_UPDATE",
-    "_STATUS_EVENTS_FILENAME",
-    "_STATUS_FILENAME",
     "_SAFE_PATH_SEGMENT_DIAGNOSTIC",
     "LINEAR_HISTORY_REJECTION_TOKENS",
     "MissionBranchBlocker",

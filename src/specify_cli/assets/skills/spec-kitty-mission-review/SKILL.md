@@ -68,13 +68,11 @@ Note the `baseline_merge_commit` (the SHA of the PR that preceded this mission,
 if present) and `mission_type`. These anchor every git diff you will run.
 
 ```bash
-# Scan the event log for the full state machine history, read from the
-# target branch (never from a checkout's working tree)
-git show <target-branch>:kitty-specs/<slug>/status.events.jsonl
-# or, through the CLI's status read door:
+# Read the full history of lane moves, then the current status
+spec-kitty events tail --mission <slug> --log status --once --json
 spec-kitty agent tasks status --mission <slug> --json
 
-# Self-approved WPs are not in that file; this lists them
+# Self-approved WPs
 spec-kitty agent status doctor --mission <slug>
 ```
 
@@ -240,7 +238,7 @@ does — the mission merged). The question is: **does the test actually constrai
 the behavior the FR requires?**
 
 A test that creates a synthetic fixture with `status: done` in frontmatter
-when real status is stored in `status.events.jsonl` does not test what the FR
+when real status is recorded in the Mission's ledger does not test what the FR
 requires. It tests an imagined model that does not exist in production. This is
 the "passing test, failing system" failure mode.
 
@@ -745,8 +743,8 @@ lists the missions whose last capture failed; the error of `retrospect create` s
 
 2. **Every finding must cite its evidence.** "I believe the test is inadequate"
    is not a finding. "Test at `tests/foo.py:42` creates a synthetic WP with
-   `status: done` in frontmatter; real missions store status in
-   `status.events.jsonl`; the test would pass if the implementation code were
+   `status: done` in frontmatter; real missions record status in
+   the Mission's ledger; the test would pass if the implementation code were
    deleted" is a finding.
 
 3. **Absence is evidence.** A file that the spec required to change but shows

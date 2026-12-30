@@ -2,7 +2,7 @@
 
 Mission next-committed-state-authority-01M1CA8W (issues #2947, #3780), WP01
 IC-01/IC-02. Factors ONE authority atom that both fixes in this mission
-consume (D11, DIRECTIVE_044): a single status reduction per WP yielding lane
+consume (D11, DIRECTIVE_044): a single status read per WP yielding lane
 + ``reason_source``, folded through the shipped
 ``specify_cli.status_lanes.is_acceptable_ending`` /
 ``has_operator_provenance`` authority — consumed here, never reimplemented
@@ -20,18 +20,17 @@ after (D9/D14). This is intentional and fail-safe (a missing/corrupt file on
 that surface degrades rather than reading a stale ref), but a later reader
 should not infer git-commit-level immutability from "committed" here.
 
-Fail-loud contract (D6/C-003): a genuinely-absent committed status event log
+Fail-loud contract (D6/C-003): a Mission with no ledger
 raises :class:`~specify_cli.status.lane_reader.CanonicalStatusNotFoundError`
 — this module's ``_require_event_log`` mirrors
 ``specify_cli.status.lane_reader._require_event_log`` exactly. A naive
 ``wp_snapshot_state`` swap would swallow this silently (see
 ``research.md``/``tracer-design-decisions.md`` D6) — that trap is why the
-gate is explicit and separate from the reduction below.
+gate is explicit and separate from the read below.
 
-Single-reduction contract (C-004): each public function performs exactly ONE
-``reduce()`` call per read. ``wp_ending`` reduces once per WP;
-``mission_terminal_verdict`` reduces once for the WHOLE mission and folds
-every WP from that single reduced snapshot (never re-reducing per WP).
+Single-read contract (C-004): each public function reads the served status exactly
+ONCE. ``mission_terminal_verdict`` reads it once for the WHOLE mission and judges
+every WP from that one snapshot.
 
 Primary-surface contract (D9/D14/BLOCKER-1, unified #3829 items 1+4):
 ``mission_terminal_verdict`` anchors BOTH reads —
@@ -70,8 +69,7 @@ from specify_cli.status import (
     CanonicalStatusNotFoundError,
     Lane,
     has_event_log,
-    read_event_stream,
-    reduce,
+    materialize_snapshot,
 )
 from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
 
@@ -148,8 +146,7 @@ def wp_ending(feature_dir: Path, wp_id: str) -> WpEnding:
     committed event log at all.
     """
     _require_event_log(feature_dir)
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+    snapshot = materialize_snapshot(feature_dir)
     return _fold_wp_state(snapshot.work_packages.get(wp_id))
 
 
@@ -244,8 +241,7 @@ def mission_terminal_verdict(repo_root: Path, mission_slug: str, owned: OwnedChe
     if not has_event_log(feature_dir):
         return "none"
 
-    stream = read_event_stream(feature_dir)
-    snapshot = reduce(stream.transitions, stream.annotations)
+    snapshot = materialize_snapshot(feature_dir)
     if not snapshot.work_packages:
         return "none"
 

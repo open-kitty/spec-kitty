@@ -69,7 +69,7 @@ def _commit_feature_file(
     time) can safely treat any raise here as a hard failure.
 
     #2693: ``file_paths`` is a tuple so the whole create-owned generated set
-    (``meta.json`` + ``status.events.jsonl`` + ``tasks/README.md`` +
+    (``meta.json`` + ``tasks/README.md`` +
     ``tasks/.gitkeep``) lands in a SINGLE commit rather than committing
     ``meta.json`` alone and leaving the rest untracked. ``safe_commit`` stages
     exactly these paths, so the commit is transactionally complete over the
@@ -201,37 +201,13 @@ def _build_create_result(
     coordination_branch_created: bool,
     resolved_root: Path,
     owned_create_root: OwnedCreateRoot | None,
-    status_log_path: Path | None = None,
 ) -> MissionCreationResult:
-    """Build the final result (section 10, T051).
-
-    ``status_log_path`` (T031): the ``status.events.jsonl`` a reader should
-    follow for this create -- the coordination Mission dir's copy for an
-    UNOWNED coordination-routed create (already committed separately, on the
-    coordination branch, unconditionally), ``scaffold.feature_dir``'s for
-    every other topology (unchanged, C-008) -- including an OWNED
-    coordination-routed create (review cycle 2, B5' ruling reversed): the
-    caller never passes a non-``None`` ``status_log_path`` for one (the
-    coordination surface is never seeded when ``owned`` is set), but
-    ``owned_create_root is None`` is checked explicitly here too, not only
-    relied on transitively, so this function's own invariant holds even if a
-    future caller's wiring drifts. Defaults to the latter.
-    """
-    # This site keys on the seeded status log, not on the topology:
-    # a skipped coordination seed leaves ``status_log_path`` unset.
-    coordination_routed = status_log_path is not None and owned_create_root is None
-    log_path = status_log_path if status_log_path is not None else scaffold.feature_dir / "status.events.jsonl"
-    # The coordination log already committed separately (unconditionally,
-    # outside the target scaffold commit's own bootstrap-skip handling, T032),
-    # so a coordination-routed create's skipped-scaffold list never repeats it
-    # -- it was never part of the target scaffold tuple.
+    """Build the final result (section 10, T051)."""
     created_files, uncommitted_files = created_file_sets(
         spec_file=scaffold.spec_file,
         meta_file=scaffold.feature_dir / "meta.json",
         tasks_readme=scaffold.tasks_readme,
         tasks_gitkeep=scaffold.feature_dir / "tasks" / ".gitkeep",
-        log_path=log_path,
-        coordination_routed=coordination_routed,
         scaffold_commit_skipped=commit_outcome.scaffold_commit_skipped,
     )
 

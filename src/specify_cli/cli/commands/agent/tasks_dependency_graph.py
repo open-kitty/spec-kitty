@@ -159,9 +159,8 @@ def _coordination_branch(main_repo_root: Path, mission_slug: str) -> str | None:
 def _lane_syncs_from(main_repo_root: Path, mission_slug: str, check_branch: str) -> bool:
     """Whether re-entering a WP of this Mission merges *check_branch* into its lane (the lane sync point).
 
-    Re-entering a WP (``agent action implement``) commits its claim on the coordination
-    branch and then merges that branch into the lane (``_commit_workflow_change`` ->
-    ``sync_lane_after_coordination_commit``). That refreshes the lane from
+    Re-entering a WP (``agent action implement``) records its claim and then merges
+    the coordination branch into the lane (``sync_lane_after_claim``). That refreshes the lane from
     *check_branch* only when *check_branch* IS that coordination branch.
     """
     coord_branch = _coordination_branch(main_repo_root, mission_slug)
@@ -169,20 +168,13 @@ def _lane_syncs_from(main_repo_root: Path, mission_slug: str, check_branch: str)
 
 
 def _read_wp_lanes(feature_dir: Path) -> dict[str, Lane]:
-    """Each WP's lane from the canonical event log; empty when it cannot be read."""
+    """Each WP's lane from the served status; empty when it cannot be read."""
     try:
-        from specify_cli.status import read_events as _dw_read_events
-        from specify_cli.status import reduce as _dw_reduce
+        from specify_cli.status import materialize_snapshot
 
-        _dw_events = _dw_read_events(feature_dir)
-        _dw_snapshot = _dw_reduce(_dw_events) if _dw_events else None
-        _dw_lanes: dict[str, Lane] = {}
-        if _dw_snapshot:
-            for _dw_wp_id, _dw_state in _dw_snapshot.work_packages.items():
-                _dw_lanes[_dw_wp_id] = Lane(_dw_state.get("lane", Lane.PLANNED))
+        return {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(feature_dir).work_packages.items()}
     except Exception:
-        _dw_lanes = {}
-    return _dw_lanes
+        return {}
 
 
 def compute_incomplete_dependents(wp_id: str, feature_dir: Path, graph: dict[str, list[str]]) -> list[str]:
@@ -255,8 +247,8 @@ def _check_dependent_warnings(repo_root: Path, mission_slug: str, wp_id: str, ta
     # the coordination worktree's event log for a coord-topology mission.
     feature_dir = placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
     # WP06 / FR-004 / C-001 per-leg split: build_dependency_graph reads tasks/ from PRIMARY
-    # (WORK_PACKAGE_TASK-partition); compute_incomplete_dependents reads status.events.jsonl
-    # from the coord-aware feature_dir above.  Do NOT change build_dependency_graph's signature
+    # (WORK_PACKAGE_TASK-partition); compute_incomplete_dependents reads the served status
+    # through the coord-aware feature_dir above.  Do NOT change build_dependency_graph's signature
     # — route by passing primary_dir at the CALLER only. The out-of-loop callers (policy/
     # merge_gates) now apply this SAME per-leg reroute at their own call sites (#3439 / FR-003
     # /FR-005 lifted the earlier C-009 deferral).

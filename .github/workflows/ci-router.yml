@@ -420,7 +420,6 @@ jobs:
             cli_cmd_merge_driver:
               - '**/specify_cli/cli/commands/merge_driver.py'
             cli_cmd_status:
-              - '**/specify_cli/cli/commands/materialize.py'
               - '**/specify_cli/cli/commands/_decisions_doctor.py'
             cli_cmd_plugin:
               - '**/specify_cli/cli/commands/plugin.py'
@@ -592,12 +591,12 @@ jobs:
               # through the contract_tools group below.
               - 'contracts/fixtures/**'
             # Mission-state group (#5864): NON-src (not in the unmatched loop); gates only `mission-state audit`.
-            # Every file of a Mission can change what `doctor mission-state --audit` reports (status.json against
+            # Every file of a Mission can change what `doctor mission-state --audit` reports (status.json,
             # its event log, meta.json, lanes.json, WP frontmatter), and the `corpus` globs above name only the
-            # planning leaves, so a status-only diff used to select no job and a drifted snapshot landed unchecked (#5862).
+            # planning leaves, so a status-only diff used to select no job and a damaged status file landed unchecked (#5862).
             # #6058: the audit's verdict also depends on its inputs, not only on Mission files. Commit 2e97550eb
-            # bumped the reducer (spec-kitty-events) through pyproject.toml/uv.lock/the compatibility manifest and
-            # changed no Mission file, so main went red unseen. The group therefore also names: the reducer
+            # bumped spec-kitty-events through pyproject.toml/uv.lock/the compatibility manifest and
+            # changed no Mission file, so main went red unseen. The group therefore also names: the
             # dependency manifests, this workflow and the report renderer, and the modules the audit actually
             # EXECUTES (a call trace of `doctor mission-state --audit`, not the ~534-module import graph).
             # `**/`-prefixed, never `src/...`, so the group stays non-src (like contract_tools above); the paths
@@ -1232,10 +1231,8 @@ jobs:
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
       # The pinned contract tools remain verified; no implicit install in this step.
-      - name: Sync the pinned service extras
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
       - name: Run architectural fast gates
         run: |
           uv run --frozen --no-sync python -m pytest tests/architectural \
@@ -1350,6 +1347,8 @@ jobs:
           python-version: '3.12'
       - name: Sync dev environment
         run: uv sync --frozen --all-extras
+      - name: Sync the pinned services and their extras
+        uses: ./.github/actions/sync-services
       # Scan-scope selection (#6994, #6999): a diff that matches only the arch_scan_scope group runs, in this
       # leg, only the gates whose declared scan scope it touches; a code diff runs the whole leg. A proven
       # prose-only diff (#4842) is narrowed the same way, to the gates that read the comment text it edits
@@ -1549,6 +1548,8 @@ jobs:
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
       - name: Install dependencies
         run: uv sync --frozen --all-extras
+      - name: Sync the pinned services and their extras
+        uses: ./.github/actions/sync-services
       - name: Run tests
         run: |
           uv run --frozen --no-sync pytest tests/e2e tests/acceptance/test_first_run_path.py -q
@@ -1559,8 +1560,6 @@ jobs:
   # outside the module matrix. The charter_pack_cutover acceptance files and the
   # TestShippedProfilesPerformance class left with the governance package
   # (mission core-consumes-only-01MA3P9W, FR-001).
-  # tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py (#5579) is listed as well: its
-  # module row deselects the corpus marker, so no other required job runs it.
   # The mission-status reality check and its payload helper (#5558, #5838) were retired with Core's
   # 0.1 Python mission-status reader at the Events 13 cut (Operator ruling 2026-12-28), so this job
   # no longer reads the pinned service extras. test_example_round_trip.py is now the only corpus-marked
@@ -1587,12 +1586,13 @@ jobs:
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
       - name: Install dependencies
         run: uv sync --frozen --all-extras
+      - name: Sync the pinned services and their extras
+        uses: ./.github/actions/sync-services
       - name: Run tests
         run: |
           uv run --frozen pytest -rs -m "corpus and not windows_ci" \
             tests/contract/test_example_round_trip.py \
-            tests/integration/test_mission_review_contract_gate.py \
-            tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py
+            tests/integration/test_mission_review_contract_gate.py
 
   # Core's contract check against Events (#5558; Events 13 cut, Operator ruling 2026-12-28): the generated
   # mission-write and mission-status clients driven by Core's seams against the pinned write and read services
@@ -1699,18 +1699,16 @@ jobs:
 
   # The Mission-state audit (#5864). The upgrade witness used to audit the checkout's whole kitty-specs/
   # with this command and gate, but it runs only when upgrade code changes, so a Mission that landed with a
-  # drifted status.json (SNAPSHOT_DRIFT, #5862) went red on the next unrelated upgrade PR instead of its own.
+  # damaged status.json (#5862) went red on the next unrelated upgrade PR instead of its own.
   # The witness now pins the gate on a frozen corpus
   # (tests/upgrade/preview_support/test_public_witnesses.py::test_original_blocker_gate_on_frozen_corpus,
-  # #5865); this job owns the live corpus. The corpus jobs do not catch it: the reality check passes on a
-  # drifted snapshot. This job runs the same audit on every kitty-specs/ change: about 20-30 s of audit after
+  # #5865); this job owns the live corpus. The corpus jobs do not catch it: the reality check does not
+  # read it. This job runs the same audit on every kitty-specs/ change: about 20-30 s of audit after
   # the environment install, against the 4 upgrade shards or the corpus-blocking job (5-10 min). It is
   # read-only. The audit step always reports (#6058): it captures the auditor's exit code instead of letting
   # `bash -e` abort on it, prints every blocker (error severity or a BLOCKER_CODES code)
   # to the log and the step summary through scripts/ci/mission_state_audit_report.py, uploads the JSON report
-  # as an artifact, and then fails with the audit's own status. The fix for SNAPSHOT_DRIFT is
-  # `spec-kitty agent status materialize --mission <slug>`, unless many unrelated Missions drift at once (suspect
-  # a reducer or dependency change first). Pinned by tests/ci/test_mission_state_audit_routing.py and
+  # as an artifact, and then fails with the audit's own status. Pinned by tests/ci/test_mission_state_audit_routing.py and
   # tests/ci/test_mission_state_audit_step.py.
   mission-state-audit:
     name: mission-state audit

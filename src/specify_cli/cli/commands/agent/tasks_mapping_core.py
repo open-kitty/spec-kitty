@@ -21,8 +21,7 @@ Design (functional core / imperative shell):
 * :func:`plan_mapping` is **PURE** (INV-4) — no filesystem, git, status-emission,
   rendering, or clock access — and returns a :class:`MappingPlan`:
   - ``to_write`` — the per-WP merged ``requirement_refs`` the shell writes to
-    frontmatter (empty in ``tracker_only`` mode — that mode touches only
-    ``tracker_refs``, a shell concern).
+    frontmatter.
   - ``offenders`` — the PRE-write new-ref validation buckets (``malformed`` from
     the format check, ``unknown_spec_id`` from the spec-membership check). The
     shell gates on these BEFORE the write loop, so a bad new ref refuses with NO
@@ -46,10 +45,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from specify_cli.requirement_mapping import RequirementKinds, compute_coverage, grammar
-
-# Operator-facing mode token (data-model §MappingRequest) whose merge arm writes
-# no ``requirement_refs`` — only ``tracker_refs`` (persisted by the shell).
-TRACKER_ONLY_MODE = "tracker_only"
 
 
 @dataclass(frozen=True)
@@ -76,7 +71,6 @@ class MappingRequest:
     existing_all_refs: dict[str, list[str]]
     # tasks.md-parsed refs per WP — the union-merge fallback when frontmatter empty.
     tasks_md_refs: dict[str, list[str]]
-    mode: str
     replace: bool
     #: The requirement kinds the Mission Type declares (#8389): the only kinds the grammar recognises.
     kinds: RequirementKinds
@@ -244,8 +238,7 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
     """Decide the requirement mapping purely (FR-005 / FR-006 / FR-010 / FR-019).
 
     Computes the PRE-write offender buckets over the supplied new refs, the
-    per-WP append-only merged ``to_write`` (skipped entirely in
-    ``tracker_only`` mode), the ``--replace``-only ``replaced_refs_removed``,
+    per-WP append-only merged ``to_write``, the ``--replace``-only ``replaced_refs_removed``,
     and the projected ``unmapped_gated`` coverage — with NO side effects (INV-4).
     The shell applies the write and runs the post-write stale gate at their
     original positions.
@@ -255,19 +248,18 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
 
     to_write: dict[str, list[str]] = {}
     replaced_refs_removed: dict[str, list[str]] = {}
-    if req.mode != TRACKER_ONLY_MODE:
-        for wp_id, new_refs in req.new_mappings.items():
-            existing = req.existing_all_refs.get(wp_id, [])
-            written = _merge_refs(
-                new_refs=new_refs,
-                existing=existing,
-                tasks_md_fallback=req.tasks_md_refs.get(wp_id, []),
-                replace=req.replace,
-                kinds=req.kinds,
-            )
-            to_write[wp_id] = written
-            if req.replace:
-                replaced_refs_removed[wp_id] = _replaced_items_removed(existing, written, req.kinds)
+    for wp_id, new_refs in req.new_mappings.items():
+        existing = req.existing_all_refs.get(wp_id, [])
+        written = _merge_refs(
+            new_refs=new_refs,
+            existing=existing,
+            tasks_md_fallback=req.tasks_md_refs.get(wp_id, []),
+            replace=req.replace,
+            kinds=req.kinds,
+        )
+        to_write[wp_id] = written
+        if req.replace:
+            replaced_refs_removed[wp_id] = _replaced_items_removed(existing, written, req.kinds)
 
     projected: dict[str, list[str]] = {**req.existing_all_refs, **to_write}
     coverage = compute_coverage(projected, set(req.spec_gated_ids), kinds=req.kinds)

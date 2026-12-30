@@ -557,8 +557,8 @@ def get_status_read_root(start: Path | None = None) -> Path:
 
     Prefers the *current worktree root* over the primary checkout so that
     ``spec-kitty agent tasks status`` invoked from a detached worktree reads
-    THAT worktree's ``status.events.jsonl``, not the primary checkout's
-    potentially-divergent state.  This is the fix for #984.
+    the Mission directory of THAT worktree, not the primary checkout's
+    potentially-divergent copy.  This is the fix for #984.
 
     Algorithm:
       1. Walk ancestors from ``start`` (or ``Path.cwd()``).

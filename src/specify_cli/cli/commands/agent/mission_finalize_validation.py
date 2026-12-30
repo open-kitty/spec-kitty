@@ -284,7 +284,7 @@ def _frontmatter_fallback_dependencies(wp_files: list[Path], explicit_ids: set[s
             wp_meta, _ = _mf._read_wp_frontmatter(wp_file)
         except (FrontmatterError, ValidationError, OSError, UnicodeDecodeError, StoreError):
             # _read_wp_frontmatter resolves runtime fields from the status
-            # snapshot, so a corrupt or symlinked status.events.jsonl raises
+            # snapshot, so a refused status read raises
             # StoreError (not an OSError); like the bootstrap reader, skip the
             # WP rather than become a second crash point (#5448).
             continue

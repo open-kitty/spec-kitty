@@ -83,7 +83,10 @@ def _mixed_lanes(
 def _mixed_lane_recovery(reason: UnattributableReason, wp_id: str) -> str:
     """Recovery for one mixed-lane REFUSE reason — never one that cannot succeed (FR-012)."""
     if reason is UnattributableReason.EVENTS_UNREADABLE:
-        return f"Recovery: repair the mission's status event log (status.events.jsonl) so it reads cleanly, {_RECOVERY_TAIL}; this refusal cannot be overridden"
+        return (
+            f"Recovery: clear what the reading error names (`spec-kitty service status --service read-service`), "
+            f"{_RECOVERY_TAIL}; this refusal cannot be overridden"
+        )
     if reason is UnattributableReason.SPINE_UNREADABLE:
         return f"Recovery: repair the lane branch so its git history reads from the coordination base, {_RECOVERY_TAIL}; this refusal cannot be overridden"
     if reason is UnattributableReason.CANCELED_LANE_CONTENT:
@@ -100,7 +103,7 @@ def _mixed_lane_recovery(reason: UnattributableReason, wp_id: str) -> str:
             f"absent or superseded, then {_attest_tail(wp_id)}"
         )
     return (
-        "This attribution evidence cannot appear later (the event log is append-only), so re-running alone "
+        "This attribution evidence cannot appear later (the ledger is append-only), so re-running alone "
         f"cannot clear it. Recovery: verify by hand that {wp_id}'s canceled content is absent or superseded on "
         f"the lane, then {_attest_tail(wp_id)}"
     )
@@ -778,8 +781,8 @@ def _unreadable_canceled_dependency_clause(lane: _UnreadableCanceledLane, repo_r
     if lane.events_unreadable:
         return (
             f"fully-canceled lane {lane_id} (branch '{branch}') is a dependency of a live lane but its branch is missing, "
-            f"and the status event log could not be read to prove the lane never started ({lane.log_detail}). "
-            "Recovery: repair or restore the Mission's status.events.jsonl (for example from git history), "
+            f"and the Mission's recorded status could not be read to prove the lane never started ({lane.log_detail}). "
+            "Recovery: clear what the reading error names (`spec-kitty service status --service read-service` shows the service that answers it), "
             "then re-run `spec-kitty consolidate`"
         )
     head = (

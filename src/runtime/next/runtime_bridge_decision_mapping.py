@@ -250,7 +250,7 @@ def _count_acceptable_endings(
 def _board_or_path_snapshots(lane_read_dir: Path, board: BoardStatus | None) -> Mapping[str, Mapping[str, Any]] | None:
     """The reduced WP states, or ``None`` when there is no status log (both forms)."""
     if board is not None:
-        return board.wp_states if board.has_log else None
+        return board.wp_states
     try:
         snapshots: Mapping[str, Mapping[str, Any]] = get_all_wp_snapshots(lane_read_dir)
     except CanonicalStatusNotFoundError:
@@ -462,8 +462,7 @@ def _wp_task_surface_error(
     task file was removed on purpose, and a canceled WP never counts toward
     completion.
 
-    Lanes come from ``board`` when given (a board with no log reports no error, as an absent
-    log does in the Path form), else from ``status_dir``.
+    Lanes come from ``board`` when given, else from ``status_dir``.
     """
     from runtime.next.prompt_builder import read_wp_task
 
@@ -487,7 +486,7 @@ def _surface_error_lanes(status_dir: Path | None, board: BoardStatus | None) -> 
     from specify_cli.status import get_all_wp_lanes
 
     if board is not None:
-        return board.lanes if board.has_log else None
+        return board.lanes
     if status_dir is None:
         raise ValueError("_wp_task_surface_error needs status_dir or board")
     try:
@@ -596,25 +595,21 @@ def _status_surface_unreadable_block(mission_slug: str, exc: Exception) -> _WpBo
 
 
 def _board_status_or_block(mission_slug: str, surface: StatusReadSurface) -> BoardStatus | _WpBoardAction:
-    """Read the board from the door's surface, or the named block when its ref cannot be read.
+    """Read the board from the door's surface, or the named block when the status read is refused.
 
-    A ref surface without a prefetched read (e.g. ``MISSION_BRANCH_REF``) reads its ref here, so a
-    deleted or unreadable Mission topic branch raises at this point, not in the door. It gets the
-    same named block as the door's own ref-unreadable arm (:func:`_board_surface`), never a
-    traceback out of ``decide_next``.
+    The block is the door's own (:func:`_board_surface`), never a traceback out of ``decide_next``.
     """
     from runtime.next.board_status import board_status_from_surface
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
+    from specify_cli.status import StoreError
 
     try:
         return board_status_from_surface(surface)
-    except StatusSurfaceRefUnreadable as exc:
+    except StoreError as exc:
         return _status_surface_unreadable_block(mission_slug, exc)
 
 
 def _read_board_surface(mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> StatusReadSurface | _WpBoardAction:
     """The board's own door read (no bootstrap read carried), or the block/decline for its error."""
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted, WorktreeRegistryUnavailable
     from mission_runtime import StatusReadPathNotFound
     from specify_cli.status import resolve_status_read
@@ -623,7 +618,7 @@ def _read_board_surface(mission_slug: str, repo_root: Path, owned: OwnedCheckout
         return resolve_status_read(repo_root, mission_slug, owned=owned)
     except CoordinationBranchDeleted as exc:
         return _coord_unreadable_block(mission_slug, exc, exc.next_step)
-    except (StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
+    except WorktreeRegistryUnavailable as exc:
         return _status_surface_unreadable_block(mission_slug, exc)
     except (StatusReadPathNotFound, FileNotFoundError):
         return _WP_BOARD_DECLINE
@@ -641,13 +636,12 @@ def _board_surface(
     of its own (:func:`_read_board_surface`).
 
     * A deleted coordination branch keeps today's flatten block (its own ``next_step``).
-    * An unreadable ref or worktree registry is a named block, never a traceback.
+    * A refused status read or an unreadable worktree registry is a named block, never a traceback.
     * A Mission the door cannot find declines, as the old ``ActionContextError`` arm did.
     * An unmaterialized coordination worktree keeps today's "materialize it" block (FR-002),
       decided from the door's own fact, not from a placement-seam raise; an empty worktree
       reads the committed branch and dispatches from its lanes (#7507).
-    * An owned checkout whose coordination workspace is not materialized (a ref source or the
-      declared pre-seed fallback) declines: dispatch never runs from a missing owned
+    * An owned checkout whose coordination workspace is not materialized (a ref source) declines: dispatch never runs from a missing owned
       workspace (FR-006); bootstrap owns the typed refusal.
     """
     from specify_cli.status import StatusReadSource
@@ -655,7 +649,7 @@ def _board_surface(
     surface = status_read.surface if status_read is not None else _read_board_surface(mission_slug, repo_root, owned)
     if isinstance(surface, _WpBoardAction):
         return surface
-    if owned is not None and (surface.source is StatusReadSource.COORD_BRANCH_REF or surface.fallback_reason is not None):
+    if owned is not None and surface.source is StatusReadSource.COORD_BRANCH_REF:
         return _WP_BOARD_DECLINE
     refusal = surface.unmaterialized_refusal()
     if refusal is not None:

@@ -50,7 +50,6 @@ __all__ = [
     "created_file_sets",
     "decide_protected_mint",
     "is_abandoned",
-    "is_coordination_routed",
     "is_same_mission_type",
     "lanes_create_refused",
     "meta_flag_patch",
@@ -207,21 +206,6 @@ def decide_protected_mint(facts: ProtectedMintFacts) -> ProtectedMintDecision | 
             "--commit-to-target to commit directly onto the target.",
         )
     return Mint(facts.branch_name)
-
-
-# ---------------------------------------------------------------------------
-# Coordination-routed scaffold (defined once)
-# ---------------------------------------------------------------------------
-
-
-def is_coordination_routed(*, mints_coordination: bool, owned: bool) -> bool:
-    """True when the create's status log lives on the coordination surface (D6).
-
-    *mints_coordination* is ``topology_mints_coordination_branch(topology)``
-    (the topology authority). An owned create is never coordination-routed
-    (INV-COORD-HOME residual): its status log stays in the owned checkout.
-    """
-    return mints_coordination and not owned
 
 
 # ---------------------------------------------------------------------------
@@ -417,24 +401,13 @@ def created_file_sets(
     meta_file: Path,
     tasks_readme: Path,
     tasks_gitkeep: Path,
-    log_path: Path,
-    coordination_routed: bool,
     scaffold_commit_skipped: bool,
 ) -> tuple[list[Path], list[Path]]:
-    """``(created_files, uncommitted_files)`` of a create result.
-
-    A coordination-routed create's status log is committed separately on the
-    coordination branch, so it is created but never in the skipped target
-    scaffold.
-    """
+    """``(created_files, uncommitted_files)`` of a create result."""
     created_files = [spec_file, meta_file, tasks_readme]
-    if coordination_routed:
-        created_files.append(log_path)
     uncommitted_files = [spec_file]
     if scaffold_commit_skipped:
         skipped_scaffold = [meta_file, tasks_readme, tasks_gitkeep]
-        if not coordination_routed:
-            skipped_scaffold.append(log_path)
         created_files.extend(path for path in skipped_scaffold if path not in created_files)
         uncommitted_files.extend(skipped_scaffold)
     return created_files, uncommitted_files

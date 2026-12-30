@@ -19,11 +19,10 @@ This module turns those files into a :class:`RecordedLifecycle` (initial state,
 states, expanded edges with their guards) and :class:`GuardDefinition` values, and
 refuses by name what this Core cannot execute, creating nothing:
 
-* ``LIFECYCLE_NOT_RECORDABLE`` (spec C-005): a state Events 12 cannot record (one
-  outside ``spec_kitty_events.diary.Lane`` less ``genesis`` and ``uninitialized``),
-  or an ``initial`` other than the one Events 12 seeds, both read from the installed
-  package's public API at run time. An edge Events 12 cannot record unforced is
-  refused at the move, by ``move-task`` (Operator ruling, 25 Dec 2026).
+* ``LIFECYCLE_NOT_RECORDABLE``: a state outside Core's own nine
+  (:data:`specify_cli.status_lanes.CANONICAL_LANES`), or an ``initial`` other than
+  ``planned``. The limit is Core's, not the Events services'; any edge between
+  states Core holds is recorded.
 * ``GUARD_BUILTIN_UNKNOWN``: a ``builtin:`` outside the seven of ``guard.schema.json``.
 * ``GUARD_ASSET_MALFORMED`` (FR-006): an ``asset:`` guard whose asset the definition
   carries but whose ``executable`` this Core cannot run as declared (a runtime it does
@@ -76,11 +75,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Protocol
 
-from spec_kitty_events.diary import Lane as _EventsLane
-
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT, MissionRuntimeError
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
 from runtime.next.transition_actions import ON_TRANSITION, TransitionAction, read_transition_actions
+from specify_cli.status_lanes import CANONICAL_LANES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -185,23 +183,11 @@ _REFERENCE_KEYWORDS: frozenset[str] = frozenset({"$ref", "$dynamicRef", "$dynami
 _NON_RE2 = re.compile(r"\(\?[=!]|\(\?<[=!]|\(\?P=|\\[1-9]|\\k<")
 
 
-def _events_accepts_first_move(lane: _EventsLane) -> bool:
-    """Whether Events 12 records ``lane`` as a work package's first state, asked through its public API.
-
-    The payload is built without validation: ``validate_transition`` reads only the lanes,
-    ``force``, ``reason`` and ``review_ref``, and a first move needs none of the evidence a
-    validated payload would demand.
-    """
-    from spec_kitty_events import StatusTransitionPayload, validate_transition  # noqa: PLC0415 -- read once, at import
-
-    probe = StatusTransitionPayload.model_construct(from_lane=None, to_lane=lane, force=False, reason="probe", review_ref="probe")
-    return validate_transition(probe).valid
-
-
-#: Events 12's recordable states: its lanes less the two that are never a Work Package's standing.
-_RECORDABLE_STATES: frozenset[str] = frozenset(lane.value for lane in _EventsLane if lane not in (_EventsLane.GENESIS, _EventsLane.UNINITIALIZED))
-#: Events 12's initial state: the lanes its public ``validate_transition`` accepts, unforced, as a first move.
-_RECORDABLE_INITIAL: frozenset[str] = frozenset(lane.value for lane in _EventsLane if lane.value in _RECORDABLE_STATES and _events_accepts_first_move(lane))
+#: The states Core's own status types can hold (:data:`specify_cli.status_lanes.CANONICAL_LANES`). The
+#: Events services record any state; this limit is Core's and goes when Core stops typing states by name.
+_HOLDABLE_STATES: frozenset[str] = frozenset(CANONICAL_LANES)
+#: The one state Core starts a work package in.
+_INITIAL_STATE = "planned"
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +196,7 @@ _RECORDABLE_INITIAL: frozenset[str] = frozenset(lane.value for lane in _EventsLa
 
 
 class LifecycleNotRecordableError(MissionDefinitionError):
-    """The lifecycle has a state, initial state or edge Events 12 cannot record (spec C-005)."""
+    """The lifecycle has a state, or an initial state, Core cannot hold yet."""
 
     error_code = "LIFECYCLE_NOT_RECORDABLE"
 
@@ -865,21 +851,14 @@ def merge_add_guards(
 
 
 def check_recordable(lifecycle: RecordedLifecycle, named: str) -> None:
-    """Refuse a lifecycle whose states or initial state Events 12 cannot record (spec C-005, until S5).
-
-    An edge Events 12 cannot record unforced is refused at the move, by ``move-task``'s check
-    through Events' public ``validate_transition`` (Operator ruling, 25 Dec 2026).
-    """
-    unrecordable = sorted(state.id for state in lifecycle.states if state.id not in _RECORDABLE_STATES)
-    if unrecordable:
+    """Refuse a lifecycle whose states or initial state Core's own status types cannot hold."""
+    unknown = sorted(state.id for state in lifecycle.states if state.id not in _HOLDABLE_STATES)
+    if unknown:
         raise LifecycleNotRecordableError(
-            f"{named}: the states {', '.join(map(repr, unrecordable))} cannot be recorded by this Core's status log "
-            f"(Events 12 records {', '.join(sorted(_RECORDABLE_STATES))})"
+            f"{named}: this Core cannot hold the states {', '.join(map(repr, unknown))} (it holds {', '.join(sorted(_HOLDABLE_STATES))})"
         )
-    if lifecycle.initial not in _RECORDABLE_INITIAL:
-        raise LifecycleNotRecordableError(
-            f"{named}: 'initial' is {lifecycle.initial!r}; this Core's status log starts a work package in {', '.join(sorted(_RECORDABLE_INITIAL))}"
-        )
+    if lifecycle.initial != _INITIAL_STATE:
+        raise LifecycleNotRecordableError(f"{named}: 'initial' is {lifecycle.initial!r}; this Core starts a work package in {_INITIAL_STATE!r}")
 
 
 def check_step_declarations(lifecycle: RecordedLifecycle | None, steps: Iterable[DefinitionStep], named: str) -> None:

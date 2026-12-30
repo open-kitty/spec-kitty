@@ -1,13 +1,13 @@
 """Status doctor: health check framework for operational hygiene.
 
 Detects stale claims, orphan workspaces, materialization drift,
-and derived-view drift. Reports problems and recommends actions
-but NEVER modifies files (read-only).
+and derived-view drift. :func:`run_doctor` reports problems and recommends actions
+but NEVER modifies files (read-only). :func:`repair_ledgers` is the operator's explicit
+repair of a torn ledger, done by the Events write service.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from collections.abc import Callable
@@ -20,11 +20,14 @@ from pydantic import ValidationError
 
 from kernel.clock import now_utc, parse_iso
 from specify_cli.lanes.branch_naming import lane_id_for_worktree_dir
-from specify_cli.status_lanes import REVIEWED_LANES, TERMINAL_LANES
+from specify_cli.status_lanes import TERMINAL_LANES
 from specify_cli.frontmatter import FrontmatterError
-from .models import Lane, StatusEvent, WPInnerStateDelta
-from .reducer import SNAPSHOT_FILENAME, reduce
-from .store import EVENTS_FILENAME, StoreError, read_events
+from .models import Lane, WPInnerStateDelta
+from .reducer import materialize_snapshot
+from .ledger_services import write_seam
+from .read_client import CoreReadCode
+from .served_status import mission_id_of, served_anomalies
+from .store import StoreError
 from .wp_metadata import read_authored_wp_frontmatter, wp_task_files
 
 logger = logging.getLogger(__name__)
@@ -44,7 +47,6 @@ class Severity(StrEnum):
 class Category(StrEnum):
     STALE_CLAIM = "stale_claim"
     ORPHAN_WORKSPACE = "orphan_workspace"
-    MATERIALIZATION_DRIFT = "materialization_drift"
     DERIVED_VIEW_DRIFT = "derived_view_drift"
     REVIEW_INDEPENDENCE = "review_independence"
     ISSUE_MATRIX = "issue_matrix"
@@ -54,6 +56,7 @@ class Category(StrEnum):
     BLANKED_RUNTIME_SLOT = "blanked_runtime_slot"
     WP_FILE_DRIFT = "wp_file_drift"
     EVENT_LOG_ERROR = "event_log_error"
+    HISTORY_ANOMALY = "history_anomaly"
     RECORDED_DEFINITION_ALTERED = "recorded_definition_altered"
 
 
@@ -91,46 +94,88 @@ class DoctorResult:
         return [f for f in self.findings if f.category == category]
 
 
-def _load_or_reduce_snapshot(
-    feature_dir: Path,
-    events: list[StatusEvent],
-) -> dict[str, Any] | None:
-    """Load snapshot from status.json or reduce from already validated events.
+def _served_status(feature_dir: Path) -> dict[str, Any]:
+    """The Mission's current status as a dict (``work_packages`` keyed by id); a Mission with no ledger is a refusal."""
+    served: dict[str, Any] = materialize_snapshot(feature_dir).to_dict()
+    return served
 
-    Returns the snapshot as a dict (work_packages keyed by WP ID),
-    or None if neither source is available.
+
+#: What to do about a history the read service refused, by the refusal's code; any other has no fixed remedy.
+_READ_REFUSAL_REMEDY: dict[str, str] = {
+    CoreReadCode.LEDGER_NOT_FOUND.value: "Take the way on the message names for this Mission, then rerun status doctor.",
+    CoreReadCode.LEDGER_UNPARSEABLE.value: "Correct the unparseable ledger lines by hand: no command repairs a complete line. Then rerun status doctor.",
+}
+_DEFAULT_READ_REMEDY = "Keep the Mission's status history as evidence, clear the cause named here, then rerun status doctor."
+
+
+def check_history_anomalies(feature_dir: Path) -> list[Finding]:
+    """One WARNING per anomaly the read service reports in the Mission's history, by its name."""
+    return [
+        Finding(
+            severity=Severity.WARNING,
+            category=Category.HISTORY_ANOMALY,
+            wp_id=anomaly.wp_id,
+            message=f"{anomaly.name}: ledger row {anomaly.event_id}"
+            + (f" does not continue the recorded state {anomaly.state_held!r}" if anomaly.state_held else ""),
+            recommended_action="The recorded status leaves this row out. Compare it with the work package's current status before you rely on either.",
+        )
+        for anomaly in served_anomalies(feature_dir)
+    ]
+
+
+@dataclass(frozen=True)
+class LedgerRepair:
+    """What the write service did to one of the Mission's two ledgers."""
+
+    ledger: str
+    action: str
+    moved_bytes: int
+    quarantined_file: str | None
+    readable: bool
+
+    @property
+    def summary(self) -> str:
+        """One line for the operator."""
+        done = {
+            "none": "nothing to repair",
+            "completed": "completed the last row, which had lost its line end",
+            "quarantined": f"moved a torn last row ({self.moved_bytes} bytes) to {self.quarantined_file}",
+        }.get(self.action, self.action)
+        rest = "" if self.readable else "; a complete line is still unreadable and has to be corrected by hand"
+        return f"{self.ledger} ledger: {done}{rest}"
+
+
+def repair_ledgers(feature_dir: Path, *, actor: str) -> list[LedgerRepair]:
+    """Ask the write service to repair a torn tail of the Mission's two ledgers.
+
+    A repair concerns only an incomplete last row, which reads leave out and writes refuse. It
+    changes no complete line. Raises the write or read seam's refusal (a Mission with no ledger included).
     """
-    # Try status.json first
-    status_path = feature_dir / SNAPSHOT_FILENAME
-    if status_path.exists():
-        try:
-            data: dict[str, Any] = json.loads(status_path.read_text(encoding="utf-8"))
-            return data
-        except (json.JSONDecodeError, OSError):
-            logger.debug("Could not read status.json, trying event log")
+    from openkitty_events_mission_write_client import RequestContext, StatusLogRepairRequest
 
-    if events:
-        snapshot = reduce(events)
-        snapshot_dict: dict[str, Any] = snapshot.to_dict()
-        return snapshot_dict
-
-    return None
+    mission_id = mission_id_of(feature_dir)
+    seam = write_seam(feature_dir)
+    repairs = []
+    for ledger in ("status", "mission"):
+        ack = seam.repair_status_log(mission_id, StatusLogRepairRequest(context=RequestContext(actor=actor), ledger=ledger))
+        repairs.append(LedgerRepair(ack.ledger, ack.action.value, ack.moved_bytes, ack.quarantined_file, ack.readable_after_repair))
+    return repairs
 
 
 def check_uninitialized_status(
     feature_dir: Path,
-    snapshot: dict[str, Any] | None,
+    snapshot: dict[str, Any],
 ) -> list[Finding]:
     """Flag a mission that has WP definitions but no canonical status (#1589).
 
-    When ``finalize-tasks`` never bootstrapped the event log (e.g. it aborted on
-    a dependency cycle), the snapshot is empty/absent and every WP-level check is
+    When ``finalize-tasks`` never recorded the work packages (e.g. it aborted on
+    a dependency cycle), the snapshot is empty and every WP-level check is
     skipped — making the mission look "healthy" while its runtime is wedged. If
     WP files exist but no canonical status does, emit a WARNING naming the real
     cause (a dependency cycle, when present) so doctor does not green a broken
     mission.
     """
-    if snapshot and snapshot.get("work_packages"):
+    if snapshot.get("work_packages"):
         return []  # canonical status is initialized — nothing to flag here
 
     tasks_dir = feature_dir / "tasks"
@@ -145,8 +190,8 @@ def check_uninitialized_status(
         message = f"Mission has {len(wp_files)} work package(s) defined but canonical status is not initialized: {root_cause}"
         action = "Resolve the dependency cycle, then run `spec-kitty agent mission finalize-tasks`."
     else:
-        message = f"Mission has {len(wp_files)} work package(s) defined but canonical status is not initialized (event log missing/empty)."
-        action = "Run `spec-kitty agent mission finalize-tasks` to bootstrap the event log."
+        message = f"Mission has {len(wp_files)} work package(s) defined but canonical status is not initialized: the Mission's ledger records none of them."
+        action = "Run `spec-kitty agent mission finalize-tasks` to record them."
     return [
         Finding(
             severity=Severity.WARNING,
@@ -203,7 +248,7 @@ def check_wp_file_reconciliation(
                 severity=Severity.WARNING if wp_id in terminal_wp_ids else Severity.ERROR,
                 category=Category.WP_FILE_DRIFT,
                 wp_id=wp_id,
-                message=f"{wp_id} exists in the event log but has no prompt in tasks/.",
+                message=f"{wp_id} has recorded status but has no prompt in tasks/.",
                 recommended_action="Restore the work-package prompt or reconcile its event-log lifecycle.",
             )
         )
@@ -292,11 +337,9 @@ def check_blanked_runtime_slots(snapshot: dict[str, Any]) -> list[Finding]:
     Terminal WPs (``done``/``canceled``) are skipped — a blank slot on finished
     work is not actionable.
 
-    #4786 read-root narrowing: a blank ``agent`` slot explained by the
-    reducer's ``implementer_of_record`` derived projection
-    (``status.reducer._project_implementer_attribution``) is a
-    legitimately-released, historically-owned WP (the live claim correctly
-    handed off / released per #4673) — not corrupt canonical state — so it is
+    #4786 read-root narrowing: a blank ``agent`` slot explained by the served
+    ``implementer_of_record`` is a legitimately-released, historically-owned WP
+    (the live claim correctly handed off / released per #4673), so it is
     no longer raised as a finding. Every other blank scalar (and an ``agent``
     blank with no recoverable claim history at all) is still genuine on-disk
     corruption and is flagged as before.
@@ -318,12 +361,7 @@ def check_blanked_runtime_slots(snapshot: dict[str, Any]) -> list[Finding]:
                     category=Category.BLANKED_RUNTIME_SLOT,
                     wp_id=wp_id,
                     message=(f"{wp_id} runtime slot '{slot}' is an empty string — recorded attribution was blanked (corrupt canonical state, #2960)."),
-                    recommended_action=(
-                        f"Run `spec-kitty doctor mission-state --fix --mission <slug>` "
-                        f"to repair {wp_id}'s '{slot}' slot, or drop the blanking "
-                        f"annotation from the event log; the reducer treats '' as a "
-                        f"no-op so a fresh non-empty annotation restores it."
-                    ),
+                    recommended_action=(f"Record a non-empty value for {wp_id}'s '{slot}', which restores the slot."),
                 )
             )
     return findings
@@ -377,65 +415,15 @@ def check_orphan_workspaces(
     return findings
 
 
-def check_drift(feature_dir: Path) -> list[Finding]:
-    """Delegate to validation engine for drift detection.
-
-    Uses try/except import to handle the case where WP11
-    (validate) is not yet implemented.
-    """
-    findings: list[Finding] = []
-    try:
-        from specify_cli.status.validate import validate_materialization_drift
-    except ImportError:
-        # Validation engine not available yet (WP11 not merged)
-        return findings
-
-    # Materialization drift
-    drift_findings = validate_materialization_drift(feature_dir)
-    for msg in drift_findings:
-        findings.append(
-            Finding(
-                severity=Severity.WARNING,
-                category=Category.MATERIALIZATION_DRIFT,
-                wp_id=None,
-                message=msg,
-                recommended_action=("Run 'spec-kitty agent status materialize' to regenerate status.json from the canonical event log."),
-            )
-        )
-
-    # NB: derived-view drift is no longer checked here. The event log is the sole
-    # authority and validate_derived_views is a permanent no-op (frontmatter lane
-    # drift was retired), so the former call-site only did discarded setup work
-    # (#1775 Randy-Reducer FSM-3). validate_derived_views remains as a public
-    # tombstone for any external caller.
-
-    return findings
-
-
-def check_reviewer_self_approval(feature_dir: Path, repo_root: Path | None = None, *, approvals_recorded: bool = True) -> list[Finding]:
+def check_reviewer_self_approval(feature_dir: Path, repo_root: Path | None = None) -> list[Finding]:
     """Flag explicit self-review fallback rows (``ReviewerSelfApproval``) as review-independence risk.
 
-    Read from the Mission's served history (:func:`specify_cli.status.lifecycle.reviewer_self_approvals`);
-    a Mission with no ledger gets one finding that says the evidence is unavailable, unless the caller
-    knows that no work package was ever approved (*approvals_recorded* is ``False``).
+    Read from the Mission's served history (:func:`specify_cli.status.lifecycle.reviewer_self_approvals`).
     """
-    from specify_cli.status.lifecycle import SELF_APPROVALS_UNAVAILABLE, reviewer_self_approvals
+    from specify_cli.status.lifecycle import reviewer_self_approvals
 
-    rows = reviewer_self_approvals(feature_dir, repo_root)
-    if rows is None:
-        if not approvals_recorded:
-            return []
-        return [
-            Finding(
-                severity=Severity.WARNING,
-                category=Category.REVIEW_INDEPENDENCE,
-                wp_id=None,
-                message=SELF_APPROVALS_UNAVAILABLE,
-                recommended_action="Restore the Mission's ledger (kitty-events/) in this checkout, or check review independence by hand before merge/release.",
-            )
-        ]
     findings: list[Finding] = []
-    for payload in (row.payload for row in rows):
+    for payload in (row.payload for row in reviewer_self_approvals(feature_dir, repo_root)):
         wp_id = str(payload.wp_id or "")
         findings.append(
             Finding(
@@ -830,34 +818,30 @@ def _collect_log_dependent_findings(
     Membership findings are returned separately to preserve their original
     position after the independent checks in the public result.
     """
-    events = _guard_log_read(lambda: read_events(feature_dir))
-    snapshot = _load_or_reduce_snapshot(feature_dir, events)
+    snapshot = _guard_log_read(lambda: _served_status(feature_dir))
     findings = check_uninitialized_status(feature_dir, snapshot)
-    if snapshot:
-        findings.extend(
-            check_stale_claims(
-                feature_dir,
-                snapshot,
-                claimed_threshold_days=stale_claimed_days,
-                in_progress_threshold_days=stale_in_progress_days,
-            )
+    findings.extend(_guard_log_read(lambda: check_history_anomalies(feature_dir)))
+    findings.extend(
+        check_stale_claims(
+            feature_dir,
+            snapshot,
+            claimed_threshold_days=stale_claimed_days,
+            in_progress_threshold_days=stale_in_progress_days,
         )
-        findings.extend(check_orphan_workspaces(repo_root, mission_slug, snapshot))
-        # Drift replays the event log, so its read failures are log failures.
-        findings.extend(_guard_log_read(lambda: check_drift(feature_dir)))
-        findings.extend(check_blanked_runtime_slots(snapshot))
+    )
+    findings.extend(check_orphan_workspaces(repo_root, mission_slug, snapshot))
+    findings.extend(check_blanked_runtime_slots(snapshot))
     # The coordination status dir may hold no meta.json: the Mission is addressed through its PRIMARY dir then.
     identity_dir = feature_dir
     if not (feature_dir / "meta.json").exists():
         from mission_runtime import MissionArtifactKind, placement_seam
 
         identity_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-    approvals_recorded = any(str(event.to_lane) in REVIEWED_LANES for event in events)
-    findings.extend(check_reviewer_self_approval(identity_dir, repo_root, approvals_recorded=approvals_recorded))
+    findings.extend(check_reviewer_self_approval(identity_dir, repo_root))
 
     membership: list[Finding] = []
-    if events:
-        event_wps = reduce(events).work_packages
+    event_wps: dict[str, dict[str, Any]] = snapshot.get("work_packages", {})
+    if event_wps:
         terminal = frozenset(wp_id for wp_id, state in event_wps.items() if state.get("lane") in TERMINAL_LANES)
         membership = check_wp_file_reconciliation(feature_dir, set(event_wps), terminal)
     return findings, membership
@@ -873,9 +857,8 @@ def run_doctor(
 ) -> DoctorResult:
     """Run all health checks for a feature.
 
-    Validate the canonical event log before loading the derived snapshot.
-    Expected log read failures become ERROR findings; only independent checks
-    run when history is unreadable. This function never repairs stored evidence.
+    A refused status read becomes one ERROR finding, and only the checks that do not
+    need the history run then. This function never repairs stored evidence.
 
     Args:
         feature_dir: Path to the feature's kitty-specs directory.
@@ -895,8 +878,7 @@ def run_doctor(
 
     result = DoctorResult(mission_slug=mission_slug)
 
-    # A snapshot cannot establish authority's readability (#5924). Keep every
-    # dependent finding provisional until ALL log-dependent work succeeds.
+    # Every history-dependent finding stays provisional until all of that work succeeds (#5924).
     membership: list[Finding] = []
     try:
         dependent, membership = _collect_log_dependent_findings(
@@ -912,8 +894,8 @@ def run_doctor(
                 severity=Severity.ERROR,
                 category=Category.EVENT_LOG_ERROR,
                 wp_id=None,
-                message=f"Cannot read canonical status event log {(feature_dir / EVENTS_FILENAME).resolve()}: {exc.cause}",
-                recommended_action=("Preserve the log and snapshot as evidence. Restore trusted status history or correct file access, then rerun status doctor."),
+                message=f"Cannot read this Mission's status history: {exc.cause}",
+                recommended_action=_READ_REFUSAL_REMEDY.get(getattr(exc.cause, "error_code", ""), _DEFAULT_READ_REMEDY),
             )
         )
     else:

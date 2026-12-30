@@ -12,10 +12,9 @@ Public surface:
   (``specify_cli.lanes.lane_checkout.exclude_lane_status_files`` applies
   them; it is the one way to do so)
 
-The coordination worktree is the single writer of ``status.events.jsonl`` /
-``status.json``. Lane worktrees use git ``sparse-checkout`` (non-cone mode)
-to make those two files invisible inside the lane, eliminating any chance
-that a lane process accidentally writes them.
+Nothing writes a Mission's status files any more: the Events services hold its status.
+Lane worktrees still use git ``sparse-checkout`` (non-cone mode) to keep the
+``status.events.jsonl`` / ``status.json`` an earlier release committed out of the lane.
 
 See ``contracts/coordination_workspace.md`` and FR-024 / FR-025 / FR-029.
 """
@@ -37,7 +36,6 @@ from specify_cli.coordination.types import (
     Allowed,
     CommitReceipt,
     GitChangeSet,
-    PendingEventHandle,
     PolicyVerdict,
     Refused,
 )
@@ -71,6 +69,5 @@ __all__ = [
     "Refused",
     "PolicyVerdict",
     "GitChangeSet",
-    "PendingEventHandle",
     "CommitReceipt",
 ]

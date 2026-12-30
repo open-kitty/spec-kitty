@@ -731,7 +731,7 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
         # substantive content. Disclose it as a structured uncommitted artifact
         # (with the command responsible for committing it) so a generated file
         # is never both untracked in the working tree AND undisclosed to the
-        # caller. meta.json, status.events.jsonl, and the tasks/ scaffold are
+        # caller. meta.json and the tasks/ scaffold are
         # committed transactionally at create time, so they are NOT listed here.
         "uncommitted_artifacts": [
             {

@@ -36,8 +36,6 @@ from specify_cli.core.git_preflight import (
 from specify_cli.consolidation._constants import (
     HollowReviewWarnings,
     MissionBranchBlocker,
-    _STATUS_EVENTS_FILENAME,
-    _STATUS_FILENAME,
 )
 from specify_cli.git.ref_advance import reset_would_obstruct_untracked
 from specify_cli.consolidation.approved_bound import is_approved_reviewed_attestation
@@ -57,7 +55,8 @@ from specify_cli.status import (
     implementer_identities,
     independent_of_implementers,
     build_system_actor,
-    read_events_lenient,
+    materialize_snapshot,
+    read_events,
 )
 
 if TYPE_CHECKING:
@@ -409,9 +408,8 @@ def _enforce_canonical_status_history(
 ) -> None:
     """Refuse to merge missions whose canonical status log is bootstrap-only.
 
-    A bootstrap-only log is a ``status.events.jsonl`` that contains
-    nothing but forced ``planned -> planned`` entries emitted by
-    ``finalize-tasks``. When the mission carries work packages that
+    A bootstrap-only history holds nothing but the first placement of each
+    work package by ``finalize-tasks``. When the mission carries work packages that
     must have advanced past planned for merge to make sense, the log
     is an unreliable source of truth and any downstream replay will reset
     every WP to planned. We
@@ -423,24 +421,19 @@ def _enforce_canonical_status_history(
     if not wp_ids:
         return
 
-    log_path = feature_dir / _STATUS_EVENTS_FILENAME
-    if not log_path.exists():
-        return
-
     if has_non_bootstrap_status_history(feature_dir):
         return
 
     console.print(
-        "[red]Error:[/red] Canonical status history is bootstrap-only — the local "
-        "event log cannot prove that WPs advanced past planned, so a merge would "
+        "[red]Error:[/red] Canonical status history is bootstrap-only — the "
+        "recorded moves cannot prove that WPs advanced past planned, so a merge would "
         "ship a mission whose downstream replay would regress every WP."
     )
     console.print(f"  Mission: {mission_slug}")
-    console.print(f"  Event log: {log_path}")
     console.print(f"  Work packages requiring history: {', '.join(wp_ids)}")
     console.print(
         "  Remediation: re-run the per-WP `spec-kitty agent action review` and "
-        "`spec-kitty agent action implement` flows so the canonical event log "
+        "`spec-kitty agent action implement` flows so the Mission's ledger "
         "captures the real lane transitions before merging, or run the "
         "repair/replay tooling for this mission."
     )
@@ -466,7 +459,7 @@ def _record_review_artifact_skip_evidence(
     the gate reads it (the partition-correctness this WP also fixes on the write
     side of :func:`_persist_review_artifact_override`).
     """
-    from kernel.clock import now_utc_stamp
+    from kernel.clock import now_utc_iso
 
     from specify_cli.coordination.status_transition import (
         emit_inner_state_changed_transactional,
@@ -475,7 +468,7 @@ def _record_review_artifact_skip_evidence(
     from specify_cli.status import ReviewOverride, WPInnerStateDelta
 
     actor = _resolve_merge_actor(repo_root)
-    timestamp = now_utc_stamp()
+    timestamp = now_utc_iso()
     console.print("[yellow]⚠️  Review-artifact consistency gate BYPASSED via --skip-review-artifact-check.[/yellow]")
     console.print(f"    Reason (recorded as override evidence): {note}")
     for finding in findings:
@@ -603,7 +596,7 @@ def _latest_actor_for_transition(feature_dir: Path, wp_id: str, to_lane: str) ->
     approval decides, and an older reviewer never stands in for it (#6715 squad fold).
     """
     latest: str | None = None
-    for event in read_events_lenient(feature_dir):
+    for event in read_events(feature_dir):
         if event.wp_id != wp_id or not _enters_lane(event, to_lane):
             continue
         actor_class = classify_actor(event.actor)
@@ -647,7 +640,7 @@ def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
     it, #7712) and keeps full-identity strings, not tool-scoped keys, so
     same-tool/different-profile pairs stay distinct.
     """
-    identities: tuple[str, ...] = implementer_identities(read_events_lenient(feature_dir), wp_id)
+    identities: tuple[str, ...] = implementer_identities(read_events(feature_dir), wp_id)
     return identities
 
 
@@ -683,30 +676,14 @@ def _review_force_counts(feature_dir: Path, wp_set: set[str]) -> dict[str, int]:
     move, so both raise the reducer's ``force_count``. Those transitions are
     evidence of review, not of its absence. A no-implementation attestation
     (#6715) is a forced operator self-transition that says nothing about the
-    review, so it is discounted too. Lines are deduped by ``event_id`` as the reducer dedupes them;
-    an absent or unreadable log yields no discount (fail toward warning).
+    review, so it is discounted too.
     """
     from specify_cli.review.rejection_signal import is_documented_review_rejection, is_review_claim
 
-    events_path = feature_dir / _STATUS_EVENTS_FILENAME
-    try:
-        raw_lines = events_path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    seen: set[str] = set()
     counts: dict[str, int] = {}
-    for raw_line in raw_lines:
-        try:
-            event = json.loads(raw_line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(event, dict) or not event.get("force") or event.get("wp_id") not in wp_set:
-            continue
-        event_id = str(event.get("event_id") or "")
-        if (event_id and event_id in seen) or not _is_discounted_force(event, is_documented_review_rejection, is_review_claim):
-            continue
-        seen.add(event_id)
-        counts[event["wp_id"]] = counts.get(event["wp_id"], 0) + 1
+    for event in read_events(feature_dir):
+        if event.force and event.wp_id in wp_set and _is_discounted_force(event.to_dict(), is_documented_review_rejection, is_review_claim):
+            counts[event.wp_id] = counts.get(event.wp_id, 0) + 1
     return counts
 
 
@@ -723,7 +700,7 @@ def _collect_force_count_warnings(
     wp_set: set[str],
     warnings: HollowReviewWarnings,
 ) -> None:
-    """Append force_count>=2 warnings from ``status.json`` (WP05 split helper).
+    """Append force_count>=2 warnings from the served status (WP05 split helper).
 
     Behavior-preserving extraction of the status-snapshot scan formerly inlined
     in ``_collect_hollow_review_warnings`` (FR-005, keeps CC <= 15) -- plus two
@@ -733,26 +710,10 @@ def _collect_force_count_warnings(
     and review claims are discounted, so the count reflects only undocumented
     forcing.
     """
-    status_path = feature_dir / _STATUS_FILENAME
-    if not status_path.exists():
-        return
-    try:
-        status = json.loads(status_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        status = {}
-    work_packages = status.get("work_packages", {}) if isinstance(status, dict) else {}
-    if not isinstance(work_packages, dict):
-        return
+    work_packages = materialize_snapshot(feature_dir).work_packages
     discounts = _review_force_counts(feature_dir, wp_set)
     for wp_id in sorted(wp_set):
-        wp_state = work_packages.get(wp_id, {})
-        if not isinstance(wp_state, dict):
-            continue
-        try:
-            force_count = int(wp_state.get("force_count", 0))
-        except (TypeError, ValueError):
-            force_count = 0
-        force_count = max(force_count - discounts.get(wp_id, 0), 0)
+        force_count = max(int(work_packages.get(wp_id, {}).get("force_count") or 0) - discounts.get(wp_id, 0), 0)
         if force_count >= 2 and not _independent_reviewer_confirmed(feature_dir, wp_id):
             warnings.setdefault(wp_id, []).append(f"force_count={force_count}")
 
@@ -762,17 +723,10 @@ def _collect_self_approval_warnings(
     wp_set: set[str],
     warnings: HollowReviewWarnings,
 ) -> None:
-    """Append ReviewerSelfApproval warnings from the Mission's served history (WP05 split helper).
+    """Append ReviewerSelfApproval warnings from the Mission's served history (WP05 split helper)."""
+    from specify_cli.status import reviewer_self_approvals
 
-    A Mission with no ledger adds no warning (nothing is known of any work package); the run says so instead.
-    """
-    from specify_cli.status import SELF_APPROVALS_UNAVAILABLE, reviewer_self_approvals
-
-    rows = reviewer_self_approvals(feature_dir)
-    if rows is None:
-        console.print(f"\n[yellow]Warning:[/yellow] {SELF_APPROVALS_UNAVAILABLE}", soft_wrap=True)
-        return
-    for payload in (row.payload for row in rows):
+    for payload in (row.payload for row in reviewer_self_approvals(feature_dir)):
         wp_id = str(payload.wp_id or "")
         if wp_id not in wp_set:
             continue
@@ -1249,13 +1203,11 @@ def _current_lanes_or_empty(main_repo: Path, mission_slug: str) -> dict[str, str
     read. An unreadable surface proves no WP ``done``, so every WP counts as pending
     (the preflight then still asks the policy -- fail toward probing, never skip).
     """
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
-    from specify_cli.status import StoreError, reduce
-    from specify_cli.status import read_status_events, resolve_status_read
+    from specify_cli.status import StoreError, materialize_status, resolve_status_read
 
     try:
-        snapshot = reduce(read_status_events(resolve_status_read(main_repo, mission_slug)))
-    except (FileNotFoundError, StoreError, StatusSurfaceRefUnreadable):
+        snapshot = materialize_status(resolve_status_read(main_repo, mission_slug))
+    except (FileNotFoundError, StoreError):
         return {}
     return {wp_id: str(wp.get("lane", "")) for wp_id, wp in snapshot.work_packages.items() if isinstance(wp, dict)}
 

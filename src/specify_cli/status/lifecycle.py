@@ -20,7 +20,6 @@ from specify_cli.status.lifecycle_events import (
 )
 from specify_cli.status.models import NON_DISPLAY_LANES, Lane, StatusSnapshot
 from specify_cli.status.progress import compute_weighted_progress
-from specify_cli.status.store import EVENTS_FILENAME, read_events
 from specify_cli.status.wp_state import wp_state_for
 
 
@@ -174,24 +173,25 @@ def served_lifecycle_rows(feature_dir: Path, event_types: tuple[str, ...], repo_
     whose ledger the service does not hold (``MISSION_LEDGER_NOT_FOUND``: a Mission created before its
     lifecycle rows moved to the services), has none. Any other refusal propagates.
     """
-    return _rows_of_ledger(feature_dir, event_types, repo_root) or ()
-
-
-def _rows_of_ledger(feature_dir: Path, event_types: tuple[str, ...], repo_root: Path | None) -> tuple[PostMissionRow, ...] | None:
-    """:func:`served_lifecycle_rows`, with ``None`` for a Mission that has no ledger to read them from."""
-    from specify_cli.status.mission_rows import MissionRowType, mission_history
     from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 
-    mission_id = resolve_mission_identity(feature_dir).mission_id
-    if not mission_id:
-        return None
-    root = repo_root if repo_root is not None else feature_dir.parent.parent
+    if not resolve_mission_identity(feature_dir).mission_id:
+        return ()
     try:
-        history = mission_history(root, mission_id, [MissionRowType(event_type) for event_type in event_types])
+        return _ledger_rows(feature_dir, event_types, repo_root)
     except StatusReadRefused as refusal:
         if refusal.code is CoreReadCode.LEDGER_NOT_FOUND:
-            return None
+            return ()
         raise
+
+
+def _ledger_rows(feature_dir: Path, event_types: tuple[str, ...], repo_root: Path | None) -> tuple[PostMissionRow, ...]:
+    """:func:`served_lifecycle_rows`, with a Mission that has no ledger refused by name."""
+    from specify_cli.status.mission_rows import MissionRowType, mission_history
+    from specify_cli.status.served_status import _identity
+
+    root = repo_root if repo_root is not None else feature_dir.parent.parent
+    history = mission_history(root, _identity(feature_dir)[1], [MissionRowType(event_type) for event_type in event_types])
     rows: list[PostMissionRow] = []
     for item in history.rows:
         row = item.row.actual_instance
@@ -206,20 +206,11 @@ def post_mission_rows(feature_dir: Path, repo_root: Path | None = None) -> tuple
     return served_lifecycle_rows(feature_dir, (MISSION_REOPENED, FOLLOW_UP_RECORDED), repo_root)
 
 
-#: What a reader of :func:`reviewer_self_approvals` says when it answers ``None``.
-SELF_APPROVALS_UNAVAILABLE = (
-    "The Mission has no ledger in the Events services, so whether a work package was approved by self-review fallback (ReviewerSelfApproval) cannot be determined."
-)
-
-
-def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...] | None:
-    """The Mission's ``ReviewerSelfApproval`` rows, in record order, or ``None`` when it has no ledger to read them from.
-
-    ``None`` is not "no self-approval": the caller says the evidence is unavailable (:data:`SELF_APPROVALS_UNAVAILABLE`).
-    """
+def reviewer_self_approvals(feature_dir: Path, repo_root: Path | None = None) -> tuple[PostMissionRow, ...]:
+    """The Mission's ``ReviewerSelfApproval`` rows, in record order; a Mission with no ledger is refused by name, never read as "none"."""
     from specify_cli.status.lifecycle_events import REVIEWER_SELF_APPROVAL
 
-    return _rows_of_ledger(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root)
+    return _ledger_rows(feature_dir, (REVIEWER_SELF_APPROVAL,), repo_root)
 
 
 def _row_time(row: PostMissionRow) -> datetime | None:
@@ -405,14 +396,13 @@ def derive_mission_lifecycle(
     """
     now = (now if now is not None else clock.now()).astimezone(UTC)
     identity = resolve_mission_identity(feature_dir)
-    has_event_log = (feature_dir / EVENTS_FILENAME).exists()
+    from specify_cli.status.lane_reader import has_event_log as ledger_exists
+    from specify_cli.status.reducer import materialize_snapshot
+
+    has_event_log = ledger_exists(feature_dir)
 
     if has_event_log:
-        from specify_cli.status.reducer import reduce
-
-        snapshot = reduce(read_events(feature_dir))
-        snapshot.mission_number = str(identity.mission_number) if identity.mission_number is not None else None
-        snapshot.mission_type = identity.mission_type
+        snapshot = materialize_snapshot(feature_dir)
         if not snapshot.mission_slug:
             snapshot.mission_slug = identity.mission_slug or feature_dir.name
     else:

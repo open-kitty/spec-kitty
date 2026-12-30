@@ -334,7 +334,7 @@ def _surface_text(project_path: Path, mission: str) -> str:
     if surface.path is not None:
         return _read_text(surface.path / _EVENTS_FILENAME)
     assert surface.ref is not None  # the surface invariant: exactly one of path and ref
-    read = surface.prefetched or read_status_ref(surface.repo_root, surface.ref, f"kitty-specs/{surface.mission_dir_name}/{_EVENTS_FILENAME}")
+    read = read_status_ref(surface.repo_root, surface.ref, f"kitty-specs/{surface.mission_dir_name}/{_EVENTS_FILENAME}")
     return "" if read.data is None else read.data.decode("utf-8", errors="replace")
 
 

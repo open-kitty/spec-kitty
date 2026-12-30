@@ -129,22 +129,12 @@ def _entry_branch_name(workspace: ResolvedWorkspace, lane_entry: ExecutionLane |
     return lane_branch_name(mission_slug, lane_entry.lane_id, target_branch=target_branch)
 
 
-def _planning_claim_commit(feature_dir: Path, wp_id: str) -> str | None:
-    """The WP's claim commit (FR-025), or ``None`` when no single one is provable.
+def _planning_claim_head(feature_dir: Path, wp_id: str) -> str | None:
+    """The write branch's head when *wp_id* was last claimed (FR-025), or ``None`` when no claim recorded one."""
+    from specify_cli.status import Lane, read_events, stamp_of
 
-    ``feature_dir`` is the mission's PRIMARY directory: the checkout where the base
-    is consumed (``claim..HEAD`` is counted in the repository root checkout). A
-    coordination mission's planning WP claim is committed on the coordination
-    branch, which is not on that checkout's ``HEAD``, and its events file is not in
-    the primary directory either, so the shared authority reports it unresolved and
-    the entry fails closed to ``None`` instead of reporting a foreign-branch SHA.
-    """
-    from mission_runtime import ClaimCommitUnresolved, claim_commit_for_wp
-
-    try:
-        return claim_commit_for_wp(feature_dir, wp_id)
-    except ClaimCommitUnresolved:
-        return None
+    claims = [event for event in read_events(feature_dir) if event.wp_id == wp_id and event.to_lane == Lane.CLAIMED]
+    return stamp_of(claims[-1]) if claims else None
 
 
 def materialize_worktree_topology(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> FeatureTopology:
@@ -223,7 +213,7 @@ def materialize_worktree_topology(repo_root: Path, mission_slug: str, *, owned: 
         worktree_exists = workspace.exists
         commits_ahead = 0
         if shared_checkout:
-            base_branch: str | None = _planning_claim_commit(feature_dir, wp_id)
+            base_branch: str | None = _planning_claim_head(feature_dir, wp_id)
         else:
             base_branch = lanes_manifest.mission_branch if lane_entry and lanes_manifest is not None else None
         if worktree_exists and base_branch:

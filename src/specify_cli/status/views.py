@@ -9,8 +9,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-DERIVED_STATUS_FILENAME = "status.json"
-
 # Git-operation marker files/dirs that signal an in-progress operation during
 # which tracked status MUST NOT be re-materialized (FR-005 / C-RT-1, #1789/#1062).
 # These names are resolved against BOTH the per-worktree gitdir and the shared

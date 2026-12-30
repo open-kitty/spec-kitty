@@ -293,8 +293,8 @@ def _mission_slug(context: ClaimInputContext) -> str:
 def _live_excluded_canceled(context: ClaimInputContext) -> frozenset[str]:
     """The canceled work packages the fresh run excludes, by the same read-only call (``executor.py``, FR-013).
 
-    ``acceptably_canceled_wp_ids`` reduces the status surface through the read door and never
-    writes; it fails open to an empty set on an unreadable surface, exactly as the fresh run does.
+    ``acceptably_canceled_wp_ids`` reduces the served status and never
+    writes; a status that cannot be read is refused, exactly as in the fresh run.
     """
     return frozenset(acceptably_canceled_wp_ids(context.repo_root, _mission_slug(context)))
 

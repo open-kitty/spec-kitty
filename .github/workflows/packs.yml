@@ -237,8 +237,8 @@ jobs:
           # `-q`, so the log shows `created: 4/4 workers` (FR-002). The corpus node-ids with no
           # other blocking per-PR home run BLOCKING in the router's
           # `tests (corpus-blocking)` job (D-13/D-22) and are deselected here (its
-          # three selections are the --deselect entries below) so nothing runs twice.
-          uv run --frozen pytest -m "corpus and not windows_ci" -n 4 --dist loadfile --deselect tests/contract/test_example_round_trip.py --deselect tests/integration/test_mission_review_contract_gate.py --deselect tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py
+          # two selections are the --deselect entries below) so nothing runs twice.
+          uv run --frozen pytest -m "corpus and not windows_ci" -n 4 --dist loadfile --deselect tests/contract/test_example_round_trip.py --deselect tests/integration/test_mission_review_contract_gate.py
       - name: Advisory corpus failure notice
         if: failure()
         run: |

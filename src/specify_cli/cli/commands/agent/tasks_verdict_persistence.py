@@ -505,9 +505,7 @@ def _persist_review_cycle_with_queue(
             queue_root = st.owned.owned_root if st.owned is not None else st.main_repo_root
             with acquire_verdict_save_queue(queue_root):
                 # #7861: REVIEW_CYCLE is a COORD-partition kind, so the router commits it where the
-                # placement seam puts it (the coordination branch on a coordination Mission). The
-                # WP-file flag ``skip_target_branch_commit`` (a protected primary under coordination
-                # topology) says nothing about this kind and no longer suppresses its commit; a
+                # placement seam puts it (the coordination branch on a coordination Mission). A
                 # surface the router cannot resolve is its own typed refusal, never the target.
                 review_cycle = create(ports.coord)
     except VerdictSaveBusy as exc:
@@ -603,19 +601,10 @@ def resolve_review_verdict_facts(
       :func:`~specify_cli.review.cycle.create_rejected_review_cycle`'s own
       write) when present, else a directory-anchored synthetic path — never
       re-reads or re-parses ``review-cycle-N.md`` frontmatter for this.
-
-    The event log is read from the **STATUS_STATE-authoritative** feature dir
-    (:func:`_resolve_verdict_read_feature_dir`), not the PRIMARY
-    ``wp_path.parent.parent`` alone — under a coordination topology the event
-    log lives on the coord worktree, so reading the PRIMARY dir would find an
-    always-empty log and treat every verdict as absent (the exact hazard
-    ``_review_cycle_wp_dir``'s own docstring discloses this function used to
-    carry, now fixed as part of this WP's repoint).
     """
     verdict_wp_dir = _resolve_verdict_wp_dir(wp_path)
     wp_id = _wp_id_from_stem(wp_path.stem)
-    status_read_feature_dir = _resolve_verdict_read_feature_dir(wp_path)
-    lookup = event_sourced_review_result(status_read_feature_dir, wp_id)
+    lookup = event_sourced_review_result(wp_path.parent.parent, wp_id)
     if not lookup.slot_present or lookup.cleared_without_verdict:
         # A cleared slot (forced review exit, #5446) is "no verdict on record",
         # the same as an absent one; the events keep any earlier rejection.
@@ -626,29 +615,6 @@ def resolve_review_verdict_facts(
     review_verdict = to_artifact_verdict(lookup.result.verdict)
     artifact_path = Path(lookup.result.feedback_path) if lookup.result.feedback_path else verdict_wp_dir / "review-cycle-event-recorded.md"
     return review_verdict, artifact_path, artifact_path.name
-
-
-def _resolve_verdict_read_feature_dir(wp_path: Path) -> Path:
-    """Resolve the STATUS_STATE-authoritative feature dir for *wp_path*'s mission.
-
-    A thin adapter (``wp_path`` -> its PRIMARY mission dir,
-    ``wp_path.parent.parent``) onto the single handed-dir authority
-    :func:`~specify_cli.missions._read_path_resolver.resolve_partition_read_dir`
-    (#5180), shared with the implement/fix render reads and the post-merge
-    review-artifact gate. The event log (``status.events.jsonl``) is
-    COORD-partition under a coordination topology, PRIMARY otherwise; resolving
-    it through the kind-aware seam (rather than trusting the PRIMARY dir every
-    caller holds) makes the read agree with wherever
-    :func:`~specify_cli.status.emit_status_transition` actually wrote the
-    ``review_result`` slot. The authority also degrades to the handed dir on a
-    phantom partition or with no derivable workspace root.
-    """
-    from mission_runtime import MissionArtifactKind
-
-    from specify_cli.missions._read_path_resolver import resolve_partition_read_dir
-
-    resolved: Path = resolve_partition_read_dir(wp_path.parent.parent, MissionArtifactKind.STATUS_STATE)
-    return resolved
 
 
 def _resolve_verdict_wp_dir(wp_path: Path) -> Path:
@@ -674,11 +640,7 @@ def _resolve_verdict_wp_dir(wp_path: Path) -> Path:
     when no workspace root is derivable from ``wp_path``'s mission directory
     (a bare test fixture with no git ancestor -- this module's own
     ``tests/specify_cli/cli/commands/agent/test_tasks_move_task_seam.py``
-    exercises exactly this shape) -- the SAME "flat self-home" degrade
-    ``missions/_read_path_resolver.py::resolve_partition_read_dir``
-    uses for the identical edge case, and byte-identical to this function's
-    own pre-fix behaviour for that case, so those pre-existing tests are
-    unaffected.
+    exercises exactly this shape).
     """
     from specify_cli.core.paths import WorkspaceRootNotFound, resolve_canonical_root
 

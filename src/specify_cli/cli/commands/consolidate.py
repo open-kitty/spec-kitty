@@ -43,7 +43,7 @@ Recovery semantics (WP01 / 067):
 #   done_bookkeeping.py      done/approved emission + done asserts + reconcile
 #   bookkeeping_projection.py status-surface trust + snapshot/restore + projection
 #   executor.py              ``_run_lane_based_consolidation[_locked]`` (entry, lock, rollback door)
-#   run_state.py, phase_*.py, coord_strand.py, entry_preflight.py,
+#   run_state.py, phase_*.py, entry_preflight.py,
 #   resume_recovery.py       the executor's phase helpers, split by phase (#2026)
 #
 # RULES (do NOT regress):
@@ -108,8 +108,6 @@ from specify_cli.consolidation._constants import (
     TARGET_BRANCH_NOT_SYNCHRONIZED,
     TARGET_BRANCH_SYNC_INVARIANT,
     _SAFE_PATH_SEGMENT_DIAGNOSTIC,
-    _STATUS_EVENTS_FILENAME,
-    _STATUS_FILENAME,
     logger,
 )
 
@@ -139,7 +137,7 @@ from specify_cli.consolidation.canceled_attestation import dry_run_attestation_n
 
 # WP06 (#2057): the merge --dry-run forecast (preview + payload build) lives in
 # the merge seam's ``forecast`` module; the command body delegates to it.
-from specify_cli.consolidation.forecast import run_dry_run_forecast
+from specify_cli.consolidation.forecast import refused_read_ends_the_forecast, run_dry_run_forecast
 from specify_cli.consolidation.retention import (
     MISSION_RETENTION_CLEANUP_CONFLICT,
     load_mission_retention,
@@ -171,10 +169,6 @@ from specify_cli.coordination.teardown import CoordTeardownKeptOnlyCopy
 from specify_cli.consolidation.bookkeeping_projection import (
     AliasFoldRefusal,
     _assert_status_path_within_target_surface,
-    _assert_status_surface_path_is_trusted,
-    _project_status_bookkeeping_to_target,
-    _target_bookkeeping_status_paths,
-    _target_branch_still_at_baseline,
     _validate_mission_slug_path_segment,
 )
 
@@ -471,11 +465,11 @@ def _abort_may_mutate_topology(state: ConsolidationState) -> bool:
     A record with no pre-mutation snapshot was exempt from the global merge lock because "it
     moves no refs". That holds for a bare legacy record: the abort only unlinks ``state.json``.
     It does not hold for a record the rollback door re-baselined while keeping the reconciliation
-    claim's coordination anchor, or for one carrying a stranded-coordination marker:
+    claim's coordination anchor:
     ``_teardown_coordination_for_abort`` then removes a coordination worktree, branch and marker,
     which must never happen under another Mission's live consolidation.
     """
-    return bool(state.pre_mutation_coord_sha or state.pre_mutation_coord_ref or state.pending_coord_reconcile)
+    return bool(state.pre_mutation_coord_sha or state.pre_mutation_coord_ref)
 
 
 def _abort_hold_global_lock_or_exit(repo_root: Path, state: ConsolidationState) -> None:
@@ -1003,8 +997,7 @@ def _run_real_merge(
         raise typer.Exit(exc.exit_code) from exc
     except AliasFoldRefusal as exc:
         # #5750 / #5651: the one-directory fold of a bare-slug coordination Mission could not prove
-        # every event of the composed directory's log present in the primary Mission directory's event log,
-        # or a coordination file of that directory redundant with the primary Mission directory's copy.
+        # a coordination file of the composed directory redundant with the primary Mission directory's copy.
         # The rollback door already ran and nothing was deleted: render the refusal with
         # its code instead of a traceback.
         console.print(f"[red]Error:[/red] {escape(exc.refusal_text(resolved_mission))}")
@@ -1222,7 +1215,7 @@ def consolidate(
             "content is absent or superseded, verified by hand. Lifts, for that WP only, a "
             "REFUSE whose attribution evidence can never appear later (a mixed lane, or an "
             "unstamped canceled WP on a canceled dependency lane); never lifts a FAIL. "
-            "Requires --attest-reason; recorded durably in the status event log."
+            "Requires --attest-reason; recorded in the Mission's ledger."
         ),
     ),
     attest_approved_reviewed: list[str] | None = typer.Option(
@@ -1282,9 +1275,9 @@ def consolidate(
         "--origin-check",
         click_type=click.Choice(ORIGIN_CHECK_CHOICES),
         help=(
-            "Origin freshness check before anything lands: enforce (the default) refuses when the remote's "
-            "status log or an approved lane branch of this Mission is ahead of this clone, or the remote cannot be reached; "
-            f"warn reports the same findings and continues; off contacts nothing and accepts stale evidence. Overrides {ORIGIN_CHECK_ENV}."
+            "Origin freshness check before anything lands: enforce (the default) refuses when "
+            "an approved lane branch of this Mission is ahead on the remote, or the remote cannot be reached; "
+            f"warn reports the same findings and continues; off contacts nothing and accepts a stale lane. Overrides {ORIGIN_CHECK_ENV}."
         ),
     ),
     retarget: bool = typer.Option(
@@ -1572,19 +1565,20 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
         # lets a mission's retention policy govern the preview — the dry-run
         # forecast now reflects the resolved retain/delete decision, not the
         # pre-#3131 delete/remove default.
-        run_dry_run_forecast(
-            repo_root=repo_root,
-            resolved_feature=resolved_mission,
-            resolved_target_branch=resolved_target_branch,
-            resolved_strategy=resolved_strategy,
-            delete_branch=delete_branch,
-            remove_worktree=remove_worktree,
-            push=push,
-            json_output=json_output,
-            dependency_refs=dependency_refs,
-            retarget=retarget,
-            attest_lost_window=lost_window_wps,
-        )
+        with refused_read_ends_the_forecast(json_output=json_output):
+            run_dry_run_forecast(
+                repo_root=repo_root,
+                resolved_feature=resolved_mission,
+                resolved_target_branch=resolved_target_branch,
+                resolved_strategy=resolved_strategy,
+                delete_branch=delete_branch,
+                remove_worktree=remove_worktree,
+                push=push,
+                json_output=json_output,
+                dependency_refs=dependency_refs,
+                retarget=retarget,
+                attest_lost_window=lost_window_wps,
+            )
         return
 
     if not resolved_mission:
@@ -1686,12 +1680,8 @@ __all__ = [
     "_recorded_baseline_from_working_meta",
     "_read_committed_meta_json",
     "BaselineMergeCommitError",
-    "_project_status_bookkeeping_to_target",
     "_validate_mission_slug_path_segment",
-    "_target_bookkeeping_status_paths",
     "_assert_status_path_within_target_surface",
-    "_assert_status_surface_path_is_trusted",
-    "_target_branch_still_at_baseline",
     "_load_merge_state_for_mission",
     "_load_or_create_merge_state",
     "_clear_merge_state_for_mission",
@@ -1720,8 +1710,6 @@ __all__ = [
     "target_branch_sync_remediation",
     "TARGET_BRANCH_NOT_SYNCHRONIZED",
     "TARGET_BRANCH_SYNC_INVARIANT",
-    "_STATUS_EVENTS_FILENAME",
-    "_STATUS_FILENAME",
     "MissionBranchBlocker",
     "HollowReviewWarnings",
     "LINEAR_HISTORY_REJECTION_TOKENS",

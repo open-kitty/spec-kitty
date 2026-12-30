@@ -273,8 +273,8 @@ def reconstruct_wp_view(
     single-branch missions, the coordination surface for coord topologies).
 
     Args:
-        feature_dir: The mission directory whose ``status.events.jsonl`` /
-            reduced snapshot supplies the resolved actual.
+        feature_dir: The mission directory whose served
+            status supplies the resolved actual.
         wp_id: Canonical WP id (e.g. ``"WP04"``).
         metadata: Optional pre-parsed WP frontmatter for the authored group. A
             consumer that already parsed the WP file (e.g. the dashboard scanner

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.status.ledger_services import read_seam, write_seam
+from specify_cli.status.store import StoreError
 
 if TYPE_CHECKING:
     from openkitty_events_mission_write_client import MissionDefinition as RowMissionDefinition, MissionRow
@@ -77,7 +78,7 @@ class MissionRowType(enum.StrEnum):
     RETROSPECTIVE_SKIPPED = "RetrospectiveSkipped"
 
 
-class MissionRowRefused(StructuredError):
+class MissionRowRefused(StructuredError, StoreError):
     """A Mission-level row Core cannot write for this Mission; nothing was sent."""
 
     #: The Mission has no ``mission_id`` in ``meta.json``, and Events addresses a ledger by it.
@@ -143,7 +144,7 @@ def record_mission_rows(
 
 def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
     """Refuse by name when the read service holds no ledger for *mission_id*; any other read refusal propagates."""
-    from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
+    from specify_cli.status.read_client import NO_LEDGER_REMEDY, CoreReadCode, StatusReadRefused
 
     try:
         read_seam(repo_root).mission_overview(mission_id)
@@ -152,9 +153,7 @@ def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
             raise
         raise MissionRowRefused(
             MissionRowRefused.LEDGER_NOT_FOUND,
-            f"Mission {mission_id} has no ledger in the Events services, and only `agent mission create` starts one; nothing was sent. "
-            "If an earlier Spec Kitty release made this Mission, finish it with Spec Kitty 3.2.7, or start it again with this release. "
-            "If this release made it, its history (kitty-events/) is not in this checkout: commit kitty-events/ where the Mission was made and bring it here.",
+            f"Mission {mission_id} has no ledger in the Events services, and only `agent mission create` starts one; nothing was sent. {NO_LEDGER_REMEDY}",
         ) from None
 
 

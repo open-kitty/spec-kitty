@@ -30,10 +30,6 @@
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 0.13.1_exclude_worktrees
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
-3.1.1_event_log_merge_driver  # tie: shares target_version 3.1.1; auto-discovery import order preserved
-# kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
-3.2.6_decisions_event_log_merge_driver
-# kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 3.2.6_issue_matrix_driver_repoint  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
 # kept below the 3.2.7 upgrade floor -- environment provisioning: clone-local, every fresh clone re-applies it
 3.2.6_meta_traces_merge_drivers  # tie: shares target_version 3.2.6rc1; auto-discovery import order preserved
@@ -51,7 +47,6 @@
 4.0.0rc8_narrow_agent_gitignore  # tie: shares target_version 4.0.0rc8 with 4.0.0rc8_retire_antigravity_workflows; runs last so every earlier gitignore backfill (0.4.8, 3.2.5, 3.2.6rc3) has written the whole-folder lines it narrows
 4.0.0rc8_stamp_globalize_commands  # tie: shares target_version 4.0.0rc8; runs after every earlier command-file migration
 4.0.0rc8_lane_checkout_status_exclusion  # tie: shares target_version 4.0.0rc8 with 4.0.0rc8_narrow_agent_gitignore; runs after it: the lane-checkout status exclusion (FR-044) reads no state an earlier migration writes, and the release after 4.0.0rc8 is not yet versioned, so the upgrade target (the installed version) must reach it
-4.0.0rc8_backfill_merged_at  # tie: shares target_version 4.0.0rc8 with 4.0.0rc8_lane_checkout_status_exclusion; runs after it, last: the merged_at backfill (#7433) reads meta.json and the committed status log through the status read door and writes only merged_at, which no earlier migration reads or writes, and the release after 4.0.0rc8 is not yet versioned, so the upgrade target (the installed version) must reach it
 4.0.0rc9_exclude_project_local_codex_home
 4.0.0rc9_report_exposed_agent_files  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_exclude_project_local_codex_home; runs after it so the Codex home it excludes is not listed (#7729, #7878)
 4.0.0rc9_migration_backup_gitignore_backfill  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_report_exposed_agent_files; runs after it, last: it only appends one .gitignore line that no other rc9 migration reads, and runs after the exposed-files report so the backup root it ignores is never listed there

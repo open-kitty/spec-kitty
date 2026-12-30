@@ -23,9 +23,6 @@ if TYPE_CHECKING:
     from specify_cli.lanes.models import ExecutionLane
 
 from specify_cli.cli.console import console
-from specify_cli.coordination.surface_resolver import (
-    is_under_worktrees_segment,
-)
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.git_ops import run_command
 from specify_cli.core.vcs.git import capture_branch_tip
@@ -36,8 +33,6 @@ from specify_cli.core.vcs.git import capture_branch_tip
 from specify_cli.lanes.compute import lane_created_branch as _created_lane_branch
 from specify_cli.lanes.compute import lane_fully_canceled as _lane_fully_canceled
 from specify_cli.consolidation._constants import (
-    _STATUS_EVENTS_FILENAME,
-    _STATUS_FILENAME,
     TARGET_BRANCH_CONTENT_CONFLICT,
     TARGET_BRANCH_CONTENT_CONFLICT_HEADER,
     TARGET_BRANCH_CONTENT_CONFLICT_REMEDIATION_UPDATE,
@@ -45,10 +40,6 @@ from specify_cli.consolidation._constants import (
 from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.baseline import (
     BaselineMergeCommitError,
-)
-from specify_cli.consolidation.land_incorporation import run_incorporation
-from specify_cli.consolidation.done_bookkeeping import (
-    _record_merged_wps_done_for_merge,
 )
 from specify_cli.consolidation.git_probes import (
     _branch_trees_equal,
@@ -59,16 +50,9 @@ from specify_cli.consolidation.mission_number.bake import (
 )
 from specify_cli.consolidation.lane_cleanup import branch_tip, own_auto_rebase_move
 from specify_cli.consolidation.state import (
-    get_state_path,
     save_state,
 )
 from specify_cli.mission_metadata import resolve_mission_identity
-from specify_cli.consolidation.coord_strand import (
-    _capture_pre_target_coord_ref_sha,
-    _capture_pre_target_done_write_set,
-    _restore_and_guard_coord_coherence,
-    _restore_pre_target_if_at_baseline,
-)
 from specify_cli.consolidation.run_state import (
     LaneNamingSlugMismatch,
     _CONSOLIDATE_ABORT_COMMAND,
@@ -440,41 +424,8 @@ def _phase_merge_lanes(run: _MergeRunState) -> None:
                 raise typer.Exit(1)
 
 
-def _completed_mission_projected_events_path(run: _MergeRunState) -> Path | None:
-    """The completed-Mission ``--resume`` events path, or ``None`` when the Mission is not completed.
-
-    The ONE sanctioned read of a status surface in this module (FR-008): after a
-    landed consolidation the records are already projected onto the target, so a
-    ``--resume`` re-entering a completed Mission keeps the PRIMARY answer
-    the status read door returns (``CONSOLIDATED_TARGET``). This is a READ of projected
-    records, not a write location. The landed signal is ``mission_runtime.mission_has_landed``.
-    """
-    from mission_runtime import mission_has_landed
-    from specify_cli.status import resolve_status_read
-
-    if not mission_has_landed(run.target_feature_dir):
-        return None
-    surface = resolve_status_read(run.main_repo, run.mission_slug)
-    if surface.path is None:
-        return None
-    projected: Path = surface.path / _STATUS_EVENTS_FILENAME
-    return projected
-
-
-def _resolve_run_status_surface(run: _MergeRunState) -> Path:
-    """The run's canonical ``status.events.jsonl`` path: ONE authority per run (ruling Q4).
-
-    ``run.feature_dir`` was resolved once through the write accessor in the
-    unlocked pre-phase; the locked driver does not re-derive the surface, except
-    for the completed-Mission ``--resume`` case (see
-    :func:`_completed_mission_projected_events_path`).
-    """
-    projected = _completed_mission_projected_events_path(run)
-    return projected if projected is not None else run.feature_dir / _STATUS_EVENTS_FILENAME
-
-
-def _phase_baseline_and_surface(run: _MergeRunState) -> None:
-    """Capture target baseline SHA, resolve canonical mission_id + status surface paths."""
+def _phase_target_baseline(run: _MergeRunState) -> None:
+    """Capture the target baseline SHA and resolve the canonical mission_id."""
     lanes_manifest = run.lanes_manifest
     # -- Capture target baseline SHA for post-merge diff/review checks (T013) --
     # #5058: routed through ``capture_branch_tip`` (the canonical
@@ -497,19 +448,10 @@ def _phase_baseline_and_surface(run: _MergeRunState) -> None:
     except Exception:  # noqa: BLE001 — meta.json may be missing/corrupt for legacy missions
         run.baseline_mission_id = None
 
-    status_surface_path = _resolve_run_status_surface(run)
-    from specify_cli.lanes.single_branch_landing import lands_mission_branch
-
-    in_worktree_surface = is_under_worktrees_segment(status_surface_path) and not run.planning_artifact_only
-    run.done_marked_before_target = in_worktree_surface or lands_mission_branch(run.main_repo, run.lanes_manifest)
-    run.canonical_events_path = status_surface_path
-    run.canonical_status_path = status_surface_path.parent / _STATUS_FILENAME
-    run.merge_state_path = get_state_path(run.main_repo, run.state.mission_id)
-
 
 @_record_post_mutation_tips
-def _phase_bake_and_pre_target_done(run: _MergeRunState) -> None:
-    """Bake mission_number on the mission branch and pre-target done bookkeeping."""
+def _phase_bake_mission_number(run: _MergeRunState) -> None:
+    """Bake mission_number on the mission branch, before it is merged to the target."""
     lanes_manifest = run.lanes_manifest
     if run.planning_artifact_only:
         console.print(f"  [dim]Skipping mission branch merge; {lanes_manifest.target_branch} is the planning artifact branch.[/dim]")
@@ -541,51 +483,6 @@ def _phase_bake_and_pre_target_done(run: _MergeRunState) -> None:
     # just landed directly on target_branch (see field docstring above).
     _reanchor_baseline_past_primary_tree_bake(run)
 
-    if run.done_marked_before_target:
-        assert run.canonical_events_path is not None
-        assert run.canonical_status_path is not None
-        assert run.merge_state_path is not None
-        run.pre_target_bookkeeping_snapshots.update(
-            _capture_merge_snapshots(
-                run.main_repo,
-                run.canonical_events_path,
-                run.canonical_status_path,
-                run.merge_state_path,
-            )
-        )
-        # #2711 FR-006: capture the coordination-branch tip BEFORE the ``done``
-        # emit so a rollback can revert the committed ``done`` coherently.
-        _capture_pre_target_coord_ref_sha(run)
-        # #2786 / #2367-B FR-005: record THIS merge's ``done`` write-set (the
-        # marker's candidate set) BEFORE the bake, so the strand derivation
-        # excludes any legitimately-pre-existing-``done`` WP.
-        _capture_pre_target_done_write_set(run)
-        # Modern coordination-backed missions must carry done events in the
-        # mission branch before it is merged to target.
-        try:
-            _record_merged_wps_done_for_merge(
-                main_repo=run.main_repo,
-                feature_dir=run.feature_dir,
-                mission_slug=run.mission_slug,
-                lanes_manifest=lanes_manifest,
-                target_branch=lanes_manifest.target_branch,
-                merge_state=run.state,
-                all_wp_ids=run.all_wp_ids,
-                attestation=run.lost_window_attestation,
-                incorporation=run_incorporation(
-                    run.main_repo,
-                    run.state,
-                    content_branch=lanes_manifest.mission_branch,
-                    target=lanes_manifest.target_branch,
-                    strategy=getattr(run.strategy, "value", None),
-                ),
-            )
-        except Exception as exc:
-            # Working-tree bytes + strand marker only; an orphan primary-tree bake
-            # commit on the target is undone by the driver's rollback door (#5385).
-            _restore_and_guard_coord_coherence(run, run.pre_target_bookkeeping_snapshots, error=exc)
-            raise
-
 
 def _reanchor_baseline_past_primary_tree_bake(run: _MergeRunState) -> None:
     """#4764 FOLD-F1: detect + re-anchor past a primary-tree bake commit.
@@ -595,13 +492,13 @@ def _reanchor_baseline_past_primary_tree_bake(run: _MergeRunState) -> None:
     tree) commits directly on ``run.main_repo``'s current checkout, which
     never leaves ``target_branch`` during a merge. Re-reading the target tip
     right after the bake call and comparing it to ``run.target_baseline_sha``
-    (captured in ``_phase_baseline_and_surface``, strictly before the bake)
+    (captured in ``_phase_target_baseline``, strictly before the bake)
     detects exactly that case -- the mission-branch write path (the common
     case) never touches ``target_branch``, so this is a proven no-op there.
 
     When the tip moved, ``run.target_baseline_sha`` is re-anchored to the new
-    tip so ``_target_branch_still_at_baseline`` keeps measuring the
-    mission→target step's OWN progress, not this bookkeeping commit. Undoing
+    tip so it keeps marking the start of the
+    mission→target step, not this bookkeeping commit. Undoing
     the bake commit itself on a failure is the driver's rollback door (#5385).
 
     #5058: the re-read routes through ``capture_branch_tip`` — the canonical
@@ -633,7 +530,6 @@ def _reject_zero_diff_noop_integration(run: _MergeRunState) -> None:
         f"target: {run.lanes_manifest.target_branch}. "
         f"Inspect the lane branches and rerun, or `{_CONSOLIDATE_ABORT_COMMAND}`."
     )
-    _restore_pre_target_if_at_baseline(run)
     raise typer.Exit(1)
 
 
@@ -693,14 +589,13 @@ def _handle_mission_merge_result(
         # let the resume "already merged" tolerance below fire for it — the
         # tolerance is a substring match on ``errors`` and a conflicting path
         # such as ``tests/test_already_applied.py`` would otherwise read as
-        # "already merged" and continue to done-marking/cleanup while the target
+        # "already merged" and continue to cleanup while the target
         # never moved. Report the SAME diagnostic code + remediation the
         # ``--dry-run`` forecast emits, then fail closed. (``getattr`` mirrors the
         # defensive ``already_applied`` read above — a real ``MissionConsolidationResult``
         # always carries the field.)
         if getattr(mission_result, "conflicting_paths", ()):
             _emit_mission_target_content_conflict(run, mission_result)
-            _restore_pre_target_if_at_baseline(run)
             raise typer.Exit(1)
         # T005: tolerate already-merged on retry — but ONLY when the branch trees
         # are actually equal (#4892 hardening). The substring match on error text
@@ -717,7 +612,6 @@ def _handle_mission_merge_result(
         else:
             for error in mission_result.errors:
                 console.print(f"[red]Error:[/red] {error}")
-            _restore_pre_target_if_at_baseline(run)
             raise typer.Exit(1)
     else:
         console.print(f"\n[green]✓[/green] {lanes_manifest.mission_branch} → {lanes_manifest.target_branch}")
@@ -770,17 +664,13 @@ def _phase_mission_to_target(run: _MergeRunState) -> None:
     # and every commit after it (ours or another writer's) falls inside the late-teardown window.
     run.coord_landing_tip = branch_tip(run.main_repo, lanes_manifest.mission_branch)
     console.print(f"  [dim]Merging mission branch into {lanes_manifest.target_branch}...[/dim]")
-    try:
-        mission_result = integrate_mission_into_target(
-            run.main_repo,
-            run.mission_slug,
-            lanes_manifest,
-            strategy=run.strategy,
-            allow_already_applied=_allow_noop,
-        )
-    except Exception:
-        _restore_pre_target_if_at_baseline(run)
-        raise
+    mission_result = integrate_mission_into_target(
+        run.main_repo,
+        run.mission_slug,
+        lanes_manifest,
+        strategy=run.strategy,
+        allow_already_applied=_allow_noop,
+    )
     _handle_mission_merge_result(run, mission_result, mission_integrated_into_target=_mission_integrated_into_target)
     _reanchor_primary_on_target_after_topic_landing(run)
 

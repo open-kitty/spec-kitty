@@ -2,8 +2,8 @@
 
 Public API surface — all consumers import from this package.
 
-The event log (status.events.jsonl) is the sole authority for mutable
-WP state. No frontmatter reads or writes occur in this module.
+The Mission's ledger, held by the Events services, is the sole authority for
+mutable WP state. No frontmatter reads or writes occur in this module.
 """
 
 from pathlib import Path
@@ -70,49 +70,18 @@ from .reducer import (
     SNAPSHOT_FILENAME,
     ReviewResultLookup,
     event_sourced_review_result,
-    materialize,
     materialize_snapshot,
-    materialize_snapshot_from_text,
-    materialize_to_json,
-    reduce,
     review_result_from_state,
     wp_snapshot_state,
 )
-from .rematerialize import (
-    reconcile_status_snapshot,
-)
 from .store import (
-    is_non_lane_event,
-    jsonl_lines,
-    serialize_event_line,
-    is_retrospective_lifecycle_event,
-    ANNOTATION_KIND,
     EVENTS_FILENAME,
-    EventPersistenceError,
     StoreError,
-    # WP03 (fsm-write-path-integrity-01M1TZV6, FR-010): the raw append
-    # primitives (append_event_stream_atomic_verified, append_events_atomic_verified,
-    # append_primary_checkout_events_atomic_verified,
-    # append_annotations_atomic_verified, append_raw_rows_atomic) are NO
-    # LONGER exported here. They were promoted onto this facade by WP02 of
-    # verdict-seam-boundary-hardening-01KZG179 (FR-004/T006, so
-    # coordination/status_service.py could avoid a deep ``status.store``
-    # import) and by WP01 of this mission (append_raw_rows_atomic, for the
-    # hardened retrospective writers). Both promotions handed an unlocked,
-    # unvalidated write door to any importer; they now live behind
-    # ``specify_cli.status._unsafe`` with an enumerated, shrink-only
-    # ``ALLOWED_CALLERS`` set gated by
-    # tests/architectural/test_status_unsafe_allowlist.py.
     read_event_stream,
-    read_event_stream_from_text,
     read_events,
-    read_events_lenient,
-    read_events_from_text,
-    read_events_raw,
 )
 from .transitions import (
     CANONICAL_LANES,
-    LANE_ALIASES,
     TERMINAL_LANES,
     is_terminal,
     lifecycle_allows_edge,
@@ -187,7 +156,6 @@ from .emit import (
     resolve_work_package_lifecycle,
 )
 from .transition_action_executor import (
-    ACTIONS_RECORD_KEY,
     TRANSITION_ACTION_NOT_EXECUTABLE,
     ActionContext,
     Incorporation,
@@ -226,7 +194,7 @@ from .wp_status_metadata import (
 # instead of hand-shaping a second dict.
 from .wire_payload import build_status_event_payload
 from .wp_review import (
-    resolve_event_stream_review,
+    review_override_of,
     resolve_snapshot_review,
 )
 from .lane_reader import (
@@ -257,12 +225,6 @@ from .adapters import (
 from .bootstrap import (
     BootstrapResult,
     bootstrap_canonical_state,
-)
-from .event_log_merge import (
-    EventLogMergeError,
-    detect_concurrent_fork,
-    merge_event_log_files,
-    merge_event_log_texts,
 )
 from .identity_audit import (
     IDENTITY_STATES,
@@ -295,16 +257,10 @@ from .lifecycle import (
     merge_marker_at,
     PostMissionRow,
     reviewer_self_approvals,
-    SELF_APPROVALS_UNAVAILABLE,
 )
 from .validate import (
-    StatusValidationReadError,
     ValidationResult,
-    validate_derived_views,
     validate_done_evidence,
-    validate_event_schema,
-    validate_materialization_drift,
-    validate_timestamp_continuity,
     validate_transition_legality,
 )
 from .aggregate import (
@@ -315,7 +271,6 @@ from .aggregate import (
     MissionStatus,
 )
 from .lifecycle_events import (
-    AUTHORITATIVE_NON_LANE_EVENT_TYPES,
     FOLLOW_UP_RECORDED,
     LIFECYCLE_EVENT_TYPES,
     POST_MISSION_LIFECYCLE_EVENT_TYPES,
@@ -341,11 +296,10 @@ from .lifecycle_events import (
     record_lifecycle_facts_once,
     wp_created_fact,
     has_non_bootstrap_status_history,
-    is_authoritative_non_lane_event_type,
     is_rewritten_lifecycle_envelope,
     _resolve_local_actor,
-    mission_event_log_path,
 )
+from .served_status import follow_served_rows, served_rows
 from .tail_reader import (
     EMPTY_DIGEST,
     ResumeRefused,
@@ -391,6 +345,8 @@ from .work_package_lifecycle import (
     start_review_status,
 )
 from .doctor import (
+    LedgerRepair,
+    repair_ledgers,
     run_doctor,
 )
 from .doctor_husks import (
@@ -460,28 +416,16 @@ from .locking import (
 )
 from .mission_write import (
     MISSION_WRITE_LOCK_TIMEOUT_SECONDS,
-    STATUS_ROLLBACK_REFUSED,
-    RollbackOutcome,
-    RollbackPoint,
-    RollbackRefusal,
-    append_refusal_to_error,
-    appended_event_ids,
-    capture_rollback_point,
-    extend_mission_write_lock_to_moved_key,
     locked_rewrite_text,
     mission_lock_key,
     mission_write_lock,
     registered_hold,
-    rollback_events_log,
-    rollback_io_failure,
-    rollback_status_artifacts,
     transaction_lock_key,
 )
 
 # The write-service client shapes (ADR 2026-10-27-1), promoted onto the facade so the
 # service launcher, resolution and `spec-kitty service` CLI (#6590) reach them without a
 # direct status-submodule import (test_status_module_boundary.py).
-from .write_service_protocol import ProtocolShapeError
 
 # The one status read door (ADR 2026-11-06-2), re-exported so callers outside the
 # status package import it from here (status module boundary, #7276).
@@ -493,19 +437,9 @@ from specify_cli.status.read_surface import (
     non_lane_checkout_holding_branch,
     read_status_events,
     read_status_stream,
-    read_status_text,
-    ref_source_remedy,
-    resolve_committed_status_read,
     resolve_primary_partition_dir,
     resolve_status_read,
     topic_holder_mission_dir,
-)
-from specify_cli.status.store import seed_scratch_event_log
-from specify_cli.status.landing_evidence import (
-    LandingEvidence,
-    LandingVerdict,
-    landing_evidence_at_target,
-    read_landing_evidence,
 )
 
 # lifecycle-consumption-and-legality-01MAMSVZ WP06 (coordinated out-of-map edit, R1): guard
@@ -536,6 +470,13 @@ def ledger_write_seam(repo_root: Path) -> "EventsWriteClient":
     from .ledger_services import write_seam
 
     return write_seam(repo_root)
+
+
+def mission_home(mission_dir: Path, artifact: str) -> Path:
+    """The Mission directory that holds planning *artifact* (:func:`._mission_home.mission_home`)."""
+    from ._mission_home import mission_home as _mission_home
+
+    return _mission_home(mission_dir, artifact)
 
 
 def require_mission_ledger(repo_root: Path, mission_id: str) -> None:
@@ -597,6 +538,13 @@ def require_project_activation(location: Path) -> None:
     project_activation(location)
 
 
+def feature_event_log_missing_error(feature_dir: Path) -> str:
+    """The error for a Mission the Events services hold no ledger for."""
+    from .uninitialized_hint import feature_event_log_missing_error as _feature_event_log_missing_error
+
+    return str(_feature_event_log_missing_error(feature_dir))
+
+
 def uninitialized_status_error(mission_slug: str, wp_id: str, feature_dir: Path) -> str:
     """Return the cycle-aware missing-status message without eager dependency-graph imports."""
     from .uninitialized_hint import uninitialized_status_error as _uninitialized_status_error
@@ -621,6 +569,7 @@ __all__ = [
     "created_missions",
     "mission_history",
     "record_mission_event",
+    "mission_home",
     "require_mission_ledger",
     "require_project_activation",
     "MissionRowRefused",
@@ -628,7 +577,6 @@ __all__ = [
     "StatusReadRefused",
     "work_package_row_definition",
     # Transition actions (Charter ADR-0096): the executor's public face for consolidation.
-    "ACTIONS_RECORD_KEY",
     "TRANSITION_ACTION_NOT_EXECUTABLE",
     "ActionContext",
     "Incorporation",
@@ -647,24 +595,18 @@ __all__ = [
     # authored-states-and-asset-guards-01MAPJKZ WP04: an asset guard on a step transition.
     "AssetVerdict",
     "run_asset_guard_on",
-    "LandingEvidence",
-    "LandingVerdict",
-    "landing_evidence_at_target",
-    "read_landing_evidence",
     "StatusReadSource",
     "StatusReadSurface",
     "decide_status_read",
     "materialize_status",
+    "follow_served_rows",
+    "served_rows",
     "non_lane_checkout_holding_branch",
     "read_status_events",
     "read_status_stream",
-    "read_status_text",
-    "ref_source_remedy",
-    "resolve_committed_status_read",
     "resolve_primary_partition_dir",
     "resolve_status_read",
     "topic_holder_mission_dir",
-    "seed_scratch_event_log",
     "ActiveWPStatus",
     "LANE_HEAD_KEY",
     "LANE_HEAD_PRESYNC_KEY",
@@ -686,7 +628,6 @@ __all__ = [
     "stamp_of",
     "window_open_of",
     "window_opener_events",
-    "ProtocolShapeError",
     # WP05 (verdict-seam-write-unification-01KZ9Q35, out-of-map): promoted onto
     # the facade so every verdict-authority reader (tasks_verdict_persistence,
     # agent_utils.status, tasks_parsing_validation, workflow_cores/executor)
@@ -748,17 +689,14 @@ __all__ = [
     "reconstruct_wp_view",
     "resolved_group_from_state",
     "build_status_event_payload",
-    "resolve_event_stream_review",
+    "review_override_of",
     "read_event_stream",
-    "read_event_stream_from_text",
     "OwnedFilesDeclaration",
     "owned_files_declaration",
     "read_authored_wp_frontmatter",
     "read_authored_wp_frontmatter_lenient",
     "wp_task_files",
     "CoordAuthorityUnavailable",
-    "EventLogMergeError",
-    "detect_concurrent_fork",
     "BOUNDED_STATUS_LOCK_TIMEOUT_SECONDS",
     "UNBOUNDED_LOCK_WAIT",
     "FeatureStatusLockTimeoutError",
@@ -766,17 +704,13 @@ __all__ = [
     "IdentityState",
     "InvalidMissionSlug",
     "MissionMetadataUnavailable",
-    "ANNOTATION_KIND",
     "LIFECYCLE_EVENT_TYPES",
-    "AUTHORITATIVE_NON_LANE_EVENT_TYPES",
-    "is_authoritative_non_lane_event_type",
     "is_rewritten_lifecycle_envelope",
     "POST_MISSION_LIFECYCLE_EVENT_TYPES",
     "FOLLOW_UP_RECORDED",
     "MISSION_CREATED",
     "MISSION_REOPENED",
     "WP_CREATED",
-    "mission_event_log_path",
     "MissionStatus",
     "PLAN_COMPLETED",
     "PLAN_STARTED",
@@ -827,7 +761,6 @@ __all__ = [
     "is_missing_ledger_refusal",
     "PostMissionRow",
     "reviewer_self_approvals",
-    "SELF_APPROVALS_UNAVAILABLE",
     "emit_mission_reopened",
     "_resolve_local_actor",
     "emit_reviewer_self_approval",
@@ -835,18 +768,15 @@ __all__ = [
     "wp_created_fact",
     "format_post_mission_events",
     "has_non_bootstrap_status_history",
-    "is_non_lane_event",
-    "jsonl_lines",
-    "serialize_event_line",
-    "is_retrospective_lifecycle_event",
     "materialize_snapshot",
-    "materialize_snapshot_from_text",
     "EMPTY_DIGEST",
     "ResumeRefused",
     "TailCursor",
     "poll_once",
     "tail_events",
     "validate_resume_cursor",
+    "LedgerRepair",
+    "repair_ledgers",
     "run_doctor",
     "DuplicateKeyRepairError",
     "detect_duplicate_key_artifacts",
@@ -876,12 +806,10 @@ __all__ = [
     "CANONICAL_LANES",
     "DoneEvidence",
     "EVENTS_FILENAME",
-    "EventPersistenceError",
     "Lane",
     "NON_DISPLAY_LANES",
     "get_all_lanes",
     "get_all_lane_values",
-    "LANE_ALIASES",
     "RepoEvidence",
     "ReviewApproval",
     "SNAPSHOT_FILENAME",
@@ -914,15 +842,10 @@ __all__ = [
     "find_duplicate_prefixes",
     "fix_workspace_husks",
     "is_dossier_snapshot",
-    "merge_event_log_files",
-    "merge_event_log_texts",
     "register_resolved_binding_fanout_handler",
     "register_status_fanout_handler",
     "summarize",
     "uninitialized_status_error",
-    # WP03 (fsm-write-path-integrity-01M1TZV6, FR-010): the raw append
-    # primitives are not facade exports -- see ``status/_unsafe.py`` and the
-    # provenance note on the ``.store`` import block above.
     "build_self_asserting_actor",
     # #6400: the structured status actor and the role rule (``status.actor``).
     "ActorRole",
@@ -940,18 +863,11 @@ __all__ = [
     "git_operation_in_progress",
     "has_event_log",
     "is_terminal",
-    "materialize",
-    "materialize_to_json",
-    "reconcile_status_snapshot",
     "fire_resolved_binding_fanout",
     "fire_status_fanout",
     "WPStatusChangeMetadata",
     "read_events",
-    "read_events_lenient",
-    "read_events_from_text",
-    "read_events_raw",
     "read_wp_frontmatter",
-    "reduce",
     "resolve_lane_alias",
     "resolve_snapshot_review",
     # WP01 (verdict-seam-boundary-hardening-01KZG179, FR-001/FR-006): promoted
@@ -970,12 +886,7 @@ __all__ = [
     "to_event_verdict",
     "is_changes_requested",
     "to_artifact_verdict",
-    "StatusValidationReadError",
-    "validate_derived_views",
     "validate_done_evidence",
-    "validate_event_schema",
-    "validate_materialization_drift",
-    "validate_timestamp_continuity",
     "validate_transition",
     "done_move_evidence",
     "lifecycle_allows_edge",
@@ -988,21 +899,10 @@ __all__ = [
     # concurrent-mission-writers-01M4BT23 WP01 (#5819): Mission write primitive.
     "CHECKOUT_CLAIM_LOCK_TIMEOUT_SECONDS",
     "MISSION_WRITE_LOCK_TIMEOUT_SECONDS",
-    "STATUS_ROLLBACK_REFUSED",
-    "RollbackOutcome",
-    "RollbackPoint",
-    "RollbackRefusal",
-    "append_refusal_to_error",
-    "appended_event_ids",
-    "capture_rollback_point",
-    "extend_mission_write_lock_to_moved_key",
     "locked_rewrite_text",
     "mission_lock_key",
     "mission_write_lock",
     "registered_hold",
-    "rollback_events_log",
-    "rollback_io_failure",
-    "rollback_status_artifacts",
     "transaction_lock_key",
     "write_checkout_claim_lock",
 ]

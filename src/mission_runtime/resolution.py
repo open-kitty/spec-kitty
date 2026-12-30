@@ -237,7 +237,7 @@ _E2_CONSOLIDATED_ELIGIBLE_KINDS: frozenset[MissionArtifactKind] = frozenset(
 # agent-retrospect event-log append, FR-003 -- the only STATUS_STATE writer
 # that can run post-consolidation) has no coordination surface left once
 # consolidation tears the coordination branch down: the unconditional
-# coordination probe inside :func:`~specify_cli.coordination.coord_seed.
+# coordination probe inside :func:`~specify_cli.coordination.coord_write_location.
 # establish_coord_write_location` raises ``CoordinationBranchDeleted`` for
 # every one of those Missions, an unconditional crash on the normal
 # post-merge retrospective path. This predicate is the ONE shared
@@ -851,7 +851,7 @@ def _resolve_wp_lane(
     resolve_lane_alias: Callable[[str], str],
     planned_lane: str,
 ) -> str:
-    """Resolve a WP's lane from the canonical event log (FR-011).
+    """Resolve a WP's lane from the served status (FR-011).
 
     WPs without a canonical event yet (or with the ``uninitialized`` sentinel)
     are treated as ``planned`` so legacy missions that have not emitted events
@@ -942,7 +942,7 @@ def _resolve_wp_bearing_fields(
 
 
 def _find_first_wp(feature_dir: Path, lane: str) -> str | None:
-    """Find the first WP with the given lane from the canonical event log."""
+    """Find the first WP with the given lane from the served status."""
     import re as _re
     from specify_cli.status import CanonicalStatusNotFoundError
     from specify_cli.status import Lane
@@ -1014,10 +1014,6 @@ def _resolve_review_wp_id(feature_dir: Path) -> str | None:
                 return candidate_wp_id
     except CanonicalStatusNotFoundError as exc:
         raise ActionContextError("CANONICAL_STATUS_NOT_FOUND", str(exc)) from exc
-    except ActionContextError:
-        raise
-    except Exception:
-        return None
     return None
 
 
@@ -3602,17 +3598,17 @@ class PlacementSeam:
           outbound-ledger edge, same edge RETROSPECTIVE's
           ``resolve_retrospective_home`` delegate above uses) to the single
           write authority,
-          :func:`~specify_cli.coordination.coord_seed.establish_coord_write_location`
+          :func:`~specify_cli.coordination.coord_write_location.establish_coord_write_location`
           (research D1/D22), which materializes an UNMATERIALIZED local-head
-          worktree, then seeds a pre-fix EMPTY surface or restores a
-          post-fix one, or refuses. Its exceptions propagate UNCHANGED:
+          worktree or restores an EMPTY surface from the branch, or
+          refuses. Its exceptions propagate UNCHANGED:
           :class:`~specify_cli.coordination.surface_resolver.
           CoordinationBranchDeleted` and :class:`~specify_cli.coordination.
           surface_resolver.CoordinationWorktreeUnmaterialized` are
           :class:`~specify_cli.missions._read_path_resolver.
           StatusReadPathNotFound` subclasses, NOT :class:`ActionContextError`
           — a caller that catches only the latter must catch these too.
-          ``CoordSeedForkRefused`` and a ``STATUS_LOCK_HELD``-coded
+          a ``STATUS_LOCK_HELD``-coded
           :class:`~specify_cli.status.locking.FeatureStatusLockTimeoutError`
           also propagate unchanged.
 
@@ -3645,7 +3641,7 @@ class PlacementSeam:
                 coord_state_before=None,
                 establishment=Establishment.NONE,
             )
-        from specify_cli.coordination.coord_seed import establish_coord_write_location
+        from specify_cli.coordination.coord_write_location import establish_coord_write_location
 
         # Explicit ``WriteLocation`` annotation: under the project's
         # ``follow_imports = "skip"`` mypy config the cross-module

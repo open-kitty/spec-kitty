@@ -15,22 +15,18 @@ import re
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from mission_runtime import MissionTopology
 
     from specify_cli.ownership.models import OwnershipManifest
     from specify_cli.status.dup_key_repair import ArtifactRepairPlan, DuplicateKeyFinding
-    from specify_cli.status.models import StatusSnapshot
     from specify_cli.status.wp_metadata import WPMetadata
 
-from spec_kitty_events import SpecKittyEventsError
-
-from kernel.git import GitCommandError, is_tracked, status_entries
+from kernel.git import GitCommandError, status_entries
 from kernel.locks import LockNotAcquired, SyncMachineFileLock, machine_file_lock
 from specify_cli.context.mission_resolver import is_mission_dir, tracked_mission_paths
 from specify_cli.core.atomic import atomic_write
@@ -41,7 +37,6 @@ from specify_cli.core.checkout_identity import (
 )
 from specify_cli.core.paths import (
     WorkspaceRootNotFound,
-    assert_safe_path_segment,
     load_meta_fail_closed,
     resolve_canonical_root,
 )
@@ -51,23 +46,9 @@ from specify_cli.mission_metadata import (
     validate_meta,
     write_meta,
 )
+from specify_cli.lanes.persistence import LANES_FILENAME
 from specify_cli.meta_keys import MISSION_ID_KEY, MISSION_NUMBER_KEY
-from specify_cli.migration.seed_conflict import LogNotReducible, SeedConflictPlan, SeedRow, plan_seed_conflicts
-from specify_cli.migration.canonicalization import (
-    CanonicalPipelineResult,
-    CanonicalRule,
-    CanonicalStepResult,
-    MigrationContext,
-    apply_rules,
-)
-from specify_cli.status import ULID_PATTERN, Lane, StatusEvent, StoreError, extend_mission_write_lock_to_moved_key, is_migration_actor, mission_write_lock
-from specify_cli.status import materialize_snapshot, materialize_snapshot_from_text, materialize_to_json
-from specify_cli.status import (
-    ANNOTATION_KIND,
-    decode_actor,
-    is_non_lane_event,
-    serialize_event_line,
-)
+from specify_cli.status import ULID_PATTERN, mission_write_lock
 
 logger = logging.getLogger(__name__)
 
@@ -92,12 +73,10 @@ MISSION_STATE_AUDIT_ROOT = Path(".kittify/mission-state-audit")
 # Glob-style patterns describing which paths the repair walks and mutates.
 _POLICY_TRACKED: tuple[str, ...] = (
     "kitty-specs/*/meta.json",
-    "kitty-specs/*/status.events.jsonl",
-    "kitty-specs/*/status.json",
     ".kittify/mission-state-audit/*.json",
 )
 # Patterns the repair will repair only when present (no-op when absent).
-_POLICY_OPTIONAL: tuple[str, ...] = ("kitty-specs/*/status.json",)
+_POLICY_OPTIONAL: tuple[str, ...] = ("kitty-specs/*/lanes.json",)
 # Patterns the repair never touches.
 _POLICY_IGNORED: tuple[str, ...] = (
     ".git/",
@@ -257,18 +236,6 @@ def _resolve_cli_version() -> str:
         return "unknown"
 
 
-FORBIDDEN_LEGACY_KEYS = frozenset(
-    {
-        "feature_slug",
-        "feature_number",
-        "mission_key",
-        "legacy_aggregate_id",
-    }
-)
-STATUS_ROW_ALIASES = {
-    "feature_slug": "mission_slug",
-    "work_package_id": "wp_id",
-}
 #: meta action: the Mission Type was taken from the definition recorded in the Mission.
 MISSION_TYPE_FROM_RECORDED_DEFINITION_ACTION = "mission_type_from_recorded_definition"
 
@@ -288,19 +255,9 @@ def mission_type_indeterminate_route(project_root: Path, mission: str = "<missio
 
 _MISSION_TYPE_EXEMPT = frozenset({"mission_type"})
 META_LEGACY_ALIASES = frozenset({"feature_slug", "feature_number", "mission_key", "legacy_aggregate_id", "mission"})
-LANE_ALIASES = {"doing": "in_progress"}
-VALID_LANES = frozenset(lane.value for lane in Lane)
-VALID_EXECUTION_MODES = frozenset({"worktree", "direct_repo"})
-
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-_ACTOR_SAFE = re.compile(r"[^a-z0-9_.:-]+")
 _MISSION_PREFIX_RE = re.compile(r"^(\d{3})-")
 _MID8_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{8}$")
-_UUID_HYPHEN_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-    re.IGNORECASE,
-)
-_UUID_BARE_RE = re.compile(r"^[0-9a-f]{32}$", re.IGNORECASE)
 
 
 class MissionStateRepairError(RuntimeError):
@@ -327,28 +284,6 @@ class FileChange:
         }
 
 
-@dataclass(frozen=True)
-class RowTransformation:
-    """Audit evidence for one status.events.jsonl row transformation."""
-
-    artifact_path: str
-    line_number: int
-    event_id: str | None
-    actions: tuple[str, ...]
-    old_sha256: str
-    new_sha256: str | None
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "artifact_path": self.artifact_path,
-            "line_number": self.line_number,
-            "event_id": self.event_id,
-            "actions": list(self.actions),
-            "old_sha256": self.old_sha256,
-            "new_sha256": self.new_sha256,
-        }
-
-
 @dataclass
 class MissionRepairResult:
     """Repair result for a single mission directory."""
@@ -357,18 +292,8 @@ class MissionRepairResult:
     mission_id: str | None
     status: Literal["updated", "unchanged", "error"]
     file_changes: list[FileChange] = field(default_factory=list)
-    row_transformations: list[RowTransformation] = field(default_factory=list)
-    quarantined_rows: int = 0
     validation_errors: list[str] = field(default_factory=list)
     meta_actions: list[str] = field(default_factory=list)
-    # Whether the quarantine file was ACTUALLY written to disk this run,
-    # distinct from `quarantined_rows` (a diagnostic count of rows classified
-    # for quarantine, which can be >0 even when the write never ran -- e.g.
-    # the `combined_row_errors` early return in `_repair_mission`). Consumed
-    # by `repair_repo`'s `quarantine_root_path` guard so the `--fix` exit
-    # summary never claims a write that did not happen (#4928 mixed-run
-    # correctness fix).
-    quarantine_written: bool = False
     # Afterimage R1: no evidence establishes the Mission's type; it was left untyped
     # (see mission_type_indeterminate_route).
     mission_type_indeterminate: bool = False
@@ -379,11 +304,8 @@ class MissionRepairResult:
             "mission_id": self.mission_id,
             "status": self.status,
             "file_changes": [change.to_dict() for change in self.file_changes],
-            "row_transformations": [row.to_dict() for row in self.row_transformations],
-            "quarantined_rows": self.quarantined_rows,
             "validation_errors": list(self.validation_errors),
             "meta_actions": list(self.meta_actions),
-            "quarantine_written": self.quarantine_written,
             "mission_type_indeterminate": self.mission_type_indeterminate,
         }
 
@@ -407,10 +329,6 @@ class RepairReport:
     command_args: list[str] = field(default_factory=list)
     generated_ids: list[str] = field(default_factory=list)
     policy: dict[str, list[str]] = field(default_factory=dict)
-    # #4928: repo-relative dir holding this run's verbatim quarantined rows,
-    # ``<audit-root>/quarantine/<run_id>``. Set only when >=1 row was
-    # quarantined; ``None`` otherwise. Consumed by the ``--fix`` exit summary.
-    quarantine_root_path: str | None = None
     # #5812: ``kitty-specs/`` children that are not Missions (only untracked or
     # gitignored residue). Reported, never repaired; non-blocking.
     residue_directories: list[str] = field(default_factory=list)
@@ -422,7 +340,6 @@ class RepairReport:
             "repo_head": self.repo_head,
             "target_missions": list(self.target_missions),
             "manifest_path": self.manifest_path,
-            "quarantine_root_path": self.quarantine_root_path,
             "cli_version": self.cli_version,
             "command_args": list(self.command_args),
             "generated_ids": list(self.generated_ids),
@@ -432,7 +349,6 @@ class RepairReport:
                 "missions_updated": sum(1 for m in self.missions if m.status == "updated"),
                 "missions_unchanged": sum(1 for m in self.missions if m.status == "unchanged"),
                 "missions_error": sum(1 for m in self.missions if m.status == "error"),
-                "quarantined_rows": sum(m.quarantined_rows for m in self.missions),
             },
             "residue_directories": list(self.residue_directories),
             "missions": [mission.to_dict() for mission in self.missions],
@@ -440,33 +356,6 @@ class RepairReport:
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
-
-
-@dataclass(frozen=True)
-class _RawJsonlRow:
-    line_number: int
-    text: str
-    data: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class _CanonicalRowResult:
-    row: dict[str, Any] | None
-    actions: tuple[str, ...]
-    error: str | None = None
-    # True for rows the repair keeps byte-for-byte (preserved non-lane and
-    # annotation rows): the caller emits the ORIGINAL line text, never a
-    # re-serialization (#5811).
-    verbatim: bool = False
-
-    @classmethod
-    def from_pipeline(cls, result: CanonicalPipelineResult[dict[str, Any]]) -> _CanonicalRowResult:
-        """Adapt a generic pipeline result to the existing _CanonicalRowResult shape."""
-        return cls(
-            row=result.state if result.error is None else None,
-            actions=result.actions,
-            error=result.error,
-        )
 
 
 def deterministic_ulid(seed: bytes | str) -> str:
@@ -489,8 +378,7 @@ def _anchor_repair_root(repo_root: Path, *, scan_root: Path | None) -> Path:
     live ``coordination_branch``). When the CLI is invoked from inside a
     worktree (a coordination or lane worktree), the raw invocation root points
     at that worktree, so the repair would land there instead: it (a) leaves the
-    primary ``status.json`` stale, so an ``--audit`` re-run still reports
-    ``SNAPSHOT_DRIFT`` (the materialize step ran against the wrong checkout),
+    primary Mission unrepaired,
     and (b) writes uncommitted changes into a possibly-stale coordination
     worktree — both symptoms of issue #2320.
 
@@ -500,7 +388,7 @@ def _anchor_repair_root(repo_root: Path, *, scan_root: Path | None) -> Path:
 
     ``scan_root`` (``--fixture-dir`` / packaged-fixtures mode) is a deliberate
     override that points discovery at an arbitrary directory tree; re-anchoring
-    would drag the manifest/quarantine roots onto an enclosing real repo, so in
+    would drag the manifest root onto an enclosing real repo, so in
     that mode the resolved input is honored verbatim. When no enclosing git repo
     is found (ad-hoc test fixtures outside a git tree) the resolved input is also
     returned unchanged, preserving the prior no-git behavior.
@@ -705,7 +593,6 @@ def repair_repo(
                 _repair_mission(
                     resolved_repo_root,
                     mission_dir,
-                    run_id=run_id,
                     generated_ids=generated_ids,
                 )
             )
@@ -717,14 +604,6 @@ def repair_repo(
             raw_args = []
         command_args = _scrub_secret_args(raw_args)
 
-        quarantine_root_path = (
-            _repo_relpath(
-                resolved_repo_root,
-                _resolve_repo_relative(resolved_repo_root, MISSION_STATE_AUDIT_ROOT / "quarantine" / run_id),
-            )
-            if any(m.quarantine_written for m in results)
-            else None
-        )
         report = RepairReport(
             run_id=run_id,
             repo_head=_git_head(resolved_repo_root),
@@ -735,7 +614,6 @@ def repair_repo(
             command_args=command_args,
             generated_ids=sorted(set(generated_ids)),
             policy=_build_policy(),
-            quarantine_root_path=quarantine_root_path,
             residue_directories=[p.name for p in residue_dirs],
         )
         atomic_write(manifest_abs, report.to_json(), mkdir=True)
@@ -808,7 +686,7 @@ def _compute_dup_key_run_id(repo_root: Path, plans: Sequence[ArtifactRepairPlan]
     payload = "spec-kitty:dup-key-repair:v1\n"
     for plan in sorted(plans, key=lambda item: str(item.path)):
         payload += _repo_relpath(repo_root, plan.path) + "\0" + plan.repaired_text + "\0"
-    return _sha256_text(payload)[:16]
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]  # noqa: TID251 - production raw SHA-256 owner
 
 
 def _write_duplicate_key_plans(repo_root: Path, plans: Sequence[ArtifactRepairPlan]) -> list[FileChange]:
@@ -927,10 +805,6 @@ LANES_REBUILT_WITH_TARGET_TIP_ACTION = "lanes_rebuilt_pin_is_target_tip"
 #: #7297 item 6: reported beside :data:`LANES_REBUILT_ACTION` when no planning base could be derived
 #: AND the tip could not be captured, so the rebuilt ``lanes.json`` records no pin at all.
 LANES_REBUILT_PIN_UNSET_ACTION = "lanes_rebuilt_pin_unset"
-#: ``status.json`` differs from a fresh materialization but was NOT rewritten
-#: (the event log was unchanged, or the file is untracked): reported, never
-#: silently "fixed" (#5811).
-STATUS_JSON_DRIFT_NOT_WRITTEN_ACTION = "status_json_drift_not_written"
 LANES_REBUILD_SKIPPED_NO_WP_FILES_ACTION = "lanes_rebuild_skipped_no_wp_files"
 LANES_REBUILD_SKIPPED_NO_OWNED_FILES_ACTION = "lanes_rebuild_skipped_no_owned_files"
 # #5100 IC-02 / T012: the rebuild refused because the mission is stamped
@@ -941,36 +815,20 @@ LANES_REBUILD_SKIPPED_NO_OWNED_FILES_ACTION = "lanes_rebuild_skipped_no_owned_fi
 LANES_REBUILD_SKIPPED_TOPOLOGY_UNMIGRATED_ACTION = "lanes_rebuild_skipped_topology_unmigrated"
 
 
-def _execution_has_begun_in_snapshot(snapshot: StatusSnapshot) -> bool:
-    """True iff any WP's materialized lane is something other than ``planned``.
+def _execution_has_begun(mission_dir: Path) -> bool:
+    """Whether any work package ever moved past ``planned`` (:func:`any_work_package_left_planned`).
 
-    Mirrors ``mission_finalize_planning_pin._execution_has_begun``'s definition (any WP
-    past ``planned``), but reads the :class:`~specify_cli.status.models.StatusSnapshot`
-    this repair already materialized from the canonical event log instead of
-    re-resolving a coord-aware status surface: ``repair_repo`` always
-    operates on the already re-anchored primary mission directory (see
-    ``_anchor_repair_root``), so there is no separate coordination surface to
-    consult here, and a corrupt/unparseable event log never reaches this
-    point -- ``_repair_mission``'s row canonicalization fails closed first
-    (see the ``row_errors`` early return above).
-    """
-    return any(wp_state.get("lane") not in (None, "planned") for wp_state in snapshot.work_packages.values())
-
-
-def _work_package_ever_left_planned(mission_dir: Path) -> bool:
-    """#7793 / squad F3: the history half of "execution has begun", as ``finalize-tasks`` reads it.
-
-    A work package rejected back to ``planned`` has committed work; finalize treats the Mission as
-    begun and refuses toward this repair, so the repair must see the same wedge
-    (:func:`specify_cli.lanes.persistence.any_work_package_left_planned`). An unreadable log reads
-    as not begun, like the snapshot above.
+    A Mission the services hold no ledger for has not begun; every other refused read raises, so the
+    Mission is reported as an error instead of being read as healthy.
     """
     from specify_cli.lanes.persistence import any_work_package_left_planned
-    from specify_cli.status import StoreError, read_event_stream
+    from specify_cli.status import CoreReadCode, StatusReadRefused, read_event_stream
 
     try:
         transitions = read_event_stream(mission_dir).transitions
-    except (StoreError, OSError):
+    except StatusReadRefused as refusal:
+        if refusal.code is not CoreReadCode.LEDGER_NOT_FOUND:
+            raise
         return False
     began: bool = any_work_package_left_planned(transitions)
     return began
@@ -1019,10 +877,9 @@ def _rebuild_lanes_if_wedged(
     mission_slug: str,
     mission_id: str | None,
     target_branch: str,
-    snapshot: StatusSnapshot,
     meta: Mapping[str, Any],
 ) -> tuple[str, ...]:
-    """Rebuild ``lanes.json`` from the event log when the #4758 wedge holds.
+    """Rebuild ``lanes.json`` from the task files when the #4758 wedge holds.
 
     Three outcomes, mirroring ``tasks_finalize._finalize_lanes``'s own
     three-outcome shape:
@@ -1083,8 +940,7 @@ def _rebuild_lanes_if_wedged(
         # historical Missions (#5811).
         return ()
 
-    execution_has_begun = _execution_has_begun_in_snapshot(snapshot) or _work_package_ever_left_planned(mission_dir)
-    if not is_execution_wedged(execution_has_begun=execution_has_begun, lanes_present=False):
+    if not is_execution_wedged(execution_has_begun=_execution_has_begun(mission_dir), lanes_present=False):
         return ()
 
     wp_frontmatters, wp_bodies = _gather_wp_frontmatter_for_lanes_rebuild(mission_dir / "tasks")
@@ -1224,16 +1080,8 @@ class _RepairState:
     mission_slug: str
     mission_id: str | None = None
     file_changes: list[FileChange] = field(default_factory=list)
-    row_changes: list[RowTransformation] = field(default_factory=list)
     validation_errors: list[str] = field(default_factory=list)
-    quarantined_rows: int = 0
-    # Whether the quarantine file was actually written to disk this run (as
-    # opposed to ``quarantined_rows``, a count of rows CLASSIFIED for
-    # quarantine that may be >0 even on the row-error early return).
-    quarantine_written: bool = False
     meta_actions: tuple[str, ...] = ()
-    # A seed event_id was refused: the Mission directory is left as the run found it.
-    seed_conflict_refused: bool = False
     # Afterimage R1: no evidence establishes the Mission's type; it was left untyped.
     mission_type_indeterminate: bool = False
 
@@ -1245,18 +1093,14 @@ class _RepairState:
 
     def result(self, status: Literal["updated", "unchanged", "error"] | None = None) -> MissionRepairResult:
         if status is None:
-            changed = self.file_changes or self.row_changes or self.quarantined_rows
-            status = "updated" if changed else "unchanged"
+            status = "updated" if self.file_changes else "unchanged"
         return MissionRepairResult(
             mission_slug=self.mission_slug,
             mission_id=self.mission_id,
             status=status,
             file_changes=self.file_changes,
-            row_transformations=self.row_changes,
-            quarantined_rows=self.quarantined_rows,
             validation_errors=self.validation_errors,
             meta_actions=list(self.meta_actions),
-            quarantine_written=self.quarantine_written,
             mission_type_indeterminate=self.mission_type_indeterminate,
         )
 
@@ -1264,7 +1108,6 @@ class _RepairState:
 def _repair_meta_phase(
     repo_root: Path,
     mission_dir: Path,
-    raw_rows: Sequence[_RawJsonlRow],
     state: _RepairState,
     *,
     generated_ids: list[str] | None,
@@ -1273,7 +1116,7 @@ def _repair_meta_phase(
     # The canonicalizing read, the fingerprint and the whole-file replace share one hold of the
     # Mission write lock, so a concurrent meta.json writer is never overwritten by a stale copy.
     with mission_write_lock(mission_dir, repo_root=repo_root, fallback_to_dir_name=True):
-        meta, state.meta_actions = _canonicalize_meta(mission_dir, raw_rows, generated_ids=generated_ids)
+        meta, state.meta_actions = _canonicalize_meta(mission_dir, generated_ids=generated_ids)
         state.mission_slug = str(meta.get("mission_slug") or state.mission_slug)
         state.mission_id = str(meta.get("mission_id") or "")
         before_meta = _file_fingerprint(mission_dir / META_FILENAME)
@@ -1285,155 +1128,13 @@ def _repair_meta_phase(
     return meta
 
 
-def _undo_meta_repair(repo_root: Path, meta_path: Path, before: bytes | None, state: _RepairState) -> None:
-    """Put ``meta.json`` back as the run found it, when a refused seed id stops the repair.
-
-    The seed plan asks the reducer, which reads the repaired ``meta.json`` from disk, so
-    the meta repair has to be written first. A refusal then takes it back: the person who
-    edits the log by hand meets the Mission directory unchanged, and the next run is not
-    stopped by this run's own leftover. The caller holds the Mission write lock.
-    """
-    if before is None:
-        meta_path.unlink(missing_ok=True)
-    elif meta_path.read_bytes() != before:
-        atomic_write(meta_path, before)
-    rel = _repo_relpath(repo_root, meta_path)
-    state.file_changes = [change for change in state.file_changes if change.path != rel]
-    state.meta_actions = ()
-
-
-def _repair_events_phase(
-    repo_root: Path,
-    events_path: Path,
-    raw_rows: Sequence[_RawJsonlRow],
-    canonical_lines: Sequence[str],
-    state: _RepairState,
-) -> bool:
-    """Write the canonical event log when its text changed; return whether it did.
-
-    The read, the render and the whole-file replace sit in one lexical hold of the Mission write
-    lock (#5974). The caller already holds it (the lock is re-entrant per thread, so this costs
-    nothing); it is spelled out here so the whole-file rewrite is visibly locked where it happens.
-    """
-    with mission_write_lock(events_path.parent, repo_root=repo_root, fallback_to_dir_name=True):
-        before_events = _file_fingerprint(events_path)
-        original_bytes = events_path.read_bytes()
-        status_bytes = _render_event_log(canonical_lines, original_bytes)
-        # Backstop (#2376): never silently empty a previously-populated event
-        # log. Legitimate non-lane events are now preserved in
-        # ``canonical_lines``, so an empty result despite non-empty input means
-        # every row was dropped as genuinely foreign — an extraordinary
-        # outcome that fails loud (recorded as a mission error with a reason)
-        # rather than wiping the canonical log. Originals remain in the
-        # quarantine directory.
-        if raw_rows and not canonical_lines:
-            raise MissionStateRepairError(
-                f"Refusing to empty {_repo_relpath(repo_root, events_path)}: "
-                f"all {len(raw_rows)} row(s) were dropped by repair. This "
-                "usually indicates a row-classification bug; the original "
-                "rows are preserved verbatim in the quarantine directory."
-            )
-        # Bytes, not text: universal newlines would hide a CRLF or missing-final-newline
-        # difference and make a healthy log look rewritten (or the reverse).
-        if original_bytes != status_bytes:
-            atomic_write(events_path, status_bytes)
-        changes_before = len(state.file_changes)
-        state.record_change(repo_root, events_path, before_events)
-        return len(state.file_changes) > changes_before
-
-
-def _render_event_log(canonical_lines: Sequence[str], original: bytes) -> bytes:
-    """Serialize ``canonical_lines`` keeping the log's own line ending and final-newline state.
-
-    A healthy log must round-trip byte-for-byte: CRLF stays CRLF and a log with no
-    final newline keeps none, so only a real content change rewrites the file.
-    """
-    eol = "\r\n" if b"\r\n" in original else "\n"
-    body = eol.join(canonical_lines)
-    if canonical_lines and (original.endswith(b"\n") or not original):
-        body += eol
-    return body.encode("utf-8")
-
-
-def _repair_quarantine_phase(
-    repo_root: Path,
-    mission_dir: Path,
-    run_id: str,
-    quarantine_lines: Sequence[str],
-    state: _RepairState,
-) -> None:
-    """Write the quarantine file for rows the repair removed from the log."""
-    state.quarantined_rows = len(quarantine_lines)
-    # FR-001: mission_slug may originate from untrusted meta.json content
-    # (meta.get("mission_slug")); validate before joining into the quarantine path.
-    safe_mission_slug = assert_safe_path_segment(state.mission_slug)
-    quarantine_path = repo_root / MISSION_STATE_AUDIT_ROOT / "quarantine" / run_id / safe_mission_slug / EVENTS_FILENAME
-    before_quarantine = _file_fingerprint(quarantine_path)
-    quarantine_text = "".join(line.rstrip("\n") + "\n" for line in quarantine_lines)
-    # #5883: the status-log audit dump runs under the Mission write lock (the
-    # same lock the meta phase takes, re-entrant per thread), so the audit write
-    # never races a concurrent writer of this Mission.
-    with mission_write_lock(mission_dir, repo_root=repo_root, fallback_to_dir_name=True):
-        atomic_write(quarantine_path, quarantine_text, mkdir=True)
-    state.quarantine_written = True
-    state.record_change(repo_root, quarantine_path, before_quarantine)
-
-
-def _is_tracked_derived_file(repo_root: Path, path: Path) -> bool:
-    """True when *path* exists on disk AND is tracked in git.
-
-    A derived file the Mission does not already track (absent, or present but
-    untracked) is never created or rewritten by the repair (#5811). A git
-    failure other than "not tracked" propagates as ``GitCommandError``.
-    """
-    return path.exists() and is_tracked(repo_root, _repo_relpath(repo_root, path))
-
-
-def _repair_status_json_phase(
-    repo_root: Path,
-    mission_dir: Path,
-    state: _RepairState,
-    *,
-    log_changed: bool,
-) -> StatusSnapshot:
-    """Refresh a tracked ``status.json`` after a log change; return the snapshot.
-
-    ``status.json`` is a derived file: it is rewritten only when this repair
-    changed the Mission's event log AND the file is already tracked. A
-    differing file with an unchanged log is reported as drift, not written.
-    """
-    status_json_path = mission_dir / STATUS_FILENAME
-    snapshot = materialize_snapshot(mission_dir)
-    if not status_json_path.exists():
-        return snapshot
-    status_json = materialize_to_json(snapshot)
-    if status_json_path.read_text(encoding="utf-8") == status_json:
-        return snapshot
-    if not log_changed or not _is_tracked_derived_file(repo_root, status_json_path):
-        state.meta_actions = (*state.meta_actions, STATUS_JSON_DRIFT_NOT_WRITTEN_ACTION)
-        return snapshot
-    before_status = _file_fingerprint(status_json_path)
-    atomic_write(status_json_path, status_json)
-    state.record_change(repo_root, status_json_path, before_status)
-    return snapshot
-
-
 def _repair_lanes_phase(
     repo_root: Path,
     mission_dir: Path,
-    snapshot: StatusSnapshot,
     meta: Mapping[str, Any],
     state: _RepairState,
 ) -> None:
-    """#4758 WP03: canonical-state RECOVERY of a wedged ``lanes.json``.
-
-    Reached only once the event log has canonicalized cleanly (a corrupt or
-    partial log already raised out of ``_canonicalize_status_rows`` /
-    ``_read_jsonl_rows`` and returned an "error" result -- fail-closed, never
-    a partial lanes.json).
-    """
-    from specify_cli.lanes.persistence import LANES_FILENAME
-
+    """#4758 WP03: canonical-state RECOVERY of a wedged ``lanes.json``."""
     lanes_path = mission_dir / LANES_FILENAME
     before_lanes = _file_fingerprint(lanes_path)
     lanes_actions = _rebuild_lanes_if_wedged(
@@ -1442,7 +1143,6 @@ def _repair_lanes_phase(
         mission_slug=state.mission_slug,
         mission_id=state.mission_id or None,
         target_branch=str(meta.get("target_branch") or "main"),
-        snapshot=snapshot,
         meta=meta,
     )
     if LANES_REBUILT_ACTION in lanes_actions:
@@ -1452,68 +1152,10 @@ def _repair_lanes_phase(
     state.meta_actions = (*state.meta_actions, *lanes_actions)
 
 
-def _repair_status_log_phases(
-    repo_root: Path,
-    mission_dir: Path,
-    raw_rows: Sequence[_RawJsonlRow],
-    state: _RepairState,
-    *,
-    run_id: str,
-    generated_ids: list[str] | None,
-) -> StatusSnapshot | None:
-    """Canonicalize the event log and refresh the files derived from it.
-
-    Returns ``None`` when row-level errors stop the repair before anything
-    is written (the caller reports an ``error`` result), otherwise the
-    refreshed snapshot. The caller holds the Mission write lock (#5974); the
-    lanes rebuild is deliberately NOT part of this hold (lock order: the
-    lanes lock is never awaited while a Mission lock is held).
-    """
-    events_path = mission_dir / EVENTS_FILENAME
-    canonical_lines, row_transforms, quarantine_lines, row_errors, surviving_event_ids = _canonicalize_status_rows(
-        repo_root,
-        mission_dir,
-        raw_rows,
-        mission_slug=state.mission_slug,
-        mission_id=state.mission_id or "",
-        generated_ids=generated_ids,
-    )
-    state.row_changes.extend(row_transforms)
-    # T010 (#4897) fail-closed guard: fold in any row(s) the shared
-    # registry says are authoritative but that ended up in
-    # quarantine_lines anyway, so the repair can never report a
-    # successful (errors=0) result while dropping one. See
-    # _row_level_repair_errors for why this is a backstop against a
-    # FUTURE divergence rather than a live path today (the T007-T009
-    # fix above already stops any current authoritative type from
-    # reaching quarantine_lines). #4938: a quarantined authoritative
-    # row whose event_id also landed in ``surviving_event_ids`` is a
-    # duplicate-event_id drop, not a loss — its byte-identical copy is
-    # already in canonical_lines — so it is excluded from the guard
-    # rather than hard-erroring a healthy, deduped repair.
-    combined_row_errors = _row_level_repair_errors(quarantine_lines, row_errors, surviving_event_ids)
-    state.validation_errors.extend(combined_row_errors)
-    if combined_row_errors:
-        # Nothing was written yet, so no quarantine file exists on disk
-        # despite ``quarantined_rows`` being nonzero.
-        state.quarantined_rows = len(quarantine_lines)
-        state.seed_conflict_refused = any(_SEED_CONFLICT_UNREPAIRED in error for error in row_errors)
-        return None
-
-    # The quarantine copy is written before the log loses the rows, so a run that stops
-    # between the two writes leaves every row in at least one file. A repeated run writes
-    # a new copy under its own run id.
-    if quarantine_lines:
-        _repair_quarantine_phase(repo_root, mission_dir, run_id, quarantine_lines, state)
-    log_changed = _repair_events_phase(repo_root, events_path, raw_rows, canonical_lines, state)
-    return _repair_status_json_phase(repo_root, mission_dir, state, log_changed=log_changed)
-
-
 def _repair_mission(
     repo_root: Path,
     mission_dir: Path,
     *,
-    run_id: str,
     generated_ids: list[str] | None = None,
 ) -> MissionRepairResult:
     """Repair a single mission directory.
@@ -1528,34 +1170,9 @@ def _repair_mission(
     # changed on disk (report-fidelity, #4780).
     state = _RepairState(mission_slug=mission_dir.name)
     try:
-        # One hold of the Mission write lock covers the read of the log, the meta repair, the
-        # canonicalization, the log replace, the quarantine write and the status.json refresh, so
-        # a status event appended meanwhile is never erased by a stale read (#5974). A lock
-        # timeout raises here, before anything was written, and becomes this Mission's error.
-        with mission_write_lock(mission_dir, repo_root=repo_root, fallback_to_dir_name=True):
-            raw_rows = _read_jsonl_rows(mission_dir / EVENTS_FILENAME)
-            meta_path = mission_dir / META_FILENAME
-            meta_before = meta_path.read_bytes() if meta_path.exists() else None
-            ids_before = len(generated_ids) if generated_ids is not None else 0
-            meta = _repair_meta_phase(repo_root, mission_dir, raw_rows, state, generated_ids=generated_ids)
-            snapshot: StatusSnapshot | None = None
-            # FR-008: when the meta repair moved the Mission's lock key (it minted a mission_id),
-            # other writers now lock the new key. Hold it too, and re-read the log: a writer
-            # holding only the new key may have appended since the first read.
-            with extend_mission_write_lock_to_moved_key(mission_dir, repo_root=repo_root) as key_moved:
-                if key_moved:
-                    raw_rows = _read_jsonl_rows(mission_dir / EVENTS_FILENAME)
-                if (mission_dir / EVENTS_FILENAME).exists():
-                    snapshot = _repair_status_log_phases(repo_root, mission_dir, raw_rows, state, run_id=run_id, generated_ids=generated_ids)
-                    if snapshot is None:
-                        if state.seed_conflict_refused:
-                            _undo_meta_repair(repo_root, meta_path, meta_before, state)
-                            del (generated_ids or [])[ids_before:]
-                        return state.result("error")
-        # The lanes rebuild runs after the Mission hold (lock order: never wait on the lanes
-        # lock while holding a Mission lock), still inside the try so its errors are reported.
-        if snapshot is not None:
-            _repair_lanes_phase(repo_root, mission_dir, snapshot, meta, state)
+        meta = _repair_meta_phase(repo_root, mission_dir, state, generated_ids=generated_ids)
+        # Outside the Mission write lock: the lanes lock is never awaited while a Mission lock is held.
+        _repair_lanes_phase(repo_root, mission_dir, meta, state)
         return state.result()
     except Exception as exc:
         state.validation_errors.append(str(exc))
@@ -1579,7 +1196,6 @@ def _tracked_mission_id_for_repair(feature_dir: Path) -> tuple[str | None, str |
 
 def _canonicalize_meta(
     mission_dir: Path,
-    raw_rows: Sequence[_RawJsonlRow],
     *,
     generated_ids: list[str] | None = None,
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
@@ -1602,7 +1218,7 @@ def _canonicalize_meta(
         meta["mission_type"] = str(recorded_type)
     meta.setdefault("target_branch", "main")
     if not meta.get("created_at"):
-        meta["created_at"] = _first_event_timestamp(raw_rows) or "1970-01-01T00:00:00+00:00"
+        meta["created_at"] = "1970-01-01T00:00:00+00:00"
         actions.append("created_at_defaulted")
 
     # #5471: ``mission_number`` is consolidation bookkeeping (assigned at landing, ``null`` before),
@@ -1627,7 +1243,7 @@ def _canonicalize_meta(
             meta[MISSION_ID_KEY] = tracked_id
             actions.append("mission_id_kept_from_tracked_meta")
         else:
-            minted = deterministic_ulid(_mission_seed(mission_dir, meta, raw_rows))
+            minted = deterministic_ulid(_mission_seed(mission_dir, meta))
             meta[MISSION_ID_KEY] = minted
             if generated_ids is not None:
                 generated_ids.append(minted)
@@ -1674,715 +1290,11 @@ def _recorded_definition_type(mission_dir: Path) -> str | None:
     return definition.id if definition is not None else None
 
 
-def _canonical_line(row: _RawJsonlRow, canonical: Mapping[str, Any], *, verbatim: bool, actions: Sequence[str]) -> str:
-    """The line the repaired log carries for a surviving row.
-
-    A preserved non-lane / annotation row, and a lane row the pipeline did not
-    change (no actions, equal to the writer shape modulo omitted nulls), keep
-    their ORIGINAL text; any other lane row goes through the store's serializer.
-    """
-    if verbatim or (not actions and _is_semantically_canonical(row.data, canonical)):
-        return row.text
-    return str(serialize_event_line(canonical))
-
-
-def _canonicalize_status_rows(
-    repo_root: Path,
-    mission_dir: Path,
-    rows: Sequence[_RawJsonlRow],
-    *,
-    mission_slug: str,
-    mission_id: str,
-    generated_ids: list[str] | None = None,
-) -> tuple[list[str], list[RowTransformation], list[str], list[str], set[str]]:
-    """Canonicalize raw status rows.
-
-    Returns ``(canonical_lines, row_changes, quarantine_lines, errors,
-    seen_event_ids)``. ``canonical_lines`` are the surviving rows' log lines
-    (no trailing newline) in their ORIGINAL physical order: preserved non-lane
-    and annotation rows keep their original text, lane rows are re-emitted
-    through the store's own serializer (:func:`serialize_event_line`), so a
-    writer-shaped row is byte-identical. ``seen_event_ids`` is every
-    ``event_id`` that made it into ``canonical_lines`` (i.e. has a surviving
-    copy on disk); it lets a
-    caller distinguish a quarantined row that is genuinely lost from one
-    whose byte-identical duplicate survived elsewhere in the same repair pass
-    (see :func:`_registry_authoritative_quarantine_violations`, #4938).
-    """
-    canonical_lines: list[str] = []
-    row_changes: list[RowTransformation] = []
-    quarantine_lines: list[str] = []
-    errors: list[str] = []
-    seen_event_ids: set[str] = set()
-    rel = _repo_relpath(repo_root, mission_dir / EVENTS_FILENAME)
-
-    results = [
-        _canonicalize_status_row(
-            row.data,
-            mission_slug=mission_slug,
-            mission_id=mission_id,
-            line_number=row.line_number,
-            generated_ids=generated_ids,
-        )
-        for row in rows
-    ]
-    seed_plan = _seed_conflict_plan(mission_dir, rows, results)
-    for seed_id, reason in sorted(seed_plan.refused.items()):
-        errors.append(f"{rel}: seed event_id {seed_id}: rows differ and none was dropped: {reason}. {_SEED_CONFLICT_UNREPAIRED}")
-
-    for row, result in zip(rows, results, strict=True):
-        old_sha = _sha256_text(row.text)
-        if result.error is not None:
-            errors.append(f"{rel}:{row.line_number}: {result.error}")
-            continue
-        if result.row is None:
-            quarantine_lines.append(row.text)
-            row_changes.append(
-                RowTransformation(
-                    artifact_path=rel,
-                    line_number=row.line_number,
-                    event_id=_event_id(row.data),
-                    actions=result.actions,
-                    old_sha256=old_sha,
-                    new_sha256=None,
-                )
-            )
-            continue
-
-        event_id = _event_id(result.row)
-        actions = list(result.actions)
-        kept_line = seed_plan.keep.get(event_id) if event_id else None
-        duplicate = event_id in seen_event_ids if kept_line is None else row.line_number != kept_line
-        if duplicate:
-            actions.append("duplicate_event_id_dropped")
-            # Quarantine before dropping: duplicates observed so far have been
-            # byte-identical to their survivor, but a *divergent* duplicate would
-            # otherwise be deleted leaving only a sha256 behind.
-            quarantine_lines.append(row.text)
-            row_changes.append(
-                RowTransformation(
-                    artifact_path=rel,
-                    line_number=row.line_number,
-                    event_id=event_id,
-                    actions=tuple(actions),
-                    old_sha256=old_sha,
-                    new_sha256=None,
-                )
-            )
-            continue
-        seen_event_ids.add(event_id or "")
-        new_text = _canonical_line(row, result.row, verbatim=result.verbatim, actions=actions)
-        canonical_lines.append(new_text)
-        if new_text != row.text or actions:
-            row_changes.append(
-                RowTransformation(
-                    artifact_path=rel,
-                    line_number=row.line_number,
-                    event_id=event_id,
-                    actions=tuple(actions),
-                    old_sha256=old_sha,
-                    new_sha256=_sha256_text(new_text),
-                )
-            )
-
-    return canonical_lines, row_changes, quarantine_lines, errors, seen_event_ids
-
-
-_SEED_CONFLICT_UNREPAIRED = (
-    "The rows are migration seeds that two clones or two releases wrote differently under one id. "
-    "Decide which of them states the work package correctly, remove the others from the log by hand, commit, and run the repair again"
-)
-
-
-def _reduced_log(mission_dir: Path, lines: Sequence[str]) -> str:
-    """What a list of log lines reduces to, as the text ``status.json`` would hold."""
-    text = "".join(f"{line}\n" for line in lines)
-    try:
-        return str(materialize_to_json(materialize_snapshot_from_text(mission_dir, text, existing_snapshot_text=None)))
-    except (StoreError, SpecKittyEventsError, ValueError, KeyError, TypeError, OSError) as exc:
-        raise LogNotReducible(str(exc)) from exc
-
-
-def _report_seed_check(event_id: str, row_count: int) -> None:
-    """One stderr line per seed id checked: a long log makes each check take seconds."""
-    print(f"Checking seed event_id {event_id}: {row_count} rows differ ...", file=sys.stderr, flush=True)
-
-
-def _seed_conflict_plan(mission_dir: Path, rows: Sequence[_RawJsonlRow], results: Sequence[_CanonicalRowResult]) -> SeedConflictPlan:
-    """Which row stays, by line number, for each seed ``event_id`` whose rows differ.
-
-    A seed's ``event_id`` is derived from its Mission, work package and field, not
-    from its content, so two clones (or two releases) can write different rows under
-    one id. The row kept is one the reducer already lets win: with that row alone
-    for the id, the log reduces to exactly what it reduces to now, in every order of
-    the id's rows (:mod:`specify_cli.migration.seed_conflict`). So the repair changes
-    no reduced slot, and every clone keeps the same row. Where no row qualifies the
-    id is refused and the repair writes nothing. An id with one content, or with any
-    row a live actor wrote, is not planned: the caller keeps its first occurrence.
-    """
-    if any(result.error is not None for result in results):
-        return SeedConflictPlan()  # the repair stops on the row errors; nothing is dropped
-    lines: list[str] = []
-    seed_rows: list[SeedRow] = []
-    line_numbers: list[int] = []
-    for row, result in zip(rows, results, strict=True):
-        if result.row is None:
-            continue  # quarantined: not part of the repaired log
-        event_id = _event_id(result.row)
-        if event_id:
-            actor = result.row.get("actor")
-            is_seed = isinstance(actor, (str, dict)) and is_migration_actor(actor)
-            seed_rows.append(SeedRow(position=len(lines), event_id=event_id, payload=row.data, text=row.text, is_seed=is_seed))
-        lines.append(_canonical_line(row, result.row, verbatim=result.verbatim, actions=result.actions))
-        line_numbers.append(row.line_number)
-    plan = plan_seed_conflicts(lines, seed_rows, lambda candidate: _reduced_log(mission_dir, candidate), on_conflict=_report_seed_check)
-    return SeedConflictPlan(keep={event_id: line_numbers[position] for event_id, position in plan.keep.items()}, refused=plan.refused)
-
-
 # ---------------------------------------------------------------------------
 # Per-rule pure functions for _canonicalize_status_row
 # Tactics: chain-of-responsibility-rule-pipeline (Transformer flavor),
 #          refactoring-extract-first-order-concept
 # ---------------------------------------------------------------------------
-
-# Type alias for the row state used by all rules below.
-_Row = dict[str, Any]
-
-
-#: Denylist of ``event_type`` values whose sole ``status.events.jsonl`` copy is
-#: a genuinely disposable mirror -- i.e. an authoritative, durable copy of the
-#: row exists elsewhere, so pruning it here is not data loss. **EMPTY.** An
-#: empirical writer census of ``status.events.jsonl`` (docs/adr/3.x/2026-09-23-2-
-#: mission-state-repair-preserve-by-default.md) found that every ``event_type``
-#: ever written to this file is either a lane transition (handled by the
-#: ``_is_legacy_typed_lane_transition`` passthrough in
-#: :func:`_rule_reject_non_status_event`, which runs BEFORE this denylist is
-#: ever consulted) or a canonical record whose *only* durable per-mission home
-#: is this log (lifecycle / DecisionPoint / retrospective). Adding an entry
-#: here is a deliberate, individually-reviewed decision that a *specific*
-#: ``event_type``'s copy in this file is safely prunable -- it is NOT a place
-#: to route a symptom fix for a newly-observed quarantine. See the ADR for the
-#: full rationale and the #2376 -> #3066 -> #3541 -> #4897 whack-a-field
-#: history this denylist (kept empty) closes at the root.
-PRUNABLE_MIRROR_EVENT_TYPES: frozenset[str] = frozenset()
-
-
-def _is_preserved_non_lane_row(row: Mapping[str, Any]) -> bool:
-    """Return True for non-lane rows the repair MUST keep in status.events.jsonl.
-
-    **Preserve-by-default, delegated to the durable reader (FR-001).** This
-    predicate no longer re-enumerates the reader's branches (annotation /
-    retrospective ``event_name`` / retrospective type-envelope / registry /
-    catch-all) as a hand-maintained second classifier kept in lock-step by
-    convention -- that two-classifiers-in-lockstep shape is exactly the
-    mechanism that generated the recurring whack-a-field class (#2376 ->
-    #3066 -> #3541 -> #4897 -> the unregistered-future case). Instead it
-    DELEGATES to :func:`specify_cli.status.store.is_non_lane_event`, the
-    single durable-reader authority, so the repair's preserved set is by
-    construction equal to the reader's non-lane set::
-
-        preserved(row) := (row["kind"] == ANNOTATION_KIND)
-                           or (is_non_lane_event(row) and not on PRUNABLE_MIRROR_EVENT_TYPES)
-
-    The annotation OR-clause is the ONLY intended divergence from the reader:
-    the reader returns False for ``kind: "annotation"`` rows so they route to
-    their own partition (surfaced via the annotation read path, not
-    ``StatusEvent.from_dict``); the repair must return True for the same rows
-    to KEEP them on disk. They carry no ``from_lane``/``to_lane`` by
-    construction, so without this branch they fall through to
-    ``_rule_require_to_lane`` and hard-error the entire mission repair (the
-    reducer folds their typed ``WPInnerStateDelta`` into the per-WP runtime
-    slots, so quarantining them is real data loss, not a mirror).
-
-    ``PRUNABLE_MIRROR_EVENT_TYPES`` is the only other point of divergence, and
-    it is EMPTY: no ``event_type``-bearing row in the authoritative log is a
-    disposable mirror (see the constant's own docstring and the FR-003 ADR).
-    Practically, this means the repair now preserves any row the reader
-    treats as non-lane -- including an ``event_type`` the reader has never
-    seen before, closing the unregistered-future gap that a registry
-    ALLOWLIST (the pre-inversion shape of this function) could never close.
-    """
-    if row.get("kind") == ANNOTATION_KIND:
-        return True
-    # bool(...): specify_cli.* is checked with follow_imports = "skip" (pyproject.toml
-    # [[tool.mypy.overrides]]), so the facade-imported `is_non_lane_event` type-checks
-    # as Any at this call site even though it is annotated -> bool at its own
-    # definition; the explicit coercion keeps this function's own return type honest
-    # under --strict without widening the shared mypy override.
-    if not bool(is_non_lane_event(row)):
-        return False
-    return row.get("event_type") not in PRUNABLE_MIRROR_EVENT_TYPES
-
-
-def _registry_authoritative_quarantine_violations(
-    quarantine_lines: Sequence[str],
-    surviving_event_ids: AbstractSet[str] | None = None,
-) -> list[str]:
-    """Return a diagnostic per quarantined line the durable reader says was live data.
-
-    FR-002 (#4993) strengthened fail-closed guard: this used to key on
-    registry membership alone (:func:`~specify_cli.status.lifecycle_events.
-    is_authoritative_non_lane_event_type`), which meant it could never catch
-    an UNREGISTERED authoritative row — exactly the case #4993 closes. It now
-    keys on the same reader predicate :func:`_is_preserved_non_lane_row`
-    delegates to, :func:`specify_cli.status.store.is_non_lane_event`, making
-    this a genuine **reader == repair** invariant check: no row the durable
-    reader treats as non-lane may ever reach ``quarantine_lines``. This also
-    covers reader-preserved rows that carry NO ``event_type`` at all (the
-    retrospective ``event_name``-envelope class), which a narrower
-    ``"event_type" in obj`` check would silently miss — a tautological
-    near-inverse of the preserve gate, not an independent invariant.
-
-    With :func:`_is_preserved_non_lane_row` now delegating to the same
-    predicate, no row the reader treats as non-lane is ever routed to
-    ``quarantine_lines`` by :func:`_rule_reject_non_status_event` in the
-    normal path. This function is a backstop against a FUTURE divergence (a
-    caller invokes the two predicates out of step, or a future edit
-    reintroduces a parallel classifier): if a quarantined line is
-    reader-non-lane, the repair must never report a silent ``errors=0``
-    success while having dropped it — that is exactly the #4897 defect
-    shape, generalized to any reader-preserved row rather than only
-    registry members. A line that fails to parse as JSON here was already
-    accepted by the same parse earlier in the pipeline, so this treats a
-    parse failure as "not diagnosable, not a violation" rather than raising
-    a second time.
-
-    #4938: ``quarantine_lines`` is fed from two distinct sources upstream in
-    :func:`_canonicalize_status_rows` — a genuinely foreign/rejected row (no
-    surviving copy anywhere) and a *duplicate*-``event_id`` drop, whose
-    byte-identical survivor is already in ``canonical_lines``. The guard
-    cannot tell these apart from the quarantined text alone, so a caller may
-    pass ``surviving_event_ids`` (every ``event_id`` that reached
-    ``canonical_lines``) to exclude the second case: a reader-non-lane
-    quarantined row whose ``event_id`` has a surviving copy is a safe dedup,
-    not data loss, and is skipped rather than reported. Passing ``None``
-    (the default, used by direct/unit-level callers with no survivor
-    context) preserves the original behavior of flagging every
-    reader-non-lane quarantined line unconditionally.
-    """
-    surviving = surviving_event_ids or frozenset[str]()
-    violations: list[str] = []
-    for line in quarantine_lines:
-        try:
-            obj = json.loads(line)
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if not isinstance(obj, dict):
-            continue
-        # bool(...): see the matching coercion in _is_preserved_non_lane_row —
-        # the facade-imported predicate type-checks as Any under the
-        # specify_cli.* follow_imports = "skip" mypy override.
-        #
-        # COHERENCE (#4993): this guard keys on is_non_lane_event ALONE, whereas
-        # _is_preserved_non_lane_row also subtracts PRUNABLE_MIRROR_EVENT_TYPES.
-        # The two are exactly aligned only while PRUNABLE is empty (its current
-        # state). A future, individually-reviewed change that populates PRUNABLE
-        # MUST also skip `obj.get("event_type") in PRUNABLE_MIRROR_EVENT_TYPES`
-        # here, or this guard will flag a legitimate denylist prune as a
-        # violation. Harmless and fail-closed today; a coupling to keep in step.
-        if not bool(is_non_lane_event(obj)):
-            continue
-        event_id = obj.get("event_id")
-        if isinstance(event_id, str) and event_id in surviving:
-            # A byte-identical copy already reached canonical_lines (the
-            # duplicate-event_id drop path) — nothing was lost.
-            continue
-        violations.append(
-            f"registry_authoritative_row_quarantined: event_id={event_id!r} "
-            f"event_type={obj.get('event_type')!r} was dropped as a non-status event "
-            "despite the durable reader (is_non_lane_event) treating it as non-lane "
-            "and therefore preserved (#4993 guard)"
-        )
-    return violations
-
-
-def _row_level_repair_errors(
-    quarantine_lines: Sequence[str],
-    row_errors: Sequence[str],
-    surviving_event_ids: AbstractSet[str] | None = None,
-) -> list[str]:
-    """Combine genuine canonicalization errors with the FR-002 reader==repair guard.
-
-    A single list lets ``_repair_mission`` fail on either failure class
-    through one early-return branch (kept under the complexity ceiling)
-    instead of two near-duplicate ``if``/return blocks. ``surviving_event_ids``
-    is forwarded to :func:`_registry_authoritative_quarantine_violations` so a
-    duplicate-``event_id`` drop with a surviving copy does not hard-error the
-    repair (#4938).
-    """
-    return [*row_errors, *_registry_authoritative_quarantine_violations(quarantine_lines, surviving_event_ids)]
-
-
-_LEGACY_TYPED_LANE_EVENT_TYPE = "WPStatusChanged"
-_LEGACY_TYPED_LANE_FIELDS = ("wp_id", "from_lane", "to_lane")
-
-
-def _is_legacy_typed_lane_transition(row: Mapping[str, Any]) -> bool:
-    """Return True for a legacy canonical-writer ``WPStatusChanged`` lane row.
-
-    The mission's own ``WPStatusChanged`` writer emits
-    ``event_type == "WPStatusChanged"`` alongside the TOP-LEVEL lane fields
-    ``wp_id`` / ``from_lane`` / ``to_lane``. Such a row is a fully-formed lane transition that merely
-    carries a typed discriminator: routing it via passthrough lets the rest of
-    the canonicalization pipeline strip ``event_type`` through the
-    ``_build_canonical_row`` allowlist and fold it into ``status.json``.
-
-    Quarantining it — the shipped defect #3066, where
-    :func:`_is_preserved_non_lane_row` omits ``WPStatusChanged`` and the
-    ``event_type`` branch of :func:`_rule_reject_non_status_event` sweeps it out
-    — drops live lane history and regenerates a **zero-WP** ``status.json``, a
-    data-destroying repair.
-
-    ONLY the flat canonical-writer shape passes here. TeamSpace replay envelopes
-    also carry ``event_type == "WPStatusChanged"`` but nest ``wp_id`` /
-    ``from_lane`` / ``to_lane`` under ``payload`` (their top level is
-    ``aggregate_id`` / ``aggregate_type``), and ``DecisionPoint*`` mirrors carry
-    a different ``event_type`` — both fail this predicate and stay quarantined.
-    """
-    if row.get("event_type") != _LEGACY_TYPED_LANE_EVENT_TYPE:
-        return False
-    return all(field in row for field in _LEGACY_TYPED_LANE_FIELDS)
-
-
-def _rule_reject_non_status_event(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 1: route non-lane rows that share status.events.jsonl.
-
-    - Legacy typed lane transitions (:func:`_is_legacy_typed_lane_transition`:
-      the mission's own ``WPStatusChanged`` writer shape, with top-level
-      ``wp_id`` / ``from_lane`` / ``to_lane``) are PASSED THROUGH to the rest of
-      the pipeline, which strips the typed discriminator and folds them into
-      ``status.json``. This check runs FIRST, ahead of the preserve/quarantine
-      branches, so #3066's zero-WP regeneration can no longer eat live lane
-      history.
-    - Rows the durable reader treats as non-lane (:func:`_is_preserved_non_lane_row`,
-      preserve-by-default, FR-001) are PRESERVED in place — the runtime reader
-      skips them during lane reduction but they are contracted data;
-      quarantining them (issue #2376, generalized by #4993) emptied healthy
-      mission logs.
-    - Any other ``event_type`` / ``event_name`` row is QUARANTINED (its canonical
-      state, if any, lives elsewhere — a genuinely non-status row, not a mirror
-      of anything in this log).
-    """
-    # MUST stay first: a legacy typed WPStatusChanged lane row (top-level
-    # wp_id/from_lane/to_lane) is a lane transition to be canonicalized into
-    # status.json, NOT a row for the preserve-by-default path below. Evaluating
-    # _is_preserved_non_lane_row() first would preserve it verbatim instead of
-    # folding it into status.json and reintroduce #3066's zero-WP regeneration.
-    if _is_legacy_typed_lane_transition(row):
-        return CanonicalStepResult.passthrough(row)
-    if _is_preserved_non_lane_row(row):
-        return CanonicalStepResult(
-            state=row,
-            actions=(),
-            error="preserved_non_lane_event",
-        )
-    if "event_name" in row or "event_type" in row:
-        return CanonicalStepResult(
-            state=row,
-            actions=("quarantined_non_status_event",),
-            error="quarantined_non_status_event",
-        )
-    return CanonicalStepResult.passthrough(row)
-
-
-def _rule_apply_aliases(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 2: rename legacy STATUS_ROW_ALIASES keys to their canonical names."""
-    new_row = dict(row)
-    new_actions: list[str] = []
-    for old, new in STATUS_ROW_ALIASES.items():
-        if old in new_row:
-            if new not in new_row or not new_row.get(new):
-                new_row[new] = new_row[old]
-            new_row.pop(old, None)
-            new_actions.append(f"renamed_key:{old}->{new}")
-    if not new_actions:
-        return CanonicalStepResult.passthrough(row)
-    return CanonicalStepResult(state=new_row, actions=tuple(new_actions))
-
-
-def _rule_strip_legacy_keys(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 3: remove FORBIDDEN_LEGACY_KEYS (except feature_slug, handled by aliases)."""
-    new_row = dict(row)
-    new_actions: list[str] = []
-    for key in sorted(FORBIDDEN_LEGACY_KEYS - {"feature_slug"}):
-        if key in new_row:
-            new_row.pop(key, None)
-            new_actions.append(f"removed_key:{key}")
-    if not new_actions:
-        return CanonicalStepResult.passthrough(row)
-    return CanonicalStepResult(state=new_row, actions=tuple(new_actions))
-
-
-def _is_legacy_identity_row(row: Mapping[str, Any]) -> bool:
-    """True when *row* carries a legacy identity spelling (``feature_slug`` et al.)."""
-    return any(key in row for key in FORBIDDEN_LEGACY_KEYS | frozenset(STATUS_ROW_ALIASES))
-
-
-def _rule_backfill_legacy_mission_id(row: _Row, ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 1b: backfill ``mission_id`` on a LEGACY-shaped row only (#5811).
-
-    A writer-shaped row (no legacy identity key) is never touched: this rule
-    neither adds a ``mission_id`` the row lacks nor overwrites one it has, so a
-    healthy log round-trips byte-identically. A legacy row (it carries
-    ``feature_slug`` / ``work_package_id`` / ...) that has no ``mission_id`` of
-    its own is stamped from the Mission's identity. Runs BEFORE the alias rule,
-    which removes the legacy spelling this predicate keys on.
-    """
-    if not ctx.mission_id or row.get("mission_id") or not _is_legacy_identity_row(row):
-        return CanonicalStepResult.passthrough(row)
-    new_row = dict(row)
-    new_row["mission_id"] = ctx.mission_id
-    return CanonicalStepResult(state=new_row, actions=("mission_id_backfilled",))
-
-
-def _rule_stamp_identity(row: _Row, ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 4: backfill a missing ``mission_slug`` from the Mission's identity."""
-    if row.get("mission_slug"):
-        return CanonicalStepResult.passthrough(row)
-    new_row = dict(row)
-    new_row["mission_slug"] = ctx.mission_slug
-    return CanonicalStepResult(state=new_row, actions=("mission_slug_backfilled",))
-
-
-def _rule_mint_event_id(row: _Row, ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 5: mint a deterministic event_id when missing or invalid."""
-    if _valid_event_id(row.get("event_id")):
-        return CanonicalStepResult.passthrough(row)
-    new_row = dict(row)
-    # The seed keeps the Mission identity the pre-#5811 pipeline stamped before
-    # this rule, so an id minted for a legacy row is unchanged across versions.
-    seed_row = {**new_row, "mission_id": ctx.mission_id}
-    minted = deterministic_ulid(json.dumps(seed_row, sort_keys=True, default=str) + f":line:{ctx.line_number}")
-    new_row["event_id"] = minted
-    if ctx.generated_ids is not None:
-        ctx.generated_ids.append(minted)
-    return CanonicalStepResult(
-        state=new_row,
-        actions=("event_id_deterministically_backfilled",),
-    )
-
-
-def _rule_default_at(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 6: default 'at' to the UNIX epoch when missing or empty."""
-    if row.get("at"):
-        return CanonicalStepResult.passthrough(row)
-    new_row = dict(row)
-    new_row["at"] = "1970-01-01T00:00:00+00:00"
-    return CanonicalStepResult(state=new_row, actions=("at_defaulted",))
-
-
-def _rule_default_from_lane(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 7: default 'from_lane' to 'planned' when absent (None)."""
-    if row.get("from_lane") is not None:
-        return CanonicalStepResult.passthrough(row)
-    new_row = dict(row)
-    new_row["from_lane"] = "planned"
-    return CanonicalStepResult(state=new_row, actions=("from_lane_defaulted",))
-
-
-def _rule_require_to_lane(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 8: short-circuit with error when 'to_lane' is missing."""
-    if row.get("to_lane"):
-        return CanonicalStepResult.passthrough(row)
-    return CanonicalStepResult(state=row, actions=(), error="missing required to_lane")
-
-
-def _rule_require_wp_id(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 9: short-circuit with error when 'wp_id' is missing."""
-    if row.get("wp_id"):
-        return CanonicalStepResult.passthrough(row)
-    return CanonicalStepResult(state=row, actions=(), error="missing required wp_id")
-
-
-def _normalize_lane_keys(new_row: _Row, new_actions: list[str]) -> str | None:
-    """Apply LANE_ALIASES to from_lane/to_lane. Returns error message or None."""
-    for key in ("from_lane", "to_lane"):
-        lane = str(new_row[key])
-        normalized = LANE_ALIASES.get(lane, lane)
-        if normalized not in VALID_LANES:
-            return f"unknown {key} {lane!r}"
-        if normalized != lane:
-            new_actions.append(f"lane_alias:{key}:{lane}->{normalized}")
-            new_row[key] = normalized
-    return None
-
-
-def _is_structured_actor(actor: Mapping[str, Any]) -> bool:
-    """True when *actor* is a writer-shaped structured binding (FR-015)."""
-    try:
-        decode_actor(dict(actor))
-    except ValueError:
-        return False
-    return True
-
-
-def _normalize_actor_field(new_row: _Row, new_actions: list[str]) -> None:
-    """Normalize the actor field in-place, recording any action taken.
-
-    A non-blank string actor and a structured resolved-binding actor are
-    writer-authored identity and are kept verbatim (#5811): rewriting their
-    case or punctuation would make a healthy log non-byte-identical. Only a
-    legacy dict shape is labelled, and only a blank / non-string actor is
-    defaulted.
-    """
-    actor = new_row.get("actor")
-    if isinstance(actor, Mapping):
-        if _is_structured_actor(actor):
-            return
-        metadata = dict(new_row.get("policy_metadata") or {})
-        metadata.setdefault("migration_original_actor", actor)
-        new_row["policy_metadata"] = metadata
-        new_row["actor"] = _actor_label(actor)
-        new_actions.append("actor_dict_labelled")
-        return
-    if not isinstance(actor, str) or not actor.strip():
-        new_row["actor"] = "migration"
-        new_actions.append("actor_defaulted")
-
-
-def _default_force_and_mode(new_row: _Row, new_actions: list[str]) -> None:
-    """Apply default values for force and execution_mode in-place."""
-    if "force" not in new_row:
-        new_row["force"] = False
-        new_actions.append("force_defaulted")
-    if new_row.get("execution_mode") not in VALID_EXECUTION_MODES:
-        new_row["execution_mode"] = "direct_repo"
-        new_actions.append("execution_mode_defaulted")
-
-
-_STR_COERCED_KEYS = ("event_id", "mission_slug", "wp_id", "from_lane", "to_lane", "at", "execution_mode")
-
-
-def _coerce_scalar_types(new_row: _Row, new_actions: list[str]) -> None:
-    """Coerce legacy mistyped scalars to the writer's types, with a manifest action.
-
-    A value that already has the right type is left alone, so a writer-shaped
-    row is untouched; only a legacy mistyped value (e.g. an int ``at`` or a
-    ``"yes"`` ``force``) is coerced and reported (``coerced_type:<key>``).
-    """
-    for key in _STR_COERCED_KEYS:
-        value = new_row.get(key)
-        if value is not None and not isinstance(value, str):
-            new_row[key] = str(value)
-            new_actions.append(f"coerced_type:{key}")
-    if "force" in new_row and not isinstance(new_row["force"], bool):
-        new_row["force"] = bool(new_row["force"])
-        new_actions.append("coerced_type:force")
-
-
-#: Keys ``StatusEvent.to_dict`` omits while they are ``None``. Earlier repair
-#: versions wrote them as explicit nulls; a row differing from the writer shape
-#: only by such nulls is semantically canonical and is kept byte-for-byte.
-_NULL_OMITTED_KEYS = frozenset({"reason_source", "review_result", "mission_id"})
-
-
-def _is_semantically_canonical(original: Mapping[str, Any], canonical: Mapping[str, Any]) -> bool:
-    """True when *original* equals *canonical* once writer-omitted nulls are ignored."""
-    trimmed = {key: value for key, value in original.items() if not (value is None and key in _NULL_OMITTED_KEYS)}
-    return trimmed == dict(canonical)
-
-
-def _round_trip_lane_row(new_row: _Row, new_actions: list[str]) -> _Row:
-    """Round-trip a normalized lane row through ``StatusEvent`` (the writer shape).
-
-    ``StatusEvent.from_dict(...).to_dict()`` is the single authority for the
-    lane-row shape (there is no second hand-written field list). Keys the
-    round trip does not carry are reported as ``removed_field:<key>`` so the
-    manifest still lists every field the repair drops (FR-009).
-    """
-    canonical: _Row = dict(StatusEvent.from_dict(new_row).to_dict())
-    dropped_keys = (key for key in sorted(set(new_row) - set(canonical)) if not (new_row[key] is None and key in _NULL_OMITTED_KEYS))
-    new_actions.extend(f"removed_field:{key}" for key in dropped_keys)
-    return canonical
-
-
-def _rule_normalize_lanes(row: _Row, _ctx: MigrationContext) -> CanonicalStepResult[_Row]:
-    """Rule 10: normalize and validate lane values; also normalizes actor, force, execution_mode.
-
-    Coerces legacy mistyped scalars, applies LANE_ALIASES and validates both
-    from_lane and to_lane against VALID_LANES, normalizes the actor field and
-    defaults force and execution_mode, then round-trips the row through
-    ``StatusEvent`` (see :func:`_round_trip_lane_row`), which also validates it.
-    """
-    new_row = dict(row)
-    new_actions: list[str] = []
-
-    _coerce_scalar_types(new_row, new_actions)
-    lane_error = _normalize_lane_keys(new_row, new_actions)
-    if lane_error is not None:
-        return CanonicalStepResult(state=new_row, actions=tuple(new_actions), error=lane_error)
-
-    _normalize_actor_field(new_row, new_actions)
-    _default_force_and_mode(new_row, new_actions)
-    try:
-        canonical = _round_trip_lane_row(new_row, new_actions)
-    except Exception as exc:
-        return CanonicalStepResult(state=new_row, actions=tuple(new_actions), error=str(exc))
-    return CanonicalStepResult(state=canonical, actions=tuple(new_actions))
-
-
-# Ordered rule tuple — order is part of the contract.
-# Tactics: chain-of-responsibility-rule-pipeline (Transformer flavor)
-# See: contracts/canonicalization-rule-pipeline.md
-# cast: each function matches CanonicalRule[_Row] by structural subtyping;
-# mypy cannot infer Protocol compliance from bare callables in a tuple literal.
-_CANONICAL_STATUS_ROW_RULES: tuple[CanonicalRule[_Row], ...] = cast(
-    "tuple[CanonicalRule[_Row], ...]",
-    (
-        _rule_reject_non_status_event,
-        _rule_backfill_legacy_mission_id,
-        _rule_apply_aliases,
-        _rule_strip_legacy_keys,
-        _rule_stamp_identity,
-        _rule_mint_event_id,
-        _rule_default_at,
-        _rule_default_from_lane,
-        _rule_require_to_lane,
-        _rule_require_wp_id,
-        _rule_normalize_lanes,
-    ),
-)
-
-
-def _canonicalize_status_row(
-    data: Mapping[str, Any],
-    *,
-    mission_slug: str,
-    mission_id: str,
-    line_number: int,
-    generated_ids: list[str] | None = None,
-) -> _CanonicalRowResult:
-    """Canonicalize a single status-event row via the typed rule pipeline.
-
-    Delegates to :func:`apply_rules` with :data:`_CANONICAL_STATUS_ROW_RULES`.
-    The pipeline is a Transformer-flavor chain: each rule checks applicability,
-    optionally transforms the state, and returns a :class:`CanonicalStepResult`.
-    Short-circuits on the first error.
-
-    Non-lane rows are handled by ``_rule_reject_non_status_event`` via two
-    sentinel errors translated here: ``quarantined_non_status_event`` becomes
-    ``row=None`` (the caller routes the original line to the quarantine file),
-    and ``preserved_non_lane_event`` returns the original row untouched (the
-    caller keeps it in status.events.jsonl exactly as the runtime reader
-    expects to find it).
-    """
-    ctx = MigrationContext(
-        mission_slug=mission_slug,
-        mission_id=mission_id,
-        line_number=line_number,
-        generated_ids=generated_ids,
-    )
-    result = apply_rules(_CANONICAL_STATUS_ROW_RULES, dict(data), ctx)
-    # Special case: quarantined_non_status_event is surfaced as row=None with no error
-    # (the caller _canonicalize_status_rows checks result.row is None, not result.error)
-    if result.error == "quarantined_non_status_event":
-        return _CanonicalRowResult(row=None, actions=result.actions, error=None)
-    # Special case: preserved_non_lane_event keeps the original row in the
-    # event log untouched — these rows are contracted data other subsystems
-    # read back, not corruption (see _rule_reject_non_status_event).
-    if result.error == "preserved_non_lane_event":
-        return _CanonicalRowResult(row=dict(data), actions=(), error=None, verbatim=True)
-    return _CanonicalRowResult.from_pipeline(result)
 
 
 def _select_mission_dirs(repo_root: Path, *, scan_root: Path | None, mission: str | None) -> tuple[list[Path], list[Path]]:
@@ -2438,31 +1350,7 @@ def _mission_handle_matches(path: Path, handle: str) -> bool:
     return False
 
 
-def _read_jsonl_rows(path: Path) -> list[_RawJsonlRow]:
-    if not path.exists():
-        return []
-    rows: list[_RawJsonlRow] = []
-    with path.open("r", encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
-            stripped = line.strip()
-            if not stripped:
-                continue
-            try:
-                data = json.loads(stripped)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
-            if not isinstance(data, dict):
-                raise ValueError(f"Invalid JSONL row on line {line_number}: expected object")
-            rows.append(_RawJsonlRow(line_number=line_number, text=stripped, data=data))
-    return rows
-
-
-def _first_event_timestamp(rows: Sequence[_RawJsonlRow]) -> str | None:
-    values = sorted(str(row.data["at"]) for row in rows if row.data.get("at"))
-    return values[0] if values else None
-
-
-def _mission_seed(mission_dir: Path, meta: Mapping[str, Any], rows: Sequence[_RawJsonlRow]) -> str:
+def _mission_seed(mission_dir: Path, meta: Mapping[str, Any]) -> str:
     stable_meta = {
         "mission_slug": meta.get("mission_slug") or mission_dir.name,
         "slug": meta.get("slug"),
@@ -2471,16 +1359,7 @@ def _mission_seed(mission_dir: Path, meta: Mapping[str, Any], rows: Sequence[_Ra
         "target_branch": meta.get("target_branch"),
         "mission_type": meta.get("mission_type"),
     }
-    first_event = rows[0].data if rows else {}
-    return json.dumps(
-        {
-            "meta": stable_meta,
-            "first_event_id": first_event.get("event_id"),
-            "first_event_at": first_event.get("at"),
-        },
-        sort_keys=True,
-        default=str,
-    )
+    return json.dumps(stable_meta, sort_keys=True, default=str)
 
 
 def _coerce_mission_number(value: object) -> int | None:
@@ -2499,35 +1378,11 @@ def _coerce_mission_number(value: object) -> int | None:
     raise ValueError(f"mission_number must be int or numeric string, got {value!r}")
 
 
-def _normalize_actor(value: str) -> str:
-    actor = _ACTOR_SAFE.sub("-", value.strip().lower()).strip("-_.:")
-    return actor or "migration"
-
-
-def _actor_label(actor: Mapping[str, Any]) -> str:
-    for key in ("profile", "role", "display_name", "actor_id", "name"):
-        value = actor.get(key)
-        if isinstance(value, str) and value.strip():
-            return _normalize_actor(value)
-    return "structured-actor"
-
-
-def _event_id(row: Mapping[str, Any]) -> str | None:
-    value = row.get("event_id")
-    return str(value) if value is not None else None
-
-
-def _valid_event_id(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    return bool(ULID_PATTERN.match(value) or _UUID_HYPHEN_RE.match(value) or _UUID_BARE_RE.match(value))
-
-
 def _compute_run_id(repo_root: Path, mission_dirs: Sequence[Path]) -> str:
     digest = hashlib.sha256()  # noqa: TID251 - production raw SHA-256 owner
     digest.update(b"spec-kitty:mission-state:v1\n")
     for mission_dir in mission_dirs:
-        for name in (META_FILENAME, EVENTS_FILENAME, STATUS_FILENAME):
+        for name in (META_FILENAME, LANES_FILENAME):
             path = mission_dir / name
             rel = _repo_relpath(repo_root, path)
             digest.update(rel.encode("utf-8") + b"\0")
@@ -2559,10 +1414,6 @@ def _file_change(
         old_size=old[1],
         new_size=new[1],
     )
-
-
-def _sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()  # noqa: TID251 - production raw SHA-256 owner
 
 
 def _repo_relpath(repo_root: Path, path: Path) -> str:

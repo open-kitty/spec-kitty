@@ -100,7 +100,7 @@ def role_for_hop(from_lane: str | Lane | None, to_lane: str | Lane, *, records_r
     straight out of ``for_review`` names its actor as the reviewer in the same event's
     ``review_result``, so the role must agree (#8099). ``implementer`` for every other
     hop, including a forced operator rewind that carries no verdict (#6955). Lane
-    aliases (``doing``) are resolved first.
+    names are normalized first.
     """
     target = resolve_lane_alias(str(to_lane))
     source = resolve_lane_alias(str(from_lane)) if from_lane is not None else None

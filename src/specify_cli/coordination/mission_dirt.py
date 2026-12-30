@@ -75,7 +75,7 @@ class MissionDirt:
 def derived_view_mission_dir(path: str | Path, *, anywhere: bool = False) -> str | None:
     """The Mission directory of a ``.kittify/derived/<mission>/<view>`` status view, else ``None``.
 
-    The status views (``status/views.py``) are regenerated from the event log.
+    The status views (``status/views.py``) are regenerated from the served status.
     Depth-exact: a file directly under ``.kittify/derived/`` or nested deeper is
     not a view. The pattern is function-local so no module-level filename
     pattern exists here (the R-014 exemption-registry scan). Anchored at the

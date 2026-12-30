@@ -1365,7 +1365,7 @@ def gather_artifact_presence(
         try:
             wp_lane_raw[wp_id] = get_wp_lane(feature_dir, wp_id)
         except CanonicalStatusNotFoundError:
-            # No canonical status.events.jsonl yet (e.g. WP files scaffolded
+            # No recorded status yet (e.g. WP files scaffolded
             # ahead of `finalize-tasks`/status bootstrap in a unit-test
             # fixture, or a real mission mid-scaffold). None of the CLI-level
             # guards this snapshot feeds (evaluate_guards, WP06) read

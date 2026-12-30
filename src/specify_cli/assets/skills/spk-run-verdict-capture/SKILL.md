@@ -11,8 +11,8 @@ otherwise. It documents the single deterministic seam so verdicts never diverge 
 
 ## The authoritative seam
 
-The **sole** authority for a WP's review verdict is the `review_result` event in the mission's
-`status.events.jsonl` (read back via `specify_cli.status.event_sourced_review_result`). The
+The **sole** authority for a WP's review verdict is the `review_result` event in the
+Mission's ledger (read back via `specify_cli.status.event_sourced_review_result`). The
 `review-cycle-N.md` render is **non-authoritative prose** — do not hand-edit it to change a
 verdict, and never treat it as the source of truth. Because the verdict is an event, it is
 append-only, deterministic, and identical across every agent.

@@ -357,7 +357,7 @@ def _ft_apply_writes(st: _FinalizeState) -> None:
                 "disk. Refusing to seed further canonical events without "
                 "lanes.json. Run 'spec-kitty doctor mission-state --fix "
                 f"--mission {st.mission_slug}' to rebuild lanes.json from "
-                "the event log."
+                "the Mission's recorded status."
             )
             _tasks._output_error(st.json_output, error_msg)
             raise typer.Exit(1)

@@ -35,11 +35,11 @@ unreadable target branch tip honours no committed ``union`` (fail closed).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kernel.git import GitCommandError, changed_paths, status_entries
 from specify_cli.core.vcs.git import git_merge_base
@@ -175,16 +175,14 @@ def _sibling_lane(manifest: LanesManifest, own_lane_id: str, sibling_lane_id: st
     return sibling
 
 
-def _approved_stamps(events: Sequence[StatusEvent], lane: ExecutionLane) -> dict[str, str]:
+def _approved_stamps(events: Sequence[StatusEvent], work_packages: Mapping[str, Mapping[str, Any]], lane: ExecutionLane) -> dict[str, str]:
     """``{wp_id: newest approval stamp}`` of *lane*'s approved or done work packages; refuse an unstamped one.
 
     Approved membership is the gate's one predicate (``reconciliation_authorship.approved_wp_ids``, squad-3 A5).
     """
     from specify_cli.consolidation.approved_bound import approval_stamp
     from specify_cli.consolidation.reconciliation_authorship import approved_wp_ids
-    from specify_cli.status import reduce
 
-    work_packages = reduce(list(events)).work_packages
     approved = approved_wp_ids(lane, work_packages)
     if not approved:
         raise IncorporateRefused(IncorporateCode.NO_APPROVAL_STAMP, f"{lane.lane_id} has no approved work package, so it has no approval stamp to incorporate.")
@@ -224,11 +222,8 @@ def _require_stamp_on_branch(repo_root: Path, stamp: str, branch: str, lane_id: 
         )
 
 
-def _canceled_wp_ids(events: Sequence[StatusEvent], wp_ids: Sequence[str]) -> list[str]:
-    from specify_cli.status import reduce
-
-    snapshot = reduce(list(events))
-    return [wp for wp in wp_ids if str((snapshot.work_packages.get(wp) or {}).get("lane")) == Lane.CANCELED]
+def _canceled_wp_ids(work_packages: Mapping[str, Mapping[str, Any]], wp_ids: Sequence[str]) -> list[str]:
+    return [wp for wp in wp_ids if str((work_packages.get(wp) or {}).get("lane")) == Lane.CANCELED]
 
 
 def _refusal(lane_id: str, wp_id: str, stamp: str, why: str) -> IncorporateRefused:
@@ -348,7 +343,7 @@ def _refuse_canceled_merges(
 
 def _refuse_canceled_content_under_stamp(
     repo_root: Path,
-    events: Sequence[StatusEvent],
+    status: _MissionStatus,
     sibling: ExecutionLane,
     stamp: str,
     *,
@@ -369,8 +364,9 @@ def _refuse_canceled_content_under_stamp(
     from specify_cli.consolidation.reconciliation_kernel import is_mission_bookkeeping_path
     from specify_cli.consolidation.wp_attribution import Unattributable, resolve_canceled_wp
 
+    events = status.events
     attested = attestation_stamps(events)
-    canceled = _canceled_wp_ids(events, sibling.wp_ids)
+    canceled = _canceled_wp_ids(status.work_packages, sibling.wp_ids)
     anchors = [anchor for wp in canceled if (anchor := attested.get(wp))]
     for wp_id in canceled:
         outcome = resolve_canceled_wp(
@@ -400,7 +396,7 @@ def _resolve_sibling_stamp(
     *,
     own_lane_id: str,
     sibling_lane_id: str,
-    events: Sequence[StatusEvent],
+    status: _MissionStatus,
     wp_id: str,
 ) -> SiblingStamp:
     """Resolve *sibling_lane_id*'s branch and newest approval stamp, or refuse (no side effect)."""
@@ -409,12 +405,12 @@ def _resolve_sibling_stamp(
     attributes_source = committed_attributes_source(repo_root, manifest.target_branch)
     sibling = _sibling_lane(manifest, own_lane_id, sibling_lane_id)
     branch = lane_branch_name(mission_slug, sibling.lane_id, target_branch=manifest.target_branch)
-    stamps = _approved_stamps(events, sibling)
+    stamps = _approved_stamps(status.events, status.work_packages, sibling)
     stamp = _newest_stamp(repo_root, stamps, sibling.lane_id)
     _require_stamp_on_branch(repo_root, stamp, branch, sibling.lane_id)
     _refuse_canceled_content_under_stamp(
         repo_root,
-        events,
+        status,
         sibling,
         stamp,
         branch=branch,
@@ -438,22 +434,27 @@ def _read_manifest(repo_root: Path, mission_slug: str) -> LanesManifest:
     return manifest
 
 
-def _read_events(repo_root: Path, mission_slug: str) -> list[StatusEvent]:
-    from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
+@dataclass(frozen=True)
+class _MissionStatus:
+    """The Mission's transitions and each work package's current state, as the read service serves them."""
+
+    events: Sequence[StatusEvent]
+    work_packages: Mapping[str, Mapping[str, Any]]
+
+
+def _read_status(repo_root: Path, mission_slug: str) -> _MissionStatus:
     from specify_cli.coordination.surface_resolver import StatusReadPathNotFound, WorktreeRegistryUnavailable
-    from specify_cli.status import StoreError, read_status_events, resolve_status_read
+    from specify_cli.status import StoreError, materialize_status, read_status_events, resolve_status_read
 
     try:
-        events: list[StatusEvent] = read_status_events(resolve_status_read(repo_root, mission_slug))
-    except (OSError, StoreError, ValueError, StatusReadPathNotFound, StatusSurfaceRefUnreadable, WorktreeRegistryUnavailable) as exc:
+        surface = resolve_status_read(repo_root, mission_slug)
+        return _MissionStatus(read_status_events(surface), materialize_status(surface).work_packages)
+    except (OSError, StoreError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable) as exc:
         raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"the status of {mission_slug} cannot be read: {exc}") from exc
-    return events
 
 
-def _wp_lane(events: Sequence[StatusEvent], wp_id: str) -> Lane:
-    from specify_cli.status import reduce
-
-    state = reduce(list(events)).work_packages.get(wp_id) or {}
+def _wp_lane(work_packages: Mapping[str, Mapping[str, Any]], wp_id: str) -> Lane:
+    state = work_packages.get(wp_id) or {}
     raw = state.get("lane")
     try:
         return Lane(str(raw))
@@ -499,9 +500,9 @@ def _guard_attributes_before_side_effects(repo_root: Path, own_ref: str, mission
 def prepare_incorporation(repo_root: Path, mission_slug: str, wp_id: str, sibling_lane_id: str, *, check_wp: bool = True) -> SiblingStamp:
     """Every precondition of ``implement --incorporate``, read only: the WP's lane, its own lane, the sibling and its stamp,
     and the merge-attribute guard over both merges the command would make (squad-3 I2), so a refusal precedes every side effect."""
-    events = _read_events(repo_root, mission_slug)
+    status = _read_status(repo_root, mission_slug)
     if check_wp:
-        _check_wp_may_incorporate(_wp_lane(events, wp_id), wp_id, mission_slug)
+        _check_wp_may_incorporate(_wp_lane(status.work_packages, wp_id), wp_id, mission_slug)
     manifest = _read_manifest(repo_root, mission_slug)
     own = manifest.lane_for_wp(wp_id)
     if own is None:
@@ -510,7 +511,7 @@ def prepare_incorporation(repo_root: Path, mission_slug: str, wp_id: str, siblin
         raise IncorporateRefused(
             IncorporateCode.PLANNING_LANE, f"{wp_id} runs in the repository root checkout (a planning lane); it has no lane checkout to incorporate into."
         )
-    sibling = _resolve_sibling_stamp(repo_root, mission_slug, manifest, own_lane_id=own.lane_id, sibling_lane_id=sibling_lane_id, events=events, wp_id=wp_id)
+    sibling = _resolve_sibling_stamp(repo_root, mission_slug, manifest, own_lane_id=own.lane_id, sibling_lane_id=sibling_lane_id, status=status, wp_id=wp_id)
     _guard_attributes_before_side_effects(repo_root, _own_lane_ref(repo_root, mission_slug, manifest, own), manifest.mission_branch, sibling)
     return sibling
 

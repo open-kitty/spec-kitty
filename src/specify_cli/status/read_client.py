@@ -44,6 +44,7 @@ import urllib3
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.services.launch_protocol import ServiceEndpoint
+from specify_cli.status.store import StoreError
 
 if TYPE_CHECKING:
     from openkitty_events_mission_status_client import (
@@ -64,6 +65,12 @@ HISTORY_PAGE_LIMIT = 500
 MISSION_PAGE_SIZE = 200
 #: The Core name of the one anomaly reason it interprets (FR-036): a transition that did not continue the state held.
 DISCONTINUOUS = "STATUS_LOG_DISCONTINUOUS"
+
+#: The ways on from ``MISSION_LEDGER_NOT_FOUND``, said wherever a read or write is refused for it.
+NO_LEDGER_REMEDY = (
+    "If an earlier Spec Kitty release made this Mission, finish it with Spec Kitty 3.2.7, or start it again with `spec-kitty agent mission create`. "
+    "If this release made it, its history (kitty-events/) is not in this checkout: commit kitty-events/ where the Mission was made and bring it here."
+)
 
 T = TypeVar("T")
 EndpointProvider = Callable[[], ServiceEndpoint]
@@ -118,7 +125,7 @@ class _Route(enum.Enum):
     MISSION = "mission"
 
 
-class StatusReadRefused(StructuredError):
+class StatusReadRefused(StructuredError, StoreError):
     """A read the service refused, as one named Core outcome; ``unparseable_lines`` is set for ``STATUS_LEDGER_UNPARSEABLE``."""
 
     def __init__(
@@ -315,7 +322,12 @@ class EventsReadClient:
             code = CoreReadCode.WP_NOT_RECORDED
             message = f"{what}: the Mission's ledger holds no line of work package {wp_id}"
         elif code is CoreReadCode.LEDGER_NOT_FOUND:
-            message = f"{what}: the Events storage holds no ledger of Mission {mission_id}"
+            return StatusReadRefused(
+                code,
+                f"Mission {mission_id} has no ledger in the Events services, so it has no status to read. {NO_LEDGER_REMEDY}",
+                events_code=problem.code,
+                status=problem.status,
+            )
         if problem.detail:
             message = f"{message}: {problem.detail}"
         # The count comes from the overview; when the overview itself was refused, it is unknown (never a second read).

@@ -89,8 +89,8 @@ _REMEDY_REMOVED = (
 )
 _REMEDY_KIND_CHANGED = "Restore the `execution_mode` of {wps}, put the new kind of work in a new work package, then re-run finalize-tasks."
 _REMEDY_STATUS_UNREADABLE = (
-    "Repair the status log (`spec-kitty agent status validate --mission <handle>` reports the problem; "
-    "`spec-kitty agent status doctor` checks status hygiene), then re-run finalize-tasks."
+    "Clear what the reading error names (`spec-kitty agent status validate --mission <handle>` reports the problem; "
+    "`spec-kitty service status --service read-service` shows the service that answers it), then re-run finalize-tasks."
 )
 _CLAUSES: dict[MembershipConflictReason, str] = {
     STARTED_LANES_COLLAPSED: "{named} would be merged into one lane",

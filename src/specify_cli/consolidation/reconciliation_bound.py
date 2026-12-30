@@ -116,8 +116,8 @@ class _LaneScope:
 
 def _bound_events_unreadable_text(lane_id: str) -> str:
     return (
-        f"the status event log could not be read, so the approvals of lane {lane_id} cannot be bounded to what was reviewed. "
-        "Recovery: repair or restore status.events.jsonl, then re-run"
+        f"the Mission's recorded status could not be read, so the approvals of lane {lane_id} cannot be bounded to what was reviewed. "
+        "Recovery: clear what the reading error names (`spec-kitty service status --service read-service` shows the service that answers it), then re-run"
     )
 
 

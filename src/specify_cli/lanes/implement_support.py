@@ -160,8 +160,6 @@ def _owned_status_prefixes(mission_slug: str) -> tuple[str, ...]:
     (#7493).
     """
     return (
-        f"kitty-specs/{mission_slug}/status.events.jsonl",
-        f"kitty-specs/{mission_slug}/status.json",
         f"kitty-specs/{mission_slug}/meta.json",
         f"kitty-specs/{mission_slug}/mission-events.jsonl",
         ".kittify/",
@@ -287,8 +285,7 @@ def _ensure_repo_root_checkout_available(
         return False
 
     from specify_cli.lanes.checkout_occupancy import in_progress_wps_in_write_checkout
-    from specify_cli.status import Lane, read_status_events, resolve_status_read
-    from specify_cli.status import reduce as reduce_status
+    from specify_cli.status import Lane, materialize_status, resolve_status_read
 
     write_checkout = resolved_workspace.worktree_path
     expected_branch = resolved_workspace.branch_name
@@ -333,7 +330,7 @@ def _ensure_repo_root_checkout_available(
     # this function, bypassing implement's own earlier
     # ``ensure_wp_claim_preconditions`` seeded-WP check) has, by construction,
     # no recorded claim -- never a resume: an absent log reduces to no state.
-    wp_state = reduce_status(read_status_events(resolve_status_read(repo_root, mission_slug))).work_packages.get(wp_id)
+    wp_state = materialize_status(resolve_status_read(repo_root, mission_slug)).work_packages.get(wp_id)
     is_resume = wp_state is not None and Lane(wp_state.get("lane", Lane.GENESIS)) == Lane.IN_PROGRESS
     if not is_resume:
         dirty = _claim_dirty_paths(write_checkout, mission_slug)
@@ -868,12 +865,9 @@ def _dependency_lane_status(mission_dir: Path) -> dict[str, str]:
     callers resolve each once and pass both in rather than this helper
     re-deriving either (FR-007 keeps the two partitions explicit, #2118).
     """
-    from specify_cli.status import Lane, read_events, reduce
+    from specify_cli.status import Lane, materialize_snapshot
 
-    events = read_events(mission_dir)
-    if not events:
-        return {}
-    snapshot = reduce(events)
+    snapshot = materialize_snapshot(mission_dir)
     return {wp_id: str(state.get("lane", Lane.PLANNED)) for wp_id, state in snapshot.work_packages.items()}
 
 

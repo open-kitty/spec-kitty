@@ -162,7 +162,6 @@ from specify_cli.cli.commands.agent.tasks_outline import (
 # ``tasks_move_task`` in WP05, but ``tests/agent/cli/commands/test_tasks_helpers.py``
 # imports both from ``tasks``.
 from specify_cli.cli.commands.agent.tasks_materialization import (
-    _collect_status_artifacts as _collect_status_artifacts,
     _resolve_wp_slug as _resolve_wp_slug,
     # ``_persist_review_artifact_override_in_coord`` deleted in WP09 (FR-009): the
     # primary/coord frontmatter mirror collapsed into the single review emit.
@@ -199,7 +198,6 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
 # src imports them from ``tasks``).
 from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     _lane_targets_for_emit,
-    _wp_lane_from_status_events,
 )
 
 # WP03: the pure ``move_task`` transition decision core lives in
@@ -294,7 +292,6 @@ from specify_cli.cli.commands.agent.tasks_command_adapters import (
 from specify_cli.cli.commands.agent.tasks_shared import (
     _RUNTIME_STATE_DENY_LIST as _RUNTIME_STATE_DENY_LIST,
     _check_unchecked_subtasks as _check_unchecked_subtasks,
-    _coord_topology_active as _coord_topology_active,
     _emit_sparse_session_warning as _emit_sparse_session_warning,
     _ensure_target_branch_checked_out as _ensure_target_branch_checked_out,
     _filter_by_planning_tip_content as _filter_by_planning_tip_content,
@@ -310,7 +307,6 @@ from specify_cli.cli.commands.agent.tasks_shared import (
     _refuse_unparseable_agent as _refuse_unparseable_agent,
     _resolve_git_common_dir as _resolve_git_common_dir,
     _review_currency_check_branch as _review_currency_check_branch,
-    _skip_target_branch_commit as _skip_target_branch_commit,
     _validate_ready_for_review as _validate_ready_for_review,
     _wp_branch_merged_into_target as _wp_branch_merged_into_target,
 )
@@ -342,7 +338,6 @@ __all__ = [
     "_count_behind_commits_outside_planning_artifacts",
     "_check_dependent_warnings",
     "_lane_targets_for_emit",
-    "_wp_lane_from_status_events",
     "app",
     "compute_incomplete_dependents",
     "console",
@@ -377,8 +372,8 @@ globals()["_list_wp_branch_" + KITTY_SPECS_DIR.replace("-", "_") + "_changes"] =
 # surface (NFR-002). The relocated bodies route every patched seam symbol back
 # through ``_tasks.<attr>`` (lazy in-function import, research.md D1/D7), so
 # ``@patch("...agent.tasks.<sym>")`` / ``monkeypatch.setattr(tasks, ...)``
-# keep INTERCEPTING (incl. ``decide_transition``, ``_skip_target_branch_commit``
-# (C-001), ``ProtectionPolicy`` and the port adapters constructed by the moved
+# keep INTERCEPTING (incl. ``decide_transition``,
+# ``ProtectionPolicy`` and the port adapters constructed by the moved
 # ``_default_move_task_ports``). The ``@app.command`` Typer wrapper below stays
 # here: the CLI surface (byte-frozen ``--help``) belongs to the registration
 # shim. Per-symbol evidence:
@@ -399,14 +394,13 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     # native def, so it joins the family surface like every other one.
     _build_claim_review_override as _build_claim_review_override,
     # WP09 (FR-008, IC-07): the six family stragglers that stayed behind at
-    # WP05 — the arbiter override pair, the #2155 mixed-bundle partition, the
-    # coord event-path probe, the event-field shaper and the reviewer detector
+    # WP05 — the arbiter override pair, the #2155 mixed-bundle partition,
+    # the event-field shaper and the reviewer detector
     # — relocated here in the final registration-shim sweep. Explicit ``as``
     # re-exports: each is a live ``@patch("...agent.tasks.<name>")`` /
     # direct-import seam (test_tasks_move_task_seam.py,
     # test_coord_status_commit_2155.py, test_move_task_guard.py,
     # test_tasks_helpers.py).
-    _coord_status_events_path as _coord_status_events_path,
     _default_move_task_ports as _default_move_task_ports,
     _detect_arbiter_override as _detect_arbiter_override,
     _detect_reviewer_name as _detect_reviewer_name,
@@ -722,7 +716,7 @@ def _resolve_task_owned(
 
 #: ``--to`` help for ``move-task``, derived from the ``Lane`` enum so the documented
 #: lanes cannot drift from the lifecycle (#7677). Non-display lanes are omitted.
-MOVE_TASK_TO_HELP = "Target lane (" + "/".join(lane.value for lane in Lane if lane not in NON_DISPLAY_LANES) + "; doing is accepted as an alias of in_progress)"
+MOVE_TASK_TO_HELP = "Target lane (" + "/".join(lane.value for lane in Lane if lane not in NON_DISPLAY_LANES) + ")"
 
 
 @app.command(name="move-task")
@@ -850,13 +844,6 @@ def move_task(
             help=("Force move even with unchecked subtasks (does not bypass planned rollback feedback requirement). Out of in_review or approved it needs --note."),
         ),
     ] = False,
-    tracker_ref: Annotated[
-        list[str] | None,
-        typer.Option(
-            "--tracker-ref",
-            help=("External tracker reference (e.g., '#1298' or 'JIRA-123'). Repeatable; appended to the WP frontmatter tracker_refs."),
-        ),
-    ] = None,
     skip_review_artifact_check: Annotated[
         bool,
         typer.Option(
@@ -895,8 +882,7 @@ def move_task(
 ) -> None:
     """Move task between lanes (planned → claimed → in_progress → for_review → in_review → approved → done).
 
-    ``blocked`` and ``canceled`` are reachable from the other lanes. ``doing`` is
-    accepted as an input alias of ``in_progress`` and is never recorded.
+    ``blocked`` and ``canceled`` are reachable from the other lanes.
 
     Review-rejection edges (a backward move out of review — ``--to planned`` from
     in_progress/for_review/in_review/approved, or ``in_review → in_progress``) MUST
@@ -951,7 +937,6 @@ def move_task(
             reviewer_failure_reason=reviewer_failure_reason,
             done_override_reason=done_override_reason,
             force=force,
-            tracker_ref=tracker_ref,
             skip_review_artifact_check=skip_review_artifact_check,
             auto_commit=auto_commit,
             json_output=json_output,
@@ -1013,8 +998,6 @@ from specify_cli.cli.commands.agent.tasks_mark_status import (
     # ``_do_mark_status``'s inline ``except`` into two testable helpers. Same
     # consolidated-compat-guard rule as the two rows above — every native
     # def of the seam module appears in ``tasks``' key-set.
-    _reconstruct_applied_events as _reconstruct_applied_events,
-    _recovery_commit_sha as _recovery_commit_sha,
 )
 
 
@@ -1041,7 +1024,7 @@ def mark_status(
     """Record subtask status for one or more tasks.
 
     Accepts multiple task IDs separated by spaces. Status is recorded in the
-    mission event log. Use --wp when the same ID appears in more than one WP.
+    Mission's ledger. Use --wp when the same ID appears in more than one WP.
 
     Examples:
         # Single task:
@@ -1089,7 +1072,7 @@ def list_tasks(
 
     Examples:
         spec-kitty agent tasks list-tasks --json
-        spec-kitty agent tasks list-tasks --lane doing --json
+        spec-kitty agent tasks list-tasks --lane in_progress --json
     """
     try:
         # Get repo root and feature slug
@@ -1116,18 +1099,9 @@ def list_tasks(
         # kind-aware placement seam instead of the kind-blind
         # resolve_feature_dir_for_mission (same coord-aware STATUS_STATE resolution).
         _lt_feature_dir = placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
-        try:
-            from specify_cli.status import read_events as _lt_read_events
-            from specify_cli.status import reduce as _lt_reduce
+        from specify_cli.status import materialize_snapshot
 
-            _lt_events = _lt_read_events(_lt_feature_dir)
-            _lt_snapshot = _lt_reduce(_lt_events) if _lt_events else None
-            _lt_lanes: dict = {}
-            if _lt_snapshot:
-                for _lt_wp_id, _lt_state in _lt_snapshot.work_packages.items():
-                    _lt_lanes[_lt_wp_id] = Lane(_lt_state.get("lane", Lane.PLANNED))
-        except Exception:
-            _lt_lanes = {}
+        _lt_lanes: dict = {wp_id: Lane(state.get("lane", Lane.PLANNED)) for wp_id, state in materialize_snapshot(_lt_feature_dir).work_packages.items()}
 
         tasks = []
         for task_file in tasks_dir.glob("WP*.md"):
@@ -1231,7 +1205,7 @@ def add_history(
     note_file: Annotated[str | None, typer.Option("--note-file", help="Read the note from this file ('-' for stdin)")] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output JSON format")] = False,
 ) -> None:
-    """Record a history note in the WP status event log.
+    """Record a history note in the Mission's ledger.
 
     Examples:
         spec-kitty agent tasks add-history WP01 --note "Completed implementation" --json
@@ -1301,12 +1275,8 @@ def add_history(
         # coordination surface (materialized/seeded as needed, so a note added in
         # the create-window still lands on the authoritative coord surface under
         # the coord lock key); on lanes / single_branch it is the PRIMARY dir.
-        # The annotation is emitted PLAIN and UNCOMMITTED: the note is written to
-        # ``status.events.jsonl`` and materialized under the per-Mission status
-        # lock, and the caller commits status in its own flow (the retired
-        # markdown write was likewise uncommitted). A commit-durable emit would
-        # refuse a lanes / single_branch mission targeting a protected branch,
-        # which mints no coordination worktree to redirect bookkeeping into.
+        # The annotation is recorded in the Mission's ledger under the per-Mission
+        # status lock.
         status_feature_dir = placement_seam(_ah_main_repo_root, mission_slug).write_dir(MissionArtifactKind.STATUS_STATE).path
         emit_inner_state_changed(
             status_feature_dir,
@@ -1421,13 +1391,6 @@ def map_requirements(
             help="Replace existing refs instead of merging (default: merge/union)",
         ),
     ] = False,
-    tracker_ref: Annotated[
-        list[str] | None,
-        typer.Option(
-            "--tracker-ref",
-            help=("External tracker reference (e.g., '#1298' or 'JIRA-123'). Repeatable; requires --wp. Persists to the WP frontmatter as tracker_refs."),
-        ),
-    ] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output JSON format")] = False,
     auto_commit: Annotated[
@@ -1450,7 +1413,6 @@ def map_requirements(
         refs=refs,
         batch=batch,
         replace=replace,
-        tracker_ref=tracker_ref,
         mission=mission,
         json_output=json_output,
         auto_commit=auto_commit,
@@ -1501,24 +1463,18 @@ def validate_workflow(
         # ``repo_root`` — not ``_vw_main_repo_root`` — is preserved unchanged, matching
         # the pre-existing call's argument).
         _vw_feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.STATUS_STATE)
-        try:
-            from specify_cli.status import read_events as _vw_read_events
-            from specify_cli.status import reduce as _vw_reduce
+        from specify_cli.status import wp_snapshot_state
 
-            _vw_events = _vw_read_events(_vw_feature_dir)
-            _vw_snapshot = _vw_reduce(_vw_events) if _vw_events else None
-            _vw_state = _vw_snapshot.work_packages.get(task_id) if _vw_snapshot else None
-            lane_value = Lane(_vw_state.get("lane", Lane.PLANNED)) if _vw_state else Lane.PLANNED
-        except Exception:
-            lane_value = Lane.PLANNED
+        _vw_state = wp_snapshot_state(_vw_feature_dir, task_id)
+        lane_value = Lane(_vw_state.get("lane", Lane.PLANNED)) if _vw_state else Lane.PLANNED
 
         # Check work_package_id matches filename
         wp_id = extract_scalar(wp.frontmatter, "work_package_id")
         if wp_id and not wp.path.name.startswith(wp_id):
             warnings.append(f"Work package ID '{wp_id}' doesn't match filename '{wp.path.name}'")
 
-        # The WP progress/history surface is the status event log
-        # (status.events.jsonl), not a ``## Activity Log`` markdown section in
+        # The WP progress/history surface is the Mission's
+        # ledger, not a ``## Activity Log`` markdown section in
         # the prompt body (#2334, end state (ii)); no section-presence check.
 
         # Determine validity
@@ -1561,7 +1517,7 @@ def status(
     Shows a beautiful overview of work package statuses, progress metrics,
     and next steps based on dependencies.
 
-    WPs in "doing" with no commits for --stale-threshold minutes are flagged
+    WPs in "in_progress" with no commits for --stale-threshold minutes are flagged
     as potentially stale (agent may have stopped).
 
     Example:

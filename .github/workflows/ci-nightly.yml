@@ -145,12 +145,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run performance-marked suite (full-mode, run-all-regardless)
         if: always()
@@ -267,12 +265,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run heavy/e2e-marked suite (full-mode, run-all-regardless)
         if: always()
@@ -375,12 +371,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run stress-marked suite (full-mode, run-all-regardless)
         if: always()
@@ -457,12 +451,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run open-P0 reproductions (full-mode, run-all-regardless)
         if: always()
@@ -545,14 +537,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 1 (full-mode, run-all-regardless)
         if: always()
@@ -632,14 +623,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 2 (full-mode, run-all-regardless)
         if: always()
@@ -710,14 +700,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 3 (full-mode, run-all-regardless)
         if: always()
@@ -784,14 +773,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 4 (full-mode, run-all-regardless)
         if: always()
@@ -858,14 +846,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 5 (full-mode, run-all-regardless)
         if: always()
@@ -932,14 +919,13 @@ jobs:
       - name: Sync dev environment on this interpreter
         shell: bash
         run: uv sync --frozen --all-extras --python "3.13"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
         with:
           # The shards sync a 3.13 venv; name the interpreter so uv does not warn against .python-version.
           python: uv run --frozen --no-sync --python 3.13 python
-          extras-only: 'true'
 
       - name: Run fast/unit suite, shard 6 (full-mode, run-all-regardless)
         if: always()
@@ -1126,12 +1112,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run integration + next suites, shard 1 (full-mode, run-all-regardless)
         if: always()
@@ -1213,12 +1197,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run integration + next suites, shard 2 (full-mode, run-all-regardless)
         if: always()
@@ -1300,12 +1282,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run integration + next suites, shard 3 (full-mode, run-all-regardless)
         if: always()
@@ -1387,12 +1367,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run integration + next suites, shard 4 (full-mode, run-all-regardless)
         if: always()
@@ -1499,12 +1477,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run out-of-matrix tests/specify_cli trees by directory (full-mode, run-all-regardless)
         if: always()
@@ -1615,10 +1591,8 @@ jobs:
       # Every nightly pytest job syncs the pinned service extras first (the blanket rule of
       # tests/ci/test_sync_services.py); ~230 KB, cached on the pin hash. No test under
       # tests/architectural reads them since the CODEOWNERS check of test_scenario_contract.py was retired.
-      - name: Sync the pinned service extras
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run the full architectural battery base (no partition, run-all-regardless)
         if: always()
@@ -1717,12 +1691,10 @@ jobs:
       - name: Sync dev environment
         shell: bash
         run: uv sync --frozen --all-extras
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run integration-marked tests no other nightly lane selects
         if: always()
@@ -1911,8 +1883,6 @@ jobs:
       # extra of spec-kitty-events (#6915), fetched, verified and unpacked here (~230 KB, cached on the pin hash).
       - name: Sync the pinned service extras (contract tools)
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       # Pin-guard pre-step (NFR-003), run ONCE on the first Linux shard: the pinned gradle_pin_check.py,
       # through scripts/ci/acceptance_jvm_gradle_pin_check.py (its check_acceptance_jvm only: the
@@ -2035,8 +2005,6 @@ jobs:
       # The pinned contract-tools extra (install_tools.py) installs the pinned Gradle, as in acceptance-bdd.
       - name: Sync the pinned service extras (contract tools)
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
@@ -2357,12 +2325,10 @@ jobs:
             exit 1
           fi
           echo "::notice::events-latest tests spec-kitty-events ${installed}"
-      # #6915: the pinned service extras of spec-kitty-events (contract bundles, contract tools, conformance
-      # fixtures); tests/pinned_service_assets.py fails closed without them. ~230 KB, cached on the pin hash.
-      - name: Sync the pinned service extras
+      # #6915, #8538: the pinned Events services and their extras (contract bundles, contract tools, conformance
+      # fixtures); tests/pinned_service_assets.py fails closed without them. Cached on the pin hash.
+      - name: Sync the pinned services and their extras
         uses: ./.github/actions/sync-services
-        with:
-          extras-only: 'true'
 
       - name: Run events-consumer tests on the newest allowed spec-kitty-events (run-all-regardless)
         if: always()

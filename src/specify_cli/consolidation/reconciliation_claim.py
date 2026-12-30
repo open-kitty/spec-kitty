@@ -156,16 +156,9 @@ def build_approved_wp_set(
 ) -> ApprovedWpCommitSet:
     """Derive the fail-closed, reduced-snapshot claim once per transaction (T027).
 
-    * WP membership is read through
-      :func:`specify_cli.status.reducer.materialize_snapshot`, which reduces via
-      the **wall-clock** diary reducer ``spec_kitty_events.status.reduce`` (not
-      the Lamport ``reduce_status_events`` — CLI lane rows carry no Lamport
-      clock). A wall-clock-later approval cannot override a committed rejection in
-      the claim because that reducer (spec-kitty-events PR #102, fixing issue
-      #101; ``spec-kitty-events>=10.5.1``) sorts a non-seed departure from
-      ``approved`` after the approval it followed (spec-kitty#4941 / #6213 corrected the
-      earlier "Lamport wrapper" wording); the consolidation module reaches it
-      through the ``specify_cli.status`` facade (C-002);
+    * WP membership is read through :func:`specify_cli.status.reducer.materialize_snapshot`:
+      the status the Events read service serves, folded in receipt order, so a writer's
+      clock cannot put an approval after a rejection;
     * approved commit SHAs still come from **lane-branch git tips** relative to
       *coord_base_ref* (never status rows), but the approved-bound check in front of the
       collectors (:func:`_approved_bound_verdict`, #5668) refuses a lane whose tip holds
@@ -228,8 +221,7 @@ def _build_claim(
 ) -> ApprovedWpCommitSet:
     """The body of :func:`build_approved_wp_set`, with the pre-Mission history already resolved."""
     # Imported lazily so this module stays import-light and the status facade is
-    # resolved through ``specify_cli.status`` (C-002: the status facade, not a
-    # direct ``spec_kitty_events`` import).
+    # resolved through ``specify_cli.status`` (C-002).
     from specify_cli.status import materialize_snapshot
 
     lane_heads = _recorded_lane_heads(feature_dir, lanes_manifest) if external_dependency_refs else frozenset()
@@ -402,7 +394,7 @@ def _build_claim(
         unreviewed_candidates=bound.unreviewed_candidates,
         # Squad-3 A7: the claim's committed attributes source, as the FR-004 probe reads it.
         attributes_source=excluded_window_base if excluded_window_base and presence.base == excluded_window_base else None,
-        events=event_log.read,
+        events=event_log.read_recorded,
         mission_base=taint_base,
     )
     excluded_shas, excluded_patch_ids = _collect_excluded(
@@ -436,7 +428,7 @@ def _build_claim(
         bound_lane_branches=bound.lane_branches,
         window_gaps=bound.window_gaps,
         planning_lane_notes=planning_lane_notes(
-            repo_root, lanes_manifest, work_packages, coord_base_ref, sb_window, event_log.read, pre_mission.base, taint_base=taint_base
+            repo_root, lanes_manifest, work_packages, coord_base_ref, sb_window, event_log.read_recorded, pre_mission.base, taint_base=taint_base
         ),
         external_dependency_refs=external_dependency.refs,
         external_dependency_pins=dict(external_dependency.pins),

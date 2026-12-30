@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from specify_cli.status.wp_view import WPView
 
 LANES: tuple[str, ...] = CANONICAL_LANES
-LANE_ALIASES: dict[str, str] = {"doing": "in_progress"}
 # FR-004 (kernel-clock-single-door WP03): the format itself is now defined once
 # on the door (kernel.clock.UTC_SECOND_TIMESTAMP_FORMAT); this module keeps its
 # pre-existing local name via the import-as above so call sites are untouched.
@@ -118,8 +117,6 @@ def run_git(args: list[str], cwd: Path, check: bool = True) -> subprocess.Comple
 
 def ensure_lane(value: str) -> str:
     lane = value.strip().lower()
-    # Resolve aliases (e.g., "doing" -> "in_progress")
-    lane = LANE_ALIASES.get(lane, lane)
     if lane not in LANES:
         raise TaskCliError(f"Invalid lane '{value}'. Expected one of {', '.join(LANES)}.")
     return lane
@@ -437,6 +434,7 @@ class WorkPackage:
 
         from specify_cli.status import (  # noqa: PLC0415
             CanonicalStatusNotFoundError,
+            feature_event_log_missing_error,
             has_event_log,
             reconstruct_wp_view,
         )
@@ -445,11 +443,7 @@ class WorkPackage:
         # instead live on the coordination partition.
         feature_dir = self.status_dir or self.path.parent.parent
         if not has_event_log(feature_dir):
-            raise CanonicalStatusNotFoundError(
-                f"Canonical status not found for mission '{self.feature}'. "
-                f"Run 'spec-kitty agent mission finalize-tasks --mission "
-                f"{self.feature}' to bootstrap the event log."
-            )
+            raise CanonicalStatusNotFoundError(feature_event_log_missing_error(feature_dir))
         wp_id = extract_scalar(self.frontmatter, "work_package_id") or self.path.stem.split("-")[0]
         view = reconstruct_wp_view(feature_dir, wp_id)
 
@@ -692,7 +686,7 @@ def load_meta(meta_path: Path) -> dict[str, Any]:
 def get_lane_from_frontmatter(wp_path: Path, warn_on_missing: bool = True) -> str:  # noqa: ARG001
     """Return canonical lane for a WP from the event log.
 
-    Reads exclusively from the canonical event log via ``get_wp_lane()``.
+    Reads exclusively from the served status via ``get_wp_lane()``.
     Raises ``CanonicalStatusNotFoundError`` when the event log is absent.
 
     Args:
@@ -722,7 +716,6 @@ def get_lane_from_frontmatter(wp_path: Path, warn_on_missing: bool = True) -> st
 
 __all__ = [
     "LANES",
-    "LANE_ALIASES",
     "TIMESTAMP_FORMAT",
     "TaskCliError",
     "WorkPackage",

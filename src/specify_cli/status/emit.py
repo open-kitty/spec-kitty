@@ -1,38 +1,21 @@
-"""Status emit orchestration pipeline.
+"""The flat status write shell: every status move of a Mission without a transaction goes through here.
 
-Single entry point for ALL state changes in the canonical status model.
-Validates a transition, appends an event to the JSONL log, materializes
-a status snapshot, and fans the event out to registered handlers.
+Decides whether a move is legal, records it with the Events write service, and fans it out to registered
+handlers. The Events services own the record: Core writes no status file and does no git work for one.
 
-The event log is the sole authority for mutable WP state.
+A verdict (a move out of ``in_review``, which carries a ``ReviewResult``) is recorded by the same call as
+every other move; the ``review-cycle-N.md`` artifact is a separate, later commit
+(``review/cycle.py::_commit_review_cycle_artifact``).
 
-**Verdict durability (WP03 / FR-008 / contracts/verdict-durability-write.md,
-mission verdict-seam-write-unification-01KZ9Q35):** for a recorded verdict
-(any outbound-from-``in_review`` transition, which the FSM requires to carry
-a ``ReviewResult``), the ``store.append_event_stream_atomic_verified`` call
-in step 5 below IS the single authoritative durable act (contract G1/NFR-004)
--- the same append every other transition already goes through, not a
-bespoke second write. It never holds ``feature_status_lock`` across a
-``git`` subprocess (NFR-001/G3: the only subprocess call on this path,
-resolving the lock's own path, happens BEFORE the lock is acquired -- see
-``locking.feature_status_lock``), and the event log itself is
-union-merge-driver protected (``.gitattributes`` -> ``merge=spec-kitty-
-event-log``) so two concurrent distinct verdicts union rather than clobber
-(SC-003). The separate ``review-cycle-N.md`` artifact commit
-(``review/cycle.py::_commit_review_cycle_artifact``) is NOT part of this
-authoritative act -- it stays a hard-error, best-effort-in-name-only render
-until WP05's reader flip demotes it (D-PLAN-11).
-
-Shell order (critical -- do not reorder; contract ``emit-pipeline.md`` §2,
-flat/primary column). This module is the flat/primary composition shell;
-validation and event construction are NOT here but in the status-owned
-pipeline ``status/transition_pipeline.py::prepare_transition`` (FR-005):
+Shell order (critical -- do not reorder; contract ``emit-pipeline.md`` §2, flat column). Validation and
+event construction are not here but in ``status/transition_pipeline.py::prepare_transition`` (FR-005):
     1. feature_status_lock(resolve_status_lock_root(...), mission_lock_key(feature_dir))
-    2. Derive from_lane from the reduced log for this WP -- once (NFR-004)
-    4. prepare_transition(...)  (alias-resolve, gates, validate, build)
-    5. store.append_event_stream_atomic_verified -> reducer.materialize
+    2. Derive from_lane from the served status of this WP -- once (NFR-004)
+    3. Resolve the dependency verdict and the recorded lifecycle
+    4. prepare_transition(...)  (gates, validate, build)
+    5. Record the rows with the Events write service
     6. Release the lock
-    7. _status_fan_out(event, mission_slug, repo_root)  (skipped when fan_out=False)
+    7. _status_fan_out(event, mission_slug, repo_root)
     8. Return the event
 """
 
@@ -85,10 +68,12 @@ from .mission_write import mission_lock_key
 from .transition_pipeline import PreparedTransition, prepare_transition
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Sequence
 
     from mission_runtime import OwnedCheckout
 
+    from .outcome_facts import MoveAttempt
+    from .transition_action_executor import ActionContext, PerformedMoves
     from .guards.context import OwnedChangeEvidence
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
@@ -97,27 +82,6 @@ if TYPE_CHECKING:
     from .guards.evaluation import AssetGuardVerdicts
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Events package capability gate
-# ---------------------------------------------------------------------------
-# First-class resolved-binding bridge gate (FR-015 / IC-09, T049): detect at
-# import time whether the installed spec_kitty_events exposes
-# ``WPResolvedBindingChanged``. When absent, the fan-out for an off-transition
-# binding change is deliberately skipped (logged), NEVER a swallowed
-# ValidationError — local persistence is completely unaffected. When the event
-# ships and the pin is bumped, this gate resolves True on all installs and the
-# bridge lights up automatically with no code change here.
-#
-# The genesis-lane gate that used to sit beside it is gone: the lane arrived in
-# spec-kitty-events 6.0.0 and the dependency floor is far above that, so the
-# gate could only ever read True.
-try:
-    import spec_kitty_events as _spec_kitty_events_mod
-
-    _EVENTS_SUPPORTS_RESOLVED_BINDING: bool = hasattr(_spec_kitty_events_mod, "WPResolvedBindingChanged")
-except ImportError:
-    _EVENTS_SUPPORTS_RESOLVED_BINDING = False
 
 
 def _load_mission_id(feature_dir: Path) -> str | None:
@@ -247,7 +211,7 @@ def build_claim_policy_metadata(
 
 
 #: The claim-sidecar keys the reducer's claim fold reads. A caller's ``extra`` never supplies them.
-_CLAIM_SIDECAR_KEYS: frozenset[str] = frozenset({"shell_pid", "shell_pid_created_at", "agent"})
+_CLAIM_SIDECAR_KEYS: frozenset[str] = frozenset({"shell_pid", "shell_pid_created_at", "agent", "implementer"})
 
 
 def claim_policy_metadata(
@@ -255,6 +219,7 @@ def claim_policy_metadata(
     agent: str,
     *,
     extra: Mapping[str, Any] | None = None,
+    implements: bool = True,
 ) -> dict[str, Any]:
     """The ``policy_metadata`` sidecar of every claim transition (WP07/T026-T027, #5781).
 
@@ -268,12 +233,17 @@ def claim_policy_metadata(
     emit``): the pid keys are then omitted, never fabricated. ``extra`` (a caller's own
     policy keys) rides beside the claim keys, which it can never supply or override.
 
+    A claim to do the work records its claimant as ``implementer`` too: that slot survives the
+    release of the claim (#4786). A review claim passes ``implements=False``.
+
     ``shell_pid_created_at`` capture is best-effort (C-007): when
     :func:`~specify_cli.core.process_liveness.capture_creation_time_baseline`
     cannot capture a baseline, the key is OMITTED (never fabricated, D3a
     legacy-claim semantics).
     """
     sidecar: dict[str, Any] = {key: value for key, value in (extra or {}).items() if key not in _CLAIM_SIDECAR_KEYS}
+    if implements:
+        sidecar["implementer"] = agent
     if shell_pid is None:
         sidecar["agent"] = agent
         return sidecar
@@ -295,11 +265,7 @@ def _reduce_write_surface(feature_dir: Path) -> StatusSnapshot:
     and the dependency verdict (:func:`_resolve_dependency_readiness`), so
     wiring the guard added no second read.
     """
-    # follow_imports=skip makes _store.read_events/_reducer.reduce return Any
-    # (specify_cli.* boundary); the real signatures return list[StatusEvent]
-    # and StatusSnapshot. The annotation below is type-only.
-    events = _store.read_events(feature_dir)
-    snapshot: StatusSnapshot = _reducer.reduce(events)
+    snapshot: StatusSnapshot = _reducer.materialize_snapshot(feature_dir)
     return snapshot
 
 
@@ -642,10 +608,7 @@ def _edge_authority_requirements(
     """The ``authority`` each requested edge declares, the edges chained from the state ``held`` reads."""
     if lifecycle is None or not any(edge.authority for edge in lifecycle.edges.values()):
         return []
-    try:
-        source = held()
-    except _store.StoreError:
-        return []
+    source = held()
     from .transitions import resolve_lane_alias  # noqa: PLC0415
 
     requirements: list[authority.AuthorityRequirement] = []
@@ -671,75 +634,112 @@ def _recorded_definition_or_none(mission_dir: Path) -> MissionDefinition | None:
 
 def _perform_edge_actions(
     members: Sequence[tuple[TransitionRequest, StatusEvent]],
+    decisions: Sequence[authority.AuthorityDecision],
     *,
     lifecycle: RecordedLifecycle,
     read_dir: Path,
     owned: OwnedCheckout | None = None,
-) -> list[StatusEvent]:
-    """Perform the ``on_transition`` actions of the edges *members* take; their events with the outcomes recorded.
+) -> PerformedEdgeActions:
+    """Perform the ``on_transition`` actions of the edges *members* take, before any of their rows is written.
 
-    Called once the moves are validated and their guards passed, before anything is
-    written (Operator ruling, 28 Dec 2026): first every member's actions are checked to
-    be executable, so a refusal leaves the world untouched; then they run in order,
-    member by member. A failed action raises ``TransitionActionRefused`` carrying every
-    outcome so far, and nothing is written. Members whose edge declares no action are
-    returned unchanged (``transition_action_executor``).
+    Called once the moves are validated and their guards passed (Operator ruling, 28 Dec
+    2026): first every member's actions are checked to be executable and the Mission's ledger
+    to exist, so a refusal leaves the world untouched; then the actions run in order, member
+    by member. A failed action raises ``TransitionActionRefused`` carrying every outcome so
+    far, after each attempt that had begun is recorded as refused. Members whose edge declares
+    no action take no part (``transition_action_executor``).
     """
-    from .transition_action_executor import ActionContext, ActionOutcome, actions_on, check_executable, perform, with_outcomes  # noqa: PLC0415
+    from .transition_action_executor import ActionContext, ActionOutcome, PerformedMove, PerformedMoves, TransitionActionRefused, actions_on  # noqa: PLC0415
+    from .transition_action_executor import check_executable, perform  # noqa: PLC0415
 
-    planned = [(request, event, actions_on(lifecycle, str(event.from_lane), str(event.to_lane))) for request, event in members]
-    if not any(actions for _request, _event, actions in planned):
-        return [event for _request, event, _actions in planned]
+    acting = {index: actions for index, (_request, event) in enumerate(members) if (actions := actions_on(lifecycle, str(event.from_lane), str(event.to_lane)))}
+    performed = PerformedMoves()
+    if not acting:
+        return PerformedEdgeActions(performed, ())
     mission_dir = _primary_planning_dir(read_dir, owned=owned)
-    needs_definition = any(action.kind == "run" for _request, _event, actions in planned for action in actions)
-    definition = _recorded_definition_or_none(mission_dir) if needs_definition else None
-    contexts = []
-    for request, event, actions in planned:
-        edge = lifecycle.edges.get((str(event.from_lane), str(event.to_lane)))
+    definition = _recorded_definition_or_none(mission_dir)
+    contexts = {}
+    for index, actions in acting.items():
+        request, event = members[index]
         repo_root = _repo_root_for_lane_head(read_dir, request.repo_root)
-        context = ActionContext(
+        contexts[index] = ActionContext(
             wp_id=event.wp_id,
             source=str(event.from_lane),
             target=str(event.to_lane),
-            event=edge.event if edge is not None else None,
+            event=lifecycle.edges[(str(event.from_lane), str(event.to_lane))].event,
             lifecycle_id=lifecycle.id,
             definition=definition,
             repo_root=repo_root,
             mission_directory=mission_dir,
-            workspace=_resolved_workspace(repo_root, request, owned) if actions else None,
+            workspace=_resolved_workspace(repo_root, request, owned),
             incorporation=request.incorporation,
         )
-        check_executable(actions, context)
-        contexts.append(context)
-    performed: list[StatusEvent] = []
+        check_executable(actions, contexts[index])
+    attempts = _move_attempts(
+        [(members[index], contexts[index]) for index in acting], definition, _authority_by_row([event for _r, event in members], decisions), read_dir
+    )
     ran: list[ActionOutcome] = []
-    for (_request, event, actions), context in zip(planned, contexts, strict=True):
-        outcomes = perform(actions, context, earlier=ran) if actions else ()
-        ran.extend(outcomes)
-        performed.append(dataclasses.replace(event, policy_metadata=with_outcomes(event.policy_metadata, outcomes)) if outcomes else event)
-    return performed
+    for (index, actions), attempt in zip(acting.items(), attempts, strict=True):
+        move = PerformedMove(attempt)
+        performed.moves.append(move)
+        try:
+            move.outcomes = perform(actions, contexts[index], attempt, earlier=ran)
+        except TransitionActionRefused as refusal:
+            unrecorded = performed.refused(str(refusal))
+            if unrecorded:
+                raise TransitionActionRefused(refusal.code, f"{refusal.message} {unrecorded}", refusal.outcomes) from refusal
+            raise
+        ran.extend(move.outcomes)
+    return PerformedEdgeActions(performed, tuple(acting))
 
 
-def _note_unrecorded(error: BaseException, events: Sequence[StatusEvent]) -> None:
-    """Name, on an error raised while recording *events*, the transition actions they ran (``note_unrecorded``)."""
-    from .transition_action_executor import note_unrecorded  # noqa: PLC0415
+@dataclasses.dataclass(frozen=True)
+class PerformedEdgeActions:
+    """What :func:`_perform_edge_actions` performed, and which of the operation's moves (by position) it was for."""
 
-    note_unrecorded(error, events)
+    performed: PerformedMoves
+    positions: tuple[int, ...]
+
+    def until_recorded(self) -> contextlib.AbstractContextManager[None]:
+        """Around the write of the moves' rows: an error names the actions that already ran."""
+        return self.performed.until_recorded()
+
+    def taken(self, events: Sequence[StatusEvent]) -> None:
+        """Record the outcome of the moves with actions, from the operation's rows as the ledger recorded them."""
+        self.performed.taken([events[position] for position in self.positions])
 
 
-@contextlib.contextmanager
-def _actions_until_recorded() -> Iterator[list[StatusEvent]]:
-    """Collect the built rows whose actions ran; an error raised before they are recorded names those actions.
+def _move_attempts(
+    members: Sequence[tuple[tuple[TransitionRequest, StatusEvent], ActionContext]],
+    definition: MissionDefinition | None,
+    authorities: Mapping[str, dict[str, str]],
+    read_dir: Path,
+) -> list[MoveAttempt]:
+    """The attempt each member makes, refused by name before any action runs when its facts could not be recorded."""
+    from .ledger_services import project_activation  # noqa: PLC0415
+    from .mission_rows import require_mission_ledger  # noqa: PLC0415
+    from .outcome_facts import MoveAttempt, new_attempt_id  # noqa: PLC0415
+    from .row_definition import work_package_row_definition  # noqa: PLC0415
 
-    For a door whose record is committed when its transaction closes: enter it outside the
-    transaction, and append the rows :func:`_perform_edge_actions` returns.
-    """
-    performed: list[StatusEvent] = []
-    try:
-        yield performed
-    except BaseException as exc:
-        _note_unrecorded(exc, performed)
-        raise
+    (_request, first), _context = members[0]
+    if definition is None or not first.mission_id:
+        missing = "recorded no definition" if definition is None else "names no mission_id"
+        raise TransitionError(f"{first.wp_id}: the Mission {missing}, so what the actions of its move do could not be recorded. None of them ran.")
+    require_mission_ledger(read_dir, first.mission_id)
+    project_activation(read_dir)  # an unreadable Charter pointer refuses every write, so it refuses before an action runs
+    reference = work_package_row_definition(definition)
+    return [
+        MoveAttempt(
+            attempt_id=request.incorporation.consolidation_id if request.incorporation is not None else new_attempt_id(),
+            write_location=read_dir,
+            mission_id=first.mission_id,
+            event=event,
+            edge_event=context.event or "transition",
+            definition=reference,
+            authority=authorities.get(event.event_id),
+        )
+        for (request, event), context in members
+    ]
 
 
 def _resolved_workspace(repo_root: Path | None, request: TransitionRequest, owned: OwnedCheckout | None) -> Path | None:
@@ -798,7 +798,6 @@ def _infer_subtasks_complete(
     wp_id: str,
     *,
     status_dir: Path | None = None,
-    event_stream: EventStream | None = None,
 ) -> bool:
     """Infer subtask completion for a WP from the frontmatter-roster model.
 
@@ -826,15 +825,12 @@ def _infer_subtasks_complete(
     """
     from specify_cli.core.subtask_rows import (  # noqa: PLC0415
         authored_subtask_roster,
-        unchecked_subtask_ids_from_event_stream,
         unchecked_subtask_ids_from_snapshot,
     )
 
     roster = authored_subtask_roster(feature_dir, wp_id)
     if not roster:
         return True
-    if event_stream is not None:
-        return not unchecked_subtask_ids_from_event_stream(event_stream, wp_id, roster)
     return not unchecked_subtask_ids_from_snapshot(
         status_dir or feature_dir,
         wp_id,
@@ -921,14 +917,14 @@ def done_move_evidence(repo_root: Path, mission_slug: str, planning_feature_dir:
     """
     from specify_cli.consolidation import wp_evidence  # noqa: PLC0415 -- consolidation imports the status package
 
-    from .read_surface import read_status_events, resolve_status_read  # noqa: PLC0415
-    from .reducer import reduce  # noqa: PLC0415
+    from .read_surface import materialize_status, read_status_events, resolve_status_read  # noqa: PLC0415
     from .transitions import edge_guarded_by  # noqa: PLC0415
 
     if not edge_guarded_by(resolve_work_package_lifecycle(planning_feature_dir), Lane.APPROVED, Lane.DONE, "implementation-ready"):
         return {}
-    events = read_status_events(resolve_status_read(repo_root, mission_slug))
-    work_packages = reduce(events).work_packages
+    surface = resolve_status_read(repo_root, mission_slug)
+    events = read_status_events(surface)
+    work_packages = materialize_status(surface).work_packages
     found: dict[str, DoneMoveEvidence] = {}
     for wp_id in wp_ids:
         lane = str((work_packages.get(wp_id) or {}).get("lane", ""))
@@ -966,21 +962,6 @@ def _match_wp_files(feature_dir: Path, wp_id: str) -> list[Path]:
     since case (b) means the declarations are unresolvable, not absent.
     """
     return match_wp_task_files(feature_dir, wp_id)
-
-
-def _legacy_alias_collapses_to_current_lane(
-    raw_lane: str,
-    resolved_lane: str,
-    from_lane: str,
-) -> bool:
-    """Return True when a legacy alias resolves to the WP's current lane.
-
-    ``in_review`` used to exist as a separate waypoint before the canonical
-    model collapsed review work into ``for_review``. Treating this as a no-op
-    preserves compatibility without writing illegal self-transitions.
-    """
-    normalized = raw_lane.strip().lower()
-    return normalized != resolved_lane and resolved_lane == from_lane
 
 
 def _feature_status_lock_root(feature_dir: Path, repo_root: Path | None) -> Path:
@@ -1073,84 +1054,25 @@ def _coerce_transition_request(
     return TransitionRequest(feature_dir=feature_dir, **legacy)
 
 
-def _collapse_alias_in_place(
-    request: TransitionRequest,
-    *,
-    mission_slug: str,
-    mission_id: str | None,
-    from_lane: str,
-    resolved_lane: str,
-) -> StatusEvent:
-    """Alias-collapse no-op arm of the flat shell: nothing appended.
+def _record_work_package_transition(
+    feature_dir: Path, rows: Sequence[StatusEvent | InnerStateChanged], decisions: Sequence[authority.AuthorityDecision] = ()
+) -> list[StatusEvent | InnerStateChanged]:
+    """Record one durability unit through the EventBridge port; the rows under the ids the ledger minted.
 
-    Returns the same unpersisted synthetic ``StatusEvent`` the shell always
-    returned for this arm (``evidence=None``), so callers see a lane-shaped
-    result without a duplicate self-transition on the log.
-    """
-    wp_id = request.wp_id
-    if wp_id is None or request.actor is None:  # guarded by the pipeline; keeps the type invariant explicit
-        raise TypeError("emit_status_transition requires wp_id and actor")
-    logger.info(
-        "Collapsing legacy alias %s to existing lane %s for %s/%s",
-        request.to_lane,
-        resolved_lane,
-        mission_slug,
-        wp_id,
-    )
-    return build_status_event(
-        mission_slug=mission_slug,
-        wp_id=wp_id,
-        from_lane=from_lane,
-        to_lane=resolved_lane,
-        actor=request.actor,
-        mission_id=mission_id,
-        force=request.force,
-        execution_mode=request.execution_mode,
-        reason=request.reason,
-        reason_source=request.reason_source,
-        review_ref=request.review_ref,
-        evidence=None,
-        review_result=request.review_result,
-        policy_metadata=request.policy_metadata,
-    )
-
-
-def _record_work_package_transition(feature_dir: Path, rows: list[StatusEvent | InnerStateChanged]) -> None:
-    """Hand one durability unit of the flat shells to the EventBridge port (#6603).
-
-    The flat and batch doors build the unit; the port's adapter persists it
-    (ADR 2026-10-14-1 D-2). With none bound, the local file adapter writes it
-    through ``store.append_event_stream_atomic_verified``, as these doors did
-    before. Imported here because ``specify_cli.events`` sits above this module.
+    Imported here because ``specify_cli.events`` sits above this module.
     """
     from runtime.next.event_bridge import WorkPackageTransition
     from specify_cli.events.event_bridge import work_package_transition_port
 
-    work_package_transition_port().record_work_package_transition(WorkPackageTransition(write_location=feature_dir, rows=tuple(rows)))
+    unit = WorkPackageTransition(write_location=feature_dir, rows=tuple(rows), authority=_authority_by_row(rows, decisions))
+    return cast("list[StatusEvent | InnerStateChanged]", list(work_package_transition_port().record_work_package_transition(unit)))
 
 
-def _persist_prepared(feature_dir: Path, prepared: PreparedTransition, event: StatusEvent) -> None:
-    """Step 5 of the flat shell: atomic append -> materialize.
-
-    Runs under the shell's ``feature_status_lock``. The transition and its
-    claim annotation are persisted as one unit: a resolved binding must never
-    lag behind the claim it describes.
-
-    WP03/FR-008/contract-G1: when ``event.review_result`` is set (any
-    outbound-from-``in_review`` transition), THIS append is the single
-    authoritative durability write for the recorded verdict -- see the module
-    docstring. Reused unconditionally for every transition (C-001); no
-    second, bespoke persistence path exists for verdicts.
-    """
-    annotation = prepared.annotation
-    _record_work_package_transition(feature_dir, [event, *([annotation] if annotation is not None else [])])
-    try:
-        _reducer.materialize(feature_dir)
-    except Exception:
-        logger.warning(
-            "Materialization failed after event %s was persisted; run 'status materialize' to recover",
-            event.event_id,
-        )
+def _authority_by_row(rows: Sequence[StatusEvent | InnerStateChanged], decisions: Sequence[authority.AuthorityDecision]) -> dict[str, dict[str, str]]:
+    """The authority record of each transition in *rows* that required one, by ``event_id``."""
+    moves = [row for row in rows if isinstance(row, StatusEvent)]
+    records = authority.row_records(decisions, [(str(move.from_lane), str(move.to_lane)) for move in moves])
+    return {move.event_id: record for move, record in zip(moves, records, strict=True) if record is not None}
 
 
 def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 params are optional with stable defaults; refactor tracked separately
@@ -1174,19 +1096,18 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     repo_root: Path | None = None,
     policy_metadata: dict[str, Any] | None = None,
     review_result: Any = None,
-    fan_out: bool = True,
 ) -> StatusEvent:
     """Flat/primary composition shell over :func:`prepare_transition`.
 
     Performs the whole write path for a flat / ``SINGLE_BRANCH`` / ``LANES``
     mission (contract ``emit-pipeline.md`` §2, flat column): acquire the
     mission status lock, derive ``from_lane`` once, run the status-owned
-    pipeline, persist atomically, materialize, release, then fan out.
+    pipeline, record with the Events write service, release, then fan out.
     Validation and event construction live in the pipeline -- this shell
     never calls ``validate_transition`` itself (P-2).
 
-    Validation failures raise TransitionError BEFORE any data is
-    persisted. Fan-out failures never block canonical persistence.
+    Validation failures raise TransitionError BEFORE anything is
+    recorded. Fan-out failures never block canonical persistence.
 
     Args:
         feature_dir: Path to the kitty-specs mission directory, or a
@@ -1206,17 +1127,13 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         repo_root: Repository root for status fan-out (optional).
         policy_metadata: Policy metadata dict (optional).
         review_result: Structured ReviewResult for in_review -> * transitions (optional).
-        fan_out: When False, step 7 (status + resolved-binding fan-out) is
-            skipped and the persisted event is returned as-is. The coord
-            fallback arm uses this to fan out only after its commit succeeds
-            (FR-008 / SC-002); the default preserves immediate fan-out.
 
     Returns:
         The persisted StatusEvent.
 
     Raises:
         TransitionError: If the transition is invalid.
-        specify_cli.status.store.StoreError: If the event log is corrupted.
+        specify_cli.status.store.StoreError: If the status cannot be read or recorded.
     """
     request = _coerce_transition_request(
         feature_dir,
@@ -1248,8 +1165,8 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
 
     # WP03/T014/FR-013: route the feature_dir through the canonical-root
     # resolver. When the caller hands us a worktree-rooted path, this
-    # rewrites it to the main repo's kitty-specs/<slug>/ so the event log
-    # never lands in a stale worktree-local copy.
+    # rewrites it to the main repo's kitty-specs/<slug>/, whose meta.json names
+    # the Mission.
     canonical_feature_dir: Path = canonicalize_feature_dir(request_feature_dir)
 
     # Step 1: acquire. The lock is keyed on ``mission_lock_key`` (FR-004): colliding
@@ -1263,8 +1180,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
         # identity for new events; None for legacy/pre-3.1.1 missions.
         mission_id = _load_mission_id(canonical_feature_dir)
 
-        # Step 2: reduce the write surface once (NFR-004: the only full-log
-        # read); ``from_lane`` and the dependency verdict both come from it.
+        # Step 2: read the served status once (NFR-004); ``from_lane`` and the dependency verdict both come from it.
         snapshot = _reduce_write_surface(canonical_feature_dir)
         from_lane = _derive_from_lane(canonical_feature_dir, request.wp_id, snapshot=snapshot)
 
@@ -1290,37 +1206,27 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             repo_root=_repo_root_for_lane_head(canonical_feature_dir, request.repo_root),
             asset_verdicts=asset_verdicts,
         )
-        if prepared.event is None:
-            return _collapse_alias_in_place(
-                request,
-                mission_slug=request_mission_slug,
-                mission_id=mission_id,
-                from_lane=from_lane,
-                resolved_lane=prepared.resolved_lane,
-            )
 
-        # Step 5: the edge's actions, once its guards passed; a failure writes nothing.
-        (event,) = _perform_edge_actions([(request, prepared.event)], lifecycle=lifecycle, read_dir=canonical_feature_dir)
-        prepared = dataclasses.replace(prepared, event=event)
+        # Step 5: the edge's actions, once its guards passed; a failure records no progression.
+        performed = _perform_edge_actions([(request, prepared.event)], decisions, lifecycle=lifecycle, read_dir=canonical_feature_dir, owned=request.owned)
 
-        # Step 6: persist -> materialize, still under the lock.
-        try:
-            _persist_prepared(canonical_feature_dir, prepared, event)
-        except BaseException as exc:
-            _note_unrecorded(exc, [event])
-            raise
+        # Step 6: record, still under the lock.
+        with performed.until_recorded():
+            recorded = _record_work_package_transition(canonical_feature_dir, prepared.rows, decisions)
+        prepared = prepared.as_recorded(iter(recorded))
+        event = prepared.event
+        performed.taken([event])
         authority.settle_step(decisions)
 
     # Step 7: fan-out after release (never blocks canonical persistence).
-    if fan_out:
-        _status_fan_out(
-            event,
-            request_mission_slug,
-            request.repo_root,
-            policy_metadata=request.policy_metadata,
-        )
-        if prepared.annotation is not None:
-            _resolved_binding_fan_out(prepared.annotation, request_mission_slug, request.repo_root)
+    _status_fan_out(
+        event,
+        request_mission_slug,
+        request.repo_root,
+        policy_metadata=request.policy_metadata,
+    )
+    if prepared.annotation is not None:
+        _resolved_binding_fan_out(prepared.annotation, request_mission_slug, request.repo_root)
 
     return event
 
@@ -1408,8 +1314,6 @@ def _prepare_batch(
             repo_root=_repo_root_for_lane_head(feature_dir, request.repo_root),
             asset_verdicts=asset_verdicts,
         )
-        if prepared.event is None:
-            continue
         built.append((prepared.event, prepared, request))
         from_lane = prepared.resolved_lane
     return built
@@ -1417,8 +1321,6 @@ def _prepare_batch(
 
 def emit_status_transition_batch(
     requests: list[TransitionRequest],
-    *,
-    fan_out: bool = True,
 ) -> list[StatusEvent]:
     """Validate and persist a same-WP transition sequence atomically.
 
@@ -1426,11 +1328,9 @@ def emit_status_transition_batch(
     edges but one user-visible lifecycle action. This is the batch variant of
     the flat/primary shell (contract ``emit-pipeline.md`` §2): ONE
     ``feature_status_lock`` acquisition (FR-018) covers the single from-lane
-    derivation, every per-request :func:`prepare_transition`, the single
-    atomic append, and the materialize; fan-out follows the
-    release. The full sequence is validated before any write -- a refused
-    member persists nothing. ``fan_out=False`` skips step 7 for
-    the coord fallback arm (FR-008).
+    derivation, every per-request :func:`prepare_transition` and the single
+    recording call; fan-out follows the release. The full sequence is validated before any write -- a refused
+    member persists nothing.
     """
     if not requests:
         return []
@@ -1462,40 +1362,31 @@ def emit_status_transition_batch(
         )
         if not built:
             return []
-        performed = _perform_edge_actions([(request, event) for event, _prepared, request in built], lifecycle=lifecycle, read_dir=feature_dir)
-        built = [(event, dataclasses.replace(prepared, event=event), request) for event, (_old, prepared, request) in zip(performed, built, strict=True)]
+        performed = _perform_edge_actions(
+            [(request, event) for event, _prepared, request in built], decisions, lifecycle=lifecycle, read_dir=feature_dir, owned=requests[0].owned
+        )
 
-        events = [event for event, _prepared, _request in built]
-        annotations: list[InnerStateChanged] = [prepared.annotation for _event, prepared, _request in built if prepared.annotation is not None]
-        try:
-            _record_work_package_transition(feature_dir, [*events, *annotations])
-        except BaseException as exc:
-            _note_unrecorded(exc, events)
-            raise
+        # Each claim annotation follows the transition it describes: the port reads them as one unit.
+        with performed.until_recorded():
+            recorded = iter(_record_work_package_transition(feature_dir, [row for _event, prepared, _request in built for row in prepared.rows], decisions))
+        moves = [(prepared.as_recorded(recorded), request) for _event, prepared, request in built]
+        events = [prepared.event for prepared, _request in moves]
+        performed.taken(events)
         authority.settle_step(decisions)
 
-        try:
-            _reducer.materialize(feature_dir)
-        except Exception:
-            logger.warning(
-                "Materialization failed after batch ending in event %s was persisted; run 'status materialize' to recover",
-                events[-1].event_id,
-            )
-
-    if fan_out:
-        for event, _prepared, request in built:
-            _status_fan_out(
-                event,
-                mission_slug,
-                request.repo_root,
-                policy_metadata=request.policy_metadata,
-            )
-        # #5181: paired with its own request (never the flattened `annotations`
-        # list above) so each annotation's fan-out reads ITS OWN request's
-        # repo_root, not some other request's in the same batch.
-        for _event, prepared, request in built:
-            if prepared.annotation is not None:
-                _resolved_binding_fan_out(prepared.annotation, mission_slug, request.repo_root)
+    for event, (_prepared, request) in zip(events, moves, strict=True):
+        _status_fan_out(
+            event,
+            mission_slug,
+            request.repo_root,
+            policy_metadata=request.policy_metadata,
+        )
+    # #5181: paired with its own request (never the flattened `annotations`
+    # list above) so each annotation's fan-out reads ITS OWN request's
+    # repo_root, not some other request's in the same batch.
+    for prepared, request in moves:
+        if prepared.annotation is not None:
+            _resolved_binding_fan_out(prepared.annotation, mission_slug, request.repo_root)
 
     return events
 
@@ -1514,7 +1405,7 @@ def emit_inner_state_changed(
     """Persist a single off-axis ``InnerStateChanged`` annotation.
 
     This is the public emit API downstream WPs call to record runtime-state
-    changes (``shell_pid``, subtask marks, notes, tracker refs, reassignment,
+    changes (``shell_pid``, subtask marks, notes, reassignment,
     review overrides) without traversing the FSM.
 
     Pipeline:
@@ -1523,8 +1414,7 @@ def emit_inner_state_changed(
         2. Mint a real ULID and build the typed event via the sanctioned
            ``wp_state.annotate()`` non-transition seam (which refuses an empty
            delta and validates ``wp_id``).
-        3. Persist through the durability-verified store append seam under the
-           per-feature status lock, then best-effort materialize the snapshot.
+        3. Record it with the Events write service under the Mission's status lock.
 
     Args:
         feature_dir: kitty-specs feature directory (canonicalized here).
@@ -1541,7 +1431,7 @@ def emit_inner_state_changed(
 
     Raises:
         ValueError: for a malformed ``wp_id`` or an empty delta.
-        specify_cli.status.store.StoreError: if persistence/readback fails.
+        specify_cli.status.store.StoreError: if it cannot be recorded.
     """
     if owned is not None:
         if feature_dir.resolve() != owned.mission_dir.resolve() or mission_slug != owned.mission_slug:
@@ -1561,14 +1451,7 @@ def emit_inner_state_changed(
 
     lock_root = _feature_status_lock_root(feature_dir, repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
-        _store.append_annotations_atomic_verified(feature_dir, [event])
-        try:
-            _reducer.materialize(feature_dir)
-        except Exception:
-            logger.warning(
-                "Materialization failed after annotation %s was persisted; run 'status materialize' to recover",
-                event.event_id,
-            )
+        event = cast(InnerStateChanged, _record_work_package_transition(feature_dir, [event])[0])
 
     # First-class resolved-binding bridge (FR-015 / IC-09, T049). Additive and
     # best-effort — runs AFTER the annotation is durably persisted + materialized,
@@ -1594,20 +1477,10 @@ _RESOLVED_BINDING_DELTA_FIELDS: tuple[str, ...] = (
 
 
 def _resolved_binding_fan_out(event: InnerStateChanged, mission_slug: str, repo_root: Path | None = None) -> None:
-    """Version-gated ``WPResolvedBindingChanged`` fan-out for a binding change.
+    """Hand a resolved-binding change to a registered transport handler (none by default).
 
-    ``emit_inner_state_changed`` has no fan-out of its own; this adds the
-    first-class resolved-binding bridge (for a transport owner to consume) additively.
-    Only an annotation that actually carries a resolved binding fans out — a plain
-    runtime annotation (``shell_pid``/note/subtask) is a no-op here.
-
-    Gated on an import-time capability probe (:data:`_EVENTS_SUPPORTS_RESOLVED_BINDING`
-    / :func:`_status_fan_out`): when the installed ``spec_kitty_events`` lacks
-    ``WPResolvedBindingChanged`` the fan-out is a **logged, intentional skip**,
-    never a swallowed ``ValidationError``, and canonical local state is untouched.
-    The concrete payload model is built by a registered transport handler once 6.2.0
-    ships; the status layer only feature-detects via the gate and hands off kwargs
-    (the same handoff shape as :func:`_status_fan_out` — no local type definition).
+    Only an annotation that carries a resolved binding fans out; a plain runtime annotation
+    (``shell_pid``, note, subtask) is a no-op here.
 
     ``repo_root`` (#5181) is vestigial: it was the drain-gate input removed in
     #6164, :func:`fire_resolved_binding_fanout` absorbs and discards it, and it is
@@ -1619,16 +1492,6 @@ def _resolved_binding_fan_out(event: InnerStateChanged, mission_slug: str, repo_
     binding = {name: getattr(delta, name) for name in _RESOLVED_BINDING_DELTA_FIELDS}
     if all(value is None for value in binding.values()):
         return  # not a resolved-binding annotation — nothing to bridge
-
-    if not _EVENTS_SUPPORTS_RESOLVED_BINDING:
-        logger.info(
-            "Skipping WPResolvedBindingChanged fan-out (wp_id=%s mission_slug=%s); "
-            "installed spec_kitty_events lacks WPResolvedBindingChanged (needs "
-            ">=6.2.0). Canonical local state is unaffected.",
-            event.wp_id,
-            mission_slug,
-        )
-        return
 
     fire_resolved_binding_fanout(
         wp_id=event.wp_id,

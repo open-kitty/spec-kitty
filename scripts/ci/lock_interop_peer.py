@@ -22,7 +22,6 @@ Commands (each prints one JSON object on stdout):
 ``contend`` and ``append`` take ``--ready R --start S``: the peer creates R once it is loaded and starts only when S exists, so the
 harness can start every writer at the same moment.
 - ``render-row --writer W --index I``: the row bytes writer W appends as its I-th row (the byte-identity reference).
-- ``read LOG``: read LOG with the Python status reader; the number of lane events and the SHA-256 of the bytes read.
 
 The spike report is ``docs/architecture/services/lock-interop-spike.md`` in ``spec-kitty-events``.
 """
@@ -30,7 +29,6 @@ The spike report is ``docs/architecture/services/lock-interop-spike.md`` in ``sp
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import random
@@ -188,14 +186,6 @@ def cmd_append(log: Path, writer: int, count: int, ready: Path | None = None, st
     return _emit({"appended": count - len(refused), "codes": sorted(codes), "refused": refused, "writer": writer})
 
 
-def cmd_read(log: Path) -> int:
-    # Imported here: the status reader pulls in the CLI package, which the lock commands do not need.
-    from specify_cli.status.store import read_events
-
-    events = read_events(log.parent)
-    return _emit({"events": len(events), "sha256": hashlib.sha256(log.read_bytes()).hexdigest()})
-
-
 def _barrier_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--ready", type=Path)
     parser.add_argument("--start", type=Path)
@@ -223,7 +213,6 @@ def _parser() -> argparse.ArgumentParser:
     render = sub.add_parser("render-row")
     render.add_argument("--writer", type=int, required=True)
     render.add_argument("--index", type=int, required=True)
-    sub.add_parser("read").add_argument("log", type=Path)
     return parser
 
 
@@ -240,10 +229,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_contend(args.anchor, args.sentinel, args.rounds, args.ready, args.start)
     if command == "append":
         return cmd_append(args.log, args.writer, args.count, args.ready, args.start)
-    if command == "render-row":
-        print(render_row(args.writer, args.index), flush=True)
-        return 0
-    return cmd_read(args.log)
+    print(render_row(args.writer, args.index), flush=True)
+    return 0
 
 
 if __name__ == "__main__":

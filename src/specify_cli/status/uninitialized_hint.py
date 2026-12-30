@@ -1,12 +1,10 @@
 """Cycle-aware messaging for the "canonical status not initialized" condition.
 
 Upstream #1589 (facet 1): when ``finalize-tasks`` aborts on a circular WP
-dependency it never bootstraps canonical status (the event-log file is never
-created), so ``move-task``/``next``/lane reads raise a generic "run
-finalize-tasks to bootstrap the event log" error. That hint is misleading —
-re-running ``finalize-tasks`` keeps aborting on the same cycle, so the operator
-loops. These helpers detect the unresolved dependency cycle from WP frontmatter
-and surface it as the actionable root cause.
+dependency it never records the work packages, so ``move-task``/``next``/lane
+reads advise running ``finalize-tasks``. That hint is misleading: it keeps
+aborting on the same cycle. These helpers detect the cycle from WP frontmatter
+and name it as the root cause.
 
 The module lives in the ``status`` layer (it may import ``core`` +
 ``status.wp_metadata``); the raise sites (``status.lane_reader`` and the agent
@@ -20,6 +18,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from specify_cli.frontmatter import FrontmatterError
+from specify_cli.status.read_client import NO_LEDGER_REMEDY, CoreReadCode
 from specify_cli.status.wp_metadata import read_authored_wp_frontmatter
 
 __all__ = [
@@ -94,16 +93,11 @@ def cycle_root_cause(feature_dir: Path) -> str | None:
 
 
 def feature_event_log_missing_error(feature_dir: Path) -> str:
-    """Feature-level error for an absent canonical event log (lane_reader).
-
-    Names an unresolved dependency cycle as the root cause when present; falls
-    back to the standard bootstrap guidance otherwise.
-    """
-    slug = feature_dir.name
-    root_cause = cycle_root_cause(feature_dir)
-    if root_cause is not None:
-        return f"Canonical status not found for mission '{slug}': {root_cause}"
-    return f"Canonical status not found for mission '{slug}'. Run 'spec-kitty agent mission finalize-tasks --mission {slug}' to bootstrap the event log."
+    """The error for a Mission the Events services hold no ledger for (``finalize-tasks`` starts none)."""
+    return (
+        f"Mission '{feature_dir.name}' has no ledger in the Events services, so it has no status to read. {NO_LEDGER_REMEDY}"
+        f"\nError code: {CoreReadCode.LEDGER_NOT_FOUND}."
+    )
 
 
 def uninitialized_status_error(
@@ -111,7 +105,7 @@ def uninitialized_status_error(
     wp_id: str,
     feature_dir: Path,
 ) -> str:
-    """WP-level error for a WP that has no canonical status (event log present).
+    """WP-level error for a WP that has no canonical status (the Mission has a ledger).
 
     When an unresolved dependency cycle is present, name it as the root cause;
     otherwise fall back to the standard "run finalize-tasks" guidance.

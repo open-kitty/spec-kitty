@@ -213,7 +213,7 @@ _DETAIL_TEMPLATES: dict[UnattributableReason, str] = {
         "{wp_id} in {lane_id} shares commit(s) ({commits}) with another WP's work window in "
         "the same lane — lane WPs ran concurrently, so per-WP attribution cannot be resolved"
     ),
-    UnattributableReason.EVENTS_UNREADABLE: ("{wp_id} in {lane_id}: the mission's lifecycle event log could not be read"),
+    UnattributableReason.EVENTS_UNREADABLE: ("{wp_id} in {lane_id}: the Mission's recorded status could not be read"),
     UnattributableReason.SPINE_UNREADABLE: ("{wp_id} in {lane_id}: the lane's git history could not be read to resolve commit attribution"),
     UnattributableReason.COMMIT_OUTSIDE_WINDOWS: (
         "{lane_id} carries commit(s) {commits} (touching '{path}') that lie outside every WP's "
