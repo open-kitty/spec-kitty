@@ -303,12 +303,13 @@ def record_with_edges(feature_dir: Path, *edges: tuple[str, str]) -> None:
 SWAPPED_NAMES: Mapping[str, str] = {"approved": "blocked", "done": "approved", "canceled": "done", "blocked": "canceled"}
 
 
-def record_renamed(feature_dir: Path, names: Mapping[str, str] = SWAPPED_NAMES, *, declares_exclusion: bool = True) -> None:
+def record_renamed(feature_dir: Path, names: Mapping[str, str] = SWAPPED_NAMES, *, declares_exclusion: bool = True, evidence_guards: bool = False) -> None:
     """Record the software-dev that :func:`ensure_recorded_lifecycle` records, its lifecycle states renamed by ``names``.
 
     The declarations stay on the states they are about: only the names move, in the lifecycle, its guards'
     configuration and the steps that refer to it. Without ``declares_exclusion`` no state says
-    ``incorporation: excluded``, as in a definition older than the field.
+    ``incorporation: excluded``, as in a definition older than the field. With ``evidence_guards`` the
+    pinned definition's :data:`EVIDENCE_GUARDS` stay.
     """
 
     def renamed(value: object) -> object:
@@ -320,7 +321,7 @@ def record_renamed(feature_dir: Path, names: Mapping[str, str] = SWAPPED_NAMES, 
 
     with tempfile.TemporaryDirectory(prefix="definition-") as staging:
         definition = Path(staging) / "software-dev"
-        shutil.copytree(_definition_without_evidence_guards("software-dev"), definition)
+        shutil.copytree(pinned_definitions() / "software-dev" if evidence_guards else _definition_without_evidence_guards("software-dev"), definition)
         for path in (*(definition / "lifecycles").glob("*.lifecycle.yaml"), definition / "software-dev.mission-type.yaml"):
             data = renamed(yaml.safe_load(path.read_text(encoding="utf-8")))
             assert isinstance(data, dict)

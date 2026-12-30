@@ -8,8 +8,8 @@
 A WP declared in ``run.all_wp_ids`` (lanes.json — not acceptably-cancelled)
 but ABSENT from the reduced status snapshot (``work_packages``, produced by
 ``status.reduce(status.read_events(...))``) is silently DROPPED from
-``relevant`` rather than reported missing. ``mission_terminal_acceptability``
-then evaluates over the SMALLER dict — and for the degenerate case where
+``relevant`` rather than reported missing. The readiness check
+then evaluated over the SMALLER dict — and for the degenerate case where
 ``relevant`` ends up empty, returns ``(True, [])`` (its own documented
 "vacuous case of no WPs at all"), so the precondition PASSES for a mission
 that has recorded no status event whatsoever for its only WP. This is a

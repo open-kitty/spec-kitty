@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import record_mission_type, record_renamed
 from tests._support.status_seed import edit_status_rows, recorded_facts, status_rows
 from tests.terminus.conftest import CoordMission, _git, blob_present_at, git_rev, run_terminus
 from tests.terminus.mixed_lane_support import collapse
@@ -53,6 +53,22 @@ def _log(mission: CoordMission) -> list[dict[str, object]]:
 
 def _attestations(mission: CoordMission) -> list[dict[str, object]]:
     return [event for event in _log(mission) if (event.get("policy_metadata") or {}).get("attestation") == "lost_window"]  # type: ignore[attr-defined]
+
+
+def test_an_attestation_lands_work_whatever_the_landed_state_is_called(tmp_path: Path) -> None:
+    mission = build_post_approval_mission(tmp_path, "lanes")
+    record_renamed(mission.feature_dir, {"done": "canceled", "canceled": "done"}, evidence_guards=True)
+    _git(mission.repo, "add", "-A", "kitty-specs")
+    _git(mission.repo, "commit", "-qm", "chore: record the Mission Type")
+    _edit_window(mission, "WP01", None)
+    rc, flat = _consolidate(mission)
+    assert rc == 1 and "WP01 [EVIDENCE_WINDOW_UNCOMPUTABLE]" in flat, flat
+
+    rc, flat = _consolidate(mission, *_attest("WP01"))
+
+    assert rc == 0, flat
+    (landing,) = _attestations(mission)
+    assert (landing["wp_id"], landing["from_lane"], landing["to_lane"]) == ("WP01", "approved", "canceled")
 
 
 def _edit_window(mission: CoordMission, wp_id: str, open_sha: str | None) -> None:

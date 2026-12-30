@@ -52,18 +52,6 @@ TERMINAL_LANES: frozenset[str] = frozenset({"done", "canceled"})
 #: The one definition of this set: import it, do not retype it.
 REVIEWED_LANES: frozenset[str] = frozenset({"approved", "done"})
 
-#: The lanes a work package can occupy without ever having started: any other
-#: lane can create its lane branch (a claim does, and so does ``agent action
-#: review`` on a WP forced into ``for_review``). Read by the consolidation
-#: never-started-lane proof (#5937) and the backfill claim-seed skip (#8274).
-#: The one definition of this set: import it, do not retype it.
-NEVER_STARTED_LANES: frozenset[str] = frozenset({"planned", "blocked", "canceled"})
-
-#: The lanes a work package that never started may have LEFT: the never-started lanes
-#: plus the pre-finalize ``genesis``. A transition out of any other lane proves the
-#: work package started, even when the event into that lane is missing (#8274, #8309).
-NEVER_STARTED_FROM_LANES: frozenset[str] = NEVER_STARTED_LANES | NON_AUTHORABLE_LANES
-
 #: The ``reason_source`` discriminator value that marks a canceled event's
 #: reason as operator-authored (as opposed to the CLI's auto-synthesized
 #: default). Projected onto the reduced snapshot by

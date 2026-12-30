@@ -17,8 +17,7 @@ The fix (T006/T007) de-conflates the terminal-lane invariant out of the
 mode-softened evidence gate and adds an UNCONDITIONAL merge-ready precondition
 (``executor._assert_mission_terminal_ready``) at the TOP of
 ``_phase_gates_and_state`` — strictly before ``_phase_merge_lanes`` (the first
-mutating phase) — built on the shared aggregate
-``status_lanes.mission_terminal_acceptability`` (WP01).
+mutating phase).
 
 These tests drive the REAL, pre-existing CLI entry point
 (``specify_cli.cli.commands.consolidate._run_lane_based_consolidation`` ->

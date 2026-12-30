@@ -160,7 +160,7 @@ def cancel_mission(*, repo_root: Path, feature_dir: Path, reason: str, actor: au
             feature_dir,
             repo_root,
             reason=reason.strip(),
-            cancelled_by=actor_identity_str(decision.actor),
+            cancelled_by=actor_identity_str(decision.actor if isinstance(decision.actor, str) else dict(decision.actor)),
             unfinished_wp_ids=unfinished_wp_ids(materialize_snapshot(feature_dir).work_packages),
         )
     authority.settle_step([decision])

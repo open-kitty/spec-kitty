@@ -20,7 +20,6 @@ from specify_cli.consolidation.approved_bound import (
     approval_stamp,
     approval_stamps,
     check_lane,
-    stamp_of,
     commits_beyond,
     content_commits,
     merges_beyond,
@@ -51,7 +50,7 @@ from specify_cli.lanes._git import branch_exists
 from specify_cli.lanes.auto_rebase_record import AutoRebaseRecordError, is_recorded
 from specify_cli.lanes.compute import is_planning_lane, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status import WindowGap, WindowOpen, WorkStates, will_not_land
+from specify_cli.status import WindowGap, WindowOpen, WorkStates, stamp_of, will_not_land
 
 
 @dataclass(frozen=True)

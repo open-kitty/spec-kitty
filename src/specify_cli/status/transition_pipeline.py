@@ -489,7 +489,7 @@ def prepare_transition(
             repo_root=request.repo_root or repo_root,
             owned=request.owned,
             # Only the landing move carries one (``consolidate --attest-lost-window``).
-            attestation=attestation_marker(request.policy_metadata) if resolved_lane == Lane.DONE else None,
+            attestation=attestation_marker(request.policy_metadata) if (from_lane, resolved_lane) in lifecycle.land_edges() else None,
         )
     history = None
     if not request.force and edge_guarded_by(lifecycle, from_lane, resolved_lane, _REVIEW_INDEPENDENT):
