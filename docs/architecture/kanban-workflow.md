@@ -18,6 +18,9 @@ Spec Kitty uses a kanban-style workflow to track work package progress. This doc
 
 ## The Nine Lanes
 
+These are the lanes of Open Packs' `software-dev`. Another Mission Type may declare its own states and moves: see
+[Definition-Driven Execution](definition-driven-execution.md#states-the-definition-names).
+
 Work packages move through nine lanes during their lifecycle. Seven lanes form the main progression, and two lanes handle exceptional states:
 
 ### Main progression

@@ -154,7 +154,7 @@ records nothing. Only `review-independent` reads a role, as its entry's config n
 
 | Built-in | Checks |
 |---|---|
-| `dependency-ready` | every declared dependency is in a state the guard's `satisfied_by` names, or in one `satisfied_with_operator_reason` names with an operator's recorded reason; work an operator discontinued satisfies too; no verdict supplied passes |
+| `dependency-ready` | every declared dependency is in a state the guard's `satisfied_by` names, or in one `satisfied_with_operator_reason` names with an operator's recorded reason; work an operator discontinued satisfies too; with no verdict it refuses |
 | `implementation-ready` | subtasks are complete, implementation evidence is present, and the work package's recorded work window holds a change to its `owned_files` (`consolidation.wp_evidence.owned_change_verdict`: from the `wp_window` its opening move recorded to the head of the branch its work is written to; an owned checkout is judged in its own checkout). An authored `owned_files: []` declares that the work package owes no implementation, and passes. A key left out declares nothing, so no change matches it and the guard fails. A window that was not recorded or cannot be read, or ownership that cannot be read, is indeterminate |
 | `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference) |
 | `review-independent` | every reviewer of the work package is separated from every implementer, over its recorded transitions since the last restarting event, under the separation rule the entry's config states (packs contract 0.1.0-rc.8; its config schema is the contract's). Open Packs v0.6.0 states the Operator's rule: the roles differ, and the profile or the tool differs. A dimension recorded on one side only never separates. No reviewer or no implementer in the window is indeterminate |
@@ -169,15 +169,19 @@ left, and the refusal says why.
 
 ## Checks Core applies whatever the lifecycle says
 
-A Mission with a recorded lifecycle keeps four of Core's own checks on every move (Operator ruling D2,
+A Mission with a recorded lifecycle keeps three of Core's own checks on every move (Operator ruling D2,
 `wp_state.integrity_refusal`). No lifecycle adds or removes them:
 
 1. `genesis` is never a move's target, forced or not.
 2. A forced move names an actor and a reason.
-3. An unforced move on one of the review-feedback edges (`REVIEW_REF_REQUIRED_EDGES`) cites its
-   review feedback. A forced one records the review it cites, or none.
-4. Every unforced move out of `in_review` carries a structured review result, consistent with its
-   evidence and its review reference.
+3. Every unforced move made while a reviewer holds the work package carries a structured review result,
+   consistent with its evidence and its review reference. A reviewer holds it in a state only a
+   reviewing step's start leads to; for the foundation that is `in_review`. A Mission whose review step only approves or sends back has no
+   such state: starting that review records who took it, but does not keep a second reviewer or the implementer
+   out. A Mission that wants that declares a move into a state of its own for the review.
+
+Whether a move must cite the review it acts on is the lifecycle's to say, with its `review-ref` guard.
+A forced move records the review it cites, or none.
 
 Every other check runs only when the lifecycle declares the guard that makes it:
 
@@ -215,7 +219,6 @@ Core refuses these at create, by name, and creates nothing:
 
 | Code | What |
 |---|---|
-| `LIFECYCLE_NOT_RECORDABLE` | states outside the nine Core's own state type holds, or an initial state other than `planned` (C-005, until S5); for example, the Crossroads `research-inquiry` lifecycle. Any edge a lifecycle declares between those states is recorded |
 | `GUARD_ASSET_MISSING` / `GUARD_ASSET_MALFORMED` | an `asset:` guard whose asset the pack does not carry, or that cannot be run as declared |
 | `GUARD_BUILTIN_UNKNOWN` | a `builtin:` outside the seven above |
 | `GUARD_NOT_APPLICABLE_TO_STEP` | a step transition guarded by a built-in other than `transition-context-complete` or `review-ref` |
@@ -338,18 +341,23 @@ are listed under "Still to come".
   whose lifecycle does not name this guard loses 4.0.0rc9's workspace-context check on a start
   and its reason check on a rollback. The foundation lifecycle does not name it.
 
+## States the definition names
+
+A lifecycle may name its states as its authors like and start in any of them. Core holds the names and reads
+nothing from them. What it does with a work package comes from the recorded definition:
+
+- **Which step works from a state, and where its work goes**: the steps' `work_package_moves` and
+  `completes_when`, read through `MissionWork` (`runtime/next/lifecycle_definition.py`).
+- **Whether work is accepted, landed, kept out or ended**: the lifecycle's `land` edges, terminal states and
+  `incorporation: excluded`, served on each row as its standing (`status/standing.py`).
+- **How far along it is**: `WorkStage`, served on the same row, which the boards, the counts and the weighted
+  readiness read. Work in a state no step takes it up from counts as held. Where the steps move no work
+  package at all, a started one counts as under way. Neither adds to the readiness.
+
+The boards show the foundation's states in their usual columns and every other state in a column under its own name.
+
 ## Still to come
 
-- **State names Core still types.** `move-task`, the status display, `finalize-tasks` and a few readers still
-  compare Core's own state names, and Core accepts only lifecycles whose states use those names
-  (`LIFECYCLE_NOT_RECORDABLE`). Tracked in #8538.
-- **Planning steps.** `analyze` and `tasks` are still keyed by step id (`STEP_GUARDS`). This is a named
-  residual, #8447.
-- **The CLI verbs.** `agent action implement` and `agent action review` still pick a work package by
-  fixed states when none is named (implement: `planned`, then `in_progress`; review: `for_review`) and
-  print the incumbent approve and reject commands (`mission_runtime/resolution.py`). They do not yet
-  resolve through the activity rule, because `mission_runtime` may not import `runtime`. `next` names
-  the work package itself and hands out only what the verbs accept. Tracked in #8538.
 - **Asset guards.** `asset:` guards run from packs the project granted execution (`--trust-assets`,
   `mission-type grant`), in a child process with a minimal environment and a timeout. Network limits
   are recorded, not enforced, and the guard runs with the user's file access (both reported as notices at supply).

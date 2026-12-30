@@ -122,7 +122,6 @@ Nothing is copied when supplying refuses.
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory name. |
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
 | `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition, its lifecycle or one of its guards declares a field Spec Kitty does not execute, for example a retired `requires_inputs`. The message names the field. |
-| `LIFECYCLE_NOT_RECORDABLE` | The lifecycle has a state or an initial state Spec Kitty cannot hold yet (see the limitations below). The message names it. |
 | `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, or one id is named from two packs. |
 | `WORK_PACKAGE_LIFECYCLE_MISSING` | A step declares `work_package_moves` or `completes_when` and the definition declares no `work_package_lifecycle`. The message names the steps. |
 | `LIFECYCLE_INITIAL_NOT_A_STATE`, `LIFECYCLE_STATE_UNKNOWN`, `LIFECYCLE_EDGE_UNKNOWN`, `LIFECYCLE_EDGE_AMBIGUOUS`, `LIFECYCLE_TERMINAL_HAS_EXIT` | The lifecycle, or a step's moves or completion condition, contradicts itself: an initial state, state or edge that is not declared, two transitions on one edge, or a transition out of a terminal state. The message names the state or edge. |
@@ -137,11 +136,7 @@ message names the supply command.
 
 ### Limitations of supplied Mission Types
 
-- **Work-package lifecycles are limited to nine states** (#8538). A definition's lifecycle may
-  use only the states Spec Kitty holds (`planned`, `claimed`, `in_progress`, `for_review`,
-  `in_review`, `approved`, `done`, `blocked`, `canceled`), and must start in `planned`. It may declare any
-  moves between them. Anything else is refused with `LIFECYCLE_NOT_RECORDABLE`,
-  so a lifecycle such as a research inquiry's (`proposed`, `investigating`, `challenged`, ...) cannot be run yet.
+- **A guard that runs pack code needs your permission** (#8538).
   A guard implemented by an `asset:` runs only with an execution grant (`--trust-assets` at supply, or
   `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
   The grant is a file in the repository, so anyone who checks it out has it too. Spec Kitty prints a warning before
@@ -217,9 +212,8 @@ message names the supply command.
   `plan` and `documentation`, and project-defined types like them, run under `next` to their definition's `end`;
   `spec-kitty accept` accepts a Mission that reached its `end` (no step named `review` is needed); `consolidate`
   lands it once accepted, refusing content changed after the acceptance; then `mission close` and `archive` end it
-  (see the [Mission Types reference](../../../api/missions.md#accepting-and-landing-without-work-packages)). A step
-  named `implement` in such a type still turns on work packages; with none to iterate, `next` stays `blocked` at it
-  ("No action mapped for WP step 'implement'") and never records it as completed.
+  (see the [Mission Types reference](../../../api/missions.md#accepting-and-landing-without-work-packages)). In such a
+  type a step's name turns nothing on: a step called `implement` runs like any other.
 - **Step transitions are executed.** A step's declared `transitions` (to a step or
   `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
   the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). For JSON consumers,

@@ -272,10 +272,10 @@ blocked     -> canceled
 
 ### Forced rewinds out of review
 
-An unforced rewind into `in_progress` from `for_review`, `in_review` or `approved` must cite the
-review it acts on. That rule is Core's own (`wp_state.integrity_refusal`); the edge set is
-`REVIEW_REF_REQUIRED_EDGES`: `for_review -> in_progress` (#6514), `approved -> in_progress` (#6955)
-and `in_review -> in_progress` (#7080). A `migration:` actor is exempt, because it reconstructs state.
+An unforced move along an edge that carries the `review-ref` guard must cite the review it acts on.
+Which edges those are is the Mission's lifecycle's to say. The foundation lifecycle puts the guard on
+the moves that send work back for rework, `for_review -> in_progress` (#6514),
+`approved -> in_progress` (#6955) and `in_review -> in_progress` (#7080) among them.
 
 `--force --reason` lifts the rule. A forced move records the pointer the caller gave, or no
 `review_ref` when there is none: the Events write contract makes the field optional, and the row's
