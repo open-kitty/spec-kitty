@@ -92,6 +92,7 @@ Use the shared template at [`docs/architecture/adr-template.md`](https://github.
 | 2026-12-17 | [the tracker integration is retired](2026-12-17-1-the-tracker-integration-is-retired.md) |
 | 2026-12-25 | [the orchestrator-api interface is withdrawn](2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md) |
 | 2026-12-28 | [Core runs pack-supplied guard code only under a project grant](2026-12-28-1-core-runs-pack-guard-code-only-under-a-project-grant.md) |
+| 2026-12-30 | [bringing a project to this release is one converging step, with no migration ledger and no registered migrations](2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md) |
 
 ## Retired ADRs
 

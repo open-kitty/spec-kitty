@@ -2916,6 +2916,7 @@ pages:
     - {slug: "amendment-2026-12-23-operation-afterimage-r5-the-runs-first-structural-reselection-is-retired", text: "Amendment 2026-12-23 (Operation Afterimage R5: the `runs_first` structural reselection is retired)", level: 2}
     - {slug: "amendment-2026-12-29-operation-shattered-glass-iii-the-superseded-substitute-mechanism-is-retired", text: "Amendment 2026-12-29 (Operation Shattered Glass III: the superseded-substitute mechanism is retired)", level: 2}
     - {slug: "amendment-2026-12-29-b-operation-shattered-glass-iii-project-mode-upgrade-no-longer-runs-the-chain", text: "Amendment 2026-12-29 b (Operation Shattered Glass III: project-mode `upgrade` no longer runs the chain)", level: 2}
+    - {slug: "amendment-2026-12-30-operation-shattered-glass-iii-this-record-is-superseded", text: "Amendment 2026-12-30 (Operation Shattered Glass III: this record is superseded)", level: 2}
   - path: "docs/adr/4.x/2026-10-20-1-command-skills-use-spec-conformant-names.md"
     title: "ADR: command skills use spec-conformant spec-kitty-<command> names, and Antigravity gets its commands as skills"
     divio_type: "none"
@@ -3333,6 +3334,17 @@ pages:
     - {slug: "alternatives-rejected", text: "Alternatives rejected", level: 2}
     - {slug: "open-questions", text: "Open questions", level: 2}
     - {slug: "references", text: "References", level: 2}
+  - path: "docs/adr/4.x/2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md"
+    title: "ADR: bringing a project to this release is one converging step, with no migration ledger and no registered migrations"
+    divio_type: "none"
+    abstract: "init on an existing project is the one step that brings it to this release; upgrade runs it and commits. The migration chain and its ledger are deleted."
+    anchors:
+    - {slug: "context", text: "Context", level: 2}
+    - {slug: "decision", text: "Decision", level: 2}
+    - {slug: "how-a-later-change-to-a-project-s-files-is-carried", text: "How a later change to a project's files is carried", level: 3}
+    - {slug: "evidence", text: "Evidence", level: 2}
+    - {slug: "consequences", text: "Consequences", level: 2}
+    - {slug: "not-verified-by-this-change", text: "Not verified by this change", level: 2}
   - path: "docs/adr/4.x/README.md"
     title: "4.x Architectural Decision Records"
     divio_type: "none"
@@ -3725,7 +3737,6 @@ pages:
     - {slug: "spec-kitty-migrate-backfill-mission-type", text: "spec-kitty migrate backfill-mission-type", level: 2}
     - {slug: "spec-kitty-migrate-backfill-provenance", text: "spec-kitty migrate backfill-provenance", level: 2}
     - {slug: "spec-kitty-migrate-backfill-topology", text: "spec-kitty migrate backfill-topology", level: 2}
-    - {slug: "spec-kitty-migrate-ledger", text: "spec-kitty migrate ledger", level: 2}
     - {slug: "spec-kitty-migrate-repin-hooks", text: "spec-kitty migrate repin-hooks", level: 2}
     - {slug: "spec-kitty-mission", text: "spec-kitty mission", level: 2}
     - {slug: "spec-kitty-mission-add", text: "spec-kitty mission add", level: 2}
