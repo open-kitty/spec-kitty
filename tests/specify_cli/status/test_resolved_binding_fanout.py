@@ -250,6 +250,7 @@ def test_claim_fanout_payload_carries_resolved_binding(tmp_path: Path) -> None:
         assert payload_actor == {
             "role": "implementer",
             "profile": "python-pedro",
+            "profile_source": "unknown",
             "tool": "claude",
             "model": "claude-opus-4-8",
         }

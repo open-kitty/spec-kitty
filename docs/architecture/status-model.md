@@ -313,7 +313,7 @@ evaluated during validation, before the move is sent to the write service.
 `spec-kitty agent status emit --json` and `spec-kitty events tail --log status` show a move with these fields:
 
 ```json
-{"actor":{"model":null,"profile":null,"role":"implementer","tool":"claude"},"at":"2026-02-08T12:00:00+00:00","event_id":"01HXYZ...","evidence":null,"execution_mode":"worktree","mission_slug":"034-feature-name","force":false,"from_lane":"planned","reason":null,"review_ref":null,"to_lane":"claimed","wp_id":"WP01"}
+{"actor":{"model":null,"profile":"python-pedro","profile_source":"wp_frontmatter","role":"implementer","tool":"claude"},"at":"2026-02-08T12:00:00+00:00","event_id":"01HXYZ...","evidence":null,"execution_mode":"worktree","mission_slug":"034-feature-name","force":false,"from_lane":"planned","reason":null,"review_ref":null,"to_lane":"claimed","wp_id":"WP01"}
 ```
 
 A work package's first move has no `from_lane`.
@@ -322,13 +322,14 @@ A work package's first move has no `from_lane`.
 
 The `actor` field records who wrote an event. Transitions and annotations
 written by agent, operator and system commands store a structured actor with
-exactly four keys (#6400, extended to the system writers by #6722):
+exactly five keys (#6400, #6722, #6721):
 
 | Key | Value |
 |-----|-------|
 | `tool` | The agent handle, for example `claude` or `codex`. Only the bare tool: a compact `--agent`/`--actor` value such as `claude:opus:python-pedro` contributes `claude` here. `user` when an operator names no agent (`mark-status` without `--agent`); for a system write, the identity that writer records (see [System writes](#system-writes)). |
 | `role` | `implementer`, `reviewer` or `system`, set by the action (see below), never by the profile. |
-| `profile` | The agent profile, or `null`. |
+| `profile` | The agent profile. Always recorded; a default when nobody named one. |
+| `profile_source` | Where the profile came from: `invocation`, `flag`, `agent_string`, `wp_frontmatter` or `unknown`. |
 | `model` | The model, or `null`. |
 
 These commands write it: `agent tasks move-task` (every hop and its paired
@@ -337,13 +338,25 @@ note), `agent tasks mark-status` (which takes an optional `--agent`),
 (their transitions and annotations), the review verdict note and
 `agent status emit`.
 The system writers listed under [System writes](#system-writes) write the same
-four keys, with `role: "system"`.
+keys, with `role: "system"`.
 
-**Profile.** `profile` (and `model`) come from, in this order: the dispatch
-invocation (`--invocation-id`), then `--profile`, then the profile (and model)
-segment of a compact `--agent`/`--actor` value. When none of these gives one,
-the value is `null`. Nothing is guessed, and the planned `agent_profile` in the
-WP frontmatter is not copied in.
+**Profile.** The first of these that gives a profile wins, and `profile_source`
+records which one it was:
+
+| Source | `profile_source` |
+|--------|------------------|
+| the dispatch invocation (`--invocation-id`) | `invocation` |
+| `--profile` | `flag` |
+| the profile segment of a compact `--agent`/`--actor` value | `agent_string` |
+| a person's stand-in: `human` for `user` and `implement-command`, `operator` for `operator` | `unknown` |
+| the `agent_profile` planned in the work package's frontmatter | `wp_frontmatter` |
+| nothing: `unknown` | `unknown` |
+
+A profile taken from the frontmatter says what was planned, not who acted, so it
+never counts as the agent's identity in the reviewer-versus-implementer check.
+A command that repeats an identity from the ledger also repeats the source
+recorded with it, or `unknown` when that row names none. `model` comes from the
+compact value and is `null` when it gives none.
 
 **Role.** `reviewer` for a hop into `in_review`, `approved` or `done`, for any
 hop that leaves `in_review` (a rejection, a block or a cancel during review)
@@ -361,12 +374,12 @@ check still use the bare tool (`actor_identity_str`), so a structured actor and
 a bare-string actor naming the same tool are the same agent.
 
 **What readers accept.** A bare string (every event written before #6400, and
-every system row written before #6722), the 4-key dict above, and a 5-key dict
-that adds `profile_source`. Any other dict is refused when the status is read. The
-4-key dict is what every writer emits today, agent, operator and system alike.
+every system row written before #6722), the dict above, and the same dict without
+`profile_source` (rows written before #6721). Any other dict is refused when the
+status is read.
 
 **System writes.** A write the program makes on its own initiative or on the
-operator's behalf records the same four keys with `role: "system"`:
+operator's behalf records the same keys with `role: "system"`:
 
 | Writer | `tool` |
 |--------|--------|
@@ -377,8 +390,8 @@ operator's behalf records the same four keys with `role: "system"`:
 | `--attest-canceled-superseded` | the resolved operator identity |
 | seeds the retired backfills (`migrate backfill-wp-status`, the verdict-provenance and runtime-state backfills) left in older logs | `migration:<id>` |
 
-`profile` and `model` are always `null` for a system write: there is no dispatch
-binding, and nothing is filled in from a plan or a default. `tool` carries the
+A system write records `profile: "system"`, `profile_source: "unknown"` and
+`model: null`: there is no dispatch binding, and nothing is filled in from a plan. `tool` carries the
 identity the writer already recorded, whole — a `migration:<id>` seed identity is
 never split into a tool and a model, which is what keeps it a seed.
 
@@ -398,12 +411,6 @@ a live-looking actor. An explicit `--agent migration:x` is **not** refused: it i
 read as the compact `tool:model:profile` form, so its tool is `migration` and it
 is not a seed. A `migration:` identity already recorded keeps its seed status
 when a later command re-records it with no caller option.
-
-> **Planned (follow-up #6721).** A later release adds `profile_source` (where the
-> profile came from) to the written actor and fills `profile` from the WP
-> frontmatter when nothing else gives one. Readers already accept that 5-key
-> shape; a profile taken from the frontmatter will not count as the agent's
-> identity in the reviewer-versus-implementer check.
 
 ## Commit attribution stamp (`policy_metadata.lane_head`)
 

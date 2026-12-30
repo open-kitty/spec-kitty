@@ -387,8 +387,8 @@ def test_start_status_records_the_claim(claim_repo: SimpleNamespace) -> None:
 @pytest.mark.parametrize(
     ("given", "recorded"),
     [
-        ("claude:opus:python-pedro", {"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": "opus"}),
-        ("implement-command", {"tool": "implement-command", "role": "implementer", "profile": "human", "model": None}),
+        ("claude:opus:python-pedro", {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "agent_string", "model": "opus"}),
+        ("implement-command", {"tool": "implement-command", "role": "implementer", "profile": "human", "profile_source": "unknown", "model": None}),
     ],
 )
 def test_the_claim_records_the_implementers_role_and_profile(claim_repo: SimpleNamespace, given: str, recorded: dict[str, str | None]) -> None:

@@ -146,7 +146,7 @@ def test_actor_from_option_replays_a_recorded_seed_unchanged() -> None:
     """A recorded identity (a value read back from the log) keeps its seed status (#6400)."""
     actor = actor_from_option("migration:backfill", "reviewer", recorded=True)
 
-    assert actor == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "model": None}
+    assert actor == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "profile_source": "unknown", "model": None}
     assert is_migration_actor(actor) is True
 
 
@@ -154,7 +154,13 @@ def test_actor_from_option_replays_a_recorded_seed_unchanged() -> None:
 @pytest.mark.parametrize(("value", "profile"), [("user", "human"), ("operator", "operator"), ("claude", "unknown")])
 def test_actor_from_option_replays_a_recorded_live_identity_unchanged(value: str, profile: str) -> None:
     """The identity is replayed whole; a person's stand-in carries its person profile (DM 01MAVAQ05FVZTF92BXMWVY8KN1)."""
-    assert actor_from_option(value, "implementer", recorded=True) == {"tool": value, "role": "implementer", "profile": profile, "model": None}
+    assert actor_from_option(value, "implementer", recorded=True) == {
+        "tool": value,
+        "role": "implementer",
+        "profile": profile,
+        "profile_source": "unknown",
+        "model": None,
+    }
 
 
 @pytest.mark.fast
@@ -163,6 +169,7 @@ def test_actor_from_option_still_parses_a_caller_supplied_compact_identity() -> 
         "tool": "claude",
         "role": "implementer",
         "profile": "python-pedro",
+        "profile_source": "agent_string",
         "model": "opus",
     }
 
@@ -172,7 +179,7 @@ def test_an_explicit_agent_is_never_a_seed() -> None:
     """The operator's 2026-10-29 ruling: ``--agent migration:x`` is a compact value, not a seed."""
     actor = build_status_actor(role="implementer", agent="migration:x", fallback_tool=None, binding=None)
 
-    assert actor == {"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}
+    assert actor == {"tool": "migration", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": "x"}
     assert is_migration_actor(actor) is False
 
 
@@ -210,7 +217,7 @@ def test_status_emit_still_accepts_a_live_actor_on_the_same_fixture(mission_repo
 
     assert result.exit_code == 0, result.output
     stored = [event for event in status_rows(_feature_dir(mission_repo)) if event.get("to_lane") == "claimed"]
-    assert stored[-1]["actor"] == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
+    assert stored[-1]["actor"] == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "wp_frontmatter", "model": None}
     assert is_migration_actor(stored[-1]["actor"]) is False
 
 
@@ -231,5 +238,5 @@ def test_move_task_explicit_agent_migration_is_not_a_seed(tmp_path: Path, monkey
 
     assert result.exit_code == 0, result.output
     actors = [event["actor"] for event in h.events(mission)[before:] if event.get("to_lane") == "claimed"]
-    assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}]
+    assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": "x"}]
     assert is_migration_actor(actors[0]) is False

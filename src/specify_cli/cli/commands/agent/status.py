@@ -317,7 +317,7 @@ def _resolve_wp_arg(wp_id: str | None, wp: str | None) -> str:
 
 
 def _emit_actor(ms: MissionStatus, wp_id: str, to_lane: str, actor: str, *, records_review_verdict: bool = False) -> dict[str, str | None]:
-    """The structured 4-key actor ``agent status emit`` records (#6400, FR-011).
+    """The structured actor ``agent status emit`` records (#6400, FR-011).
 
     ``--actor`` is free text: its bare tool fills ``tool`` and a compact
     ``tool:model:profile`` segment fills ``model``/``profile``; ``role`` comes from the

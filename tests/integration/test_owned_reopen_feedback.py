@@ -156,7 +156,7 @@ def test_owned_approved_reopen_feedback_contract(
         # Preserve that policy honestly; this case is never called force-free.
         assert event.force is True, event.to_dict()
         assert event.review_ref is None, event.to_dict()  # no feedback, so it cites none (#8739)
-    assert event.actor == {"tool": "codex", "profile": "implementer-ivan", "model": None, "role": "implementer"}
+    assert event.actor == {"tool": "codex", "profile": "implementer-ivan", "profile_source": "flag", "model": None, "role": "implementer"}
 
 
 def test_explicit_profiles_preserved_on_actual_owned_hops(
@@ -181,7 +181,13 @@ def test_explicit_profiles_preserved_on_actual_owned_hops(
         event = list(read_events(case.mission_dir))[-1]
         assert event.to_lane == target
         assert event.force is False, event.to_dict()
-        assert event.actor == {"tool": "codex", "profile": profile, "model": None, "role": "reviewer" if target in ("in_review", "approved") else "implementer"}
+        assert event.actor == {
+            "tool": "codex",
+            "profile": profile,
+            "profile_source": "flag",
+            "model": None,
+            "role": "reviewer" if target in ("in_review", "approved") else "implementer",
+        }
     assert _collect_hollow_review_warnings(case.mission_dir, ["WP01"]) == {}
     assert _snapshot(case.repository_root) == primary
     assert _snapshot(case.sibling) == sibling

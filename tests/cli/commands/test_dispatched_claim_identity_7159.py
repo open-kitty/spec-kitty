@@ -19,8 +19,8 @@ from specify_cli.cli.commands.implement_claim import DispatchedClaimIdentity, _s
 pytestmark = pytest.mark.unit
 
 #: The command's own actor (``--agent claude``), as the claim records it: structured, in the implementer role.
-_COMMAND_ACTOR = {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
-_ACTOR: dict[str, str | None] = {"role": "implementer", "tool": "claude", "model": None, "profile": "python-pedro"}
+_COMMAND_ACTOR = {"tool": "claude", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": None}
+_ACTOR: dict[str, str | None] = {"role": "implementer", "tool": "claude", "model": None, "profile": "python-pedro", "profile_source": "flag"}
 
 
 @pytest.fixture

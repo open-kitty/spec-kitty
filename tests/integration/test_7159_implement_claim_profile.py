@@ -112,7 +112,7 @@ def test_an_agentless_claim_keeps_the_generic_placeholder(tmp_path: Path) -> Non
     claims = _claim_events(mission, "WP02")
     assert claims, "the implement claim appended no claimed/in_progress event"
     # The command's own stand-in, recorded structured with its person profile (DM 01MAVAQ05FVZTF92BXMWVY8KN1).
-    placeholder = {"tool": "implement-command", "model": None, "profile": "human", "role": "implementer"}
+    placeholder = {"tool": "implement-command", "model": None, "profile": "human", "profile_source": "unknown", "role": "implementer"}
     assert {json.dumps(event["actor"], sort_keys=True) for event in claims} == {json.dumps(placeholder, sort_keys=True)}
 
 

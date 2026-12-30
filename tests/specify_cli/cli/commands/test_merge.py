@@ -287,8 +287,8 @@ def test_mark_wp_merged_done_emits_done_when_lane_is_approved(tmp_path: Path, mo
 
     assert len(emit_calls) == 1
     assert emit_calls[0].to_lane == "done"
-    # #6722 (3c0a8f3453): the done transition writes the structured 4-key system actor, not a plain string.
-    assert emit_calls[0].actor == {"tool": "merge", "role": "system", "profile": "system", "model": None}
+    # #6722 (3c0a8f3453): the done transition writes the structured system actor, not a plain string.
+    assert emit_calls[0].actor == {"tool": "merge", "role": "system", "profile": "system", "profile_source": "unknown", "model": None}
 
 
 def test_mark_wp_merged_done_skips_when_already_done(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

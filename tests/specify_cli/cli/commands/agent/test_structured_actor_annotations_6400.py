@@ -1,8 +1,7 @@
 """#6400 (FR-008 / FR-009): mark-status, add-history and action notes write the structured actor.
 
-Every annotation these commands record carries the 4-key
-structured actor ``{tool, role, profile, model}`` (the Events diary
-shape; spec C-006 defers ``profile_source``), never a bare string:
+Every annotation these commands record carries the structured
+actor ``{tool, role, profile, profile_source, model}``, never a bare string:
 
 * ``agent tasks mark-status`` -- ``tool="user"`` and ``role="implementer"`` without
   ``--agent``; the new optional ``--agent`` (compact form accepted) names the tool.
@@ -49,9 +48,9 @@ runner = CliRunner()
 _CLAIM_SLUG = "structured-actor-6400-demo"
 
 
-def _actor(tool: str | None, role: str, *, profile: str = "unknown", model: str | None = None) -> dict[str, str | None]:
+def _actor(tool: str | None, role: str, *, profile: str = "unknown", profile_source: str = "unknown", model: str | None = None) -> dict[str, str | None]:
     """The recorded actor; an agent nobody described records the placeholder profile ``unknown`` (Operator ruling, 28 Dec 2026)."""
-    return {"tool": tool, "role": role, "profile": profile, "model": model}
+    return {"tool": tool, "role": role, "profile": profile, "profile_source": profile_source, "model": model}
 
 
 def _raw_events(feature_dir: Path) -> list[dict[str, Any]]:
@@ -144,7 +143,7 @@ def test_mark_status_accepts_the_compact_agent_form(lanes_mission: tuple[Path, s
     result = _mark_status(slug, "--agent", "claude:opus:python-pedro")
 
     assert result.exit_code == 0, result.output
-    assert _subtask_annotation_actor(feature_dir) == _actor("claude", "implementer", profile="python-pedro", model="opus")
+    assert _subtask_annotation_actor(feature_dir) == _actor("claude", "implementer", profile="python-pedro", profile_source="agent_string", model="opus")
 
 
 def _note_actor(feature_dir: Path, note: str) -> object:

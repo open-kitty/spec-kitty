@@ -150,6 +150,7 @@ def test_build_resolved_actor_self_asserted_when_no_binding() -> None:
     assert actor == {
         "role": "reviewer",
         "profile": "reviewer-renata",
+        "profile_source": "agent_string",
         "tool": "claude",
         "model": "opus",
     }
@@ -188,7 +189,7 @@ def test_build_resolved_actor_absent_both_records_the_unknown_placeholder() -> N
     ``unknown`` (Operator ruling, 28 Dec 2026), never a synthetic '{tool}-default';
     the model stays a plain None."""
     actor = build_resolved_actor(role="implementer", tool="codex", binding=None)
-    assert actor == {"role": "implementer", "profile": "unknown", "tool": "codex", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "profile_source": "unknown", "tool": "codex", "model": None}
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +223,7 @@ def test_build_self_asserting_actor_uses_fallback_tool_when_agent_absent() -> No
         fallback_tool="codex",
         binding=None,
     )
-    assert actor == {"role": "implementer", "profile": "unknown", "tool": "codex", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "profile_source": "unknown", "tool": "codex", "model": None}
 
 
 def test_build_self_asserting_actor_binding_wins_over_parsed_agent() -> None:

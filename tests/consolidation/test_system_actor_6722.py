@@ -29,7 +29,7 @@ from specify_cli.status.actor import build_system_actor
 
 pytestmark = pytest.mark.fast
 
-_SYSTEM_MERGE_ACTOR = {"tool": "merge", "role": "system", "profile": "system", "model": None}
+_SYSTEM_MERGE_ACTOR = {"tool": "merge", "role": "system", "profile": "system", "profile_source": "unknown", "model": None}
 
 
 def _write_minimal_meta(feature_dir: Path) -> None:

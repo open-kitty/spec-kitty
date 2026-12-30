@@ -193,7 +193,7 @@ def _snapshot_wp_state(feature_dir: Path) -> dict[str, object]:
 
 def _structured(tool: str, role: str) -> dict[str, str | None]:
     """The structured hop actor move-task records (#6400): bare ``--agent`` tool, role of the hop."""
-    return {"tool": tool, "role": role, "profile": "unknown", "model": None}
+    return {"tool": tool, "role": role, "profile": "unknown", "profile_source": "unknown", "model": None}
 
 
 def _last_transition_actor(feature_dir: Path) -> object:

@@ -408,36 +408,34 @@ def _subtask_value(value: str) -> SubtaskValue:
 class ProfileSource(StrEnum):
     """Where a structured actor's ``profile`` came from (#6400, FR-005).
 
-    The single authority for the ``profile_source`` vocabulary: :func:`decode_actor`
-    validates against it. No writer emits ``profile_source`` yet: the shared events
-    decoder accepts it since the 11.5.0 floor, and writing it is #6721. A
-    ``wp_frontmatter`` profile is planned, not proven, so
-    :func:`actor_full_identity` ignores it (FR-013).
+    The single authority for the ``profile_source`` vocabulary: every writer records one
+    (#6721) and :func:`decode_actor` validates against it. A ``wp_frontmatter`` profile is
+    planned, not proven, so :func:`actor_full_identity` ignores it (FR-013). ``unknown``
+    says Core does not know where the profile came from: nobody named one and Core recorded
+    its default, or the row it was read back from did not say (Operator ruling, 30 Dec 2026).
     """
 
     INVOCATION = "invocation"
     FLAG = "flag"
     AGENT_STRING = "agent_string"
     WP_FRONTMATTER = "wp_frontmatter"
+    UNKNOWN = "unknown"
 
 
 #: The ``actor`` on a ``StatusEvent`` / ``InnerStateChanged`` is EITHER a plain
 #: ``str`` identity (every event written before #6400, and every system row written
-#: before #6722) OR a structured dict: the ``{role, profile, tool, model}`` actor
-#: that every writer emits today -- agent and operator writes (#6400) and system
-#: writes (#6722, ``role: "system"``) alike -- or the
-#: ``{tool, role, profile, profile_source, model}`` actor (#6400) that readers accept
-#: ahead of the events release whose diary decoder takes the fifth key (spec C-006).
+#: before #6722) OR a structured dict: the ``{role, profile, profile_source, tool, model}``
+#: actor that every writer emits -- agent and operator writes (#6400) and system
+#: writes (#6722, ``role: "system"``) alike -- or the same dict without
+#: ``profile_source``, as rows written before #6721 carry it.
 #: ``role`` is the closed vocabulary of :class:`~specify_cli.status.actor.ActorRole`
 #: (``implementer``, ``reviewer``, ``system``); it is never enumerated here, so the
 #: reader stays compatible with the shared package's own rule.
 ActorField: TypeAlias = str | dict[str, str | None]
 
-#: Key set of the structured actor written today.
-#: One shape for every writer: agent and operator writes (#6400) and system writes (#6722).
+#: Key set of the structured actor written before #6721.
 _STRUCTURED_ACTOR_FIELDS = ("role", "profile", "tool", "model")
-#: Key set of the provenance-carrying actor: those keys plus ``profile_source`` (read-only until C-006 lifts).
-#: Writers emit the 4-key shape until #6721.
+#: Key set every writer emits: those keys plus ``profile_source`` (#6721).
 _PROFILE_SOURCE_FIELD = "profile_source"
 _STATUS_ACTOR_FIELDS = (*_STRUCTURED_ACTOR_FIELDS, _PROFILE_SOURCE_FIELD)
 _ACCEPTED_ACTOR_KEY_SETS: tuple[frozenset[str], ...] = (
@@ -464,13 +462,11 @@ def decode_actor(value: Any) -> ActorField:
     ``str(...)`` — silently flattening a dict to its ``repr`` (``"{'role': …}"``)
     with **no** exception (the load-bearing silent-corruption trap, FR-015). This
     decoder validates and copies the dict, accepting exactly two key sets: the
-    written ``{role, profile, tool, model}`` and the provenance-carrying
-    ``{tool, role, profile, profile_source, model}`` (FR-012). Every value must be
+    written ``{role, profile, profile_source, tool, model}`` and the earlier
+    ``{role, profile, tool, model}`` (FR-012). Every value must be
     ``str | None``; ``profile_source`` must be a :class:`ProfileSource` value and
     null exactly when ``profile`` is null. Every other dict raises; every non-dict
     value is coerced to ``str`` (the legacy string-actor contract).
-
-    No writer emits the 5-key shape until #6721 (pinned by ``tests/status/test_status_actor.py``).
     """
     if isinstance(value, dict):
         actual = frozenset(value)

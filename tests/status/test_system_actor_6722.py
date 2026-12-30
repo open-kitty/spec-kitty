@@ -1,10 +1,10 @@
 """The system status actor and the reader invariants it must not move (#6722).
 
-#6400 gave every agent and operator status write the structured 4-key actor and, by
+#6400 gave every agent and operator status write the structured actor and, by
 operator decision, left the system writers on bare strings. This module pins the
 decision that closes that boundary:
 
-* :func:`build_system_actor` — the one builder: exactly the four keys, ``role``
+* :func:`build_system_actor` — the one builder: exactly the written keys, ``role``
   ``system``, ``profile``/``model`` always ``None``, the identity kept whole in
   ``tool`` (a ``migration:<id>`` identity is never split as a compact ``--agent``).
 * The decoder pin — ``role: "system"`` crosses ``specify_cli.status.models
@@ -35,7 +35,7 @@ from tests._support.standing import pinned_work
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_FOUR_KEYS = {"tool", "role", "profile", "model"}
+_ACTOR_KEYS = {"tool", "role", "profile", "profile_source", "model"}
 _SEED_IDENTITY = "migration:backfill_runtime_state"
 
 
@@ -44,10 +44,10 @@ _SEED_IDENTITY = "migration:backfill_runtime_state"
 # ---------------------------------------------------------------------------
 
 
-def test_system_actor_has_exactly_the_four_written_keys() -> None:
+def test_system_actor_has_exactly_the_written_keys() -> None:
     actor = build_system_actor("merge")
-    assert set(actor) == _FOUR_KEYS
-    assert actor == {"tool": "merge", "role": "system", "profile": "system", "model": None}
+    assert set(actor) == _ACTOR_KEYS
+    assert actor == {"tool": "merge", "role": "system", "profile": "system", "profile_source": "unknown", "model": None}
 
 
 @pytest.mark.parametrize(
@@ -104,15 +104,11 @@ def test_system_actor_survives_the_event_round_trip() -> None:
     event = _seed_event(build_system_actor(_SEED_IDENTITY))
     reread = StatusEvent.from_dict(event.to_dict())
     assert reread.actor == build_system_actor(_SEED_IDENTITY)
-    assert set(reread.actor) == _FOUR_KEYS
+    assert set(reread.actor) == _ACTOR_KEYS
 
 
 def test_five_key_system_actor_is_read() -> None:
-    """The decoder reads a system actor with ``profile_source: None``.
-
-    The system actor itself is still written with four keys (see the round trip
-    above); writing ``profile_source`` is #6721.
-    """
+    """The decoder reads a system actor with a null profile and a null source."""
     # A system actor as logs recorded it before the placeholder profile (profile null).
     five_key = {"tool": "merge", "role": "system", "profile": None, "model": None, "profile_source": None}
     assert decode_actor(five_key) == five_key

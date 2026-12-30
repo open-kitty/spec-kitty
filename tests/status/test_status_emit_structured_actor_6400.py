@@ -1,10 +1,10 @@
-"""``agent status emit`` writes the structured 4-key actor (#6400, FR-011).
+"""``agent status emit`` writes the structured actor (#6400 FR-011, #6721).
 
 Driven through the real ``spec-kitty agent status emit`` Typer entry point on a
-fixture Mission. The stored event carries ``{tool, role, profile, model}``:
+fixture Mission. The stored event carries ``{tool, role, profile, profile_source, model}``:
 ``tool`` is the bare tool of ``--actor`` (a compact ``tool:model:profile`` value
-is parsed), ``role`` comes from the hop (``role_for_hop``) and ``profile`` only
-from the compact segment (no WP-frontmatter fill in this phase, C-006). The
+is parsed), ``role`` comes from the hop (``role_for_hop``) and ``profile``
+from the compact segment, else from the work package's frontmatter. The
 command's own JSON output keeps echoing the ``--actor`` value as a string.
 """
 
@@ -46,7 +46,6 @@ def mission_repo(tmp_path: Path) -> Path:
     (repo / ".kittify").mkdir()
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir()
-    # The planned profile lives in the frontmatter; this phase must NOT copy it.
     (tasks_dir / "WP01.md").write_text(
         "---\nwork_package_id: WP01\nagent_profile: python-pedro\nsubtasks: []\n---\n\n# WP01\n",
         encoding="utf-8",
@@ -79,10 +78,18 @@ def _last_actor(repo: Path) -> object:
     return read_events(_feature_dir(repo))[-1].actor
 
 
-def test_claim_records_implementer_actor_without_frontmatter_profile(mission_repo: Path) -> None:
+@pytest.mark.usefixtures("real_events")
+def test_the_events_services_serve_the_source_back(mission_repo: Path) -> None:
+    """The real write and read services keep ``profile_source`` (#6721)."""
+    _emit(mission_repo, "--to", "claimed", "--actor", "claude::ivan")
+
+    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "ivan", "profile_source": "agent_string", "model": None}
+
+
+def test_claim_nobody_described_records_the_planned_profile(mission_repo: Path) -> None:
     output = _emit(mission_repo, "--to", "claimed", "--actor", "claude")
 
-    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
+    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "wp_frontmatter", "model": None}
     assert output["actor"] == "claude"
 
 
@@ -95,6 +102,7 @@ def test_review_claim_with_compact_actor_records_reviewer_profile_and_model(miss
         "tool": "claude-reviewer",
         "role": "reviewer",
         "profile": "reviewer-renata",
+        "profile_source": "agent_string",
         "model": "opus",
     }
     # The command output keeps echoing the --actor value verbatim (unchanged contract).
@@ -107,7 +115,7 @@ def test_rejection_leaving_in_review_records_reviewer_role(mission_repo: Path) -
 
     _emit(mission_repo, "--to", "in_progress", "--actor", "codex", "--review-result-json", verdict)
 
-    assert _last_actor(mission_repo) == {"tool": "codex", "role": "reviewer", "profile": "unknown", "model": None}
+    assert _last_actor(mission_repo) == {"tool": "codex", "role": "reviewer", "profile": "python-pedro", "profile_source": "wp_frontmatter", "model": None}
 
 
 def test_implementer_hop_to_for_review_records_implementer_role(mission_repo: Path) -> None:
@@ -115,14 +123,14 @@ def test_implementer_hop_to_for_review_records_implementer_role(mission_repo: Pa
 
     _emit(mission_repo, "--to", "for_review", "--actor", "claude::python-pedro")
 
-    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": None}
+    assert _last_actor(mission_repo) == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "agent_string", "model": None}
 
 
 def test_empty_tool_actor_is_accepted_and_stored_verbatim_as_tool(mission_repo: Path) -> None:
     """An ``--actor`` the compact parser rejects (empty tool) is accepted as on the base (#6400 review)."""
     output = _emit(mission_repo, "--to", "claimed", "--actor", ":x")
 
-    assert _last_actor(mission_repo) == {"tool": ":x", "role": "implementer", "profile": "unknown", "model": None}
+    assert _last_actor(mission_repo) == {"tool": ":x", "role": "implementer", "profile": "python-pedro", "profile_source": "wp_frontmatter", "model": None}
     assert output["actor"] == ":x"
     assert output["to_lane"] == "claimed"
 

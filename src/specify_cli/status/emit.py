@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 import contextlib
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
@@ -58,7 +58,7 @@ from .models import (
 )
 from .standing import Standing, is_discontinued, recorded_standing
 from .dependency_verdict import readiness_from_snapshot, unresolvable_readiness
-from .actor import build_status_actor, compose_status_actor
+from .actor import build_status_actor, compose_status_actor, with_planned_profile
 from .resolved_binding import ResolvedBinding
 from .wp_state import annotate
 from . import store as _store
@@ -1114,11 +1114,15 @@ def _record_work_package_transition(
 ) -> list[StatusEvent | InnerStateChanged]:
     """Record one durability unit through the EventBridge port; the rows under the ids the ledger minted.
 
+    The one place every work-package row passes, so an actor nobody described gets the profile its
+    work package's frontmatter plans here (:func:`.actor.with_planned_profile`).
+
     Imported here because ``specify_cli.events`` sits above this module.
     """
     from runtime.next.event_bridge import WorkPackageTransition
     from specify_cli.events.event_bridge import work_package_transition_port
 
+    rows = [replace(row, actor=with_planned_profile(row.actor, feature_dir, row.wp_id)) for row in rows]
     unit = WorkPackageTransition(write_location=feature_dir, rows=tuple(rows), authority=_authority_by_row(rows, decisions))
     return cast("list[StatusEvent | InnerStateChanged]", list(work_package_transition_port().record_work_package_transition(unit)))
 
@@ -1581,7 +1585,7 @@ def build_resolved_actor(
     self_profile: str | None = None,
     self_model: str | None = None,
 ) -> dict[str, str | None]:
-    """Structured ``{role, profile, tool, model}`` actor for the IC-09 fan-out.
+    """Structured ``{role, profile, profile_source, tool, model}`` actor for the IC-09 fan-out.
 
     A thin delegate to :func:`specify_cli.status.actor.compose_status_actor`, the one
     actor-building authority (#6400). The dict rides the transition to the status fan-out uncorrupted (``decode_actor`` guards the

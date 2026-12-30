@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .models import WPInnerStateDelta
+from .models import ProfileSource, WPInnerStateDelta
 
 #: Sentinel recorded in the resolved ``model`` slot when a claim pick-up resolved
 #: NO model on the dispatch path (SC-011 explicit-absent). A reader sees this
@@ -59,6 +59,8 @@ class ResolvedBinding:
     agent_profile_version: str | None = None
     model: str | None = None
     provider: str | None = None
+    #: Which dispatch input named ``agent_profile`` (``invocation`` or ``flag``); recorded on the actor, not in the delta.
+    profile_source: ProfileSource | None = None
 
     def to_delta(self, *, role: str) -> WPInnerStateDelta:
         """Build the resolved-binding annotation delta for a claim seam.

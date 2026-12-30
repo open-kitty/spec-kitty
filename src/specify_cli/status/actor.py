@@ -5,12 +5,11 @@ agent and operator commands (FR-004). ``status.emit.build_resolved_actor`` and
 ``build_self_asserting_actor`` are thin delegates to :func:`compose_status_actor` and
 :func:`build_status_actor`.
 
-Phase split (operator decision 2026-10-27, spec C-006): writers emit the 4-key actor
-``{tool, role, profile, model}``. ``profile`` comes only from the dispatch binding
-(``--invocation-id`` or ``--profile``) or the profile segment of a compact ``--agent``,
-else ``None``. The decoder (:func:`~specify_cli.status.models.decode_actor`) accepts the fifth key
-``profile_source``. The WP-frontmatter fill and ``profile_source``
-on the wire are #6721.
+Writers emit ``{tool, role, profile, profile_source, model}`` (#6721). ``profile`` comes from the
+dispatch binding (``--invocation-id`` or ``--profile``), else the profile segment of a compact
+``--agent``, else the default below; ``profile_source`` (:class:`~specify_cli.status.models.ProfileSource`)
+says which. A default ``unknown`` profile is replaced by the one the work package's frontmatter plans,
+where the row is recorded and its work package known (:func:`with_planned_profile`).
 
 * ``role`` comes from the action (:func:`role_for_hop`), never from the profile (FR-006).
 * Every actor records a profile (Operator ruling, 28 Dec 2026). When none is asserted,
@@ -19,7 +18,8 @@ on the wire are #6721.
   record ``human``, ``operator`` records ``operator``, :data:`PERSON_PROFILES`), so
   ``review-independent`` can separate a person from an agent; a system write records the
   placeholder ``system``; any other agent or person actor records the placeholder ``unknown``.
-  A placeholder (``models.PLACEHOLDER_PROFILES``) is never a description of who acted: every
+  Its ``profile_source`` is ``unknown`` (Operator ruling, 30 Dec 2026). A placeholder
+  (``models.PLACEHOLDER_PROFILES``) is never a description of who acted: every
   identity reader treats it as absent, so it never proves independence. ``model`` is never
   synthesized (C-002/C-007).
 * Two builders: :func:`build_status_actor` is strict (an explicit operator ``--agent``
@@ -30,6 +30,7 @@ on the wire are #6721.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -40,6 +41,8 @@ from .models import (
     SYSTEM_PROFILE,
     UNKNOWN_PROFILE,
     Lane,
+    ProfileSource,
+    actor_full_identity,
     parse_agent_boundary_string,
     refuse_seed_shaped_identity,
 )
@@ -48,6 +51,7 @@ from .transitions import resolve_lane_alias
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import MissionWork
+    from .models import ActorField, StatusEvent
 
 __all__ = [
     "ActorRole",
@@ -58,8 +62,10 @@ __all__ = [
     "MERGE_ACTOR",
     "PERSON_PROFILES",
     "compose_status_actor",
+    "recorded_profile_source",
     "role_for_hop",
     "role_for_wp",
+    "with_planned_profile",
 ]
 
 
@@ -135,20 +141,29 @@ def compose_status_actor(
     binding: ResolvedBinding | None,
     agent_profile: str | None = None,
     agent_model: str | None = None,
+    agent_profile_source: ProfileSource = ProfileSource.AGENT_STRING,
 ) -> dict[str, str | None]:
-    """Assemble the 4-key ``{role, profile, tool, model}`` actor from an already-parsed tool.
+    """Assemble the ``{role, profile, profile_source, tool, model}`` actor from an already-parsed tool.
 
     The dispatch-resolved ``binding`` wins for ``profile`` and ``model``; the
     self-asserted ``agent_profile`` / ``agent_model`` (parsed from a compact ``--agent``)
     only fill a gap it leaves open. Empty strings count as absent. With no profile from
     either, :func:`default_profile` supplies one, so every actor records a profile.
+    ``profile_source`` names the input that gave the profile: the binding's own source,
+    *agent_profile_source*, or ``unknown`` for a default.
     """
     binding_profile = binding.agent_profile if binding is not None else None
     binding_model = binding.model if binding is not None else None
-    profile = binding_profile or agent_profile or default_profile(role=role, tool=tool)
+    if binding is not None and binding_profile:
+        profile, source = binding_profile, binding.profile_source or ProfileSource.UNKNOWN
+    elif agent_profile:
+        profile, source = agent_profile, agent_profile_source
+    else:
+        profile, source = default_profile(role=role, tool=tool), ProfileSource.UNKNOWN
     return {
         "role": role,
         "profile": profile,
+        "profile_source": str(source),
         "tool": tool,
         "model": binding_model or agent_model or None,
     }
@@ -195,9 +210,9 @@ def build_status_actor(
 
 
 def build_system_actor(tool: str) -> dict[str, str | None]:
-    """The structured actor of a system write (#6722): ``{tool, role: system, profile: system, model: null}``.
+    """The structured actor of a system write (#6722): ``{tool, role: system, profile: system, profile_source: unknown, model: null}``.
 
-    The same 4-key shape #6400 gave the agent and operator paths, so no consumer branches
+    The same shape the agent and operator paths record, so no consumer branches
     on who wrote the event. ``tool`` is the identity the writer records, kept **whole**:
     a ``migration:<id>`` seed identity is never routed through
     :func:`~specify_cli.status.models.parse_agent_boundary_string`, which would split it
@@ -218,7 +233,9 @@ def build_system_actor(tool: str) -> dict[str, str | None]:
 _COMPACT_AGENT_SEGMENTS = 4
 
 
-def actor_from_option(actor: str, role: str, *, binding: ResolvedBinding | None = None, recorded: bool = False) -> dict[str, str | None]:
+def actor_from_option(
+    actor: str, role: str, *, binding: ResolvedBinding | None = None, recorded: bool = False, recorded_source: ProfileSource = ProfileSource.UNKNOWN
+) -> dict[str, str | None]:
     """The lenient builder: the structured actor of a free-text or recorded identity (#6400, FR-011).
 
     Used for ``agent status emit --actor`` and an identity read back from the record
@@ -238,7 +255,9 @@ def actor_from_option(actor: str, role: str, *, binding: ResolvedBinding | None 
       tool segment, e.g. ``":x"``).
 
     Otherwise it is parsed like a compact ``--agent``: the bare tool, the model and the
-    profile segment; the role segment is ignored (``role`` comes from the action).
+    profile segment; the role segment is ignored (``role`` comes from the action). A profile
+    read back from the record is not one the caller named, so with ``recorded=True`` its
+    source is *recorded_source* (:func:`recorded_profile_source`).
 
     Raises:
         ValueError: When ``recorded`` is false and *actor* is seed-shaped
@@ -252,4 +271,54 @@ def actor_from_option(actor: str, role: str, *, binding: ResolvedBinding | None 
         tool, agent_model, agent_profile, _role = parse_agent_boundary_string(actor)
     except ValueError:
         return compose_status_actor(role=role, tool=actor, binding=binding)
-    return compose_status_actor(role=role, tool=tool, binding=binding, agent_profile=agent_profile, agent_model=agent_model)
+    return compose_status_actor(
+        role=role,
+        tool=tool,
+        binding=binding,
+        agent_profile=agent_profile,
+        agent_model=agent_model,
+        agent_profile_source=recorded_source if recorded else ProfileSource.AGENT_STRING,
+    )
+
+
+def recorded_profile_source(events: Iterable[StatusEvent], wp_id: str, identity: str) -> ProfileSource:
+    """Where the newest *wp_id* row naming *identity* says its profile came from; ``unknown`` when none says."""
+    wanted = actor_full_identity(identity)
+    source: str | None = None
+    for event in events:
+        if event.wp_id == wp_id and isinstance(event.actor, Mapping) and actor_full_identity(event.actor) == wanted:
+            source = event.actor.get("profile_source")
+    return ProfileSource(source) if source else ProfileSource.UNKNOWN
+
+
+def with_planned_profile(actor: ActorField, feature_dir: Path, wp_id: str) -> ActorField:
+    """*actor* with the profile *wp_id*'s frontmatter plans, when nobody described it (#6721).
+
+    Only the ``unknown`` placeholder is replaced. A person's profile stays (``human`` separates a
+    person from an agent; the plan does not), and so does a system write's. The result is marked
+    ``wp_frontmatter``, which no identity reader counts. A work package file that is missing or
+    unreadable plans nothing: a status write never fails on it.
+    """
+    if not isinstance(actor, dict) or actor.get("profile") != UNKNOWN_PROFILE or actor.get("profile_source") != ProfileSource.UNKNOWN:
+        return actor
+    planned = _planned_profile(feature_dir, wp_id)
+    if planned is None:
+        return actor
+    return {**actor, "profile": planned, "profile_source": str(ProfileSource.WP_FRONTMATTER)}
+
+
+def _planned_profile(feature_dir: Path, wp_id: str) -> str | None:
+    """The ``agent_profile`` authored in *wp_id*'s file, or ``None``."""
+    from specify_cli.frontmatter import FrontmatterError  # noqa: PLC0415 -- the frontmatter reader imports this package
+
+    from ._mission_home import mission_home  # noqa: PLC0415 -- imports emit, which imports this module
+    from .wp_metadata import read_authored_wp_frontmatter, wp_task_files  # noqa: PLC0415
+
+    try:
+        for path in wp_task_files(mission_home(feature_dir, "tasks") / "tasks"):
+            if path.stem == wp_id or path.stem.startswith(f"{wp_id}-"):
+                planned = (read_authored_wp_frontmatter(path)[0].agent_profile or "").strip()
+                return planned or None
+    except (OSError, ValueError, FrontmatterError):
+        return None
+    return None

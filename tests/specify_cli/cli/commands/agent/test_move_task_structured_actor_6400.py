@@ -1,5 +1,5 @@
 """#6400: every ``agent tasks move-task`` hop, its paired note and the review-override
-verdict note write the structured 4-key actor ``{tool, role, profile, model}``.
+verdict note write the structured actor ``{tool, role, profile, profile_source, model}``.
 
 Drives the real ``move-task`` Typer entry point (the shared rework-loop harness).
 ``role`` follows the hop (``status.actor.role_for_hop``), never the profile;
@@ -26,12 +26,12 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_IMPLEMENTER_ACTOR = {"tool": "claude", "role": "implementer", "profile": "implementer-ivan", "model": "opus"}
-_REVIEWER_ACTOR = {"tool": "codex", "role": "reviewer", "profile": "reviewer-renata", "model": "gpt-5"}
+_IMPLEMENTER_ACTOR = {"tool": "claude", "role": "implementer", "profile": "implementer-ivan", "profile_source": "agent_string", "model": "opus"}
+_REVIEWER_ACTOR = {"tool": "codex", "role": "reviewer", "profile": "reviewer-renata", "profile_source": "agent_string", "model": "gpt-5"}
 
 
 def _with_frontmatter_profile(m: h.ReworkMission, profile: str = "python-pedro") -> None:
-    """Plant ``agent_profile`` in the WP frontmatter; the actor must never pick it up."""
+    """Plan ``agent_profile`` in the WP frontmatter."""
     wp_file = m.wp_dir / "WP01-core.md"
     text = wp_file.read_text(encoding="utf-8")
     wp_file.write_text(text.replace("title: Core\n", f"title: Core\nagent_profile: {profile}\n", 1), encoding="utf-8")
@@ -83,9 +83,8 @@ def test_every_hop_of_an_implement_review_reject_loop_is_structured(tmp_path: Pa
     ]
 
 
-def test_bare_agent_submit_records_the_unknown_placeholder_not_the_frontmatter_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A bare ``--agent claude`` asserts no profile: it records the placeholder ``unknown`` (Operator ruling,
-    28 Dec 2026), and the WP frontmatter profile is not filled in."""
+def test_bare_agent_submit_records_the_planned_profile_marked_as_planned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A bare ``--agent claude`` names no profile: the move and its note record the frontmatter's, marked ``wp_frontmatter`` (#6721)."""
     m = h.build_mission(tmp_path, monkeypatch)
     _with_frontmatter_profile(m)
     h.drive_to_for_review(m)
@@ -94,7 +93,7 @@ def test_bare_agent_submit_records_the_unknown_placeholder_not_the_frontmatter_p
     appended = _move_ok(m, "for_review", "claude", "--note", "ready again")
 
     _assert_no_bare_actor(appended)
-    expected = {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
+    expected = {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "wp_frontmatter", "model": None}
     assert [e["actor"] for e in _lane(appended)] == [expected]
     notes = [e for e in _annotations(appended) if (e.get("delta") or {}).get("note") == "ready again"]
     assert len(notes) == 1, _annotations(appended)
@@ -126,7 +125,7 @@ def test_profile_flag_fills_the_profile_on_an_implementer_hop(tmp_path: Path, mo
     appended = _move_ok(m, "for_review", "claude", "--profile", "python-pedro")
 
     _assert_no_bare_actor(appended)
-    assert [e["actor"] for e in _lane(appended)] == [{"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": None}]
+    assert [e["actor"] for e in _lane(appended)] == [{"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "flag", "model": None}]
 
 
 def test_compact_agent_profile_segment_fills_the_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,7 +137,9 @@ def test_compact_agent_profile_segment_fills_the_profile(tmp_path: Path, monkeyp
 
     appended = _move_ok(m, "for_review", "claude::python-pedro")
 
-    assert [e["actor"] for e in _lane(appended)] == [{"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": None}]
+    assert [e["actor"] for e in _lane(appended)] == [
+        {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "agent_string", "model": None}
+    ]
 
 
 def test_review_approval_with_profile_flag_is_a_reviewer_actor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,8 +151,26 @@ def test_review_approval_with_profile_flag_is_a_reviewer_actor(tmp_path: Path, m
     appended += _move_ok(m, "approved", "codex", "--profile", "reviewer-renata", "--note", "looks good")
 
     _assert_no_bare_actor(appended)
-    expected = {"tool": "codex", "role": "reviewer", "profile": "reviewer-renata", "model": None}
+    expected = {"tool": "codex", "role": "reviewer", "profile": "reviewer-renata", "profile_source": "flag", "model": None}
     assert [(e["to_lane"], e["actor"]) for e in _lane(appended)] == [("in_review", expected), ("approved", expected)]
+
+
+def test_an_approval_that_names_no_agent_repeats_the_source_of_the_review_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replayed reviewer came from ``--profile`` on the claim, and the approval still says so (#6721)."""
+    from typer.testing import CliRunner
+
+    from specify_cli.cli.commands.agent.tasks import app as tasks_app
+
+    m = h.build_mission(tmp_path, monkeypatch)
+    h.drive_to_for_review(m)
+    claim = _lane(_move_ok(m, "in_review", "codex", "--profile", "reviewer-renata"))
+    before = len(h.events(m))
+
+    result = CliRunner().invoke(tasks_app, ["move-task", h.WP, "--to", "approved", "--mission", m.mission_slug, "--note", "looks good"])
+
+    assert result.exit_code == 0, result.output
+    assert claim[0]["actor"]["profile_source"] == "flag"
+    assert [e["actor"] for e in _lane(_appended(m, before))] == [claim[0]["actor"]]
 
 
 def test_review_override_verdict_note_is_a_reviewer_actor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -200,7 +219,7 @@ def test_building_the_hop_actor_reads_no_wp_file(tmp_path: Path, monkeypatch: py
 
     actor = _mt_hop_structured_actor(cast("_MoveTaskState", st), Lane.IN_PROGRESS, Lane.FOR_REVIEW, "claude")
 
-    assert actor == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}
+    assert actor == {"tool": "claude", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": None}
     assert [r for r in reads if r.startswith(str(feature_dir))] == []
 
 
@@ -270,7 +289,7 @@ def test_recorded_migration_reviewer_identity_stays_a_reconstruction_seed(tmp_pa
     assert result.exit_code == 0, result.output
     approvals = [e for e in _lane(_appended(m, before)) if e["to_lane"] == "approved"]
     assert len(approvals) == 1, _appended(m, before)
-    assert approvals[0]["actor"] == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "model": None}
+    assert approvals[0]["actor"] == {"tool": "migration:backfill", "role": "reviewer", "profile": "unknown", "profile_source": "unknown", "model": None}
     assert is_migration_actor(approvals[0]["actor"])
 
 
@@ -283,7 +302,7 @@ def test_explicit_migration_agent_is_parsed_strictly_and_is_not_a_seed(tmp_path:
     appended = _move_ok(m, "claimed", "migration:x")
 
     actors = [e["actor"] for e in _lane(appended)]
-    assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "model": "x"}]
+    assert actors == [{"tool": "migration", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": "x"}]
     assert not is_migration_actor(actors[0])
 
 

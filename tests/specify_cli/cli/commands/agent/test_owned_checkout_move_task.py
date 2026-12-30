@@ -202,7 +202,7 @@ def test_move_task_starts_work_finalized_in_linked_checkout(finalized_checkouts,
     events = status_rows(mission)
     transitions = [row for row in events if row.get("wp_id") == "WP01" and "to_lane" in row]
     assert transitions[-1]["to_lane"] == "in_progress"
-    assert transitions[-1]["actor"] == {"tool": "codex", "role": "implementer", "profile": "unknown", "model": None}
+    assert transitions[-1]["actor"] == {"tool": "codex", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": None}
     assert git(owned, "branch", "--show-current") == TARGET
     assert git(owned, "status", "--porcelain") == ""
     state = materialize_snapshot(mission).work_packages["WP01"]

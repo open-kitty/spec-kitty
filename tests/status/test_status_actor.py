@@ -1,11 +1,9 @@
 """The structured status actor and its readers (#6400, FR-004, FR-006, FR-012..FR-014).
 
-Phase split (operator decision 2026-10-27, spec C-006): writers emit the 4-key actor
-``{tool, role, profile, model}`` that the Events services accept;
-the WP-frontmatter fill and ``profile_source`` on the wire wait for the events release.
+Writers emit ``{tool, role, profile, profile_source, model}`` (#6721).
 
-* :func:`build_status_actor` — exactly four keys; ``profile`` from the dispatch binding,
-  else the compact ``--agent`` profile segment, else ``None``; only the bare tool
+* :func:`build_status_actor` — ``profile`` from the dispatch binding, else the compact
+  ``--agent`` profile segment, else a default whose source is ``unknown``; only the bare tool
   reaches ``tool``. ``status.emit``'s builders are thin delegates to it.
 * :func:`role_for_hop` — the role comes from the action, never from the profile.
 * :func:`decode_actor` — accepts a string, the 4-key dict and the 5-key dict;
@@ -20,7 +18,17 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.status.actor import ActorRole, actor_from_option, build_status_actor, build_system_actor, compose_status_actor, role_for_hop, role_for_wp
+from specify_cli.status.actor import (
+    ActorRole,
+    actor_from_option,
+    build_status_actor,
+    build_system_actor,
+    compose_status_actor,
+    recorded_profile_source,
+    role_for_hop,
+    role_for_wp,
+    with_planned_profile,
+)
 from specify_cli.status.emit import build_resolved_actor, build_self_asserting_actor
 from specify_cli.status.models import Lane, ProfileSource, StatusEvent, actor_full_identity, actor_identities_independent, decode_actor, is_migration_actor
 from specify_cli.status.resolved_binding import ResolvedBinding
@@ -29,14 +37,14 @@ from tests._support.mission_definition import foundation_lifecycle, record_missi
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_FOUR_KEYS = {"tool", "role", "profile", "model"}
+_ACTOR_KEYS = {"tool", "role", "profile", "profile_source", "model"}
 
-_BINDING = ResolvedBinding(agent_profile="op-profile", model="op-model")
+_BINDING = ResolvedBinding(agent_profile="op-profile", model="op-model", profile_source=ProfileSource.INVOCATION)
 _EMPTY_BINDING = ResolvedBinding()
 
 
 def test_profile_source_values_are_the_contract_set() -> None:
-    assert {member.value for member in ProfileSource} == {"invocation", "flag", "agent_string", "wp_frontmatter"}
+    assert {member.value for member in ProfileSource} == {"invocation", "flag", "agent_string", "wp_frontmatter", "unknown"}
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +90,7 @@ def test_actor_role_values() -> None:
 
 
 # ---------------------------------------------------------------------------
-# build_status_actor — the 4-key value writers emit (FR-004, C-006)
+# build_status_actor — the value writers emit (FR-004, C-006)
 # ---------------------------------------------------------------------------
 
 
@@ -93,23 +101,23 @@ def test_build_status_actor_parses_compact_agent() -> None:
         fallback_tool="user",
         binding=None,
     )
-    assert actor == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "model": "opus"}
+    assert actor == {"tool": "claude", "role": "implementer", "profile": "python-pedro", "profile_source": "agent_string", "model": "opus"}
 
 
 def test_build_status_actor_binding_wins_over_agent_segments() -> None:
     actor = build_status_actor(role="reviewer", agent="claude:sonnet:seg", fallback_tool=None, binding=_BINDING)
-    assert actor == {"tool": "claude", "role": "reviewer", "profile": "op-profile", "model": "op-model"}
+    assert actor == {"tool": "claude", "role": "reviewer", "profile": "op-profile", "profile_source": "invocation", "model": "op-model"}
 
 
 def test_build_status_actor_profileless_binding_falls_through_to_agent_segment() -> None:
     actor = build_status_actor(role="implementer", agent="claude::seg", fallback_tool=None, binding=_EMPTY_BINDING)
-    assert actor == {"tool": "claude", "role": "implementer", "profile": "seg", "model": None}
+    assert actor == {"tool": "claude", "role": "implementer", "profile": "seg", "profile_source": "agent_string", "model": None}
 
 
 def test_build_status_actor_falls_back_to_default_tool() -> None:
     """With no ``--agent`` a person acts: the stand-in ``user`` records profile ``human`` (DM 01MAVAQ05FVZTF92BXMWVY8KN1)."""
     actor = build_status_actor(role="implementer", agent=None, fallback_tool="user", binding=None)
-    assert actor == {"tool": "user", "role": "implementer", "profile": "human", "model": None}
+    assert actor == {"tool": "user", "role": "implementer", "profile": "human", "profile_source": "unknown", "model": None}
 
 
 @pytest.mark.parametrize(("tool", "profile"), [("user", "human"), ("operator", "operator")])
@@ -153,23 +161,23 @@ def test_build_status_actor_empty_tool_segment_raises() -> None:
     ],
 )
 def test_build_status_actor_is_what_the_decoder_accepts(binding: ResolvedBinding | None, agent: str | None) -> None:
-    """Every written actor is the 4-key shape the decoder accepts."""
+    """Every written actor is a shape the decoder accepts."""
     actor = build_status_actor(role="implementer", agent=agent, fallback_tool="user", binding=binding)
-    assert set(actor) == _FOUR_KEYS
+    assert set(actor) == _ACTOR_KEYS
     assert decode_actor(actor) == actor
 
 
-def test_delegating_builders_emit_the_four_key_value() -> None:
-    """``status.emit`` builders are thin delegates: one actor-building authority, same 4 keys and values."""
+def test_delegating_builders_emit_the_same_value() -> None:
+    """``status.emit`` builders are thin delegates: one actor-building authority, same keys and values."""
     resolved = build_resolved_actor(role="implementer", tool="claude", binding=None, self_profile="seg", self_model="opus")
-    assert resolved == {"tool": "claude", "role": "implementer", "profile": "seg", "model": "opus"}
+    assert resolved == {"tool": "claude", "role": "implementer", "profile": "seg", "profile_source": "agent_string", "model": "opus"}
 
     from_binding = build_resolved_actor(role="reviewer", tool="claude", binding=_BINDING, self_profile="seg", self_model="opus")
-    assert from_binding == {"tool": "claude", "role": "reviewer", "profile": "op-profile", "model": "op-model"}
+    assert from_binding == {"tool": "claude", "role": "reviewer", "profile": "op-profile", "profile_source": "invocation", "model": "op-model"}
 
     self_asserting = build_self_asserting_actor(role="reviewer", agent="claude:opus:seg", fallback_tool="user", binding=None)
     assert self_asserting == build_status_actor(role="reviewer", agent="claude:opus:seg", fallback_tool="user", binding=None)
-    assert self_asserting == {"tool": "claude", "role": "reviewer", "profile": "seg", "model": "opus"}
+    assert self_asserting == {"tool": "claude", "role": "reviewer", "profile": "seg", "profile_source": "agent_string", "model": "opus"}
 
 
 def _feature_dir_at(tmp_path: Path, lane: Lane | None) -> Path:
@@ -221,15 +229,21 @@ def test_role_for_wp_reads_the_current_lane(tmp_path: Path, lane: Lane | None, t
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        pytest.param("claude", ("claude", None, "unknown"), id="bare-tool"),
-        pytest.param("claude:opus:python-pedro:reviewer", ("claude", "opus", "python-pedro"), id="compact-role-segment-ignored"),
-        pytest.param("a:b:c:d:e", ("a:b:c:d:e", None, "unknown"), id="more-than-four-segments-kept-whole"),
-        pytest.param(":x", (":x", None, "unknown"), id="unparseable-kept-whole"),
+        pytest.param("claude", ("claude", None, "unknown", "unknown"), id="bare-tool"),
+        pytest.param("claude:opus:python-pedro:reviewer", ("claude", "opus", "python-pedro", "agent_string"), id="compact-role-segment-ignored"),
+        pytest.param("a:b:c:d:e", ("a:b:c:d:e", None, "unknown", "unknown"), id="more-than-four-segments-kept-whole"),
+        pytest.param(":x", (":x", None, "unknown", "unknown"), id="unparseable-kept-whole"),
     ],
 )
-def test_actor_from_option_parses_or_keeps_the_value_whole(value: str, expected: tuple[str, str | None, str | None]) -> None:
-    tool, model, profile = expected
-    assert actor_from_option(value, ActorRole.IMPLEMENTER) == {"role": "implementer", "profile": profile, "tool": tool, "model": model}
+def test_actor_from_option_parses_or_keeps_the_value_whole(value: str, expected: tuple[str, str | None, str, str]) -> None:
+    tool, model, profile, profile_source = expected
+    assert actor_from_option(value, ActorRole.IMPLEMENTER) == {
+        "role": "implementer",
+        "profile": profile,
+        "profile_source": profile_source,
+        "tool": tool,
+        "model": model,
+    }
 
 
 def test_actor_from_option_refuses_a_caller_supplied_seed() -> None:
@@ -242,7 +256,7 @@ def test_actor_from_option_replays_a_recorded_seed_whole() -> None:
     """A value read back out of the log (``recorded=True``) keeps its seed status."""
     actor = actor_from_option("migration:backfill", ActorRole.IMPLEMENTER, recorded=True)
 
-    assert actor == {"role": "implementer", "profile": "unknown", "tool": "migration:backfill", "model": None}
+    assert actor == {"role": "implementer", "profile": "unknown", "profile_source": "unknown", "tool": "migration:backfill", "model": None}
     assert is_migration_actor(actor) is True
 
 
@@ -250,6 +264,78 @@ def test_actor_from_option_replays_a_recorded_seed_whole() -> None:
 def test_actor_from_option_binding_wins_for_profile_and_model(value: str) -> None:
     actor = actor_from_option(value, ActorRole.REVIEWER, binding=_BINDING)
     assert (actor["profile"], actor["model"], actor["role"]) == ("op-profile", "op-model", "reviewer")
+
+
+def test_a_replayed_profile_keeps_the_source_its_row_recorded(tmp_path: Path) -> None:
+    """The caller of a replay named no profile, so ``agent_string`` would be false (#6721)."""
+    flagged = compose_status_actor(role="reviewer", tool="codex", binding=ResolvedBinding(agent_profile="renata", profile_source=ProfileSource.FLAG))
+    older = {key: value for key, value in flagged.items() if key != "profile_source"}
+
+    def source(actor: dict[str, str | None], wp_id: str = "WP01") -> ProfileSource:
+        return recorded_profile_source([_event(actor)], wp_id, "codex::renata")
+
+    assert source(flagged) == "flag"
+    assert source(older) == "unknown"
+    assert source(flagged, "WP02") == "unknown"
+    assert actor_from_option("codex::renata", "reviewer", recorded=True, recorded_source=source(flagged)) == flagged
+    assert actor_from_option("codex::renata", "reviewer", recorded=True)["profile_source"] == "unknown"
+
+
+def _event(actor: dict[str, str | None]) -> StatusEvent:
+    return StatusEvent(
+        event_id="01ROLE00000000000000000001",
+        mission_slug="m",
+        wp_id="WP01",
+        from_lane=Lane.PLANNED,
+        to_lane=Lane.CLAIMED,
+        at="2026-01-01T00:00:00+00:00",
+        actor=actor,
+        force=False,
+        execution_mode="worktree",
+    )
+
+
+# ---------------------------------------------------------------------------
+# with_planned_profile — the work package's planned profile (#6721)
+# ---------------------------------------------------------------------------
+
+
+def _planning(tmp_path: Path, frontmatter: str) -> Path:
+    (tmp_path / "tasks").mkdir()
+    (tmp_path / "tasks" / "WP01-demo.md").write_text(f"---\nwork_package_id: WP01\n{frontmatter}---\n\n# WP01\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_an_actor_nobody_described_records_the_planned_profile(tmp_path: Path) -> None:
+    actor = build_status_actor(role="implementer", agent="claude", fallback_tool=None, binding=None)
+
+    planned = with_planned_profile(actor, _planning(tmp_path, "agent_profile: python-pedro\n"), "WP01")
+
+    assert planned == {**actor, "profile": "python-pedro", "profile_source": "wp_frontmatter"}
+    assert actor_full_identity(planned) == actor_full_identity(actor), "a planned profile never adds identity"
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        pytest.param(compose_status_actor(role="implementer", tool="user", binding=None), id="a-person"),
+        pytest.param(build_system_actor("merge"), id="a-system-write"),
+        pytest.param(compose_status_actor(role="implementer", tool="claude", binding=None, agent_profile="ivan"), id="a-named-profile"),
+        pytest.param(compose_status_actor(role="implementer", tool="claude", binding=None, agent_profile="unknown"), id="unknown-named-by-the-caller"),
+        pytest.param("claude", id="a-plain-string"),
+    ],
+)
+def test_the_plan_replaces_nothing_else(tmp_path: Path, actor: dict[str, str | None] | str) -> None:
+    assert with_planned_profile(actor, _planning(tmp_path, "agent_profile: python-pedro\n"), "WP01") == actor
+
+
+@pytest.mark.parametrize("frontmatter", ["", "agent_profile: ''\n", "agent_profile: [\n", "no_such_field: 1\n"])
+def test_a_work_package_file_that_plans_no_readable_profile_changes_nothing(tmp_path: Path, frontmatter: str) -> None:
+    actor = compose_status_actor(role="implementer", tool="claude", binding=None)
+    mission = _planning(tmp_path, frontmatter)
+
+    assert with_planned_profile(actor, mission, "WP01") == actor
+    assert with_planned_profile(actor, mission, "WP02") == actor
 
 
 # ---------------------------------------------------------------------------

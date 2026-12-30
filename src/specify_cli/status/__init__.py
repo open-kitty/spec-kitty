@@ -65,6 +65,7 @@ from .models import (
     parse_agent_boundary_string,
     get_all_lanes,
     get_all_lane_values,
+    ProfileSource,
 )
 from .reducer import (
     SNAPSHOT_FILENAME,
@@ -139,6 +140,7 @@ from .actor import (
     build_status_actor,
     build_system_actor,
     compose_status_actor,
+    recorded_profile_source,
     role_for_hop,
     role_for_wp,
 )
@@ -940,10 +942,12 @@ __all__ = [
     "ActorRole",
     "build_status_actor",
     "compose_status_actor",
-    # #6722: the system writers' actor (same four keys, role ``system``).
+    # #6722: the system writers' actor (same keys, role ``system``).
     "build_system_actor",
     "MERGE_ACTOR",
     "role_for_wp",
+    "ProfileSource",
+    "recorded_profile_source",
     "role_for_hop",
     "emit_status_transition",
     "get_all_wp_lanes",

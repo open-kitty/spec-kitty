@@ -26,6 +26,7 @@ from specify_cli.invocation.writer import InvocationWriter
 from specify_cli.status import ResolvedBinding, emit_resolved_binding
 from specify_cli.status.emit import _build_resolved_actor
 from specify_cli.status.reducer import materialize_snapshot
+from specify_cli.status.models import ProfileSource
 from specify_cli.status.resolved_binding import RESOLVED_MODEL_ABSENT
 from tests._support.status_seed import seed_status_rows, start_ledger
 
@@ -151,6 +152,7 @@ def test_resolve_dispatch_binding_is_resolver_sourced_and_never_reads_frontmatte
         agent_profile="python-pedro",
         # No profile is resolved without a governance provider (R-7): no version.
         agent_profile_version=None,
+        profile_source=ProfileSource.FLAG,
     )
 
     # No dispatch context at all → explicit absence (no frontmatter fallback).
@@ -199,6 +201,7 @@ def test_resolve_dispatch_binding_uses_correlated_durable_op_evidence(
         # dispatch path resolves the profile and records the model as absent.
         model=None,
         provider=None,
+        profile_source=ProfileSource.INVOCATION,
     )
 
 
@@ -465,7 +468,7 @@ def test_emit_resolved_binding_none_is_a_noop_annotation(tmp_path: Path) -> None
         repo_root=tmp_path,
     )
     assert result.annotation is None
-    assert result.structured_actor == {"role": "implementer", "profile": "unknown", "tool": "claude", "model": None}
+    assert result.structured_actor == {"role": "implementer", "profile": "unknown", "profile_source": "unknown", "tool": "claude", "model": None}
     # No annotation → no WP entry / no resolved slots served.
     assert _WP_ID not in materialize_snapshot(feature_dir).work_packages
 
@@ -484,12 +487,13 @@ def test_build_resolved_actor_structured_shape() -> None:
         tool="claude",
         binding=ResolvedBinding(agent_profile="resolver-profile", model="model-X"),
     )
-    assert actor == {"role": "reviewer", "profile": "resolver-profile", "tool": "claude", "model": "model-X"}
+    assert actor == {"role": "reviewer", "profile": "resolver-profile", "profile_source": "unknown", "tool": "claude", "model": "model-X"}
 
     # Absent binding → the placeholder profile ``unknown`` and no model; role/tool still carried.
     assert _build_resolved_actor(role="implementer", tool="codex", binding=None) == {
         "role": "implementer",
         "profile": "unknown",
+        "profile_source": "unknown",
         "tool": "codex",
         "model": None,
     }

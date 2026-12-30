@@ -1124,7 +1124,7 @@ def test_programmatic_call_as_the_agent_action_makes_it_claims_the_wp(repo: Path
     assert "✓ Lane worktree ready" in flat(capsys.readouterr().out)
     claimed = [row for row in mission.rows() if "to_lane" in row]
     assert claimed[-1]["to_lane"] == "in_progress"
-    assert claimed[-1]["actor"] == {"tool": "tester", "role": "implementer", "profile": "unknown", "model": None}
+    assert claimed[-1]["actor"] == {"tool": "tester", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": None}
 
 
 def test_programmatic_call_that_leaves_the_option_defaults_enters_recovery_mode(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

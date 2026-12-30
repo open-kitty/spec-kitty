@@ -152,7 +152,13 @@ class TestAppendHistoryTopologyResolution:
         assert len(notes) == 1, "expected exactly one note annotation on the stored-topology surface"
         assert notes[0].delta.note is not None
         assert "off-axis note" in notes[0].delta.note
-        assert notes[0].actor == {"tool": "claude", "role": "implementer", "profile": "unknown", "model": None}  # #6400: structured actor
+        assert notes[0].actor == {
+            "tool": "claude",
+            "role": "implementer",
+            "profile": "unknown",
+            "profile_source": "unknown",
+            "model": None,
+        }  # #6400: structured actor
 
     def test_repo_root_cwd_still_works(self, mission_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
         """No-regression sibling: the historically-working repo-root cwd stays green."""

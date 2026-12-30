@@ -90,6 +90,7 @@ from specify_cli.review.cycle import next_review_feedback_source_path
 from specify_cli.status import feature_status_lock  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from specify_cli.status import FeatureStatusLockTimeoutError
 from specify_cli.status import (
+    ProfileSource,
     ResolvedBinding,
     read_wp_frontmatter,
 )
@@ -844,6 +845,7 @@ def _resolve_dispatch_binding(
     supplied, returns an explicit-absence binding.
     """
     resolved_profile = profile
+    source = ProfileSource.FLAG
     if invocation_id:
         event = _read_op_started_event(invocation_id, repo_root)
         _validate_op_claim_correlation(
@@ -865,6 +867,7 @@ def _resolve_dispatch_binding(
                 f"--model cannot be recorded as a resolved actual: the correlated dispatch Op {invocation_id} no longer carries a model (see #7013). Omit --model."
             )
         resolved_profile = op_profile
+        source = ProfileSource.INVOCATION
     elif model is not None:
         raise ValueError("--model cannot be recorded as resolved actual without correlated durable dispatch evidence; pass --invocation-id")
     return ResolvedBinding(
@@ -874,6 +877,7 @@ def _resolve_dispatch_binding(
         # #7013: no model is derivable from the Op record; explicit absence only.
         model=None,
         provider=None,
+        profile_source=source if resolved_profile else None,
     )
 
 

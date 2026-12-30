@@ -27,6 +27,7 @@ from specify_cli.status import (
     IMPLEMENTER_RESUBMISSION_ROLE,
     REJECTED,
     actor_full_identity,
+    ProfileSource,
     ResolvedBinding,
     Lane,
     ReviewResult,
@@ -37,6 +38,7 @@ from specify_cli.status import (
     build_status_actor,
     emission_event_verdict,
     resolve_lane_alias,
+    recorded_profile_source,
     role_for_hop,
 )
 
@@ -189,8 +191,12 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
     return "user"
 
 
+#: Colons before the profile segment of a compact ``tool:model:profile`` identity.
+_PROFILE_SEGMENT = 2
+
+
 def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> dict[str, str | None]:
-    """The structured 4-key ``{tool, role, profile, model}`` actor a move-task write records (#6400).
+    """The structured ``{tool, role, profile, profile_source, model}`` actor a move-task write records (#6400, #6721).
 
     An explicit ``--agent`` (already refused upfront when it does not parse) is parsed
     strictly (:func:`~specify_cli.status.build_status_actor`), as on mark-status and
@@ -203,7 +209,8 @@ def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> d
     as ``tool``. A caller-supplied seed-shaped value is refused by the builder (#6754);
     the recorded path above is the only place a ``migration:`` identity is replayed. The
     dispatch binding (``--invocation-id`` / ``--profile``) wins for ``profile``/``model``.
-    No WP file is read: the frontmatter profile is never filled in (phase split, spec C-006).
+    A replayed profile keeps the source its row recorded. A profile nobody described is filled
+    from the work package's frontmatter where the row is recorded, not here.
     """
     # Bound explicitly: mypy widens ``specify_cli.*`` returns to ``Any`` through ``follow_imports=skip``.
     actor: dict[str, str | None]
@@ -212,8 +219,19 @@ def _mt_structured_actor(st: _MoveTaskState, role: str, tool_identity: str) -> d
     else:
         # The identity came out of the log, not from a caller flag: replay it verbatim so a
         # recorded reconstruction seed keeps its seed status (#6754, #6400 review F3).
-        actor = actor_from_option(tool_identity, role, binding=st.resolved_binding, recorded=True)
+        actor = actor_from_option(tool_identity, role, binding=st.resolved_binding, recorded=True, recorded_source=_mt_recorded_source(st, tool_identity))
     return actor
+
+
+def _mt_recorded_source(st: _MoveTaskState, identity: str) -> ProfileSource:
+    """Where the row that recorded *identity* says its profile came from; the ledger is read only when *identity* has a profile."""
+    from specify_cli.cli.commands.agent import tasks as _tasks
+
+    if identity.count(":") < _PROFILE_SEGMENT or not st.mission_slug:
+        return ProfileSource.UNKNOWN
+    events = _tasks.read_events_transactional(feature_dir=st.feature_dir, mission_slug=st.mission_slug, repo_root=st.main_repo_root, owned=st.owned)
+    source: ProfileSource = recorded_profile_source(events, st.task_id, identity)
+    return source
 
 
 def _mt_hop_role(st: _MoveTaskState, from_lane: str | Lane | None, target: str | Lane, *, records_review_verdict: bool = False) -> str:

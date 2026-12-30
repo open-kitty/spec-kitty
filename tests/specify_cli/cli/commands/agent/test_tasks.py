@@ -242,7 +242,7 @@ def test_move_task_for_review_without_agent_uses_assigned_actor(tmp_path: Path) 
     assert result.exit_code == 0, result.output
     emitted = [row for row in status_rows(feature_dir) if "to_lane" in row][-1]
     # #6400: the assigned implementer is the tool of the structured implementer actor.
-    assert emitted["actor"] == {"tool": "testbot", "role": "implementer", "profile": "unknown", "model": None}
+    assert emitted["actor"] == {"tool": "testbot", "role": "implementer", "profile": "unknown", "profile_source": "unknown", "model": None}
     assert emitted["to_lane"] == "for_review"
     assert emitted["force"] is False
 
