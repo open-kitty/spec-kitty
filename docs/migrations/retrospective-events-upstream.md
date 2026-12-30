@@ -1,15 +1,18 @@
 ---
 title: 'Cutover Runbook: Retrospective Events — Local to Upstream'
-description: 'Cutover runbook for moving retrospective events from local emission to the upstream spec_kitty_events package, pending its release: the steps and the relevant ADR.'
-doc_status: active
+description: 'Cutover runbook for moving retrospective events from local emission to the upstream spec_kitty_events package. Retired: Spec Kitty no longer uses that package.'
+doc_status: deprecated
 kind: How-To
-updated: '2026-06-03T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 > Migration note: This page documents a migration path or historical transition. It is not the current 3.2 happy path.
 
+> **Retired (2026-12-30):** Spec Kitty no longer uses the `spec_kitty_events` package (#8538). Retrospective
+> rows go to the Mission's ledger through the Events services. This page is kept as a record; do not run it.
+
 # Cutover Runbook: Retrospective Events — Local to Upstream
 
-**Status**: Pending upstream release of `spec_kitty_events` with retrospective events.
+**Status**: Retired; the cutover it describes was never made.
 **Relevant ADR**: AD-004 in [`kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/plan.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/plan.md)
 **Events contract**: [`kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/contracts/retrospective_events_v1.md`](https://github.com/open-kitty/spec-kitty/blob/main/kitty-specs/mission-retrospective-learning-loop-01KQ6YEG/contracts/retrospective_events_v1.md)
 

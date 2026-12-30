@@ -118,7 +118,7 @@ jobs:
               echo ""
               echo "This was a consistency-only validation. It did not check whether the branch is release-ready, whether the version was bumped, or whether version progression is monotonic."
               echo ""
-              echo "Use CI Quality and Check Shared Package Drift on the same commit for test, package, and compatibility evidence."
+              echo "Use CI Quality on the same commit for test and package evidence; release.yml checks shared-package drift before it publishes."
             } >> "$GITHUB_STEP_SUMMARY"
           elif [[ "${{ steps.validate.outcome }}" == "success" ]]; then
             {
@@ -130,8 +130,8 @@ jobs:
               echo "- Changelog entry exists and is populated"
               echo "- Version progression is monotonic"
               echo ""
-              echo "This workflow validates release metadata only. The modular CI gates own test evidence; CI Quality owns wheel build and exact-install checks; Check Shared Package Drift owns shared-package pin drift checks."
-              echo "Do not summarize a release as green until the repository test, package, and shared-package drift checks have passed on the same commit."
+              echo "This workflow validates release metadata only. The modular CI gates own test evidence; CI Quality owns wheel build and exact-install checks; release.yml checks shared-package drift before it publishes."
+              echo "Do not summarize a release as green until the repository test and package checks have passed on the same commit."
             } >> "$GITHUB_STEP_SUMMARY"
           elif [[ "${{ github.event_name }}" == "pull_request" && "${{ steps.metadata_changes.outputs.version_sources }}" != "true" && "${{ steps.metadata_changes.outputs.validator_surface }}" != "true" ]]; then
             {
@@ -139,7 +139,7 @@ jobs:
               echo ""
               echo "Release metadata validation was skipped because this pull request does not modify release-version sources or validator logic."
               echo ""
-              echo "This workflow no longer repeats CI Quality or shared-package drift work. Use CI Quality and Check Shared Package Drift on the same commit for test, package, and compatibility evidence."
+              echo "This workflow no longer repeats CI Quality work. Use CI Quality on the same commit for test and package evidence; release.yml checks shared-package drift before it publishes."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {

@@ -35,7 +35,7 @@ The `introduced` set is **frozen** at exactly the seven net-new workflow names t
 | `.github/workflows/protect-main.yml` | restore | Restored on `ubuntu-latest` so the promoted tree has the Phase-1 exit check-run; rebase-merge association checking is retained. |
 | `.github/workflows/ci-windows.yml` | restore | Restored on stock runners with the obsolete `tests/sync/*` path filters removed. |
 | `.github/workflows/docs-pages.yml` | restore | Restored on `ubuntu-latest`; the existing docs build scripts and Pages deployment contract are live on this tree. |
-| `.github/workflows/check-spec-kitty-events-alignment.yml` | restore | Restored on `ubuntu-latest`; its drift script and pinned metadata surfaces are live on this tree. |
+| `.github/workflows/check-spec-kitty-events-alignment.yml` | never-restore | Restored, then retired on 2026-12-30 (Operator ruling, #8752): Core no longer consumes the `spec-kitty-events` package it was built for. `release.yml` still runs its drift script before publishing. |
 | `.github/workflows/all-contributors-normalize.yml` | never-restore | Pre-fork contributor automation is not part of the MVP and has no current contributor-data contract. |
 | `.github/workflows/all-contributors-sync.yml` | never-restore | Pre-fork contributor automation is not part of the MVP and has no current contributor-data contract. |
 | `.github/workflows/canonical-producer-lint.yml` | defer | The producer lint is potentially useful, but restoring it requires a current docs-producer ownership audit after the interim topology lands. |

@@ -213,8 +213,9 @@ gh pr create --base main --title "Release X.Y.Z" --fill
 - [ ] `Release Readiness Check` passes for release metadata.
 - [ ] `CI Quality` passes for tests, wheel build, lockfile, and exact install,
   or has explicitly accepted non-blocking failures with issue links.
-- [ ] `Check Shared Package Drift` passes: `pyproject.toml`, `uv.lock` and the
-  release manifest agree on the shared-package ranges and locks.
+- [ ] `python scripts/release/check_shared_package_drift.py` passes: `pyproject.toml`,
+  `uv.lock`, the service pins and the release manifest agree on the shared packages.
+  No pull-request check runs it; `release.yml` does, before it publishes.
 - [ ] The PR satisfies the active repository policy; do not rely on GitHub
   workflow enforcement — the workflow files run and post check results, but
   nothing requires them to pass before merge.
@@ -301,7 +302,7 @@ partial-failure runbook below instead.
 - [ ] Verify the publishing workflow result separately from branch health.
   A successful GitHub release proves publication only; it does not prove
   that `main` is green.
-- [ ] Verify CI Quality, Check Shared Package Drift, and other release evidence
+- [ ] Verify CI Quality and other release evidence
   checks on the released commit are green, or record every failing check with an
   issue link before using the release as launch-gate evidence:
   ```bash

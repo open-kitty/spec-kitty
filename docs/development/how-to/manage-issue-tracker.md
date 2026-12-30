@@ -610,7 +610,7 @@ These live on pull requests, not issues.
 - `pr:kept-for-reference` — Kept open for reference/history; not intended to merge
   as-is.
 - `pr:deferred` — Held under a declared freeze; the label-gated CI jobs
-  (`ci-windows.yml`, `check-spec-kitty-events-alignment.yml`,
+  (`ci-windows.yml` and
   `release-readiness.yml`) are skipped until it is removed.
 - `pr:skip-ci` — Intentionally skip CI for this PR (docs / manual review only).
 - `pr:pause-ci` — Pause CI and block merge until the label is removed; see

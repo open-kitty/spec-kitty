@@ -51,8 +51,8 @@ closed — so the "known reds" below are already a different set than a month ag
   real regression — run `uv sync --frozen --all-extras` before recording it
   as pre-existing (#648).
 - **The `pr:deferred` / `pr:skip-ci` labels skip some PR workflows — a green
-  check can mean "not run," not "passed."** Jobs in `ci-windows.yml`,
-  `check-spec-kitty-events-alignment.yml` and `release-readiness.yml` carry
+  check can mean "not run," not "passed."** Jobs in `ci-windows.yml`
+  and `release-readiness.yml` carry
   `if: !contains(github.event.pull_request.labels.*.name, 'pr:deferred') &&
   !contains(..., 'pr:skip-ci')`, so either label makes them report
   **skipped**. Check the PR's label list before treating an all-green run as

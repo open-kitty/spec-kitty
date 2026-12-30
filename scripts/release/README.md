@@ -170,14 +170,13 @@ is already published: a re-run for an existing tag never overwrites or completes
 
 - PR release metadata validation: `.github/workflows/release-readiness.yml`
 - PR/package CI: `.github/workflows/ci-quality.yml`
-- PR shared-package pin drift: `.github/workflows/check-spec-kitty-events-alignment.yml`
 - Tag releases: `.github/workflows/release.yml` (triggers on stable and prerelease `v*.*.*` tags)
 
 Release PR check ownership:
 
 1. `Release Readiness Check` validates release metadata only: version, changelog, and tag progression.
 2. `CI Quality` owns tests, wheel build, lockfile checks, and exact install verification.
-3. `Check Shared Package Drift` owns shared-package pin drift evidence.
+3. Shared-package drift is checked at tag time only, by `release.yml`; run `check_shared_package_drift.py` before tagging.
 
 The cross-repo end-to-end suite and the live deployed-dev canary are retired
 from the release process; cross-repository checks are planned as a dedicated
@@ -237,8 +236,8 @@ git push origin v3.1.0
 
 Treat publish success and branch health as separate evidence. The tag-time
 publish workflow proves GitHub release and release index publication; release summaries
-should only call `main` green after CI Quality and Check Shared Package Drift
-on the same commit have also passed.
+should only call `main` green after CI Quality
+on the same commit has also passed.
 
 ## Troubleshooting
 

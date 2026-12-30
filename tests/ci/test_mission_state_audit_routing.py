@@ -142,8 +142,7 @@ def test_scrub_documentation_copy_equals_the_router_group() -> None:
 # ---------------------------------------------------------------------------
 
 NIGHTLY = ROOT / ".github" / "workflows" / "ci-nightly.yml"
-ALIGNMENT = ROOT / ".github" / "workflows" / "check-spec-kitty-events-alignment.yml"
-# The dependency manifests: the events-alignment workflow fires on them, and a bump of
+# The dependency manifests: a bump of
 # any of them changes what the audit reports (commit 2e97550eb), so the router group must match every one.
 MANIFESTS = frozenset({"pyproject.toml", "uv.lock", ".kittify/release/shared-package-compatibility.json"})
 
@@ -165,7 +164,7 @@ BUMP_PATHS = (
 #   - a module-level-only constant source the audit imports but calls no function in (core/constants.py);
 #   - the git-repository classifier mission_metadata uses only after a failed git query, which this fixture
 #     does not execute (kernel/git_anchor.py).
-# Each must still match the mission_state group; the manifests must also fire the events-alignment workflow.
+# Each must still match the mission_state group.
 NON_DERIVABLE_TRIGGER_INPUTS = (
     "uv.lock",
     "pyproject.toml",
@@ -177,20 +176,13 @@ NON_DERIVABLE_TRIGGER_INPUTS = (
 )
 
 
-def _alignment_trigger_paths(event: str) -> set[str]:
-    workflow: dict[Any, Any] = yaml.safe_load(ALIGNMENT.read_text(encoding="utf-8"))
-    triggers = workflow.get("on", workflow.get(True))  # YAML 1.1 parses the bare `on` key as boolean True
-    assert triggers is not None, "the events-alignment workflow has no `on:` triggers"
-    return set(triggers[event]["paths"])
-
-
 def test_the_dependency_bump_commit_selects_the_audit_job() -> None:
     selection = select_gates(list(BUMP_PATHS), router=load_router())
 
     assert JOB in selection.selected_jobs
 
 
-# The union, so a manifest dropped from the tuple is still checked (routing and events-alignment).
+# The union, so a manifest dropped from the tuple is still checked.
 @pytest.mark.parametrize("path", sorted(set(NON_DERIVABLE_TRIGGER_INPUTS) | MANIFESTS))
 def test_non_derivable_trigger_inputs_match_the_group(path: str) -> None:
     router = load_router()
@@ -199,8 +191,6 @@ def test_non_derivable_trigger_inputs_match_the_group(path: str) -> None:
 
     assert GROUP in selection.matched_groups, f"{path} can change the audit verdict but misses the {GROUP} group"
     assert JOB in selection.selected_jobs
-    if path in MANIFESTS:  # alignment: the events-alignment workflow fires on the same files the audit group matches
-        assert path in _alignment_trigger_paths("pull_request") and path in _alignment_trigger_paths("push")
 
 
 def test_the_audit_modules_are_not_spelled_src() -> None:
