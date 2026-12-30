@@ -120,6 +120,7 @@ spec-kitty init my-project --ai claude
 cd my-project
 git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
+git init -b main && git add -A && git commit -m "Initial commit"
 spec-kitty verify-setup
 ```
 

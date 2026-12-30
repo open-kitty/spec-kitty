@@ -158,13 +158,20 @@ What this does today:
 - Creates the `.kittify/` scaffold in the current directory
 - Adds the selected agent command directories
 - Updates ignore files such as `.gitignore` / `.claudeignore`
-- Leaves your Git history untouched; `init` does not initialize Git or create commits
+- Commits the files it wrote when the folder is already a git repository; it never runs `git init`
 
 **Best practices for existing projects:**
 1. Commit or stash your current work before adding Spec Kitty.
 2. Review `.gitignore` after init: Spec Kitty ignores only the files it generates in agent folders (the `# >>> Spec Kitty agent files` block), so team files such as `.claude/settings.json` stay committable.
 3. Use `spec-kitty doctor skills --json` if you want a post-install skill health check.
-4. Start the workflow with `/spec-kitty.specify`; mission selection happens there, not during `init`.
+4. Supply a Mission Type; Spec Kitty bundles none. Commit what this adds:
+
+   ```bash
+   git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
+   spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
+   ```
+
+5. Start the workflow with `/spec-kitty.specify`; mission selection happens there, not during `init`.
 
 ### Choose AI Agent
 

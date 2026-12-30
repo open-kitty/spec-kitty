@@ -213,23 +213,19 @@ message names the supply command.
   `next --json` adds an `events` key to the decision of a step completed on declared events: a list of
   `{"event": ..., "to": ...}` in authored order. The key is additive: it is absent for any other decision, so
   those envelopes are unchanged. A transition may name the `transition-context-complete` and `review-ref` guards,
-  which choose between transitions on one event; any other guard is refused at supply and create
-  (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event. The run's
-  journal rows are appended before its `state.json` is written, so a crash between the two leaves the run where
-  it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
-  the crashed call recorded unanswered.
+  which choose between transitions on one event; any other built-in guard is refused at supply and create
+  (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event.
 - **A step is held only by what its definition declares.** `next` keeps a step until each blocking output its
   recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). This
   fails open: a step whose definition declares no blocking output advances on any successful result. No check
-  applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
-  `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
+  applies because of a step's name. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
   `source_documented` rows and a `gate_passed` row named `publication_approved` in `mission-events.jsonl`, which
   no command wrote. Two consequences:
   - **Withdrawn research gates.** A `research` Mission's `gathering` step no longer needs at least three
     `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
-    Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts still ask
-    for these rows ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
+    Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts of Open
+    Packs v0.7.0 ask for these rows only on 4.0.0rc9 and earlier ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
   - **Documentation's `generate` is unheld with packs before Open Packs v0.4.0.** Open Packs v0.2.0, v0.2.1 and v0.3.0
     declare documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
     step advances with no docs at all. Open Packs v0.4.0 marks it blocking (d3eeb02,

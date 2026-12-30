@@ -1,6 +1,6 @@
 ---
 title: Getting Started with Spec Kitty
-description: Install Spec Kitty 3.2, initialize a project, and create your first mission with a guided beginner workflow.
+description: Install Spec Kitty 4.0, initialize a project, and create your first mission with a guided beginner workflow.
 doc_status: active
 kind: Tutorial
 updated: '2026-12-24T00:00:00Z'
