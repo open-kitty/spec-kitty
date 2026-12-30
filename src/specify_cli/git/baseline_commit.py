@@ -1,33 +1,23 @@
 """Canonical per-checkout auto-commit for ``spec-kitty upgrade`` (#2392).
 
-One routine, applied uniformly to every checkout an upgrade run touches —
-the main checkout and each ``.worktrees/*`` checkout the run still visits —
-so upgrade/migration churn always lands as a commit instead of dirtying the
-tree and tripping the ``spec-kitty consolidate`` worktree-dirty guard
-(#1826/NFR-002) later. Integrating worktrees (a ``kitty/mission-…`` mission,
-lane or coordination branch, or an unreadable branch) are skipped entirely
-since #5457: upgrade writes and commits project-global state once, in the
-repository root checkout, and those branches receive it by integration.
+One routine for the checkout an upgrade or ``init`` run writes, so what the
+run changed lands as a commit instead of dirtying the tree and tripping the
+``spec-kitty consolidate`` worktree-dirty guard (#1826/NFR-002) later.
+Upgrade writes and commits project-global state once, in the repository root
+checkout; Mission, lane and coordination branches receive it by integration
+(#5457).
 
-The invariant (epic #2392): every path an upgrade run writes or migrates,
-in every checkout it touches, must end in exactly one auto-commit — with
+The invariant (epic #2392): every path a run writes, in the checkout it
+touches, must end in exactly one auto-commit — with
 the commit-set derived from that checkout's real ``git status --porcelain``
 diff against a pre-write baseline, never a hardcoded file list (#2105).
 The baseline diff also guarantees pre-existing uncommitted work in a
-checkout (e.g. in-flight edits in a visited worktree) is never swept into
-an upgrade commit.
+checkout is never swept into an upgrade commit.
 
 Callers:
 
-* ``specify_cli.cli.commands.upgrade`` — the main checkout (both the
-  no-migrations and the migrations paths).
-* ``specify_cli.upgrade.runner.MigrationRunner._upgrade_worktrees`` — each
-  sibling worktree it visits (never an integrating one, #5457), right after
-  that worktree's migration/metadata writes (#2385).
+* ``specify_cli.cli.commands.upgrade`` — the repository root checkout.
 * ``specify_cli.cli.commands.init`` — the files ``init`` writes (#7555, #7612).
-
-What only the migration run adds (held-for-review wording, the failed-run reasons,
-the worktree gate) is in ``specify_cli.upgrade.migration_commit``.
 """
 
 from __future__ import annotations
@@ -57,8 +47,8 @@ DETACHED_HEAD_WARNING = "Checkout is on a detached HEAD; skipped auto-committing
 BRANCH_DETECTION_FAILED_WARNING = "Could not determine the current branch; skipped auto-committing upgrade changes — please review and commit manually."
 
 # One explicit reason per no-commit case (FR-023). The emission points are in
-# ``cli.commands.upgrade`` (``_no_commit_reason``, the held-file warning) and in
-# ``MigrationRunner._upgrade_worktrees``; ``commit_touched_checkout`` itself only
+# ``cli.commands.upgrade`` (``_no_commit_reason``, the held-file warning);
+# ``commit_touched_checkout`` itself only
 # returns METADATA_DIRTY_AT_BASELINE_WARNING (the baseline-unavailable reason is
 # produced by the caller, never returned here).
 BASELINE_UNAVAILABLE_WARNING = "Could not read the git status before the upgrade; nothing was committed — review the changes and commit them yourself."

@@ -26,7 +26,7 @@ from .markdown_rules import MarkdownRulesWriter
 from .null_writer import NullWriter
 from .skills_preamble import SkillsPreambleWriter
 
-__all__ = ["WRITER_REGISTRY", "get_writer", "presence_file_paths"]
+__all__ = ["WRITER_REGISTRY", "get_writer"]
 
 WRITER_REGISTRY: dict[str, Writer] = {
     # Pattern A — Claude Code (hook + CLAUDE.md section)
@@ -66,14 +66,3 @@ WRITER_REGISTRY: dict[str, Writer] = {
 def get_writer(agent_key: str) -> Writer:
     """Return the Writer for the given agent key, or NullWriter if unregistered."""
     return WRITER_REGISTRY.get(agent_key, NullWriter(agent_key))
-
-
-def presence_file_paths() -> tuple[str, ...]:
-    """Project-relative files the session-presence writers write, sorted.
-
-    The union of every registered writer's :meth:`Writer.owned_paths`: the
-    orientation files (``.claude/CLAUDE.md``, the rules files, ``AGENTS.md``,
-    ``GEMINI.md`` ...) and Claude Code's hook settings file. A stub writer that
-    writes nothing adds no path.
-    """
-    return tuple(sorted({path for writer in WRITER_REGISTRY.values() for path in writer.owned_paths()}))

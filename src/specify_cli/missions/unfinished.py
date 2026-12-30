@@ -15,8 +15,6 @@ reading the status files of an earlier release, and nothing here does.
   (``refs/heads/kitty/mission-*``, lane branches excluded), read from the branch tip
   through git and never checked out. ``spec-kitty mission-type record`` uses it to
   say which branch to switch to.
-* :class:`InFlightMission` is the row the retired migration chain's stop text is
-  written for (``specify_cli.upgrade.in_flight_stop``); nothing builds one any more.
 """
 
 from __future__ import annotations
@@ -28,21 +26,9 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
-    "InFlightMission",
     "branch_missions",
     "earlier_release_mission_count",
 ]
-
-
-@dataclass(frozen=True)
-class InFlightMission:
-    """An unfinished Mission with no recorded definition, and why it is unfinished."""
-
-    slug: str
-    reason: str
-
-    def to_json(self) -> dict[str, str]:
-        return {"mission": self.slug, "reason": self.reason}
 
 
 def earlier_release_mission_count(repo_root: Path) -> int:

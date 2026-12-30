@@ -37,8 +37,6 @@ from specify_cli.tool_surface.operations import OwnershipProof
 
 __all__ = [
     "GeneratedCopyRemoval",
-    "generated_copies_left",
-    "has_proven_generated_copies",
     "remove_proven_generated_copies",
 ]
 
@@ -153,18 +151,6 @@ def _present(project_path: Path, copy: _GeneratedCopy) -> bool:
     return target.is_symlink() or target.exists()
 
 
-def _removable_copies(project_path: Path) -> list[_GeneratedCopy]:
-    """The present copies a manifest proves generated and unchanged (what :meth:`apply` removes)."""
-    candidates, _problems = _candidates(project_path)
-    return [copy for copy in candidates if _present(project_path, copy) and copy.proven(project_path)]
-
-
-def generated_copies_left(project_path: Path) -> list[str]:
-    """Copies of no-longer-generated surfaces still on disk (existence only), for ``upgrade``'s notice."""
-    candidates, _problems = _candidates(project_path)
-    return sorted({copy.path for copy in candidates if _present(project_path, copy)})
-
-
 def _kept_warning(copy: _GeneratedCopy) -> str:
     why = "no manifest records it" if copy.recorded_hash is None else "it differs from what Spec Kitty generated, or is not a plain file"
     return f"Kept {copy.path}: Spec Kitty no longer generates this {copy.surface}, but {why}; remove it yourself when you no longer need it"
@@ -235,8 +221,3 @@ def remove_proven_generated_copies(project_path: Path, *, dry_run: bool = False)
         removed.append(copy.path)
         changes.append(f"Removed {copy.path} ({copy.surface} Spec Kitty no longer generates; unchanged since it was generated)")
     return GeneratedCopyRemoval(tuple(changes), tuple(warnings), tuple(errors), tuple(removed))
-
-
-def has_proven_generated_copies(project_path: Path) -> bool:
-    """Whether a pass would remove anything (what the upgrade step's ``detect()`` asks)."""
-    return bool(_removable_copies(project_path))

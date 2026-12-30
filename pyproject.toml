@@ -444,8 +444,6 @@ module = [
     "specify_cli.invocation.errors",                # InvocationError, subclassed by op_custody.OpWriteRefused (#6564)
     "charter.offering.base",                        # BaseArtifactRepository, subclassed by MissionStepContractRepository (step_contracts)
     "specify_cli.cli.commands.charter._app",        # charter_app, whose .command() decorates charter interview
-    "specify_cli.upgrade.migrations.base",          # BaseMigration / MigrationResult, subclassed by every migration (#7217)
-    "specify_cli.upgrade.migrations._merge_driver_seeding",# MergeDriverSeedingMigration, subclassed by the merge-driver migrations (#7217)
     "specify_cli.cli.commands._charter_pack_collect",# _sanction_entry_snippet() -> list[str] | None (doctor.py, #7220)
     "specify_cli.missions.planning_branch_holder",  # root_less_match() / explicit_primary_dir() / held_dir() (missions/_read_path_resolver.py, #8004)
     "specify_cli.assets",                           # commands_root() -> Path (skills/command_installer.py); imports pathlib only
@@ -579,7 +577,6 @@ pytest_add_cli_args = [
     "--ignore=tests/specify_cli/cli/commands/agent/",
     "--ignore=tests/specify_cli/core/",
     "--ignore=tests/specify_cli/test_cli/",
-    "--ignore=tests/specify_cli/upgrade/",
     "--ignore=tests/upgrade/",
     "--ignore=tests/specify_cli/scripts/",
     "--ignore=tests/cross_cutting/",
@@ -617,7 +614,6 @@ also_copy = [
     "src/specify_cli/template/",  # Copy template utilities
     "src/specify_cli/charter/",       # Copy charter
     "src/specify_cli/missions/",  # Copy missions
-    "src/specify_cli/upgrade/",  # Copy upgrade system
     "src/specify_cli/runtime/",  # Copy runtime
     "src/specify_cli/events/",  # Copy events
     "src/specify_cli/mission_v1/",  # Copy mission v1
@@ -625,10 +621,8 @@ also_copy = [
     "src/specify_cli/skills/",  # Copy skills distribution runtime
     "mutmut_pytest.ini",  # Custom pytest config for mutmut runs
 ]
-# Exclude migrations (idempotent, hard to unit-test meaningfully via mutation)
 # version_utils.py contains the mutmut trampoline itself — mutating it breaks all sandbox imports
 do_not_mutate = [
-    "src/specify_cli/upgrade/migrations/",
     "src/specify_cli/version_utils.py",
 ]
 

@@ -7,10 +7,9 @@ survives, so the import machinery trusts the file and dies unmarshalling the
 body: ``ValueError: bad marshal data``, ``EOFError: marshal data too short``,
 ``ImportError: Non-code object in '...pyc'``, or the ``AttributeError:
 'bytes' object has no attribute 'co_filename'`` signature observed in the
-field (#4124). Because ``cli/commands/upgrade.py`` imports
-``specify_cli.upgrade.runner`` -> ``upgrade.migrations.base`` at module
-level, one corrupt cache file kills app assembly — every command, not just
-``upgrade`` — with a raw traceback that names no actionable fix.
+field (#4124). Because the command modules are imported at app assembly,
+one corrupt cache file kills every command with a raw traceback that names
+no actionable fix.
 
 Deleting a ``.pyc`` is always safe: ``.pyc`` files are derived caches and
 Python recompiles from the ``.py`` source on the next import. This module
@@ -67,12 +66,11 @@ def failure_during_package_import(exc: BaseException) -> bool:
       in the field on a partially-unmarshalled code object.
 
     A *laundered* failure also qualifies when the exception it wraps does:
-    ``upgrade.migrations.auto_discover_migrations`` collects per-module import
-    failures and raises one fresh ``MigrationDiscoveryError`` chained to the
-    first original (``raise ... from``), so the corrupt-cache signature lives
-    on the wrapped exception in the ``__cause__``/``__context__`` chain, not on
+    code that collects an import failure and raises a fresh error chained to
+    the original (``raise ... from``) leaves the corrupt-cache signature on
+    the wrapped exception in the ``__cause__``/``__context__`` chain, not on
     the wrapper. Only the marshal/non-code/``co_filename`` signatures qualify
-    when wrapped — a genuinely broken migration module (``SyntaxError``,
+    when wrapped — a genuinely broken module (``SyntaxError``,
     ``ModuleNotFoundError``) fails inside an import too, and healing it would
     just purge every cache and fail again.
 

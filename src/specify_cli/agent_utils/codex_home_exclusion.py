@@ -39,7 +39,6 @@ from specify_cli.core.git_ops import exclude_from_git_index, git_exclude_file, i
 __all__ = [
     "CodexHomeExclusion",
     "codex_dir_from_root",
-    "codex_home_is_exposed",
     "exclude_project_local_codex_home",
 ]
 
@@ -136,11 +135,6 @@ class CodexHomeExclusion:
     errors: tuple[str, ...] = ()
     #: The operator's own rule still shows the files; they must act before staging everything.
     manual_review_required: bool = False
-
-
-def codex_home_is_exposed(project_path: Path) -> bool:
-    """Whether this clone's ``.codex/`` is a Codex home that git shows files from."""
-    return is_git_repo(project_path) and _exposed_codex_home(project_path) is not None
 
 
 def exclude_project_local_codex_home(project_path: Path, *, dry_run: bool = False) -> CodexHomeExclusion:

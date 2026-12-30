@@ -37,11 +37,10 @@ SCHEMA_CAPABILITIES: dict[int, list[str]] = {
 # ---------------------------------------------------------------------------
 #
 # These constants are the single source of truth that ``spec-kitty init``
-# stamps into a fresh project's ``.kittify/metadata.yaml``. They MUST agree
-# with the schema version and capability set ``spec-kitty upgrade`` stamps
-# after a clean run (see ``specify_cli.upgrade.runner``). Keeping both
-# code paths bound to the same constants prevents drift between fresh-init
-# projects and migrated projects.
+# stamps into a fresh project's ``.kittify/metadata.yaml``, and that the
+# converging step ``init`` and ``upgrade`` share records in an existing one
+# (``cli/commands/init.py::_record_schema_version``). Keeping both bound to
+# the same constants prevents drift between fresh and converged projects.
 
 #: Schema version a fresh project gets stamped with by ``init``.
 CURRENT_SCHEMA_VERSION: int = MAX_SUPPORTED_SCHEMA

@@ -161,9 +161,7 @@ from ._decisions_doctor import run_decisions_reconciliation  # noqa: E402
 # hand-wired commands above is FR-012, issue #1623, a separate deferred
 # effort -- NOT reproduced or preempted here): it imports every
 # ``cli/commands/_*_doctor.py`` sibling module and calls its ``register(app)``
-# function when the module exposes one, mirroring the migration
-# auto-discovery pattern (``upgrade/migrations/__init__.py:
-# auto_discover_migrations``). A sibling that opts in via ``register(app)``
+# function when the module exposes one. A sibling that opts in via ``register(app)``
 # (e.g. ``_env_file_doctor.py``) needs zero changes to this
 # file to add its subcommand; a legacy sibling that only exposes bare
 # ``run_*`` functions (no ``register``) is imported harmlessly and ignored.

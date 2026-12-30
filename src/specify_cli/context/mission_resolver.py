@@ -525,8 +525,7 @@ def is_selectable_mission_dir(
 
 
 #: The one operator-facing text for a ``kitty-specs/`` residue directory (#6627, #6668); every
-#: residue-aware step renders it through :func:`residue_notice`, and :func:`residue_notice_path`
-#: parses it back (its regex is derived from this template, so keep exactly one ``{path}``).
+#: residue-aware step renders it through :func:`residue_notice`.
 #: The remedy names a ``meta.json`` with a ``mission_id`` (#5875): a ``spec.md`` alone no longer
 #: makes a folder a Mission for selection.
 RESIDUE_NOTICE = (
@@ -534,22 +533,11 @@ RESIDUE_NOTICE = (
     "left untouched. To make it a Mission, add a meta.json with a mission_id (for example, re-create it with "
     "`spec-kitty agent mission create <slug> --mission-type <id>`), or remove the folder."
 )
-_RESIDUE_NOTICE_HEAD, _, _RESIDUE_NOTICE_TAIL = RESIDUE_NOTICE.partition("{path}")
-_RESIDUE_NOTICE_RE = re.compile(re.escape(_RESIDUE_NOTICE_HEAD) + r"(?P<path>.+?)" + re.escape(_RESIDUE_NOTICE_TAIL))
 
 
 def residue_notice(rel_path: str) -> str:
     """Render :data:`RESIDUE_NOTICE` for *rel_path* (POSIX, relative to the checkout being upgraded)."""
     return RESIDUE_NOTICE.format(path=rel_path)
-
-
-def residue_notice_path(line: str) -> str | None:
-    """Return the folder path embedded in a residue-notice *line*, or ``None`` for any other line.
-
-    Tolerates a caller prefix such as ``"<slug>: "`` or ``"Worktree wt1: "``.
-    """
-    match = _RESIDUE_NOTICE_RE.search(line)
-    return match.group("path") if match else None
 
 
 def _git_aware_mode(tracked: frozenset[str] | None) -> bool:

@@ -150,7 +150,7 @@ def upgrade_eligibility_refusal(project_path: Path, from_version: str, target_ve
     version parse and a downgrade. Both previews consume this verdict, so neither
     orders the refusals itself (#8152). The real run applies the same two legs in
     the same order but not through this function: its early check reads
-    :func:`project_schema_too_new`, and :func:`validate_upgrade_target` runs later.
+    :func:`project_schema_too_new`, and :func:`upgrade_target_refusal` runs later.
     """
     from specify_cli.migration.schema_version import MAX_SUPPORTED_SCHEMA
 
@@ -161,12 +161,6 @@ def upgrade_eligibility_refusal(project_path: Path, from_version: str, target_ve
             PROJECT_TOO_NEW,
         )
     return upgrade_target_refusal(from_version, target_version, project_path)
-
-
-def validate_upgrade_target(from_version: str, target_version: str, project_path: Path | None = None) -> str | None:
-    """The message of :func:`upgrade_target_refusal`, or ``None`` when the upgrade is allowed."""
-    refusal = upgrade_target_refusal(from_version, target_version, project_path)
-    return refusal.message if refusal is not None else None
 
 
 def recorded_project_version(project_path: Path) -> str | None:
@@ -258,5 +252,4 @@ __all__ = [
     "recorded_version_shortfall",
     "upgrade_eligibility_refusal",
     "upgrade_target_refusal",
-    "validate_upgrade_target",
 ]

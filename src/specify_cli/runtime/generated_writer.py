@@ -24,9 +24,7 @@ Not every generated-file writer in the codebase routes through here.
 Global runtime and skill preparations use this writer for retained file bytes,
 then apply their explicitly assessed final mode.
 
-Only stdlib is used here: :mod:`specify_cli.upgrade` depends on
-:mod:`specify_cli.runtime`, never the reverse, so a runtime-layer module must
-not import anything from ``upgrade/``.
+Only stdlib is used here, so every layer above :mod:`specify_cli.runtime` can use it.
 """
 
 from __future__ import annotations
