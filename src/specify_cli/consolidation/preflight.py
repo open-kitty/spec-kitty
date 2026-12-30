@@ -57,6 +57,7 @@ from specify_cli.status import (
 )
 
 if TYPE_CHECKING:
+    from mission_runtime import OwnedCheckout
     from specify_cli.consolidation.push_preflight import TargetBranchSyncStatus
     from specify_cli.coordination.types import Refused
     from specify_cli.consolidation.state import ConsolidationState
@@ -615,7 +616,7 @@ def _collect_hollow_review_warnings(feature_dir: Path, wp_ids: list[str]) -> Hol
     return warnings
 
 
-def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[str]:
+def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str], *, owned: OwnedCheckout | None = None) -> list[str]:
     """One line per approved work package whose reviewer is distinct only by self-declared profile (Afterimage Q3).
 
     The reviewer is admitted (a subagent in its own context under the review profile is a distinct
@@ -624,7 +625,7 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[
     """
     from specify_cli.status import accepted_states, resolve_work_package_lifecycle, weakest_review_separation
 
-    accepting = accepted_states(resolve_work_package_lifecycle(feature_dir))
+    accepting = accepted_states(resolve_work_package_lifecycle(feature_dir, owned=owned))
     lines: list[str] = []
     for wp_id in sorted(set(wp_ids)):
         reviewer = _accepting_actor(feature_dir, wp_id, accepting)

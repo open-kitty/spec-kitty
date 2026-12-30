@@ -515,7 +515,7 @@ def _read_context(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCh
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
         events = read_status_events(surface)
-        states = recorded_work_states(surface.parser_dir)
+        states = recorded_work_states(surface.parser_dir, owned=owned)
     except Exception:  # fail-soft (NFR-004): the door raises several types; any of them is an unavailable range, never a raise
         logger.debug("review range: status surface of %s unreadable", mission_slug, exc_info=True)
         return None

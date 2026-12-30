@@ -391,7 +391,7 @@ def _base_is_spent(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedC
         # The one status read door (ADR 2026-11-06-2), as every status reader uses.
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
         events = read_status_events(surface)
-        if window_opener_events(events, wp_id, cycle=True, states=recorded_work_states(surface.parser_dir)).candidates:
+        if window_opener_events(events, wp_id, cycle=True, states=recorded_work_states(surface.parser_dir, owned=owned)).candidates:
             return True
         for event in events:
             metadata = event.policy_metadata if event.wp_id == wp_id else None

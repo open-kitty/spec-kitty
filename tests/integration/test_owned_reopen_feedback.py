@@ -15,7 +15,7 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.lanes.persistence import require_lanes_json, write_lanes_json
 from specify_cli.status.models import StatusEvent
 from specify_cli.status.store import read_events
-from specify_cli.consolidation.preflight import _independent_reviewer_confirmed
+from specify_cli.consolidation.preflight import _collect_hollow_review_warnings
 from spec_kitty_events.status import ExecutionMode, Lane, StatusTransitionPayload, validate_transition
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -210,6 +210,6 @@ def test_explicit_profiles_preserved_on_actual_owned_hops(
         assert event.to_lane == target
         assert event.force is False, event.to_dict()
         assert event.actor == {"tool": "codex", "profile": profile, "model": None, "role": "reviewer" if target in ("in_review", "approved") else "implementer"}
-    assert _independent_reviewer_confirmed(case.mission_dir, "WP01") is True
+    assert _collect_hollow_review_warnings(case.mission_dir, ["WP01"]) == {}
     assert _snapshot(case.repository_root) == primary
     assert _snapshot(case.sibling) == sibling

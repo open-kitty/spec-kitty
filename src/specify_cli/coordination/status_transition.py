@@ -401,8 +401,11 @@ def _fallback_emit_single(
             mission_slug=mission_slug,
             read_feature_dir=identity.feature_dir,
             event=event,
+            owned=identity.owned,
         )
-        _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=identity.feature_dir, event=event)
+        _clear_claim_base_on_terminal(
+            repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=identity.feature_dir, event=event, owned=identity.owned
+        )
         return event
 
     def _coord() -> StatusEvent:
@@ -418,8 +421,9 @@ def _fallback_emit_single(
             mission_slug=mission_slug,
             read_feature_dir=coord_fd,
             event=event,
+            owned=identity.owned,
         )
-        _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=coord_fd, event=event)
+        _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=coord_fd, event=event, owned=identity.owned)
         return event
 
     return _emit_via_non_transactional_fallback(identity, mission_slug, primary_emit=_primary, coord_emit=_coord)
@@ -1176,9 +1180,9 @@ def has_transition_to_transactional(
 # ---------------------------------------------------------------------------
 
 
-def _ending(feature_dir: Path, event: StatusEvent) -> Literal["landed", "unlanded"] | None:
+def _ending(feature_dir: Path, event: StatusEvent, owned: OwnedCheckout | None) -> Literal["landed", "unlanded"] | None:
     """How *event* ended its work package's work by the Mission's recorded lifecycle; ``None`` when it did not."""
-    lifecycle = _emit.resolve_work_package_lifecycle(feature_dir)
+    lifecycle = _emit.resolve_work_package_lifecycle(feature_dir, owned=owned)
     if (str(event.from_lane), str(event.to_lane)) in lifecycle.land_edges():
         return "landed"
     return "unlanded" if str(event.to_lane) in lifecycle.terminal_states else None
@@ -1190,6 +1194,7 @@ def _clear_claim_base_on_terminal(
     mission_slug: str,
     read_feature_dir: Path,
     event: StatusEvent,
+    owned: OwnedCheckout | None,
 ) -> None:
     """Clear a repo-root-lane WP's claim-base ref once its work ended (WP02/T007). This is the ONE terminal-transition call site
     into :func:`specify_cli.lanes.claim_base.on_wp_terminal` -- WP07 extends
@@ -1198,7 +1203,7 @@ def _clear_claim_base_on_terminal(
     claim-base ref (a lane WP, or a WP claimed before this ref existed), so
     this call is safe to make unconditionally for every terminal transition.
     """
-    if _ending(read_feature_dir, event) is None:
+    if _ending(read_feature_dir, event, owned) is None:
         return
 
     from specify_cli.lanes.claim_base import on_wp_terminal  # noqa: PLC0415
@@ -1212,6 +1217,7 @@ def _tombstone_lane_workspace_context_on_cancel(
     mission_slug: str,
     read_feature_dir: Path,
     event: StatusEvent,
+    owned: OwnedCheckout | None,
 ) -> None:
     """Delete a lane's ``.kittify/workspaces/<slug>-<lane>.json`` once a move that ends
     work without landing it leaves every WP sharing that lane ended.
@@ -1224,7 +1230,7 @@ def _tombstone_lane_workspace_context_on_cancel(
     (no worktree gate) — safe to call even when the context file was never
     created (planning-artifact WPs) or was already removed.
     """
-    if _ending(read_feature_dir, event) != "unlanded":
+    if _ending(read_feature_dir, event, owned) != "unlanded":
         return
 
     from mission_runtime import MissionArtifactKind, placement_seam  # noqa: PLC0415
@@ -1411,6 +1417,7 @@ def emit_status_transition_transactional(
             mission_slug=mission_slug,
             read_feature_dir=txn.feature_dir,
             event=event,
+            owned=identity.owned,
         )
         # WP02 review cycle 2 nit: this clear runs INSIDE the transaction
         # body, i.e. before BookkeepingTransaction's own commit lands at the
@@ -1425,7 +1432,7 @@ def emit_status_transition_transactional(
         # for_review gate REFUSE rather than pass vacuously (Issue-1-item-d,
         # _evaluate_repo_root_lane_gate) -- so the failure direction of this
         # window is fail-closed, never a false pass.
-        _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=txn.feature_dir, event=event)
+        _clear_claim_base_on_terminal(repo_root=identity.repo_root, mission_slug=mission_slug, read_feature_dir=txn.feature_dir, event=event, owned=identity.owned)
     # The transaction commits the move as its block exits; only then is the step's role decided.
     authority.settle_step(decisions)
     return event

@@ -1584,7 +1584,7 @@ def collect_feature_summary(
     # Afterimage Q3: name each approval whose reviewer is distinct only by self-declared profile.
     from specify_cli.consolidation.preflight import profile_only_review_notes
 
-    warnings.extend(profile_only_review_notes(status_feature_dir, gathered.recorded_wp_ids))
+    warnings.extend(profile_only_review_notes(status_feature_dir, gathered.recorded_wp_ids, owned=owned))
 
     # read-side-seam-primary-primitive-closure-01KYKMMT WP05/FR-015 (#2824
     # residual — the functional defect was already fixed in 6923d1d40; only
