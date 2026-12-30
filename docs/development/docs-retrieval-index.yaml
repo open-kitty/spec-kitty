@@ -3003,6 +3003,7 @@ pages:
     - {slug: "amendment-2026-12-19-the-companion-wheel-and-the-install-slot-are-retired", text: "Amendment 2026-12-19: the companion wheel and the install slot are retired", level: 2}
     - {slug: "amendment-2026-12-25-the-services-own-status-ledgers-d-6-is-superseded", text: "Amendment 2026-12-25: the services own status ledgers; D-6 is superseded", level: 2}
     - {slug: "amendment-2026-12-29-core-reads-and-writes-status-through-the-services", text: "Amendment 2026-12-29: Core reads and writes status through the services", level: 2}
+    - {slug: "amendment-2026-12-30-the-python-oracle-and-the-lock-interop-peer-leave-core-d-7", text: "Amendment 2026-12-30: the Python oracle and the lock-interop peer leave Core (D-7)", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-the-docsite-is-built-with-doc-kitty.md"
     title: "ADR: the docsite is built with doc-kitty, consumed as a pinned git dependency, at directory URLs with every legacy URL redirected"
     divio_type: "none"
