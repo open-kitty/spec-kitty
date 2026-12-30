@@ -217,6 +217,14 @@ def test_untracked_paths_reads_only_the_given_exclude_file(tmp_path: Path) -> No
     assert paths == (P("svc/.codex/config.toml"),)
 
 
+def test_unstaged_paths_counts_only_the_named_ignore_files(tmp_path: Path) -> None:
+    with _stub(b"kept/a b\x00") as run:
+        paths = listing.unstaged_paths(tmp_path, ignore_file_name=".gitignore", pathspecs=("kept",))
+    argv = _argv(run)
+    assert "--exclude-per-directory=.gitignore" in argv and "--exclude-standard" not in argv
+    assert paths == (P("kept/a b"),)
+
+
 def test_changed_paths(tmp_path: Path) -> None:
     with _stub(b"a b/f\x00") as run:
         assert listing.changed_paths(tmp_path, "A", "B", cached=True, diff_filter="U") == (P("a b/f"),)

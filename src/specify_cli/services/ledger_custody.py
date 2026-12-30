@@ -23,6 +23,7 @@ outstanding, and ``spec-kitty service status`` shows what is (:func:`custody_sta
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import sys
 import tempfile
@@ -34,6 +35,7 @@ from typing import Any
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
+from kernel.git import GitPath, unstaged_paths
 from kernel.git.remote import RemoteUnreachable, configured_remotes, no_prompt_env, remote_heads, tracking_ref
 from kernel.git.runner import GitCommandError
 from kernel.git_topology import GitTopologyError, git_toplevel
@@ -144,25 +146,23 @@ def _commit(layout: ServiceLayout) -> None:
         advance_branch_ref_for_commit(layout.root, worktree, LEDGER_BRANCH, commit, expected_old_sha=head, env=env, message=f"commit: {_MESSAGE}")
 
 
-def _changed_paths(worktree: Path) -> bytes:
-    """The files of the storage directory that are new, changed or gone, NUL-separated.
+def _changed_paths(worktree: Path) -> tuple[GitPath, ...]:
+    """The files of the storage directory that are new, changed or gone.
 
     Only the ignore file the write service keeps in that directory counts. A rule of the user's or of this
     clone (``*.jsonl`` in a global ignore file or in ``info/exclude``) is not about these files, and following
     it would leave history out of git without a word.
     """
-    listed: bytes = ledger_git(
-        worktree, "ls-files", "-z", "--others", "--modified", "--deleted", "--deduplicate", "--exclude-per-directory=.gitignore", "--", STORAGE_DIRECTORY
-    ).stdout
-    return listed
+    changed: tuple[GitPath, ...] = unstaged_paths(worktree, ignore_file_name=".gitignore", pathspecs=(STORAGE_DIRECTORY,), env=ledger_git_env())
+    return changed
 
 
-def _stage(worktree: Path, paths: bytes) -> None:
+def _stage(worktree: Path, paths: tuple[GitPath, ...]) -> None:
     if not paths:
         return
     with tempfile.TemporaryDirectory(prefix="spec-kitty-ledgers-") as scratch:
         listing = Path(scratch) / "paths"
-        listing.write_bytes(paths)
+        listing.write_bytes(b"".join(os.fsencode(path.as_posix()) + b"\0" for path in paths))
         # --force: the ignore rules were already judged by _changed_paths.
         ledger_git(worktree, "--literal-pathspecs", "add", "--force", f"--pathspec-from-file={listing}", "--pathspec-file-nul")
 
@@ -206,8 +206,11 @@ def _publish(layout: ServiceLayout, checkout: Path) -> None:
     tip = ledger_git_text(layout.ledger_worktree, "rev-parse", _LEDGER_REF)
     # From the checkout: git resolves a remote's relative path against the directory it runs in.
     # The project's pre-push hook is about its source tree, as its commit hooks are.
+    # The fetch refspec makes git note what it pushed, also in a clone that fetches one branch only.
     pushed = ledger_git(
         checkout,
+        "-c",
+        f"remote.{remote}.fetch=+{_LEDGER_REF}:{tracking_ref(remote, LEDGER_BRANCH)}",
         "push",
         "--quiet",
         "--no-verify",
@@ -221,9 +224,6 @@ def _publish(layout: ServiceLayout, checkout: Path) -> None:
     )
     if pushed.returncode != 0:
         _explain_rejection(layout, checkout, remote, pushed.stderr.decode("utf-8", "replace"))
-        return
-    # git does this itself, except in a clone that fetches one branch only.
-    ledger_git(checkout, "update-ref", tracking_ref(remote, LEDGER_BRANCH), tip)
 
 
 def _explain_rejection(layout: ServiceLayout, root: Path, remote: str, stderr: str) -> None:

@@ -623,6 +623,23 @@ def untracked_paths(
     return parse_paths_z(_git(cwd, args, pathspecs, glob=glob, env=env, timeout=timeout))
 
 
+def unstaged_paths(
+    cwd: Path,
+    *,
+    ignore_file_name: str,
+    pathspecs: Sequence[str] = (),
+    glob: bool = False,
+    env: Env = None,
+    timeout: float | None = None,
+) -> tuple[GitPath, ...]:
+    """Paths that are new, changed or gone against the index, where only the ignore files called *ignore_file_name* count.
+
+    Neither ``info/exclude`` nor a user's global ignore file hides anything here.
+    """
+    args = ["ls-files", "--others", "--modified", "--deleted", "--deduplicate", "--full-name", "-z", f"--exclude-per-directory={ignore_file_name}"]
+    return parse_paths_z(_git(cwd, args, pathspecs, glob=glob, env=env, timeout=timeout))
+
+
 def index_entries(
     cwd: Path,
     *,

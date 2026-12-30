@@ -31,6 +31,7 @@ from kernel.git.remote import resolve_remote, tracking_ref
 from kernel.git.runner import GitCommandError, GitResult, run_git
 from kernel.git_anchor import GIT_REDIRECT_ENV
 from kernel.locks import LockAcquireTimeout, anchored_lock_path, machine_file_lock
+from specify_cli.git.ref_advance import RefAdvanceError, advance_branch_ref
 from specify_cli.git.worktree_listing import worktree_entries
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode, remedy_for
 from specify_cli.services.launch_protocol import STORAGE_DIRECTORY
@@ -132,6 +133,17 @@ def _follow_a_move(root: Path, worktree: Path, git_common_dir: Path) -> None:
     ledger_git(root, "worktree", "repair", str(worktree))
 
 
+class _NoLedgerYet:
+    """What a ledger worktree without any ledger may lose: the ignore file the write service makes there as it starts."""
+
+    def is_disposable(self, path: str) -> bool:
+        return path == f"{STORAGE_DIRECTORY}/.gitignore"
+
+    def for_checkout(self, repo_root: Path, worktree: Path) -> _NoLedgerYet:
+        del repo_root, worktree  # the branch is checked out in the ledger worktree only
+        return self
+
+
 def _take_up_published_history(root: Path, worktree: Path) -> None:
     """Move a branch that holds no ledger yet to the remote's history, when this clone has fetched it since."""
     storage = worktree / STORAGE_DIRECTORY
@@ -141,9 +153,8 @@ def _take_up_published_history(root: Path, worktree: Path) -> None:
     if remote is None:
         return
     published = tracking_ref(remote, LEDGER_BRANCH)
-    newer = commit_exists(root, published) and ledger_git(worktree, "merge-base", "--is-ancestor", "HEAD", published, check=False).returncode == 0
-    if newer:
-        ledger_git(worktree, "reset", "-q", "--hard", published)
+    if commit_exists(root, published) and ledger_git(worktree, "merge-base", "--is-ancestor", "HEAD", published, check=False).returncode == 0:
+        advance_branch_ref(root, LEDGER_BRANCH, ledger_git_text(root, "rev-parse", published), env=ledger_git_env(), context=_NoLedgerYet())
 
 
 def ledger_lock(git_common_dir: Path) -> AbstractContextManager[object]:
@@ -169,7 +180,7 @@ def ensure_ledger_worktree(root: Path, git_common_dir: Path) -> None:
                 # An earlier start was stopped halfway; no service has run on it yet, so nothing there is newer.
                 ledger_git(worktree, "read-tree", "--reset", "-u", "HEAD")
             _take_up_published_history(root, worktree)
-    except (GitCommandError, LockAcquireTimeout, OSError) as exc:
+    except (GitCommandError, RefAdvanceError, LockAcquireTimeout, OSError) as exc:
         detail = exc.stderr.strip() if isinstance(exc, GitCommandError) else str(exc)
         raise ServiceRefusal(
             ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE,
