@@ -246,6 +246,10 @@ def test_sdist_excludes_the_mission_status_service_and_the_contract_tree(build_a
     leaked = [path for path in rooted if path.startswith(("services/", "contracts/")) or path in {"services", "contracts"}]
 
     assert not leaked, f"Source dist contains the service or contract tree: {leaked[:10]}"
+    # The candidate custody service is a Gradle project with its own release line; its LICENSE matched the bare
+    # ``LICENSE`` include until ``execution-service/**`` was excluded.
+    custody = [path for path in rooted if path.startswith("execution-service/")]
+    assert not custody, f"Source dist contains the execution service: {custody[:10]}"
     assert any(path.startswith("src/specify_cli/") for path in rooted), "Source dist is missing the specify_cli package (positive control failed)"
     assert "pyproject.toml" in rooted, "Source dist root has no pyproject.toml (the anchoring assumption failed)"
 
