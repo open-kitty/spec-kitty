@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
     from runtime.next.mission_definition import MissionDefinition
     from runtime.next.transition_actions import TransitionAction
+    from specify_cli.core.execution_grants import ExecutionGrant
     from specify_cli.status.guards.asset_runner import ActionRequest, AssetActionOutcome, AssetExecutable
     from specify_cli.status.outcome_facts import MoveAttempt
 
@@ -277,12 +278,15 @@ def _perform_one(action: TransitionAction, index: int, context: ActionContext, a
     prepared = _run_inputs(action, context)
     if isinstance(prepared, str):  # cannot happen after check_executable; kept truthful
         return ActionOutcome(action, "failed", prepared)
-    executable, request = prepared
+    executable, request, grant = prepared
     runner = context.runner
     if runner is None:
         from specify_cli.status.guards.asset_runner import run_asset_action  # noqa: PLC0415
 
         runner = run_asset_action
+    from specify_cli.status.guards.run_warning import warn_pack_code_runs  # noqa: PLC0415
+
+    warn_pack_code_runs("run action", request.asset.id, executable, grant)
     result = runner(executable, request, timeout_seconds=context.timeout_seconds)
     if result.kind == "done":
         return ActionOutcome(action, "succeeded", "the asset exited 0")
@@ -303,8 +307,8 @@ def _perform_recorded(action: TransitionAction, index: int, context: ActionConte
     )
 
 
-def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[AssetExecutable, ActionRequest] | str:
-    """The executable and action/1 request of a ``run`` action, or why it cannot run here."""
+def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[AssetExecutable, ActionRequest, ExecutionGrant] | str:
+    """The executable, the action/1 request and the grant of a ``run`` action, or why it cannot run here."""
     from runtime.next.mission_definition import ASSETS_DIRNAME, MissionDefinitionError, asset_executable, asset_reference  # noqa: PLC0415
     from specify_cli.core.execution_grants import recorded_grant  # noqa: PLC0415 -- core imports the status package
     from specify_cli.status.guards.asset_runner import ActionRequest, AssetExecutable, PackRef  # noqa: PLC0415
@@ -339,7 +343,7 @@ def _run_inputs(action: TransitionAction, context: ActionContext) -> tuple[Asset
     except ValueError as exc:
         return f"cannot be given its action/1 input ({exc})"
     executable = AssetExecutable(runtime=spec.runtime, min_version=spec.min_version, entry=spec.entry, assets_dir=assets_dir, args=spec.args)
-    return executable, request
+    return executable, request, grant
 
 
 @dataclass

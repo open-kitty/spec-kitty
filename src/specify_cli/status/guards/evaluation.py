@@ -14,7 +14,8 @@ caller does, is the caller's. It dispatches on the guard's implementation:
 **Where side effects begin.** :func:`run_asset_guard_on` and :func:`asset_verdicts_for_edges`
 run pack code (``asset_runner.run_asset_guard``: a child process with the guard/1 input on
 stdin) when, and only when, the Mission's recorded copy carries the project's execution
-grant (FR-007). Without one the outcome is ``unauthorised`` and nothing is run.
+grant (FR-007). Without one the outcome is ``unauthorised`` and nothing is run. Each run is
+announced on stderr first (:mod:`.run_warning`).
 
 The four outcomes stay distinct (FR-006; :data:`REFUSAL_CODES`): ``passed``
 (:attr:`GuardResult.PASS`) admits the move; ``failed`` (``FAIL``, ``GUARD_FAILED``),
@@ -37,6 +38,7 @@ from typing import TYPE_CHECKING
 
 from specify_cli.status.guards.builtins import BUILTINS, GuardResult
 from specify_cli.status.guards.context import GuardInputs, TransitionEdge
+from specify_cli.status.guards.run_warning import warn_pack_code_runs
 
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import GuardDefinition, GuardEntry
@@ -215,6 +217,7 @@ def run_asset_guard_on(
         from specify_cli.status.guards.asset_runner import run_asset_guard  # noqa: PLC0415
 
         runner = run_asset_guard
+    warn_pack_code_runs("guard", guard.id, executable, grant)
     outcome = runner(executable, request, timeout_seconds=guard.timeout_seconds)
     return AssetVerdict(_RUNNER_KINDS[outcome.kind], findings=tuple(_finding_text(finding) for finding in outcome.findings), cause=outcome.cause)
 

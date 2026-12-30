@@ -287,6 +287,7 @@ def test_a_granted_run_action_that_exits_0_is_given_the_action_1_input_and_the_m
     assert [fact["result"] for fact in recorded_facts(feature_dir, "progression_outcome")] == ["taken"]
     (given,) = _runs(repo)
     assert given["interface"] == "action/1"
+    assert "about to run code from pack 'software-dev'" in result.stderr and "run action 'record-action'" in result.stderr
     assert given["definition"]["from"] == "in_progress" and given["definition"]["to"] == "blocked"
     assert given["definition"]["event"] == "block" and given["definition"]["lifecycle"]["id"] == "work-package"
     assert given["config"] == {"exit": 0} and given["parameters"]["work_package_id"] == "WP01"

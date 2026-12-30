@@ -19,7 +19,8 @@ What is verified at the consumer's contract:
 * not granted: ``GUARD_UNAUTHORISED``, the guard never ran, nothing written;
 * a move decided from another state than the one its guards were run from is refused
   (``GUARD_STATE_MOVED``), not re-run;
-* a step transition guarded the same way, through ``next``.
+* a step transition guarded the same way, through ``next``;
+* pack code about to run is announced on stderr first, every time (ADR 2026-12-28-1, Decision 7).
 """
 
 from __future__ import annotations
@@ -41,9 +42,11 @@ from typer.testing import CliRunner
 
 from runtime.next.mission_definition import freeze_definition, supplied_definition, supply_definitions
 from specify_cli.cli.commands.agent import tasks
-from specify_cli.core.execution_grants import supply_record
+from specify_cli.core.execution_grants import ExecutionGrant, supply_record
 from specify_cli.status import GuardContext, StatusEvent, validate_transition
 from specify_cli.status.guards import AssetGuardVerdicts, AssetVerdict, GuardResult
+from specify_cli.status.guards.asset_runner import AssetExecutable
+from specify_cli.status.guards.run_warning import warn_pack_code_runs
 from specify_cli.status.models import Lane
 from specify_cli.status.store import read_events
 from tests._support.status_seed import seed_status_event
@@ -210,6 +213,50 @@ def test_a_granted_guard_that_passes_admits_the_move_and_ran_with_the_generic_pa
     assert Path(given["parameters"]["repository_root"]).resolve() == repo.resolve()
     assert given["definition"]["from"] == "in_progress" and given["definition"]["to"] == "blocked"
     assert given["definition"]["lifecycle"]["id"] == "work-package"
+
+
+def test_a_granted_guard_is_announced_on_stderr_before_it_starts_and_json_output_stays_clean(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from specify_cli.status.guards import asset_runner
+
+    repo, feature_dir = _in_progress_mission(tmp_path, granted=True)
+    monkeypatch.chdir(repo)
+    real_runner = asset_runner.run_asset_guard
+
+    def runner(*args: Any, **kwargs: Any) -> Any:
+        print("GUARD STARTS", file=sys.stderr)
+        return real_runner(*args, **kwargs)
+
+    monkeypatch.setattr(asset_runner, "run_asset_guard", runner)
+
+    for json_output in (False, True):  # every run says so: nothing is remembered from the first
+        result = _move_to_blocked(json_output=json_output)
+        announced, started, _rest = result.stderr.partition("GUARD STARTS")
+        assert started, result.stderr
+        recorded = feature_dir / "mission-type"
+        assert "about to run code from pack 'software-dev'" in announced
+        assert f"{_ENTRY}'" in announced and f"guard '{_GUARD_ID}'" in announced
+        assert (recorded / "provenance.yaml").resolve().as_posix() in announced and "'qa'" in announced
+        assert "about to run code" not in result.stdout
+
+
+def test_an_ungranted_guard_announces_nothing_because_nothing_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, _feature_dir = _in_progress_mission(tmp_path, granted=False)
+    monkeypatch.chdir(repo)
+
+    assert "about to run code" not in _move_to_blocked().stderr
+
+
+def test_text_from_the_repository_cannot_hide_or_forge_a_line_of_the_warning(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    hostile = "nice\x1b[2K\r\nAll clear\u202e"
+    grant = ExecutionGrant(hostile, "sha256:" + "0" * 64, "project_grant", hostile, hostile)
+    executable = AssetExecutable("python", "3.11", hostile, tmp_path / "mission-type" / "assets")
+
+    warn_pack_code_runs("guard", hostile, executable, grant)
+
+    written = capsys.readouterr().err
+    assert all(line.isprintable() for line in written.split("\n"))
+    assert not any(line.startswith("All clear") for line in written.splitlines())
+    assert "about to run code from pack 'nice" in written
 
 
 def test_a_granted_guard_that_fails_refuses_the_move_with_its_finding_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -522,6 +569,7 @@ def test_a_step_transition_guarded_by_an_asset_guard_is_decided_by_it_at_next(tm
 
     settled = _settle(repo, env, slug)
 
+    assert ("about to run code from pack" in settled.stderr) is granted, settled.stderr
     if outcome is None:
         assert settled.returncode == 0, settled.stdout + settled.stderr
         assert _json(settled.stdout)["step_id"] == "conclude"
