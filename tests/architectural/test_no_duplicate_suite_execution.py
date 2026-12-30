@@ -190,6 +190,10 @@ NON_CHANGE_TRIGGERED_WORKFLOWS: dict[str, str] = {
         "Releases and dispatches docs-pages.yml when it is stale. It runs no test suite and no "
         "PR event can start it."
     ),
+    "execution-service-release.yml": (
+        "tags-only push (custody-v*) + workflow_dispatch: a publication event of the custody service's own "
+        "release line, not a change. It runs Gradle, never pytest."
+    ),
 }
 
 # An authorised job runs the suite exactly once PER LEG (a leg is one static

@@ -1,0 +1,65 @@
+# Builds and tests execution-service/ (the candidate undertaking custody service: a self-contained
+# Gradle project, Java 25) when a change touches it. `./gradlew build` compiles with -Werror, runs
+# the project's tests and builds the jar; Gradle verifies its own distribution
+# (gradle-wrapper.properties, sha256) and every dependency (gradle/verification-metadata.xml).
+#
+# Reported, not required: no branch-protection rule and no aggregate gate (`router-gate`,
+# `aggregate-gate`) names this workflow. The trigger is path-filtered, so a required check here
+# would never report on a pull request that does not touch execution-service/.
+#
+# ci-router.yml has no filter group for execution-service/**: the path matches no group there, and
+# the router's fail-closed catch-all reads src/** only, so such a change selects no Python shard.
+name: execution-service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'execution-service/**'
+      - '.github/workflows/execution-service.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'execution-service/**'
+      - '.github/workflows/execution-service.yml'
+
+concurrency:
+  group: execution-service-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions:
+  contents: read
+
+# Fork guard: automated runs (schedule, push to main, workflow_run) are core-repo
+# only. On a fork the guarded jobs skip; pull_request and workflow_dispatch still
+# run everywhere. Pinned by tests/ci/test_fork_guard.py.
+jobs:
+  build:
+    name: build (Gradle, Java 25)
+    if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and test
+        working-directory: execution-service
+        run: ./gradlew --no-daemon build
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: execution-service-test-reports
+          path: |
+            execution-service/*/build/reports/tests/
+            execution-service/*/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

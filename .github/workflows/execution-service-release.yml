@@ -1,0 +1,209 @@
+# PROPOSAL, not yet exercised: no custody-v* tag exists and this workflow has never run.
+#
+# Publishes the undertaking custody service of execution-service/ on its own release line: a tag
+# custody-vX.Y.Z[-pre] on a commit of main builds the jar, and a GitHub Release of that tag carries
+#   undertaking-custody-api-<version>.jar      the deployable (Java 25)
+#   undertaking-custody-openapi-<version>.yaml the bundled contract document the jar serves
+#   SHA256SUMS                                 the sha256 of both
+# with build provenance attested for both files. Modeled on spec-kitty-events' service-release.yml.
+#
+# Decoupled from Core's releases: release.yml runs on 'v*.*.*' tags, which a custody-v* tag does not
+# match, and this workflow runs on nothing else. The release is never marked "latest", so the
+# repository's latest release stays a Core release.
+#
+# One version: the Gradle project's own. The build is not told the tag's version; the tag must name
+# the version the build produced, or nothing is published.
+# TODO(execution-service): execution-service/build.gradle.kts sets `version = "0.1.0-SNAPSHOT"` and
+# takes no version property, and a tag push refuses a -SNAPSHOT version, so no custody-v* tag can be
+# published yet. The first release sets the version in the build (a release pull request, as
+# spec-kitty-events does) or gives the build a version property; decide which, then drop this note.
+#
+# A manual run (workflow_dispatch) is a rehearsal: it builds and assembles the assets under the tag
+# it is given (a -SNAPSHOT version included) and uploads them as the artifact
+# `execution-service-release`. Nothing is published.
+#
+# Jobs: build (read-only) -> publish (tag push only; the only job with a write token).
+name: execution-service release
+
+on:
+  push:
+    tags:
+      - 'custody-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to rehearse (custody-vX.Y.Z[-pre]). Nothing is published.'
+        required: true
+        type: string
+
+# A release is never cancelled halfway: a second run for the same tag waits.
+concurrency:
+  group: execution-service-release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Fork guard: automated runs (schedule, push to main, workflow_run) are core-repo
+# only. On a fork the guarded jobs skip; pull_request and workflow_dispatch still
+# run everywhere. Pinned by tests/ci/test_fork_guard.py.
+jobs:
+  build:
+    name: build the release assets
+    if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LC_ALL: C.UTF-8
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      ver: ${{ steps.tag.outputs.ver }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      # Full history: the ancestor check reads origin/main.
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag and derive the version
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSHED: ${{ github.ref_name }}
+          REHEARSED: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = push ]; then tag="$PUSHED"; else tag="$REHEARSED"; fi
+          if ! printf '%s' "$tag" | grep -Eq '^custody-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::'$tag' is not a custody release tag (custody-vX.Y.Z[-pre])"
+            exit 1
+          fi
+          ver="${tag#custody-v}"
+          case "$ver" in
+            *-SNAPSHOT)
+              if [ "$EVENT" = push ]; then
+                echo "::error::$ver is a snapshot version: a snapshot is never released"
+                exit 1
+              fi
+              ;;
+          esac
+          case "$ver" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          {
+            echo "tag=$tag"
+            echo "ver=$ver"
+            echo "prerelease=$prerelease"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+      # A tag can be pushed on any commit; only a commit on main (so, reviewed) is released. Fails closed.
+      - name: Require the tagged commit to be on main
+        if: github.event_name == 'push'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not an ancestor of origin/main: tag a commit that is on main"
+            exit 1
+          fi
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+      # SOURCE_DATE_EPOCH is the commit's time, so the jar's build date is the commit's and a
+      # rebuild of the same commit can be compared with the released jar.
+      - name: Build and test
+        working-directory: execution-service
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          ./gradlew --no-daemon build
+      - name: Assemble the release assets
+        env:
+          VER: ${{ steps.tag.outputs.ver }}
+        run: |
+          set -euo pipefail
+          jar="execution-service/custody-api/build/libs/undertaking-custody-api-$VER.jar"
+          contract="execution-service/custody-api/build/contract/openapi.yaml"
+          if [ ! -f "$jar" ]; then
+            echo "::error::the build did not write $jar: the tag's version ($VER) is not the Gradle project's version"
+            ls execution-service/custody-api/build/libs
+            exit 1
+          fi
+          mkdir dist
+          cp "$jar" dist/
+          cp "$contract" "dist/undertaking-custody-openapi-$VER.yaml"
+          (cd dist && sha256sum "undertaking-custody-api-$VER.jar" "undertaking-custody-openapi-$VER.yaml" > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: execution-service-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can write: it builds nothing, only checks and publishes what `build` built.
+  publish:
+    name: publish the GitHub Release
+    needs: [build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: execution-service-release
+          path: dist
+      - name: Check every asset against SHA256SUMS
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+      # Build provenance for every asset SHA256SUMS lists. Verify a download with:
+      #   gh attestation verify <asset> --repo open-kitty/spec-kitty \
+      #     --signer-workflow open-kitty/spec-kitty/.github/workflows/execution-service-release.yml
+      - name: Attest the build provenance of the assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      # The assets are those of the commit `build` checked. A tag moved or re-pushed since names
+      # another commit, and nothing is published.
+      - name: Check the tag still names the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BUILT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          read -r type sha < <(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          if [ "$type" = tag ]; then sha="$(gh api "repos/$REPO/git/tags/$sha" --jq .object.sha)"; fi
+          if [ "$sha" != "$BUILT" ] || [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG now names $sha, but the assets were built from $BUILT"
+            exit 1
+          fi
+      # --verify-tag refuses a tag missing on the remote; an existing release of the tag fails the
+      # step, so a release is never replaced. Never "latest": that marker belongs to Core's releases.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VER: ${{ needs.build.outputs.ver }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--latest=false)
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          {
+            echo "Undertaking custody ${VER}: the read-only custody service jar (Java 25) and the contract document it serves."
+            echo
+            echo "A candidate service, released on its own line. It is not part of the spec-kitty-cli wheel and no CLI command uses it."
+            echo
+            echo "Check a download with: sha256sum --check --ignore-missing SHA256SUMS"
+            echo "Check its provenance with: gh attestation verify <asset> --repo ${REPO} --signer-workflow ${REPO}/.github/workflows/execution-service-release.yml"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TAG" "${flags[@]}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/SHA256SUMS "dist/undertaking-custody-api-$VER.jar" "dist/undertaking-custody-openapi-$VER.yaml"
