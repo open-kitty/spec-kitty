@@ -32,7 +32,7 @@ ACCEPTED, LANDED, EXCLUDED = "blocked", "approved", "done"
 _PATHS = {"WP01": WP01_PATH, "WP02": WP02_PATH}
 
 
-def _mission(tmp_path: Path, *, shared_lane: bool = False, wp02_depends_on_wp01: bool = False) -> CoordMission:
+def _mission(tmp_path: Path, *, shared_lane: bool = False, wp02_depends_on_wp01: bool = False, declares_exclusion: bool = True) -> CoordMission:
     """Two work packages, claimed and with one commit each; nothing is submitted yet."""
     mid8 = "01M8702Z"
     mission_id, slug = (mid8 + "0" * 26)[:26], f"terminus-{mid8}"
@@ -52,7 +52,7 @@ def _mission(tmp_path: Path, *, shared_lane: bool = False, wp02_depends_on_wp01:
     lanes_fixture._init_repo(repo, "develop")
     (repo / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     (mission.feature_dir / "tasks").mkdir(parents=True)
-    record_renamed(mission.feature_dir)
+    record_renamed(mission.feature_dir, declares_exclusion=declares_exclusion)
     lanes_fixture._write_meta(mission, "develop")
     manifest = post_approval_support._lane_manifest(slug, mission_id, branch, "develop")
     if shared_lane or wp02_depends_on_wp01:
@@ -137,6 +137,31 @@ def test_work_kept_out_that_an_accepted_branch_carries_is_refused(tmp_path: Path
         assert f"is work of WP01, which is in {state!r} and is kept out of the landing" in output, output
     assert "WP01" in output
     assert (mission.rev("develop"), _state(mission, "WP02")) == (before, (ACCEPTED, Standing.ACCEPTED))
+
+
+@pytest.mark.parametrize("arrangement", ["shared_lane", "wp02_depends_on_wp01"])
+def test_work_that_ended_undeclared_is_refused_while_a_branch_holds_it(tmp_path: Path, arrangement: str) -> None:
+    """Charter ADR-0099, decision 3: no landing, no landing step in this run and no declared exclusion; the refusal names it."""
+    mission = _mission(tmp_path, declares_exclusion=False, **{arrangement: True})
+    before = mission.rev("develop")
+    _exclude(mission, "WP01")
+
+    code, output = _consolidate(mission)
+
+    assert code == 1, output
+    assert f"INCORPORATION_UNDECLARED: WP01 is in state {EXCLUDED!r}" in output, output
+    assert WP01_PATH in output
+    assert (mission.rev("develop"), _state(mission, "WP02")) == (before, (ACCEPTED, Standing.ACCEPTED))
+
+
+def test_work_that_ended_undeclared_off_the_landing_branches_does_not_stop_it(tmp_path: Path) -> None:
+    mission = _mission(tmp_path, declares_exclusion=False)
+    _exclude(mission, "WP02")
+
+    code, output = _consolidate(mission)
+
+    assert code == 0, output
+    assert (_on_target(mission, "WP01"), _on_target(mission, "WP02")) == (True, False)
 
 
 def test_a_commit_after_acceptance_is_refused(tmp_path: Path) -> None:
