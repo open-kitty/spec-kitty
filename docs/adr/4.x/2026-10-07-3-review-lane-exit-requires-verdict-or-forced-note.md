@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-07'
-updated: '2026-10-07T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 **Status:** Accepted
@@ -47,3 +47,7 @@ A work package in `in_review` or `approved` holds a reviewer's claim or verdict.
 - An unforced `move-task` out of `in_review` to a lane other than `planned`, `in_progress` or an approval no longer gets a minted `changes_requested` result; the FSM refuses it for want of a review result, and the route is `--force --note`.
 - The rule judges the request, not the log: a reason of any non-blank text satisfies it. The note is evidence for the audit trail, not a check that the reason is true.
 - Reversible only by a new decision; the cross-surface test in `tests/specify_cli/cli/commands/agent/test_approval_after_forced_review_exit.py` fails when any surface bypasses the pipeline rule.
+
+## Amendment 2026-12-30: decision 6 is withdrawn (#8702)
+
+A forced move into the accepted state bounds the approved claim like any other acceptance (Operator ruling, 26 December 2026; ADR [2026-10-04-5](2026-10-04-5-approval-stamp-bounds-the-approved-claim.md), Amendment 2026-12-30). The rule that a forced exit from review needs a note stands.

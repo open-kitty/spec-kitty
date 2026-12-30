@@ -1,0 +1,3 @@
+- **`spec-kitty mission cancel <handle> --reason "..."` cancels a whole Mission** (#8702). No work package moves and no branch is touched; later moves, starts, acceptance and consolidation are refused with `MISSION_CANCELLED` until `spec-kitty mission reopen`.
+- **`spec-kitty agent tasks discontinue <WP> --reason "..."` stops one work package without moving it** (#8702). It keeps its state, nobody is handed it, the work packages that depend on it are freed, and `consolidate` refuses a branch that still holds its work. `--resume` takes it up again.
+- **Status rows say where a work package stands** (#8702). Each row carries `incorporation`: `open`, `accepted`, `landed`, `excluded`, `on_hold`, `ended`, `concluded` or `discontinued`.

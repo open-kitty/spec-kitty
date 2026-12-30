@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-11-08'
-updated: '2026-12-29T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 # Work-package windows are recorded at the opening transition
@@ -851,3 +851,9 @@ name. An unreadable status log counts as spent.
 ## Amendment 2026-12-29: status is recorded in the Mission's ledger
 
 No commit introduces a status row any more, so the range that was derived from committed status events (rulings Q10 and Q12) is retired. A planning-lane work package's moves record their stamps since #8630 and its range is read from them; one without stamps has no range, says why, and the review proceeds. See ADR [2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.
+
+## Amendment 2026-12-30: window stamps are read on every topology, from what the recorded steps move (#8702)
+
+Ruling Q8's stripping of `lane_head` and `wp_window` for a commit-to-target `single_branch` Mission (Amendment 2026-11-12) is retired: consolidation reads those stamps. One verdict changes: work kept out of the landing that is live on the target branch is refused at the claim, and clears once it is reverted. The stamps of planning-lane work packages are still dropped (`consolidation/shared_branch_stamps.py`), because their branch is shared.
+
+Which moves open, submit and review a window is read from what the Mission's recorded steps move (`status/work_states.py`), never from the names `claimed`, `in_progress` or `for_review`.

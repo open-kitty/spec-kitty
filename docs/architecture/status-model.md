@@ -385,7 +385,7 @@ operator's behalf records the same four keys with `role: "system"`:
 | a lane recovery catch-up | `recovery` |
 | the consolidation approval replay and done mark, and the done-write refusal probe (a dry request that is never persisted) | `merge` |
 | the `--skip-review-artifact-check` override annotation | the resolved operator identity |
-| `--attest-approved-reviewed` and `--attest-canceled-superseded` | the resolved operator identity |
+| `--attest-canceled-superseded` | the resolved operator identity |
 | seeds the retired backfills (`migrate backfill-wp-status`, the verdict-provenance and runtime-state backfills) left in older logs | `migration:<id>` |
 
 `profile` and `model` are always `null` for a system write: there is no dispatch
@@ -448,6 +448,14 @@ seeds the retired runtime-state backfill left in older logs) never open, close o
 are not mixed never read this stamp -- the ordinary consolidation path is
 unchanged for them.
 
+**Which work packages these rules call approved or canceled** is read from the
+Mission's recorded lifecycle, never from the state's name. "Approved" is a state an
+`executor_action: land` edge leaves; "canceled" is a state that declares
+`incorporation: excluded`, or a work package an operator discontinued
+(`spec-kitty agent tasks discontinue`). Each served work-package row says which in its
+`incorporation` field (`status/standing.py`). See
+[definition-driven execution](definition-driven-execution.md#what-may-be-incorporated).
+
 **Verdict rules (summary).** For a mixed lane, the gate compares each canceled
 WP's own unsuperseded content against the target, and checks that every lane
 commit belongs to some WP's window:
@@ -480,9 +488,10 @@ verdict.
 **Operator-attested override (FR-012).** `spec-kitty consolidate
 --attest-canceled-superseded <WP> --attest-reason "<text>"` (the WP id is
 repeatable; the reason is required) records, through the canonical status
-write seam, a forced `canceled -> canceled` transition of that canceled WP
-carrying the actor, the reason, the timestamp, `reason_source: operator` and
-`policy_metadata.attestation: canceled_superseded`. For an attested WP the
+write seam, an annotation about that WP carrying the actor, the reason, the
+timestamp, the operator authority it was made under and
+`policy_metadata.attestation: canceled_superseded`. It moves nothing: the WP
+keeps its state. For an attested WP the
 gate lifts the attribution-evidence and "merged with an independent change"
 REFUSEs. For the closed world the attestation is bounded in time: its own
 `lane_head` stamp exempts the lane commits made up to it, and a straggler

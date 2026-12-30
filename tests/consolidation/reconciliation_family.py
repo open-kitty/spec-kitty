@@ -77,10 +77,7 @@ RECONCILIATION_FAMILY: tuple[ModuleType, ...] = (
 # forecast.py import reconciliation names directly, so a family-only patch does
 # not reach their bindings). A new by-name consumer must be added here.
 #
-# Deliberately NOT listed (review cycle 1): approved_attestation.py (binds
-# _APPROVED_MEMBERSHIP_LANES, _bound_approved_wp_ids, _bound_lanes,
-# _closed_world_anchors, _is_bookkeeping, _lane_branch_for, _planning_prefix
-# and approval_stamp_anchors through a relative import), resolve.py (binds
+# Deliberately NOT listed (review cycle 1): resolve.py (binds
 # write_post_fix_marker) and run_state.py (binds ApprovedWpCommitSet and
 # VerifyResult). They do bind reconciliation names by name, but no name any
 # test in the corpus patches is bound by them today, so listing them would

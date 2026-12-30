@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-09-29'
-updated: '2026-11-26T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 ## Context and Problem Statement
@@ -862,3 +862,8 @@ red-first reproduction, marker removed) and `tests/consolidation/test_squash_tar
 (the forecast, a deletion on the target, and the two cases that must pass: a tool-made clean
 merge and a resolution keeping the target's version) and
 `tests/consolidation/test_squash_target_presence_scenarios_7862.py` (the review's scenarios).
+
+## Amendment 2026-12-30: kept-out work is what the recorded lifecycle declares (#8702)
+
+- **Which work packages.** "Canceled" in this ADR means a work package kept out of the landing: its state declares `incorporation: excluded` in the Mission's recorded lifecycle, or an operator discontinued it. The name `canceled` decides nothing. Work that ended without landing in a state that declares neither is refused with `INCORPORATION_UNDECLARED` while a branch holds it (Charter ADR-0099, decision 3).
+- **The FR-012 attestation moves nothing.** It is recorded as an annotation with the operator's reason, the authority it was made under and the branch head, no longer as a forced `canceled -> canceled` transition. What it lifts, and what it never lifts, is unchanged.

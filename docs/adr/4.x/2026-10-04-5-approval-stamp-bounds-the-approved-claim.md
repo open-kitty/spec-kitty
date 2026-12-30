@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-04'
-updated: '2026-12-29T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 **Status:** Accepted. Amendment 2026-11-25 accepted 2026-11-28 (#7860; [operator ruling on PR #7894](https://github.com/spec-kitty/spec-kitty/pull/7894#issuecomment-7244324247)).
@@ -703,3 +703,10 @@ implementation.
 ## Amendment 2026-12-29: status is recorded in the Mission's ledger
 
 No commit introduces a claim any more, so a planning work package's evidence window (`planning_evidence_window`) starts where its recorded work window (`policy_metadata.wp_window`) opens on the Mission branch. A window that cannot be read credits nothing, as before. See ADR [2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-29.
+
+## Amendment 2026-12-30: the bound reads the recorded lifecycle, and every acceptance stamps (#8702)
+
+- **Which states count.** The bound applies to the states an `executor_action: land` edge of the Mission's recorded lifecycle leaves, whatever they are called, and to no other. `approved` and `done` above are the foundation lifecycle's names for them.
+- **A forced acceptance is an acceptance.** The Follow-up of 2026-10-07 (#5721) is withdrawn: no classification of forced approvals, arbiter overrides or review evidence decides whether a stamp counts. The newest move into an accepted state is the bound (Operator ruling, 26 December 2026). What is given up: a forced approval over a lane nobody reviewed now moves the bound. The record keeps the force, the actor and the reason, and a lifecycle that wants a review on that edge names a guard for it.
+- **`--attest-approved-reviewed` is removed.** A work package whose acceptance recorded no lane commit is sent back and accepted again.
+- **The stamps of a Mission that commits to its target are read** like any other's. The planning-lane drop stays, in `consolidation/shared_branch_stamps.py`. A commit made straight on the target after the approval is still not judged there, because the target holds other people's commits too.

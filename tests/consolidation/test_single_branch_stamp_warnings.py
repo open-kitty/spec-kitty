@@ -181,8 +181,7 @@ def _to_claimed_review(slug: str, wp: str) -> None:
 def _forced_into_review(slug: str, wp: str) -> None:
     """The operator forces *wp* through ``for_review`` into ``in_review`` with no review claim.
 
-    Open Packs v0.6.0 approves only out of ``in_review``; a forced entry into it is never a review
-    claim (``approved_bound._is_forced_review_approval``), so an approval forced next records no review.
+    Open Packs v0.6.0 approves only out of ``in_review``.
     """
     code, out = _emit(slug, wp, "for_review", "alice", "--force", "--reason", "handed to review")
     assert code == 0, out

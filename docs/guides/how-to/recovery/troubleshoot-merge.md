@@ -290,21 +290,25 @@ Reconciliation refused (fail-closed) at claim time, before any change: LANE_MOVE
 |---|---|---|
 | `LANE_MOVED_AFTER_APPROVAL` | A commit was made on the lane after the WP was approved | Send the WP back with the printed `spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug>`, have it reviewed, approve it again, then re-run `consolidate`. This also applies to a fix made after approval |
 | `APPROVAL_STAMP_NOT_ON_LANE` | The lane was rewritten (amended or rebased) after approval | Same: send the WP back and approve it again |
-| `APPROVAL_STAMP_MISSING` | The approval recorded no lane commit. Every approval made with a release before 4.0.0rc5 is in this state | Approve the WP again, or attest it (below) |
+| `APPROVAL_STAMP_MISSING` | The approval recorded no lane commit. The lane branch was missing, for example | Same: send the WP back and approve it again |
 
-For `APPROVAL_STAMP_MISSING` only, you can attest that the lane as it stands is what was reviewed. Check the lane by hand first:
-
-```bash
-spec-kitty consolidate --mission <slug> --attest-approved-reviewed WP01 --attest-approved-reviewed WP02 --attest-reason "<what you checked>"
-```
-
-The attestation is recorded with your name and reason. It does not lift the other two codes.
+No attestation lifts any of the three.
 
 If a `--resume` is refused this way after an earlier attempt already moved the target, the message says so. Run `spec-kitty consolidate --abort` first: until then the local target holds content from the interrupted attempt.
 
 On a lane that holds both an approved and a canceled WP, `--attest-canceled-superseded` no longer covers work done after the approval. The approved WP must be approved again as well.
 
 The codes are defined in the [CLI reference](../../../api/cli-commands.md#spec-kitty-consolidate-exit-codes-and-refusal-codes). The attribution rules and the full verdict table are in the [status model](../../../architecture/status-model.md#commit-attribution-stamp-policy_metadatalane_head).
+
+### A branch holds work nobody said may land
+
+```text
+INCORPORATION_UNDECLARED: ...
+```
+
+A work package ended without landing, its work is still on a branch `consolidate` would land, and the state it ended in does not declare `incorporation: excluded`. The message names the work package and its state. Take the content out through a work package that is still to land: send that one back, revert the content there, have it approved again, then re-run. If the work package has no work left on the branch, `consolidate` does not ask.
+
+`LANDING_NOT_DECLARED` is different: the Mission's recorded lifecycle has no transition that carries `executor_action: land`, so `consolidate` cannot land any of it. Declare one in the definition and create the Mission from that.
 
 ### A merge on an approved lane was never reviewed
 

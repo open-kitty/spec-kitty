@@ -397,9 +397,8 @@ def _sole_active_mission_slug_or_none(repo_root: Path) -> str | None:
 
     ``agent tasks status`` defaults ``--mission`` to the one mission that is not
     completed -- not merged, and not with every WP terminal (an all-canceled
-    mission reads completed too, since its WPs are all terminal; there is no
-    mission-level cancel marker, so a never-started zero-WP mission still counts
-    as active) -- per the maintainer decision on #4677. Zero or
+    mission reads completed too, since its WPs are all terminal, and so does one
+    an operator cancelled; a never-started zero-WP mission still counts as active) -- per the maintainer decision on #4677. Zero or
     several active missions return ``None`` so the caller's existing
     ``--mission <slug> is required`` error fires (no silent fallback when
     ambiguous). A mission whose state cannot be read counts as active: an

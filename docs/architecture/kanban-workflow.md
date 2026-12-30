@@ -476,10 +476,9 @@ The ownership check compares agent *tools*, not full identities. It prevents a
 different agent from moving your WP by accident, but it does not prove that review
 was independent.
 
-An **arbiter override** is recorded only when someone deliberately overrules a
-rejection. That means forcing a rejected WP from `planned` straight to `approved` or
-`done`, with a note. The override counts after a rejection from either `for_review`
-or `in_review`.
+An arbiter who overrules a rejection forces the work package to its accepted state with a note.
+The history shows the rejection, then the forced move with its actor and reason; nothing else
+marks it, and it counts as an acceptance like any other.
 
 ### Users and Automation Can Override
 

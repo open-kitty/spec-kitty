@@ -1892,6 +1892,8 @@ _Task workflow commands for AI agents_
 │ mark-status          Record subtask status for one or more tasks.            │
 │ list-tasks           List tasks with optional lane filtering.                │
 │ add-history          Record a history note in the Mission's ledger.          │
+│ discontinue          Stop a work package's work without moving it: an        │
+│                      operator's decision, recorded with its reason.          │
 │ finalize-tasks       Parse tasks.md and inject dependencies into WP          │
 │                      frontmatter.                                            │
 │ map-requirements     Register requirement-to-WP mappings with immediate      │
@@ -1956,6 +1958,39 @@ _Task workflow commands for AI agents_
 │ --mission          <str>  Mission slug                                       │
 │ --json                    Output JSON format                                 │
 │ --help     -h             Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty agent tasks discontinue
+
+```
+ Usage: spec-kitty agent tasks discontinue [OPTIONS] {task_id}
+
+ Stop a work package's work without moving it: an operator's decision, recorded
+ with its reason.
+
+ The work package keeps its state. Nobody is handed it, it cannot be moved, and
+ consolidate refuses
+ work of it that is still live on a branch.
+
+ Examples:
+     spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --reason
+ "Superseded by WP05"
+     spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --resume
+ --reason "WP05 was dropped"
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    task_id      <str>  Work package ID (e.g., WP01) [required]             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --reason           <str>  Why its work stops, or goes on [required]       │
+│    --mission          <str>  Mission slug                                    │
+│    --actor            <str>  Who decides; defaults to the user               │
+│                              [default: user]                                 │
+│    --resume                  Take the work of a discontinued work package up │
+│                              again                                           │
+│    --json                    Output JSON format                              │
+│    --help     -h             Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -2310,10 +2345,9 @@ _Task workflow commands for AI agents_
 │    --skip-review-arti…                                  Override a rejected  │
 │                                                         latest review        │
 │                                                         artifact when        │
-│                                                         arbiter-approving;   │
-│                                                         requires --note and  │
-│                                                         records override     │
-│                                                         evidence.            │
+│                                                         approving; requires  │
+│                                                         --note and records   │
+│                                                         override evidence.   │
 │    --auto-commit            --no-auto-commit            Commit this move's   │
 │                                                         record (the          │
 │                                                         transition, its note │
@@ -2340,9 +2374,8 @@ _Task workflow commands for AI agents_
 │                                                         checkout for the     │
 │                                                         local review         │
 │                                                         lifecycle            │
-│                                                         (force/skip, done,   │
-│                                                         and arbiter modes    │
-│                                                         unsupported).        │
+│                                                         (force/skip and done │
+│                                                         modes unsupported).  │
 │    --help               -h                              Show this message    │
 │                                                         and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯

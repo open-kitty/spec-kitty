@@ -1,0 +1,2 @@
+- **Consolidation needs a lifecycle that declares `land`** (#8702). **Before:** a lifecycle without `executor_action: land` was consolidated along `approved -> done` anyway. **After:** `spec-kitty consolidate` refuses it with `LANDING_NOT_DECLARED` before anything moves. A `land` transition may now enter any state, not only `done`.
+- **`consolidate --attest-approved-reviewed` is removed** (#8702). **Before:** it stood in for an approval that recorded no lane commit. **After:** send the work package back and approve it again.

@@ -84,7 +84,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regress
 
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE")
 _STRATEGIES = pytest.mark.parametrize("strategy", ["squash", "merge"])
-_ATTESTATION_FLAGS = ("--attest-approved-reviewed", "--attest-canceled-superseded")
+_ATTESTATION_FLAGS = ("--attest-canceled-superseded",)
 _LANE_MOVED_AFTER_APPROVAL = "LANE_MOVED_AFTER_APPROVAL"
 _AUTO_REBASE_PREFIX = "refs/spec-kitty/auto-rebase/"
 _LANE_TIP_PREFIX = "refs/spec-kitty/lane-tip/"

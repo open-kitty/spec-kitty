@@ -112,7 +112,7 @@ Stable codes that appear in the output. Match on the code, not on the surroundin
 
 | Code | When | What to do |
 |---|---|---|
-| `APPROVAL_STAMP_MISSING` | A work package in the approved claim has no recorded approval stamp (its approval has no `lane_head`, for example one recorded before the stamp existed, or a work package forced to `done` with no `approved` transition), so the commit review approved cannot be determined. Exit code `1`, before any branch moves. | Move the work package back for review and approve it again, or check the lane by hand and re-run with `--attest-approved-reviewed <WP> --attest-reason "..."`. The message prints both as commands for your Mission, with one attest command that lists every unstamped work package. |
+| `APPROVAL_STAMP_MISSING` | A work package in the approved claim has no recorded approval stamp (its approval has no `lane_head`, for example one recorded before the stamp existed, or a work package forced to `done` with no `approved` transition), so the commit review approved cannot be determined. Exit code `1`, before any branch moves. | Move the work package back for review and approve it again. Not overridable. |
 | `APPROVAL_STAMP_NOT_ON_LANE` | An approval stamp names a commit that is not on the lane (the lane was rewritten after review approved it). Exit code `1`, before any branch moves. | Move the work package back for review and approve it again. Not overridable. |
 | `APPROVED_CONTENT_MISSING` | The reconciliation gate found that an approved code lane's own net change to a path is not on the target, while the target left that path alone since the lane was cut and no later approved lane superseded it. The run FAILs and rolls back. Typical cause: the staged deletions of a lagging worktree were committed before a `--resume`. | Restore the change on the mission branch (for example revert the commit that recorded the deletions), then re-run. Not overridable. |
 | `CANCELED_REACHABLE_VIA_DEPENDENCY` | Content of a fully-canceled dependency lane reached an approved lane, is still live there and is on the target. The run FAILs and rolls back. Content that every carrying lane fully superseded is not counted. | Undo the change on the carrying lane through a surviving WP's governed work, then re-run. Not overridable: `--attest-canceled-superseded` never lifts it. |
@@ -125,8 +125,12 @@ Stable codes that appear in the output. Match on the code, not on the surroundin
 | `DEPENDENCY_REF_UNREACHABLE` | A declared ref is not reachable from the mission branch or any lane branch, so the Mission never merged it. Exit code `1`, before any branch moves. | Declare the ref the lane actually merged. |
 | `DEPENDENCY_REF_UNRESOLVED` | A declared ref does not resolve to a commit. Exit code `1`, before any branch moves. | Declare a branch, tag or SHA that resolves, or drop `--dependency-ref`. |
 | `DEPENDENCY_REF_UNVERIFIABLE` | A declaration could not be checked: a git probe failed, a lane spine could not be read, the status log was unreadable, or the target's pre-run commit could not be resolved. Nothing is exempted. Exit code `1`. | Fix the repository state the message names and re-run. |
+| `INCORPORATION_UNDECLARED` | A branch still holds work of a work package that ended without landing, and the state it ended in does not declare `incorporation: excluded`. The message names the work package, its state and the paths. Exit code `1`, before any branch moves. | Take the content out of the lane through a work package that is still to land, have that one accepted again, then re-run. A Mission recorded from a definition older than Open Packs v0.7.0 meets this for a canceled work package whose work is still on the branch. |
+| `LANDING_NOT_DECLARED` | The Mission's recorded lifecycle declares no `executor_action: land`, so it does not say how its work is incorporated. Exit code `1`, before any branch moves; `--dry-run` reports it too. | Declare `executor_action: land` on the transition that lands accepted work, and create the Mission from that definition. |
+| `MISSION_CANCELLED` | An operator cancelled the Mission (`spec-kitty mission cancel`). Exit code `1`; `--abort` still works. | `spec-kitty mission reopen <handle> --reason "..."` takes it up again. |
+| `RECORDED_LIFECYCLE_UNREADABLE` | The lifecycle recorded with the Mission cannot be read. Exit code `1`, before any branch moves. | Restore `kitty-specs/<mission>/mission-type/` from version control, then re-run. |
 | `LANDING_EVIDENCE_REFUSED` | The Mission's lifecycle names the `implementation-ready` guard on `approved -> done` (Open Packs v0.6.0), and the guard would refuse to record the named work packages as done. Each is listed with its evidence code: `EVIDENCE_WINDOW_UNCOMPUTABLE` (no usable work window), `IMPLEMENTATION_MISSING` (the window holds no change to its `owned_files`), `IMPLEMENTATION_UNREADABLE` or `OWNERSHIP_UNRESOLVED`. Exit code `1`, before any branch moves; `--dry-run` reports it too. | For `EVIDENCE_WINDOW_UNCOMPUTABLE`, check that the reviewed work is there and re-run with `--attest-lost-window <WP> --attest-reason "..."`. For `IMPLEMENTATION_MISSING`, send the work package back for rework, or declare `owned_files: []` when it owes no implementation. For the others, fix what the message names. |
-| `LANE_MOVED_AFTER_APPROVAL` | A code lane holds a content commit made after review approved it (or after an `--attest-approved-reviewed` attestation). Exit code `1`, before any branch moves; also checked again at the reconciliation gate. | Move the work package back for review so the new content is reviewed, approve it again, re-run. The message names the late commits and the command to move each work package of the lane back; see a commit with `git show <sha>`. No attestation lifts it: `--attest-approved-reviewed` and `--attest-canceled-superseded` never do. On a lane that mixes an approved and a canceled work package, `--attest-canceled-superseded` still exempts lane commits up to its own lane head from the closed-world refusal, but the commit still needs its work package approved again. Nothing a canceled work package does covers a commit: no commit of its own, no status move of a work package that stays canceled, no attestation. Forcing a canceled work package into `approved` is a forced approval, which stamps the lane at its current tip; the bound is as strong as the review model (issue #5721). If a canceled work package committed on the lane after the approval, also when that work was reverted, the approved work package needs a new approval. When both refusals apply, the first message names both under `This Mission also has:`. |
+| `LANE_MOVED_AFTER_APPROVAL` | A code lane holds a content commit made after review approved it. Exit code `1`, before any branch moves; also checked again at the reconciliation gate. | Move the work package back for review so the new content is reviewed, approve it again, re-run. The message names the late commits and the command to move each work package of the lane back; see a commit with `git show <sha>`. No attestation lifts it: `--attest-canceled-superseded` never does. On a lane that mixes an approved and a canceled work package, `--attest-canceled-superseded` still exempts lane commits up to its own lane head from the closed-world refusal, but the commit still needs its work package approved again. Nothing a canceled work package does covers a commit: no commit of its own, no status move of a work package that stays canceled, no attestation. Forcing a canceled work package into `approved` is a forced approval, which stamps the lane at its current tip; the bound is as strong as the review model (issue #5721). If a canceled work package committed on the lane after the approval, also when that work was reverted, the approved work package needs a new approval. When both refusals apply, the first message names both under `This Mission also has:`. |
 | `RELEASE_BRANCH_INVALID` | `--release-branch` without `--abort` or without `--release-reason`, naming a branch that is not the record's target, mission or coordination branch (a lane branch or an unknown name), or naming a branch that does not resolve to a commit. Exit code `2`; nothing changed. | Correct the flags and re-run `spec-kitty consolidate --abort`. |
 | `SQUASH_PROJECTION_NOT_LANDED` | Under the default `squash` strategy, coordination bookkeeping content the run projected did not land on the target. The message keeps the phrase `projected coordination bookkeeping content did not land`, lists up to 20 paths as `<path> — <reason>` (then `... and N more`), and gives one remedy per reason. The reasons: the target's copy differs from the coordination branch; the coordination branch has no copy (deleted or renamed there); both sides changed the path and it has no merge driver; both sides changed it and the target's copy is not what its merge driver produces; its merge driver refused the two copies (for example malformed content); a git probe failed. Exit code `1`. Nothing was torn down; the run goes through the rollback, and the rollback report printed below the refusal says what it restored (a `--resume` at a landing an earlier run verified keeps that landing). The message ends with `Error code: SQUASH_PROJECTION_NOT_LANDED.` | Follow the remedy printed for each reason: make the target's copy match the coordination branch, or revert the coordination change; restore a path the coordination branch deleted or renamed; or fix content the merge driver refused. Then re-run `spec-kitty consolidate --resume`. Only a failed git probe can clear on its own: re-run `spec-kitty consolidate --resume`, and if it repeats check that both branches resolve (`git rev-parse`) and that the repository is readable (`git fsck`). |
 | `UNEXPLAINED_BRANCH_MOVE` | A re-run or `--resume` found a target, mission or coordination branch of an unfinished record at a commit the record cannot explain: neither its restore target nor a commit this run recorded or saved as its next move (for example a run killed right after it moved the branch). Refused before anything moves; the record is kept. Exit code `1`. Not raised while the target still sits at a verified landing. | Inspect `git log <restore-target>..<live>`. If the commits should not stay, move the branch yourself. To keep them, `spec-kitty consolidate --abort --release-branch <branch> --release-reason "<why>"`; a release keeps every listed commit. See [troubleshooting](../guides/how-to/recovery/troubleshoot-merge.md#a-branch-moved-without-a-record). |
@@ -142,16 +146,6 @@ Stable codes that appear in the output. Match on the code, not on the surroundin
   hand that the reviewed work is there, an operator attestation for an approved work package whose work
   window cannot be determined. It lifts `EVIDENCE_WINDOW_UNCOMPUTABLE` for that work package only, and is
   recorded on its `approved -> done` move; resume an interrupted run with the same flags. `--dry-run` takes it into account and records nothing.
-- **`--attest-approved-reviewed <WP>`** (repeatable, shares `--attest-reason`) records, after you
-  checked by hand that the lane holds only reviewed work, an operator attestation for an approved
-  work package whose approval recorded no lane head. It lifts `APPROVAL_STAMP_MISSING` for that work
-  package only: the lane head at the moment of the attestation becomes its bound, so a commit made
-  afterwards is still refused with `LANE_MOVED_AFTER_APPROVAL`. A work package that already has an
-  approval stamp, or is not approved, is refused and nothing is recorded; with `--dry-run` nothing is
-  recorded and a notice says so. The attestation is a forced operator transition in the Mission's
-  status log. Attesting again after an unrelated failure is accepted while the lane holds nothing beyond
-  the earlier attestation; once it holds a later commit the repeat is refused, nothing is recorded, and
-  the work package must go back for review.
 - **`--abort --release-branch <branch> --release-reason "<why>"`** (repeatable) keeps a
   branch that `--abort` reports `NOT restored` at the commit it has when you run the command,
   reports it `kept` with the reason and a warning that it may contain this consolidation's
@@ -709,24 +703,6 @@ _Governance guidance from the project's governance provider_
 │                                                            --attest-reason;  │
 │                                                            recorded in the   │
 │                                                            Mission's ledger. │
-│ --attest-approve…                         <str>            Operator          │
-│                                                            attestation       │
-│                                                            (repeatable, one  │
-│                                                            WP id each): the  │
-│                                                            named approved    │
-│                                                            work package,     │
-│                                                            whose approval    │
-│                                                            recorded no lane  │
-│                                                            head, was         │
-│                                                            reviewed as it    │
-│                                                            stands on its     │
-│                                                            lane. Requires    │
-│                                                            --attest-reason.  │
-│                                                            Does not lift a   │
-│                                                            refusal for       │
-│                                                            commits made      │
-│                                                            after a recorded  │
-│                                                            approval.         │
 │ --attest-lost-wi…                         <str>            Operator          │
 │                                                            attestation       │
 │                                                            (repeatable, one  │
@@ -748,7 +724,6 @@ _Governance guidance from the project's governance provider_
 │ --attest-reason                           <str>            What you checked, │
 │                                                            recorded with     │
 │                                                            --attest-cancele… │
-│                                                            --attest-approve… │
 │                                                            or                │
 │                                                            --attest-lost-wi… │
 │                                                            (required with    │
@@ -2898,8 +2873,10 @@ _Inspect mission types for this project._
 │ run        Start (or attach to) a Mission's run from the                     │
 │            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
-│ reopen     Re-open a merged/closed mission, returning it to                  │
-│            an actionable state (FR-002).                                     │
+│ cancel     Cancel a whole Mission: an operator's decision                    │
+│            that its work does not go on.                                     │
+│ reopen     Re-open a merged, closed or cancelled mission,                    │
+│            returning it to an actionable state (FR-002).                     │
 │ follow-up  Record a follow-up commit or PR against a mission                 │
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
@@ -2957,6 +2934,42 @@ _Inspect mission types for this project._
 │                                its move is refused as unauthorised.          │
 │ --json                         Output as JSON.                               │
 │ --help          -h             Show this message and exit.                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission cancel
+
+```
+ Usage: spec-kitty mission cancel [OPTIONS] {handle}
+
+ Cancel a whole Mission: an operator's decision that its work does not go on.
+
+ The decision is recorded in the Mission's ledger. No work package moves and no
+ branch or worktree is
+ touched; every later status move, start, acceptance and consolidation is
+ refused with
+ ``MISSION_CANCELLED``. ``spec-kitty mission reopen`` takes the Mission up
+ again;
+ ``spec-kitty mission close --discard`` removes its branches and worktrees.
+
+ A landed Mission, and one with a consolidation in progress, cannot be
+ cancelled. Until the project's
+ Charter names a source of authority Core can ask, the operator's authority is
+ asserted: anyone who can
+ run this command and gives a reason can cancel the Mission.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    handle      <str>  Mission handle: mission_id (ULID), mid8, or slug.    │
+│                         [required]                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --reason          <str>  Why the Mission is cancelled (required,          │
+│                             recorded).                                       │
+│                             [required]                                       │
+│    --actor           <str>  Who cancels it (default: detected from the       │
+│                             environment).                                    │
+│    --json                   Emit a JSON envelope instead of a rich panel.    │
+│    --help    -h             Show this message and exit.                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3166,7 +3179,8 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission reopen [OPTIONS] {handle}
 
- Re-open a merged/closed mission, returning it to an actionable state (FR-002).
+ Re-open a merged, closed or cancelled mission, returning it to an actionable
+ state (FR-002).
 
  Appends a ``MissionReopened`` lifecycle event (the authority for
  actionability — ``derive_mission_lifecycle`` reports the ``reopened``
@@ -3281,8 +3295,10 @@ _Inspect mission types for this project._
 │ run        Start (or attach to) a Mission's run from the                     │
 │            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
-│ reopen     Re-open a merged/closed mission, returning it to                  │
-│            an actionable state (FR-002).                                     │
+│ cancel     Cancel a whole Mission: an operator's decision                    │
+│            that its work does not go on.                                     │
+│ reopen     Re-open a merged, closed or cancelled mission,                    │
+│            returning it to an actionable state (FR-002).                     │
 │ follow-up  Record a follow-up commit or PR against a mission                 │
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
@@ -3340,6 +3356,42 @@ _Inspect mission types for this project._
 │                                its move is refused as unauthorised.          │
 │ --json                         Output as JSON.                               │
 │ --help          -h             Show this message and exit.                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission-type cancel
+
+```
+ Usage: spec-kitty mission-type cancel [OPTIONS] {handle}
+
+ Cancel a whole Mission: an operator's decision that its work does not go on.
+
+ The decision is recorded in the Mission's ledger. No work package moves and no
+ branch or worktree is
+ touched; every later status move, start, acceptance and consolidation is
+ refused with
+ ``MISSION_CANCELLED``. ``spec-kitty mission reopen`` takes the Mission up
+ again;
+ ``spec-kitty mission close --discard`` removes its branches and worktrees.
+
+ A landed Mission, and one with a consolidation in progress, cannot be
+ cancelled. Until the project's
+ Charter names a source of authority Core can ask, the operator's authority is
+ asserted: anyone who can
+ run this command and gives a reason can cancel the Mission.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    handle      <str>  Mission handle: mission_id (ULID), mid8, or slug.    │
+│                         [required]                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --reason          <str>  Why the Mission is cancelled (required,          │
+│                             recorded).                                       │
+│                             [required]                                       │
+│    --actor           <str>  Who cancels it (default: detected from the       │
+│                             environment).                                    │
+│    --json                   Emit a JSON envelope instead of a rich panel.    │
+│    --help    -h             Show this message and exit.                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3549,7 +3601,8 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type reopen [OPTIONS] {handle}
 
- Re-open a merged/closed mission, returning it to an actionable state (FR-002).
+ Re-open a merged, closed or cancelled mission, returning it to an actionable
+ state (FR-002).
 
  Appends a ``MissionReopened`` lifecycle event (the authority for
  actionability — ``derive_mission_lifecycle`` reports the ``reopened``

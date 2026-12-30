@@ -196,8 +196,7 @@ declares no `dependency-ready` on its claim lets a work package be claimed befor
 are approved.
 
 A force `move-task` or `agent action implement` adds to a move itself never crosses an edge the
-recorded lifecycle does not declare (consolidation's done bookkeeping is the one exception, listed
-under "Still to come"). `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
+recorded lifecycle does not declare. `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
 adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
 along an undeclared edge, and nothing is written. An operator's explicit `--force`, with an actor
 and a reason (`--force --note` on `agent action implement`), bridges the guards of a declared edge and
@@ -258,13 +257,13 @@ takes the edge, in the order the Operator ruled on 28 December 2026:
 
 | Action | What Core does |
 |---|---|
-| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. A Mission that a pull request landed takes the edge the same way: `accept --mode pr --merge-commit <sha>` records the acceptance, and `consolidate`, run after it, checks that the target holds the approved content and records the landing. `accept` never takes the edge itself, so one check decides every landing. A `land` with a `config` is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because this Core's landing honours none. Consolidation takes the edge only after its landing is verified, so `land` must be the edge's first action: an edge that lists another action before it is refused with the same code, because that order could not be kept. Actions listed after `land` run once the content has landed. Before anything moves, consolidation (and `--dry-run`) checks the edge each approved work package will take. It refuses when no single `land` edge leaves the state, when that edge does not enter `done`, or when its actions cannot be performed. |
+| `executor_action: land` | Performed by consolidation, which is the incorporation boundary. It takes the land-carrying edge from each work package's state, read from the recorded lifecycle and never from the names `approved` or `done`. Every land outcome names the run's one incorporation (`consolidation_id`, the content revision and the target), so one run is one landing. Whether undertakings land whole or in parts is still open (Wayfinder SA-1). Any other move along that edge is refused with `LAND_REQUIRES_INCORPORATION`. A Mission that a pull request landed takes the edge the same way: `accept --mode pr --merge-commit <sha>` records the acceptance, and `consolidate`, run after it, checks that the target holds the approved content and records the landing. `accept` never takes the edge itself, so one check decides every landing. A `land` with a `config` is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because this Core's landing honours none. Consolidation takes the edge only after its landing is verified, so `land` must be the edge's first action: an edge that lists another action before it is refused with the same code, because that order could not be kept. Actions listed after `land` run once the content has landed. Before anything moves, consolidation (and `--dry-run`) checks the edge each approved work package will take. It refuses when the lifecycle declares no `land` at all (`LANDING_NOT_DECLARED`), when more than one `land` edge leaves the state, or when the edge's actions cannot be performed. The edge may enter any state. |
 | `run: {asset, config?}` | Runs a code asset carried in the Mission's recorded copy to `action/1`, under that copy's execution grant, the same way an asset guard runs. Exit 0 means done and anything else means failed. Core holds the Mission's status lock while it runs (30 seconds at most), so an action must not write status itself. Without a grant, when the asset is not carried, or when it is named by a pack-qualified reference (`<pack>::asset:<id>`), the move is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`. |
 | `emit: {namespace, type}` | Records the authored event on the Mission's ledger as an `emission` fact. The fact is the event: its `event_id` is the event's identity. An event written as one joined identifier is refused with `TRANSITION_ACTION_NOT_EXECUTABLE`, because the identifier does not say where the namespace ends. Supply still accepts that definition and names the edge with the same code. |
 
-Consolidation records done only after its reconciliation gate passed, on every topology, and the
+Consolidation records the landing move only after its reconciliation gate passed, on every topology, and the
 `landing` fact names the target tip that gate verified. A landing that fails is rolled back and
-leaves no `landing` fact and no done. When recording done fails after the landing, the landing stays and
+leaves no `landing` fact and no move. When recording the move fails after the landing, the landing stays and
 `spec-kitty consolidate --resume` finishes the recording.
 
 What an attempt did is on the Mission's ledger as operational facts, beside the status rows and never inside them:
@@ -285,7 +284,31 @@ moves a consolidation makes. Their limits:
   because Core cannot tell whether the ledger holds the row. Taking the move again runs the actions again.
 - If only the `taken` outcome cannot be written, the move stands and Core logs a warning.
 
-Consolidation's completion checks still read the state `done`.
+## What may be incorporated
+
+Consolidation, the lane checks, `accept` and dependency readiness read where a work package stands from
+what its recorded lifecycle declares, whatever the states are called (Charter ADR-0099, #8702):
+
+| Standing | What the lifecycle declares | At consolidation |
+|---|---|---|
+| `accepted` | an `executor_action: land` edge leaves the state | lands |
+| `landed` | such an edge enters the state, and the landing is recorded | already landed |
+| `excluded`, `on_hold` | the state declares `incorporation: excluded` (terminal, or not) | its work stays out: live work of it on a branch being landed is refused |
+| `discontinued` | nothing: an operator recorded `agent tasks discontinue` | its work stays out, in whichever state it is |
+| `ended` | the state is terminal and says none of these | a branch that holds its work is refused with `INCORPORATION_UNDECLARED`; without work there it is let through |
+| `open` | anything else | the Mission is not ready |
+
+A lifecycle that declares no `land` cannot be consolidated (`LANDING_NOT_DECLARED`). In such a lifecycle a
+terminal state is `concluded`: the work is finished, and nothing incorporates it.
+
+No name stands in for a missing declaration. A Mission recorded before Open Packs v0.7.0, whose `canceled`
+declares nothing, still lands; it is refused only while a branch holds a canceled work package's work.
+
+An operator can also cancel the whole Mission (`spec-kitty mission cancel`). The decision is recorded in the
+Mission's ledger, no work package moves, and every later move, start, acceptance and consolidation is refused
+with `MISSION_CANCELLED` until `spec-kitty mission reopen`. For both acts the operator's authority is asserted
+until the project's Charter names a source of authority Core can ask: anyone who can run the command and
+gives a reason can record one.
 
 ## Missions recorded without a lifecycle
 
@@ -317,9 +340,9 @@ are listed under "Still to come".
 
 ## Still to come
 
-- **Landing.** Consolidation executes `land` (see "Transition actions"). Its other checks
-  (`approved`, `done` and `canceled` membership, the done assertions) and acceptance still read state
-  names; they are re-keyed with the Events 13 facts.
+- **State names Core still types.** `move-task`, the status display, `finalize-tasks` and a few readers still
+  compare Core's own state names, and Core accepts only lifecycles whose states use those names
+  (`LIFECYCLE_NOT_RECORDABLE`). Tracked in #8538.
 - **Planning steps.** `analyze` and `tasks` are still keyed by step id (`STEP_GUARDS`). This is a named
   residual, #8447.
 - **Guard outcomes.** Guard outcomes on step transitions are not recorded yet. They wait on a carrier
@@ -342,9 +365,5 @@ are listed under "Still to come".
     `_declares_wp_iteration`).
   - the banner of `agent action implement` and `agent action review`
     (`cli/commands/agent/workflow_executor.py`, `_verb_step_title`).
-- **Consolidation's forced `done`.** When the coordination surface holds no event for a work
-  package, consolidation's done bookkeeping forces its move to `done` from the state the coordination
-  surface reports, `planned` (`consolidation/done_bookkeeping.py`, `_force_done`), whether or not the
-  lifecycle declares that edge.
 - **Holds by actor.** A held work package is held by its state, not by the actor who holds it
   (umbrella D-9d). The per-actor rule is a follow-up on #8538.

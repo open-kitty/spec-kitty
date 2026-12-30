@@ -344,7 +344,6 @@ def test_tier_one_refusal_renders_through_the_lane_text(repo: _Repo) -> None:
     text = render_write_branch_refusals(refusals, _SLUG)
 
     assert cs.refusal_codes(text) == ("APPROVAL_STAMP_MISSING",)
-    assert "--attest-approved-reviewed" not in text
 
 
 @pytest.mark.timing

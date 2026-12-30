@@ -85,7 +85,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regress
 _HARNESS_VARIABLES = ("SPEC_KITTY_NO_NAG", "SPEC_KITTY_NON_INTERACTIVE")
 _STRATEGIES = pytest.mark.parametrize("strategy", ["squash", "merge"])
 #: The flags an attestation would carry (C-002: none appears anywhere on the route).
-_ATTESTATION_FLAGS = ("--attest-approved-reviewed", "--attest-canceled-superseded")
+_ATTESTATION_FLAGS = ("--attest-canceled-superseded",)
 _FOREIGN_PATH = "vendor/foreign.py"
 
 

@@ -1227,7 +1227,7 @@ def consolidate(
         None,
         "--attest-reason",
         help=(
-            "What you checked, recorded with --attest-canceled-superseded, --attest-approved-reviewed or --attest-lost-window "
+            "What you checked, recorded with --attest-canceled-superseded or --attest-lost-window "
             "(required with each); one reason serves every attestation of the run."
         ),
     ),
