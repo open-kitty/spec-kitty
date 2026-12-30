@@ -34,6 +34,16 @@ info:
     handshake, health and shutdown routes have the shapes of Events' `service-launch` contract.
 
 
+    Any route can also answer a problem with one of four general codes, which the routes below
+    do not repeat: `not_found` (404, no such route), `method_not_allowed` (405), `bad_request`
+    (400, a request the server could not read) and `internal_error` (500). A query parameter
+    given more than once is refused with `parameter_invalid` (400).
+
+
+    `title`, `handle`, `author`, `summary` and the artefact bytes are repository content. A
+    consumer treats them as untrusted text.
+
+
     Every non-2xx body is an RFC 9457 problem (`application/problem+json`) with a stable `code`.
     Consumers branch on `code`, never on `title` or `detail`.
 servers:
@@ -324,7 +334,11 @@ components:
       description: The commit the bytes were read at; for a draft, the commit its working place has checked out.
     CustodyRef:
       schema: { type: string }
-      description: The ref the source was resolved from. Absent when a `revision` was named.
+      description: >-
+        The ref the source was resolved from, percent-encoded (RFC 3986, UTF-8): every byte
+        outside the unreserved set and `/` is written `%XX`, so a ref name with non-ASCII
+        characters is a valid header value. Decode it to compare with `source.ref` of a body,
+        which is not encoded. Absent when a `revision` was named.
     CustodySelection:
       schema: { $ref: '#/components/schemas/Selection' }
     CustodyContentHash:
@@ -353,10 +367,11 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     BadRequest:
       description: >-
-        `revision_invalid` (not a full commit id), `ref_invalid`, `artefact_invalid`,
-        `page_cursor_invalid`, `selector_conflict` (more than one of `ref`, `revision`,
-        `workspace`), or `parameter_invalid` (`pageSize` or `limit` is not a whole number in
-        its range).
+        `revision_invalid` (not a full commit id, or an `after` that is not a revision of the
+        artefact), `ref_invalid`, `artefact_invalid`, `page_cursor_invalid`,
+        `selector_conflict` (more than one of `ref`, `revision`, `workspace`, or `revision` or
+        `workspace` on the revisions route), or `parameter_invalid` (`pageSize` or `limit` is
+        not a whole number in its range, or a query parameter is given more than once).
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -437,12 +452,15 @@ components:
         which may differ from every commit and may change or vanish without a revision.
     Selection:
       type: string
-      enum: [only, supersedes, recorded-branch, requested]
+      enum: [only, recorded-branch, default-branch, supersedes, requested]
       description: >-
-        Why this source. `only`: every holder has the same material. `supersedes`: the others
-        did not change the material since they forked. `recorded-branch`: several changed it,
-        and this is the branch the undertaking's own record names. `requested`: the request
-        named the `ref`, `revision` or `workspace`.
+        Why this source, in the order the rules are asked. `only`: every holder has the same
+        material. `recorded-branch`: this is the branch the undertaking's own record names,
+        its target branch first and its Mission branch second. `default-branch`: the record
+        names no branch that holds the undertaking, and this is the repository's default
+        branch. `supersedes`: none of those holds it, and the other holders did not change the
+        material since they forked. `requested`: the request named the `ref`, `revision` or
+        `workspace`.
     Holder:
       type: object
       additionalProperties: false
@@ -551,8 +569,12 @@ components:
       properties:
         revision: { $ref: '#/components/schemas/RevisionId' }
         committedAt: { type: string, format: date-time }
-        authoredAt: { type: string, format: date-time }
-        author: { type: string, description: The commit author's name. No e-mail address is served. }
+        authoredAt: { type: string, format: date-time, description: Absent when the commit records no author. }
+        author:
+          type: string
+          description: >-
+            The commit author's name. No e-mail address is served. Absent when the commit
+            records no author.
         summary: { type: string, description: The first line of the commit message. }
         change:
           type: string

@@ -50,7 +50,7 @@ reserves for the Architect; the build does not wait for it.
 | D6 | **The launcher code is re-implemented here, not shared.** Follow-up: ask Events to publish `service/launcher` as a library (bears on wayfinder#165). | The library is not published. Copying one small module is cheaper today than a release dependency; it is duplication and is recorded as such. | Replace with the published library. |
 | D7 | **Identity is `mission_id`**, read from the committed `meta.json` of each `kitty-specs/<dir>/`, across all local and remote-tracking branches (ES-5). The route says `undertakings`; the answer says `arrangement: mission`. | The Architect's answer to Q2: the Undertaking's own identity; `mission_id` is today's addressing identifier. The index is built from refs, never from a working tree or the directory a caller stands in. | Another arrangement adds another index adapter. |
 | D8 | **Revision = Git commit id. Content identity = SHA-256 of the bytes** (ES-4). | Both are verifiable by the consumer and need no new record. | — |
-| D9 | **Which state is current is resolved as a trivial three-way merge would**, then by the recorded branch, else refused. See below. | Hundreds of branches carry a stale copy of a finished Mission. Picking by branch name alone reproduces Core's placement rules in a second place; picking the newest by history does not. | The rule is one class. |
+| D9 | **Which state is current: the recorded target branch, then the recorded Mission branch, then the default branch, then the state a trivial three-way merge would keep, else refused.** Revised 30 December 2026 after review; see below. | Hundreds of branches carry a stale copy of a finished Mission, and a squash-landed Mission leaves a Mission branch that history cannot order against its target. The record names where the Mission lands; that is asked first. The first version asked history first and let an unrelated branch that edited the material win. | The rule is one class. |
 | D10 | **Refs are read again on every request; only content-addressed data is cached** (ES-6). | Agents move branches and edit files directly. A commit, tree or blob never changes, so caching by object id cannot serve stale material. | — |
 | D11 | **Working drafts are served only on request and marked.** The default answer is committed material. | The commission asks for the distinction; the local assessment proposed exactly this. | — |
 | D12 | **Text only, capped at 2 MiB, bytes with a media type.** | #455 asked for decoded text, the later requirements for bytes; UTF-8 bytes with a media type serve both. | Raise the cap or add types. |
@@ -63,22 +63,48 @@ branches, the target branch after landing, and every branch forked since.
 
 1. **Holders** are the local branches and remote-tracking branches whose tip
    holds the undertaking. Holders with the same content are one **state**.
-2. One state: it is current.
-3. Several: a state is **superseded** when, at the merge base of its holder and
-   another state's holder, the material equals the first state. That branch did
-   not change the material since it forked; the other did. If one state
-   remains, it is current.
-4. Still several: the state held by the branch its own `meta.json` records
-   (`mission_branch`, then `target_branch`) is current.
-5. Otherwise the service refuses with `undertaking_source_ambiguous` and lists
+2. One state: it is current (`only`).
+3. **Recorded target.** The states held by the branch their own `meta.json`
+   records as `target_branch` (`refs/heads/<name>` or
+   `refs/remotes/*/<name>`). If any state qualifies, the choice is among those
+   states only (`recorded-branch`).
+4. Else **recorded Mission branch**: the same with `mission_branch`
+   (`recorded-branch`).
+5. Else **default branch**: the states held by the repository's default
+   branch, which is the branch `refs/remotes/<remote>/HEAD` points at, as a
+   local branch or that remote's; in a bare repository, the branch `HEAD`
+   points at. A repository that names none skips this step
+   (`default-branch`).
+6. Else **supersession** over all states (`supersedes`): a state is superseded
+   when, at a merge base of one of its holders and a holder of another state,
+   the material equals the first state. That branch did not change the
+   material since it forked; the other did.
+7. Otherwise the service refuses with `undertaking_source_ambiguous` and lists
    the candidate refs; the consumer names one with `ref=`.
 
-When several refs hold the current state, the answer names the branch the
-undertaking's record names if it is among them, else a local branch before a
-remote-tracking one, by name. The material is the same on each.
+In steps 3 to 5, when the qualifying refs hold more than one state (a local
+branch and its remote-tracking branch that differ, for example), supersession
+is applied among those states only. One left: it is current, with that step's
+selection. Otherwise the answer is ambiguous, with those states as candidates.
+
+The landed place comes first because a Mission that was squash-landed leaves
+its Mission branch behind with content the target never saw as a commit;
+history alone cannot tell which of the two is newer, and an unrelated branch
+that edited the material must not win over the recorded target.
+
+Supersession does not depend on branch names. Holders are tried by distinct tip
+commit, the step's own refs first and then in commit-id order, until one pair
+proves supersession or all are tried, within 64 merge-base computations for
+one resolution, divided evenly among the pairs of states. A pair that runs out
+is not superseded, so the answer errs towards ambiguous.
+
+When several refs hold the current state, the answer names the recorded target
+branch if it is among them, then the recorded Mission branch, then the default
+branch, then a local branch before a remote-tracking one, by name. The material
+is the same on each.
 
 Every answer says which ref and commit it came from and which rule selected it
-(`only`, `supersedes`, `recorded-branch`, `requested`).
+(`only`, `recorded-branch`, `default-branch`, `supersedes`, `requested`).
 
 ### Eligibility
 
@@ -109,5 +135,14 @@ records (Wayfinder Q9).
   (`lane_head` on approval is one); the service does not join them.
 - **SHA-256 Git repositories and partial clones**: JGit reads neither fully;
   a missing object is answered `content_inaccessible`.
+- **Hard links in a working tree are served.** A working file is refused when
+  it is a symbolic link or lies behind one; a hard link to a file outside the
+  repository is indistinguishable from a regular file and is served.
+- **Repository content is untrusted.** `title`, `handle`, `author`, `summary`
+  and the artefact bytes come from the repository. A consumer must escape them
+  as it would any user-supplied text.
+- **Shallow and partial clones**: answers computed from history (supersession,
+  revisions) are cached by commit id; after a deepen they can stay stale until
+  the service restarts.
 - **Core as a consumer.** Not migrated in this increment. See
   [next extractions](./next-extractions.md).

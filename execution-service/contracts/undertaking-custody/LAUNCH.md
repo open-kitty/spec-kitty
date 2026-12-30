@@ -13,8 +13,13 @@ java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory
 ```
 
 Any other command line exits 2 and publishes nothing. The service takes no
-other configuration: no property file, environment variable or `--server.*`
-key changes what it binds or reads.
+other configuration: no property file, environment variable, JVM system
+property, `SPRING_APPLICATION_JSON` or `--server.*` key changes what it binds,
+reads, logs or serves. It reads no Git configuration of the user or the system
+and runs no `git` program.
+
+A heap of `-Xmx256m` (before `-jar`) is recommended. It was measured to serve a
+repository of about 970 undertakings and 590 branches at about 480 MB resident.
 
 - `--root` names the repository: its main working tree, or a bare repository.
   A linked working tree is refused (exit 1): the root must be the same from
@@ -82,9 +87,10 @@ reading the repository's files itself.
 
 ## Stop
 
-`POST /api/v1/shutdown` answers 202; the service finishes the reads it holds
-(within 5 s), removes its endpoint file and exits 0. `SIGTERM` and the idle
-timeout do the same.
+`POST /api/v1/shutdown` answers 202; the service finishes the reads it holds,
+removes its endpoint file and exits 0. `SIGTERM` and the idle timeout do the
+same. The whole stop takes at most 5 s: a read still held then is cut off, the
+endpoint file is removed and the process ends with exit 0.
 
 ## Exit codes
 

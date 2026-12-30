@@ -42,7 +42,7 @@ The build compiles for Java 25, runs the tests and writes
 REPO=/absolute/path/to/a/repository          # its main working tree, or a bare repository
 STATE="$REPO/.git/spec-kitty-custody-service"  # the service's own directory; any owner-only directory will do
 
-java -jar custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT.jar \
+java -Xmx256m -jar custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT.jar \
   serve --root "$REPO" --state-dir "$STATE" &
 ```
 
@@ -75,7 +75,8 @@ api "/undertakings/$ID/artefacts?workspace=$WS"  # the files as they stand there
 api /shutdown -X POST                            # 202; the service removes endpoint.json and exits 0
 ```
 
-When several branches hold different material for an undertaking and none supersedes the others, the list shows
+The current material of an undertaking is taken from the branch its own record names as its target, then its Mission
+branch, then the repository's default branch, then from history. When none of these settles it, the list shows
 `resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous` with the candidate refs; repeat
 the request with `ref=<one of them>`.
 
@@ -83,7 +84,8 @@ the request with `ref=<one of them>`.
 
 Text artefacts only, up to 2 MiB. History follows the selected ref and does not follow renames. A working draft is
 compared with the checked-out commit byte for byte (no line-ending conversion, no sparse-checkout awareness). SHA-256
-repositories and partial clones are not supported. See the design disposition for what is open.
+repositories and partial clones are not supported. A hard link in a working tree is served as the regular file it is.
+Titles, handles, author names, commit summaries and artefact bytes are repository content: treat them as untrusted. See the design disposition for what is open.
 
 ## Licence
 
