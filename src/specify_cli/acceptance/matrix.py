@@ -1228,7 +1228,7 @@ def populate_criteria_from_review_evidence(status_feature_dir: Path, criteria: l
     ``code_review`` intent to auto-derive.
 
     All-or-nothing per mission: population only fires when EVERY tracked WP
-    is ``approved``/``done`` AND every one of them carries a durable
+    has delivered its work AND every one of them carries a durable
     event-sourced review verdict whose ``verdict`` is itself ``"approved"``
     (:func:`~specify_cli.status.reducer.event_sourced_review_result`). The
     verdict check (not just slot-presence) matters because the reducer
@@ -1261,6 +1261,7 @@ def populate_criteria_from_review_evidence(status_feature_dir: Path, criteria: l
     from specify_cli.status import (
         StoreError,
         event_sourced_review_result,
+        is_delivered,
         materialize_snapshot,
     )
 
@@ -1273,7 +1274,7 @@ def populate_criteria_from_review_evidence(status_feature_dir: Path, criteria: l
         return criteria
     if not wp_states:
         return criteria
-    if not all(state.get("lane") in ("approved", "done") for state in wp_states.values()):
+    if not all(is_delivered(state) for state in wp_states.values()):
         return criteria
 
     reviewers: list[str] = []

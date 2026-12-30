@@ -190,7 +190,7 @@ def _mission_number_merge_mocks(repo_root: Path):
     """
     patches = [
         patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done"),
-        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
+        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_landed"),
         patch("specify_cli.post_merge.stale_assertions.run_check"),
         patch("specify_cli.consolidation.phase_finalize.run_check"),
         patch("specify_cli.consolidation.executor.require_no_sparse_checkout"),

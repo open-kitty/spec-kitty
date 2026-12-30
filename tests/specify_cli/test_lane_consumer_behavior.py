@@ -23,7 +23,7 @@ NOT the red-first spine, included for completeness):
 
 2. ``core.worktree_topology._read_canonical_lane_or_default`` maps an
    unseeded WP to ``"planned"`` (StrEnum equality already covered this).
-3. ``consolidation.done_bookkeeping._assert_merged_wps_reached_done`` (site-2)
+3. ``consolidation.done_bookkeeping._assert_merged_wps_landed`` (site-2)
    still treats an unseeded WP as NOT done (``Lane.UNINITIALIZED !=
    Lane.DONE``).
 """
@@ -147,7 +147,7 @@ def test_assert_merged_wps_reached_done_treats_unseeded_wp_as_not_done(
         patch.object(db.console, "print") as printed,
         pytest.raises(typer.Exit) as exc_info,
     ):
-        db._assert_merged_wps_reached_done(repo, mission_slug, ["WP01"])
+        db._assert_merged_wps_landed(repo, mission_slug, ["WP01"])
 
     assert exc_info.value.exit_code == 1
     # The exit must be the not-done verdict, not a read failure on the way there.

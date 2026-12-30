@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from specify_cli.consolidation.done_bookkeeping import _lane_approved_reviewer
+from specify_cli.consolidation.done_bookkeeping import _accepting_reviewer
 from specify_cli.status.models import EventStream, Lane, StatusEvent
 
 pytestmark = pytest.mark.fast
@@ -43,14 +43,14 @@ def test_the_reviewer_is_the_actor_of_the_latest_approval() -> None:
         _event(5, "WP01", "in_review", "approved", "codex"),
     )
 
-    assert _lane_approved_reviewer(stream, "WP01") == "codex"
+    assert _accepting_reviewer(stream, "WP01", "approved") == "codex"
 
 
 def test_a_structured_approver_is_named_by_its_identity() -> None:
     approver = {"tool": "codex", "role": "reviewer", "profile": "reviewer-renata", "model": None}
     stream = _stream(_event(1, "WP01", "in_review", "approved", approver))
 
-    assert _lane_approved_reviewer(stream, "WP01") == "codex"
+    assert _accepting_reviewer(stream, "WP01", "approved") == "codex"
 
 
 def test_another_work_package_and_no_approval_yield_unknown() -> None:
@@ -59,7 +59,7 @@ def test_another_work_package_and_no_approval_yield_unknown() -> None:
         _event(2, "WP01", "planned", "claimed", "claude"),
     )
 
-    assert _lane_approved_reviewer(stream, "WP01") == "unknown"
+    assert _accepting_reviewer(stream, "WP01", "approved") == "unknown"
 
 
 def test_a_migration_restamp_is_never_named_as_the_reviewer() -> None:
@@ -69,4 +69,4 @@ def test_a_migration_restamp_is_never_named_as_the_reviewer() -> None:
         _event(3, "WP01", "in_progress", "approved", "migration:4.0.0rc8"),
     )
 
-    assert _lane_approved_reviewer(stream, "WP01") == "unknown"
+    assert _accepting_reviewer(stream, "WP01", "approved") == "unknown"

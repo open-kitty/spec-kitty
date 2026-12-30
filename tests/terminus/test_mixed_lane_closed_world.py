@@ -31,32 +31,39 @@ import pytest
 from specify_cli.consolidation.canceled_attestation import record_canceled_superseded_attestation
 from tests.terminus.conftest import (
     CoordMission,
-    PlantedChange,
     blob_present_at,
     build_coord_mission_mixed_lane_canceled,
     git_rev,
     run_terminus,
 )
 from tests.terminus.conftest import _git as git
-from tests.terminus.mixed_lane_support import ATTEST_FLAG, REFUSE_HEADER, collapse, ensure_wp01_subtasks_roster, reapprove_wp01, verdict_block
+from tests.terminus.mixed_lane_support import ATTEST_FLAG, REFUSE_HEADER, collapse, ensure_wp01_subtasks_roster, reapprove_wp01, transition, verdict_block
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.slow]
 
 _ACTOR = "closed-world-test"
 
 
-def _plant_straggler(mission: CoordMission, path: str) -> str:
-    """Commit real content on WP02's lane after every WP window closed; return its SHA."""
+def _commit_on_lane(mission: CoordMission, path: str, content: str | None, message: str) -> str:
+    """Commit *content* at *path* on WP02's lane (``None`` deletes it); return the commit's SHA."""
     repo = mission.repo
     git(repo, "checkout", "-q", mission.lane_branches["WP02"])
     target = repo / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(f"{path}\n", encoding="utf-8")
+    if content is None:
+        target.unlink()
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
     git(repo, "add", path)
-    git(repo, "commit", "-qm", f"straggler {path}")
+    git(repo, "commit", "-qm", message)
     sha = git_rev(repo, "HEAD")
     git(repo, "checkout", "-q", mission.target_branch)
     return sha
+
+
+def _plant_straggler(mission: CoordMission, path: str) -> str:
+    """Commit real content on WP02's lane after every WP window closed; return its SHA."""
+    return _commit_on_lane(mission, path, f"{path}\n", f"straggler {path}")
 
 
 def _reapprove_wp01(mission: CoordMission) -> None:
@@ -148,36 +155,6 @@ def test_canceled_attestation_does_not_approve_a_commit_made_after_the_approval(
     assert not blob_present_at(mission.repo, mission.target_branch, late_path), "the unreviewed file must not be on the target"
 
 
-def test_a_forced_recancel_does_not_cover_a_commit_made_after_the_approval(tmp_path: Path) -> None:
-    """A further event of the canceled work package must not cover a late commit (#5720).
-
-    The operator sequence a reviewer proved: a late content commit lands after WP01's
-    approval; WP02 is forced ``canceled -> canceled`` (stamped at the lane tip); then the
-    canceled-superseded attestation is supplied. WP01 was never approved again, so the
-    late file must still not land.
-    """
-    late_path = "src/pkg/late_after_approval.py"
-    mission = build_coord_mission_mixed_lane_canceled(
-        tmp_path, canceled_changes=(), stamp_attribution=True, extra_edges=[("canceled", "canceled")], mid8="01M5720R"
-    )
-    late_sha = _plant_straggler(mission, late_path)
-    pre_sha = mission.rev(mission.target_branch)
-
-    moved = run_terminus(
-        mission,
-        ["agent", "tasks", "move-task", "WP02", "--to", "canceled", "--force", "--note", "still canceled", "--no-auto-commit", "--mission", mission.slug],
-    )
-    assert moved.returncode == 0, moved.stdout + moved.stderr
-    attest = [ATTEST_FLAG, "WP02", "--attest-reason", "checked: nothing of WP02 is on the lane"]
-    result = run_terminus(mission, ["consolidate", "--mission", mission.slug, "--yes", *attest])
-    flat = collapse(result.stdout + "\n" + result.stderr)
-
-    assert result.returncode != 0, f"a forced re-cancel plus the attestation must not approve a late commit:\n{flat}"
-    assert "LANE_MOVED_AFTER_APPROVAL" in flat and late_sha[:7] in flat, flat
-    assert mission.rev(mission.target_branch) == pre_sha
-    assert not blob_present_at(mission.repo, mission.target_branch, late_path), "the unreviewed file must not be on the target"
-
-
 def test_the_first_refusal_names_both_problems_and_following_it_reaches_exit_zero(tmp_path: Path) -> None:
     """One run names the closed-world refusal and the approval-stamp refusal; doing both as printed lands the mission (#5720).
 
@@ -209,33 +186,35 @@ def test_the_first_refusal_names_both_problems_and_following_it_reaches_exit_zer
     assert blob_present_at(mission.repo, mission.target_branch, late_path), "the re-approved file lands"
 
 
-#: The operator moves these tests make on a canceled work package. ``canceled`` has no exit in the foundation
-#: lifecycle and force opens none (FR-009), so the Mission records a lifecycle in which it can be reopened.
-_REOPENABLE_CANCELED = tuple(("canceled", lane) for lane in ("blocked", "for_review", "in_progress"))
+#: Moves of WP02 out of ``planned`` the foundation lifecycle does not declare; force opens no edge (FR-009). WP02 is
+#: canceled last: a state work can still leave is on hold, and a Mission holding such work is refused before the claim.
+_WP02_MOVES = tuple(("planned", lane) for lane in ("for_review", "in_progress"))
+
+
+def _plan_wp02(mission: CoordMission) -> None:
+    """Start WP02's record in ``planned``, as finalizing the Mission's tasks does."""
+    transition(mission, "WP02", "planned", actor=_ACTOR)
 
 
 def _force_wp02(mission: CoordMission, to_lane: str) -> None:
-    """Force canceled WP02 into *to_lane* through the real ``move-task`` shell (the event is stamped at the lane tip)."""
-    moved = run_terminus(
-        mission,
-        ["agent", "tasks", "move-task", "WP02", "--to", to_lane, "--force", "--note", f"forced to {to_lane}", "--no-auto-commit", "--mission", mission.slug],
-    )
-    assert moved.returncode == 0, moved.stdout + moved.stderr
+    """Force WP02 into *to_lane* through the production status shell (the event is stamped at the lane tip)."""
+    transition(mission, "WP02", to_lane, actor=_ACTOR, force=True, reason=f"forced to {to_lane}", reason_source="operator")
 
 
 @pytest.mark.parametrize("forced_lane", ["blocked", "for_review"])
 def test_a_forced_window_of_a_canceled_work_package_does_not_cover_a_commit_made_after_the_approval(tmp_path: Path, forced_lane: str) -> None:
     """A forced status move of the canceled work package around a late commit must not cover it (#5720).
 
-    WP02 was canceled from ``planned`` and never did implementation work. The operator
-    forces it into a lane that opens a work window, commits after WP01's approval, and cancels it again. The
+    WP02 never did implementation work. The operator forces it from ``planned`` into a
+    lane that opens a work window, commits after WP01's approval, and cancels it. The
     first refusal already names ``LANE_MOVED_AFTER_APPROVAL``, and the attestation that
     refusal names does not land the late file: WP01 was never approved again.
     """
     late_path = "src/pkg/late_after_approval.py"
     mission = build_coord_mission_mixed_lane_canceled(
-        tmp_path, canceled_changes=(), canceled_entered_implementation=False, extra_edges=_REOPENABLE_CANCELED, mid8=f"01M5720{forced_lane[0].upper()}"
+        tmp_path, canceled_changes=(), canceled_lifecycle="none", extra_edges=_WP02_MOVES, mid8=f"01M5720{forced_lane[0].upper()}"
     )
+    _plan_wp02(mission)
     _force_wp02(mission, forced_lane)
     late_sha = _plant_straggler(mission, late_path)
     _force_wp02(mission, "canceled")
@@ -256,16 +235,15 @@ def test_a_forced_window_of_a_canceled_work_package_does_not_cover_a_commit_made
     assert not blob_present_at(mission.repo, mission.target_branch, late_path), "the unreviewed file must not be on the target"
 
 
-def test_a_commit_made_in_a_reopened_implementation_window_needs_the_approval_again(tmp_path: Path) -> None:
-    """Reopening the canceled work package into ``in_progress`` does not cover a commit made after the approval (#5720).
+def test_a_commit_made_in_a_canceled_work_packages_late_window_needs_the_approval_again(tmp_path: Path) -> None:
+    """The late work window of a work package that ends canceled does not cover a commit made after the approval (#5720).
 
     The commit lies in WP02's own stamped work window, and the approval-stamp bound counts
     it all the same: the run refuses at claim time, before any branch moves, attested or not.
     """
     late_path = "src/pkg/late_after_approval.py"
-    mission = build_coord_mission_mixed_lane_canceled(
-        tmp_path, canceled_changes=(), canceled_entered_implementation=False, extra_edges=_REOPENABLE_CANCELED, mid8="01M5720W"
-    )
+    mission = build_coord_mission_mixed_lane_canceled(tmp_path, canceled_changes=(), canceled_lifecycle="none", extra_edges=_WP02_MOVES, mid8="01M5720W")
+    _plan_wp02(mission)
     _force_wp02(mission, "in_progress")
     late_sha = _plant_straggler(mission, late_path)
     _force_wp02(mission, "canceled")
@@ -275,7 +253,7 @@ def test_a_commit_made_in_a_reopened_implementation_window_needs_the_approval_ag
     result = run_terminus(mission, ["consolidate", "--mission", mission.slug, "--yes", *attest])
     flat = collapse(result.stdout + "\n" + result.stderr)
 
-    assert result.returncode != 0, f"canceled work committed in a reopened window must not ship:\n{flat}"
+    assert result.returncode != 0, f"canceled work committed in a late window must not ship:\n{flat}"
     assert "LANE_MOVED_AFTER_APPROVAL: " in flat and late_sha[:7] in flat, flat
     assert mission.rev(mission.target_branch) == pre_sha
     assert "at claim time, before any change" in flat, flat
@@ -283,30 +261,24 @@ def test_a_commit_made_in_a_reopened_implementation_window_needs_the_approval_ag
 
 
 @pytest.mark.parametrize("attested", [False, True], ids=["unattested", "attested"])
-def test_a_reopened_canceled_work_package_cannot_delete_an_approved_file(tmp_path: Path, attested: bool) -> None:
+def test_a_work_package_canceled_later_cannot_delete_an_approved_file(tmp_path: Path, attested: bool) -> None:
     """Canceled work made after the approval must not remove what review approved (#5720).
 
-    WP02 wrote a file, WP01 rewrote it in a rework window and was approved again. The
-    operator then reopens canceled WP02, deletes the file on the lane and cancels WP02
-    again. The deletion restores WP02's own pre-state, so the canceled-content check sees
+    WP02 wrote a file, WP01 rewrote it and was approved again, then WP02 deleted it and was
+    canceled. The deletion restores WP02's own pre-state, so the canceled-content check sees
     nothing of WP02 to stop; WP01 was never approved again, so the run must refuse and the
     target must not move.
     """
     path = "src/pkg/shared.py"
     mission = build_coord_mission_mixed_lane_canceled(
-        tmp_path,
-        canceled_changes=[PlantedChange(path, "wp02\n")],
-        survivor_after=[PlantedChange(path, "wp01 reviewed\n")],
-        extra_edges=_REOPENABLE_CANCELED,
-        mid8="01M5720D" if attested else "01M5720E",
+        tmp_path, canceled_changes=(), canceled_lifecycle="none", extra_edges=_WP02_MOVES, mid8="01M5720D" if attested else "01M5720E"
     )
+    _plan_wp02(mission)
     _force_wp02(mission, "in_progress")
-    repo = mission.repo
-    git(repo, "checkout", "-q", mission.lane_branches["WP02"])
-    git(repo, "rm", "-q", path)
-    git(repo, "commit", "-qm", "WP02 reopened: remove the file")
-    late_sha = git_rev(repo, "HEAD")
-    git(repo, "checkout", "-q", mission.target_branch)
+    _commit_on_lane(mission, path, "wp02\n", "WP02: write the file")
+    _commit_on_lane(mission, path, "wp01 reviewed\n", "WP01: rewrite the file")
+    _reapprove_wp01(mission)
+    late_sha = _commit_on_lane(mission, path, None, "WP02: remove the file")
     _force_wp02(mission, "canceled")
     pre_sha = mission.rev(mission.target_branch)
 

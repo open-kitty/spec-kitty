@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.standing import served_row
 from tests._support.default_ledger import use_empty_services, use_real_services
 from tests._support.hasher import hash_content
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, build_approved_wp_set
@@ -279,7 +280,7 @@ def _claim(mission: _Mission, *, canceled: tuple[str, ...] = ()) -> ApprovedWpCo
 
 
 def _wp_status(**lanes: str) -> dict[str, dict[str, object]]:
-    return {wp: {"lane": lane} for wp, lane in lanes.items()}
+    return {wp: served_row(lane) for wp, lane in lanes.items()}
 
 
 # --- T010: the predicate -----------------------------------------------------------------------

@@ -30,6 +30,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc_iso
+from tests._support.standing import served_row
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.status.read_client import CoreReadCode, StatusReadRefused
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -2834,7 +2835,7 @@ def test_mixed_lane_wiring_events_unreadable_refuses(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr("specify_cli.status.read_events", _refused)
 
-    work_packages = {"WP01": {"lane": "approved"}, "WP02": {"lane": "canceled"}}
+    work_packages = {"WP01": served_row("approved"), "WP02": served_row("canceled")}
     canceled_content, attested, refusal = _resolve_mixed_lane_canceled_content(
         repo, feature_dir, manifest, work_packages, frozenset({"WP02"}), coord_base, None, canceled_lane_commits=frozenset(), frozen_tips=None
     )

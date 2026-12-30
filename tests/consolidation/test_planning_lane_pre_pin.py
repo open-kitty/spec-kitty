@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import mission_runtime
+from tests._support.standing import served_row
 from specify_cli.consolidation import planning_lane_walk as planning_walk
 from specify_cli.consolidation import reconciliation_authorship as authorship
 from specify_cli.consolidation.git_probes import GitProbeError
@@ -170,7 +171,7 @@ def _scoped_lane(repo: Path, pin: str, claim_commit: str, monkeypatch: pytest.Mo
 def _walk(repo: Path, pin: str, lane: ExecutionLane, coord_base: str, mission_base: str | None) -> planning_walk._LaneAuthorshipWalk:
     manifest = _manifest(pin=pin)
     manifest.lanes = [lane]
-    return planning_walk._planning_walk(repo, manifest, lane, {"WP02": {"lane": "approved"}}, coord_base, None, None, mission_base)
+    return planning_walk._planning_walk(repo, manifest, lane, {"WP02": served_row("approved")}, coord_base, None, None, mission_base)
 
 
 def test_the_scoped_walk_reads_its_taint_spine_from_the_mission_base(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -214,7 +215,7 @@ def test_the_claim_without_a_mission_base_credits_nothing(tmp_path: Path, monkey
     manifest = _manifest(pin=pin)
     manifest.lanes = [lane]
 
-    claim = authorship._collect_authored(repo, manifest, {"WP02": {"lane": "approved"}}, coord_base, None, canceled_lane_commits=frozenset(), mission_base=None)
+    claim = authorship._collect_authored(repo, manifest, {"WP02": served_row("approved")}, coord_base, None, canceled_lane_commits=frozenset(), mission_base=None)
 
     assert late not in claim.shas and not claim.blobs and not claim.deletions
 

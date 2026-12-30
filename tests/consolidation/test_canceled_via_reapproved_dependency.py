@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.consolidation import reconciliation_canceled as rc
 from specify_cli.consolidation.approved_bound import approval_stamp
 from specify_cli.consolidation.git_probes import GitProbeError
@@ -272,7 +273,7 @@ def test_merged_in_canceled_commits_follow_their_merge_on_the_spine(shape: Shape
 
 def _query(shape: Shape) -> rc._CanceledLaneQuery:
     return rc._CanceledLaneQuery(
-        shape.repo, shape.repo / "kitty-specs" / _SLUG, _MANIFEST, {"WP01": {"lane": "approved"}, "WP02": {"lane": "canceled"}},
+        shape.repo, shape.repo / "kitty-specs" / _SLUG, _MANIFEST, {"WP01": served_row("approved"), "WP02": served_row("canceled")},
         frozenset({"WP02"}), shape.base, None, None, None, frozen_tips=None,
     )  # fmt: skip
 
@@ -352,7 +353,7 @@ def test_a_refresh_merge_before_c_was_cut_keeps_the_live_anchor(refresh: Refresh
 
 def test_a_lane_that_never_merged_c_is_not_its_carrier(refresh: RefreshShape) -> None:
     query = rc._CanceledLaneQuery(
-        refresh.repo, refresh.repo / "kitty-specs" / _SLUG, _MANIFEST, {"WP01": {"lane": "approved"}, "WP02": {"lane": "canceled"}},
+        refresh.repo, refresh.repo / "kitty-specs" / _SLUG, _MANIFEST, {"WP01": served_row("approved"), "WP02": served_row("canceled")},
         frozenset({"WP02"}), refresh.base, None, None, None, frozen_tips=None,
     )  # fmt: skip
     assert rc._carrier_spines(query, frozenset({refresh.c1})).spines == {}

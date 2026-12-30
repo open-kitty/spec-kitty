@@ -33,7 +33,9 @@ if TYPE_CHECKING:
 __all__ = [
     "INCORPORATION_KEY",
     "Standing",
+    "delivers",
     "ends_unlanded",
+    "finishes",
     "is_accepted",
     "is_delivered",
     "is_finished",
@@ -151,21 +153,28 @@ def ends_unlanded(standing: Standing) -> bool:
     return standing in _ENDS_UNLANDED
 
 
+def delivers(standing: Standing | None) -> bool:
+    """Whether work in *standing* finished with something the Mission delivers."""
+    return standing in _DELIVERED
+
+
+def finishes(standing: Standing | None, *, operator_reason: bool) -> bool:
+    """Whether work in *standing* reached an acceptable end.
+
+    Accepted, landed and concluded work did. Work that ended without landing did when an operator
+    gave the reason (*operator_reason*). Open work, work on hold and an unknown standing did not.
+    """
+    return delivers(standing) or (standing in _ENDS_UNLANDED and operator_reason)
+
+
 def is_delivered(row: Mapping[str, Any] | None) -> bool:
     """Whether the work package in *row* finished with work the Mission delivers."""
-    return recorded_standing(row) in _DELIVERED
+    return delivers(recorded_standing(row))
 
 
 def is_finished(row: Mapping[str, Any] | None) -> bool:
-    """Whether the work package in *row* reached an acceptable end.
-
-    Accepted, landed and concluded work is finished. Work that ended without landing is finished
-    when an operator gave the reason. Open work, work on hold and a row without a standing are not.
-    """
-    standing = recorded_standing(row)
-    if standing is None:
-        return False
-    return standing in _DELIVERED or (ends_unlanded(standing) and has_operator_provenance(row))
+    """Whether the work package in *row* reached an acceptable end (:func:`finishes`)."""
+    return finishes(recorded_standing(row), operator_reason=has_operator_provenance(row))
 
 
 def unlanded_wp_ids(work_packages: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:

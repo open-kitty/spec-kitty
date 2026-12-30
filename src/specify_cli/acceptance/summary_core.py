@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING, Any
 from specify_cli.config.path_conventions import ProjectPathConventions, load_project_path_conventions
 from specify_cli.core.paths import ContractsWaiver, read_contracts_waiver_from_meta, read_path_conventions_waiver_from_meta
 from specify_cli.mission import get_deliverables_path
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
+from specify_cli.status import Standing, delivers, finishes, recorded_standing
+from specify_cli.status_lanes import has_operator_provenance
 from specify_cli.task_utils import WorkPackage
 from specify_cli.validators.paths import artifact_tokens_for_mission, normalize_path_token, validate_mission_paths
 
@@ -77,13 +78,23 @@ class WorkPackageState:
     has_lane_entry: bool
     latest_lane: str | None
     metadata: dict[str, str | None] = field(default_factory=dict)
-    #: Operator-authored cancellation provenance carried from the reduced
-    #: snapshot at the bucketing seam (WP02 / FR-001). The provenance-free
-    #: ``lane -> [wp_id]`` bucket cannot distinguish a canceled WP with an
-    #: operator reason from a synthetic one; carrying the flag per-WP here lets
-    #: the acceptable-ending decision for the ``canceled`` case be made per-WP
-    #: rather than lane-level. ``False`` for every non-canceled WP.
+    #: Whether an operator gave the reason this work ended without landing (WP02 / FR-001).
+    #: ``False`` for every work package that did not end that way.
     has_operator_provenance: bool = False
+    #: Where the work package stands in the Mission's recorded lifecycle, read from its status row;
+    #: ``None`` when it has no row, or the recorded lifecycle cannot be read. Every acceptance
+    #: decision reads this, never the name of the state.
+    standing: Standing | None = None
+
+    @property
+    def finished(self) -> bool:
+        """Whether the work package reached an acceptable end."""
+        return bool(finishes(self.standing, operator_reason=self.has_operator_provenance))
+
+    @property
+    def delivered(self) -> bool:
+        """Whether it finished with work the Mission delivers."""
+        return bool(delivers(self.standing))
 
 
 def missing_implementer_issue(
@@ -98,10 +109,9 @@ def missing_implementer_issue(
 ) -> str | None:
     """The strict gate's missing-implementer issue for one WP, or ``None`` (#5781).
 
-    ``None`` when the WP has an implementer of record, and for a ``canceled`` WP
-    without one whose cancellation carries operator provenance (*has_provenance*,
-    #7936): an operator-canceled WP has no implementer to record, and none is
-    fabricated. A synthetic cancellation keeps the check, as it stays a lane blocker.
+    ``None`` when the WP has an implementer of record, and for one whose work ended without
+    landing for a reason an operator gave (*has_provenance*, #7936): it has no implementer to
+    record, and none is fabricated. An ending without that reason keeps the check, as it stays a blocker.
     Otherwise the issue names a repair only when the Mission's recorded *lifecycle* allows an
     implementing claim from *lane* (:func:`~specify_cli.status.review_roles.implementer_claim_target`;
     ``None``, an unreadable lifecycle, names none); the command it prints is that claim, so running
@@ -113,7 +123,7 @@ def missing_implementer_issue(
     """
     from specify_cli.status import implementer_claim_target, implementer_release_target
 
-    if implementer or (lane == "canceled" and has_provenance):
+    if implementer or has_provenance:
         return None
     prefix = f"{wp_id}: missing agent in canonical runtime state (no implementing claim recorded"
     if generic_claimant:
@@ -219,6 +229,7 @@ def build_work_package_state(
         # Read provenance through the single shared accessor (no inlined
         # ``reason_source == "operator"``); ``False`` for every non-canceled WP.
         has_operator_provenance=operator_provenance,
+        standing=recorded_standing(wp_snapshot),
     )
     return state, metadata_issues
 
@@ -461,38 +472,12 @@ def _has_blocked_check(blocked_checks: list[AcceptanceCheckDiagnostic], check: s
     return any(item.check == check for item in blocked_checks)
 
 
-def _has_non_terminal_lane(lanes: dict[str, list[str]]) -> bool:
-    """True when any lane bucket holds a WP that is not unconditionally acceptable.
-
-    Routes the retired inlined ``{"approved", "done"}`` set through the single
-    acceptable-ending authority (FR-005 / directive 044). This is the
-    provenance-free ``lane -> [wp_id]`` recommended-fix view, so it evaluates the
-    predicate at ``has_provenance=False`` — identifying exactly the
-    unconditionally-acceptable ``approved``/``done`` lanes and treating every
-    other lane (``canceled`` included) as a fix candidate. The per-WP
-    provenance-aware acceptability decision lives on
-    ``AcceptanceSummary.all_done`` / ``.canceled_wps``.
-    """
-    return any(wp_ids for lane, wp_ids in lanes.items() if not is_acceptable_ending(lane, has_provenance=False))
-
-
-def _lanes_need_moving(lanes: dict[str, list[str]], all_packages_acceptable: bool | None) -> bool:
-    """Whether the "move all work packages" step applies: provenance-aware when the caller knows provenance."""
-    if all_packages_acceptable is None:
-        return _has_non_terminal_lane(lanes)
-    if not any(lanes.values()):
-        return False  # no tracked work packages: there is nothing to move
-    delivered = any(wp_ids for lane, wp_ids in lanes.items() if is_acceptable_ending(lane, has_provenance=False))
-    return not (all_packages_acceptable and delivered)
-
-
 def _has_issue_containing(issues: list[str], needle: str) -> bool:
     return any(needle in issue for issue in issues)
 
 
 def _build_recommended_fix_order(
     *,
-    lanes: dict[str, list[str]],
     metadata_issues: list[str],
     activity_issues: list[str],
     unchecked_tasks: list[str],
@@ -501,17 +486,13 @@ def _build_recommended_fix_order(
     git_dirty: list[str],
     path_violations: list[str],
     blocked_checks: list[AcceptanceCheckDiagnostic],
-    all_packages_acceptable: bool | None = None,
+    packages_outstanding: bool,
 ) -> list[str]:
     """Pure: each independent trigger contributes exactly one message, in this
     fixed order, regardless of which inputs the caller happened to populate.
 
-    ``all_packages_acceptable`` is the provenance-aware lane decision ``collect_feature_summary``
-    holds (the same override :func:`~specify_cli.acceptance.gates_core._normalized_unchecked_tasks`
-    takes). With it, an operator-canceled work package no longer asks the operator to "move all
-    work packages to approved or done" (#7881): that step would undo a cancellation acceptance
-    accepts. The step still fires when no work package was delivered. ``None`` keeps the
-    provenance-blind lane view.
+    ``packages_outstanding``: a work package has not reached an acceptable end, or none
+    delivered anything (#7881: work an operator ended is not to be reopened).
     """
     checks: list[tuple[bool, str]] = [
         (bool(git_dirty), "Commit, stash, or discard working tree changes before acceptance."),
@@ -521,7 +502,7 @@ def _build_recommended_fix_order(
         ),
         (bool(missing_artifacts), "Restore required mission artifacts before acceptance."),
         (bool(metadata_issues), "Fix work-package metadata issues."),
-        (_lanes_need_moving(lanes, all_packages_acceptable), "Move all work packages to approved or done."),
+        (packages_outstanding, "Take every work package to a finished state: accepted, or ended with an operator's reason."),
         (bool(unchecked_tasks), "Complete unchecked items in tasks.md."),
         (bool(needs_clarification), "Resolve open NEEDS CLARIFICATION markers."),
         (

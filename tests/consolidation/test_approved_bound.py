@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.consolidation import approved_bound as bound
 from specify_cli.consolidation.approved_bound import (
     ATTEST_APPROVED_FLAG,
@@ -406,7 +407,7 @@ def test_a_later_approval_of_a_lane_that_took_this_lane_in_covers_its_late_commi
         ExecutionLane(lane_id=lane_id, wp_ids=(wp,), write_scope=("src",), predicted_surfaces=("code",), depends_on_lanes=(), parallel_group=0)
         for lane_id, wp in (("lane-a", "WP01"), ("lane-b", "WP02"))
     ]
-    work_packages = {"WP01": {"lane": "approved"}, "WP02": {"lane": "approved"}}
+    work_packages = {"WP01": served_row("approved"), "WP02": served_row("approved")}
 
     def lane_a_refusal() -> BoundRefusal | None:
         anchors = tuple(approval_stamp_anchors(repo.events, lanes, work_packages, frozenset()))

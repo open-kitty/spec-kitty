@@ -16,6 +16,7 @@ import pytest
 import typer
 
 from specify_cli.consolidation import done_bookkeeping, forecast, phase_advance, preflight
+from tests._support.status_seed import seed_status_rows
 from tests.consolidation.served_lanes import wp_lane
 from tests.status.test_status_read_matrix import (
     COORD_BRANCH,
@@ -56,6 +57,27 @@ ALL_STATES = [
 EXPECTED_LANE = "in_progress"
 
 
+def _seed_landing(mission: MatrixMission) -> None:
+    """Record WP01's approval and landing in the Mission's ledger."""
+    seed_status_rows(
+        mission.root_mission_dir,
+        [
+            {
+                "event_id": f"01M1LAND{number:018d}",
+                "mission_slug": SLUG,
+                "wp_id": "WP01",
+                "from_lane": source,
+                "to_lane": target,
+                "at": f"2026-11-06T02:00:0{number}+00:00",
+                "actor": "merge",
+                "force": True,
+                "execution_mode": "worktree",
+            }
+            for number, (source, target) in enumerate([("in_progress", "approved"), ("approved", "done")])
+        ],
+    )
+
+
 def _build(tmp_path: Path, state: str) -> MatrixMission:
     if state == STATE_SINGLE_BRANCH:
         return build_matrix_mission(tmp_path, SINGLE_BRANCH)
@@ -84,9 +106,9 @@ def test_unmaterialized_preflight_reports_real_lanes(tmp_path: Path, state: str)
     """The bookkeeping preflight reads the recorded states, never an empty history."""
     mission = _build(tmp_path, state)
 
-    lanes = preflight._current_lanes_or_empty(mission.repo, SLUG)
+    rows = preflight._current_rows_or_empty(mission.repo, SLUG)
 
-    assert lanes == {"WP01": EXPECTED_LANE}
+    assert {wp_id: row["lane"] for wp_id, row in rows.items()} == {"WP01": EXPECTED_LANE}
 
 
 @pytest.mark.parametrize("state", ALL_STATES)
@@ -95,19 +117,18 @@ def test_post_merge_validator_reports_the_real_lane(tmp_path: Path, state: str, 
     mission = _build(tmp_path, state)
 
     with pytest.raises(typer.Exit):
-        done_bookkeeping._assert_merged_wps_reached_done(mission.repo, SLUG, ["WP01"])
+        done_bookkeeping._assert_merged_wps_landed(mission.repo, SLUG, ["WP01"])
 
     assert f"WP01={EXPECTED_LANE}" in capsys.readouterr().out.replace("\n", "")
 
 
 @pytest.mark.parametrize("state", ALL_STATES)
-def test_durable_coordination_lanes_read_the_ledger(tmp_path: Path, state: str) -> None:
-    """The resume authority reads the recorded state, whatever is checked out."""
+def test_resume_confirms_a_landing_from_the_ledger(tmp_path: Path, state: str) -> None:
+    """The resume authority reads the recorded state, whatever is checked out: WP01 landed, WP02 is unknown to the ledger."""
     mission = _build(tmp_path, state)
+    _seed_landing(mission)
 
-    lanes = done_bookkeeping._durable_coordination_lanes(repo_root=mission.repo, mission_slug=SLUG, candidate_wps=["WP01"])
-
-    assert lanes == {"WP01": EXPECTED_LANE}
+    assert done_bookkeeping._durably_landed(repo_root=mission.repo, mission_slug=SLUG, candidate_wps=["WP01", "WP02"]) == ["WP01"]
 
 
 @pytest.mark.parametrize("state", ALL_STATES)

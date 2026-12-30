@@ -22,7 +22,7 @@ from specify_cli.decisions.store import load_index
 from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError, MissionDefinitionNotFoundError, present_patterns
 from specify_cli.mission_metadata import locked_update_meta, record_acceptance, resolve_mission_identity
-from specify_cli.status import CanonicalStatusNotFoundError
+from specify_cli.status import CanonicalStatusNotFoundError, Standing, ends_unlanded, is_finished
 from specify_cli.core.constants import PLAN_FILENAME, SPEC_FILENAME, TASKS_FILENAME
 from specify_cli.status import StoreError
 
@@ -70,7 +70,6 @@ if TYPE_CHECKING:
     from specify_cli.coordination.commit_router import CommitRouterResult
     from specify_cli.consolidation.lane_cleanup import LaneCleanupReport
     from specify_cli.workspace.process_probe import ProcessProbeResult
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
 
 logger = logging.getLogger(__name__)
 
@@ -139,22 +138,12 @@ def __getattr__(name: str) -> str | tuple[str, str, str, str, str, str]:
 
 
 _DECISION_ID_MARKER = "decision_id:"
-# WP02 (mission-completion-terminal-state): the former ``_ACCEPTED_READY_LANES``
-# module constant is retired onto the single acceptable-ending authority
-# (``specify_cli.status_lanes.is_acceptable_ending``, FR-005 / directive 044).
 
-_LEGACY_NOT_DONE_LANES = ("planned", "claimed", "in_progress", "for_review")
-# The ``canceled`` hint (FR-003) names the WP and states that operator-authored
-# cancellation provenance is required — a synthetic cancellation (``--force``
-# with no operator ``--note``) cannot be used to skip work silently. The trailing
-# "reopen or replace it … approved or done" guidance is retained so the message
-# stays actionable for an operator who did not mean to cancel.
-_ACTIONABLE_LANE_BLOCKER_HINTS = {
-    "in_review": "review is still in progress; complete the review and move the work package to approved or done",
-    "blocked": "work package is blocked; resolve the blocker and move the work package to approved or done",
-    "canceled": (
-        "work package is canceled; operator-authored cancellation provenance required — reopen or replace it, then move the work package to approved or done"
-    ),
+#: What to do about an open work package whose state asks for more than "keep working".
+#: Text only: whether a work package blocks acceptance is decided by its standing.
+_OPEN_STATE_HINTS = {
+    "in_review": "review is still in progress; complete the review",
+    "blocked": "work package is blocked; resolve the blocker, then finish it",
 }
 
 
@@ -525,11 +514,19 @@ class EncodingBackupCollisionError(AcceptanceError):
         self.backup_path = backup_path
 
 
-def _format_lane_blocker(lane: str, wp_id: str) -> str:
-    hint = _ACTIONABLE_LANE_BLOCKER_HINTS.get(lane)
-    if hint is None:
-        hint = "move the work package to approved or done"
-    return f"{wp_id}: canonical lane is '{lane}'; {hint}."
+def _state_blocker(wp: WorkPackageState) -> str | None:
+    """What keeps unfinished *wp* from an acceptable end, or ``None`` for ordinary open work (reported as ``not_done``)."""
+    if wp.standing is None and wp.has_lane_entry:
+        hint = "the lifecycle this Mission recorded cannot be read, so its state decides nothing; restore the recorded definition (mission-type/)"
+    elif wp.standing is not None and ends_unlanded(wp.standing):
+        hint = "its work ended without landing and no operator said why: operator-authored cancellation provenance required, or reopen it and finish it"
+    elif wp.standing is Standing.ON_HOLD:
+        hint = "its work waits in a state that keeps it out of the Mission; take it up again, or end it with an operator's reason"
+    elif wp.lane in _OPEN_STATE_HINTS:
+        hint = _OPEN_STATE_HINTS[wp.lane]
+    else:
+        return None
+    return f"{wp.work_package_id}: canonical lane is '{wp.lane}'; {hint}."
 
 
 @dataclass
@@ -580,45 +577,18 @@ class AcceptanceSummary:
     #: the acceptance history entry.
     path_conventions_waiver_reason: str | None = None
 
-    def _operator_provenance_by_wp(self) -> dict[str, bool]:
-        """Per-WP operator-provenance lookup carried from the bucketing seam."""
-        return {wp.work_package_id: wp.has_operator_provenance for wp in self.work_packages}
-
     @property
     def all_done(self) -> bool:
-        """True when every WP is at an acceptable ending AND the mission delivered something.
+        """True when every work package reached an acceptable end AND the Mission delivered something.
 
-        Decides the ``canceled`` case PER-WP (T009): the provenance-free lane
-        bucket cannot tell an operator cancellation from a synthetic one, so
-        acceptability is evaluated through the single
-        :func:`~specify_cli.status_lanes.is_acceptable_ending` authority with the
-        per-WP provenance carried onto :class:`WorkPackageState`. ``approved`` /
-        ``done`` are always acceptable; ``canceled`` only with operator
-        provenance; every other lane blocks.
-
-        The vacuous guard is preserved: a mission with no tracked WPs is
-        ``all_done`` (nothing outstanding). The spec "delivered nothing" guard is
-        explicit and separate: a mission whose WPs are ALL canceled (none reached
-        ``approved``/``done``) is NOT complete even though each cancellation is an
-        acceptable ending on its own.
+        Each one is judged by its standing in the Mission's recorded lifecycle
+        (:attr:`WorkPackageState.finished`), never by the name of its state. A Mission with no
+        tracked work packages has nothing outstanding. One whose work all ended without
+        landing is NOT complete, though each ending is acceptable on its own.
         """
-        provenance = self._operator_provenance_by_wp()
-        saw_wp = False
-        delivered_something = False
-        for lane, wp_ids in self.lanes.items():
-            for wp_id in wp_ids:
-                saw_wp = True
-                if not is_acceptable_ending(lane, has_provenance=provenance.get(wp_id, False)):
-                    return False
-                # ``is_acceptable_ending(lane, has_provenance=False)`` is True
-                # for exactly ``approved``/``done`` — the lanes that count as
-                # delivered work (a canceled ending, even acceptable, delivered
-                # nothing on its own).
-                if is_acceptable_ending(lane, has_provenance=False):
-                    delivered_something = True
-        if not saw_wp:
+        if not self.work_packages:
             return True
-        return delivered_something
+        return all(wp.finished for wp in self.work_packages) and any(wp.delivered for wp in self.work_packages)
 
     @property
     def ok(self) -> bool:
@@ -634,50 +604,18 @@ class AcceptanceSummary:
         )
 
     def _lane_blockers(self) -> list[str]:
-        """Actionable lane blockers, with operator-canceled WPs excluded.
-
-        A ``canceled`` WP with operator-authored provenance is an acceptable
-        ending (reported under ``canceled_wps``), never a blocker (FR-001/FR-002);
-        a synthetic cancellation stays a blocker naming the missing provenance
-        (FR-003). Every other actionable lane (``in_review``/``blocked``) is a
-        blocker as before (FR-006).
-        """
-        provenance = self._operator_provenance_by_wp()
-        blockers: list[str] = []
-        for lane in _ACTIONABLE_LANE_BLOCKER_HINTS:
-            for wp_id in self.lanes.get(lane, []):
-                if lane == "canceled" and provenance.get(wp_id, False):
-                    continue
-                blockers.append(_format_lane_blocker(lane, wp_id))
-        return blockers
+        """Actionable blockers; work an operator ended is reported under ``canceled_wps`` instead (FR-001/FR-002)."""
+        return [blocker for wp in self.work_packages if not wp.finished and (blocker := _state_blocker(wp)) is not None]
 
     def _delivered_nothing_blockers(self) -> list[str]:
-        """Explicit "delivered nothing" guard (spec Edge Case).
-
-        When every tracked WP is at an acceptable ending but NONE reached
-        ``approved``/``done`` (i.e. all are canceled), the mission delivered
-        nothing and must not be silently reported complete. This is an explicit
-        check, not an accident of terminal-lane classification.
-        """
-        provenance = self._operator_provenance_by_wp()
-        saw_wp = False
-        delivered_something = False
-        for lane, wp_ids in self.lanes.items():
-            for wp_id in wp_ids:
-                saw_wp = True
-                if not is_acceptable_ending(lane, has_provenance=provenance.get(wp_id, False)):
-                    return []  # a real blocker already fires elsewhere
-                if is_acceptable_ending(lane, has_provenance=False):
-                    delivered_something = True
-        if saw_wp and not delivered_something:
-            return ["mission delivered nothing: every work package is canceled; none reached approved or done"]
+        """Explicit "delivered nothing" guard (spec Edge Case): all work ended acceptably, and none of it was delivered."""
+        if self.work_packages and all(wp.finished and not wp.delivered for wp in self.work_packages):
+            return ["mission delivered nothing: the work of every work package ended without being accepted or landed"]
         return []
 
     def outstanding(self) -> dict[str, list[str]]:
         buckets = {
-            "not_done": [
-                *(wp_id for lane in _LEGACY_NOT_DONE_LANES for wp_id in self.lanes.get(lane, [])),
-            ],
+            "not_done": [wp.work_package_id for wp in self.work_packages if not wp.finished and _state_blocker(wp) is None],
             "lane_blockers": self._lane_blockers(),
             "delivered_nothing": self._delivered_nothing_blockers(),
             "metadata": self.metadata_issues,
@@ -884,7 +822,7 @@ def _optional_artifact_tokens(mission: RecordedMission) -> list[str]:
 def _approved_lane_source_roots(
     repo_root: Path,
     feature_dir: Path,
-    lanes: dict[str, list[str]],
+    work_packages: Sequence[WorkPackageState],
 ) -> tuple[Path, ...]:
     """Worktrees of this mission's fully-approved execution lanes (#4254).
 
@@ -894,7 +832,7 @@ def _approved_lane_source_roots(
     the genuine candidate source for this acceptance, and they are what the
     build-path check may additionally look in.
 
-    Only lanes whose every work package is already ``approved``/``done`` are
+    Only lanes whose every work package has delivered its work are
     returned, so an unapproved lane — or any other checkout on disk — can
     never satisfy a declared path. A lane with no work packages contributes
     nothing. Missing or corrupt ``lanes.json`` yields no roots at all: the
@@ -910,7 +848,7 @@ def _approved_lane_source_roots(
     from specify_cli.lanes.persistence import CorruptLanesError, read_lanes_json
     from specify_cli.lanes.worktree_allocator import predict_lane_worktree
 
-    accepted_wps = {*lanes.get("approved", []), *lanes.get("done", [])}
+    accepted_wps = {wp.work_package_id for wp in work_packages if wp.delivered}
     if not accepted_wps:
         return ()
     try:
@@ -1407,16 +1345,9 @@ def _validate_wp_readiness(
     snapshot_wps: dict[str, dict[str, Any]],
     activity_issues: list[str],
 ) -> None:
-    """WPs must be at an acceptable ending for acceptance (FR-005).
+    """Every work package must have reached an acceptable end in the Mission's recorded lifecycle (FR-005).
 
-    Routed through the single :func:`~specify_cli.status_lanes.is_acceptable_ending`
-    authority: ``approved``/``done`` unconditionally, plus a ``canceled`` WP that
-    carries operator-authored provenance (read from this same coord-surface
-    snapshot via the shared :func:`~specify_cli.status_lanes.has_operator_provenance`
-    accessor). A synthetic cancellation or any non-terminal lane still produces
-    an activity issue here (FR-003/FR-006); its FR-003-specific "operator-authored
-    cancellation provenance required" diagnostic is surfaced by
-    :meth:`AcceptanceSummary.outstanding`'s lane blockers.
+    What to do about one that has not is said by :meth:`AcceptanceSummary.outstanding`.
     """
     if not snapshot_wps:
         return
@@ -1425,9 +1356,8 @@ def _validate_wp_readiness(
         if wp_snapshot is None:
             activity_issues.append(f"{wp_id}: no recorded status")
             continue
-        lane = wp_snapshot.get("lane")
-        if not is_acceptable_ending(str(lane), has_provenance=has_operator_provenance(wp_snapshot)):
-            activity_issues.append(f"{wp_id}: canonical lane is '{lane}', expected 'approved' or 'done'")
+        if not is_finished(wp_snapshot):
+            activity_issues.append(f"{wp_id}: canonical lane is '{wp_snapshot.get('lane')}', which is not a finished state of the recorded lifecycle")
 
 
 def _target_branch_for_feature(feature_dir: Path) -> str | None:
@@ -1511,11 +1441,7 @@ def _gather_work_packages(
             lifecycle=lifecycle,
             generic_claimant=generic_claimants.get(wp_id),
         )
-        bucket_lane = state.lane
-        if bucket_lane in lanes:
-            lanes[bucket_lane].append(wp_id)
-        else:
-            lanes["planned"].append(wp_id)
+        lanes.setdefault(state.lane, []).append(wp_id)
         gathered.metadata_issues.extend(wp_metadata_issues)
         gathered.work_packages.append(state)
 
@@ -1529,13 +1455,8 @@ def _gather_work_packages(
 
     _validate_wp_readiness(expected_wp_ids, snapshot_wps, activity_issues)
 
-    # Provenance-aware terminality for the FR-009 unchecked-task normalization
-    # (T007): the lane-only view cannot see whether a ``canceled`` WP is
-    # operator-authored, so decide it here from the per-WP data. Mirrors the
-    # ``_all_work_packages_terminal`` "no tracked WP → not terminal" guard.
-    gathered.all_packages_acceptable = bool(gathered.work_packages) and all(
-        is_acceptable_ending(state.lane, has_provenance=state.has_operator_provenance) for state in gathered.work_packages
-    )
+    # FR-009 unchecked-task normalization (T007): an empty Mission has nothing to vouch for completion.
+    gathered.all_packages_acceptable = bool(gathered.work_packages) and all(state.finished for state in gathered.work_packages)
     return gathered
 
 
@@ -1645,7 +1566,7 @@ def collect_feature_summary(
         feature_dir,
         planning_read_dir,
         strict_metadata=strict_metadata,
-        candidate_source_roots=_approved_lane_source_roots(repo_root, feature_dir, lanes),
+        candidate_source_roots=_approved_lane_source_roots(repo_root, feature_dir, gathered.work_packages),
         holding_checkout=_planning_holding_checkout(repo_root, primary_slug, owned=owned),
         path_conventions_waiver_reason=path_conventions_waiver_reason,
     )
@@ -1690,9 +1611,9 @@ def collect_feature_summary(
     else:
         # No code lanes, so no acceptance matrix is ever produced.
         lane_gate_outcome = LaneGateOutcome(skip_reason=PLANNING_ARTIFACT_ONLY_SKIP_REASON)
-    normalized_unchecked_tasks = _normalized_unchecked_tasks(unchecked_tasks, lanes, all_packages_acceptable=gathered.all_packages_acceptable)
+    normalized_unchecked_tasks = _normalized_unchecked_tasks(unchecked_tasks, all_packages_acceptable=gathered.all_packages_acceptable)
+    delivered = any(state.delivered for state in gathered.work_packages)
     recommended_fix_order = _build_recommended_fix_order(
-        lanes=lanes,
         metadata_issues=metadata_issues,
         activity_issues=activity_issues,
         unchecked_tasks=normalized_unchecked_tasks,
@@ -1701,7 +1622,7 @@ def collect_feature_summary(
         git_dirty=git_dirty,
         path_violations=path_violations,
         blocked_checks=blocked_checks,
-        all_packages_acceptable=gathered.all_packages_acceptable,
+        packages_outstanding=bool(gathered.work_packages) and not (gathered.all_packages_acceptable and delivered),
     )
 
     return AcceptanceSummary(
@@ -1750,13 +1671,14 @@ def resolve_acceptance_actor(actor: str | None) -> str:
 
 
 def acceptance_lane_derivations(summary: AcceptanceSummary) -> dict[str, list[str]]:
-    approved_wps = list(summary.lanes.get("approved", []))
-    done_wps = list(summary.lanes.get("done", []))
+    """The work packages by where their work stands: accepted and waiting to land, or landed (or concluded, when nothing lands it)."""
+    waiting = [wp.work_package_id for wp in summary.work_packages if wp.standing is Standing.ACCEPTED]
+    finished = [wp.work_package_id for wp in summary.work_packages if wp.delivered and wp.standing is not Standing.ACCEPTED]
     return {
-        "accepted_wps": [*approved_wps, *done_wps],
-        "approved_wps": approved_wps,
-        "done_wps": done_wps,
-        "merge_pending_wps": approved_wps,
+        "accepted_wps": [*waiting, *finished],
+        "approved_wps": waiting,
+        "done_wps": finished,
+        "merge_pending_wps": waiting,
     }
 
 
@@ -2381,10 +2303,14 @@ def perform_acceptance(
     _target_branch = _target_branch_for_feature(summary.feature_dir)
     is_integration_branch = branch == _target_branch or (_target_branch is None and branch in _WELL_KNOWN_INTEGRATION_BRANCHES)
 
-    landed_by_consolidate = _consolidate_lands_branch(summary, branch, _target_branch)
-    lands_by_consolidation = _lands_by_consolidation(summary.feature_dir)
-    unrecorded_work = bool(summary.lanes.get("approved"))
-    lanes_to_consolidate = (unrecorded_work or not pr_landed) and mission_lands_through_consolidation(summary.feature_dir, unrecorded_work=unrecorded_work)
+    # A lifecycle that declares no ``land`` concludes its work: ``consolidate`` refuses it, so it is never the next step.
+    consolidates = not any(wp.standing is Standing.CONCLUDED for wp in summary.work_packages)
+    landed_by_consolidate = consolidates and _consolidate_lands_branch(summary, branch, _target_branch)
+    lands_by_consolidation = consolidates and _lands_by_consolidation(summary.feature_dir)
+    unrecorded_work = any(wp.standing is Standing.ACCEPTED for wp in summary.work_packages)
+    lanes_to_consolidate = (
+        consolidates and (unrecorded_work or not pr_landed) and mission_lands_through_consolidation(summary.feature_dir, unrecorded_work=unrecorded_work)
+    )
     instructions, cleanup_instructions = _build_acceptance_instructions(
         summary,
         mode,

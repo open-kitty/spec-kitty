@@ -239,7 +239,7 @@ def test_wp_declared_but_absent_from_snapshot_refuses_merge_not_vacuous_pass(
     assert excinfo.value.exit_code == 1
 
     printed = " ".join(str(call.args[0]) for call in mock_print.call_args_list if call.args)
-    assert f"missing review approval: {WP_ID}" in printed, f"refusal must name the WP absent from the snapshot: {printed!r}"
+    assert f"not accepted: {WP_ID}" in printed, f"refusal must name the WP absent from the snapshot: {printed!r}"
 
     assert _branch_tip(repo, lane_branch) == pre_lane_tip, "no lane consolidation may occur"
     assert _branch_tip(repo, COORD_BRANCH) == pre_coord_tip, "no bake/done write may occur"

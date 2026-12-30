@@ -231,87 +231,7 @@ class TestCleanupPreservesState:
 
 
 class TestEventDedupGuard:
-    """Test that _has_transition_to prevents duplicate event emissions."""
-
-    def test_has_transition_to_empty_log(self, tmp_path: Path):
-        """Returns False when the ledger holds no move."""
-        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_ID
-        feature_dir.mkdir(parents=True)
-
-        start_ledger(feature_dir)
-
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
-
-    def test_has_transition_to_finds_match(self, tmp_path: Path):
-        """Returns True when the target transition exists in the log."""
-        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_ID
-        feature_dir.mkdir(parents=True)
-
-        event = {
-            "event_id": "01TEST001",
-            "mission_slug": MISSION_ID,
-            "wp_id": "WP01",
-            "from_lane": "approved",
-            "to_lane": "done",
-            "at": "2026-04-06T12:00:00+00:00",
-            "actor": "merge",
-            "force": False,
-            "execution_mode": "worktree",
-        }
-        seed_status_rows(feature_dir, [event])
-
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is True
-
-    def test_has_transition_to_no_match(self, tmp_path: Path):
-        """Returns False when the target transition does not match."""
-        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_ID
-        feature_dir.mkdir(parents=True)
-
-        event = {
-            "event_id": "01TEST002",
-            "mission_slug": MISSION_ID,
-            "wp_id": "WP01",
-            "from_lane": "for_review",
-            "to_lane": "approved",
-            "at": "2026-04-06T12:00:00+00:00",
-            "actor": "merge",
-            "force": False,
-            "execution_mode": "worktree",
-        }
-        seed_status_rows(feature_dir, [event])
-
-        # WP01 has approved but NOT done
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "approved", tmp_path) is True
-
-    def test_has_transition_to_different_wp(self, tmp_path: Path):
-        """Dedup is per-WP: WP02 done does not match WP01."""
-        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
-
-        feature_dir = tmp_path / "kitty-specs" / MISSION_ID
-        feature_dir.mkdir(parents=True)
-
-        event = {
-            "event_id": "01TEST003",
-            "mission_slug": MISSION_ID,
-            "wp_id": "WP02",
-            "from_lane": "approved",
-            "to_lane": "done",
-            "at": "2026-04-06T12:00:00+00:00",
-            "actor": "merge",
-            "force": False,
-            "execution_mode": "worktree",
-        }
-        seed_status_rows(feature_dir, [event])
-
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP01", "done", tmp_path) is False
-        assert _has_transition_to(feature_dir, MISSION_ID, "WP02", "done", tmp_path) is True
+    """A resume trusts the ledger, not its own record, about which landings were made."""
 
     def test_reconcile_completed_wps_drops_missing_done_evidence(self, tmp_path: Path):
         """Resume state cannot skip a WP whose done move the ledger does not hold."""
@@ -330,7 +250,6 @@ class TestEventDedupGuard:
         save_state(state, tmp_path)
 
         confirmed = _reconcile_completed_wps_for_resume(
-            feature_dir=feature_dir,
             mission_slug=MISSION_ID,
             merge_state=state,
             repo_root=tmp_path,
@@ -369,7 +288,6 @@ class TestEventDedupGuard:
         save_state(state, tmp_path)
 
         confirmed = _reconcile_completed_wps_for_resume(
-            feature_dir=feature_dir,
             mission_slug=MISSION_ID,
             merge_state=state,
             repo_root=tmp_path,

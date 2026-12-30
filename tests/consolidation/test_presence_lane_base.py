@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from kernel.clock import now_utc_iso
+from tests._support.standing import served_row
 from specify_cli.consolidation import reconciliation as rec
 from specify_cli.consolidation.git_probes import GitProbeError
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -43,7 +44,7 @@ _MANIFEST = LanesManifest(
     computed_at=now_utc_iso(),
     computed_from="presence-base-test",
 )
-_APPROVED = {"WP01": {"lane": "approved"}}
+_APPROVED = {"WP01": served_row("approved")}
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -123,7 +124,7 @@ def test_unreadable_mission_branch_range_refuses_the_claim_only_when_an_approved
 
     refusal = rec._presence_range_unreadable_refusal(_MANIFEST, _APPROVED, unreadable, "no-such-branch")
     assert refusal is not None and "no-such-branch" in refusal and "Recovery: restore or repair that branch" in refusal
-    not_approved = {"WP01": {"lane": "planned"}}
+    not_approved = {"WP01": served_row("planned")}
     assert rec._presence_range_unreadable_refusal(_MANIFEST, not_approved, unreadable, "no-such-branch") is None, "no approved code lane: nothing to measure"
     readable = _scope(repo, stamp=None)
     assert readable.carried is not None
@@ -202,7 +203,7 @@ def test_a_landed_lane_with_no_readable_base_refuses_the_claim(repo: dict[str, s
     root = Path(repo["root"])
     refusal = rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=None))
     assert refusal is not None and "lane-a" in refusal and str(repo["lane_branch"]) in refusal
-    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, {"WP01": {"lane": "planned"}}, frozenset(), _landed_scope(repo, stamp=None)) is None
+    assert rec._unmeasurable_landing_refusal(root, _MANIFEST, {"WP01": served_row("planned")}, frozenset(), _landed_scope(repo, stamp=None)) is None
     assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, frozenset(), _landed_scope(repo, stamp=str(repo["m1"]))) is None
     canceled = frozenset({"WP01"})
     assert rec._unmeasurable_landing_refusal(root, _MANIFEST, _APPROVED, canceled, _landed_scope(repo, stamp=None)) is None

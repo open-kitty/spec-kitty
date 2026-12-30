@@ -237,7 +237,7 @@ def _patches(
         patch("specify_cli.lanes.consolidation.integrate_mission_into_target", return_value=mission_result),
         patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done", side_effect=fake_mark_done),
         patch_executor_family("commit_merge_bookkeeping"),
-        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
+        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_landed"),
         patch("specify_cli.post_merge.stale_assertions.run_check"),
         patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
         patch("specify_cli.policy.config.load_policy_config"),

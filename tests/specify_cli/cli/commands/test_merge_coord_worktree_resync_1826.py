@@ -299,7 +299,7 @@ def _merge_external_mocks():
     ``_bake_mission_number_into_mission_branch`` (third update-ref site),
     ``_record_merged_wps_done_for_merge`` / ``_mark_wp_merged_done`` (the
     bookkeeping pass whose safe-commit backstop trips on #1826), and
-    ``_assert_merged_wps_reached_done``.
+    ``_assert_merged_wps_landed``.
     """
     patches = {
         "run_check": patch("specify_cli.consolidation.phase_finalize.run_check"),

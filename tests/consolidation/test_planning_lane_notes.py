@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.consolidation import planning_lane_scope
 from specify_cli.consolidation import planning_lane_walk as planning_walk
 from specify_cli.consolidation import git_probes
@@ -32,7 +33,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 _SLUG = "notes-01M8FFFF"
 _PLANNING = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), ("curation/pkg/**",), (), (), 0)
 _CODE = ExecutionLane("lane-a", ("WP01",), ("src/m1/**",), (), (), 0)
-_APPROVED = {"WP01": {"lane": "approved"}, "WP02": {"lane": "approved"}, "WP03": {"lane": "done"}}
+_APPROVED = {"WP01": served_row("approved"), "WP02": served_row("approved"), "WP03": served_row("done")}
 _OWNED = {"WP02": ("curation/pkg/**",), "WP03": ("docs/notes/x.md",)}
 _RECORDED = MissionBase("base0000", MissionBaseProvenance.RECORDED)
 
@@ -188,14 +189,14 @@ def test_another_shape_gets_no_note(shape: dict[str, object]) -> None:
     assert _notes() == ()
 
 
-_IN_FLIGHT_ROWS = [({"lane": "in_progress"}, "WP03 is in_progress"), (None, "WP03 is no status row")]
+_IN_FLIGHT_ROWS = [(served_row("in_progress"), "WP03 is in_progress"), (None, "WP03 is no status row")]
 _R1_NAMED = (
     "the planning-lane credit rule, operator ruling R1); only a canceled work package's canceled-superseded attestation lifts it, for that work package alone"
 )
 
 
 def _states(row: dict[str, object] | None) -> dict[str, dict[str, object]]:
-    states: dict[str, dict[str, object]] = {"WP01": {"lane": "approved"}, "WP02": {"lane": "approved"}}
+    states: dict[str, dict[str, object]] = {"WP01": served_row("approved"), "WP02": served_row("approved")}
     if row is not None:
         states["WP03"] = row
     return states
@@ -214,7 +215,7 @@ def test_an_in_flight_work_package_is_named_with_its_review_remedy(shape: dict[s
 
 def test_a_canceled_work_package_is_named_with_commands_that_run_as_printed(shape: dict[str, object]) -> None:
     """Operator ruling 2026-12-28: canceled is terminal, so the remedy is the canceled-superseded attestation, never a forced move."""
-    (note,) = _notes(_states({"lane": "canceled"}))
+    (note,) = _notes(_states(served_row("canceled")))
 
     assert "WP03 is canceled" in note and _R1_NAMED in note
     assert f'`spec-kitty consolidate --mission {_SLUG} --attest-canceled-superseded WP03 --attest-reason "<why>"`' in note
@@ -225,7 +226,7 @@ def test_a_canceled_work_package_is_named_with_commands_that_run_as_printed(shap
 
 
 def test_a_canceled_and_an_in_flight_work_package_each_get_their_remedy(shape: dict[str, object]) -> None:
-    (note,) = _notes({"WP01": {"lane": "approved"}, "WP02": {"lane": "claimed"}, "WP03": {"lane": "canceled"}})
+    (note,) = _notes({"WP01": served_row("approved"), "WP02": served_row("claimed"), "WP03": served_row("canceled")})
 
     assert "WP02 is claimed, WP03 is canceled" in note
     assert "WP02: finish the review and approval" in note
@@ -236,7 +237,7 @@ def test_an_attested_canceled_work_package_is_not_named_again(shape: dict[str, o
     """The note reads the claim's own attestation decision: an attested WP03 drops out, and the next reason (WP02 in flight) shows."""
     monkeypatch.setattr(planning_walk, "_attested_canceled_wps", lambda *_args: frozenset({"WP03"}))
 
-    (note,) = _notes({"WP01": {"lane": "approved"}, "WP02": {"lane": "claimed"}, "WP03": {"lane": "canceled"}})
+    (note,) = _notes({"WP01": served_row("approved"), "WP02": served_row("claimed"), "WP03": served_row("canceled")})
 
     assert "WP02 is claimed" in note and "WP03" not in note
 
@@ -566,7 +567,7 @@ def test_the_claims_notes_carry_their_lanes_scope(shape: dict[str, object], monk
 
     monkeypatch.setattr(planning_lane_scope, "_note_coverage", _coverage)
 
-    (note,) = planning_lane_scope.planning_lane_notes(Path(), _manifest(), _states({"lane": "canceled"}), "coord0000", None, _events)
+    (note,) = planning_lane_scope.planning_lane_notes(Path(), _manifest(), _states(served_row("canceled")), "coord0000", None, _events)
 
     assert note.patterns == ("curation/pkg/**", "docs/notes/x.md")
     assert note.commits == frozenset({"pin0000:2"})

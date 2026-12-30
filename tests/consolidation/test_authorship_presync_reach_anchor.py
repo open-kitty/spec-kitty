@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.consolidation.reconciliation_authorship import (
     _approved_stamps,
     _drop_unreviewed_merges,
@@ -73,7 +74,7 @@ def test_presync_stamp_keeps_an_earlier_lane_merge(lane_with_merge: tuple[Path, 
     repo, merge, tip = lane_with_merge
     spine = _git(repo, "rev-list", "--first-parent", "lane").splitlines()
     lane = SimpleNamespace(lane_id="lane-a", wp_ids=("WP01",))
-    stamps = _approved_stamps(lane, {"WP01": {"lane": "approved"}}, _presence(_ABSENT, tip))
+    stamps = _approved_stamps(lane, {"WP01": served_row("approved")}, _presence(_ABSENT, tip))
 
     kept = _drop_unreviewed_merges(repo, spine, stamps)
 
@@ -85,6 +86,6 @@ def test_without_a_presync_stamp_the_absent_stamp_still_drops_the_merge(lane_wit
     repo, merge, _tip = lane_with_merge
     spine = _git(repo, "rev-list", "--first-parent", "lane").splitlines()
     lane = SimpleNamespace(lane_id="lane-a", wp_ids=("WP01",))
-    stamps = _approved_stamps(lane, {"WP01": {"lane": "approved"}}, _presence(_ABSENT, None))
+    stamps = _approved_stamps(lane, {"WP01": served_row("approved")}, _presence(_ABSENT, None))
 
     assert merge not in _drop_unreviewed_merges(repo, spine, stamps)

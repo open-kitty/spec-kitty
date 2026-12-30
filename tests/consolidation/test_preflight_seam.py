@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._support.standing import served_rows
 from tests._support.ledger_harness import PredeterminedLedger
 from tests._support.served_rows import serve_self_approvals
 import typer
@@ -718,9 +719,9 @@ def _manifest(*lanes: tuple[str, ...]) -> SimpleNamespace:
     return SimpleNamespace(lanes=[SimpleNamespace(wp_ids=wp_ids) for wp_ids in lanes])
 
 
-def test_pending_done_wp_ids_skips_done_and_canceled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(preflight, "_current_lanes_or_empty", lambda *_a: {"WP01": "done", "WP02": "approved", "WP03": "canceled"})
-    pending = preflight.pending_done_wp_ids(tmp_path, "m", _manifest(("WP01", "WP02"), ("WP03", "WP04")), excluded_canceled_wp_ids=frozenset({"WP03"}))
+def test_pending_landing_wp_ids_skips_landed_and_kept_out(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(preflight, "_current_rows_or_empty", lambda *_a: served_rows({"WP01": "done", "WP02": "approved", "WP03": "canceled"}))
+    pending = preflight.pending_landing_wp_ids(tmp_path, "m", _manifest(("WP01", "WP02"), ("WP03", "WP04")), excluded_canceled_wp_ids=frozenset({"WP03"}))
     assert pending == ["WP02", "WP04"], "a WP absent from the log is still pending; done and canceled-with-provenance are not"
 
 
@@ -731,13 +732,13 @@ def test_current_lanes_is_empty_when_the_status_surface_is_unreadable(monkeypatc
         raise FileNotFoundError("no surface")
 
     monkeypatch.setattr(_status_pkg, "resolve_status_read", _missing)
-    assert preflight._current_lanes_or_empty(tmp_path, "m") == {}
+    assert preflight._current_rows_or_empty(tmp_path, "m") == {}
 
 
 def test_refuse_protected_status_target_is_none_when_nothing_is_pending(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from specify_cli.coordination import status_transition
 
-    monkeypatch.setattr(preflight, "pending_done_wp_ids", lambda *_a, **_k: [])
+    monkeypatch.setattr(preflight, "pending_landing_wp_ids", lambda *_a, **_k: [])
     monkeypatch.setattr(status_transition, "status_write_refusal", lambda *_a, **_k: pytest.fail("an all-done run must not probe"))
     assert preflight.refuse_protected_status_target(tmp_path, "m", _manifest(("WP01",)), excluded_canceled_wp_ids=frozenset()) is None
 
@@ -747,7 +748,7 @@ def test_refuse_protected_status_target_probes_the_done_write(monkeypatch: pytes
     from specify_cli.coordination import status_transition
 
     seen: list[object] = []
-    monkeypatch.setattr(preflight, "pending_done_wp_ids", lambda *_a, **_k: ["WP02", "WP03"])
+    monkeypatch.setattr(preflight, "pending_landing_wp_ids", lambda *_a, **_k: ["WP02", "WP03"])
     monkeypatch.setattr(mission_runtime, "placement_seam", lambda *_a: SimpleNamespace(read_dir=lambda _kind: tmp_path / "kitty-specs" / "m"))
     monkeypatch.setattr(status_transition, "status_write_refusal", lambda request: seen.append(request) or _REFUSED_5385)
 
@@ -755,12 +756,13 @@ def test_refuse_protected_status_target_probes_the_done_write(monkeypatch: pytes
 
     assert verdict is _REFUSED_5385
     (request,) = seen
-    assert (request.wp_id, request.to_lane, request.mission_slug, request.repo_root) == ("WP02", "done", "m", tmp_path)
+    assert (request.wp_id, request.mission_slug, request.repo_root) == ("WP02", "m", tmp_path)
 
 
 def test_executor_preflight_helper_refuses_with_the_policy_verdict(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     from specify_cli.consolidation import executor
 
+    monkeypatch.setattr(entry_preflight, "refuse_unexecutable_land_actions", lambda *_a: None)
     monkeypatch.setattr(entry_preflight, "refuse_protected_status_target", lambda *_a, **_k: _REFUSED_5385)
     with pytest.raises(typer.Exit) as excinfo:
         executor._refuse_protected_status_target_or_continue(tmp_path, "m", _manifest(("WP01",)), "01M0000000000000000000000M")
@@ -785,6 +787,7 @@ def test_executor_preflight_helper_points_at_abort_when_a_merge_record_exists(
     record = get_state_path(tmp_path, mission_id)
     record.parent.mkdir(parents=True)
     record.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(entry_preflight, "refuse_unexecutable_land_actions", lambda *_a: None)
     monkeypatch.setattr(entry_preflight, "refuse_protected_status_target", lambda *_a, **_k: _REFUSED_5385)
 
     with pytest.raises(typer.Exit) as excinfo:
@@ -821,6 +824,7 @@ def test_executor_preflight_helper_renders_an_unprobeable_mission_as_an_error(
     def _raise(*_a: object, **_k: object) -> None:
         raise error
 
+    monkeypatch.setattr(entry_preflight, "refuse_unexecutable_land_actions", lambda *_a: None)
     monkeypatch.setattr(entry_preflight, "refuse_protected_status_target", _raise)
     with pytest.raises(typer.Exit) as excinfo:
         executor._refuse_protected_status_target_or_continue(tmp_path, "m", _manifest(("WP01",)), "01M0000000000000000000000E")
@@ -833,6 +837,7 @@ def test_executor_preflight_helper_renders_an_unprobeable_mission_as_an_error(
 def test_dry_run_forecast_helper_reports_the_policy_error_code(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     from specify_cli.consolidation import forecast
 
+    monkeypatch.setattr(forecast, "refuse_unexecutable_land_actions", lambda *_a: None)
     monkeypatch.setattr(forecast, "refuse_protected_status_target", lambda *_a, **_k: _REFUSED_5385)
     with pytest.raises(typer.Exit):
         forecast._refuse_protected_status_target_in_forecast(tmp_path, "m", _manifest(("WP01",)), json_output=True)

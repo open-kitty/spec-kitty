@@ -3,7 +3,7 @@
 WP06 slice: Migrate Slice 4 — merge.py typed Lane enum migration.
 
 Verifies that:
-- _assert_merged_wps_reached_done() uses typed Lane enum (Lane.DONE), not raw "done"
+- _assert_merged_wps_landed() uses typed Lane enum (Lane.DONE), not raw "done"
 - _mark_wp_merged_done() uses typed Lane enum comparisons throughout
 - approved|done merge-ready check is EXPLICIT (not delegated to is_terminal)
 - is_terminal covers done|canceled — not the same as merge-ready approved|done
@@ -52,7 +52,7 @@ from specify_cli.cli.commands.consolidate import (
 # is the executor's thin adapter that supplies the identical merge trusted-set
 # (3 dirs + merge-state.json) to the owner's containment, so the T017 containment
 # regressions below re-point onto it (same accept/reject semantics).
-from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done, _mark_wp_merged_done
+from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_landed, _mark_wp_merged_done
 from specify_cli.consolidation.run_state import _capture_merge_snapshots
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event, seed_status_rows, start_ledger
@@ -160,7 +160,7 @@ def test_canceled_is_not_merge_ready_even_though_terminal() -> None:
 
 
 # ---------------------------------------------------------------------------
-# T015: _assert_merged_wps_reached_done live function tests
+# T015: _assert_merged_wps_landed live function tests
 # ---------------------------------------------------------------------------
 
 
@@ -178,7 +178,7 @@ def test_assert_merged_wps_reached_done_passes_when_all_done(tmp_path: Path) -> 
     _append_done_event(feature_dir, "WP02")
 
     # Should not raise
-    _assert_merged_wps_reached_done(tmp_path, mission_slug, ["WP01", "WP02"])
+    _assert_merged_wps_landed(tmp_path, mission_slug, ["WP01", "WP02"])
 
 
 def test_assert_merged_wps_reached_done_raises_when_wp_not_done(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -208,7 +208,7 @@ def test_assert_merged_wps_reached_done_raises_when_wp_not_done(tmp_path: Path, 
     seed_status_event(feature_dir, event)
 
     with pytest.raises(typer.Exit):
-        _assert_merged_wps_reached_done(tmp_path, mission_slug, ["WP01", "WP02"])
+        _assert_merged_wps_landed(tmp_path, mission_slug, ["WP01", "WP02"])
 
 
 def test_assert_merged_wps_reached_done_includes_lane_value_in_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -236,7 +236,7 @@ def test_assert_merged_wps_reached_done_includes_lane_value_in_error(tmp_path: P
     seed_status_event(feature_dir, event)
 
     with pytest.raises(typer.Exit):
-        _assert_merged_wps_reached_done(tmp_path, mission_slug, ["WP01"])
+        _assert_merged_wps_landed(tmp_path, mission_slug, ["WP01"])
 
 
 # ---------------------------------------------------------------------------
@@ -453,7 +453,7 @@ def test_code_change_merge_with_coord_branch_reaches_done(
     _seed_done_event_m(primary_dir, "WP01")
     _seed_done_event_m(primary_dir, "WP02")
 
-    _assert_merged_wps_reached_done(repo_root, _COORD_SLUG_M, ["WP01", "WP02"])
+    _assert_merged_wps_landed(repo_root, _COORD_SLUG_M, ["WP01", "WP02"])
 
 
 # ---------------------------------------------------------------------------

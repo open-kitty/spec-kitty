@@ -221,7 +221,7 @@ def test_direct_on_target_refuse_originates_from_precondition_not_missing_lanes(
 
     printed = " ".join(str(call.args[0]) for call in mock_print.call_args_list if call.args)
     assert "Mission is not merge-ready" in printed, f"refusal must originate from the precondition's own message: {printed!r}"
-    assert f"missing review approval: {DOT_WP_ID}" in printed, f"refusal must name the missing WP: {printed!r}"
+    assert f"not accepted: {DOT_WP_ID}" in printed, f"refusal must name the missing WP: {printed!r}"
     assert "MissingLanesError" not in printed
     assert "lanes.json" not in printed.lower()
 

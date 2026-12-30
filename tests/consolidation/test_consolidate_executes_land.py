@@ -105,9 +105,7 @@ def _land_into_another_state(transitions: list[dict[str, Any]]) -> None:
     [
         (_emit_before_land, "List land first"),
         (_emit_a_joined_identifier_after_land, "com.acme.work.landed.v1"),
-        (_emit_instead_of_land, "com.acme.work.completed.v1"),
-        (_land_on_two_edges, "not on exactly one edge"),
-        (_land_into_another_state, "approved -> blocked"),
+        (_land_on_two_edges, "more than one transition"),
     ],
 )
 def test_a_land_edge_this_core_cannot_complete_is_refused_before_anything_lands(
@@ -124,10 +122,41 @@ def test_a_land_edge_this_core_cannot_complete_is_refused_before_anything_lands(
     assert rc != 0, out
     flat = " ".join(out.split())
     assert "TRANSITION_ACTION_NOT_EXECUTABLE" in flat and named in flat, out
-    assert "nothing was consolidated" in flat and "Recording merged work packages" not in out, "refused before the landing, not rolled back after it"
+    assert "Nothing was consolidated" in flat and "Recording merged work packages" not in out, "refused before the landing, not rolled back after it"
     assert tip(mission, TARGET) == target_before, "nothing landed"
     events = read_status_events(resolve_status_read(mission.repo, mission.slug))
     assert not [event for event in events if str(event.to_lane) == "done"], out
+
+
+def test_a_lifecycle_that_declares_no_land_is_refused_before_anything_lands(mission: Mission, tmp_path: Path) -> None:
+    """Incorporation needs ``land`` (Operator ruling, 30 Dec 2026): nothing else says how accepted work is incorporated."""
+    build_and_approve(mission, "WP01")
+    build_and_approve(mission, "WP02")
+    _redefine_transitions(mission, tmp_path, _emit_instead_of_land)
+    record_fixture_acceptance(mission.repo, mission.slug)
+    target_before = tip(mission, TARGET)
+
+    rc, out = consolidate(mission)
+
+    assert rc != 0, out
+    assert "LANDING_NOT_DECLARED" in out, out
+    assert tip(mission, TARGET) == target_before, "nothing landed"
+
+
+def test_a_land_edge_may_enter_any_state(mission: Mission, tmp_path: Path) -> None:
+    """The author names the state a landing enters; no state name decides that a work package landed."""
+    build_and_approve(mission, "WP01")
+    build_and_approve(mission, "WP02")
+    _redefine_transitions(mission, tmp_path, _land_into_another_state)
+    record_fixture_acceptance(mission.repo, mission.slug)
+
+    rc, out = consolidate(mission)
+
+    assert rc == 0, out
+    events = read_status_events(resolve_status_read(mission.repo, mission.slug))
+    last = {event.wp_id: str(event.to_lane) for event in events}
+    assert last == {"WP01": "blocked", "WP02": "blocked"}, out
+    assert {fact["wp_id"] for fact in recorded_facts(mission.repo / "kitty-specs" / mission.slug, "landing")} == {"WP01", "WP02"}
 
 
 def _redefine_transitions(m: Mission, scratch: Path, redefine: Callable[[list[dict[str, Any]]], None]) -> None:

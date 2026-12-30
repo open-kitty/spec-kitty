@@ -15,7 +15,7 @@ drives the REAL ``_run_lane_based_consolidation`` against an on-disk coordinatio
 git repository (the #2945 shape — a WP canceled mid-mission AFTER finalize, its
 lane branch existing for a mixed lane and absent for a fully-canceled lane). It
 leaves the done-bookkeeping seam UNMOCKED (``_record_merged_wps_done_for_merge``
-/ ``_mark_wp_merged_done`` / ``_assert_merged_wps_reached_done`` all real) so the
+/ ``_mark_wp_merged_done`` / ``_assert_merged_wps_landed`` all real) so the
 exclusion is observed end-to-end, never through an isolated seam call. All
 in-diff assertions read the committed coordination ref; there is no post-merge
 manual observation.
@@ -328,7 +328,7 @@ def _merge_external_mocks() -> Iterator[dict[str, MagicMock]]:
     Deliberately LEFT REAL (the #2945 seam under test): the lane-skip decision in
     ``_phase_merge_lanes``, the ``all_wp_ids`` filter, and the whole
     done-bookkeeping trio (``_record_merged_wps_done_for_merge`` /
-    ``_mark_wp_merged_done`` / ``_assert_merged_wps_reached_done``). The real
+    ``_mark_wp_merged_done`` / ``_assert_merged_wps_landed``). The real
     ``consolidate_lane_into_mission`` / ``integrate_mission_into_target`` run real
     ``git merge`` so the survivor genuinely lands on the target branch.
     """

@@ -463,7 +463,7 @@ def _print_acceptance_summary(summary: AcceptanceSummary) -> None:
     table.add_column("Lane")
     table.add_column("Count", justify="right")
     table.add_column("Work Packages", justify="left")
-    for lane in LANES:
+    for lane in dict.fromkeys([*LANES, *summary.lanes]):
         items = summary.lanes.get(lane, [])
         display = ", ".join(items) if items else "-"
         table.add_row(lane, str(len(items)), display)
@@ -1274,8 +1274,8 @@ def _note_pr_merge_outcome(result: AcceptanceResult, pr_merge: _PrMergeRequest |
             f"(PR merge commit {evidence.pr_merge_commit}; "
             f"anchor evidence {evidence.anchor_evidence})"
         )
-        if result.summary.lanes.get("approved"):
-            # Consolidation is the one recorder of a landing; it takes the approved work packages to done.
+        if result.merge_pending_wps:
+            # Consolidation is the one recorder of a landing; it records where the accepted work packages landed.
             result.notes.append(
                 "The approved work packages are not recorded as landed yet: run "
                 f"`spec-kitty consolidate --mission {result.summary.feature}`, which checks that the target holds their work and records it"

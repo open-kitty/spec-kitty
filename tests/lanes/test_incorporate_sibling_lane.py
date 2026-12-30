@@ -31,6 +31,7 @@ from typing import Any, cast
 import pytest
 
 from kernel.git.listing import merge_tree
+from tests._support.standing import served_row
 from specify_cli.consolidation.approved_bound import approval_stamp, move_back_command
 from specify_cli.lanes.incorporate import SiblingStamp, _MissionStatus, _read_status
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -719,7 +720,7 @@ _REVIEWER = "independent-reviewer"
 
 def _status_of(events: list[Any]) -> _MissionStatus:
     """The status the read service serves for *events*: each work package stands where its last move put it."""
-    return _MissionStatus(events, {event.wp_id: {"lane": str(event.to_lane)} for event in events})
+    return _MissionStatus(events, {event.wp_id: served_row(str(event.to_lane)) for event in events})
 
 
 class _MixedLane:

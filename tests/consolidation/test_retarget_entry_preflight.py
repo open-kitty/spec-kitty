@@ -54,6 +54,7 @@ class _Probes:
         self.status_verdict: Refused | None = None
         self.override_verdict: Refused | None = None
         monkeypatch.setattr(entry_preflight, "resolve_merge_target_branch", lambda *_a, **_k: (recorded, "meta"))
+        monkeypatch.setattr(entry_preflight, "refuse_unexecutable_land_actions", lambda *_a: None)
         monkeypatch.setattr(entry_preflight, "refuse_protected_status_target", self._status)
         monkeypatch.setattr(entry_preflight, "target_override_verdict", self._override)
 

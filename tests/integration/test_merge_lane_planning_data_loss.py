@@ -203,7 +203,7 @@ class TestMergeIncludesPlanningLane:
             patch("specify_cli.lanes.consolidation.integrate_mission_into_target", return_value=mission_result),
             patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done", side_effect=fake_mark_wp_merged_done),
             patch_executor_family("commit_merge_bookkeeping"),
-            patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
+            patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_landed"),
             patch("specify_cli.post_merge.stale_assertions.run_check"),
             patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
             patch("specify_cli.policy.config.load_policy_config"),
@@ -440,7 +440,7 @@ def _real_invariant_external_mocks(repo_root: Path):
     """
     patches = [
         patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done"),
-        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
+        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_landed"),
         patch_executor_family("commit_merge_bookkeeping"),
         patch("specify_cli.post_merge.stale_assertions.run_check"),
         patch("specify_cli.consolidation.phase_finalize.run_check"),
@@ -826,7 +826,7 @@ def _seed_wp_approved(feature_dir: Path, mission_slug: str, wp_id: str) -> None:
 def _real_persistence_external_mocks(repo_root: Path):
     """Mock only genuinely external side-effects (dossier sync, SaaS/mission-
     closed emit, diff summary, stale-assertion network check) while running the
-    REAL ``_mark_wp_merged_done`` and ``_assert_merged_wps_reached_done`` so the
+    REAL ``_mark_wp_merged_done`` and ``_assert_merged_wps_landed`` so the
     done-marking persistence is actually exercised.
 
     ``safe_commit`` and the post-merge invariant (``_classify_porcelain_lines``)
@@ -855,7 +855,7 @@ def _real_persistence_external_mocks(repo_root: Path):
         patch("specify_cli.consolidation.phase_bookkeeping._verify_and_announce_mission_number"),
         # commit_merge_bookkeeping is mocked, so no baseline reaches the target.
         patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        # NOTE: _mark_wp_merged_done and _assert_merged_wps_reached_done are
+        # NOTE: _mark_wp_merged_done and _assert_merged_wps_landed are
         # intentionally NOT mocked — the real done-marking persistence runs.
     ]
     with contextlib.ExitStack() as stack:
@@ -879,7 +879,7 @@ class TestPlanningOnlyDoneMarkingPersists:
     transition, not just call mocked side-effects.
 
     The previous planning-only merge test mocked ``_mark_wp_merged_done`` /
-    ``_assert_merged_wps_reached_done`` and only asserted they were called — the
+    ``_assert_merged_wps_landed`` and only asserted they were called — the
     "WP reaches done and persists" guarantee was unproven. This test runs the
     real done-marking pipeline and reads the persisted events back.
 
@@ -964,7 +964,7 @@ class TestPlanningArtifactReachesTarget:
         """All-planning research missions close from the target branch without a mission branch.
 
         Runs the REAL done-marking pipeline (``_mark_wp_merged_done`` /
-        ``_assert_merged_wps_reached_done`` are NOT mocked). Only genuine system
+        ``_assert_merged_wps_landed`` are NOT mocked). Only genuine system
         boundaries are stubbed — network side-effects (dossier sync, SaaS /
         mission-closed emit, stale-assertion check), the git preflight, and the
         ``commit_merge_bookkeeping`` git write (spied on, to inspect the staged

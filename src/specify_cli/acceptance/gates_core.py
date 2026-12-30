@@ -35,7 +35,6 @@ from typing import TYPE_CHECKING, Any
 from mission_runtime import TopologySurface
 from specify_cli.acceptance.execution_context import GateSurfaceRefMismatch
 from specify_cli.core.subtask_rows import iter_unchecked_subtask_rows
-from specify_cli.status_lanes import is_acceptable_ending
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
@@ -43,10 +42,6 @@ if TYPE_CHECKING:
         CannotEvaluate,
         GateExecutionContext,
     )
-
-# WP02 (mission-completion-terminal-state): the former ``_ACCEPTED_READY_LANES``
-# copy is retired onto the single acceptable-ending authority
-# (``specify_cli.status_lanes.is_acceptable_ending``, FR-005 / directive 044).
 
 # Mirrors ``specify_cli.acceptance.TASKS_FILE`` — a tiny, immutable,
 # non-monkeypatched value-level constant kept local to avoid the deferred-lookup
@@ -89,62 +84,19 @@ class LaneGateOutcome:
     skip_reason: str | None = None
 
 
-def _all_work_packages_terminal(lanes: Mapping[str, list[str]]) -> bool:
-    """True when every tracked WP is in a terminal-ready lane (approved/done).
-
-    FR-009: WP terminal status is the authority for completion, so an
-    orchestrated mission whose work landed through the lane lifecycle is
-    complete even if the ``tasks.md`` checkboxes were never hand-ticked. Mirrors
-    :attr:`AcceptanceSummary.all_done` but operates on the lane buckets directly
-    so the ``unchecked_tasks`` derivation does not depend on summary
-    construction order. Returns ``False`` when no WP is tracked at all (an empty
-    mission has nothing terminal to vouch for completion).
-    """
-    tracked = any(wp_ids for wp_ids in lanes.values())
-    if not tracked:
-        return False
-    # Routed through the single acceptable-ending authority at
-    # ``has_provenance=False`` (this lane-only view carries no provenance):
-    # behavior-identical to the retired ``_ACCEPTED_READY_LANES`` membership —
-    # ``approved``/``done`` are terminal-ready, every other lane (``canceled``
-    # included) is not. Provenance-aware terminality is decided by the caller
-    # (``collect_feature_summary``) and threaded via
-    # :func:`_normalized_unchecked_tasks`'s ``all_packages_acceptable`` override.
-    return not any(wp_ids for lane, wp_ids in lanes.items() if not is_acceptable_ending(lane, has_provenance=False))
-
-
-def _normalized_unchecked_tasks(
-    unchecked_tasks: list[str],
-    lanes: Mapping[str, list[str]],
-    *,
-    all_packages_acceptable: bool | None = None,
-) -> list[str]:
+def _normalized_unchecked_tasks(unchecked_tasks: list[str], *, all_packages_acceptable: bool) -> list[str]:
     """Apply FR-009 + the ``tasks.md missing`` normalization to unchecked tasks.
 
-    FR-009 (#2085a): unchecked-tasks completion derives from WP terminal status.
-    When every tracked WP is at an acceptable ending, the work landed through the
-    lane lifecycle, so the redundant ``tasks.md`` checkbox bookkeeping is not
-    required — unticked checkboxes must not strand a finished mission. A mission
-    with a non-terminal WP (e.g. ``in_review`` / ``for_review``) still reports
-    its unchecked items. The ``[<tasks.md> missing]`` sentinel is also dropped
+    FR-009 (#2085a): completion derives from the work packages. When every tracked one reached an
+    acceptable end (*all_packages_acceptable*), the redundant ``tasks.md`` checkbox bookkeeping is
+    not required, so unticked checkboxes must not strand a finished Mission; otherwise its unchecked
+    items are reported. The ``[<tasks.md> missing]`` sentinel is also dropped
     (it is surfaced separately via the missing-artifacts gate).
 
-    ``all_packages_acceptable`` (WP02) is the provenance-aware override: the
-    lane-only :func:`_all_work_packages_terminal` cannot see whether a
-    ``canceled`` WP carries operator provenance, so ``collect_feature_summary``
-    — which holds the per-WP provenance — passes the authoritative decision here.
-    When ``None`` (the two-arg call shape retained for the characterization
-    suite), the lane-only fallback is used, preserving prior behavior exactly.
-    A canceled-with-operator-provenance mission therefore no longer strands on
-    unticked checkboxes (FR-001).
-
     The acceptance-MATRIX gate (C-010) is untouched: it remains the genuine
-    verification surface — this normalization only governs the checkbox gate.
+    verification surface. This normalization only governs the checkbox gate.
     """
-    if unchecked_tasks == [f"{_TASKS_FILE} missing"]:
-        return []
-    terminal = all_packages_acceptable if all_packages_acceptable is not None else _all_work_packages_terminal(lanes)
-    if terminal:
+    if all_packages_acceptable or unchecked_tasks == [f"{_TASKS_FILE} missing"]:
         return []
     return unchecked_tasks
 

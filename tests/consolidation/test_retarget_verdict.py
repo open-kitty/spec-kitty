@@ -267,7 +267,7 @@ def test_a_root_checkout_that_cannot_take_the_record_is_refused(tmp_path: Path, 
 _MISSION_ID = "01M7692X0000000000000000AB"
 _MID8 = _MISSION_ID[:8]
 _PROBE_SLUG = f"retarget-probe-{_MID8}"
-_NO_LANES = cast("LanesManifest", SimpleNamespace(lanes=[]))  # pending_done_wp_ids is patched; never read
+_NO_LANES = cast("LanesManifest", SimpleNamespace(lanes=[]))  # pending_landing_wp_ids is patched; never read
 
 
 def _status_mission(tmp_path: Path, *, coordination: bool) -> Path:
@@ -309,7 +309,7 @@ def _capture_preflight_destinations(monkeypatch: pytest.MonkeyPatch) -> list[str
         return None
 
     monkeypatch.setattr(transaction.BookkeepingTransaction, "preflight_refusal", staticmethod(_capture))
-    monkeypatch.setattr(preflight, "pending_done_wp_ids", lambda *_a, **_k: ["WP01"])
+    monkeypatch.setattr(preflight, "pending_landing_wp_ids", lambda *_a, **_k: ["WP01"])
     return seen
 
 

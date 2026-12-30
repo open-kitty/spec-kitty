@@ -28,6 +28,7 @@ import pytest
 import typer
 
 from kernel.git.listing import merge_tree
+from tests._support.standing import served_row
 from specify_cli.consolidation.state import ConsolidationState, load_state
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.incorporate import IncorporateRefused, SiblingStamp
@@ -375,7 +376,7 @@ class _CanceledWindowLane:
             computed_at="2026-11-25T00:00:00+00:00",
             computed_from="unit",
         )
-        status = _MissionStatus(self.events, {event.wp_id: {"lane": str(event.to_lane)} for event in self.events})
+        status = _MissionStatus(self.events, {event.wp_id: served_row(str(event.to_lane)) for event in self.events})
         return _resolve_sibling_stamp(self.repo, _MIXED_SLUG, manifest, own_lane_id="lane-own", sibling_lane_id="lane-a", status=status, wp_id="WP77")
 
 

@@ -18,7 +18,7 @@ from specify_cli.cli.commands.consolidate import (
 
 # WP09 (T048 / TAO-3): the merge-side restore compensator was retired to the single
 # owner compensator; the byte-restore/unlink round-trip below re-points onto it.
-from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done, _mark_wp_merged_done
+from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_landed, _mark_wp_merged_done
 from specify_cli.coordination.atomic_write import restore_generated_artifact_snapshots
 from specify_cli.status import (
     InnerStateChanged,
@@ -166,104 +166,6 @@ def test_mark_wp_merged_done_for_review_without_metadata_skips(tmp_path: Path, m
     emit_mock.assert_not_called()
 
 
-def test_mark_wp_merged_done_records_approved_before_done_for_legacy_for_review(
-    tmp_path: Path,
-    monkeypatch,
-) -> None:
-    repo_root = tmp_path
-    feature_dir = repo_root / "kitty-specs" / "021-test"
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-    _write_minimal_meta(feature_dir)
-    _write_wp(tasks_dir / "WP01-test.md")
-    _seed_runtime(feature_dir, review_actor="reviewer-1")
-
-    emit_mock = Mock()
-    monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    _seed_lane(feature_dir, "for_review")
-
-    _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
-
-    assert emit_mock.call_count == 2
-    first_request = emit_mock.call_args_list[0].args[0]
-    second_request = emit_mock.call_args_list[1].args[0]
-    assert first_request.to_lane == "approved"
-    assert second_request.to_lane == "done"
-
-
-@pytest.mark.parametrize("lane_name", ["planned", "claimed", "in_progress"])
-def test_mark_wp_merged_done_recovers_reviewed_wps_from_pre_review_lanes(
-    tmp_path: Path,
-    monkeypatch,
-    lane_name: str,
-) -> None:
-    repo_root = tmp_path
-    feature_dir = repo_root / "kitty-specs" / "021-test"
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-    _write_minimal_meta(feature_dir)
-    _write_wp(tasks_dir / "WP01-test.md")
-    _seed_runtime(feature_dir, review_actor="reviewer-1")
-
-    emit_mock = Mock()
-    monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    _seed_lane(feature_dir, lane_name)
-
-    _mark_wp_merged_done(repo_root, "021-test", "WP01", "main")
-
-    assert emit_mock.call_count == 2
-    assert emit_mock.call_args_list[0].args[0].to_lane == "approved"
-    assert emit_mock.call_args_list[1].args[0].to_lane == "done"
-
-
-def test_mark_wp_merged_done_replays_approved_before_done_for_primary_fallback(
-    tmp_path: Path,
-    monkeypatch: Any,
-) -> None:
-    """Primary fallback must replay conforming approved history before done."""
-    from specify_cli.status.models import CurrentWpState
-
-    repo_root = tmp_path
-    mission_slug = "021-test"
-    feature_dir = repo_root / "kitty-specs" / mission_slug
-    tasks_dir = feature_dir / "tasks"
-    tasks_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_id": "01TEST00000000000000000000",
-                "mid8": "01TEST00",
-                "mission_slug": mission_slug,
-                "coordination_branch": "kitty/mission-021-test-01TEST00",
-            }
-        ),
-        encoding="utf-8",
-    )
-    _write_wp(tasks_dir / "WP01-test.md")
-    _seed_runtime(feature_dir, review_actor="reviewer-1")
-
-    emit_mock = Mock()
-    monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", emit_mock)
-    monkeypatch.setattr(
-        "specify_cli.coordination.status_transition.read_current_wp_state_transactional",
-        lambda **_kw: CurrentWpState(Lane.PLANNED, None, None),
-    )
-    monkeypatch.setattr(
-        "specify_cli.coordination.status_transition.has_transition_to_transactional",
-        lambda **_kw: False,
-    )
-    _seed_lane(feature_dir, "approved")
-
-    _mark_wp_merged_done(repo_root, mission_slug, "WP01", "main")
-
-    assert emit_mock.call_count == 2
-    approved_request = emit_mock.call_args_list[0].args[0]
-    done_request = emit_mock.call_args_list[1].args[0]
-    assert approved_request.to_lane == "approved"
-    assert done_request.to_lane == "done"
-    assert done_request.force is False
-
-
 def test_mark_wp_merged_done_synthesized_evidence_uses_typed_agent(
     tmp_path: Path,
     monkeypatch: Any,
@@ -333,14 +235,14 @@ def _reached_done_mission(tmp_path: Path, lanes: dict[str, str]) -> None:
 def test_assert_merged_wps_reached_done_allows_done_work_packages(tmp_path: Path) -> None:
     _reached_done_mission(tmp_path, {"WP01": "done", "WP02": "done"})
 
-    _assert_merged_wps_reached_done(tmp_path, "021-test", ["WP01", "WP02"])
+    _assert_merged_wps_landed(tmp_path, "021-test", ["WP01", "WP02"])
 
 
 def test_assert_merged_wps_reached_done_fails_when_wp_not_done(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _reached_done_mission(tmp_path, {"WP01": "done", "WP02": "planned"})
 
     with pytest.raises(typer.Exit):
-        _assert_merged_wps_reached_done(tmp_path, "021-test", ["WP01", "WP02"])
+        _assert_merged_wps_landed(tmp_path, "021-test", ["WP01", "WP02"])
 
     assert "Offending WPs: WP02=planned" in capsys.readouterr().out
 
@@ -685,7 +587,7 @@ def test_reached_done_reads_the_ledger_of_a_mission_with_a_coordination_branch(c
     """A coordination Mission's done check answers from its ledger, whatever either checkout holds (#1726)."""
     _seed_done_event(coord_branch_mission["primary_dir"], _COORD_SLUG, "WP01")
 
-    _assert_merged_wps_reached_done(coord_branch_mission["repo_root"], _COORD_SLUG, ["WP01"])
+    _assert_merged_wps_landed(coord_branch_mission["repo_root"], _COORD_SLUG, ["WP01"])
 
 
 def test_final_bookkeeping_rollback_restores_status_meta_and_state(tmp_path: Path) -> None:

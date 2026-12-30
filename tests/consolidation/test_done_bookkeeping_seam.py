@@ -1,7 +1,7 @@
 """Seam test for ``specify_cli.consolidation.done_bookkeeping`` (mission #2057, WP08).
 
-Exercises the decomposed helpers of the CC22 ``_mark_wp_merged_done`` (approved
-replay, dedup) and of the reached-done check. The re-export-identity and one-way-import guards (FR-003, FR-005,
+Exercises the decomposed helpers of the CC22 ``_mark_wp_merged_done`` (dedup, the
+land edge) and of the landing check. The re-export-identity and one-way-import guards (FR-003, FR-005,
 FR-006, INV-2) live in the consolidated
 ``tests/merge/test_merge_compat_surface.py`` (WP04,
 dev-assist-retire-path-hardening-01KXAVR0 / #2565) — this file keeps only the
@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import typer
 
+from tests._support.standing import pinned_lifecycle, served_row
 from specify_cli.consolidation import done_bookkeeping as db
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 from specify_cli.status import (
@@ -63,12 +64,11 @@ def test_reconcile_drops_stale_completions(tmp_path: Path) -> None:
     state = ConsolidationState(mission_id="01ID", mission_slug="m", target_branch="main", wp_order=["WP01", "WP02"])
     state.completed_wps = ["WP01", "WP02"]
     saved: list[ConsolidationState] = []
-    # WP01 has on-disk done evidence, WP02 does not.
     with (
-        patch.object(db, "_has_transition_to", side_effect=lambda *a, **k: a[2] == "WP01"),
+        patch.object(db, "_durably_landed", return_value=["WP01"]),
         patch.object(db, "save_state", side_effect=lambda s, _r: saved.append(s)),
     ):
-        confirmed = db._reconcile_completed_wps_for_resume(feature_dir=tmp_path, mission_slug="m", merge_state=state, repo_root=tmp_path)
+        confirmed = db._reconcile_completed_wps_for_resume(mission_slug="m", merge_state=state, repo_root=tmp_path)
     assert confirmed == {"WP01"}
     assert state.completed_wps == ["WP01"]
     assert saved == [state]
@@ -78,59 +78,7 @@ def test_reconcile_empty_when_no_completions(tmp_path: Path) -> None:
     from specify_cli.consolidation.state import ConsolidationState
 
     state = ConsolidationState(mission_id="01ID", mission_slug="m", target_branch="main", wp_order=["WP01"])
-    assert db._reconcile_completed_wps_for_resume(feature_dir=tmp_path, mission_slug="m", merge_state=state, repo_root=tmp_path) == set()
-
-
-def test_reconcile_confirms_via_durable_log_when_on_disk_absent(tmp_path: Path) -> None:
-    # FR-007: the committed coordination ref is authoritative — a WP confirmed
-    # there survives even when the transactional on-disk check would drop it.
-    from specify_cli.consolidation.state import ConsolidationState
-
-    state = ConsolidationState(mission_id="01ID", mission_slug="m", target_branch="main", wp_order=["WP01", "WP02"])
-    state.completed_wps = ["WP01", "WP02"]
-    saved: list[ConsolidationState] = []
-    with (
-        patch.object(db, "_durable_coordination_lanes", return_value={"WP01": Lane.DONE, "WP02": ""}),
-        patch.object(db, "_has_transition_to", return_value=False),
-        patch.object(db, "save_state", side_effect=lambda s, _r: saved.append(s)),
-    ):
-        confirmed = db._reconcile_completed_wps_for_resume(feature_dir=tmp_path, mission_slug="m", merge_state=state, repo_root=tmp_path)
-    assert confirmed == {"WP01"}
-    assert state.completed_wps == ["WP01"]
-    assert saved == [state]
-
-
-def test_reconcile_drops_wp_reopened_after_done_even_with_done_in_history(tmp_path: Path) -> None:
-    # #5046 landing (FR-011 recovery): a WP recorded ``done`` by a consolidation
-    # whose gate then FAILed, and reopened for rework, is no longer done on the
-    # durable ref — its historical ``done`` event must NOT confirm it, or the
-    # re-merge skips its done record and post-merge validation fails forever.
-    from specify_cli.consolidation.state import ConsolidationState
-
-    state = ConsolidationState(mission_id="01ID", mission_slug="m", target_branch="main", wp_order=["WP01"])
-    state.completed_wps = ["WP01"]
-    with (
-        patch.object(db, "_durable_coordination_lanes", return_value={"WP01": Lane.APPROVED}),
-        patch.object(db, "_has_transition_to", return_value=True),
-        patch.object(db, "save_state"),
-    ):
-        confirmed = db._reconcile_completed_wps_for_resume(feature_dir=tmp_path, mission_slug="m", merge_state=state, repo_root=tmp_path)
-    assert confirmed == set()
-    assert state.completed_wps == []
-
-
-def test_reconcile_falls_back_to_on_disk_check_when_durable_ref_unreadable(tmp_path: Path) -> None:
-    from specify_cli.consolidation.state import ConsolidationState
-
-    state = ConsolidationState(mission_id="01ID", mission_slug="m", target_branch="main", wp_order=["WP01", "WP02"])
-    state.completed_wps = ["WP01", "WP02"]
-    with (
-        patch.object(db, "_durable_coordination_lanes", return_value=None),
-        patch.object(db, "_has_transition_to", side_effect=lambda _f, _m, wp, _l, _r: wp == "WP02"),
-        patch.object(db, "save_state"),
-    ):
-        confirmed = db._reconcile_completed_wps_for_resume(feature_dir=tmp_path, mission_slug="m", merge_state=state, repo_root=tmp_path)
-    assert confirmed == {"WP02"}
+    assert db._reconcile_completed_wps_for_resume(mission_slug="m", merge_state=state, repo_root=tmp_path) == set()
 
 
 # --- _resolve_wp_path -------------------------------------------------------
@@ -154,7 +102,7 @@ def test_resolve_wp_path_returns_none_when_absent(tmp_path: Path) -> None:
 def _review_state(actor: str = "reviewer-renata") -> dict[str, Any]:
     """One work package's served state, its ``review`` slot filled."""
     review = ReviewOverride(at="2026-07-21T00:00:00+00:00", actor=actor, wp_id="WP01", reason="approved")
-    return {"lane": "approved", "review": review.to_dict()}
+    return served_row("approved", review=review.to_dict())
 
 
 def test_resolve_snapshot_done_evidence_approved() -> None:
@@ -164,85 +112,8 @@ def test_resolve_snapshot_done_evidence_approved() -> None:
 
 
 def test_resolve_snapshot_done_evidence_none_when_review_absent_or_actor_empty() -> None:
-    assert db._resolve_snapshot_done_evidence({"lane": "approved"}, "WP01") is None
+    assert db._resolve_snapshot_done_evidence(served_row("approved"), "WP01") is None
     assert db._resolve_snapshot_done_evidence(_review_state(actor=""), "WP01") is None
-
-
-# --- _emit_approved_replay_if_needed ----------------------------------------
-
-
-def _evidence() -> object:
-    from specify_cli.status import DoneEvidence, ReviewApproval
-
-    return DoneEvidence(review=ReviewApproval(reviewer="r", verdict="approved", reference="x"))
-
-
-def test_approved_replay_skipped_when_not_pre_approved() -> None:
-    # An in_review lane is not pre-approved.
-    result = db._emit_approved_replay_if_needed(
-        feature_dir=Path("/r"),
-        mission_slug="m",
-        wp_id="WP01",
-        target_branch="main",
-        repo_root=Path("/r"),
-        lane=Lane.IN_REVIEW,
-        evidence=_evidence(),
-    )
-    assert result == Lane.IN_REVIEW
-
-
-def test_approved_replay_dedup_skips_emit() -> None:
-    with patch.object(db, "_has_transition_to", return_value=True):
-        result = db._emit_approved_replay_if_needed(
-            feature_dir=Path("/r"),
-            mission_slug="m",
-            wp_id="WP01",
-            target_branch="main",
-            repo_root=Path("/r"),
-            lane=Lane.FOR_REVIEW,
-            evidence=_evidence(),
-        )
-    assert result == Lane.APPROVED
-
-
-def test_approved_replay_emits_transition() -> None:
-    with (
-        patch.object(db, "_has_transition_to", return_value=False),
-        patch("specify_cli.coordination.status_transition.emit_status_transition_transactional") as emit_mock,
-    ):
-        result = db._emit_approved_replay_if_needed(
-            feature_dir=Path("/r"),
-            mission_slug="m",
-            wp_id="WP01",
-            target_branch="main",
-            repo_root=Path("/r"),
-            lane=Lane.FOR_REVIEW,
-            evidence=_evidence(),
-        )
-    emit_mock.assert_called_once()
-    assert result == Lane.APPROVED
-
-
-def test_approved_replay_returns_none_on_transition_error() -> None:
-    from specify_cli.status import TransitionError
-
-    with (
-        patch.object(db, "_has_transition_to", return_value=False),
-        patch(
-            "specify_cli.coordination.status_transition.emit_status_transition_transactional",
-            side_effect=TransitionError("rejected"),
-        ),
-    ):
-        result = db._emit_approved_replay_if_needed(
-            feature_dir=Path("/r"),
-            mission_slug="m",
-            wp_id="WP01",
-            target_branch="main",
-            repo_root=Path("/r"),
-            lane=Lane.FOR_REVIEW,
-            evidence=_evidence(),
-        )
-    assert result is None
 
 
 # --- _mark_wp_merged_done: early-exit branches ------------------------------
@@ -254,6 +125,7 @@ def test_approved_replay_returns_none_on_transition_error() -> None:
 
 _EMIT_TRANSACTIONAL = "specify_cli.coordination.status_transition.emit_status_transition_transactional"
 _READ_STREAM_TRANSACTIONAL = "specify_cli.coordination.status_transition.read_event_stream_transactional"
+_LIFECYCLE = "specify_cli.status.mission_lifecycle"
 _WP_STATE = "specify_cli.status.wp_snapshot_state"
 _READ_STATE_TRANSACTIONAL = "specify_cli.coordination.status_transition.read_current_wp_state_transactional"
 
@@ -286,6 +158,7 @@ def test_mark_wp_merged_done_noop_when_already_done(tmp_path: Path) -> None:
     with (
         patch.object(db, "placement_seam", return_value=_primary_seam(tmp_path)),
         patch.object(db, "_resolve_wp_path", return_value=wp_file),
+        patch(_WP_STATE, return_value=served_row("done")),
         patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
         patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.DONE, "merge", None)),
         patch(_EMIT_TRANSACTIONAL) as emit_mock,
@@ -307,8 +180,7 @@ def test_mark_wp_merged_done_re_records_done_for_a_wp_reopened_after_done(tmp_pa
         patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
         patch(_WP_STATE, return_value=_review_state()),
         patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.APPROVED, "merge", None)),
-        patch.object(db, "_has_transition_to", return_value=True),  # a done exists in history
-        patch.object(db, "_emit_approved_replay_if_needed", return_value=Lane.APPROVED),
+        patch(_LIFECYCLE, return_value=pinned_lifecycle()),
         patch(_EMIT_TRANSACTIONAL) as emit_mock,
     ):
         db._mark_wp_merged_done(tmp_path, "m", "WP01", "main")
@@ -360,12 +232,12 @@ def test_mark_wp_merged_done_warns_on_final_transition_error(tmp_path: Path) -> 
         db._mark_wp_merged_done(tmp_path, mission_slug, "WP01", "main")
 
     assert emit_mock.call_args.args[0].to_lane == "done"
-    assert "Failed to mark WP01 done after merge: rejected done jump" in captured.get()
+    assert "Failed to record the landing of WP01: rejected done jump" in captured.get()
     assert get_wp_lane(feature_dir, "WP01") == Lane.APPROVED.value
 
 
 def test_mark_wp_merged_done_warns_when_lane_not_approved(tmp_path: Path) -> None:
-    """A non-approved post-replay lane skips the done move with a warning."""
+    """A state no land edge leaves is warned about and moves nothing."""
     wp_file = tmp_path / "WP01.md"
     with (
         patch.object(db, "placement_seam", return_value=_primary_seam(tmp_path)),
@@ -373,34 +245,12 @@ def test_mark_wp_merged_done_warns_when_lane_not_approved(tmp_path: Path) -> Non
         patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
         patch(_WP_STATE, return_value=_review_state()),
         patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.IN_REVIEW, "merge", None)),
-        patch.object(db, "_has_transition_to", return_value=False),
-        patch.object(db, "_emit_approved_replay_if_needed", return_value=Lane.IN_REVIEW),
+        patch(_LIFECYCLE, return_value=pinned_lifecycle()),
         patch(_EMIT_TRANSACTIONAL) as emit_mock,
         db.console.capture() as captured,
     ):
         db._mark_wp_merged_done(tmp_path, "m", "WP01", "main")
-    assert "WP01 is in lane 'in_review', not approved" in captured.get()
-    emit_mock.assert_not_called()
-
-
-def test_mark_wp_merged_done_aborts_when_replay_returns_none(tmp_path: Path) -> None:
-    """A failed approved-replay (None) aborts the done emission.
-
-    The resolved lane is APPROVED, so the not-approved guard downstream cannot
-    stop the emit: only the abort-on-None does.
-    """
-    wp_file = tmp_path / "WP01.md"
-    with (
-        patch.object(db, "placement_seam", return_value=_primary_seam(tmp_path)),
-        patch.object(db, "_resolve_wp_path", return_value=wp_file),
-        patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
-        patch(_WP_STATE, return_value=_review_state()),
-        patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.FOR_REVIEW, "merge", None)),
-        patch.object(db, "_has_transition_to", return_value=False),
-        patch.object(db, "_emit_approved_replay_if_needed", return_value=None),
-        patch(_EMIT_TRANSACTIONAL) as emit_mock,
-    ):
-        db._mark_wp_merged_done(tmp_path, "m", "WP01", "main")
+    assert "WP01 is in 'in_review'" in captured.get().replace("\n", "")
     emit_mock.assert_not_called()
 
 
@@ -420,7 +270,7 @@ def test_mark_wp_merged_done_direct_repo_for_single_branch(tmp_path: Path) -> No
         patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
         patch(_WP_STATE, return_value=_review_state()),
         patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.APPROVED, "merge", None)),
-        patch.object(db, "_emit_approved_replay_if_needed", return_value=Lane.APPROVED),
+        patch(_LIFECYCLE, return_value=pinned_lifecycle()),
         patch.object(db, "stored_mission_meta", return_value={"topology": "single_branch"}),
         patch(_EMIT_TRANSACTIONAL) as emit_mock,
     ):
@@ -442,7 +292,7 @@ def test_mark_wp_merged_done_lane_integrated_for_lane_topologies(tmp_path: Path)
         patch(_READ_STREAM_TRANSACTIONAL, return_value=EventStream()),
         patch(_WP_STATE, return_value=_review_state()),
         patch(_READ_STATE_TRANSACTIONAL, return_value=CurrentWpState(Lane.APPROVED, "merge", None)),
-        patch.object(db, "_emit_approved_replay_if_needed", return_value=Lane.APPROVED),
+        patch(_LIFECYCLE, return_value=pinned_lifecycle()),
         patch.object(db, "stored_mission_meta", return_value={"topology": "lanes_with_coord"}),
         patch(_EMIT_TRANSACTIONAL) as emit_mock,
     ):
@@ -453,7 +303,7 @@ def test_mark_wp_merged_done_lane_integrated_for_lane_topologies(tmp_path: Path)
     assert request.policy_metadata["merge_phase"] == "lane_integrated"
 
 
-# --- _assert_merged_wps_reached_done ----------------------------------------
+# --- _assert_merged_wps_landed ----------------------------------------
 
 _DOOR = "specify_cli.status"  # #7276: callers import the read door from the package
 
@@ -464,9 +314,9 @@ def _door_patches(tmp_path: Path, *, not_done: list[str] | Exception | None = No
 
     surface = SimpleNamespace(path=tmp_path / "kitty-specs" / "m", ref=None, mission_dir_name="m")
     if isinstance(not_done, Exception):
-        helper = patch.object(db, "_not_done_wps", side_effect=not_done)
+        helper = patch.object(db, "_wps_not_landed", side_effect=not_done)
     else:
-        helper = patch.object(db, "_not_done_wps", return_value=not_done or [])
+        helper = patch.object(db, "_wps_not_landed", return_value=not_done or [])
     return (
         patch(f"{_DOOR}.resolve_status_read", return_value=surface),
         helper,
@@ -476,14 +326,14 @@ def _door_patches(tmp_path: Path, *, not_done: list[str] | Exception | None = No
 def test_assert_reached_done_passes_when_all_done(tmp_path: Path) -> None:
     door, helper = _door_patches(tmp_path)
     with door, helper:
-        db._assert_merged_wps_reached_done(tmp_path, "m", ["WP01"])
+        db._assert_merged_wps_landed(tmp_path, "m", ["WP01"])
 
 
 @pytest.mark.parametrize("lane", ["approved", "uninitialized"])
 def test_assert_reached_done_raises_when_wp_not_done(tmp_path: Path, lane: str) -> None:
     door, helper = _door_patches(tmp_path, not_done=[f"WP01={lane}"])
     with door, helper, pytest.raises(typer.Exit) as exc:
-        db._assert_merged_wps_reached_done(tmp_path, "m", ["WP01"])
+        db._assert_merged_wps_landed(tmp_path, "m", ["WP01"])
     assert exc.value.exit_code == 1
 
 
@@ -492,7 +342,7 @@ def test_assert_reached_done_raises_on_missing_ledger(tmp_path: Path) -> None:
 
     door, helper = _door_patches(tmp_path, not_done=StatusReadRefused(CoreReadCode.LEDGER_NOT_FOUND, "no ledger"))
     with door, helper, db.console.capture() as captured, pytest.raises(typer.Exit) as exc:
-        db._assert_merged_wps_reached_done(tmp_path, "m", ["WP01"])
+        db._assert_merged_wps_landed(tmp_path, "m", ["WP01"])
     assert exc.value.exit_code == 1
     assert "has no status ledger" in captured.get()
 
@@ -502,7 +352,7 @@ def test_assert_reached_done_raises_on_store_error(tmp_path: Path) -> None:
 
     door, helper = _door_patches(tmp_path, not_done=StoreError("corrupt"))
     with door, helper, pytest.raises(typer.Exit) as exc:
-        db._assert_merged_wps_reached_done(tmp_path, "m", ["WP01"])
+        db._assert_merged_wps_landed(tmp_path, "m", ["WP01"])
     assert exc.value.exit_code == 1
 
 
@@ -531,7 +381,7 @@ def test_record_merged_wps_skips_completed_and_marks_rest(tmp_path: Path) -> Non
         patch.object(db, "_reconcile_completed_wps_for_resume", return_value={"WP01"}),
         patch.object(db, "save_state"),
         patch.object(db, "_mark_wp_merged_done", side_effect=lambda *a: marked.append(a[2])),
-        patch.object(db, "_assert_merged_wps_reached_done") as assert_mock,
+        patch.object(db, "_assert_merged_wps_landed") as assert_mock,
     ):
         db._record_merged_wps_done_for_merge(
             main_repo=tmp_path,

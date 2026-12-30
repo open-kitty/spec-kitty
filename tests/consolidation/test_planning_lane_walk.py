@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 import mission_runtime
+from tests._support.standing import served_row
 from specify_cli.consolidation import planning_lane_scope
 from specify_cli.consolidation import reconciliation_authorship as authorship
 from specify_cli.consolidation import planning_lane_walk as planning_walk
@@ -231,7 +232,7 @@ _TWO_WP_PLANNING = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_OWNED, "c
 @pytest.mark.unit
 def test_the_scope_is_each_approved_work_packages_owned_files(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("curation/wp03.py",)})
-    states = {"WP02": {"lane": "approved"}, "WP03": {"lane": "done"}}
+    states = {"WP02": served_row("approved"), "WP03": served_row("done")}
 
     assert planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, states, "coord") == {"WP02": (_OWNED,), "WP03": ("curation/wp03.py",)}
     assert asked == [("WP02", "WP03")]
@@ -241,7 +242,7 @@ def test_the_scope_is_each_approved_work_packages_owned_files(monkeypatch: pytes
 def test_no_approved_work_package_gives_an_empty_scope(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = _ownership(monkeypatch, {"WP02": (_OWNED,)})
 
-    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _PLANNING, {"WP02": {"lane": "in_progress"}}, "coord")
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _PLANNING, {"WP02": served_row("in_progress")}, "coord")
     assert asked == []
 
 
@@ -249,7 +250,7 @@ def test_no_approved_work_package_gives_an_empty_scope(monkeypatch: pytest.Monke
 def test_an_unreadable_approved_ownership_gives_an_empty_scope(monkeypatch: pytest.MonkeyPatch) -> None:
     """WP03 is approved but its owned_files cannot be read: no partial scope, the lane authors nothing (fail closed)."""
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
-    states = {"WP02": {"lane": "approved"}, "WP03": {"lane": "done"}}
+    states = {"WP02": served_row("approved"), "WP03": served_row("done")}
 
     assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, states, "coord")
 
@@ -257,7 +258,7 @@ def test_an_unreadable_approved_ownership_gives_an_empty_scope(monkeypatch: pyte
 @pytest.mark.unit
 def test_a_whole_tree_pattern_makes_the_whole_scope_unusable(monkeypatch: pytest.MonkeyPatch) -> None:
     _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("src/**",)})
-    states = {"WP02": {"lane": "approved"}, "WP03": {"lane": "approved"}}
+    states = {"WP02": served_row("approved"), "WP03": served_row("approved")}
 
     assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, states, "coord")
 
@@ -380,7 +381,7 @@ def test_the_claim_attributes_the_owned_planning_content_and_nothing_else(tmp_pa
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(True))
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
 
-    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": {"lane": "approved"}})
+    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": served_row("approved")})
 
     owned_blob = _git(repo, "rev-parse", f"{coord_base}:{_OWNED}")
     assert (_OWNED, owned_blob) in claim.blobs
@@ -396,7 +397,7 @@ def test_the_merge_strategy_closed_world_refuses_the_mixed_and_stray_commits_and
     repo, pin, shas = _mission(tmp_path)
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(True))
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
-    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": {"lane": "approved"}})
+    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": served_row("approved")})
     _git(repo, "switch", "-qc", "side", shas["owned_and_status"])
     _git(repo, "cherry-pick", shas["mixed"])
     copy = _git(repo, "rev-parse", "HEAD")
@@ -413,7 +414,7 @@ def test_the_squash_blob_axis_refuses_the_stray_and_sneaked_in_paths(tmp_path: P
     repo, pin, _shas = _mission(tmp_path)
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(True))
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
-    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": {"lane": "approved"}})
+    coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": served_row("approved")})
 
     result = MergeOutcomeVerifier(repo)._verify_squash_content(coord_base, _commit_set(repo, claim))
 
@@ -431,7 +432,7 @@ def test_a_canceled_planning_work_packages_content_stays_out_of_the_claim(tmp_pa
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(True))
     _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("curation/wp03.py",)})
 
-    _coord_base, claim = _planning_claim(repo, pin, _TWO_WP_PLANNING, {"WP02": {"lane": "approved"}, "WP03": {"lane": "canceled"}})
+    _coord_base, claim = _planning_claim(repo, pin, _TWO_WP_PLANNING, {"WP02": served_row("approved"), "WP03": served_row("canceled")})
 
     assert "curation/wp03.py" not in {path for path, _blob in claim.blobs}
     assert wp03 not in claim.shas
@@ -449,7 +450,7 @@ def test_two_approved_work_packages_each_credit_their_own_paths(tmp_path: Path, 
     _ownership(monkeypatch, {"WP02": (_PKG,), "WP03": ("curation/other/wp03.py",)})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_PKG, "curation/other/wp03.py"), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}, "WP03": {"lane": "done"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved"), "WP03": served_row("done")})
 
     assert wp02 in claim.shas and wp03 in claim.shas
     assert {path for path, _blob in claim.blobs} == {"curation/pkg/wp02.py", "curation/other/wp03.py"}
@@ -467,7 +468,7 @@ def test_an_overlapping_non_approved_work_packages_commit_stays_out_of_the_claim
     _ownership(monkeypatch, {"WP02": (_PKG,), "WP03": (_PKG_WP03,)})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_PKG, _PKG_WP03), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}, "WP03": {"lane": state}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved"), "WP03": served_row(state)})
 
     assert wp03 not in claim.shas
     assert _PKG_WP03 not in {path for path, _blob in claim.blobs}
@@ -483,7 +484,7 @@ def test_a_whole_tree_scope_authors_nothing_on_the_mission_branch(tmp_path: Path
     _ownership(monkeypatch, {"WP02": (_OWNED, pattern)})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_OWNED, pattern), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert not claim.blobs
     assert not claim.shas & set(shas.values())
@@ -496,7 +497,7 @@ def test_without_the_mission_branch_rule_the_planning_lane_authors_nothing(tmp_p
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(False))
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
 
-    _coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, _PLANNING, {"WP02": served_row("approved")})
 
     assert not claim.blobs
 
@@ -507,10 +508,10 @@ def test_an_all_empty_ownership_note_prints_with_the_squash_fail_it_explains(tmp
     repo, pin, _shas = _mission(tmp_path)
     monkeypatch.setattr(mission_runtime, "planning_write_ref", _reader(True))
     _ownership(monkeypatch, {"WP02": ()})
-    coord_base, claim = _planning_claim(repo, pin, _EMPTY_PLANNING, {"WP02": {"lane": "approved"}})
+    coord_base, claim = _planning_claim(repo, pin, _EMPTY_PLANNING, {"WP02": served_row("approved")})
     manifest = _manifest(pin=pin)
     manifest.lanes = [_EMPTY_PLANNING]
-    notes = planning_lane_scope.planning_lane_notes(repo, manifest, {"WP02": {"lane": "approved"}}, coord_base, None, lambda: [], taint_base=None)
+    notes = planning_lane_scope.planning_lane_notes(repo, manifest, {"WP02": served_row("approved")}, coord_base, None, lambda: [], taint_base=None)
     # A code lane's approved work stands beside it, as in a real Mission, so the squash axis judges paths.
     code_blob = _git(repo, "rev-parse", f"{coord_base}:README.md")
     commit_set = dataclasses.replace(
@@ -543,7 +544,7 @@ def test_any_non_approved_planning_work_package_empties_the_scope(monkeypatch: p
     """R1: the claim admits by path, not by author, so a lane holding a non-approved work package authors nothing, even with disjoint ownership."""
     asked = _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
 
-    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": {"lane": "approved"}, "WP03": {"lane": state}}, "coord")
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": served_row("approved"), "WP03": served_row(state)}, "coord")
     assert asked == []
 
 
@@ -551,7 +552,7 @@ def test_any_non_approved_planning_work_package_empties_the_scope(monkeypatch: p
 def test_a_planning_work_package_with_no_status_row_empties_the_scope(monkeypatch: pytest.MonkeyPatch) -> None:
     _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
 
-    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": {"lane": "approved"}}, "coord")
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": served_row("approved")}, "coord")
 
 
 def _status_event(seq: int, wp_id: str, from_lane: str, to_lane: str, *, marker: str | None = None) -> StatusEvent:
@@ -573,7 +574,7 @@ def _status_event(seq: int, wp_id: str, from_lane: str, to_lane: str, *, marker:
 
 _CANCELED_WP03 = _status_event(1, "WP03", "planned", "canceled")
 _ATTESTED_WP03 = _status_event(2, "WP03", "canceled", "canceled", marker=CANCELED_SUPERSEDED)
-_CANCELED_STATES = {"WP02": {"lane": "approved"}, "WP03": {"lane": "canceled"}}
+_CANCELED_STATES = {"WP02": served_row("approved"), "WP03": served_row("canceled")}
 
 
 @pytest.mark.unit
@@ -586,7 +587,7 @@ def test_a_canceled_work_package_is_attested_only_by_its_canceled_superseded_rec
     assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: None) == frozenset()
     assert attested(("WP02", "WP03"), _CANCELED_STATES, None) == frozenset()
     # Only a work package that IS canceled counts: the record of one that is approved now attests nothing here.
-    assert attested(("WP02", "WP03"), {"WP02": {"lane": "approved"}, "WP03": {"lane": "approved"}}, lambda: [_ATTESTED_WP03]) == frozenset()
+    assert attested(("WP02", "WP03"), {"WP02": served_row("approved"), "WP03": served_row("approved")}, lambda: [_ATTESTED_WP03]) == frozenset()
 
 
 @pytest.mark.unit
@@ -604,7 +605,7 @@ def test_an_attested_canceled_work_package_leaves_the_scope_and_credits_nothing_
 @pytest.mark.parametrize("state", ["in_progress", "claimed", "for_review"])
 def test_an_attestation_never_lifts_the_rule_for_an_in_flight_work_package(monkeypatch: pytest.MonkeyPatch, state: str) -> None:
     _ownership(monkeypatch, {"WP02": (_OWNED,), "WP03": ("docs/other/x.md",)})
-    states = {"WP02": {"lane": state}, "WP03": {"lane": "canceled"}}
+    states = {"WP02": served_row(state), "WP03": served_row("canceled")}
 
     assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, states, "coord", frozenset({"WP03"}))
 
@@ -613,7 +614,7 @@ def test_an_attestation_never_lifts_the_rule_for_an_in_flight_work_package(monke
 def test_a_lane_of_attested_canceled_work_packages_alone_credits_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     _ownership(monkeypatch, {"WP02": (_OWNED,)})
 
-    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _PLANNING, {"WP02": {"lane": "canceled"}}, "coord", frozenset({"WP02"}))
+    assert not planning_walk._approved_planning_scope(Path(), _manifest(), _PLANNING, {"WP02": served_row("canceled")}, "coord", frozenset({"WP02"}))
 
 
 def _r1_mission(tmp_path: Path) -> tuple[Path, str, str, str]:
@@ -640,7 +641,7 @@ def test_a_non_approved_work_packages_commit_into_the_approved_path_is_never_cre
     _starts(monkeypatch, {"WP02": pin})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_PKG, *wp03_owned), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}, "WP03": {"lane": state}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved"), "WP03": served_row(state)})
 
     assert wp03 not in claim.shas and wp02 not in claim.shas
     assert not claim.blobs
@@ -665,7 +666,7 @@ def test_an_owned_change_made_before_the_claim_is_not_credited_one_after_it_is(t
     _starts(monkeypatch, {"WP02": claim_commit})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert late in claim.shas and early not in claim.shas
     assert {path for path, _blob in claim.blobs} == {"curation/pkg/late.py"}
@@ -694,7 +695,7 @@ def test_an_owned_change_made_after_the_approval_is_not_credited(tmp_path: Path,
     _ends(monkeypatch, {"WP02": approval} if ends_known else None)
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert after not in claim.shas
     assert "curation/pkg/after_approval.py" not in {path for path, _blob in claim.blobs}
@@ -765,7 +766,7 @@ def test_a_change_the_claim_does_not_reach_across_a_merge_is_not_credited(tmp_pa
     _starts(monkeypatch, {"WP02": shas["claim"]})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert shas["late"] in claim.shas
     assert shas["early"] not in claim.shas and shas["merge"] not in claim.shas and shas["side_early"] not in claim.shas
@@ -814,7 +815,7 @@ def test_a_merge_that_resolves_a_conflict_in_an_owned_path_credits_nothing(tmp_p
     _starts(monkeypatch, {"WP02": shas["claim"]})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert shas["merge"] not in claim.shas and shas["early"] not in claim.shas
     merge_patch_id = patch_id_of(repo, shas["merge"])
@@ -840,7 +841,7 @@ def test_an_owned_path_a_merge_changed_last_falls_back_to_no_older_commit(tmp_pa
     _starts(monkeypatch, {"WP02": claim_commit})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert credited in claim.shas and merge not in claim.shas
     assert _CONFLICT_PATH not in {path for path, _blob in claim.blobs}
@@ -878,7 +879,7 @@ def _wp02_claim(repo: Path, pin: str, claim_commit: str, monkeypatch: pytest.Mon
     _ownership(monkeypatch, {"WP02": (_PKG,)})
     _starts(monkeypatch, {"WP02": claim_commit})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
-    return _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    return _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
 
 @pytest.mark.integration
@@ -1049,7 +1050,7 @@ def test_an_uncomputable_window_start_authors_nothing(tmp_path: Path, monkeypatc
     _starts(monkeypatch, None)
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert late not in claim.shas
     assert not claim.blobs
@@ -1069,7 +1070,7 @@ def test_each_approved_work_package_is_credited_from_its_own_claim(tmp_path: Pat
     _starts(monkeypatch, {"WP02": wp02_claim, "WP03": wp03_claim})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_PKG, "curation/other/**"), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}, "WP03": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved"), "WP03": served_row("approved")})
 
     assert late_wp03 in claim.shas and early_wp03 not in claim.shas
     assert {path for path, _blob in claim.blobs} == {"curation/other/late.py"}
@@ -1083,7 +1084,7 @@ def test_a_window_start_missing_for_one_work_package_authors_nothing(tmp_path: P
     _starts(monkeypatch, {"WP02": pin})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02", "WP03"), (_PKG, "curation/other/**"), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}, "WP03": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved"), "WP03": served_row("approved")})
 
     assert late not in claim.shas and not claim.blobs
 
@@ -1096,7 +1097,7 @@ def test_an_unreadable_window_authors_nothing(tmp_path: Path, monkeypatch: pytes
     _starts(monkeypatch, {"WP02": "0" * 40})
     lane = ExecutionLane(PLANNING_LANE_ID, ("WP02",), (_PKG,), (), (), 0)
 
-    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": {"lane": "approved"}})
+    _coord_base, claim = _planning_claim(repo, pin, lane, {"WP02": served_row("approved")})
 
     assert late not in claim.shas and not claim.blobs
 

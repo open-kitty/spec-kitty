@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import served_row
 from specify_cli.consolidation import wp_evidence
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from tests._support.status_seed import seed_status_rows
@@ -69,7 +70,7 @@ def _manifest() -> LanesManifest:
     )
 
 
-_APPROVED = {"WP01": {"lane": "approved"}}
+_APPROVED = {"WP01": served_row("approved")}
 
 
 def _windowed(window: tuple[str, str] | None) -> LanesManifest:
