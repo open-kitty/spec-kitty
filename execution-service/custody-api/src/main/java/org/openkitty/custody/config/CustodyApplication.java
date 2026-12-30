@@ -26,6 +26,10 @@ import org.openkitty.custody.adapter.out.mission.MissionLayout;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.apache.catalina.core.StandardHost;
+import java.nio.file.Path;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.ApplicationListener;
@@ -108,6 +112,25 @@ public class CustodyApplication {
     // Without the launcher's opt-in the working-tree adapter is not constructed: nothing can reach a working file.
     WorkingTrees workingTrees = runtime.launch().options().workingDrafts() ? new WorkingPlaces(store, arrangement) : WorkingTrees.DISABLED;
     return new Custody(store, arrangement, workingTrees);
+  }
+
+  /**
+   * The server keeps its working directory inside the state directory, where Boot would make two in the system's
+   * temporary directory, and answers a request it cannot read in the contract's form.
+   */
+  @Bean
+  WebServerFactoryCustomizer<TomcatServletWebServerFactory> serverWithinTheStateDirectory(ServiceRuntime runtime) {
+    return factory -> {
+      Path work = runtime.launch().directory().serverWorkDirectory();
+      factory.setBaseDirectory(work.toFile());
+      factory.setDocumentRoot(work.resolve("docbase").toFile());
+      factory.addContextCustomizers(
+          context -> {
+            if (context.getParent() instanceof StandardHost host) {
+              host.setErrorReportValveClass(UnreadableRequestValve.class.getName());
+            }
+          });
+    };
   }
 
   /** When the server is bound: refuse any binding but loopback, then publish the endpoint file. */

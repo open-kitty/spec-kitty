@@ -233,6 +233,7 @@ public final class ServiceRuntime {
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
     }
+    launch.directory().removeServerWorkDirectory();
     launch.store().close();
     launch.lock().close();
   }

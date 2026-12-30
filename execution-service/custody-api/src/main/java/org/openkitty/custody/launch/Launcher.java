@@ -10,6 +10,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import org.openkitty.custody.launch.ServeOptions.UsageException;
 import org.openkitty.custody.adapter.out.git.JGitMaterialStore;
+import org.openkitty.custody.adapter.out.workingtree.WorkingPlaces;
 
 /** The start of LAUNCH.md, up to the point where the service may bind: the command line, the root, the state directory, its binding and its lock. */
 public final class Launcher {
@@ -48,6 +49,11 @@ public final class Launcher {
     StateDirectory.Lock lock = null;
     try {
       store = JGitMaterialStore.open(options.root());
+      if (options.workingDrafts() && !WorkingPlaces.supportedAt(options.root())) {
+        err.println(PROGRAM + ": --working-drafts is not available on this platform: it cannot open a directory by handle, which is what keeps a read inside a working tree (LAUNCH.md)");
+        store.close();
+        return exit(EXIT_FAILURE);
+      }
       StateDirectory directory = StateDirectory.prepare(options.stateDirectory());
       String root = posixRealPath(options.root());
       if (directory.boundElsewhere(PROGRAM, root)) {

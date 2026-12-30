@@ -3,7 +3,8 @@ description: >-
   The stable code of a problem; consumers branch on it. General: `request_refused` (the Host,
   Origin or Sec-Fetch-Site guard), `token_invalid`, `service_draining`, `parameter_invalid` (a
   number out of range, or a query parameter given more than once), `bad_request` (a request the
-  server could not read), `not_found` (no such route), `method_not_allowed`, `internal_error`. The
+  server could not read; when the request target itself cannot be decoded this is answered before
+  the token is looked at, and the body may be empty), `not_found` (no such route), `method_not_allowed`, `internal_error`. The
   others are named where the routes answer them.
 type: string
 enum:

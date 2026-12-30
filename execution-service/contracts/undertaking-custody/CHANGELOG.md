@@ -89,3 +89,23 @@ Working drafts become opt-in at launch. Breaking for a 0.2.0 consumer that reads
   `recorded-branch` otherwise; more than one is `409 undertaking_source_ambiguous` with those as candidates, where
   0.2.0 picked by branch order. Among several refs with the current material, `source.ref` names the default branch
   first, so `/revisions` shows its history.
+
+Changes made after the second review (30 December 2026), still 0.3.0:
+
+- **The current-state rule decides only what all its evidence agrees on.** A state is superseded when some proof says
+  so and none says the opposite, over every pair of the commits at which the declared line holds the two states; the
+  answer no longer depends on which commit id sorts first. "Unchanged since the fork" holds only when the material at
+  every merge base equals the state. More undertakings are answered `409 undertaking_source_ambiguous` than before:
+  a merge that was undone, a criss-cross merge.
+- **The declared line is narrower.** Remote-tracking branches count only from the default remote (the one remote whose
+  `HEAD` names a default branch, or the only remote). When the default branch holds the undertaking, the target and
+  Mission branch are read from its copy of the record, so a branch cannot declare itself. Branches of other remotes
+  are still holders and can be named with `ref`.
+- `Selection`: `supersedes` is described as the provisional selection it is.
+- A request the server cannot read (undecodable request target, encoded slash, oversized header) is answered `400`
+  as the problem `bad_request` or with an empty body, in place of the server's HTML page.
+- With `--working-drafts`, a working file over 2 MiB is not read: it is listed as unreadable (`artefact_too_large`)
+  with no content hash, and is a draft when it is new or its size differs from the committed file's.
+- LAUNCH.md: `--idle-timeout` has a range (1 to 31536000) and is checked before anything is created; the embedded
+  server works in `<state-dir>/server-work/`, removed at the stop; `--working-drafts` is refused (exit 1) on a platform
+  without directory handles; JVM options given by whoever starts the process are outside the contract.

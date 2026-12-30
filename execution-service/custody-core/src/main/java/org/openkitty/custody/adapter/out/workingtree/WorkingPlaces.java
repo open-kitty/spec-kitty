@@ -41,14 +41,23 @@ import org.openkitty.custody.application.port.out.MaterialStore.WorkingPlace;
  * <p>Every file is reached from the working tree's root one path segment at a time, each opened relative to the directory
  * handle before it and never through a symbolic link. A read therefore cannot leave the working tree, and it cannot be
  * steered elsewhere by swapping a directory for a link between a check and the read: what is checked is the handle that
- * is read. Where the platform has no such directory handles the same steps are taken by path, each verified by its real
- * path after it is opened.
+ * is read. A platform without such directory handles (Windows) cannot give that guarantee, and there is no second way:
+ * {@link #supportedAt} says so before the service starts, and the launcher refuses working drafts there.
  */
 public final class WorkingPlaces implements WorkingTrees {
 
   private static final int MAX_DEPTH = 32;
   private final MaterialStore store;
   private final Arrangement arrangement;
+
+  /** Whether directories below this one can be read by handle, which is the only way this class reads. */
+  public static boolean supportedAt(Path directory) {
+    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
+      return stream instanceof SecureDirectoryStream;
+    } catch (IOException unreadable) {
+      return false;
+    }
+  }
 
   public WorkingPlaces(MaterialStore store, Arrangement arrangement) {
     this.store = Objects.requireNonNull(store, "store");
@@ -299,7 +308,7 @@ public final class WorkingPlaces implements WorkingTrees {
         return new ByHandle(secure);
       }
       stream.close();
-      return new ByPath(realRoot);
+      throw new IOException("this platform cannot hold a directory open");
     }
   }
 
@@ -333,57 +342,6 @@ public final class WorkingPlaces implements WorkingTrees {
     @Override
     public void close() throws IOException {
       stream.close();
-    }
-  }
-
-  /** The fallback where directories cannot be held open: each step is verified by its real path after it is taken. */
-  private record ByPath(Path real) implements Dir {
-
-    @Override
-    public List<String> names() throws IOException {
-      List<String> names = new ArrayList<>();
-      try (DirectoryStream<Path> stream = Files.newDirectoryStream(real)) {
-        for (Path entry : stream) {
-          names.add(entry.getFileName().toString());
-        }
-      }
-      names.sort(Comparator.naturalOrder());
-      return names;
-    }
-
-    @Override
-    public BasicFileAttributes attributes(String name) throws IOException {
-      return Files.readAttributes(real.resolve(name), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-    }
-
-    @Override
-    public Dir enter(String name) throws IOException {
-      return new ByPath(verified(name));
-    }
-
-    @Override
-    public SeekableByteChannel open(String name) throws IOException {
-      SeekableByteChannel channel = Files.newByteChannel(real.resolve(name), Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
-      try {
-        verified(name);
-        return channel;
-      } catch (IOException | RuntimeException e) {
-        channel.close();
-        throw e;
-      }
-    }
-
-    private Path verified(String name) throws IOException {
-      Path expected = real.resolve(name);
-      if (!expected.toRealPath().equals(expected)) {
-        throw new IOException("a link stands where a file or directory was");
-      }
-      return expected;
-    }
-
-    @Override
-    public void close() {
-      // nothing is held open
     }
   }
 }

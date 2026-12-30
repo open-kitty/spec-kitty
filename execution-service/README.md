@@ -32,11 +32,14 @@ binary is needed at run time.
 ```bash
 ./gradlew build
 ./gradlew build -Pcustody.javaVersion=27    # with another JDK (25 or later); the bytecode stays Java 25
+./gradlew build -Pcustody.version=0.1.0     # a release build: undertaking-custody-api-0.1.0.jar
 ```
 
 The build writes one dereferenced contract document from the contract module, compiles for Java 25, runs the tests and
 writes `custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT.jar`. `java -jar <jar> --version` says which
-build it is.
+build it is. The version is `0.1.0-SNAPSHOT` unless `-Pcustody.version` names another; the jar's name, `--version`,
+`GET /api/v1/build` and the handshake's `serviceVersion` all say that version. The contract has its own version
+(`info.version`), which the endpoint file reports.
 
 Dependencies are verified against `gradle/verification-metadata.xml` (sha256). After changing a dependency, regenerate
 it with `./gradlew --write-verification-metadata sha256 build`; it is never edited by hand. With `SOURCE_DATE_EPOCH`
@@ -114,4 +117,5 @@ Titles, handles, author names, commit summaries and artefact bytes are repositor
 
 ## Licence
 
-EUPL-1.2-or-later. See [`LICENSE`](LICENSE).
+EUPL-1.2-or-later. This project carries no licence file of its own: it lives inside the spec-kitty repository, whose
+root `LICENSE` (the EUPL-1.2 text) covers it.

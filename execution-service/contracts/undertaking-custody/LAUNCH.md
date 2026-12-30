@@ -28,6 +28,12 @@ property, `SPRING_APPLICATION_JSON` or `--server.*` key changes what it binds,
 reads, logs or serves. It reads no Git configuration of the user or the system
 and runs no `git` program.
 
+That sentence is about what the service itself takes as configuration. What
+whoever starts the process gives the JVM is outside the service's control:
+`JAVA_TOOL_OPTIONS`, a `-D` or `-javaagent` before `-jar`, another
+`java.io.tmpdir`. A JVM started with such options is that launcher's JVM, and
+this contract promises nothing about what those options make it do.
+
 A heap of `-Xmx256m` (before `-jar`) is recommended. It was measured to serve a
 repository of about 970 undertakings and 590 branches at about 520 MB resident.
 
@@ -37,13 +43,16 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   handshake's `repositoryId`, the same digest Events' services answer for that
   root.
 - `--state-dir` is the service's own directory: its single-instance lock,
-  `endpoint.json`, `binding.json`. A launcher should name
+  `endpoint.json`, `binding.json` and, while it runs, `server-work/` (the
+  embedded server's working directory, owner-only, removed at the stop). The
+  service writes nowhere else. A launcher should name
   `<git common dir>/spec-kitty-custody-service`, the sibling of Events' state
   directories. The service creates it owner-only when absent (its parent must
   exist) and refuses (exit 1) a symbolic link, a non-directory, or a directory
   others can reach.
 - `--idle-timeout`: seconds without a request before the service drains and
-  exits. Default 1800.
+  exits: a whole number from 1 to 31536000 (one year). Default 1800. Any other
+  value exits 2, before anything is created.
 - `--working-drafts`: a switch without a value. Absent (the default), the
   service reads committed Git objects only: it opens, lists and stats no file
   of any working tree, the workspaces route and every request with `workspace`
@@ -52,7 +61,10 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   when a request names the workspace. The switch holds for this start only: it
   is not recorded in `binding.json`, and the next start decides again. The
   endpoint file (`working_drafts`) and the API root
-  (`capabilities.workingDrafts`) say which it is. Given twice, exit 2.
+  (`capabilities.workingDrafts`) say which it is. Given twice, exit 2. On a
+  platform that cannot open a directory by handle (Windows) the switch is
+  refused with exit 1 and a message: reading by handle is what keeps a read
+  inside a working tree, and the service has no second way.
 
 **Difference from Events:** there is no `--storage-dir`. The repository is the
 store, and the service writes nothing to it: no file, no ref, no lock, no
@@ -107,6 +119,10 @@ reading the repository's files itself.
   therefore cannot call the service; a UI reaches it through its own back end.
 - Every route takes `Authorization: Bearer <token>`; otherwise 401
   `token_invalid`. The token is never logged.
+- A request the server cannot read at all (a request target that does not
+  decode, an encoded slash or null, a header larger than it reads) is answered
+  400 before any of the above, as the problem `bad_request`, or with an empty
+  body when not even that can be written. The answer names no server.
 
 ## Stop
 
@@ -120,10 +136,11 @@ endpoint file is removed and the process ends with exit 0.
 | Code | When |
 |---|---|
 | `0` | Another instance holds the state directory's lock; or the service stopped after a shutdown request, its idle timeout or `SIGTERM` |
-| `1` | The root is no repository or is a linked working tree; the state directory is refused; the endpoint file cannot be published |
+| `1` | The root is no repository or is a linked working tree; the state directory is refused; the endpoint file cannot be published; `--working-drafts` on a platform that cannot serve them |
 | `2` | The command line is not the form above |
 | `3` | `STATE_DIR_ROOT_MISMATCH` |
 
 ## Requirements
 
-A Java 25 runtime, or later. No `git` binary. Linux, macOS and Windows.
+A Java 25 runtime, or later. No `git` binary. Linux, macOS and Windows;
+`--working-drafts` on Linux and macOS only.

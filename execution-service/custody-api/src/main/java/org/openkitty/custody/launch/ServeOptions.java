@@ -10,6 +10,9 @@ public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout,
 
   public static final Duration DEFAULT_IDLE_TIMEOUT = Duration.ofSeconds(1800);
 
+  /** One year. A larger number is a mistake, and far larger ones cannot be counted. */
+  public static final Duration MAX_IDLE_TIMEOUT = Duration.ofDays(365);
+
   public static final String USAGE =
       "usage: undertaking-custody-api serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>] [--working-drafts]\n       undertaking-custody-api --version";
 
@@ -99,12 +102,12 @@ public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout,
       return DEFAULT_IDLE_TIMEOUT;
     }
     try {
-      if (value.chars().allMatch(c -> c >= '0' && c <= '9') && Long.parseLong(value) > 0) {
+      if (value.chars().allMatch(c -> c >= '0' && c <= '9') && Long.parseLong(value) > 0 && Long.parseLong(value) <= MAX_IDLE_TIMEOUT.toSeconds()) {
         return Duration.ofSeconds(Long.parseLong(value));
       }
     } catch (NumberFormatException tooLong) {
       // falls through to the usage error
     }
-    throw new UsageException(IDLE_TIMEOUT + " must be a positive whole number of seconds");
+    throw new UsageException(IDLE_TIMEOUT + " must be a whole number of seconds from 1 to " + MAX_IDLE_TIMEOUT.toSeconds());
   }
 }

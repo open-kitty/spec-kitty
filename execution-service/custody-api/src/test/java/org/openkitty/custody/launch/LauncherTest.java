@@ -56,6 +56,10 @@ class LauncherTest {
           {"serve", "--root", "relative", "--state-dir", state.toString()},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--server.address=0.0.0.0"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "0"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "31536001"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "9223372036854775807"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "99999999999999999999999"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--idle-timeout", "-5"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--storage-dir", state.toString()},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "--working-drafts"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "true"},
@@ -130,6 +134,9 @@ class LauncherTest {
     assertThat(endpoint.get("port").asInt()).isNotEqualTo(18999);
     assertThat(endpoint.get("contract").get("version").asString()).isEqualTo(contract.document().get("info").get("version").asString());
 
+    // The embedded server works inside the state directory while it runs, owner-only.
+    assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(state.resolve("server-work")))).isEqualTo("rwx------");
+
     JsonNode handshake = service.json("/handshake");
     assertThat(handshake.get("instanceId").asString()).isEqualTo(endpoint.get("instance_id").asString());
     assertThat(handshake.get("repositoryId").asString()).isEqualTo(sha256(root.toRealPath().toString()));
@@ -150,6 +157,9 @@ class LauncherTest {
     }
     assertThat(service.exitCodes()).containsExactly(0);
     assertThat(endpointFile).doesNotExist();
+    try (var left = Files.list(state)) {
+      assertThat(left.map(file -> file.getFileName().toString())).as("what a stopped service leaves in its state directory").containsExactlyInAnyOrder("binding.json", "service.lock");
+    }
     // The lock is released: the same root can be served again from the same state directory.
     try (RunningService again = RunningService.start(root, state)) {
       assertThat(again.endpoint.get("instance_id").asString()).isNotEqualTo(endpoint.get("instance_id").asString());
@@ -167,6 +177,47 @@ class LauncherTest {
     }
     assertThat(service.exitCodes()).containsExactly(0);
     assertThat(state.resolve("endpoint.json")).doesNotExist();
+  }
+
+  /** One request written to the socket as given, and everything the server answers before it closes. */
+  private static String raw(int port, String request) throws Exception {
+    try (java.net.Socket socket = new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), port)) {
+      socket.setSoTimeout(5000);
+      socket.getOutputStream().write(request.getBytes(StandardCharsets.ISO_8859_1));
+      socket.getOutputStream().flush();
+      return new String(socket.getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
+    }
+  }
+
+  @Test
+  void aRequestTheServerCannotReadIsAnsweredInTheContractsFormAndNamesNoServer() throws Exception {
+    Path root = repository("repo");
+    try (RunningService service = RunningService.start(root, temp.resolve("state"))) {
+      String host = "Host: 127.0.0.1:" + service.port + "\r\nAuthorization: Bearer " + service.token + "\r\nConnection: close\r\n";
+      Map<String, String> requests =
+          Map.of(
+              "a percent sign that encodes nothing", "GET /api/v1/undertakings/%zz HTTP/1.1\r\n" + host + "\r\n",
+              "an encoded slash", "GET /api/v1/undertakings/a%2Fb HTTP/1.1\r\n" + host + "\r\n",
+              "an encoded null", "GET /api/v1/undertakings/a%00b HTTP/1.1\r\n" + host + "\r\n",
+              "a character no request target may hold", "GET /api/v1/undertakings/a|b^c HTTP/1.1\r\n" + host + "\r\n",
+              "a header larger than the server reads", "GET /api/v1 HTTP/1.1\r\n" + host + "X-Large: " + "x".repeat(64 * 1024) + "\r\n\r\n",
+              "no request at all", "\u0001\u0002\u0003 nothing HTTP\r\n\r\n");
+      ContractValidator contract = ContractValidator.packaged();
+      for (Map.Entry<String, String> request : requests.entrySet()) {
+        String answer = raw(service.port, request.getValue());
+        String what = request.getKey() + ": " + answer;
+        assertThat(answer).as(what).startsWith("HTTP/1.1 400");
+        assertThat(answer.toLowerCase(java.util.Locale.ROOT)).as(what).doesNotContain("<html").doesNotContain("tomcat").doesNotContain("\nserver:");
+        int bodyAt = answer.indexOf("\r\n\r\n");
+        String body = bodyAt < 0 ? "" : answer.substring(bodyAt + 4);
+        if (!body.isEmpty()) {
+          assertThat(answer).as(what).containsIgnoringCase("Content-Type: application/problem+json");
+          assertThat(RunningService.JSON.readTree(body).get("code").asString()).as(what).isEqualTo("bad_request");
+          // The same answer the contract documents for the API root's 400.
+          contract.check("GET", "/api/v1", 400, java.util.Optional.of("application/problem+json"), body);
+        }
+      }
+    }
   }
 
   private static String sha256(String text) throws Exception {

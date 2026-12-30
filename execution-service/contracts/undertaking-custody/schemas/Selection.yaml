@@ -1,15 +1,20 @@
 title: Selection
 description: >-
   Why this source. `only`: every holder has the same material. Otherwise the choice is among the
-  states held by the declared line, which is the repository's default branch and the target branch
-  and Mission branch the undertaking's own record names: `default-branch` when the current state is
-  on the default branch, `recorded-branch` when it is on a recorded branch only. In both, every
-  other state of the declared line is superseded by this one: its branch did not change the
-  material since it forked, or this source's history holds that exact state and changed it since
-  (a branch that was landed by squash). `supersedes`: no declared branch holds the undertaking, and
-  this state supersedes every other. `requested`: the request named the `ref`, `revision` or
-  `workspace`. When the states of the declared line cannot be ordered so, nothing is selected and
-  the answer is `undertaking_source_ambiguous`. When several refs hold the current state, the
-  `ref` named is the default branch, then the recorded target, then the recorded Mission branch.
+  states held by the declared line: the repository's default branch, and the target branch and
+  Mission branch the undertaking's record names, as local branches and as branches of the default
+  remote. The record read is the default branch's copy when the default branch holds the
+  undertaking. `default-branch`: the current state is on the default branch. `recorded-branch`: it
+  is on a recorded branch only. In both, every other state of the declared line is superseded by
+  this one: its branch did not change the material since it forked (at every merge base), or this
+  source's history holds that exact state and changed it since (a branch landed by squash); and no
+  evidence says the opposite. `supersedes`: no declared branch holds the undertaking, and among all
+  holders this state is the one the others are an earlier form of. It is the weakest selection: no
+  record and no default branch stands behind it, only the shape of the history; a consumer that
+  needs certainty should treat it as provisional and name a `ref`. `requested`: the request named
+  the `ref`, `revision` or `workspace`. When the evidence disagrees or is missing, nothing is
+  selected and the answer is `undertaking_source_ambiguous`. When several refs hold the current
+  state, the `ref` named is the default branch, then the recorded target, then the recorded Mission
+  branch.
 type: string
 enum: [only, recorded-branch, default-branch, supersedes, requested]

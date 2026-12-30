@@ -64,74 +64,118 @@ An undertaking's material may be present on many refs: its Mission branch, lane
 branches, the target branch after landing, a pull-request branch that was
 squash-landed and never deleted, and every branch forked since.
 
+The rule decides only what every piece of evidence it has agrees on. Evidence
+that contradicts itself, and a proof that could not be completed, both end in
+`undertaking_source_ambiguous`. The outcome does not depend on the order of
+commit ids, on the order of ref names, or on how many unrelated commits a
+branch has.
+
 1. **Holders** are the local branches and remote-tracking branches whose tip
    holds the undertaking. Holders with the same content are one **state**.
    One state: it is current (`only`).
 2. **The declared line** is the refs that hold the undertaking and are
-   - the repository's default branch (the branch `refs/remotes/<remote>/HEAD`
-     points at, as a local branch or that remote's; in a bare repository, the
-     branch `HEAD` points at),
-   - the `target_branch` named by the record of the state the ref holds, or
-   - the `mission_branch` named by that record,
+   - the repository's default branch, or
+   - the `target_branch` or the `mission_branch` a record names,
 
-   each as `refs/heads/<name>` and `refs/remotes/*/<name>`.
+   each as the local branch and as the branch of the **default remote**. The
+   default remote is the one remote whose `refs/remotes/<remote>/HEAD` names
+   its default branch, which is then the repository's default branch; or the
+   only remote there is, when it has no such `HEAD`. With several remotes and
+   not exactly one `HEAD` among them there is no default remote, and no
+   remote-tracking branch is on the line. A branch of any other remote (a
+   contributor's fork) is a holder, listed and readable with `ref=`, and never
+   on the line. In a bare repository the default branch is the branch `HEAD`
+   points at.
+
+   **Whose record.** When the default branch holds the undertaking, the
+   target and Mission branch are read from the default branch's copy of the
+   record, and from no other. A branch therefore cannot put itself on the
+   line by editing its own copy. Only when the default branch does not hold
+   the undertaking (work that has not landed) does each state's own record
+   name the branches that put that state on the line. A repository with no
+   default branch known (no remote, not bare) is always in the second case.
 3. **Among the states the declared line holds**, every state that another of
    them supersedes is dropped. One left: it is current, with selection
    `default-branch` when the default branch holds it and `recorded-branch`
    otherwise. More than one left: the service refuses with
-   `undertaking_source_ambiguous` and those states as candidates. There is no
-   further tie-break: a refusal is preferred over a plausible guess. A branch
+   `undertaking_source_ambiguous` and those states as candidates. A branch
    outside the declared line never takes part, whatever it did to the material.
-4. **No declared line** (no ref of step 2 holds the undertaking): supersession
-   among all states. One left: it is current (`supersedes`). Otherwise the
-   service refuses in the same way.
+4. **No declared line** (no ref of step 2 holds the undertaking): the same
+   among all states and all their holders. One left: it is current
+   (`supersedes`). Otherwise the service refuses in the same way.
 
-**Superseded.** State A is superseded by state B when either is shown:
+   This is the weakest selection and is documented as such in the contract.
+   Nothing the repository declares stands behind it: no default branch, no
+   recorded branch. It picks the state that the others did not change since
+   they forked, from the shape of the history alone, so any branch that
+   edited the material after forking wins over those that did not. A consumer
+   that needs certainty should treat `supersedes` as provisional and name a
+   `ref`.
 
-- *Unchanged since the fork.* At a merge base of a holder of A and a holder of
-  B, the material equals A. A's branch did not change the material since it
-  forked; B's did.
+**Superseded.** The **witnesses** of a state are the commits at which the
+refs of the line hold it (all its holders, when there is no line). For two
+states A and B, every pair of their witnesses is asked both questions below,
+in both directions. A is superseded by B when at least one answer says that A
+is the earlier one **and none says that B is**:
+
+- *Unchanged since the fork.* The two witnesses have a merge base, and the
+  material at **every** merge base of the two equals A. A's branch did not
+  change the material since it forked; B's did. When there are several merge
+  bases (a criss-cross merge) and they do not all hold A, this says nothing.
 - *In the other's past.* A's exact state, the same directory name with the
-  same tree, appears in the history of the material on a holder of B: B's
-  branch once held exactly what A holds, and changed it since. This is what a
-  squash or rebase landing leaves behind, where the merge base is older than
-  the material and proves nothing. At most 500 trees are remembered for one
-  directory, the oldest dropped first; a state beyond that is not proven.
+  same tree, was held at the witness of B or at an ancestor of it: B's branch
+  once held exactly what A holds. This is what a squash or rebase landing
+  leaves behind, where the merge base is older than the material. At most 500
+  trees are remembered for one directory, the oldest dropped first; a state
+  beyond that is not found.
 
-When every state is superseded by another (the material was changed and
-changed back), none is ruled out and the answer is ambiguous between them.
+A contradiction leaves the pair undecided: neither is dropped on account of
+the other. That is the case when main merged a branch and then went back to
+what it had (the branch's state is in main's past, and main's state is in the
+branch's), and when a stale `origin/main` and the local `main` hold the same
+material at two commits from which the branch looks ahead and behind. When
+every state is superseded by another, none is ruled out.
 
-An in-flight target branch ahead of the default branch is current by the first
-proof (the default branch's copy is as it was at the fork). A landed branch
-that still exists is superseded by the second (the default branch holds its
-state in its past). Two declared branches that both changed the material, with
-neither state in the other's past, are refused. So is a Mission branch left
-behind with content the squash on its target never had.
+One resolution compares at most 256 pairs of witnesses and asks for the past
+of at most 64 witnesses, divided evenly among the pairs of states. A pair of
+states with more witnesses than its share is **not decided at all**: a
+conclusion from some of the witnesses could be contradicted by the rest. On
+the declared line the witnesses are a handful; the bound matters only with no
+line, where every holder is one.
 
-Supersession does not depend on branch names. For a pair of states, holders
-are tried by distinct tip commit, the declared line's refs first and then in
-commit-id order: first the merge base of the two first witnesses, then the
-history of the material on each state's witnesses, then the merge bases of the
-further witnesses. One resolution asks for at most 64 merge bases and 16
-histories, divided evenly among the pairs of states. A pair that runs out is
-not decided, so the answer errs towards ambiguous.
+What this decides, and what it refuses:
+
+| Situation | Answer |
+|---|---|
+| Target or Mission branch ahead of the default branch, whose copy is as it was at the fork | the branch, `recorded-branch` |
+| Branch landed by squash and still there; the default branch changed the material since | the default branch, `default-branch` |
+| The same, and the default branch did not change it since | one state, `only`, named as the default branch |
+| Both changed the material, neither state in the other's past | refused |
+| Mission branch left behind with content the squash on its target never had | refused |
+| A merge that was undone on the default branch | refused |
+| Criss-cross merges that each kept their own | refused |
+| A branch that names itself in its own copy of the record, while the default branch holds the undertaking | not on the line; the default branch |
+| A fork's branch ahead of the default remote's | not on the line; the default branch |
 
 Both proofs are answered from memory. The service reads the parents of every
 commit once, and with them the commits at which each undertaking's directory
-took a new tree; a tip that was not seen before is read down to the commits
-already known. This is content-addressed data (D10): a commit never changes.
-A history walk filtered to one directory was measured first, as the rule was
-first written: it cost about as much for each undertaking as this reading
-costs for all of them (on spec-kitty, 142 seconds for the first listing of
-969 undertakings against 2.5). When two commits have several merge bases, the
-one used is the common ancestor farthest from the root.
+took a tree none of that commit's parents had; a tip that was not seen before
+is read down to the commits already known. A commit never changes (D10). What
+can change is how much history a **shallow** repository holds: these readings
+are kept per content of the repository's `shallow` file and are dropped when
+it changes, and the resolutions made from them with them, so a repository
+that is deepened while the service runs is answered from its whole history at
+the next request. A history walk filtered to one directory was measured
+first: it cost about as much for each undertaking as this reading costs for
+all of them (on spec-kitty, 142 seconds for the first listing of 969
+undertakings against 2.5).
 
-When several refs hold the current state, the answer names the default branch
-if it is among them, then the recorded target branch, then the recorded
-Mission branch, then a local branch before a remote-tracking one, by name;
-within one name, the local branch first. The material is the same on each, but
-`/revisions` walks the history of the ref named, so the default branch's
-history is shown when it holds the state.
+When several refs hold a state, the answer names the default branch if it is
+among them, then the recorded target branch, then the recorded Mission branch,
+then a local branch before a remote-tracking one, by name; within one name,
+the local branch first. The material is the same on each, but `/revisions`
+walks the history of the ref named. A candidate of a refusal is named the
+same way.
 
 Every answer says which ref and commit it came from and which rule selected it
 (`only`, `recorded-branch`, `default-branch`, `supersedes`, `requested`).
@@ -168,12 +212,29 @@ checked after opening), and these obligations **remain unmet**:
 - **No line-ending conversion.** A draft is compared with the committed blob
   byte for byte; a checkout that converts line endings shows every such file as
   a draft.
+- **Untracked and ignored files are served.** A draft is any eligible file
+  under the undertaking's directory in the working tree. A file Git does not
+  track, and one a `.gitignore` excludes, is listed as added and served like
+  any other: a new uncommitted document is the point of drafts, and the
+  service reads no index and no ignore rule to tell them apart. Whatever a
+  tool leaves in that directory under an eligible name is readable.
+- **A file over the cap is not read.** It is listed as unreadable
+  (`artefact_too_large`) without a content hash, neither opened nor hashed. It
+  counts as a draft when it is new or its size differs from the committed
+  file's; one rewritten to exactly the committed size is not noticed.
 - **Reads race with writers.** The service takes no lock. A file being written
   while it is read may be returned half written, and a listing and a later read
   may see different states. The content hash of the answer is of the bytes
   served, not of any state a writer intended.
 
 A launcher that turns drafts on accepts these for that instance.
+
+Drafts are read by directory handle and in no other way. A platform that
+cannot hold a directory open (Windows) cannot give the guarantee that a read
+stays inside the working tree, so the service refuses `--working-drafts` there
+at start (exit 1) and serves committed material only. The earlier fallback
+that walked by path and checked afterwards is removed: it was a weaker
+protection under the same name.
 
 ### Two guarantees, kept apart
 

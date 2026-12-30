@@ -36,6 +36,7 @@ public final class StateDirectory {
   public static final String LOCK = "service.lock";
   public static final String BINDING = "binding.json";
   public static final String ENDPOINT = "endpoint.json";
+  public static final String SERVER_WORK = "server-work";
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
   /** A file lock is held per process, not per channel: a second holder in this process is refused here. */
@@ -190,6 +191,37 @@ public final class StateDirectory {
           && instanceId.equals(JSON.readTree(Files.readAllBytes(file)).path("instance_id").asString(null));
     } catch (IOException | RuntimeException unreadable) {
       return false;
+    }
+  }
+
+  /**
+   * The embedded server's working directory, made empty and owner-only for this start: the lock holder is the only
+   * instance, so what is there is a dead instance's.
+   */
+  public Path serverWorkDirectory() {
+    Path work = path.resolve(SERVER_WORK);
+    try {
+      removeServerWorkDirectory();
+      Files.createDirectory(work, ownerOnly(work, "rwx------"));
+      Files.createDirectory(work.resolve("docbase"), ownerOnly(work, "rwx------"));
+      return work;
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+
+  /** Removes the server's working directory and all below it, following no link. */
+  public void removeServerWorkDirectory() {
+    Path work = path.resolve(SERVER_WORK);
+    if (!Files.exists(work, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+    try (java.util.stream.Stream<Path> below = Files.walk(work)) {
+      for (Path entry : below.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(entry);
+      }
+    } catch (IOException e) {
+      // what cannot be removed now is removed by the next start
     }
   }
 
