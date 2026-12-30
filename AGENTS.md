@@ -163,7 +163,7 @@ The Convergence is complete. These rules record how commits from the pre-fork li
 
 ## Supported AI Agents
 
-18 agents total: 12 slash-command, 6 Agent Skills. Update all command-layer agents when changing slash commands, migrations, or templates.
+18 agents total: 12 slash-command, 6 Agent Skills. Update all command-layer agents when changing slash commands or templates.
 
 ### Slash-Command Agents (12)
 
@@ -201,7 +201,7 @@ Codex, Vibe, Pi, Letta, Antigravity and Devin share `.agents/skills/spec-kitty-<
 
 **Canonical source**: `src/specify_cli/agent_utils/directories.py` → `AGENT_DIRS`
 
-**When modifying**: Migrations → use `get_agent_dirs_for_project()`. Template changes propagate through the converging step `init` and `upgrade` run (`cli/commands/init.py::converge_existing_project`). Test at least `.claude`, `.codex`, `.opencode`.
+**When modifying**: code that walks agent directories uses `get_agent_dirs_for_project()`. Template changes propagate through the converging step `init` and `upgrade` run (`cli/commands/init.py::converge_existing_project`). Test at least `.claude`, `.codex`, `.opencode`.
 
 **Skills modules** (mission 083): `src/specify_cli/skills/` — `command_renderer.py`, `command_installer.py`, `manifest_store.py`.
 
@@ -215,11 +215,23 @@ Codex, Vibe, Pi, Letta, Antigravity and Devin share `.agents/skills/spec-kitty-<
 spec-kitty agent config list/add/remove/status/sync
 ```
 
-**DO:** Use CLI commands. Let migrations respect config. **DON'T:** Manually delete agent dirs without updating config. Modify `config.yaml` directly.
+**DO:** Use CLI commands. Let the converging step respect config. **DON'T:** Manually delete agent dirs without updating config. Modify `config.yaml` directly.
 
-### Writing Migrations
+### The converging step (ADR `2026-12-30-1`)
 
-Always use the config-aware helper:
+**`spec-kitty init` on an existing project is the one step that brings a project to this release** (`cli/commands/init.py::converge_existing_project`). `spec-kitty upgrade` in a project runs it and commits the files it changed. There is no migration chain, no registered migration, no ledger and no `spec-kitty migrate ledger`: `src/specify_cli/upgrade/` is deleted ([ADR `2026-12-30-1`](docs/adr/4.x/2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md), which supersedes ADR `2026-10-17-1`).
+
+A change to the shape of a project's files goes into that step, as plain code:
+
+- **Idempotent.** Decide from the project's files; act only where they differ from the target shape. It runs on every `init` and `upgrade`, in every clone.
+- **Keep no record that it ran.** Core does not read or write `.kittify/migration-ledger.jsonl` or `.kittify/migrations/clone-local.jsonl`; a project that still holds them keeps them, unread.
+- **Remove only what Spec Kitty provably wrote** (a manifest hash, a package-managed path, through `asset_preservation.guard_destructive_removal`). Keep and name everything else. Never follow a link out of the project.
+- **Respect the agent configuration.** Use `get_agent_dirs_for_project()` (below); never create a missing agent directory.
+- **Derive per-clone effects per clone** (git config, `.git/info/exclude`, hooks): check and restore them on each run, or install them at the point of use, as lane allocation does.
+- **Test at the command**, on a project a released version wrote (`tests/upgrade/fixtures/retirement/`), with the file-safety cases: an edited file, a linked path, a damaged manifest.
+
+The supported transition is from stable 3.2.7. Release candidates are development artifacts: a project on one goes through the same step, with no repair of its own.
+
 ```python
 from specify_cli.agent_utils.directories import get_agent_dirs_for_project
 
@@ -237,36 +249,7 @@ for agent_root, subdir in agent_dirs:
 - `get_agent_dirs_for_project(project_path)` — (dir, subdir) tuples for configured agents
 - `load_agent_config(repo_root)` / `save_agent_config(repo_root, config)` — config I/O
 
-**See also:** ADR #6, `tests/agent/test_agent_config_migration.py`, `tests/specify_cli/cli/commands/test_agent_config.py`
-
-### Migration Ledger Model (ADR `2026-10-17-1`)
-
-> **`spec-kitty upgrade` no longer runs this chain** (ADR `2026-10-17-1`, Amendment 2026-12-29 b). In a project it runs the converging step of `spec-kitty init` (`cli/commands/init.py::converge_existing_project`), which decides from the files and keeps no record, then commits what the step changed. The registry, order manifest, runner, registered migrations and `migrate ledger` described below are still in the tree, unreachable from `upgrade`, until their removal lands. Do not author a new migration: put a new release shape into the converging step, idempotent, removing only what it can prove Spec Kitty wrote.
-
-**The applied-migration ledger — NOT `metadata.yaml`, NOT the version window — is the execution authority for "what has run".** It is two append-only JSONL files, routed by each migration's `clone_local_effect` ClassVar (`src/specify_cli/upgrade/migrations/base.py`):
-
-| `clone_local_effect` | Partition file | In git? | For effects that… |
-|----------------------|----------------|---------|-------------------|
-| `False` (default) | `.kittify/migration-ledger.jsonl` | committed (tracked) | travel with the commit — e.g. a `.gitignore` backfill |
-| `True` | `.kittify/migrations/clone-local.jsonl` | gitignored (inside the already-IGNORED `.kittify/migrations/`) | live OUTSIDE version control — `.git/info/exclude`, `git config --local`, `.git/hooks` |
-
-`clone_local_effect` is the **routing key**: it decides which partition a record is written to and read from (it is no longer a reselection trigger — that #6233 machinery was retired). A clone-local record never propagates, so a freshly pulled clone is `pending` by plain ledger-diff and re-applies — which is why a clone-local migration's `apply()` MUST be idempotent.
-
-Appends to either partition are serialized by a per-file sidecar lock in the per-user machine lock directory (`<state dir>/spec-kitty/locks/migration-ledger/`, never in the checkout) (bounded 30 s; a wait that expires raises `MigrationLedgerLockTimeoutError` having appended nothing, which `upgrade` and `migrate` report as a refusal).
-
-**Authoring a NEW migration:**
-
-- **Order-manifest entry (required).** Add the `migration_id` to `src/specify_cli/upgrade/migrations/order_manifest.txt` in execution order — the single ordering authority (`target_version` is only a monotonicity cross-check). Annotate an intentional equal-`target_version` run with a trailing `# tie: <reason>`, and an entry of the lead block with `# runs-first: <reason>` (today the ledger backfill, the charter-bundle v2 upgrade, then the charter-pack cutover; the block is a contiguous prefix that runs in the listed order, ADR `2026-10-17-1` Amendment 2026-10-22). The build-time gate `tests/architectural/test_migration_order_manifest.py` requires every registered migration to appear exactly once, each entry to resolve to a registered migration, and the order to be version-monotonic save for annotated ties.
-- **Selection is ledger-diff**, not the version window. A declared migration is selected whenever its id is not a `success` record in its authoritative partition (`migration_settled`, `registry.py`); `detect()` / `can_apply` stay the runner's idempotency guard, never the selection authority. A `skipped` (not-needed) or `failed` record does not settle it — the former re-skips idempotently, the latter retries. The run's requested target is still an upper bound: a migration whose `target_version` is above it is out of scope for that run (#6431). On first ledger adoption (until the backfill itself is recorded) the backfill also settles every migration below both the recorded `spec_kitty.version` and 4.0.0rc8 (ADR amendment 2026-10-20), and selection already treats those as settled (`ledger_adoption`, never capped by the target); a clone-local one only when `ledger.clone_local_effect_in_place` holds (a git repository exists and `detect()` is False).
-- **`identity` ClassVar** — the stable drift key. Empty by default (falls back to `migration_id`). Declare an explicit `identity` only when drift should be tracked under a name that outlives a `migration_id` rename.
-- **`content_hash_sources` ClassVar** — the source files whose bytes define the migration's `content_hash`. Empty by default (the migration's own defining module file); a non-empty tuple names module-relative or absolute files whose sorted-concatenated bytes are hashed (deterministic regardless of declaration order).
-- **`requires_git_repository` ClassVar** — set `True` when the migration resolves the canonical repo root (`kernel.repo_root.resolve_canonical_repo_root`), directly. Outside a git repository the runner skips it before `detect()`, with no ledger record (it stays selected for a run inside one), and `upgrade --dry-run --verbose` reports it as skipped. An `apply()`-time `NotInsideRepositoryError` is a recorded `failed`, not a skip. A repository probe that cannot run (`GitCommonDirUnavailableError`, git missing or unusable) is likewise a recorded failure, and the verbose preview says it would fail. `tests/specify_cli/upgrade/test_requires_git_repository_audit.py` executes the registry and fails for an undeclared caller its fixtures reach.
-- **Drift is audit-only.** A recorded migration whose current `content_hash` differs from the stored one is flagged as drift and surfaced read-only — NEVER re-selected or re-applied. (Do not edit a shipped migration; the hash exists to make that violation visible, per `DIRECTIVE_044`.)
-- **Removing a migration** deletes its module and its `order_manifest.txt` entry. A ledger that still names the id reads cleanly: `migrate ledger` lists it as retired (`ledger.retired_records`). The superseded-substitute mechanism (`SUPERSEDED_MIGRATIONS`, `predecessor_id`) is retired: release candidates are development artefacts, so their ledgers need no recorded no-op (ADR `2026-10-17-1`, Amendment 2026-12-29).
-
-**Read surface.** `spec-kitty migrate ledger` (add `--json`) is the ONE read surface for what ran: it lists every declared step in manifest order with its partition and state — *already in place*, *recorded elsewhere but not here* (a clone-local record whose effect is absent on this checkout), or *not yet applied* — plus any drift. It never commits and never writes a file.
-
-**See also:** ADR [`docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md`](docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md); `src/specify_cli/upgrade/ledger.py`, `registry.py`, `migrations/base.py`, `migrations/order_manifest.txt`, `cli/commands/migrate_cmd.py`.
+**See also:** ADR #6, `tests/agent/test_agent_config_migration.py`, `tests/specify_cli/cli/commands/test_agent_config.py`, `tests/init/test_init_converges_released_project.py`
 
 ### Adding New Agent Support
 
@@ -274,7 +257,7 @@ Appends to either partition are serialized by a per-file sidecar lock in the per
 2. **Update CLI help text** — `--ai` param description, docstrings, error messages.
 3. **Update `README.md`** Supported AI Agents section.
 4. **No release-script update needed.** Release automation is centralized and does not require a per-agent entry; follow `RELEASE_CHECKLIST.md`.
-5. **Add to `AGENT_DIRS`** in `src/specify_cli/agent_utils/directories.py` (never edit a shipped migration).
+5. **Add to `AGENT_DIRS`** in `src/specify_cli/agent_utils/directories.py`.
 6. **CLI tool check** (only for agents with required CLI tools, not IDE-based ones):
    ```python
    tracker.add("windsurf", "Windsurf IDE (optional)")
@@ -415,7 +398,7 @@ red that is **NOT your change**. Before treating a failure as yours, classify it
    `SPEC_KITTY_NO_UPGRADE_CHECK` and `SPEC_KITTY_NON_INTERACTIVE`, and the root test fixture
    keeps pre-existing `SPEC_KITTY_*` values by design, so a test that needs one of them unset
    goes red only in such a session. The remedy is a test-local `monkeypatch.delenv`.
-6. **Out-of-matrix reds** — `tests/specify_cli/cli/commands` and `tests/specify_cli/upgrade`
+6. **Out-of-matrix reds** — `tests/specify_cli/cli/commands` and `tests/specify_cli/review`
    are `out_of_matrix_test_dirs` (`.github/ci-module-registry.yml`) and run only in the
    nightly, so a red there can be real on `main` although every PR was green. Check the
    latest nightly and its auto-opened issue before calling it environmental.
@@ -514,7 +497,7 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   `SINGLE_BRANCH_CODE_LANES_UNMIGRATED` (`src/mission_runtime/context.py`). Remedy:
   `spec-kitty migrate backfill-topology --restamp-single-branch` (`spec-kitty upgrade` does not re-stamp a Mission).
   `spec-kitty doctor topology` reports it, plus `LANES_MANIFEST_UNREADABLE`.
-- **Lane work tips.** When the recorder hook is installed (migration `4_0_0rc5_install_lane_tip_recorder`), a POSIX `post-commit` / `post-rewrite` hook, plus spec-kitty's own
+- **Lane work tips.** When the recorder hook is installed (at the first lane allocation in a clone, `lanes/worktree_allocator.py`), a POSIX `post-commit` / `post-rewrite` hook, plus spec-kitty's own
   record points (lane allocation in `implement`, `for_review` transitions, crash recovery, auto-rebase), write `refs/spec-kitty/lane-tip/<branch>` (`src/specify_cli/lanes/lane_tip.py`).
   A destroyed lane with unabsorbed work is refused with `DESTROYED_LANE`
   (`src/specify_cli/lanes/worktree_allocator.py`), naming the SHA and the restore

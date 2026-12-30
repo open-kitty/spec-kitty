@@ -506,7 +506,7 @@ below.
 | `domain:status` | `src/specify_cli/status/` + `lanes/` + `coordination/` + `workspace/` + `state/` — status event-log & lane state machine; `state/` is the project-scoped state-surface contract and `doctor` state-root checks |
 | `domain:consolidation` | `src/specify_cli/consolidation/` — lane consolidation, retention, preflight (formerly `domain:merge`) |
 | `domain:skills` | `src/specify_cli/skills/` — command/skill rendering, install, and the command-skills manifest |
-| `domain:upgrade` | `src/specify_cli/upgrade/` (incl. `upgrade/migrations/`) + `cli/commands/upgrade.py` — `spec-kitty upgrade`: version detection, migration registry/runner, redeploying generated commands and skills |
+| `domain:upgrade` | `cli/commands/upgrade.py` and the converging step in `cli/commands/init.py` — `spec-kitty upgrade`: the upgrade floor, bringing a project's files to the current release, redeploying generated commands and skills |
 | `domain:review` | `src/specify_cli/review/` + `cli/commands/review/` — WP review cycle, verdicts, arbiter, the pre-review transition gate (`gate_registry`, `pre_review_gate`), and the `spec-kitty review` mission-review gates |
 | `domain:acceptance` | `src/specify_cli/acceptance/` — the `accept` gate: acceptance matrix, verify, `summary_core` path conventions |
 | `domain:contracts` | `src/specify_cli/contracts/` + `docs/contracts/` — payload / handoff-packet contract registry |

@@ -89,10 +89,6 @@ Use this checklist for releases from `main`.
   ```bash
   pytest tests/ -v
   ```
-- [ ] Verify migration registry completeness:
-  ```bash
-  pytest tests/upgrade/test_migration_robustness.py::TestMigrationRegistryCompleteness -v
-  ```
 - [ ] Run release validation in branch mode:
   ```bash
   python scripts/release/validate_release.py --mode branch --tag-pattern "v*.*.*"

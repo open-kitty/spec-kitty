@@ -64,8 +64,7 @@ tracked project files and event logs alone:
 
 - `spec-kitty doctor` checks without a repair flag (`--fix`, `--apply`, `--prune`, `--repair`,
   `--close-stale`);
-- `spec-kitty migrate ledger`, and the `--dry-run` form of the other `spec-kitty migrate`
-  commands;
+- the `--dry-run` form of the `spec-kitty migrate` commands;
 - `spec-kitty migrate repin-hooks`, which rewrites only this clone's `.git/hooks`. Use it if
   commits fail after you reinstalled Spec Kitty;
 - `spec-kitty agent tasks status`, `spec-kitty agent config list`,
@@ -132,7 +131,7 @@ every command that changes the project refuse the project; when the file is miss
 `spec-kitty upgrade` does. Nothing else in a project shows which release last upgraded it, and
 bringing it to this release anyway would hide the steps of every release it may have skipped.
 (Release candidates of 4.0.0 accepted a migration ledger, `.kittify/migration-ledger.jsonl`, as
-evidence instead. This release does not read that file.)
+evidence instead. This release does not read that file, and no release writes it any more.)
 
 Restore the file from your project's history, then run `spec-kitty upgrade` again:
 
@@ -148,13 +147,13 @@ that last upgraded the project, commit, and run `spec-kitty upgrade`. If that re
 
 ## Records of removed migrations
 
-A project that ran a 4.0.0 release candidate holds a migration ledger, which keeps the records of
-migrations this release no longer ships. `spec-kitty migrate ledger` lists them separately, as steps
-this release no longer ships. They are history, not errors; `spec-kitty upgrade` does not read the ledger.
+A project that ran a 4.0.0 release candidate holds a migration ledger
+(`.kittify/migration-ledger.jsonl`, and `.kittify/migrations/clone-local.jsonl` in each clone). This
+release has no migrations and reads neither file. They are history, not errors, and you can delete them.
 
-One such record may not describe a run: `migrate_lifecycle_envelope`. On a project that was at
-3.2.7 or later, the migration ledger recorded it as successful when the project adopted the
-ledger (or at `spec-kitty init`), but the migration never ran there. It is now removed (#8095).
+One record in such a ledger may not describe a run: `migrate_lifecycle_envelope`. On a project that was at
+3.2.7 or later, the ledger recorded it as successful when the project adopted the
+ledger (or at `spec-kitty init`), but the migration never ran there. It was removed in #8095.
 On such a project the lifecycle logs keep the format the current release writes, and nothing is
 missing.
 

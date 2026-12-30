@@ -38,30 +38,19 @@ Version comparisons use `packaging.version.Version`, which correctly treats a pr
 
 ## 3. Rule Family (b) — Bundle and Runtime Migration Authoring Contract
 
-A migration module lives under `src/specify_cli/upgrade/migrations/` and is named `m_<version_slug>_<slug>.py` (e.g., `m_4_0_0rc7_exclude_spec_kitty.py`). Each module must export a class that inherits from `BaseMigration` and implements a single `apply(project_path: Path, dry_run: bool = False) -> None` method.
+There are no migration modules. `spec-kitty init` on an existing project is the one step that brings a project to the current release, and `spec-kitty upgrade` runs that step and commits what it changed (`src/specify_cli/cli/commands/init.py::converge_existing_project`; [ADR 2026-12-30-1](../adr/4.x/2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md)). The migration chain, its registry and its ledger were deleted. A change to the shape of a project's files is written into that step, under these rules.
 
-**Idempotency requirement**: `apply()` must be safe to call multiple times on the same project. Use existence checks (`if not target.exists()`) or content-hash comparisons rather than unconditional writes. A failed partial migration followed by a retry must produce the same final state as a successful first run.
+**Idempotency requirement**: the step decides from the project's files and acts only where they differ from the target shape. It runs on every `init` and every `upgrade`, in every clone, so a second run must change nothing. A run that failed part way, followed by a retry, must produce the same final state as a successful first run.
 
-**Dry-run contract**: When `dry_run=True`, `apply()` must not write any files, run any shell commands, or emit any git commits. It should report what it *would* do to stdout (using `rich` where appropriate). The dry-run path must be exercised by at least one test.
+**No record of the run**: the step writes nothing that says it ran. The release is recorded in `.kittify/metadata.yaml` last, so a run that could not finish does not record it.
 
-**Detection reachability**: `MigrationRunner` calls `detect()` before `can_apply()` and
-`apply()`, so a write-path safety guard is end-to-end reachable only when the same
-unsafe path cannot make `detect()` return `False` first. `Path.exists()` follows
-symlinks and returns `False` for a dangling symlink; a `detect()` existence check
-can therefore skip the migration before a later `can_apply()`/`apply()` guard runs.
-Close unsafe reads in both the detection and write paths, and record that
-reachability dependency in the migration PR's blast-radius note.
+**Dry-run contract**: with `--dry-run` the step must not write a file, change git state or stop a process. It reports what it would do.
 
-**Test expectations**: Each migration module must have a corresponding test in `tests/specify_cli/upgrade/migrations/` that:
-1. Creates a synthetic project directory via `tmp_path`.
-2. Calls `apply(project_path)` once (normal run).
-3. Asserts the expected files/changes are present.
-4. Calls `apply(project_path)` a second time (idempotency check).
-5. Asserts the project state is unchanged after the second call.
+**Proof before removal**: a file is removed or replaced only where the step can prove Spec Kitty wrote the bytes on disk (a manifest hash, a package-managed path), through `asset_preservation.guard_destructive_removal`. Anything else is kept and named. `Path.exists()` follows links and returns `False` for a dangling one, so close unsafe reads as well as unsafe writes, and never follow a link out of the project.
 
-**Naming conventions**: The migration class must be named `Migration` (singular). The module-level constant `MIGRATION_ID` must be a string matching the filename without the `.py` extension. The migration registry in `src/specify_cli/upgrade/registry.py` discovers migrations by scanning this constant.
+**Effects outside version control** (git config, `.git/info/exclude`, hooks): check and restore them on each run in each clone, or install them at the point of use.
 
-**How a migration entry-point is registered and invoked**: Migrations are discovered automatically by `MigrationRegistry.discover()`, which imports all `m_*.py` modules under the migrations directory and collects their `Migration` classes. The `spec-kitty upgrade` command invokes `MigrationRegistry.run_pending(project_path)`, which filters to migrations with a version greater than the project's last-applied migration version (stored in `.kittify/migration-state.json`).
+**Test expectations**: test at the command (`spec-kitty init`, `spec-kitty upgrade`), on a project a released version wrote (`tests/upgrade/fixtures/retirement/`), never on one the code under test produced. Cover a second run, a file the user edited, a linked path and a damaged manifest (`tests/init/test_init_converges_released_project.py`).
 
 ---
 

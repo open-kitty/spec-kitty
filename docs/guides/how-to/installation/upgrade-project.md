@@ -145,7 +145,7 @@ Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`
 
 **`spec-kitty upgrade` stopped with `UPGRADE_INCOMPLETE`** — The message names the file and the cause (for example a damaged manifest, or a `.gitattributes` that is a link). What the run had already changed is in your working tree, uncommitted; the release is not recorded. Fix the cause and run it again: the step picks up from the files as they are.
 
-**A project that ran a 4.0 release candidate** — Files `.kittify/migration-ledger.jsonl` and `.kittify/migrations/` were written by release candidates. This release does not read them; you can delete them. Repairs that only a release candidate needed are no longer run.
+**A project that ran a 4.0 release candidate** — Release candidates were development builds. The repairs that only a release candidate needed are gone: the project goes through the same step as a 3.2.7 project, with no guarantee beyond that. The files `.kittify/migration-ledger.jsonl` and `.kittify/migrations/clone-local.jsonl` were written by release candidates. This release does not read, change or delete them; you can delete them. `spec-kitty migrate ledger` no longer exists.
 
 **`spec-kitty upgrade` or `spec-kitty init` refuses with `UPGRADE_FLOOR_REFUSED`, or a command says it cannot run on a project older than 3.2.7** — See [Upgrading a project older than 3.2.7](../../../migrations/upgrade-floor.md).
 

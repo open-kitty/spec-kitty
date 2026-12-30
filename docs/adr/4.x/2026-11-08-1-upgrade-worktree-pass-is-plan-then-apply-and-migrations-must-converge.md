@@ -1,16 +1,20 @@
 ---
 title: 'ADR: the upgrade worktree pass is plan-then-apply, and every registered migration must converge'
 description: 'The upgrade worktree pass becomes a read-only plan step plus an apply step, and a run-twice check holds migrations the fixtures reach, and each upgrade, to converge.'
-status: Proposed
-doc_status: active
+status: Superseded
+doc_status: superseded
 kind: ADR
 date: '2026-11-08'
-updated: '2026-11-08T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
 # The upgrade worktree pass is plan-then-apply, and every registered migration must converge
 
-**Status:** Proposed (2026-11-08). The operator accepts or amends it on the pull request.
+> **Superseded (2026-12-30)** by
+> [`2026-12-30-1` bringing a project to this release is one converging step](2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md).
+> The worktree pass and the registered migrations it ran are deleted. The body below is kept as history.
+
+**Status:** Superseded (2026-12-30); proposed 2026-11-08.
 
 **Date:** 2026-11-08
 

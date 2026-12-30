@@ -311,13 +311,20 @@ What the step changes:
   no longer generates are removed where a manifest proves them unchanged. An edited copy is kept and named.
 - Generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) are refreshed. Command skills for Codex and
   the other Agent Skills harnesses are renamed from `spec-kitty.<command>` to `spec-kitty-<command>`.
+- If you ran the dashboard of 3.2.7, a dashboard server that is still running is stopped, and the
+  two files it left (`.kittify/.dashboard`, `.kittify/preflight-warning.json`) are removed. This release has no
+  dashboard.
 - `.kittify/metadata.yaml` records the release.
 
 There is no list of migrations and no record of the run: a second run finds nothing to change. The options
 `--target`, `--plan-json`, `--no-worktrees`, `--include-worktree`, `--all-worktrees` and `--in-flight` are
-removed. A project that ran a 4.0 release candidate is brought to this release by the same command, but repairs
-that only a release candidate needed are no longer run; the files `.kittify/migration-ledger.jsonl` and
-`.kittify/migrations/` those candidates wrote are not read, and you can delete them.
+removed, and so is the command `spec-kitty migrate ledger`.
+
+The supported upgrade is from 3.2.7. Release candidates of 4.0 were development builds, and the repairs that
+only a release candidate needed are gone. A project on a release candidate goes through the same step, with no
+guarantee: it gets what a 3.2.7 project gets and nothing more. The files `.kittify/migration-ledger.jsonl` and
+`.kittify/migrations/clone-local.jsonl` that those candidates wrote are not read, changed or deleted. You can
+delete them.
 
 #### Record a definition into an old Mission
 

@@ -56,22 +56,11 @@ Rules:
   Today the shells still run commits inline; do not add more. The produce seam
   `status/adapters.py` is where a transport registers a handler. Open-core registers none,
   so every `fire_*` is a no-op, and nothing hosted belongs in this repository.
-- **Call the state files by their names.** The migration ledger
-  (`.kittify/migration-ledger.jsonl`, `upgrade/ledger.py`) and the activation ledger
-  (`.kittify/charter/activation.yaml`) are state ledgers, not event logs. Never write
-  bare "the ledger".
-- **The migration ledger's append is locked, and one selection rule is structural.**
-  `MigrationLedger.append` / `append_many` hold
-  `.kittify/migrations/<ledger file name>.lock` (a `kernel.locks.machine_file_lock`
-  sidecar in the IGNORED per-clone surface, bounded at 30 s) across their
-  read-modify-write, so two `upgrade`/`migrate` runs on one checkout cannot lose a
-  record; a lock that never frees raises `MigrationLedgerLockTimeoutError` and
-  appends nothing. Selection is ledger-diff **plus** the `runs_first` structural
-  reselection: a recorded migration whose `structural_detect` fires is re-selected
-  (a pulled `metadata.yaml` or a merge can revive the old state), while `detect()`
-  stays the pre-`apply()` idempotency guard. See
-  [ADR 2026-10-17-1](../../adr/4.x/2026-10-17-1-explicit-migration-ledger.md), Amendments
-  2026-10-20 and 2026-10-30.
+- **Call the state files by their names.** The activation ledger
+  (`.kittify/charter/activation.yaml`) is a state ledger, not an event log. Never write
+  bare "the ledger". (The migration ledger, `.kittify/migration-ledger.jsonl`, is no longer
+  read or written: ADR
+  [2026-12-30-1](../../adr/4.x/2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md).)
 
 ## Appending to an event log (interim)
 

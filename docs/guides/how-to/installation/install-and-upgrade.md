@@ -312,8 +312,8 @@ detection result.
 `.kittify/metadata.yaml` cannot be read: it is not valid YAML, it is not UTF-8 text, it is
 larger than 256 KiB, or the document or its `spec_kitty` value is not a mapping. Commands that change the project are
 refused, and so is `spec-kitty upgrade` (the real run and `--dry-run`), and nothing is
-written. Read-only reports, such as `spec-kitty agent tasks status`, `spec-kitty doctor`
-and `spec-kitty migrate ledger`, still run. Reports that need a readable project are still
+written. Read-only reports, such as `spec-kitty agent tasks status` and `spec-kitty doctor`,
+still run. Reports that need a readable project are still
 refused: `charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`. Restore the file from the project's history:
 `git log -- .kittify/metadata.yaml` shows its earlier versions.
 

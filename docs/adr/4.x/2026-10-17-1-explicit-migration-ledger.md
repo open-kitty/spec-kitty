@@ -1,14 +1,19 @@
 ---
 title: 'ADR: the applied-migration ledger is an explicit, two-partition record that is the execution authority for what has run'
 description: 'An explicit two-partition migration ledger replaces metadata.yaml and the version window as the authority for what has run; selection becomes ledger-diff.'
-status: Accepted
-doc_status: active
+status: Superseded
+doc_status: superseded
 kind: ADR
 date: '2026-10-17'
-updated: '2026-12-23T00:00:00Z'
+updated: '2026-12-30T00:00:00Z'
 ---
 
-**Status:** Accepted (2026-10-17).
+> **Superseded (2026-12-30)** by
+> [`2026-12-30-1` bringing a project to this release is one converging step](2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md).
+> The migration chain, the ledger and `spec-kitty migrate ledger` are deleted. The body and the
+> amendments below are kept as history; do not implement from them.
+
+**Status:** Superseded (2026-12-30); accepted 2026-10-17.
 
 **Date:** 2026-10-17
 
@@ -1119,3 +1124,11 @@ decides from the project's files alone and keeps no record of having run.
   "never edit a shipped migration", comes with that removal.
 - Reason, in brief: the supported transition is from stable 3.2.7; release candidates are development
   artifacts, so their candidate-specific repairs are not carried.
+
+## Amendment 2026-12-30 (Operation Shattered Glass III: this record is superseded)
+
+**Decision (Operator, 29 and 30 December 2026).** The chain this record designed is deleted: the registry,
+the order manifest, the runner, the registered migrations, both ledger files as something Core reads or
+writes, the ledger seed of a fresh `init`, and `spec-kitty migrate ledger`. ADR
+[`2026-12-30-1`](2026-12-30-1-upgrade-is-one-converging-step-with-no-ledger.md) records the decision, what a project's existing ledger files become (left as they
+are, unread), and how a later change to a project's files is carried.

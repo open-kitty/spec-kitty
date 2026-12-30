@@ -29,7 +29,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 | **Context** | Configuration & Project Structure |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Key contents** | `config.yaml` (agents, project identity, charter packs), `charter/` (`charter.md`, `charter.yaml`, `activation.yaml`, `interview/answers.yaml`), `glossaries/` (glossary seed files), `metadata.yaml` and `migration-ledger.jsonl` (migration metadata), `events/` and `runtime/` (local event logs and consolidation state) |
+| **Key contents** | `config.yaml` (agents, project identity, charter packs), `charter/` (`charter.md`, `charter.yaml`, `activation.yaml`, `interview/answers.yaml`), `glossaries/` (glossary seed files), `metadata.yaml` (the release and schema the project is at), `events/` and `runtime/` (local event logs and consolidation state) |
 | **Related terms** | [Charter](./governance.md#charter), [Mission](./orchestration.md#mission) |
 
 ---
