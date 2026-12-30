@@ -51,6 +51,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import start_ledger
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -224,6 +225,8 @@ def test_1885_symptom_query_returns_real_mission_type(
     repo_root = flattened_mission["repo_root"]
     mid8 = flattened_mission["mid8"]
     assert isinstance(repo_root, Path) and isinstance(mid8, str)
+    (feature_dir,) = (repo_root / "kitty-specs").iterdir()
+    start_ledger(feature_dir)
 
     decision = query_current_state("orchestrator", mid8, repo_root)
     assert decision.mission == "software-dev"

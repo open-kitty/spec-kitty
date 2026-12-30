@@ -24,7 +24,7 @@ from specify_cli.review.artifacts import AffectedFile, ReviewCycleArtifact
 from specify_cli.status.models import Lane, StatusEvent
 from itertools import pairwise
 from ulid import ULID
-from tests._support.status_seed import seed_status_event
+from tests._support.status_seed import seed_status_event, start_ledger
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -159,11 +159,12 @@ class TestHasPriorRejection:
         assert result is False
 
     def test_artifacts_but_no_events_returns_false(self, tmp_path: Path) -> None:
-        """Artifacts exist but no event log — returns False."""
+        """Artifacts exist but the ledger holds no rejection: returns False."""
         from specify_cli.cli.commands.agent.workflow_cores import has_prior_rejection as _has_prior_rejection
 
         feature_dir = tmp_path / "kitty-specs" / "066-test-mission"
         _make_artifact(tmp_path, "WP01-some-title")
+        start_ledger(feature_dir)
 
         result = _has_prior_rejection(feature_dir, "WP01-some-title", "WP01")
         assert result is False

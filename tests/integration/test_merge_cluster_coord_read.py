@@ -57,6 +57,7 @@ from tests.integration.coord_topology_fixture import (
     SENTINEL_HUSK_MISSION_ID,
     CoordTopologyContext,
     coord_topology_mission_sentinel_meta,
+    record_fixture_status,
 )
 
 # Re-export the fixture so pytest discovers it in this module.
@@ -119,6 +120,7 @@ def test_dry_run_forecast_reads_primary_lane_set(
     from specify_cli.consolidation import forecast
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     stamp_fixture_acceptance(ctx.repo, ctx.slug)  # #8241: consolidate refuses an unaccepted Mission
     captured: dict[str, Any] = {}
 
@@ -399,6 +401,7 @@ def test_executor_baseline_identity_reads_primary_mission_id(
     from specify_cli.consolidation import executor
 
     ctx = coord_topology_mission_sentinel_meta
+    record_fixture_status(ctx)
     stamp_fixture_acceptance(ctx.repo, ctx.slug)  # #8241: consolidate refuses an unaccepted Mission
     captured: dict[str, Any] = {}
 
