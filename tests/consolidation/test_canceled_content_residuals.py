@@ -67,11 +67,11 @@ from pathlib import Path
 import pytest
 from ulid import ULID
 
-from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
 from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier, VerifyResult, VerifyStatus, build_approved_wp_set
 from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.operator_acts import attest_superseded
 from tests._support.status_seed import replace_status_rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -876,15 +876,7 @@ def test_fully_canceled_dependency_lane_content_does_not_ship(tmp_path: Path) ->
     assert "--attest-canceled-superseded" not in refusal, refusal
 
     # ... and an attested run of the same shape still refuses, with the same advice.
-    attestation = _event(12, "WP02", "canceled", "canceled", slug=slug, at="2026-01-04T00:00:00+00:00", stamp=_rev(repo, branch_b))
-    attestation.update(
-        actor="operator",
-        force=True,
-        reason="operator attests canceled content absent or superseded: checked",
-        reason_source="operator",
-        policy_metadata={ATTESTATION_KEY: CANCELED_SUPERSEDED, "lane_head": _rev(repo, branch_b)},
-    )
-    _write_events(repo, feature_dir, [*events, attestation])
+    attest_superseded(feature_dir, "WP02", lane_head=_rev(repo, branch_b))
     attested = _verify_today_result(repo, feature_dir, manifest, coord_base, target_ref, frozenset({"WP02", "WP03"}))
     assert attested.status == VerifyStatus.REFUSE, f"an attestation must not lift a canceled-lane refusal, got {attested.status}"
     assert "--attest-canceled-superseded" not in (attested.refusal_reason or ""), attested.refusal_reason

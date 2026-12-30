@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 __all__ = [
     "INCORPORATION_KEY",
     "Standing",
+    "accepted_states",
     "delivers",
     "ends_unlanded",
     "finishes",
@@ -75,6 +76,14 @@ _DELIVERED = _CREDITED | {Standing.CONCLUDED}
 _ENDS_UNLANDED = frozenset({Standing.EXCLUDED, Standing.ENDED})
 
 
+def accepted_states(lifecycle: RecordedLifecycle) -> frozenset[str]:
+    """The states a ``land`` edge leaves: a move into one is the acceptance of a work package's work.
+
+    Empty for a lifecycle that declares no ``land``, which consolidation refuses by name before it asks.
+    """
+    return frozenset(source for source, _target in lifecycle.land_edges())
+
+
 def landing_needs_history(lifecycle: RecordedLifecycle, states: Collection[str]) -> bool:
     """Whether the state alone cannot tell if a work package in one of *states* landed.
 
@@ -109,7 +118,7 @@ def standing_of(lifecycle: RecordedLifecycle, state: str, moves: Iterable[tuple[
     without them the state decides.
     """
     lands = lifecycle.land_edges()
-    if any(source == state for source, _target in lands):
+    if state in accepted_states(lifecycle):
         return Standing.ACCEPTED
     terminal = state in lifecycle.terminal_states
     enters = any(target == state for _source, target in lands)

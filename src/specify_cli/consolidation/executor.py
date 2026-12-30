@@ -87,7 +87,6 @@ from specify_cli.consolidation.preflight import (
 from specify_cli.consolidation.lost_window_attestation import LostWindowAttestation
 from specify_cli.consolidation import rollback
 from specify_cli.consolidation.claim_inputs import ClaimInputContext, ClaimInputs, ClaimInputSource, claim_inputs
-from specify_cli.consolidation.claim_inputs import frozen_dependency_tips as frozen_dependency_tips_of
 from specify_cli.consolidation.push_preflight import _enforce_target_branch_sync_preflight
 from specify_cli.consolidation.resolve import DependencyRefSetChanged, _load_merge_state_entry_for_mission, _load_or_create_merge_state
 from specify_cli.consolidation.state import (
@@ -278,44 +277,52 @@ def _record_operator_attestations(
     wp_ids: tuple[str, ...],
     reason: str | None,
     acceptably_canceled: frozenset[str],
-    approved_wp_ids: tuple[str, ...] = (),
-    feature_dir: Path | None = None,
-    lanes_manifest: LanesManifest | None = None,
-    frozen_dependency_tips: Mapping[str, str] | None,
-    retarget: tuple[str, str] | None = None,
 ) -> tuple[str, ...]:
-    """Validate and record the operator attestations of the run, before any mutation.
+    """Validate and record ``--attest-canceled-superseded`` (FR-012), before any mutation.
 
-    ``--attest-canceled-superseded`` (FR-012) and ``--attest-approved-reviewed`` (#5668).
     ``--attest-lost-window`` is recorded on the landing move instead (``LostWindowAttestation``).
 
     Returns the WP ids whose attestation was recorded (``()`` when none was requested).
     Every request is validated before any is recorded, so a refusal records nothing.
 
-    Refuses (exit 1, nothing recorded) a WP that is not canceled with operator
-    provenance. Every explicit ``--attest-canceled-superseded`` records a FRESH
+    Refuses (exit 1, nothing recorded) a WP that no operator ended without landing, and an
+    actor the project's authority source says is no operator (``AUTHORITY_NOT_HELD``). Every explicit ``--attest-canceled-superseded`` records a FRESH
     attestation, even for a WP already attested: each is a new operator act
     with its own reason and a new ``lane_head`` stamp, and that stamp is what
     bounds the closed-world exemption (a straggler landed after an earlier
-    attestation is covered only once the operator attests again). Written through the canonical transactional status seam
-    (``canceled_attestation.record_canceled_superseded_attestation``).
-
-    *frozen_dependency_tips* (FR-015) is a ``--resume``'s frozen anchor set
-    (:func:`_resume_claim_inputs`), read by the approved-reviewed repeat check.
-
-    *retarget* (#7692) is the run's ``(recorded target, new target)`` pair: on a
-    coordination-less Mission each attestation lands on the new target (the status door
-    swaps a destination equal to the recorded target), where the run's checkout and every
-    later write are; a coordination destination is unaffected.
+    attestation is covered only once the operator attests again). It is recorded with the Events
+    write service (``canceled_attestation.record_canceled_superseded_attestation``) and moves no branch.
     """
-    if not (wp_ids or approved_wp_ids):
+    if not wp_ids:
         return ()
-    approved_plan = _plan_approved_attestations(
-        main_repo, feature_dir, lanes_manifest, approved_wp_ids, reason, acceptably_canceled, frozen_dependency_tips=frozen_dependency_tips
+    from specify_cli.consolidation.canceled_attestation import (
+        AttestationError,
+        authorise_attestations,
+        record_canceled_superseded_attestation,
+        validate_attestation_request,
     )
-    canceled = _record_canceled_attestations(main_repo, mission_slug, wp_ids=wp_ids, reason=reason, acceptably_canceled=acceptably_canceled, retarget=retarget)
-    approved = _record_approved_attestations(main_repo, mission_slug, approved_plan, reason, retarget=retarget)
-    return canceled + approved
+    from specify_cli.consolidation.done_bookkeeping import _resolve_merge_actor
+    from specify_cli.core.authority import AuthorityNotHeld
+
+    actor = _resolve_merge_actor(main_repo)
+    try:
+        requested: tuple[str, ...] = validate_attestation_request(wp_ids, reason, acceptably_canceled=acceptably_canceled)
+        decisions = authorise_attestations(requested, actor, main_repo)
+    except (AttestationError, AuthorityNotHeld) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(1) from exc
+    primary_feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    for wp_id, decision in zip(requested, decisions, strict=True):
+        record_canceled_superseded_attestation(
+            repo_root=main_repo,
+            feature_dir=primary_feature_dir,
+            mission_slug=mission_slug,
+            wp_id=wp_id,
+            reason=reason or "",
+            decision=decision,
+        )
+        console.print(f"[yellow]⚠️  Operator attestation recorded for {wp_id} by {actor}:[/yellow] {(reason or '').strip()} ({escape(decision.line())})")
+    return requested
 
 
 def _resume_claim_inputs(
@@ -330,8 +337,8 @@ def _resume_claim_inputs(
     A saved record is what makes this run a resume (``resolve._load_or_create_merge_state`` resumes
     exactly when one loads). The attestations run before the record is loaded for the run and before
     the claim, so the resume's ``SAVED`` inputs are built here, read-only, from the same ``state.json``:
-    the approved-reviewed repeat check reads their frozen anchor set, and the claim phase reuses that
-    same set (``ClaimInputContext.prior``) instead of reading the dependency lanes again. ``None`` -- the
+    the claim phase reuses their frozen anchor set (``ClaimInputContext.prior``) instead of reading the
+    dependency lanes again. ``None`` -- the
     live read -- when no record exists (a fresh run, whose live tips are what its claim then freezes).
     """
     state = load_state(main_repo, canonical_id)
@@ -351,104 +358,6 @@ def _resume_claim_inputs(
         ),
     )
     return inputs
-
-
-def _record_canceled_attestations(
-    main_repo: Path,
-    mission_slug: str,
-    *,
-    wp_ids: tuple[str, ...],
-    reason: str | None,
-    acceptably_canceled: frozenset[str],
-    retarget: tuple[str, str] | None = None,
-) -> tuple[str, ...]:
-    """Validate and record ``--attest-canceled-superseded`` (FR-012); ``()`` when none was requested."""
-    if not wp_ids:
-        return ()
-    from specify_cli.consolidation.canceled_attestation import (
-        AttestationError,
-        record_canceled_superseded_attestation,
-        validate_attestation_request,
-    )
-    from specify_cli.consolidation.done_bookkeeping import _resolve_merge_actor
-
-    try:
-        requested: tuple[str, ...] = validate_attestation_request(wp_ids, reason, acceptably_canceled=acceptably_canceled)
-    except AttestationError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from exc
-    primary_feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-    actor = _resolve_merge_actor(main_repo)
-    for wp_id in requested:
-        record_canceled_superseded_attestation(
-            repo_root=main_repo,
-            feature_dir=primary_feature_dir,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            reason=reason or "",
-            actor=actor,
-            retarget=retarget,
-        )
-        console.print(f"[yellow]⚠️  Operator attestation recorded for canceled {wp_id} by {actor}:[/yellow] {(reason or '').strip()}")
-    return requested
-
-
-def _plan_approved_attestations(
-    main_repo: Path,
-    feature_dir: Path | None,
-    lanes_manifest: LanesManifest | None,
-    wp_ids: tuple[str, ...],
-    reason: str | None,
-    excluded_canceled_wp_ids: frozenset[str],
-    *,
-    frozen_dependency_tips: Mapping[str, str] | None,
-) -> dict[str, str]:
-    """Validate ``--attest-approved-reviewed`` against the status log: WP id -> current lane (exit 1, nothing recorded, when refused)."""
-    if not wp_ids or feature_dir is None or lanes_manifest is None:
-        return {}
-    from specify_cli.consolidation.approved_attestation import plan_approved_attestations
-    from specify_cli.consolidation.canceled_attestation import AttestationError
-
-    try:
-        plan: dict[str, str] = plan_approved_attestations(
-            main_repo,
-            feature_dir,
-            lanes_manifest,
-            wp_ids,
-            reason,
-            excluded_canceled_wp_ids=excluded_canceled_wp_ids,
-            frozen_dependency_tips=frozen_dependency_tips,
-        )
-    except AttestationError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from exc
-    return plan
-
-
-def _record_approved_attestations(
-    main_repo: Path, mission_slug: str, plan: dict[str, str], reason: str | None, *, retarget: tuple[str, str] | None = None
-) -> tuple[str, ...]:
-    """Record the validated ``--attest-approved-reviewed`` requests (#5668); ``()`` when there are none."""
-    if not plan:
-        return ()
-    from specify_cli.consolidation.approved_attestation import record_approved_reviewed_attestation
-    from specify_cli.consolidation.done_bookkeeping import _resolve_merge_actor
-
-    primary_feature_dir = placement_seam(main_repo, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
-    actor = _resolve_merge_actor(main_repo)
-    for wp_id, current_lane in plan.items():
-        record_approved_reviewed_attestation(
-            repo_root=main_repo,
-            feature_dir=primary_feature_dir,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            current_lane=current_lane,
-            reason=reason or "",
-            actor=actor,
-            retarget=retarget,
-        )
-        console.print(f"[yellow]⚠️  Operator attestation recorded for approved {wp_id} by {actor}:[/yellow] {(reason or '').strip()}")
-    return tuple(plan)
 
 
 def _run_retarget_pair(main_repo: Path, canonical_id: str, retarget_record: Mapping[str, Any] | None) -> tuple[str, str] | None:
@@ -502,7 +411,6 @@ def _run_lane_based_consolidation_locked(
     skip_lanes: bool = False,
     attest_canceled_superseded: tuple[str, ...] = (),
     attest_reason: str | None = None,
-    attest_approved_reviewed: tuple[str, ...] = (),
     attest_lost_window: tuple[str, ...] = (),
     dependency_refs: tuple[str, ...] = (),
     retarget_record: dict[str, Any] | None = None,
@@ -540,10 +448,9 @@ def _run_lane_based_consolidation_locked(
     # #5686 (FR-005): refuse a move the record cannot explain BEFORE anything this
     # process does could move a branch (the attestations below, the resume heal).
     start_tips = _refuse_unexplained_branch_moves(main_repo, canonical_id)
-    # FR-015: a resume's SAVED claim inputs are built once here; the repeat-attestation check and
-    # the claim phase both read their one frozen anchor set.
+    # FR-015: a resume's SAVED claim inputs are built once here, from the record as it stands before
+    # this run writes anything; the claim phase reads their frozen anchor set.
     resume_inputs = _resume_claim_inputs(main_repo, canonical_id, feature_dir, lanes_manifest, excluded_canceled_wp_ids)
-    frozen_dependency_tips = frozen_dependency_tips_of(resume_inputs) if resume_inputs is not None else None
     # #7692: the retarget the run carries (this run's, else a persisted one): the attestations
     # and the status surface they move follow the new target.
     retarget_pair = _run_retarget_pair(main_repo, canonical_id, retarget_record)
@@ -560,11 +467,6 @@ def _run_lane_based_consolidation_locked(
             wp_ids=attest_canceled_superseded,
             reason=attest_reason,
             acceptably_canceled=excluded_canceled_wp_ids,
-            approved_wp_ids=attest_approved_reviewed,
-            feature_dir=feature_dir,
-            lanes_manifest=lanes_manifest,
-            frozen_dependency_tips=frozen_dependency_tips,
-            retarget=retarget_pair,
         )
     # P1: only the status-surface branch the attestations write, and only a move their intents prove, is this process's own move.
     # #7692 (RISK-2): under a retarget onto a coordination-less status surface the move is undoable run content.
@@ -945,7 +847,6 @@ def _run_lane_based_consolidation(
     skip_lanes: bool = False,
     attest_canceled_superseded: tuple[str, ...] = (),
     attest_reason: str | None = None,
-    attest_approved_reviewed: tuple[str, ...] = (),
     attest_lost_window: tuple[str, ...] = (),
     origin_check: str | None = None,
     dependency_refs: tuple[str, ...] = (),
@@ -1183,7 +1084,6 @@ def _run_lane_based_consolidation(
             skip_lanes=skip_lanes,
             attest_canceled_superseded=attest_canceled_superseded,
             attest_reason=attest_reason,
-            attest_approved_reviewed=attest_approved_reviewed,
             attest_lost_window=attest_lost_window,
             dependency_refs=dependency_refs,
             retarget_record=_build_retarget_record(main_repo, retarget_pair, retarget_reason),

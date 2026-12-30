@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from kernel.clock import parse_iso, timedelta
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation import forecast as forecast_module
 from specify_cli.consolidation import reconciliation_bound
 from specify_cli.consolidation.approved_bound import check_lane, render_refusals
@@ -430,19 +431,17 @@ def test_gap_wp_covers_stray_before_recorded_wp(templates: _Templates, tmp_path:
     _assert_passes(_fresh(mission))
 
 
-def test_attested_approval_window_runs_to_attested_stamp(templates: _Templates, tmp_path: Path) -> None:
-    """WW-4: a stripped stamp refuses ``APPROVAL_STAMP_MISSING`` unchanged; the attested stamp then closes WP02's window."""
+def test_an_acceptance_without_a_stamp_refuses_beside_recorded_windows(templates: _Templates, tmp_path: Path) -> None:
+    """WW-4: a stripped stamp refuses ``APPROVAL_STAMP_MISSING``, whatever windows the lane recorded."""
     mission = templates.copy("plain", tmp_path)
     _set_windows(mission, WP01="recorded", WP02="recorded")
     with fixture_phase():
         strip_approval_stamps(mission.coord_mission(), "WP02")
 
     refused = _fresh(mission)
-    attested = _fresh(mission, "--attest-approved-reviewed", "WP02", "--attest-reason", "checked")
 
     assert refused.exit_code == 1, refused.output
     assert STAMP_MISSING in refused.output, refused.output
-    _assert_passes(attested)
 
 
 def test_skewed_clock_rework_does_not_narrow_window(templates: _Templates, tmp_path: Path) -> None:
@@ -698,7 +697,7 @@ def _todays_bound_text(mission: cs.ShapeMission, built: _Built) -> str | None:
     events = _ClaimEventLog(feature_dir, manifest).read()
     require(events is not None, "the status log must be readable")
     lanes = _bound_lanes(manifest, work_packages, excluded)
-    stamps = approval_stamp_anchors(events or [], lanes, work_packages, excluded)
+    stamps = approval_stamp_anchors(events or [], lanes, work_packages, excluded, FOUNDATION_ACCEPTING)
     is_bookkeeping = functools.partial(_is_bookkeeping, mission_slug=manifest.mission_slug, planning_prefix=_planning_prefix(repo, feature_dir))
     base = built.inputs.target_base
     refusals = []
@@ -710,6 +709,7 @@ def _todays_bound_text(mission: cs.ShapeMission, built: _Built) -> str | None:
             lane_id=lane.lane_id,
             branch=branch,
             approved_wp_ids=_bound_approved_wp_ids(lane, work_packages, excluded),
+            accepting=FOUNDATION_ACCEPTING,
             claim_base=base,
             anchors=[*_closed_world_anchors(manifest, lane, base, excluded_canceled_wp_ids=excluded, frozen_tips=None), *stamps],
             is_bookkeeping=is_bookkeeping,

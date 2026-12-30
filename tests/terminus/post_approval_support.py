@@ -38,7 +38,7 @@ packages import it and must not edit it.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from specify_cli.lanes.branch_naming import mission_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -172,6 +172,15 @@ def add_post_approval_commit(mission: CoordMission, lane: str = LANE_A, path: st
 def strip_approval_stamps(mission: CoordMission, wp_id: str) -> None:
     """Make *wp_id* a legacy approval: drop ``policy_metadata.lane_head`` from all of its events."""
     strip_lane_head_stamps(mission, wp_id)
+
+
+#: ``consolidate`` flags that make the run record one operator attestation, for a Mission :func:`cancel_wp02` changed.
+ATTEST_WP02: dict[str, Any] = {"attest_canceled_superseded": ("WP02",), "attest_reason": "checked: nothing of WP02 is on the target"}
+
+
+def cancel_wp02(mission: CoordMission) -> None:
+    """End WP02 without landing it, by an operator's decision, so the run may record an attestation about it."""
+    transition(mission, "WP02", "canceled", actor=ACTOR, reason_source="operator", reason="operator: scope removed from mission")
 
 
 def rework_and_reapprove(mission: CoordMission, wp_id: str = "WP01") -> str:

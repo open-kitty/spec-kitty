@@ -63,10 +63,7 @@ INTERIM_POLICY_METADATA: Mapping[str, str] = {
     ),
     "lane_head_presync": "the approval-stamp bound's fallback when lane_head is absent from this clone (#7802; consolidation/approved_bound.py effective_stamp)",
     "wp_window": "the work-package window (FR-024, ADR 2026-11-08-2; status/wp_window_selector.py)",
-    "attestation": (
-        "the operator attestations: approved_reviewed (approval bound, approved_bound.py), canceled_superseded"
-        " (canceled-content attribution, canceled_attestation.py), no_implementation (owned-file evidence #6715, wp_evidence.py), lost_window (#8630)"
-    ),
+    "attestation": ("the operator attestations: canceled_superseded (canceled-content attribution, canceled_attestation.py), lost_window (#8630)"),
     "attested_by": "the operator who gave the lost_window attestation: the landing move it rides on names consolidate as its actor (#8630)",
 }
 
@@ -165,13 +162,22 @@ def annotation_delta(annotation: InnerStateChanged) -> AnnotationDelta | None:
 
 def annotation_row(annotation: InnerStateChanged, *, mission_id: str) -> AnnotationRow | None:
     """The ``AnnotationRow`` of an annotation written on its own; ``None`` when it changes nothing Events holds."""
-    from openkitty_events_mission_write_client import Actor, AnnotationRow
+    from openkitty_events_mission_write_client import Actor, AnnotationRow, AuthorityRecord
 
     delta = annotation_delta(annotation)
     if delta is None:
         return None
     actor = dict(annotation.actor) if isinstance(annotation.actor, Mapping) else annotation.actor
-    return AnnotationRow(kind="annotation", mission_id=mission_id, wp_id=annotation.wp_id, at=annotation.at, actor=Actor(actor), delta=delta)
+    return AnnotationRow(
+        kind="annotation",
+        mission_id=mission_id,
+        wp_id=annotation.wp_id,
+        at=annotation.at,
+        actor=Actor(actor),
+        delta=delta,
+        policy_metadata=_plain(annotation.policy_metadata),
+        authority=AuthorityRecord.from_dict(dict(annotation.authority)) if annotation.authority else None,
+    )
 
 
 def _mission_id(write_location: Path) -> str:

@@ -69,16 +69,6 @@ def test_fixture_reaches_frozen_state(tmp_path: Path, build: rfa.Builder, depend
     assert _verdict(resumed) == _verdict(fresh), f"fresh:\n{fresh.output}\nresume:\n{resumed.output}"
 
 
-def test_attested_fixture_reaches_frozen_state(tmp_path: Path) -> None:
-    """The attestation fixture: the first run records the attestation, then is killed after the claim; the record froze lane-a."""
-    mission = rfa.build_attested_bound_lane_with_dependency(tmp_path)
-    log_before = rfa.attestation_count(mission, "WP02")
-
-    rfa.frozen_resume_state(mission, "WP01", *rfa.attest_args("WP02", "first: read every line of lane-b"))
-
-    assert rfa.attestation_count(mission, "WP02") == log_before + 1, "the interrupted run must have recorded the attestation"
-
-
 # --------------------------------------------------------------------------- shared verdict observations
 
 
@@ -187,31 +177,6 @@ def test_resume_fully_canceled_lane_flip_is_unreachable(tmp_path: Path) -> None:
     assert advanced[:7] in lane_a_line and canceled_commit[:7] in lane_a_line, f"lane-a must be refused naming D and C's commit:\n{result.output}"
     assert "(lane-b carries" not in result.output, "the fully-canceled lane C is never a bounded lane"
     _assert_nothing_moved(mission, tips, logs)
-
-
-# --------------------------------------------------------------------------- T094: approved-reviewed attestation (consumer 4)
-
-
-def test_resume_attestation_check_reads_the_frozen_dependency_tip(tmp_path: Path) -> None:
-    """FR-015, CI-5: a repeated ``--attest-approved-reviewed`` on a resume reads the frozen dependency-lane tip.
-
-    lane-b (WP02, depends on lane-a) is attested on the interrupted first run. After the kill lane-a gains D and lane-b
-    merges it, so lane-b moved past that attestation by D. The repeat must be refused (``cannot be repeated for WP02``)
-    with nothing recorded. With lane-a's live branch as an anchor D was exempt and the repeat was accepted, re-bounding
-    lane-b over D.
-    """
-    mission = rfa.build_attested_bound_lane_with_dependency(tmp_path)
-    rfa.frozen_resume_state(mission, "WP01", *rfa.attest_args("WP02", "first: read every line of lane-b"))
-    advanced = rfa.advance_dependency_lane(mission, "WP01", merge_into="WP02")
-    log_before = rfa.recorded_history(mission)
-    tips = rfa.branch_tips(mission)
-
-    result = rfa.resume(mission, *rfa.attest_args("WP02", "again"))
-
-    assert result.exit_code == 1, result.output
-    assert "cannot be repeated for WP02" in result.output, f"the repeat attestation must be refused (D={advanced[:7]}):\n{result.output}"
-    assert rfa.recorded_history(mission) == log_before, "a refused attestation records nothing"
-    assert rfa.branch_tips(mission) == tips
 
 
 # --------------------------------------------------------------------------- T095: the one frozen anchor set, unit level
@@ -381,8 +346,8 @@ def _resume_inputs(monkeypatch: pytest.MonkeyPatch, state: ConsolidationState | 
     return executor._resume_claim_inputs(_REPO, "m", _REPO / "status", _MANIFEST, frozenset())
 
 
-def test_attestation_reads_the_resume_records_frozen_tips(monkeypatch: pytest.MonkeyPatch) -> None:
-    """WP09 review (d): the attestation check gets the SAVED claim inputs' anchor set, built before the claim phase."""
+def test_resume_inputs_carry_the_records_frozen_tips(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WP09 review (d): a resume's SAVED claim inputs, built before the claim phase, carry the record's frozen anchor set."""
     inputs = _resume_inputs(monkeypatch, _state({_BRANCH_A: _FROZEN_A, _BRANCH_B: _FROZEN_B}))
 
     assert inputs.source is ci.ClaimInputSource.SAVED

@@ -123,7 +123,7 @@ class TestBuildWorkPackageState:
         assert state.lane == "in_progress"
         assert state.has_lane_entry is True
         assert state.latest_lane == "in_progress"
-        assert state.metadata == dict(lane="in_progress", agent=None, assignee=None, shell_pid=None)
+        assert state.metadata == {"lane": "in_progress", "agent": None, "assignee": None, "shell_pid": None}
 
     def test_terminal_lane_missing_assignee_and_shell_pid_is_exempt(self, tmp_path: Path) -> None:
         """#2369: a done/approved WP has no live shell -- only ``agent`` is

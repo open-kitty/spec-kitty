@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import shlex
 import zlib
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -38,8 +38,7 @@ from specify_cli.consolidation._constants import (
     MissionBranchBlocker,
 )
 from specify_cli.git.ref_advance import reset_would_obstruct_untracked
-from specify_cli.consolidation.approved_bound import is_approved_reviewed_attestation
-from specify_cli.consolidation.wp_evidence import is_no_implementation_attestation
+from specify_cli.consolidation.approved_bound import newest_approval_event
 from specify_cli.consolidation.git_probes import _has_branch_ref, _lane_already_integrated, sha_reachable_from
 from specify_cli.consolidation.state import load_state
 from specify_cli.post_merge.review_artifact_consistency import (
@@ -53,9 +52,7 @@ from specify_cli.status import (
     classify_actor,
     actor_full_identity,
     implementer_identities,
-    independent_of_implementers,
     build_system_actor,
-    materialize_snapshot,
     read_events,
 )
 
@@ -64,7 +61,6 @@ if TYPE_CHECKING:
     from specify_cli.coordination.types import Refused
     from specify_cli.consolidation.state import ConsolidationState
     from specify_cli.lanes.models import LanesManifest
-    from specify_cli.status.models import StatusEvent
     from specify_cli.post_merge.review_artifact_consistency import (
         ReviewArtifactFinding,
     )
@@ -562,72 +558,18 @@ def _enforce_review_artifact_consistency(
     raise typer.Exit(1)
 
 
-def _latest_actor_for_transition(feature_dir: Path, wp_id: str, to_lane: str) -> str | None:
-    """Return the full identity of the actor on WP's latest transition into *to_lane*.
+def _accepting_actor(feature_dir: Path, wp_id: str, accepting: frozenset[str]) -> str | None:
+    """The full identity of the actor of *wp_id*'s newest acceptance, in record order, or ``None`` when nobody is named.
 
-    "Latest" is **append order** of the log, not the wall-clock ``(at, event_id)`` maximum.
-    ADR ``2026-02-09-3`` Amendment 2026-10-22 records the ordering the reducer applies: wall
-    clock, the writer's ``at`` then ``event_id``, with the #4941 approved-departure lift, so
-    a skewed clock does not let an approval outrank the departure that followed it. A lane
-    ``StatusEvent`` still carries no logical clock to sort on, and the lift only repairs
-    departures from ``approved``; a non-approval transition minted on a clock behind the
-    event it follows would sort before it. This function needs the sequence the log itself
-    records, so the append-only log's own order is the causal order available here; it is
-    also the order ``review_roles.latest_implementer_event`` reads, so the implementer and the
-    approving reviewer of one WP are projected from the same sequence.
-
-    Reads the event log rather than the reduced snapshot, because the
-    snapshot's ``actor`` slot is overwritten on every transition -- it can
-    only ever tell us who did the LATEST transition of any kind, never who
-    specifically claimed/implemented versus who specifically approved.
-    Returns ``None`` when the log is absent/unreadable or no matching,
-    actor-bearing transition exists for this WP. An operator attestation of an
-    approval (``--attest-approved-reviewed``, #5668) is a forced ``approved ->
-    approved`` record, not a review, so it is never the approving transition;
-    neither is a historical no-implementation attestation (#6715; its flag is removed).
-    A migration seed (#6257) is never the actor of record either: a
-    ``verdict_provenance_backfill`` seed into ``approved`` restates a verdict, it
-    is not a review. A generic placeholder actor (``GENERIC_IMPLEMENTATION_ACTORS``
-    through ``_actor_key``, the projection the implementer side uses, #6715) names
-    nobody: when the latest matching transition carries one, the actor is unknown
-    (``None``), so a move recorded as ``user`` is never an independent review. So is a
-    matching transition whose actor carries no identity at all (blank): the latest
-    approval decides, and an older reviewer never stands in for it (#6715 squad fold).
+    The acceptance is the one the approval bound reads (``approved_bound.newest_approval_event``). A
+    generic placeholder actor (``GENERIC_IMPLEMENTATION_ACTORS``, #6715), a system write (#8006) and a
+    move with no identity at all name no reviewer, and an older one never stands in for them.
     """
-    latest: str | None = None
-    for event in read_events(feature_dir):
-        if event.wp_id != wp_id or not _enters_lane(event, to_lane):
-            continue
-        actor_class = classify_actor(event.actor)
-        if _is_operator_attestation(event.policy_metadata) or actor_class is ActorClass.MIGRATION_SEED:
-            continue
-        if actor_class in (ActorClass.PLACEHOLDER, ActorClass.SYSTEM):
-            # #6715: a generic placeholder (``user``, ``unknown``, ...) names no actor, so the
-            # latest such transition leaves the actor of record unknown, never an earlier one.
-            # A system write (#8006) is no reviewer either, and an older reviewer must not
-            # stand in for it.
-            latest = None
-            continue
-        latest = actor_full_identity(event.actor)
-    return latest
-
-
-def _enters_lane(event: StatusEvent, to_lane: str) -> bool:
-    """True when *event* moves into *to_lane*; an unforced ``in_review -> done`` also enters ``approved``.
-
-    That hop records the review verdict and the landing in one move, so the approval bound
-    already reads it as an approval (#5668); the approving-actor read does the same (#6715).
-    """
-    if str(event.to_lane) == to_lane:
-        return True
-    review_to_done: bool = str(event.from_lane) == "in_review" and str(event.to_lane) == "done" and not event.force
-    return to_lane == "approved" and review_to_done
-
-
-def _is_operator_attestation(policy_metadata: dict[str, Any] | None) -> bool:
-    """True for an operator attestation that is never a review (approved-reviewed, #5668; no-implementation, #6715)."""
-    attested: bool = is_approved_reviewed_attestation(policy_metadata) or is_no_implementation_attestation(policy_metadata)
-    return attested
+    newest = newest_approval_event(read_events(feature_dir), wp_id, accepting)
+    if newest is None or classify_actor(newest.actor) in (ActorClass.PLACEHOLDER, ActorClass.SYSTEM):
+        return None
+    identity: str | None = actor_full_identity(newest.actor)
+    return identity
 
 
 def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
@@ -641,80 +583,6 @@ def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
     """
     identities: tuple[str, ...] = implementer_identities(read_events(feature_dir), wp_id)
     return identities
-
-
-def _independent_reviewer_confirmed(feature_dir: Path, wp_id: str) -> bool:
-    """True when WP's latest approval actor is a distinct identity from its
-    latest implementation actor (#2412-adjacent field report, item #9).
-
-    ``force_count`` alone cannot distinguish "reviewer used --force to bypass
-    an unrelated gate false-positive" from "no independent review happened" --
-    both increment the same counter. This checks the one thing that actually
-    answers the question: did a different identity log the approving
-    transition than the one that most recently claimed/implemented the WP?
-    Returns False (never suppress) when either actor is missing/unknown --
-    absence of evidence is not evidence of an independent review. The two
-    identities compare segment-wise (:func:`~specify_cli.status.actor_identities_independent`,
-    operator ruling R1, #6715): a model or profile recorded on one side only
-    never proves they differ. The approver must be independent of EVERY identity that implemented
-    the work package in its claim cycle (``status.implementer_identities``, #7712): an identity
-    that forced a rewind into an implementing lane without refining the implementer of record
-    counts too.
-    """
-    implementers = _implementer_identities(feature_dir, wp_id)
-    reviewer = _latest_actor_for_transition(feature_dir, wp_id, "approved")
-    independent: bool = independent_of_implementers(implementers, reviewer)
-    return independent
-
-
-def _review_force_counts(feature_dir: Path, wp_set: set[str]) -> dict[str, int]:
-    """Count forced review transitions per WP in the event log (#2267).
-
-    ``move-task --to planned --force --review-feedback-file`` is the standard
-    rejection path and a review claim is a forced ``for_review -> in_progress``
-    move, so both raise the reducer's ``force_count``. Those transitions are
-    evidence of review, not of its absence. A no-implementation attestation
-    (#6715) is a forced operator self-transition that says nothing about the
-    review, so it is discounted too.
-    """
-    from specify_cli.review.rejection_signal import is_documented_review_rejection, is_review_claim
-
-    counts: dict[str, int] = {}
-    for event in read_events(feature_dir):
-        if event.force and event.wp_id in wp_set and _is_discounted_force(event.to_dict(), is_documented_review_rejection, is_review_claim):
-            counts[event.wp_id] = counts.get(event.wp_id, 0) + 1
-    return counts
-
-
-def _is_discounted_force(event: dict[str, Any], *predicates: Callable[[dict[str, Any]], bool]) -> bool:
-    """True when a forced event is a review signal (*predicates*) or a no-implementation attestation (#6715)."""
-    metadata = event.get("policy_metadata")
-    if is_no_implementation_attestation(metadata if isinstance(metadata, dict) else None):
-        return True
-    return any(predicate(event) for predicate in predicates)
-
-
-def _collect_force_count_warnings(
-    feature_dir: Path,
-    wp_set: set[str],
-    warnings: HollowReviewWarnings,
-) -> None:
-    """Append force_count>=2 warnings from the served status (WP05 split helper).
-
-    Behavior-preserving extraction of the status-snapshot scan formerly inlined
-    in ``_collect_hollow_review_warnings`` (FR-005, keeps CC <= 15) -- plus two
-    additive guards. Item #9: a WP whose approving actor is positively
-    confirmed distinct from its implementing actor is not a hollow review,
-    even with a high force_count. #2267: forced documented review rejections
-    and review claims are discounted, so the count reflects only undocumented
-    forcing.
-    """
-    work_packages = materialize_snapshot(feature_dir).work_packages
-    discounts = _review_force_counts(feature_dir, wp_set)
-    for wp_id in sorted(wp_set):
-        force_count = max(int(work_packages.get(wp_id, {}).get("force_count") or 0) - discounts.get(wp_id, 0), 0)
-        if force_count >= 2 and not _independent_reviewer_confirmed(feature_dir, wp_id):
-            warnings.setdefault(wp_id, []).append(f"force_count={force_count}")
 
 
 def _collect_self_approval_warnings(
@@ -738,13 +606,11 @@ def _collect_self_approval_warnings(
 def _collect_hollow_review_warnings(feature_dir: Path, wp_ids: list[str]) -> HollowReviewWarnings:
     """Return WPs whose approval history indicates missing independent review.
 
-    Delegates to two focused scans (status-snapshot force_count + event-log
-    ReviewerSelfApproval). The split keeps each helper <= 15 CC (FR-005) while
-    preserving the exact warning buckets and emission order.
+    A recorded ``ReviewerSelfApproval`` is the evidence. How often a move was forced is none: a forced
+    acceptance is an acceptance, and who may make one is the recorded lifecycle's guards' business.
     """
     warnings: HollowReviewWarnings = {}
     wp_set = set(wp_ids)
-    _collect_force_count_warnings(feature_dir, wp_set, warnings)
     _collect_self_approval_warnings(feature_dir, wp_set, warnings)
     return warnings
 
@@ -756,11 +622,12 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[
     reviewer), but the recorded identities show only the same tool and model under another profile
     name, so the review is reported as distinct, never as independent. Empty when there is none.
     """
-    from specify_cli.status import weakest_review_separation
+    from specify_cli.status import accepted_states, resolve_work_package_lifecycle, weakest_review_separation
 
+    accepting = accepted_states(resolve_work_package_lifecycle(feature_dir))
     lines: list[str] = []
     for wp_id in sorted(set(wp_ids)):
-        reviewer = _latest_actor_for_transition(feature_dir, wp_id, "approved")
+        reviewer = _accepting_actor(feature_dir, wp_id, accepting)
         implementers = _implementer_identities(feature_dir, wp_id)
         if reviewer and weakest_review_separation(implementers, reviewer) == "profile":
             lines.append(

@@ -1401,6 +1401,8 @@ def emit_inner_state_changed(
     at: str | None = None,
     repo_root: Path | None = None,
     owned: OwnedCheckout | None = None,
+    policy_metadata: Mapping[str, Any] | None = None,
+    authority_record: Mapping[str, str] | None = None,
 ) -> InnerStateChanged:
     """Persist a single off-axis ``InnerStateChanged`` annotation.
 
@@ -1425,6 +1427,8 @@ def emit_inner_state_changed(
         at: Optional ISO-8601 occurrence timestamp; defaults to now.
         repo_root: Optional repo root for status-lock resolution.
         owned: Validated ownership fact; retains its mission authority despite stale primary copies.
+        policy_metadata: What the annotation is a record of, when it records an operator's act.
+        authority_record: The authority record that act was made under.
 
     Returns:
         The persisted :class:`InnerStateChanged`.
@@ -1447,6 +1451,8 @@ def emit_inner_state_changed(
         actor=actor,
         at=at or now_utc_iso(),
         event_id=_generate_ulid(),
+        policy_metadata=policy_metadata,
+        authority=authority_record,
     )
 
     lock_root = _feature_status_lock_root(feature_dir, repo_root)

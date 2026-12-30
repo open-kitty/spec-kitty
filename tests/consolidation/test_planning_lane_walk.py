@@ -27,15 +27,12 @@ from tests._support.standing import served_row
 from specify_cli.consolidation import planning_lane_scope
 from specify_cli.consolidation import reconciliation_authorship as authorship
 from specify_cli.consolidation import planning_lane_walk as planning_walk
-from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
 from specify_cli.consolidation.git_probes import GitProbeError, patch_id_of
 from specify_cli.consolidation.mission_base import resolve_mission_base
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, MergeOutcomeVerifier
 from specify_cli.consolidation.reconciliation_verifier import VerifyStatus, _with_attribution_hint
 from specify_cli.lanes.compute import PLANNING_LANE_ID
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.status import Lane, StatusEvent
-from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
 from tests._support.git_cli import git_out
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
 
@@ -555,39 +552,18 @@ def test_a_planning_work_package_with_no_status_row_empties_the_scope(monkeypatc
     assert not planning_walk._approved_planning_scope(Path(), _manifest(), _TWO_WP_PLANNING, {"WP02": served_row("approved")}, "coord")
 
 
-def _status_event(seq: int, wp_id: str, from_lane: str, to_lane: str, *, marker: str | None = None) -> StatusEvent:
-    return StatusEvent(
-        event_id=f"01HXYZ{seq:020d}",
-        mission_slug="m",
-        wp_id=wp_id,
-        from_lane=Lane(from_lane),
-        to_lane=Lane(to_lane),
-        at=f"2026-12-28T00:00:{seq:02d}+00:00",
-        actor="operator",
-        force=True,
-        execution_mode="worktree",
-        reason="dropped",
-        reason_source=OPERATOR_REASON_SOURCE,
-        policy_metadata={ATTESTATION_KEY: marker} if marker else None,
-    )
-
-
-_CANCELED_WP03 = _status_event(1, "WP03", "planned", "canceled")
-_ATTESTED_WP03 = _status_event(2, "WP03", "canceled", "canceled", marker=CANCELED_SUPERSEDED)
 _CANCELED_STATES = {"WP02": served_row("approved"), "WP03": served_row("canceled")}
 
 
 @pytest.mark.unit
-def test_a_canceled_work_package_is_attested_only_by_its_canceled_superseded_record() -> None:
-    """Operator ruling 2026-12-28: the attestation's marker is the key; a plain cancel, an unreadable log or no reader attests nothing."""
+def test_an_attestation_counts_only_for_kept_out_work_of_the_lane() -> None:
+    """Operator ruling 2026-12-28: with no attestation, or no reader of them, nothing is left out of the scope."""
     attested = planning_walk._attested_canceled_wps
 
-    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: [_CANCELED_WP03, _ATTESTED_WP03]) == {"WP03"}
-    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: [_CANCELED_WP03]) == frozenset()
-    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: None) == frozenset()
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, lambda: {"WP03", "WP09"}) == {"WP03"}
+    assert attested(("WP02", "WP03"), _CANCELED_STATES, set) == frozenset()
     assert attested(("WP02", "WP03"), _CANCELED_STATES, None) == frozenset()
-    # Only a work package that IS canceled counts: the record of one that is approved now attests nothing here.
-    assert attested(("WP02", "WP03"), {"WP02": served_row("approved"), "WP03": served_row("approved")}, lambda: [_ATTESTED_WP03]) == frozenset()
+    assert attested(("WP02", "WP03"), {"WP02": served_row("approved"), "WP03": served_row("approved")}, lambda: {"WP03"}) == frozenset()
 
 
 @pytest.mark.unit

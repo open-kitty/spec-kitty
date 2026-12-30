@@ -121,23 +121,18 @@ def _skip_evidence(tmp_path: Path, mp: pytest.MonkeyPatch) -> list[Any]:
     return captured
 
 
-def _attestation(kind: str) -> Driver:
-    def drive(tmp_path: Path, mp: pytest.MonkeyPatch) -> list[Any]:
-        from tests.consolidation.test_system_actor_6722 import _attestation_fixture
+def _attestation(tmp_path: Path, mp: pytest.MonkeyPatch) -> list[Any]:
+    from specify_cli.consolidation.canceled_attestation import authorise_attestations, record_canceled_superseded_attestation
+    from tests.consolidation.test_system_actor_6722 import _mission
 
-        feature_dir, emit = _attestation_fixture(tmp_path, mp)
-        common: dict[str, Any] = {"repo_root": tmp_path, "feature_dir": feature_dir, "mission_slug": "021-test", "wp_id": "WP01", "actor": "operator-ivan"}
-        if kind == "approved":
-            from specify_cli.consolidation.approved_attestation import record_approved_reviewed_attestation
-
-            record_approved_reviewed_attestation(**common, current_lane="approved", reason="reviewed")
-        else:
-            from specify_cli.consolidation.canceled_attestation import record_canceled_superseded_attestation
-
-            record_canceled_superseded_attestation(**common, reason="superseded")
-        return [emit.call_args.args[0].actor]
-
-    return drive
+    _, feature_dir = _mission(tmp_path)
+    captured: list[Any] = []
+    mp.setattr("specify_cli.coordination.status_transition.emit_inner_state_changed_transactional", lambda *a, **k: captured.append(k["actor"]))
+    (decision,) = authorise_attestations(["WP01"], "operator-ivan", tmp_path)
+    record_canceled_superseded_attestation(
+        repo_root=tmp_path, feature_dir=feature_dir, mission_slug="021-test", wp_id="WP01", reason="superseded", decision=decision
+    )
+    return captured
 
 
 _SITES = [
@@ -146,8 +141,7 @@ _SITES = [
     pytest.param(_done_mark, "merge", id="merge-done-mark"),
     pytest.param(_refusal_probe, "merge", id="done-refusal-probe"),
     pytest.param(_skip_evidence, "operator-ivan", id="review-artifact-skip-override"),
-    pytest.param(_attestation("approved"), "operator-ivan", id="approved-attestation"),
-    pytest.param(_attestation("canceled"), "operator-ivan", id="canceled-attestation"),
+    pytest.param(_attestation, "operator-ivan", id="canceled-attestation"),
 ]
 
 

@@ -26,7 +26,7 @@ from specify_cli.consolidation.state import ConsolidationState, load_state
 from tests.consolidation.test_rollback_authority import _MISSION_BRANCH, _TARGET, _commit_on, _rev, make_env
 from tests.terminus.conftest import CoordMission
 from tests.terminus.foreign_commit_injection import branch_tip, land_foreign_commit
-from tests.terminus.post_approval_support import build_post_approval_mission, strip_approval_stamps
+from tests.terminus.post_approval_support import ATTEST_WP02, build_post_approval_mission, cancel_wp02
 
 _CODE_LINE = "Error code: UNEXPLAINED_BRANCH_MOVE."
 _REFUSAL_HEAD = "Refusing to continue this consolidation"
@@ -126,10 +126,6 @@ def _consolidate(mission: CoordMission, monkeypatch: pytest.MonkeyPatch, **flags
     executor._run_lane_based_consolidation(mission.repo, mission.slug, push=False, delete_branch=None, remove_worktree=None, assume_yes=True, **flags)
 
 
-def _attest_flags() -> dict[str, Any]:
-    return {"attest_approved_reviewed": ("WP01",), "attest_reason": _REASON}
-
-
 def _first_attempt_dies(mission: CoordMission, monkeypatch: pytest.MonkeyPatch, **flags: Any) -> None:
     """A hard kill after ``_phase_merge_lanes``: no rollback door runs, the record stays."""
     with monkeypatch.context() as patch:
@@ -198,14 +194,14 @@ def _assert_refusal_text(output: str, excinfo: pytest.ExceptionInfo[typer.Exit],
 def test_foreign_commit_inside_a_lanes_attestation_refuses_the_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """Negative, LANES: a foreign commit landing on the target while the attestation is recorded is not adopted; the claim refuses and keeps it."""
     mission = build_post_approval_mission(tmp_path, "lanes")
-    strip_approval_stamps(mission, "WP01")
-    _first_attempt_dies(mission, monkeypatch, **_attest_flags())
+    cancel_wp02(mission)
+    _first_attempt_dies(mission, monkeypatch, **ATTEST_WP02)
     capsys.readouterr()
     seen = _wrap_attestation(monkeypatch, mission, mission.target_branch, land=True)
     observed = _observe_claim(monkeypatch)
 
     with pytest.raises(typer.Exit) as excinfo:
-        _consolidate(mission, monkeypatch, **_attest_flags())
+        _consolidate(mission, monkeypatch, **ATTEST_WP02)
 
     output = " ".join(capsys.readouterr().out.split())
     foreign = seen["foreign"]

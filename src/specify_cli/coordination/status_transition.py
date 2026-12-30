@@ -37,7 +37,7 @@ from __future__ import annotations
 from specify_cli.core.constants import KITTY_SPECS_DIR
 import logging
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from kernel.clock import now_utc, now_utc_iso, timedelta
@@ -1309,18 +1309,6 @@ def status_write_refusal(
     )
 
 
-def _retargeted_identity(identity: _TransactionIdentity, retarget: tuple[str, str] | None) -> _TransactionIdentity:
-    """*identity* with a destination equal to ``retarget[0]`` swapped for ``retarget[1]`` (#7692).
-
-    The same one-resolution swap :func:`status_write_refusal` applies: only a resolved
-    destination equal to the old recorded target (a coordination-less topology) moves; a
-    coordination destination is left alone by construction. ``None`` returns *identity*.
-    """
-    if retarget is None or identity.destination_ref != retarget[0]:
-        return identity
-    return replace(identity, destination_ref=retarget[1])
-
-
 def _held_lane(request: TransitionRequest) -> Callable[[], str]:
     """A reader of the lane ``request``'s Work Package holds on the transaction's status surface (the coordination branch).
 
@@ -1349,7 +1337,6 @@ def emit_status_transition_transactional(
     *,
     operation: str | None = None,
     capability: GuardCapability = GuardCapability.STANDARD,
-    retarget: tuple[str, str] | None = None,
 ) -> StatusEvent:
     """The single transactional door (contract §2, transactional column).
 
@@ -1361,12 +1348,6 @@ def emit_status_transition_transactional(
     pinned by ``test_transactional_emit_fails_closed_when_coordination_branch_
     missing``); a pipeline refusal (``TransitionError``) raises before anything
     is recorded.
-
-    ``retarget=(recorded, new)`` (#7692): a consolidate retarget's pre-claim
-    operator attestations land on the new target, not the old recorded one:
-    a resolved destination equal to ``recorded`` is swapped for ``new``
-    (:func:`_retargeted_identity`, the swap :func:`status_write_refusal` probes).
-    ``None`` keeps today's behaviour.
     """
     feature_dir = request.feature_dir or request.mission_dir
     mission_slug = request.mission_slug or request._legacy_mission_slug
@@ -1374,7 +1355,6 @@ def emit_status_transition_transactional(
         raise TypeError("transactional status emit requires feature_dir, mission_slug, and wp_id")
 
     identity, topology_available = _resolve_transaction_entry(request, mission_slug)
-    identity = _retargeted_identity(identity, retarget)
     if not topology_available:
         # WP04/FR-004 (rows 7-8): coord topology commits to the coord worktree;
         # coord-less topologies keep the primary-uncommitted write path. The
@@ -1497,6 +1477,8 @@ def emit_inner_state_changed_transactional(
     operation: str | None = None,
     capability: GuardCapability = GuardCapability.STANDARD,
     owned: OwnedCheckout | None = None,
+    policy_metadata: Mapping[str, Any] | None = None,
+    authority_record: Mapping[str, str] | None = None,
 ) -> InnerStateChanged:
     """Record one off-axis ``InnerStateChanged`` annotation through the transactional door (FR-007).
 
@@ -1505,6 +1487,7 @@ def emit_inner_state_changed_transactional(
     delegates to :func:`specify_cli.status.emit.emit_inner_state_changed`, which records it
     with the same Events write service. An explicitly owned checkout requires a transaction
     and never falls back to another checkout.
+    *policy_metadata* and *authority_record* are what an operator's act records with its reason.
     The narrow :func:`_annotation_transaction_topology` predicate reads
     the stored topology before consulting transaction availability, avoiding
     the over-broad legacy-meta arm that previously made a flat mission look
@@ -1555,6 +1538,8 @@ def emit_inner_state_changed_transactional(
             mission_slug=mission_slug,
             at=at,
             repo_root=repo_root,
+            policy_metadata=policy_metadata,
+            authority_record=authority_record,
         )
 
     annotation_topology = _annotation_transaction_topology(identity, mission_slug)
@@ -1567,6 +1552,8 @@ def emit_inner_state_changed_transactional(
         actor=actor,
         at=at or now_utc_iso(),
         event_id=_emit._generate_ulid(),
+        policy_metadata=policy_metadata,
+        authority=authority_record,
     )
     # The acquire shape is the shared one (``_acquire_status_transaction``):
     # ``identity.owned`` threads the owned checkout through identically here.

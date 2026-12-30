@@ -334,23 +334,13 @@ def _mt_warn_profileless_claim(st: _MoveTaskState) -> None:
 
 
 def _mt_warn_approval(st: _MoveTaskState) -> None:
-    """Tell the operator now when this approval recorded no lane head (#5668) or is a forced approval that is no review (#5721)."""
+    """Tell the operator now when this approval recorded no lane head, which ``consolidate`` refuses (#5668)."""
     import typer
 
-    from specify_cli.cli.commands.agent import tasks as _tasks
-    from specify_cli.consolidation.approved_bound import approval_warnings
+    from specify_cli.consolidation.approved_bound import unstamped_approval_warning
 
-    def _load() -> list[StatusEvent]:
-        return list(
-            _tasks.read_events_transactional(
-                feature_dir=st.feature_dir,
-                mission_slug=st.mission_slug,
-                repo_root=st.main_repo_root,
-                owned=st.owned,
-            )
-        )
-
-    for warning in approval_warnings(st.event, _load, repo_root=st.main_repo_root, mission_slug=st.mission_slug):
+    warning = unstamped_approval_warning(st.event, repo_root=st.main_repo_root, feature_dir=st.feature_dir, mission_slug=st.mission_slug)
+    if warning is not None:
         typer.echo(warning, err=True)
 
 

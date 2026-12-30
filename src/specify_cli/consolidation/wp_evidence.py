@@ -44,7 +44,7 @@ from specify_cli.lanes.compute import is_planning_lane
 from specify_cli.lanes.for_review_gate import status_only_excluded_prefixes
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.ownership.matching import matches_owned, owned_patterns
-from specify_cli.status import OwnedFilesDeclaration, is_accepted, is_migration_actor
+from specify_cli.status import OwnedFilesDeclaration, is_accepted
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
@@ -55,12 +55,6 @@ IMPLEMENTATION_MISSING = "IMPLEMENTATION_MISSING"
 IMPLEMENTATION_UNREADABLE = "IMPLEMENTATION_UNREADABLE"
 EVIDENCE_WINDOW_UNCOMPUTABLE = "EVIDENCE_WINDOW_UNCOMPUTABLE"
 OWNERSHIP_UNRESOLVED = "OWNERSHIP_UNRESOLVED"
-
-#: ``policy_metadata[ATTESTATION_KEY]`` value of a no-implementation attestation. Its flag
-#: (``--attest-no-implementation``) is removed and none is recorded any more; records already in a
-#: status log are still read, so they are never taken for a review approval
-#: (``planning_approval_end``, ``preflight``).
-NO_IMPLEMENTATION = "no_implementation"
 
 #: ``policy_metadata[ATTESTATION_KEY]`` value of a lost-window attestation
 #: (``consolidate --attest-lost-window``, ``lost_window_attestation``).
@@ -200,21 +194,18 @@ def _planning_window_start(repo_root: Path, lanes_manifest: LanesManifest, wp_id
     return start
 
 
-def _newest_forced_approval(events: Sequence[Any], wp_id: str) -> Any | None:
-    """*wp_id*'s newest recorded move into ``approved`` that is no review approval (an operator's forced move, never an attestation), or ``None``.
+def _accepting(repo_root: Path, lanes_manifest: LanesManifest) -> frozenset[str]:
+    """The states the Mission's recorded lifecycle lands work from (:func:`~specify_cli.status.accepted_states`)."""
+    from mission_runtime import MissionArtifactKind, placement_seam
 
-    The fallback bound of :func:`planning_approval_end`: the documented remedy for a dropped
-    planning work package forces it to ``approved`` and attests it, and no review is recorded.
-    Taking that recorded operator act as the end still bounds the credit (later changes never
-    count); a review approval, when there is one, always decides first.
-    """
-    newest: Any | None = None
-    for event in events:
-        if event.wp_id != wp_id or str(event.to_lane) != "approved" or is_migration_actor(getattr(event, "actor", "")):
-            continue
-        if not _is_no_implementation_attestation(event):
-            newest = event
-    return newest
+    from specify_cli.status import TransitionError, accepted_states, resolve_work_package_lifecycle
+
+    mission_dir = placement_seam(repo_root, lanes_manifest.mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    try:
+        accepting: frozenset[str] = accepted_states(resolve_work_package_lifecycle(mission_dir))
+    except TransitionError as exc:
+        raise PlanningWindowUnresolved(IMPLEMENTATION_UNREADABLE, f"the Mission's recorded lifecycle could not be read ({exc})") from exc
+    return accepting
 
 
 def planning_approval_end(repo_root: Path, lanes_manifest: LanesManifest, wp_id: str, events: Sequence[Any] | None) -> str:
@@ -222,9 +213,7 @@ def planning_approval_end(repo_root: Path, lanes_manifest: LanesManifest, wp_id:
 
     The planning lane's approval bound, as the approval stamp is a code lane's: a change to an owned
     path after the head the approval was recorded at is never approved authorship. The approval is
-    the one the code lanes' bound reads (``approved_bound.newest_approval_event``: not the
-    ``approved -> done`` restamp, not a migration event, not a forced move that records no review);
-    with none, the newest forced move into ``approved`` (:func:`_newest_forced_approval`). Its
+    the one the code lanes' bound reads (``approved_bound.newest_approval_event``), forced or not. Its
     ``lane_head`` is followed to its copy on a rebased branch, like the window start.
     Raises :class:`PlanningWindowUnresolved` when the history or git is unreadable, no approval is
     recorded, the shape is not the Mission-branch window, or the approval recorded no head that is on it.
@@ -237,7 +226,7 @@ def planning_approval_end(repo_root: Path, lanes_manifest: LanesManifest, wp_id:
     mission_branch = _planning_window_end(repo_root, lanes_manifest)
     if mission_branch is None:
         raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"the planning lane of {lanes_manifest.mission_slug} does not write to the Mission branch")
-    approval = newest_approval_event(events, wp_id) or _newest_forced_approval(events, wp_id)
+    approval = newest_approval_event(events, wp_id, _accepting(repo_root, lanes_manifest))
     if approval is None:
         raise PlanningWindowUnresolved(EVIDENCE_WINDOW_UNCOMPUTABLE, f"no approval is recorded for {wp_id}")
     recorded = stamp_of(approval)
@@ -499,16 +488,6 @@ def is_lost_window_attestation(policy_metadata: Mapping[str, object] | None) -> 
     return bool(policy_metadata) and (policy_metadata or {}).get(ATTESTATION_KEY) == LOST_WINDOW
 
 
-def is_no_implementation_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
-    """True iff *policy_metadata* marks a (historical) no-implementation attestation."""
-    return bool(policy_metadata) and (policy_metadata or {}).get(ATTESTATION_KEY) == NO_IMPLEMENTATION
-
-
-def _is_no_implementation_attestation(event: Any) -> bool:
-    metadata = getattr(event, "policy_metadata", None) or {}
-    return metadata.get(ATTESTATION_KEY) == NO_IMPLEMENTATION and not is_migration_actor(getattr(event, "actor", ""))
-
-
 def _approved_wp_ids(work_packages: Mapping[str, Any], excluded_canceled_wp_ids: frozenset[str]) -> list[str]:
     """The accepted (or already landed) work package ids of the served snapshot that are not kept out, sorted."""
     return sorted(wp for wp, state in work_packages.items() if wp not in excluded_canceled_wp_ids and is_accepted(state))
@@ -700,7 +679,6 @@ __all__ = [
     "IMPLEMENTATION_MISSING",
     "IMPLEMENTATION_UNREADABLE",
     "LOST_WINDOW",
-    "NO_IMPLEMENTATION",
     "OWNERSHIP_UNRESOLVED",
     "OwnedChangeVerdict",
     "PlanningWindowUnresolved",
@@ -708,7 +686,6 @@ __all__ = [
     "guard_evidence",
     "has_owned_change",
     "is_lost_window_attestation",
-    "is_no_implementation_attestation",
     "owned_change_verdict",
     "planning_approval_end",
     "planning_evidence_window",

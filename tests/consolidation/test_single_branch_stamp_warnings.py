@@ -213,7 +213,6 @@ def test_unstamped_single_branch_approval_warns(minted_template: _Template, tmp_
     code, out = _move(slug, "WP02", "approved", "bob", "--force")
     assert code == 0, out
     assert _UNSTAMPED.format(wp="WP02") in out
-    assert _FORCED.format(wp="WP02") not in out
 
 
 def test_stamped_single_branch_approval_does_not_warn(minted_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -228,23 +227,6 @@ def test_stamped_single_branch_approval_does_not_warn(minted_template: _Template
     assert "Warning:" not in out
 
 
-def test_forced_single_branch_approval_warns(minted_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-075: a forced approval that records no review warns on ``move-task`` and on ``agent status emit``."""
-    repo, slug = _checkout(minted_template, tmp_path, monkeypatch)
-
-    _implement(repo, slug, "WP01", "m1", "T1")
-    _forced_into_review(slug, "WP01")
-    code, out = _move(slug, "WP01", "approved", "bob", "--force")
-    assert code == 0, out
-    assert _FORCED.format(wp="WP01") in out
-
-    _implement(repo, slug, "WP02", "m2", "T2")
-    _forced_into_review(slug, "WP02")
-    code, out = _emit(slug, "WP02", "approved", "bob", "--force", "--reason", "operator restamp")
-    assert code == 0, out
-    assert _FORCED.format(wp="WP02") in out
-
-
 def test_commit_to_target_single_branch_approval_does_not_warn(
     commit_to_target_template: _Template, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken_stamp: None
 ) -> None:
@@ -256,5 +238,4 @@ def test_commit_to_target_single_branch_approval_does_not_warn(
     code, out = _move(slug, "WP01", "approved", "bob", "--force")
 
     assert code == 0, out
-    assert _FORCED.format(wp="WP01") not in out
     assert "Warning: no lane head" not in out

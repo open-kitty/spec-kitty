@@ -22,7 +22,7 @@ through the CLI. It changes no verdict.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -130,7 +130,7 @@ _R1_RULE = (
     "attestation lifts it, for that work package alone"
 )
 _ATTESTED_ACT = (
-    "The attestation is an operator transition recorded in the status log (canceled stays canceled): the attested work "
+    "The attestation is an operator's act recorded in the Mission's ledger (the work package moves nowhere): the attested work "
     "package credits nothing of its own, so a change of its own that no approved work package owns still fails the landing"
 )
 
@@ -193,13 +193,14 @@ def _why_unscoped(
     work_packages: Mapping[str, Mapping[str, object]],
     events: Callable[[], Sequence[Any] | None] | None,
     coord_base_ref: str,
+    attested: Callable[[], Collection[str]] | None,
 ) -> str:
     """The first reason, in the claim's own order, why *lane* credits nothing, with its remedy."""
     from specify_cli.consolidation import planning_lane_walk as walk
     from specify_cli.consolidation.wp_evidence import planning_window_restart
 
-    attested = walk._attested_canceled_wps(lane.wp_ids, work_packages, events)
-    credited = tuple(wp for wp in lane.wp_ids if wp not in attested)
+    left_out = walk._attested_canceled_wps(lane.wp_ids, work_packages, attested)
+    credited = tuple(wp for wp in lane.wp_ids if wp not in left_out)
     not_approved = [wp for wp in credited if not _is_approved_wp(wp, work_packages)]
     if not_approved:
         states = ", ".join(f"{wp} is {_lane_state(wp, work_packages)}" for wp in not_approved)
@@ -308,6 +309,7 @@ def planning_lane_notes(
     mission_base: MissionBase | None = None,
     *,
     taint_base: str | None = None,
+    attested: Callable[[], Collection[str]] | None = None,
 ) -> tuple[PlanningLaneNote, ...]:
     """One note per planning lane of a default, not-landed Mission that credits nothing, naming the reason, the work packages and the remedy.
 
@@ -332,13 +334,13 @@ def planning_lane_notes(
         window = walk._planning_lane_mission_branch_window(repo_root, lanes_manifest, coord_base_ref)
         if window is None:
             continue
-        scope = walk._planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, events)
+        scope = walk._planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, events, attested)
         if scope is not None and scope.patterns:
             if walk._taint_spine(repo_root, taint_base, window[0], window[1]) is not None:
                 continue
             reason = _no_taint_base_reason(mission_base, taint_base, lanes_manifest.target_branch)
         else:
-            reason = _why_unscoped(repo_root, lanes_manifest, lane, work_packages, events, coord_base_ref)
+            reason = _why_unscoped(repo_root, lanes_manifest, lane, work_packages, events, coord_base_ref, attested)
         text = f"The planning lane {lane.lane_id} credits none of its work on the Mission branch to any work package (#7860): {reason}."
         patterns = _note_patterns(repo_root, lanes_manifest, lane, coord_base_ref)
         commits, paths = _note_coverage(repo_root, window, patterns, lanes_manifest.mission_slug)

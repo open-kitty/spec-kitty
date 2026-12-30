@@ -17,22 +17,19 @@ from typing import Any
 
 import pytest
 
-from tests._support.standing import served_row
+from tests._support.standing import FOUNDATION_ACCEPTING, served_row
 from specify_cli.consolidation import approved_bound as bound
 from specify_cli.consolidation.approved_bound import (
-    ATTEST_APPROVED_FLAG,
     BoundRefusal,
     BoundRefusalCode,
     approval_stamp,
     check_lane,
     render_refusals,
 )
-from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
 from specify_cli.consolidation.git_probes import GitProbeError
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, approval_stamp_anchors, build_approved_wp_set, lane_tips_moved_refusal
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.status import LANE_HEAD_KEY, DoneEvidence, Lane, ReviewResult, StatusEvent
-from specify_cli.status.models import ReviewApproval
 from tests.terminus.conftest import CoordMission
 from tests.terminus.lanes_fixture import build_lanes_mission
 
@@ -42,6 +39,8 @@ _SLUG = "approved-bound-01M444QR"
 _BOOKKEEPING_PREFIX = f"kitty-specs/{_SLUG}/"
 _LANE = "lane-a"
 _BRANCH = "lane-a"
+#: What the foundation lifecycle lands work from.
+_ACCEPTING = frozenset({"approved"})
 
 
 def _is_bookkeeping(path: str) -> bool:
@@ -134,6 +133,7 @@ class _Repo:
             lane_id=_LANE,
             branch=_BRANCH,
             approved_wp_ids=setup.approved,
+            accepting=_ACCEPTING,
             claim_base="base",
             anchors=setup.anchors,
             is_bookkeeping=_is_bookkeeping,
@@ -166,163 +166,35 @@ def _approved_lane(repo: _Repo) -> str:
 # ---------------------------------------------------------------------------
 
 
-_RUN_DONE = {"from_lane": Lane.APPROVED}  # the ``approved -> done`` record the run itself writes
 _FORCED = {"force": True}
-# What ``move-task <WP> --to approved --force`` really writes (traces/design-decisions.md, #5721): an
-# ``evidence.review`` whose reviewer is auto-detected (``git config user.name``) and whose reference is the
-# synthetic ``auto-approval:`` token, no ``review_result``, no ``review_ref``.
-_DETECTED_REVIEWER = "Real Operator"
-_BARE_EVIDENCE = DoneEvidence(review=ReviewApproval(reviewer=_DETECTED_REVIEWER, verdict="approved", reference="auto-approval:WP01:20261007"))
-
-
-def _forced_from(lane: str) -> dict[str, Any]:
-    return {"force": True, "from_lane": Lane(lane), "evidence": _BARE_EVIDENCE}
-
-
-_REJECTION = {"from_lane": Lane.FOR_REVIEW, "review_ref": "feedback://WP01/review-cycle-1.md"}
-_REVIEWED_FORCE = {  # a reviewer forcing past an unrelated gate: the hop out of in_review carries a review_result
-    "force": True,
-    "from_lane": Lane.IN_REVIEW,
-    "evidence": _BARE_EVIDENCE,
-    "review_result": ReviewResult(reviewer=_DETECTED_REVIEWER, verdict="approved", reference="auto-approval:WP01:20261007"),
-}
-# A reviewer's claim: ``agent action review`` records an unforced ``for_review -> in_review``.
-_GENUINE_CLAIM = ("in_review", None, {}, "reviewer", {"from_lane": Lane.FOR_REVIEW, "review_ref": "action-review-claim"})
-# An operator forcing the work package into in_review: no reviewer claimed it.
-_FORCED_CLAIM = ("in_review", None, {}, "operator", {"from_lane": Lane.APPROVED, "force": True})
-_EXPLICIT_APPROVAL_REF = {  # --approval-ref PR#42: a reference the operator typed is no review (#5721)
-    "force": True,
-    "from_lane": Lane.FOR_REVIEW,
-    "evidence": DoneEvidence(review=ReviewApproval(reviewer=_DETECTED_REVIEWER, verdict="approved", reference="PR#42")),
-}
-# --self-review-fallback writes the same bare evidence on the approval event (its own record is a separate lifecycle event).
-_SELF_REVIEW_FALLBACK = _forced_from("for_review")
-_REGRESSION = pytest.mark.regression
 
 
 @pytest.mark.parametrize(
     ("steps", "expected"),
     [
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), ("in_progress", "s2", {}, "claude", {}), ("approved", "s3", {}, "claude", {})],
-            "s3",
-            id="latest-approval-after-rework",
-        ),
-        pytest.param([("approved", "s1", {}, "claude", {}), ("approved", None, {}, "claude", {})], None, id="newer-unstamped-approval-hides-older-stamped-one"),
-        pytest.param([("approved", "s1", {}, "claude", {}), ("approved", "s9", {}, "migration:backfill", {})], "s1", id="migration-event-ignored"),
-        pytest.param([("approved", "s1", {}, "claude", {}), ("done", "s7", {}, "merge", _RUN_DONE)], "s1", id="done-restamp-ignored"),
-        pytest.param(
-            [("approved", None, {}, "claude", {}), ("approved", "s5", {ATTESTATION_KEY: bound.APPROVED_REVIEWED}, "operator", {})],
-            "s5",
-            id="attestation-supplies-stamp",
-        ),
-        pytest.param([("done", "s7", {}, "merge", _RUN_DONE)], None, id="done-without-approved-event"),
-        pytest.param([("done", "s7", {}, "claude", _FORCED)], None, id="forced-done-is-no-approval"),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), ("in_progress", "s2", {}, "claude", {}), ("done", "s8", {}, "claude", {})],
-            "s8",
-            id="unforced-review-straight-to-done-is-the-approval",
-        ),
-        pytest.param(
-            [
-                ("approved", "s1", {}, "claude", {}),
-                ("canceled", None, {}, "claude", {"from_lane": Lane.APPROVED}),
-                ("approved", "s3", {}, "claude", _forced_from("canceled")),
-            ],
-            "s1",
-            id="forced-canceled-to-approved-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [
-                ("approved", "s1", {}, "claude", {}),
-                ("in_progress", None, {}, "claude", {"from_lane": Lane.APPROVED}),
-                ("approved", "s3", {}, "claude", _forced_from("in_progress")),
-            ],
-            "s1",
-            id="forced-in-progress-to-approved-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [("approved", "s3", {}, "claude", _forced_from("in_progress"))],
-            None,
-            id="forced-approval-alone-leaves-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [
-                ("approved", "s1", {}, "claude", {}),
-                ("planned", None, {}, "claude", _REJECTION),
-                ("approved", "s3", {}, "claude", {**_forced_from("planned"), "evidence": None}),
-            ],
-            "s3",
-            id="arbiter-override-counts",
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), ("approved", "s5", {ATTESTATION_KEY: bound.APPROVED_REVIEWED}, "operator", _forced_from("approved"))],
-            "s5",
-            id="forced-attestation-counts",
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), _GENUINE_CLAIM, ("approved", "s4", {}, "claude", _REVIEWED_FORCE)],
-            "s4",
-            id="review-result-after-a-genuine-claim-counts",
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), _FORCED_CLAIM, ("approved", "s4", {}, "claude", _REVIEWED_FORCE)],
-            "s1",
-            id="review-result-after-a-forced-in-review-entry-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), _GENUINE_CLAIM, _FORCED_CLAIM, ("approved", "s4", {}, "claude", _REVIEWED_FORCE)],
-            "s1",
-            id="only-the-latest-in-review-entry-decides",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), ("approved", "s4", {}, "claude", _REVIEWED_FORCE)],
-            "s1",
-            id="review-result-with-no-claim-on-record-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), _GENUINE_CLAIM, ("approved", "s4", {}, "operator", _EXPLICIT_APPROVAL_REF)],
-            "s1",
-            id="explicit-approval-ref-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [
-                ("approved", "s1", {}, "claude", {}),
-                _GENUINE_CLAIM,
-                (
-                    "approved",
-                    "s4",
-                    {},
-                    "claude",
-                    _forced_from("in_review")
-                    | {"evidence": DoneEvidence(review=ReviewApproval(reviewer="rev", verdict="approved", reference="review-cycle://m/WP01/review-cycle-2.md"))},
-                ),
-            ],
-            "s1",
-            id="own-review-cycle-pointer-without-a-review-result-is-no-stamp",
-            marks=_REGRESSION,
-        ),
-        pytest.param(
-            [("approved", "s1", {}, "claude", {}), ("approved", "s4", {}, "operator", _SELF_REVIEW_FALLBACK)],
-            "s1",
-            id="self-review-fallback-is-no-stamp",
-            marks=_REGRESSION,
-        ),
+        pytest.param([("approved", "s1", "claude", {}), ("in_progress", "s2", "claude", {}), ("approved", "s3", "claude", {})], "s3", id="latest-after-rework"),
+        pytest.param([("approved", "s1", "claude", {}), ("approved", None, "claude", {})], None, id="newer-unstamped-approval-hides-older-stamped-one"),
+        pytest.param([("approved", "s1", "claude", {}), ("approved", "s9", "migration:backfill", {})], "s1", id="migration-event-ignored"),
+        pytest.param([("approved", "s1", "claude", {}), ("done", "s7", "merge", {"from_lane": Lane.APPROVED})], "s1", id="the-landing-move-is-no-acceptance"),
+        pytest.param([("done", "s7", "claude", {})], None, id="a-state-no-land-edge-leaves-is-no-acceptance"),
+        pytest.param([("approved", "s1", "claude", {}), ("approved", "s4", "operator", _FORCED)], "s4", id="a-forced-acceptance-is-an-acceptance"),
     ],
 )
-def test_approval_stamp_selection(steps: list[tuple[str, str | None, dict[str, str], str, dict[str, Any]]], expected: str | None) -> None:
+def test_approval_stamp_selection(steps: list[tuple[str, str | None, str, dict[str, Any]]], expected: str | None) -> None:
     holder = _Repo(Path("."))
-    for lane, stamp, metadata, actor, extra in steps:
-        holder.event("WP01", Lane(lane), stamp, actor=actor, metadata=metadata, **extra)
-    assert approval_stamp(holder.events, "WP01") == expected
-    assert approval_stamp(holder.events, "WP99") is None
+    for lane, stamp, actor, extra in steps:
+        holder.event("WP01", Lane(lane), stamp, actor=actor, **extra)
+    assert approval_stamp(holder.events, "WP01", _ACCEPTING) == expected
+    assert approval_stamp(holder.events, "WP99", _ACCEPTING) is None
+
+
+def test_the_acceptance_is_the_move_into_the_state_the_lifecycle_lands_from() -> None:
+    """No state is an acceptance by its name: under a lifecycle that lands from ``in_review``, ``approved`` is none."""
+    holder = _Repo(Path("."))
+    holder.event("WP01", Lane.APPROVED, "s1", from_lane=Lane.PLANNED)
+    holder.event("WP01", Lane.IN_REVIEW, "s2", from_lane=Lane.APPROVED)
+
+    assert approval_stamp(holder.events, "WP01", frozenset({"in_review"})) == "s2"
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +202,7 @@ def test_approval_stamp_selection(steps: list[tuple[str, str | None, dict[str, s
 # ---------------------------------------------------------------------------
 
 
-def test_missing_stamp_refuses_and_names_the_work_package_and_the_override(repo: _Repo) -> None:
+def test_missing_stamp_refuses_and_names_the_work_package_and_the_way_back(repo: _Repo) -> None:
     repo.commit("src/a.py")
     repo.event("WP01", Lane.APPROVED, None)
 
@@ -339,7 +211,8 @@ def test_missing_stamp_refuses_and_names_the_work_package_and_the_override(repo:
     assert refusal is not None and refusal.code is BoundRefusalCode.APPROVAL_STAMP_MISSING
     text = refusal.render(_SLUG)
     assert text.startswith("APPROVAL_STAMP_MISSING: ")
-    assert "WP01" in text and _LANE in text and f"{ATTEST_APPROVED_FLAG} WP01" in text
+    assert "WP01" in text and _LANE in text and f"move-task WP01 --to in_progress --mission {_SLUG}" in text
+    assert "--attest" not in text
 
 
 def test_stamp_not_on_lane_refuses_and_names_the_stamp(repo: _Repo) -> None:
@@ -380,7 +253,6 @@ def test_several_work_packages_render_one_line_each_and_one_recovery_block() -> 
 
     assert text.startswith("APPROVAL_STAMP_MISSING: WP01 (lane-a) has no approval stamp (the lane commit recorded when review approved it)")
     assert max(map(len, text.splitlines())) < 500 and text.count("approval stamp (the lane commit") == 1
-    assert text.count(f"{ATTEST_APPROVED_FLAG} ") == 12 and text.count("spec-kitty consolidate --mission demo-mission ") == 1
     assert [wp for wp in unstamped if f"{wp} (lane-a) has no approval stamp" not in text] == []
     assert "\nLANE_MOVED_AFTER_APPROVAL: branch 'branch-b' (lane-b carries WP13, WP14, WP15) holds content" in text
     assert "see one with `git show ccccccc`" in text
@@ -410,7 +282,7 @@ def test_a_later_approval_of_a_lane_that_took_this_lane_in_covers_its_late_commi
     work_packages = {"WP01": served_row("approved"), "WP02": served_row("approved")}
 
     def lane_a_refusal() -> BoundRefusal | None:
-        anchors = tuple(approval_stamp_anchors(repo.events, lanes, work_packages, frozenset()))
+        anchors = tuple(approval_stamp_anchors(repo.events, lanes, work_packages, frozenset(), FOUNDATION_ACCEPTING))
         return repo.check(_Setup(anchors=anchors))
 
     control = lane_a_refusal()
@@ -432,6 +304,7 @@ def test_unresolvable_claim_base_fails_closed_instead_of_passing(repo: _Repo) ->
             lane_id=_LANE,
             branch=_BRANCH,
             approved_wp_ids=("WP01",),
+            accepting=FOUNDATION_ACCEPTING,
             claim_base="no-such-base-xyz",
             anchors=(),
             is_bookkeeping=_is_bookkeeping,
@@ -625,7 +498,7 @@ def test_claim_refuses_when_the_event_log_cannot_be_read(tmp_path: Path, monkeyp
         raise StoreError("status.events.jsonl is unreadable")
 
     mission = build_lanes_mission(tmp_path)
-    monkeypatch.setattr("specify_cli.status.read_events", _unreadable)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", _unreadable)
 
     claim = _claim(mission)
 
@@ -764,9 +637,6 @@ def test_bound_anchor_shas_leave_out_a_reference_that_does_not_resolve(repo: _Re
         pytest.param(
             Lane.APPROVED, None, "WP01", "WP01's approval; `spec-kitty consolidate` will refuse it (APPROVAL_STAMP_MISSING)", id="unstamped-code-lane-approval"
         ),
-        pytest.param(
-            Lane.DONE, None, "WP01", "WP01's approval; `spec-kitty consolidate` will refuse it (APPROVAL_STAMP_MISSING)", id="unstamped-review-straight-to-done"
-        ),
         pytest.param(Lane.APPROVED, "a" * 40, "WP01", None, id="stamped-approval"),
         pytest.param(Lane.IN_PROGRESS, None, "WP01", None, id="not-an-approval"),
         pytest.param(Lane.APPROVED, None, "WP99", None, id="work-package-on-no-lane"),
@@ -779,7 +649,7 @@ def test_unstamped_approval_warning_names_only_an_unstamped_code_lane_approval(
     holder = _Repo(Path("."))
     holder.event(wp_id, to_lane, stamp)
 
-    warning = bound.unstamped_approval_warning(holder.events[0], repo_root=mission.repo, mission_slug=mission.slug)
+    warning = bound.unstamped_approval_warning(holder.events[0], repo_root=mission.repo, feature_dir=mission.feature_dir, mission_slug=mission.slug)
 
     assert (warning is not None and expected is not None and expected in warning) or (warning is None and expected is None)
 
@@ -788,8 +658,8 @@ def test_unstamped_approval_warning_is_silent_when_the_lane_map_cannot_be_read_a
     holder = _Repo(Path("."))
     holder.event("WP01", Lane.APPROVED, None)
 
-    assert bound.unstamped_approval_warning(holder.events[0], repo_root=tmp_path / "no-repo", mission_slug="no-mission") is None
-    assert bound.unstamped_approval_warning(None, repo_root=tmp_path, mission_slug="no-mission") is None
+    assert bound.unstamped_approval_warning(holder.events[0], repo_root=tmp_path / "no-repo", feature_dir=tmp_path / "no-repo", mission_slug="no-mission") is None
+    assert bound.unstamped_approval_warning(None, repo_root=tmp_path, feature_dir=tmp_path, mission_slug="no-mission") is None
 
 
 def test_the_claim_names_a_late_commit_and_refuses_a_vanished_lane_for_its_absence(tmp_path: Path) -> None:
@@ -823,181 +693,3 @@ def test_the_claim_names_a_late_commit_and_refuses_a_vanished_lane_for_its_absen
     gone = refusal()
     assert gone is not None and f"created branch '{lane}' does not exist in git" in gone, gone
     assert "LANE_MOVED_AFTER_APPROVAL" not in gone and late[:7] not in gone, gone
-
-
-# ---------------------------------------------------------------------------
-# the forced-approval warning (#5721)
-# ---------------------------------------------------------------------------
-
-
-def _forced_event(holder: _Repo, **extra: Any) -> StatusEvent:
-    holder.event("WP01", Lane.APPROVED, "s2", **extra)
-    return holder.events[-1]
-
-
-def test_forced_approval_warning_names_a_forced_approval_that_records_no_review() -> None:
-    holder = _Repo(Path("."))
-    event = _forced_event(holder, **_forced_from("in_progress"))
-
-    warning = bound.forced_approval_warning(event, lambda: holder.events)
-
-    assert warning is not None and "forced approval of WP01 is not a review approval" in warning
-    assert "last review approval" in warning and "LANE_MOVED_AFTER_APPROVAL" in warning
-
-
-def test_a_forced_non_review_approval_prints_only_the_forced_warning(tmp_path: Path) -> None:
-    """Classified once: the forced warning already says an unstamped work package refuses, so the unstamped line is not repeated."""
-    mission = build_lanes_mission(tmp_path)
-    holder = _Repo(Path("."))
-    holder.event("WP01", Lane.APPROVED, None, **_forced_from("in_progress"))
-
-    warnings = bound.approval_warnings(holder.events[0], lambda: holder.events, repo_root=mission.repo, mission_slug=mission.slug)
-
-    assert len(warnings) == 1 and "is not a review approval" in warnings[0]
-
-
-@_REGRESSION
-def test_an_unstamped_arbiter_override_still_warns(tmp_path: Path) -> None:
-    """#5721: an arbiter override is a review approval, so the forced warning is silent and the unstamped warning must print."""
-    mission = build_lanes_mission(tmp_path)
-    holder = _Repo(Path("."))
-    holder.event("WP01", Lane.PLANNED, None, **_REJECTION)
-    holder.event("WP01", Lane.APPROVED, None, force=True, from_lane=Lane.PLANNED)
-    override = holder.events[-1]
-
-    warnings = bound.approval_warnings(override, lambda: holder.events, repo_root=mission.repo, mission_slug=mission.slug)
-
-    assert len(warnings) == 1 and "APPROVAL_STAMP_MISSING" in warnings[0]
-    assert bound.unstamped_approval_warning(override, repo_root=mission.repo, mission_slug=mission.slug) is not None
-
-
-def test_an_unclassifiable_forced_approval_falls_back_to_the_unstamped_warning(tmp_path: Path) -> None:
-    """When the log cannot be read the forced warning is silent, so an unstamped approval still warns."""
-    mission = build_lanes_mission(tmp_path)
-    holder = _Repo(Path("."))
-    holder.event("WP01", Lane.APPROVED, None, **_forced_from("in_progress"))
-
-    def unreadable() -> list[StatusEvent]:
-        raise OSError("log gone")
-
-    warnings = bound.approval_warnings(holder.events[0], unreadable, repo_root=mission.repo, mission_slug=mission.slug)
-
-    assert len(warnings) == 1 and "APPROVAL_STAMP_MISSING" in warnings[0]
-    assert bound.approval_warnings(None, unreadable, repo_root=mission.repo, mission_slug=mission.slug) == []
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        pytest.param(_REVIEWED_FORCE, id="review-result-after-a-genuine-claim"),
-        pytest.param({"force": True, "from_lane": Lane.APPROVED, "metadata": {ATTESTATION_KEY: bound.APPROVED_REVIEWED}}, id="attestation"),
-        pytest.param({"force": False, "from_lane": Lane.IN_REVIEW}, id="unforced"),
-    ],
-)
-def test_forced_approval_warning_is_silent_for_a_review_or_an_unforced_approval(extra: dict[str, Any]) -> None:
-    holder = _Repo(Path("."))
-    lane, stamp, metadata, actor, claim = _GENUINE_CLAIM
-    holder.event("WP01", Lane(lane), stamp, actor=actor, metadata=metadata, **claim)
-    event = _forced_event(holder, **extra)
-
-    assert bound.forced_approval_warning(event, lambda: holder.events) is None
-
-
-@_REGRESSION
-@pytest.mark.parametrize(
-    ("claim", "extra"),
-    [
-        pytest.param(_GENUINE_CLAIM, _EXPLICIT_APPROVAL_REF, id="explicit-approval-ref"),
-        pytest.param(_FORCED_CLAIM, _REVIEWED_FORCE, id="review-result-after-a-forced-in-review-entry"),
-    ],
-)
-def test_forced_approval_warning_names_a_stated_reference_and_a_forced_review_entry(
-    claim: tuple[str, str | None, dict[str, str], str, dict[str, Any]], extra: dict[str, Any]
-) -> None:
-    """#5721: neither a typed reference nor a review_result after a forced entry into in_review is a review."""
-    holder = _Repo(Path("."))
-    lane, stamp, metadata, actor, claim_extra = claim
-    holder.event("WP01", Lane(lane), stamp, actor=actor, metadata=metadata, **claim_extra)
-    event = _forced_event(holder, **extra)
-
-    warning = bound.forced_approval_warning(event, lambda: holder.events)
-
-    assert warning is not None and "is not a review approval" in warning
-
-
-def test_a_force_override_reference_is_not_review_evidence() -> None:
-    """#5721: ``_approval_evidence`` falls back to ``force-override`` when no ``--approval-ref`` is given."""
-    holder = _Repo(Path("."))
-    evidence = DoneEvidence(review=ReviewApproval(reviewer=_DETECTED_REVIEWER, verdict="approved", reference="force-override"))
-    event = _forced_event(holder, force=True, from_lane=Lane.FOR_REVIEW, evidence=evidence)
-
-    warning = bound.forced_approval_warning(event, lambda: holder.events)
-
-    assert warning is not None and "is not a review approval" in warning
-
-
-def test_forced_approval_warning_is_silent_for_an_arbiter_override_and_when_the_log_is_unreadable() -> None:
-    holder = _Repo(Path("."))
-    holder.event("WP01", Lane.PLANNED, None, **_REJECTION)
-    override = _forced_event(holder, force=True, from_lane=Lane.PLANNED)
-
-    def unreadable() -> list[StatusEvent]:
-        raise OSError("log gone")
-
-    assert bound.forced_approval_warning(override, lambda: holder.events) is None
-    assert bound.forced_approval_warning(_forced_event(_Repo(Path(".")), **_forced_from("approved")), unreadable) is None
-    assert bound.forced_approval_warning(None, lambda: []) is None
-
-
-def test_forced_approval_warning_never_fails_on_an_event_it_cannot_classify(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The warning is advisory and printed after the move landed: a classification error is no warning (#5721)."""
-    event = _forced_event(_Repo(Path(".")), **_forced_from("approved"))
-
-    def broken(*_args: object, **_kwargs: object) -> bool:
-        raise ValueError("not a valid Lane")
-
-    monkeypatch.setattr(bound, "_is_forced_review_approval", broken)
-    assert bound.forced_approval_warning(event, lambda: []) is None
-
-
-def test_move_task_prints_the_forced_approval_warning_on_stderr(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    from types import SimpleNamespace
-
-    from specify_cli.cli.commands.agent import tasks as tasks_module
-    from specify_cli.cli.commands.agent.tasks_move_task_executor import _mt_warn_approval
-
-    holder = _Repo(Path("."))
-    event = _forced_event(holder, **_forced_from("in_progress"))
-    monkeypatch.setattr(tasks_module, "read_events_transactional", lambda **_: holder.events)
-    monkeypatch.setattr(bound, "_maps_to_code_lane", lambda *_args: True)
-    state: Any = SimpleNamespace(event=event, feature_dir=Path("."), mission_slug=_SLUG, main_repo_root=Path("."), owned=None)
-
-    _mt_warn_approval(state)
-
-    captured = capsys.readouterr()
-    assert "forced approval of WP01 is not a review approval" in captured.err and captured.out == ""
-
-    state.event = None
-    _mt_warn_approval(state)
-    assert capsys.readouterr().err == ""
-
-
-def test_approval_warnings_never_fail_on_an_event_they_cannot_classify() -> None:
-    """The warnings are advisory and printed after the move landed: an unclassifiable event is no warning (#5721)."""
-    from types import SimpleNamespace
-    from typing import cast
-
-    odd_event = cast(StatusEvent, SimpleNamespace(wp_id="WP01", to_lane="approved"))  # no force / evidence / policy_metadata
-    assert bound.approval_warnings(odd_event, lambda: [], repo_root=Path("."), mission_slug="m") == []
-
-
-def test_approval_warnings_are_silent_outside_a_code_lane(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A lane that is not bounded (a ``lanes`` planning lane, or a ``single_branch`` Mission with no minted Mission branch) gets neither warning (#5721, #7283)."""
-    holder = _Repo(Path("."))
-    event = _forced_event(holder, **_forced_from("in_progress"))
-
-    monkeypatch.setattr(bound, "_maps_to_code_lane", lambda *_args: True)
-    assert bound.approval_warnings(event, lambda: holder.events, repo_root=Path("."), mission_slug=_SLUG)
-
-    monkeypatch.setattr(bound, "_maps_to_code_lane", lambda *_args: False)
-    assert bound.approval_warnings(event, lambda: holder.events, repo_root=Path("."), mission_slug=_SLUG) == []

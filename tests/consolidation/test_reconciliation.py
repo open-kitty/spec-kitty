@@ -60,6 +60,7 @@ from specify_cli.consolidation.wp_attribution import (
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests.consolidation.approval_stamps import with_lane_head
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.operator_acts import attest_superseded
 from tests._support.status_seed import replace_status_rows, seed_status_rows, status_rows
 
 pytestmark = [pytest.mark.git_repo]
@@ -2798,7 +2799,7 @@ def test_claim_reads_the_event_log_exactly_once(tmp_path: Path, monkeypatch: pyt
     with the canceled-dependency and mixed-lane resolutions through one ``_ClaimEventLog``,
     so a mixed lane does not pay a second read. (Before #5668 a plain lane paid none.)
     """
-    from specify_cli.status import read_events as real_read_events
+    from specify_cli.status import read_event_stream as real_read_event_stream
 
     if mixed:
         repo, feature_dir, manifest, coord_base, _lane = _build_mixed_lane_entered_mission(tmp_path, wp01_approved_again=True)
@@ -2810,9 +2811,9 @@ def test_claim_reads_the_event_log_exactly_once(tmp_path: Path, monkeypatch: pyt
 
     def _counting_read(read_dir: Path) -> object:
         reads.append(read_dir)
-        return real_read_events(read_dir)
+        return real_read_event_stream(read_dir)
 
-    monkeypatch.setattr("specify_cli.status.read_events", _counting_read)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", _counting_read)
     claim = build_approved_wp_set(repo, feature_dir, manifest, coord_base_ref=coord_base, excluded_canceled_wp_ids=canceled)
     assert claim.refusal is None
     assert len(reads) == 1
@@ -2833,7 +2834,7 @@ def test_mixed_lane_wiring_events_unreadable_refuses(tmp_path: Path, monkeypatch
     def _refused(_dir: Path) -> list[object]:
         raise StatusReadRefused(CoreReadCode.LEDGER_UNREADABLE, "the ledger could not be read")
 
-    monkeypatch.setattr("specify_cli.status.read_events", _refused)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", _refused)
 
     work_packages = {"WP01": served_row("approved"), "WP02": served_row("canceled")}
     canceled_content, attested, refusal = _resolve_mixed_lane_canceled_content(
@@ -3076,19 +3077,10 @@ def test_fail_recovery_guidance_reflects_target_restoration() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _append_attestation(repo: Path, feature_dir: Path, wp_id: str = "WP02", *, seq: int = 99, lamport: int = 50, lane_head: str | None = None) -> None:
+def _append_attestation(repo: Path, feature_dir: Path, wp_id: str = "WP02", *, lane_head: str | None = None) -> None:
     """Append a valid attestation record (the shape ``canceled_attestation`` writes)."""
-    from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY, CANCELED_SUPERSEDED
-
-    event = _event(seq, wp_id, "canceled", "canceled", at="2026-01-03T00:00:00+00:00", lamport=lamport)
-    event.update(
-        actor="operator",
-        force=True,
-        reason="operator attests canceled content absent or superseded: checked",
-        reason_source="operator",
-        policy_metadata={ATTESTATION_KEY: CANCELED_SUPERSEDED, **({"lane_head": lane_head} if lane_head else {})},
-    )
-    _record(repo, feature_dir, [event], "attest")
+    attest_superseded(feature_dir, wp_id, lane_head=lane_head)
+    _commit_mission_dir(repo, feature_dir, "attest")
 
 
 def _reapprove_wp01(repo: Path, feature_dir: Path, lane_branch: str, *, lamport: int = 60) -> None:
@@ -3395,7 +3387,7 @@ def test_the_first_refusal_stands_alone_when_the_approval_bound_cannot_be_comput
     def unreadable(_dir: Path) -> list[object]:
         raise StoreError("corrupt line 3")
 
-    monkeypatch.setattr("specify_cli.status.read_events", unreadable)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", unreadable)
     bound = reconciliation._BoundVerdict(refusal="bound")
     assert reconciliation._compound_refusal("first", lambda: bound, reconciliation._ClaimEventLog(feature_dir, manifest)) == "first"
 

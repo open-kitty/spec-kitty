@@ -27,8 +27,6 @@ from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from specify_cli.consolidation.approved_bound import APPROVED_REVIEWED, ATTEST_APPROVED_FLAG
-from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
 from specify_cli.consolidation.state import lane_tip_cas_ok
 from tests._support.status_seed import status_rows
 from tests.consolidation import characterization_support as cs
@@ -41,11 +39,8 @@ __all__ = [
     "Builder",
     "advance_dependency_lane",
     "advance_lane_into_dependency",
-    "attest_args",
-    "attestation_count",
     "recorded_history",
     "branch_tips",
-    "build_attested_bound_lane_with_dependency",
     "build_bound_lane_with_dependency",
     "build_canceled_lane_on_approved_dependency",
     "build_mixed_lane_with_dependency",
@@ -99,7 +94,7 @@ def branch_tips(mission: cs.ShapeMission) -> dict[str, str]:
 
 
 def _unmovable_tips(mission: cs.ShapeMission) -> dict[str, str]:
-    """The target and lane tips: what no step before the first lane merge may move (an attestation moves only the Mission branch)."""
+    """The target and lane tips: what no step before the first lane merge may move."""
     return {name: tip for name, tip in branch_tips(mission).items() if name != "mission"}
 
 
@@ -113,15 +108,8 @@ def reflogs(mission: cs.ShapeMission) -> dict[str, list[str]]:
 
 
 def recorded_history(mission: cs.ShapeMission) -> list[dict[str, Any]]:
-    """The Mission's recorded history: an unrecorded attestation leaves it identical."""
+    """The Mission's recorded history: a refused run leaves it identical."""
     return status_rows(mission.feature_dir)
-
-
-def attestation_count(mission: cs.ShapeMission, wp_id: str) -> int:
-    """How many ``approved_reviewed`` attestations the ledger holds for *wp_id*."""
-    return sum(
-        1 for event in recorded_history(mission) if event.get("wp_id") == wp_id and (event.get("policy_metadata") or {}).get(ATTESTATION_KEY) == APPROVED_REVIEWED
-    )
 
 
 # --------------------------------------------------------------------------- builders (coordination topology: tips are frozen)
@@ -167,22 +155,6 @@ def build_canceled_lane_on_approved_dependency(tmp_path: Path) -> cs.ShapeMissio
     return mission
 
 
-def build_attested_bound_lane_with_dependency(tmp_path: Path) -> cs.ShapeMission:
-    """Consumer 4: lane-b (WP02, depends on approved lane-a) whose approval carries no stamp, so the first run attests it.
-
-    The stamp is stripped with the corpus's stamp axis (``apply_stamp(..., "missing")``), the production shape of an
-    approval recorded before the stamp existed; the operator then attests WP02 (``--attest-approved-reviewed``).
-    """
-    mission = build_bound_lane_with_dependency(tmp_path)
-    with fixture_phase():
-        cs.apply_stamp(mission, "missing")
-    return mission
-
-
-def attest_args(wp_id: str, reason: str) -> tuple[str, ...]:
-    return (ATTEST_APPROVED_FLAG, wp_id, "--attest-reason", reason)
-
-
 # --------------------------------------------------------------------------- the interrupted state
 
 
@@ -200,7 +172,7 @@ def frozen_resume_state(mission: cs.ShapeMission, dependency_wp: str, *extra: st
     Preconditions checked on the record the killed run left (read only): ``pre_interrupt_lane_tips`` holds the
     dependency lane's created branch at the tip it had before the kill, ``pre_mutation_coord_sha`` is set, no work
     package was consolidated, and neither the target (tip and reflog) nor a lane branch moved. The Mission
-    (coordination) branch is not checked: an operator attestation the run records commits to it, legitimately. The
+    (coordination) branch is not checked here. The
     stale global merge lock is removed by the driver, as the operator is told to.
     """
     branch = mission.lane_branches[dependency_wp]

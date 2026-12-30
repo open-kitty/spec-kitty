@@ -66,7 +66,7 @@ AUTHORITY_NOT_HELD = "AUTHORITY_NOT_HELD"
 AUTHORITY_SOURCE_UNAVAILABLE = "AUTHORITY_SOURCE_UNAVAILABLE"
 
 Actor = str | Mapping[str, str | None]
-Origin = Literal["edge", "step"]
+Origin = Literal["edge", "step", "act"]
 
 
 class Basis(enum.StrEnum):
@@ -86,13 +86,15 @@ class Holding(enum.Enum):
 
 @dataclass(frozen=True)
 class AuthorityRequirement:
-    """A kind of authority a decision requires, and what requires it: an edge (``"a -> b"``) or a step (its id)."""
+    """A kind of authority a decision requires, and what requires it: an edge (``"a -> b"``), a step (its id) or an operator's act (named in words)."""
 
     kind: str
     origin: Origin
     subject: str
 
     def describe(self) -> str:
+        if self.origin == "act":
+            return self.subject
         return f"the edge {self.subject}" if self.origin == "edge" else f"step {self.subject!r}"
 
 

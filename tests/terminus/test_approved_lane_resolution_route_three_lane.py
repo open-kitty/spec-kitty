@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation.approved_bound import approval_stamp
 from specify_cli.consolidation.reconciliation_verifier import MergeOutcomeVerifier, VerifyResult
 from specify_cli.lanes.worktree_allocator import DependencyLaneMergeConflictError
@@ -148,7 +149,7 @@ def build_clean_lanes_mission(tmp_path: Path, mid8: str) -> RouteMission:
     merged = subprocess.run(["git", "merge-tree", "--write-tree", lane_a, lane_b], cwd=str(route.repo), capture_output=True, text=True, check=False)
     assert merged.returncode == 0, f"fixture: lane-a and lane-b must merge cleanly: {merged.stdout}{merged.stderr}"
     assert all(path.exists() for path in (route.checkouts[LANE_A], route.checkouts[LANE_B])), "fixture: both lane checkouts exist"
-    assert approval_stamp(events(route), "WP02") == git_rev(route.repo, lane_b), "fixture: WP02 re-approved at lane-b's tip"
+    assert approval_stamp(events(route), "WP02", FOUNDATION_ACCEPTING) == git_rev(route.repo, lane_b), "fixture: WP02 re-approved at lane-b's tip"
     assert lane_of(route, "WP02") == "approved"
     return route
 
@@ -312,7 +313,7 @@ def _incorporate(route: RouteMission, argv: Sequence[str], text: str) -> str | N
     result = run_printed(route, argv)
     assert result.returncode in (0, 3), output(result)  # 3: WP08's conflict exit, the merge is left in progress
     sibling = argv[list(argv).index("--incorporate") + 1]
-    stamp = approval_stamp(events(route), route.wp_of_lane[sibling])
+    stamp = approval_stamp(events(route), route.wp_of_lane[sibling], FOUNDATION_ACCEPTING)
     if result.returncode == 3:
         assert git_rev(checkout, "MERGE_HEAD") == stamp, f"the incorporation merges {sibling} at its approval stamp"
         return resolve_conflict(checkout, text)
@@ -443,7 +444,7 @@ def test_three_lane_dependent_stamp_does_not_excuse_unreviewed_merge(tmp_path: P
 
     lane_c_approval = approval_event(route, "WP03")
     assert lane_c_approval.force is False and actor_full_identity(lane_c_approval.actor) == REVIEWER
-    lane_c_stamp = approval_stamp(events(route), "WP03")
+    lane_c_stamp = approval_stamp(events(route), "WP03", FOUNDATION_ACCEPTING)
     assert lane_c_stamp is not None and sha_reachable(route.repo, merge, lane_c_stamp), "precondition: lane-c's stamp reaches lane-b's merge"
     lane_b_stamps = [e.policy_metadata.get("lane_head") for e in events(route) if e.wp_id == "WP02" and str(e.to_lane) == "approved"]
     assert lane_b_stamps and not any(stamp and sha_reachable(route.repo, merge, str(stamp)) for stamp in lane_b_stamps), "precondition: no lane-b stamp reaches it"

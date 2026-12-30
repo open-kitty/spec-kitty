@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -179,6 +179,7 @@ def check_write_branch(
     lane_id: str,
     branch: str,
     approved_wp_ids: Iterable[str],
+    accepting: Collection[str],
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -210,6 +211,7 @@ def check_write_branch(
         lane_id=lane_id,
         branch=branch,
         approved_wp_ids=approved,
+        accepting=accepting,
         claim_base=claim_base,
         anchors=anchor_list,
         is_bookkeeping=is_bookkeeping,
@@ -241,6 +243,7 @@ def check_write_branch_windows(
     lane_id: str,
     branch: str,
     approved_wp_ids: Iterable[str],
+    accepting: Collection[str],
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -261,6 +264,7 @@ def check_write_branch_windows(
         lane_id=lane_id,
         branch=branch,
         approved_wp_ids=approved,
+        accepting=accepting,
         claim_base=claim_base,
         anchors=anchors,
         is_bookkeeping=is_bookkeeping,
@@ -402,6 +406,7 @@ def check_lane_windows(
     lane_id: str,
     branch: str,
     approved_wp_ids: Iterable[str],
+    accepting: Collection[str],
     claim_base: str,
     exemption_anchors: Iterable[str],
     windows: Sequence[ApprovalWindow],
@@ -441,6 +446,7 @@ def check_lane_windows(
         lane_id=lane_id,
         branch=branch,
         approved_wp_ids=approved_wp_ids,
+        accepting=accepting,
         claim_base=claim_base,
         anchors=anchors,
         is_bookkeeping=is_bookkeeping,

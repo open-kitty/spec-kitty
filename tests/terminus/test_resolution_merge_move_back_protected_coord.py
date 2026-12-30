@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation.approved_bound import approval_stamp
 from tests.terminus.approved_lane_route_support import (
     IMPLEMENTER,
@@ -106,7 +107,7 @@ def test_printed_recovery_lands_the_mission_on_a_protected_main_coordination_mis
     assert submitted.returncode == 0, output(submitted)
     review_output, approved = independent_approval(route, "WP02")
     assert approved.returncode == 0, f"{review_output}\n{output(approved)}"
-    stamp = approval_stamp(events(route), "WP02")
+    stamp = approval_stamp(events(route), "WP02", FOUNDATION_ACCEPTING)
     assert stamp is not None and sha_reachable(route.repo, merge, stamp), "the re-approval stamp reaches the resolution merge"
 
     code, landed = consolidate(route, strategy)

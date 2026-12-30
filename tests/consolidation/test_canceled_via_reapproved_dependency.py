@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from tests._support.standing import served_row
 from specify_cli.consolidation import reconciliation_canceled as rc
 from specify_cli.consolidation.approved_bound import approval_stamp
@@ -98,7 +99,7 @@ def _require_shape(mission: cs.ShapeMission, merge_commit: str, *, reapproved: b
     require(approved_blob.strip() != canceled_blob, "C's canceled blob must differ from any blob approved WP01 authored")
 
     events = _wp01_events(mission)
-    stamp = approval_stamp(events, "WP01")
+    stamp = approval_stamp(events, "WP01", FOUNDATION_ACCEPTING)
     require(stamp is not None, "WP01's newest approval must be a stamped review approval")
     assert stamp is not None
     newest = [e for e in events if _is_approval(e)][-1]

@@ -26,7 +26,6 @@ from specify_cli.status import claim_policy_metadata, start_implementation_statu
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.ansi import strip_ansi
 from tests._support.mission_definition import ensure_recorded_lifecycle, record_without_land
-from tests._support.status_seed import status_rows
 from tests.status.conftest import seed_wp_to_planned
 
 pytestmark = pytest.mark.fast
@@ -395,56 +394,3 @@ def test_emit_allows_for_review_with_lane_commit(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert _extract_json(result.output)["to_lane"] == "for_review"
-
-
-@pytest.mark.regression
-def test_emit_prints_the_forced_approval_warning(tmp_path: Path, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#5721: ``agent status emit`` prints the forced-approval line through ``approval_warnings``.
-
-    The fixture has no lane map; the warnings speak only for a code lane, so the lookup is stubbed.
-    """
-    from specify_cli.consolidation import approved_bound
-
-    monkeypatch.setattr(approved_bound, "_maps_to_code_lane", lambda *_args: True)
-    _walk_to_in_review(tmp_path, feature_dir)
-    result = _emit(
-        tmp_path,
-        "--to",
-        "approved",
-        "--force",
-        "--reason",
-        "operator restamp",
-        "--evidence-json",
-        json.dumps({"review": {"reviewer": "ops", "verdict": "approved", "reference": "PR#9"}}),
-    )
-
-    assert result.exit_code == 0, result.output
-    assert "forced approval of WP01 is not a review approval" in strip_ansi(result.stderr)
-
-
-def test_emit_prints_no_forced_approval_warning_for_a_review_verdict(tmp_path: Path, feature_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.consolidation import approved_bound
-
-    monkeypatch.setattr(approved_bound, "_maps_to_code_lane", lambda *_args: True)
-    _walk_to_in_review(tmp_path, feature_dir)
-
-    verdict = json.dumps({"reviewer": "alice", "verdict": "approved", "reference": "PR#1"})
-    result = _emit(tmp_path, "--to", "approved", "--review-result-json", verdict)
-
-    assert result.exit_code == 0, result.output
-    assert "not a review approval" not in strip_ansi(result.stderr)
-
-
-def test_emit_rejection_records_the_reviewer_role(tmp_path: Path, feature_dir: Path) -> None:
-    """#8099: an ``emit`` that records a review verdict records its actor as the reviewer."""
-    seed_wp_to_planned(feature_dir, "WP01", slug=MISSION_SLUG)
-    for lane in ("claimed", "in_progress", "for_review", "in_review"):
-        assert _emit(tmp_path, "--to", lane).exit_code == 0
-
-    verdict = json.dumps({"reviewer": "test-agent", "verdict": "changes_requested", "reference": "review:WP01"})
-    rejected = _emit(tmp_path, "--to", "planned", "--force", "--reason", "rework", "--review-ref", "review:WP01", "--review-result-json", verdict)
-
-    assert rejected.exit_code == 0, rejected.output
-    last = [row for row in status_rows(feature_dir) if "to_lane" in row][-1]
-    assert (last["from_lane"], last["to_lane"]) == ("in_review", "planned")
-    assert last["actor"]["role"] == "reviewer", last["actor"]

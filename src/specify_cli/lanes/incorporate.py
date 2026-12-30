@@ -48,7 +48,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.compute import is_planning_lane, is_repo_root_lane
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.stale_check import AGENT_PLACEHOLDER
-from specify_cli.status import Lane, StatusEvent, will_not_land
+from specify_cli.status import InnerStateChanged, Lane, StatusEvent, will_not_land
 
 if TYPE_CHECKING:
     from specify_cli.consolidation.wp_attribution import Unattributable
@@ -175,7 +175,7 @@ def _sibling_lane(manifest: LanesManifest, own_lane_id: str, sibling_lane_id: st
     return sibling
 
 
-def _approved_stamps(events: Sequence[StatusEvent], work_packages: Mapping[str, Mapping[str, Any]], lane: ExecutionLane) -> dict[str, str]:
+def _approved_stamps(status: _MissionStatus, lane: ExecutionLane) -> dict[str, str]:
     """``{wp_id: newest approval stamp}`` of *lane*'s approved or done work packages; refuse an unstamped one.
 
     Approved membership is the gate's one predicate (``reconciliation_authorship.approved_wp_ids``, squad-3 A5).
@@ -183,10 +183,10 @@ def _approved_stamps(events: Sequence[StatusEvent], work_packages: Mapping[str, 
     from specify_cli.consolidation.approved_bound import approval_stamp
     from specify_cli.consolidation.reconciliation_authorship import approved_wp_ids
 
-    approved = approved_wp_ids(lane, work_packages)
+    approved = approved_wp_ids(lane, status.work_packages)
     if not approved:
         raise IncorporateRefused(IncorporateCode.NO_APPROVAL_STAMP, f"{lane.lane_id} has no approved work package, so it has no approval stamp to incorporate.")
-    stamps = {wp: approval_stamp(events, wp) for wp in approved}
+    stamps = {wp: approval_stamp(status.events, wp, status.accepting) for wp in approved}
     unstamped = [wp for wp, stamp in stamps.items() if stamp is None]
     if unstamped:
         raise IncorporateRefused(
@@ -365,7 +365,7 @@ def _refuse_canceled_content_under_stamp(
     from specify_cli.consolidation.wp_attribution import Unattributable, resolve_canceled_wp
 
     events = status.events
-    attested = attestation_stamps(events)
+    attested = attestation_stamps(events, status.annotations)
     canceled = _canceled_wp_ids(status.work_packages, sibling.wp_ids)
     anchors = [anchor for wp in canceled if (anchor := attested.get(wp))]
     for wp_id in canceled:
@@ -405,7 +405,7 @@ def _resolve_sibling_stamp(
     attributes_source = committed_attributes_source(repo_root, manifest.target_branch)
     sibling = _sibling_lane(manifest, own_lane_id, sibling_lane_id)
     branch = lane_branch_name(mission_slug, sibling.lane_id, target_branch=manifest.target_branch)
-    stamps = _approved_stamps(status.events, status.work_packages, sibling)
+    stamps = _approved_stamps(status, sibling)
     stamp = _newest_stamp(repo_root, stamps, sibling.lane_id)
     _require_stamp_on_branch(repo_root, stamp, branch, sibling.lane_id)
     _refuse_canceled_content_under_stamp(
@@ -440,16 +440,29 @@ class _MissionStatus:
 
     events: Sequence[StatusEvent]
     work_packages: Mapping[str, Mapping[str, Any]]
+    #: The states the recorded lifecycle lands work from: a move into one is an acceptance.
+    accepting: frozenset[str]
+    annotations: Sequence[InnerStateChanged] = ()
 
 
 def _read_status(repo_root: Path, mission_slug: str) -> _MissionStatus:
     from specify_cli.coordination.surface_resolver import StatusReadPathNotFound, WorktreeRegistryUnavailable
-    from specify_cli.status import StoreError, materialize_status, read_status_events, resolve_status_read
+    from specify_cli.status import (
+        StoreError,
+        TransitionError,
+        accepted_states,
+        materialize_status,
+        read_status_stream,
+        resolve_status_read,
+        resolve_work_package_lifecycle,
+    )
 
     try:
         surface = resolve_status_read(repo_root, mission_slug)
-        return _MissionStatus(read_status_events(surface), materialize_status(surface).work_packages)
-    except (OSError, StoreError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable) as exc:
+        accepting = accepted_states(resolve_work_package_lifecycle(surface.parser_dir))
+        stream = read_status_stream(surface)
+        return _MissionStatus(stream.transitions, materialize_status(surface).work_packages, accepting, stream.annotations)
+    except (OSError, StoreError, TransitionError, ValueError, StatusReadPathNotFound, WorktreeRegistryUnavailable) as exc:
         raise IncorporateRefused(IncorporateCode.PROBE_FAILED, f"the status of {mission_slug} cannot be read: {exc}") from exc
 
 

@@ -528,7 +528,6 @@ def prepare_transition(
         readiness=readiness,
         wp_id=request.wp_id,
         asset_verdicts=asset_verdicts,
-        attestation=attestation_marker(request.policy_metadata),
         history=history,
         actor=request.actor,
         owned_change=owned_change,

@@ -30,7 +30,7 @@ from specify_cli.consolidation.reconciliation import Divergence, MergeOutcomeVer
 from specify_cli.consolidation.state import ConsolidationState, load_state
 from tests.terminus.conftest import CoordMission, blob_present_at
 from tests.terminus.foreign_commit_injection import branch_tip, git, land_foreign_commit
-from tests.terminus.post_approval_support import WP01_PATH, build_post_approval_mission, strip_approval_stamps
+from tests.terminus.post_approval_support import ATTEST_WP02, WP01_PATH, build_post_approval_mission, cancel_wp02
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -52,10 +52,6 @@ def _consolidate(mission: CoordMission, monkeypatch: pytest.MonkeyPatch, **flags
     monkeypatch.setenv("HOME", str(mission.home))
     monkeypatch.chdir(mission.repo)
     executor._run_lane_based_consolidation(mission.repo, mission.slug, push=False, delete_branch=None, remove_worktree=None, assume_yes=True, **flags)
-
-
-def _attest_flags() -> dict[str, Any]:
-    return {"attest_approved_reviewed": ("WP01",), "attest_reason": _REASON}
 
 
 def _first_attempt_leaves_a_record(mission: CoordMission, monkeypatch: pytest.MonkeyPatch, **flags: Any) -> str:
@@ -129,8 +125,8 @@ def _assert_refused_and_kept(mission: CoordMission, branch: str, foreign: str, o
 
 def _attestation_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[CoordMission, str]:
     mission = build_post_approval_mission(tmp_path, "coord")
-    strip_approval_stamps(mission, "WP01")
-    post = _first_attempt_leaves_a_record(mission, monkeypatch, **_attest_flags())
+    cancel_wp02(mission)
+    post = _first_attempt_leaves_a_record(mission, monkeypatch, **ATTEST_WP02)
     return mission, post
 
 
@@ -161,7 +157,7 @@ def test_foreign_commit_inside_the_attestation_step_refuses_the_claim(tmp_path: 
     _force_gate_fail(monkeypatch)
 
     with pytest.raises(typer.Exit) as excinfo:
-        _consolidate(mission, monkeypatch, **_attest_flags())
+        _consolidate(mission, monkeypatch, **ATTEST_WP02)
 
     output = " ".join(capsys.readouterr().out.split())
     foreign = seen["foreign"]
@@ -174,7 +170,7 @@ def test_attestation_step_positive_control_proceeds(tmp_path: Path, monkeypatch:
     seen = _attestation_then(monkeypatch, mission, land=False)
     observed = _observe_claim(monkeypatch, mission.coord_branch, mission.repo)
 
-    _consolidate(mission, monkeypatch, **_attest_flags())
+    _consolidate(mission, monkeypatch, **ATTEST_WP02)
 
     output = " ".join(capsys.readouterr().out.split())
     assert _CODE_LINE not in output, output

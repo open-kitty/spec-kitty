@@ -4,8 +4,7 @@ A commit-to-target ``single_branch`` Mission (STORED topology ``single_branch``,
 records ``policy_metadata.lane_head`` and ``policy_metadata.wp_window`` at the target head since #7578, so
 the review range has a recorded window on every topology. Consolidation verdicts must stay what they were
 before those stamps existed (operator ruling Q8, ADR ``2026-11-08-2`` Amendment 2026-11-12): the claim's
-canceled-work attribution, the ``--dependency-ref`` "names Mission work" guard and the
-``--attest-approved-reviewed`` validation read the Mission's status events through
+canceled-work attribution and the ``--dependency-ref`` "names Mission work" guard read the Mission's status events through
 :func:`consolidation_events`, the one consolidation event-loading door: it reads the log and drops both
 keys for such a Mission, and passes every other Mission's events through unchanged. Any other
 ``read_events*`` call in ``consolidation/`` is allowlisted, with a reason, in
@@ -30,12 +29,15 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, TypeVar
 
-from specify_cli.status import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY, WP_WINDOW_KEY, StatusEvent
+from specify_cli.status import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY, WP_WINDOW_KEY, InnerStateChanged, StatusEvent
 
 if TYPE_CHECKING:
     from specify_cli.lanes.models import LanesManifest
+
+#: A recorded move, or an annotation (an operator's act carries ``lane_head`` too).
+_Row = TypeVar("_Row", StatusEvent, InnerStateChanged)
 
 #: The ``policy_metadata`` keys consolidation ignores on a commit-to-target Mission's events (the
 #: #7802 pre-sync stamp travels with ``lane_head``, so it is dropped with it).
@@ -50,7 +52,7 @@ def is_commit_to_target_mission(feature_dir: Path) -> bool:
     return bool(is_commit_to_target_meta(load_meta_or_empty(feature_dir)))
 
 
-def without_window_stamps(event: StatusEvent) -> StatusEvent:
+def without_window_stamps(event: _Row) -> _Row:
     """*event* with ``lane_head``, ``lane_head_presync`` and ``wp_window`` removed from its ``policy_metadata`` (``None`` when nothing is left)."""
     metadata = event.policy_metadata
     if not metadata or WINDOW_STAMP_KEYS.isdisjoint(metadata):
@@ -81,7 +83,7 @@ def consolidation_events(feature_dir: Path, lanes_manifest: LanesManifest | None
     return without_shared_branch_stamps(read_events(feature_dir), feature_dir, lanes_manifest)
 
 
-def without_shared_branch_stamps(events: Sequence[StatusEvent], feature_dir: Path, lanes_manifest: LanesManifest | None) -> list[StatusEvent]:
+def without_shared_branch_stamps(events: Sequence[_Row], feature_dir: Path, lanes_manifest: LanesManifest | None) -> list[_Row]:
     """*events* as consolidation reads them: the rule :func:`consolidation_events` applies to a history already read."""
     if is_commit_to_target_mission(feature_dir):
         return [without_window_stamps(event) for event in events]

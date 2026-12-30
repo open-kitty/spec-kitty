@@ -64,7 +64,7 @@ remedy; #7891 tracks naming the tainting commit in the FAIL.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -161,25 +161,17 @@ def _planning_ownership(repo_root: Path, mission_slug: str, wp_ids: Sequence[str
 def _attested_canceled_wps(
     wp_ids: Sequence[str],
     work_packages: Mapping[str, Mapping[str, object]],
-    events: Callable[[], Sequence[Any] | None] | None,
+    attested: Callable[[], Collection[str]] | None,
 ) -> frozenset[str]:
-    """The canceled work packages of *wp_ids* that carry a still-valid canceled-superseded attestation (operator ruling, 2026-12-28).
+    """The work packages of *wp_ids* kept out of the landing that carry a still-valid attestation (operator ruling, 2026-12-28).
 
-    Read from the status log through the attestation's one reader
-    (:func:`~specify_cli.consolidation.canceled_attestation.attestation_stamps`, keyed on its
-    ``policy_metadata`` marker; a later governed transition voids it). Empty when no event reader
-    was given or the log cannot be read (fail closed: the lane then credits nothing).
+    *attested* names every work package with one (:meth:`_ClaimEventLog.attested`); it is asked only
+    when *wp_ids* holds kept-out work. Empty without it (fail closed: the lane then credits nothing).
     """
-    from specify_cli.consolidation.canceled_attestation import attestation_stamps
-
-    canceled = [wp for wp in wp_ids if will_not_land(work_packages.get(wp))]
-    if not canceled or events is None:
+    kept_out = [wp for wp in wp_ids if will_not_land(work_packages.get(wp))]
+    if not kept_out or attested is None:
         return frozenset()
-    log = events()
-    if log is None:
-        return frozenset()
-    attested = attestation_stamps(log)
-    return frozenset(wp for wp in canceled if wp in attested)
+    return frozenset(kept_out).intersection(attested())
 
 
 def _approved_planning_scope(
@@ -306,6 +298,7 @@ def _planning_scope(
     work_packages: Mapping[str, Mapping[str, object]],
     coord_base_ref: str,
     events: Callable[[], Sequence[Any] | None] | None,
+    attested: Callable[[], Collection[str]] | None = None,
 ) -> _PlanningScope | None:
     """The :class:`_PlanningScope` of a planning lane, or ``None`` when the lane authors nothing (fail closed).
 
@@ -313,8 +306,8 @@ def _planning_scope(
     start or end cannot be computed (:func:`_planning_window_starts`, :func:`_planning_window_ends`), or when a window's commits cannot be
     read. A scope whose every ``owned_files`` list is empty has no patterns and keeps today's range.
     """
-    attested = _attested_canceled_wps(lane.wp_ids, work_packages, events)
-    owned = _approved_planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, attested)
+    left_out = _attested_canceled_wps(lane.wp_ids, work_packages, attested)
+    owned = _approved_planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, left_out)
     if not owned:
         return None
     starts = _planning_window_starts(repo_root, lanes_manifest, lane, tuple(owned), events)
@@ -448,13 +441,15 @@ def _planning_walk(
     sb_window: tuple[str, str] | None,
     events: Callable[[], Sequence[Any] | None] | None = None,
     mission_base: str | None = None,
+    attested: Callable[[], Collection[str]] | None = None,
 ) -> _LaneAuthorshipWalk:
     """*lane*'s walk; the planning scope (:func:`_planning_scope`) is read only for a planning lane with no ``single_branch`` window.
 
     A scoped walk needs its taint spine from *mission_base* (:func:`_taint_spine`); without one
     the lane keeps today's range and authors nothing (fail closed).
     """
-    scope = _planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, events) if is_planning_lane(lane) and not sb_window else None
+    scoped_lane = is_planning_lane(lane) and not sb_window
+    scope = _planning_scope(repo_root, lanes_manifest, lane, work_packages, coord_base_ref, events, attested) if scoped_lane else None
     base, branch, patterns = _lane_walk_range(repo_root, lanes_manifest, lane, coord_base_ref, sb_window, scope.patterns if scope else ())
     taint = _taint_spine(repo_root, mission_base, base, branch) if patterns and scope is not None else None
     if scope is None or taint is None:

@@ -11,27 +11,16 @@ exempts the lane commits up to the attestation's own ``lane_head`` stamp from
 the closed-world check (operator decision
 ``01M3NR7QRXJBZXQR1B91XKY3JQ``).
 
-**Record shape — no event-schema change (C-001), one authority (C-002).** The
-attestation is a forced ``canceled -> canceled`` lane transition of the
-canceled WP, appended through the canonical transactional status seam
-(:func:`specify_cli.coordination.status_transition.emit_status_transition_transactional`),
-never hand-written. It carries:
+**Record shape.** The attestation is an operator's act about the work package
+(:mod:`specify_cli.coordination.operator_act`): an annotation in the Mission's ledger with the
+operator's reason, the authority it was made under, the branch head at that moment, and
+``policy_metadata[ATTESTATION_KEY] = CANCELED_SUPERSEDED``. It moves nothing: the work package keeps
+its state and the reason it ended there.
 
-* ``actor`` — the operator identity (the merge-time actor resolver);
-* ``reason`` — the operator's ``--attest-reason`` text (a forced transition
-  requires actor and reason, so both are enforced by the FSM itself);
-* ``reason_source = "operator"`` — keeps the WP an acceptable, operator-provenance
-  ending (``status_lanes.has_operator_provenance``);
-* ``at`` — the seam's own timestamp;
-* ``policy_metadata[ATTESTATION_KEY] = CANCELED_SUPERSEDED`` — the machine
-  marker, in the CLI-local ``policy_metadata`` sidecar that already carries the
-  ``lane_head`` stamp (the external ``StatusTransitionPayload`` never carries it).
-
-The gate reads it back from the same event log it already reads for
-attribution (:func:`attestation_stamps`); the latest attestation of a WP wins, so
-each re-attestation advances the stamp. An attestation is valid only
-while the WP stays in the same canceled stint: any later governed transition of
-that WP (reopened, re-canceled) voids it. Migration-synthesized events
+The gate reads it back from the same history it reads for attribution
+(:func:`attestation_stamps`); the latest attestation of a WP wins, so each re-attestation advances
+the stamp. An attestation is valid only until the WP moves again (reopened, or ended again): it
+covered the work the operator checked. Migration-synthesized events
 (``specify_cli.status.models.is_migration_actor``, FR-011) never void it.
 """
 
@@ -39,11 +28,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from specify_cli.status import Lane, StatusEvent, TransitionRequest, is_migration_event, stamp_of
-from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
+from specify_cli.coordination.operator_act import authorise, record_operator_act, standing_acts
+from specify_cli.status import LANE_HEAD_KEY, InnerStateChanged, StatusEvent, build_system_actor
 
 from .wp_attribution import UnattributableReason
+
+if TYPE_CHECKING:
+    from specify_cli.core.authority import AuthorityDecision
 
 #: ``policy_metadata`` key of the attestation marker.
 ATTESTATION_KEY = "attestation"
@@ -77,43 +70,22 @@ OVERRIDABLE_REASONS: frozenset[UnattributableReason] = frozenset(
         UnattributableReason.CONTESTED_COMMIT,
     }
 )
-#: Prefix of the recorded ``reason`` so the snapshot's cancellation reason says what it is.
-_REASON_PREFIX = "operator attests canceled content absent or superseded: "
 
 
 class AttestationError(ValueError):
     """An attestation request that cannot be recorded (operator-facing message)."""
 
 
-def is_canceled_superseded_attestation(event: StatusEvent) -> bool:
-    """True iff *event* is a valid FR-012 attestation record (see module docstring)."""
-    metadata = event.policy_metadata or {}
-    return (
-        str(event.from_lane) == Lane.CANCELED
-        and str(event.to_lane) == Lane.CANCELED
-        and event.reason_source == OPERATOR_REASON_SOURCE
-        and metadata.get(ATTESTATION_KEY) == CANCELED_SUPERSEDED
-        and not is_migration_event(event)
-    )
+def attestation_stamps(events: Sequence[StatusEvent], annotations: Sequence[InnerStateChanged]) -> dict[str, str | None]:
+    """Still-valid attestations: WP id -> its ``lane_head`` stamp.
 
-
-def attestation_stamps(events: Sequence[StatusEvent]) -> dict[str, str | None]:
-    """Still-valid attestations, from events in append order: WP id -> its ``lane_head`` stamp.
-
-    A later non-migration transition of the same WP (reopened, re-canceled)
-    voids the attestation: it covered the canceled stint the operator checked.
-    The stamp (the lane head when the attestation was recorded) bounds the
-    closed-world exemption in time: only lane commits reachable from it are
-    covered; a straggler committed afterwards is still checked. ``None`` when
-    no stamp could be taken — then nothing is exempted from the closed world.
+    The stamp (the lane head when the attestation was recorded) bounds the closed-world exemption in
+    time: only lane commits reachable from it are covered; a straggler committed afterwards is still
+    checked. ``None`` when no stamp could be taken: then nothing is exempted from the closed world.
     """
-    attested: dict[str, str | None] = {}
-    for event in events:
-        if is_canceled_superseded_attestation(event):
-            attested[event.wp_id] = stamp_of(event)
-        elif event.wp_id in attested and not is_migration_event(event):
-            del attested[event.wp_id]
-    return attested
+    acts = standing_acts(events, annotations, ATTESTATION_KEY, CANCELED_SUPERSEDED)
+    stamps = {wp_id: (act.policy_metadata or {}).get(LANE_HEAD_KEY) for wp_id, act in acts.items()}
+    return {wp_id: stamp if isinstance(stamp, str) and stamp else None for wp_id, stamp in stamps.items()}
 
 
 def validate_attestation_request(
@@ -124,9 +96,9 @@ def validate_attestation_request(
 ) -> tuple[str, ...]:
     """Return the de-duplicated WP ids to attest, or raise :class:`AttestationError`.
 
-    The reason is required and non-blank; every WP must be canceled with
-    operator provenance (the merge-side acceptable-cancel authority) — an
-    attestation for any other WP would override nothing and is refused.
+    The reason is required and non-blank; every WP must have ended without landing, by an
+    operator's decision (``done_bookkeeping.acceptably_canceled_wp_ids``) — an attestation
+    for any other WP would override nothing and is refused.
     """
     requested = tuple(dict.fromkeys(wp_ids))
     if not requested:
@@ -136,9 +108,14 @@ def validate_attestation_request(
     not_canceled = [wp_id for wp_id in requested if wp_id not in acceptably_canceled]
     if not_canceled:
         raise AttestationError(
-            f"{ATTEST_FLAG} applies only to a WP canceled with operator provenance; not canceled: {', '.join(not_canceled)}. Nothing was recorded."
+            f"{ATTEST_FLAG} applies only to a work package that an operator ended without landing; not one: {', '.join(not_canceled)}. Nothing was recorded."
         )
     return requested
+
+
+def authorise_attestations(wp_ids: Sequence[str], actor: str, repo_root: Path) -> tuple[AuthorityDecision, ...]:
+    """The authority each attestation is made under; refused by name (``AUTHORITY_NOT_HELD``) before any is recorded."""
+    return authorise([f"the attestation that {wp_id}'s work is absent or superseded" for wp_id in wp_ids], build_system_actor(actor), repo_root)
 
 
 def record_canceled_superseded_attestation(
@@ -148,35 +125,18 @@ def record_canceled_superseded_attestation(
     mission_slug: str,
     wp_id: str,
     reason: str,
-    actor: str,
-    retarget: tuple[str, str] | None = None,
-) -> StatusEvent:
-    """Record ONE attestation for *wp_id* through the canonical transactional seam.
-
-    *feature_dir* is the PRIMARY, meta-bearing mission dir (the transactional
-    shell resolves and commits to the coordination branch itself). Returns the
-    persisted event.
-
-    *retarget* (#7692): a consolidate retarget's ``(recorded, new)`` pair; the seam then lands
-    the attestation on the new target where it would land on the old one (a coordination-less
-    topology). ``None`` keeps today's destination.
-    """
-    from specify_cli.coordination.status_transition import emit_status_transition_transactional
-    from specify_cli.status import build_system_actor
-
-    request = TransitionRequest(
+    decision: AuthorityDecision,
+) -> InnerStateChanged:
+    """Record ONE attestation for *wp_id*, made under *decision*; *feature_dir* is the meta-bearing mission directory."""
+    return record_operator_act(
+        repo_root=repo_root,
         feature_dir=feature_dir,
         mission_slug=mission_slug,
         wp_id=wp_id,
-        to_lane=Lane.CANCELED,
-        actor=build_system_actor(actor),
-        repo_root=repo_root,
-        force=True,
-        reason=f"{_REASON_PREFIX}{reason.strip()}",
-        reason_source=OPERATOR_REASON_SOURCE,
-        policy_metadata={ATTESTATION_KEY: CANCELED_SUPERSEDED},
+        reason=reason,
+        marker={ATTESTATION_KEY: CANCELED_SUPERSEDED},
+        decision=decision,
     )
-    return emit_status_transition_transactional(request, retarget=retarget)
 
 
 def dry_run_attestation_notice(
@@ -206,6 +166,7 @@ __all__ = [
     "OVERRIDABLE_REASONS",
     "AttestationError",
     "attestation_stamps",
+    "authorise_attestations",
     "dry_run_attestation_notice",
     "record_canceled_superseded_attestation",
     "validate_attestation_request",

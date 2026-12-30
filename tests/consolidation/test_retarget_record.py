@@ -296,55 +296,6 @@ def test_coord_mission_writes_every_holder_and_keeps_the_coordination_status_sur
     assert _rev(m.repo, "main") == main_before
 
 
-# --- attestations under a retarget (orchestrator ruling (A)) ----------------------------------
-
-
-def test_attestation_without_the_mapping_targets_the_recorded_target(tmp_path: Path) -> None:
-    """Control: without ``retarget`` the door resolves the recorded ``main`` (the root checkout is on ``develop``)."""
-    from specify_cli.coordination import status_transition
-    from specify_cli.status import Lane, TransitionRequest
-
-    m = _lanes_onto_develop(tmp_path)
-    request = TransitionRequest(feature_dir=m.feature_dir, mission_slug=m.slug, wp_id="WP01", to_lane=Lane.APPROVED, actor="operator", repo_root=m.repo)
-    identity, _available = status_transition._resolve_transaction_entry(request, m.slug)
-
-    assert identity.destination_ref == "main"
-    assert status_transition._retargeted_identity(identity, ("main", "develop")).destination_ref == "develop"
-    assert status_transition._retargeted_identity(identity, None) is identity
-
-
-def test_attestation_mapping_leaves_a_coordination_destination_alone(tmp_path: Path) -> None:
-    from specify_cli.coordination import status_transition
-    from specify_cli.status import Lane, TransitionRequest
-
-    m = build_coord_mission(tmp_path)
-    request = TransitionRequest(feature_dir=m.feature_dir, mission_slug=m.slug, wp_id="WP01", to_lane=Lane.APPROVED, actor="operator", repo_root=m.repo)
-    identity, _available = status_transition._resolve_transaction_entry(request, m.slug)
-
-    assert identity.destination_ref == m.coord_branch
-    assert status_transition._retargeted_identity(identity, ("main", "develop")) is identity
-
-
-def test_executor_threads_the_retarget_into_every_attestation_recorder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from specify_cli.consolidation import approved_attestation, canceled_attestation
-
-    seen: list[tuple[str, object]] = []
-    monkeypatch.setattr(canceled_attestation, "validate_attestation_request", lambda wp_ids, *_a, **_k: tuple(wp_ids))
-    monkeypatch.setattr(canceled_attestation, "record_canceled_superseded_attestation", lambda **kw: seen.append(("canceled", kw["retarget"])))
-    monkeypatch.setattr(approved_attestation, "record_approved_reviewed_attestation", lambda **kw: seen.append(("approved", kw["retarget"])))
-    monkeypatch.setattr(executor, "_resolve_merge_actor", lambda *_a: "operator")
-    monkeypatch.setattr(executor, "placement_seam", lambda *_a: SimpleNamespace(read_dir=lambda _kind: tmp_path))
-    from specify_cli.consolidation import done_bookkeeping
-
-    monkeypatch.setattr(done_bookkeeping, "_resolve_merge_actor", lambda *_a: "operator")
-    pair = ("main", "develop")
-
-    executor._record_canceled_attestations(tmp_path, "m", wp_ids=("WP02",), reason="r", acceptably_canceled=frozenset({"WP02"}), retarget=pair)
-    executor._record_approved_attestations(tmp_path, "m", {"WP01": "approved"}, "r", retarget=pair)
-
-    assert seen == [("canceled", pair), ("approved", pair)]
-
-
 def test_run_retarget_pair_prefers_the_persisted_record(tmp_path: Path) -> None:
     assert executor._run_retarget_pair(tmp_path, "M", None) is None
     assert executor._run_retarget_pair(tmp_path, "M", _retarget_record(to="release")) == ("main", "release")

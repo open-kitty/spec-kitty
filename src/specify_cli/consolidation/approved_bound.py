@@ -3,8 +3,8 @@
 ``consolidate`` builds an approved work package's claim from the live lane tip. A
 commit added to the lane after review approved the work package therefore reads as
 approved authorship on every axis and lands under a "verified" banner. The approval
-stamp -- ``policy_metadata["lane_head"]`` of the work package's newest ``approved``
-event -- names the commit review saw. This module reads it (plan D-1) and checks one
+stamp -- ``policy_metadata["lane_head"]`` of the work package's newest move into a state
+its recorded lifecycle lands work from -- names the commit review saw. This module reads it (plan D-1) and checks one
 code lane against it (plan D-2):
 
 * an approved work package with no approval stamp refuses (``APPROVAL_STAMP_MISSING``);
@@ -16,8 +16,7 @@ code lane against it (plan D-2):
   clone at all gets its own remedy (push the lane from the reviewer's clone);
 * a content commit reachable from no approval stamp, from no anchor and not from the claim
   base refuses (``LANE_MOVED_AFTER_APPROVAL``). Nothing a canceled work package of the lane
-  does covers a commit (#5720): this module reads no event of a canceled work package and
-  no attestation, so a commit that work package made after the approval, in its own stamped
+  does covers a commit (#5720): this module reads no event of a canceled work package, so a commit that work package made after the approval, in its own stamped
   work window or not, refuses until the approved work package is approved again. The
   canceled-content checks then judge the lane the reviewer saw. The whole commit range is walked,
   never the first-parent spine: a late commit that arrives through a merge from a branch
@@ -32,7 +31,7 @@ state, no prompt. The claim builder calls it before any branch moves
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -41,7 +40,6 @@ from kernel.git import GitCommandError, tree_entry
 from specify_cli.core import git_ops
 from specify_cli.status import LANE_HEAD_KEY, LANE_HEAD_PRESYNC_KEY, StatusEvent, is_migration_event, stamp_of
 
-from .canceled_attestation import ATTESTATION_KEY
 from .git_probes import (
     GitProbeError,
     changed_paths_of,
@@ -58,18 +56,8 @@ from .wp_attribution import lane_exempt_commits
 
 logger = logging.getLogger(__name__)
 
-#: ``policy_metadata[ATTESTATION_KEY]`` value an operator attestation of an approval records.
-APPROVED_REVIEWED = "approved_reviewed"
-#: The CLI flag that lifts :attr:`BoundRefusalCode.APPROVAL_STAMP_MISSING` for one work package.
-ATTEST_APPROVED_FLAG = "--attest-approved-reviewed"
-
-_APPROVED_LANE = "approved"
-_DONE_LANE = "done"
-_IN_REVIEW_LANE = "in_review"
-_APPROVED_VERDICT = "approved"
 _MAX_NAMED_COMMITS = 3
 _SHORT_SHA = 7
-_ATTEST_REASON = '--attest-reason "<what you checked>"'
 _STAMP_NAME = "approval stamp"
 _STAMP_DEFINITION = f"{_STAMP_NAME} (the lane commit recorded when review approved it)"
 _COMMAND_INDENT = "  "
@@ -190,12 +178,6 @@ def move_back_command(wp_id: str, mission_slug: str) -> str:
     return f"spec-kitty agent tasks move-task {wp_id} --to in_progress --mission {mission_slug}"
 
 
-def attest_command(wp_ids: Sequence[str], mission_slug: str) -> str:
-    """One ``consolidate`` command attesting every work package of *wp_ids* (``APPROVAL_STAMP_MISSING`` only)."""
-    flags = " ".join(f"{ATTEST_APPROVED_FLAG} {wp_id}" for wp_id in wp_ids)
-    return f"spec-kitty consolidate --mission {mission_slug} {flags} {_ATTEST_REASON}"
-
-
 class _StampTerm:
     """Names the approval stamp: defined on first use, short after, so a text defines it once."""
 
@@ -230,15 +212,10 @@ def _missing_block(group: Sequence[BoundRefusal], mission: str, term: _StampTerm
             suffix = "." if findings else ", so the commit review approved cannot be determined."
             findings.append(f"{wp_id} ({refusal.lane_id}) has no {term()}{suffix}")
     wps = _distinct_wp_ids(group)
-    noun = "approval" if len(wps) == 1 else "approvals"
     return [
         f"{BoundRefusalCode.APPROVAL_STAMP_MISSING.value}: {findings[0]}",
         *findings[1:],
-        f"Recovery, either attest the {noun} after checking by hand that the lane holds only reviewed work:",
-        f"{_COMMAND_INDENT}{attest_command(wps, mission)}",
-        "or send " + (wps[0] if len(wps) == 1 else f"each of {', '.join(wps)}") + " back for review:",
-        *(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission)}" for wp_id in wps),
-        f"and, after approving {'it' if len(wps) == 1 else 'them'} again, re-run spec-kitty consolidate.",
+        *_send_back_recovery(wps, mission, "the lane is reviewed and the approval records its lane commit"),
     ]
 
 
@@ -355,133 +332,41 @@ def render_refusals(refusals: Sequence[BoundRefusal], mission_slug: str) -> str:
     return "\n".join(line for code in order for line in blocks[code](groups[code], mission_slug, term))
 
 
-def is_approved_reviewed_attestation(policy_metadata: Mapping[str, object] | None) -> bool:
-    """True iff *policy_metadata* (an event's, parsed or raw) marks an operator attestation of an approval, which is not a review.
+def _newest_approval(events: Sequence[StatusEvent], wp_id: str, accepting: Collection[str]) -> StatusEvent | None:
+    """*wp_id*'s newest acceptance: its last recorded move into a state of *accepting*, or ``None`` when it has none.
 
-    The one test of that marker, for every reader that must tell an attestation from a
-    review approval (the stamp readers here, the hollow-review merge gate).
+    *accepting* are the states the Mission's recorded lifecycle lands work from
+    (:func:`~specify_cli.status.accepted_states`). Every such move counts, a forced one too: who may
+    make it, and on what evidence, is the lifecycle's guards' business, decided when it was made.
+    A migration-synthesized event (FR-011) records no acceptance.
     """
-    return isinstance(policy_metadata, Mapping) and policy_metadata.get(ATTESTATION_KEY) == APPROVED_REVIEWED
+    return next((event for event in reversed(events) if event.wp_id == wp_id and event.to_lane in accepting and not is_migration_event(event)), None)
 
 
-def _is_approval_transition(event: StatusEvent) -> bool:
-    """True iff *event* is a move that can be a review's approval of a work package.
-
-    Two transitions are: ``-> approved``, and an unforced ``in_review -> done``, which the
-    state machine allows and which finishes a review that approved the work without the
-    ``approved`` stop (its stamp is the reviewed tip). The ``approved -> done`` record the
-    run itself writes is not one, and neither is a forced move to ``done``: neither is a
-    review. An operator attestation of an approval is read separately. A forced move to
-    ``approved`` is only a candidate: :func:`_is_forced_review_approval` decides it.
-    """
-    if str(event.to_lane) == _APPROVED_LANE:
-        return True
-    return str(event.to_lane) == _DONE_LANE and not event.force and str(event.from_lane) != _APPROVED_LANE
-
-
-def _entered_review_by_claim(earlier: Sequence[StatusEvent], wp_id: str) -> bool:
-    """True iff *wp_id*'s latest move into ``in_review`` in *earlier* is a reviewer's claim, i.e. not forced.
-
-    ``agent action review`` (and an unforced ``move-task --to in_review``) records the claim as an
-    unforced ``for_review -> in_review``. A forced move into ``in_review`` is the operator placing the
-    work package there; no reviewer claimed it (#5721).
-    """
-    entry = next((event for event in reversed(earlier) if event.wp_id == wp_id and str(event.to_lane) == _IN_REVIEW_LANE), None)
-    return entry is not None and not entry.force
-
-
-def _is_claimed_review_verdict(event: StatusEvent, earlier: Sequence[StatusEvent]) -> bool:
-    """True iff the forced *event* is a reviewer's approval verdict: a hop out of ``in_review`` that carries an
-    approved ``review_result``, after a review claim (:func:`_entered_review_by_claim`).
-
-    Nothing else the event carries is a review (#5721): an ``evidence.review`` reference (a typed
-    ``--approval-ref``, the synthetic ``auto-approval:`` token, or the ``review-cycle://`` pointer the
-    approval's own auto-committed artifact yields) and a reviewer name are written by the forced move itself.
-    """
-    result = event.review_result
-    return str(event.from_lane) == _IN_REVIEW_LANE and result is not None and result.verdict == _APPROVED_VERDICT and _entered_review_by_claim(earlier, event.wp_id)
-
-
-def _is_forced_review_approval(event: StatusEvent, earlier: Callable[[], Sequence[StatusEvent]]) -> bool:
-    """True iff the forced move to ``approved`` *event* is a review's approval (#5721).
-
-    Two are: a reviewer's verdict on a claimed review (:func:`_is_claimed_review_verdict`) and an
-    arbiter override of a rejection; both are judged on the log strictly before *event* (*earlier*
-    builds it). An approved-reviewed attestation is read before this is asked. Any other forced
-    move is the operator restamping the lane, which is no review.
-    """
-    # Lazy, like every consolidation -> review import (preflight's too): no consolidation
-    # module loads a review module at import time, and only a forced approval needs this one.
-    from specify_cli.review.arbiter import is_arbiter_override_history
-
-    log = earlier()
-    if _is_claimed_review_verdict(event, log):
-        return True
-    return bool(is_arbiter_override_history(log, event.wp_id, str(event.from_lane), _APPROVED_LANE, True))
-
-
-def _is_forced_approved_move(event: StatusEvent) -> bool:
-    return event.force and str(event.to_lane) == _APPROVED_LANE and not is_approved_reviewed_attestation(event.policy_metadata)
-
-
-def _is_approval(events: Sequence[StatusEvent], index: int) -> bool:
-    """True iff ``events[index]`` is an approval: the log before it only matters to a forced move to ``approved``."""
-    event = events[index]
-    if is_approved_reviewed_attestation(event.policy_metadata):
-        return True
-    if not _is_approval_transition(event):
-        return False
-    return not _is_forced_approved_move(event) or _is_forced_review_approval(event, lambda: events[:index])
-
-
-def _newest_approval(events: Sequence[StatusEvent], wp_id: str) -> StatusEvent | None:
-    """*wp_id*'s newest approval event, or ``None`` when it has none.
-
-    Walks *events* in append order. An approval is an approval transition
-    (:func:`_is_approval_transition`) or an operator attestation of an approval
-    (:data:`APPROVED_REVIEWED`, any ``to_lane``). The ``approved -> done`` event is
-    neither, so the restamp the run itself writes is never read; forced moves to ``done``
-    and migration-synthesized events (FR-011) never count. A forced move to ``approved``
-    that records no review (:func:`_is_forced_review_approval`) is skipped, so the newest
-    review approval stays the bound (#5721).
-    """
-    newest: StatusEvent | None = None
-    for index, event in enumerate(events):
-        if event.wp_id == wp_id and not is_migration_event(event) and _is_approval(events, index):
-            newest = event
-    return newest
-
-
-def newest_approval_event(events: Sequence[StatusEvent], wp_id: str) -> StatusEvent | None:
+def newest_approval_event(events: Sequence[StatusEvent], wp_id: str, accepting: Collection[str]) -> StatusEvent | None:
     """*wp_id*'s newest approval event (the one :func:`approval_stamp` reads), or ``None`` when it has none."""
-    return _newest_approval(events, wp_id)
+    return _newest_approval(events, wp_id, accepting)
 
 
-def approval_metadata(events: Sequence[StatusEvent], wp_id: str) -> Mapping[str, object] | None:
+def approval_metadata(events: Sequence[StatusEvent], wp_id: str, accepting: Collection[str]) -> Mapping[str, object] | None:
     """The ``policy_metadata`` of *wp_id*'s newest approval (the input of :func:`effective_stamp`), ``None`` when it has none."""
-    newest = _newest_approval(events, wp_id)
+    newest = _newest_approval(events, wp_id, accepting)
     return None if newest is None else newest.policy_metadata
 
 
-def approval_presync_stamp(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def approval_presync_stamp(events: Sequence[StatusEvent], wp_id: str, accepting: Collection[str]) -> str | None:
     """The ``lane_head_presync`` stamp of *wp_id*'s newest approval (#7802), ``None`` when it records none."""
-    return _recorded_sha(approval_metadata(events, wp_id), LANE_HEAD_PRESYNC_KEY)
+    return _recorded_sha(approval_metadata(events, wp_id, accepting), LANE_HEAD_PRESYNC_KEY)
 
 
-def approval_stamp(events: Sequence[StatusEvent], wp_id: str) -> str | None:
+def approval_stamp(events: Sequence[StatusEvent], wp_id: str, accepting: Collection[str]) -> str | None:
     """The ``lane_head`` stamp of *wp_id*'s newest approval, or ``None`` when it has none (plan D-1).
 
     The newest approval decides: an approval with no stamp yields ``None`` even when an
     older approval had one.
     """
-    newest = _newest_approval(events, wp_id)
+    newest = _newest_approval(events, wp_id, accepting)
     return None if newest is None else stamp_of(newest)
-
-
-def approval_is_attested(events: Sequence[StatusEvent], wp_id: str) -> bool:
-    """True iff *wp_id*'s newest approval is an operator attestation (:data:`APPROVED_REVIEWED`), not a review approval (plan D-5)."""
-    newest = _newest_approval(events, wp_id)
-    return newest is not None and is_approved_reviewed_attestation(newest.policy_metadata)
 
 
 def _maps_to_code_lane(repo_root: Path, mission_slug: str, wp_id: str) -> bool:
@@ -522,85 +407,30 @@ def _approval_is_bounded(repo_root: Path, mission_slug: str, wp_id: str) -> bool
         return False
 
 
-def unstamped_approval_warning(event: StatusEvent | None, *, repo_root: Path, mission_slug: str) -> str | None:
-    """The one-line warning for an approval that was persisted without an approval stamp, else ``None``.
+def unstamped_approval_warning(event: StatusEvent | None, *, repo_root: Path, feature_dir: Path, mission_slug: str) -> str | None:
+    """The one-line warning for an acceptance that was persisted without an approval stamp, else ``None``.
 
     The stamp is best-effort (the status pipeline never refuses a transition for want of
     one), while ``consolidate`` refuses an approved work package that has none. This is
     what the shells that persist an approval print, so the operator learns it at approval
     time. Only a work package whose approval is bounded (:func:`_approval_is_bounded`) is
     warned about: a ``lanes`` planning lane and a commit-to-target ``single_branch`` Mission
-    are never bounded.
+    are never bounded. Advisory, and printed after the move landed: whatever it cannot read is no warning.
     """
-    if event is None or not _is_approval_transition(event) or stamp_of(event) is not None:
+    from specify_cli.status import accepted_states, resolve_work_package_lifecycle
+
+    if event is None or stamp_of(event) is not None:
         return None
-    if not _approval_is_bounded(repo_root, mission_slug, event.wp_id):
+    try:
+        if event.to_lane not in accepted_states(resolve_work_package_lifecycle(feature_dir)) or not _approval_is_bounded(repo_root, mission_slug, event.wp_id):
+            return None
+    except Exception:
+        logger.debug("could not tell whether %s's move is an approval that needs a stamp", event.wp_id, exc_info=True)
         return None
     return (
         f"Warning: no lane head could be recorded for {event.wp_id}'s approval; `spec-kitty consolidate` will refuse it "
-        f"({BoundRefusalCode.APPROVAL_STAMP_MISSING.value}) until it is approved again or attested."
+        f"({BoundRefusalCode.APPROVAL_STAMP_MISSING.value}) until it is approved again."
     )
-
-
-def _log_before(events: Sequence[StatusEvent], event: StatusEvent) -> Sequence[StatusEvent]:
-    """The part of *events* strictly before *event* (all of it when *event* is not in the log)."""
-    for index, candidate in enumerate(events):
-        if candidate.event_id == event.event_id:
-            return events[:index]
-    return events
-
-
-def forced_approval_warning(event: StatusEvent | None, load_events: Callable[[], Sequence[StatusEvent]]) -> str | None:
-    """The one-line warning for a forced move to ``approved`` that records no review, else ``None`` (#5721).
-
-    Such a move is not a review approval, so it does not restamp the approval bound:
-    ``consolidate`` keeps the work package bound at its last review approval. Whether it is a
-    review is judged against the log strictly before *event*, read through *load_events*
-    (:func:`_is_forced_review_approval`); a log or an event that cannot be classified is no warning
-    (the warning is advisory and printed after the transition landed).
-    """
-    if event is None or not _is_forced_approved_move(event):
-        return None
-    try:
-        is_review = _is_forced_review_approval(event, lambda: _log_before(load_events(), event))
-    except Exception:
-        # Advisory only, printed after the transition landed: a log or an event it cannot
-        # classify never turns a recorded move into a failed command.
-        logger.debug("could not classify %s's forced approval", event.wp_id, exc_info=True)
-        return None
-    if is_review:
-        return None
-    return (
-        f"Warning: the forced approval of {event.wp_id} is not a review approval; `spec-kitty consolidate` still bounds "
-        f"{event.wp_id} at its last review approval (commits made since refuse with {BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL.value}), "
-        "and refuses it as unstamped when it has none."
-    )
-
-
-def approval_warnings(event: StatusEvent | None, load_events: Callable[[], Sequence[StatusEvent]], *, repo_root: Path, mission_slug: str) -> list[str]:
-    """The warning lines a shell prints after persisting *event*, classified once (#5668, #5721).
-
-    A forced approval that is not a review gets :func:`forced_approval_warning` only: that line
-    already says an unstamped work package refuses. Every other approval, an arbiter override
-    or a forced approval that could not be classified included, gets
-    :func:`unstamped_approval_warning` when it recorded no approval stamp. Neither line prints
-    for a work package whose approval is not bounded (:func:`_approval_is_bounded`): a
-    ``lanes`` planning lane and a commit-to-target ``single_branch`` Mission, which
-    ``consolidate`` does not bound, so it has nothing to say about them.
-    """
-    try:
-        if event is None or not _approval_is_bounded(repo_root, mission_slug, event.wp_id):
-            return []
-        forced = forced_approval_warning(event, load_events)
-        if forced is not None:
-            return [forced]
-        unstamped = unstamped_approval_warning(event, repo_root=repo_root, mission_slug=mission_slug)
-    except Exception:
-        # Advisory only, printed after the move landed: an event the shell cannot
-        # classify never turns a recorded transition into a failed command.
-        logger.debug("could not classify the approval warnings for a persisted event", exc_info=True)
-        return []
-    return [] if unstamped is None else [unstamped]
 
 
 def commits_beyond(repo_root: Path, tip: str, excluded: Sequence[str]) -> list[str]:
@@ -822,14 +652,14 @@ def resolves_commit(repo_root: Path, ref: str) -> bool:
     return True
 
 
-def approval_stamps(events: Sequence[StatusEvent], wp_ids: Iterable[str]) -> dict[str, str | None]:
+def approval_stamps(events: Sequence[StatusEvent], wp_ids: Iterable[str], accepting: Collection[str]) -> dict[str, str | None]:
     """``{wp_id: approval stamp or None}`` for *wp_ids*, in the given order (:func:`approval_stamp` each)."""
-    return {wp_id: approval_stamp(events, wp_id) for wp_id in wp_ids}
+    return {wp_id: approval_stamp(events, wp_id, accepting) for wp_id in wp_ids}
 
 
-def approval_presync_stamps(events: Sequence[StatusEvent], wp_ids: Iterable[str]) -> dict[str, str | None]:
+def approval_presync_stamps(events: Sequence[StatusEvent], wp_ids: Iterable[str], accepting: Collection[str]) -> dict[str, str | None]:
     """``{wp_id: pre-sync stamp or None}`` for *wp_ids*, in the given order (:func:`approval_presync_stamp` each, #7802)."""
-    return {wp_id: approval_presync_stamp(events, wp_id) for wp_id in wp_ids}
+    return {wp_id: approval_presync_stamp(events, wp_id, accepting) for wp_id in wp_ids}
 
 
 def _resolve_stamps(
@@ -871,6 +701,7 @@ def check_lane(
     lane_id: str,
     branch: str,
     approved_wp_ids: Iterable[str],
+    accepting: Collection[str],
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -879,6 +710,7 @@ def check_lane(
 ) -> BoundRefusal | None:
     """Refuse *lane_id* when it is not within what review approved, else ``None`` (plan D-2).
 
+    *accepting* are the lifecycle's accepted states (:func:`_newest_approval`).
     *branch* names the lane in the refusal; *tip* (default *branch*) is what is read, so a
     caller that froze the lane tip once reads exactly that commit. *anchors* are the
     lane-base anchors (dependency-lane tips, the target's pre-consolidation tip, the
@@ -900,6 +732,7 @@ def check_lane(
         lane_id=lane_id,
         branch=branch,
         approved_wp_ids=approved_wp_ids,
+        accepting=accepting,
         claim_base=claim_base,
         anchors=anchors,
         is_bookkeeping=is_bookkeeping,
@@ -916,6 +749,7 @@ def check_lane_effective(
     lane_id: str,
     branch: str,
     approved_wp_ids: Iterable[str],
+    accepting: Collection[str],
     claim_base: str,
     anchors: Iterable[str],
     is_bookkeeping: Callable[[str], bool],
@@ -935,8 +769,8 @@ def check_lane_effective(
     approved = tuple(sorted(approved_wp_ids))
     refusal, effective = _resolve_stamps(
         repo_root,
-        stamps=approval_stamps(events, approved),
-        presync_stamps=approval_presync_stamps(events, approved),
+        stamps=approval_stamps(events, approved, accepting),
+        presync_stamps=approval_presync_stamps(events, approved, accepting),
         lane_id=lane_id,
         branch=branch,
         lane_tip=lane_tip,
@@ -961,23 +795,20 @@ def check_lane_effective(
 
 
 __all__ = [
-    "APPROVED_REVIEWED",
-    "ATTEST_APPROVED_FLAG",
     "BoundRefusal",
     "BoundRefusalCode",
     "approval_presync_stamp",
     "approval_stamp",
     "approval_stamps",
-    "approval_warnings",
     "check_lane",
     "check_lane_effective",
     "commits_beyond",
     "content_commits",
     "merges_beyond",
-    "is_approved_reviewed_attestation",
     "move_back_command",
     "render_refusals",
     "resolves_commit",
     "unreviewed_merge_candidates",
     "unreviewed_resolution_merges",
+    "unstamped_approval_warning",
 ]

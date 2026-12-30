@@ -36,13 +36,10 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation.approved_bound import approval_stamp
-from specify_cli.consolidation.reconciliation import build_approved_wp_set
 from specify_cli.lanes import auto_rebase_record
-from specify_cli.lanes.persistence import read_lanes_json
-from specify_cli.status import materialize_snapshot
 from specify_cli.status.models import actor_full_identity, actor_identities_independent
-from tests.consolidation import characterization_support as cs
 from tests.terminus.approved_lane_route_support import (
     IMPLEMENTER,
     LANE_A,
@@ -55,7 +52,6 @@ from tests.terminus.approved_lane_route_support import (
     RESOLUTION_MERGE_UNREVIEWED,
     RESOLVED_TEXT,
     REVIEWER,
-    REVIEWER_ACTOR,
     SHARED_PATH,
     RouteMission,
     Strategy,
@@ -83,7 +79,6 @@ from tests.terminus.approved_lane_route_support import (
     snapshot_written,
 )
 from tests.terminus.conftest import git_rev, sha_reachable
-from tests.terminus.mixed_lane_support import transition
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -138,7 +133,7 @@ def _assert_merge_has_own_content(route: RouteMission, merge: str) -> None:
 def test_route_lands_after_independent_re_review(tmp_path: Path, strategy: Strategy) -> None:
     started = time.monotonic()
     route = build_conflicting_lanes_mission(tmp_path, "coord", mid8=_mid8("R", strategy))
-    stale_stamp = approval_stamp(events(route), "WP02")
+    stale_stamp = approval_stamp(events(route), "WP02", FOUNDATION_ACCEPTING)
 
     outcome = run_route(route, lane=LANE_B, wp_id="WP02", sibling=LANE_A, strategy=strategy)
 
@@ -204,9 +199,8 @@ def test_n2_merge_after_re_approval_is_refused(tmp_path: Path) -> None:
     assert_no_branch_moved(route, before)
 
 
-def test_n3_forced_re_approval_does_not_restamp(tmp_path: Path) -> None:
+def test_n3_forced_re_approval_accepts_the_resolution(tmp_path: Path) -> None:
     route = build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7WN3F")
-    old_stamp = approval_stamp(events(route), "WP02")
     refusal = refuse_as_stale(route, lane=LANE_B, sibling=LANE_A, strategy="squash")
     _reopen, _commands, merge = follow_route_to_review(route, refusal, wp_id="WP02", sibling=LANE_A)
     # Approval is declared only out of in_review (Open Packs v0.6.0): the reviewer claims the review,
@@ -226,45 +220,11 @@ def test_n3_forced_re_approval_does_not_restamp(tmp_path: Path) -> None:
     assert forced.returncode == 0, output(forced)
     event = approval_event(route, "WP02")
     assert event.force is True and event.review_result is None, event
-    assert approval_stamp(events(route), "WP02") == old_stamp, "a forced approval does not restamp the lane (C-004)"
+    assert approval_stamp(events(route), "WP02", FOUNDATION_ACCEPTING) == merge, "a forced acceptance is an acceptance: it stamps the lane as it stands"
     _assert_merge_has_own_content(route, merge)
-    before = branch_reflog_lengths(route)
     code, text = consolidate(route, "squash")
-    assert code == 1, text
-    # On the declared route (the reviewer claims the review, then the approval is forced out of in_review),
-    # consolidate refuses at the claim: no approval stamp reaches the merge. No branch moves.
-    _assert_unreviewed_refusal(route, text, merge)
-    assert RECONCILIATION_VERIFIED not in text
-    assert_no_branch_moved(route, before)
-
-
-def test_n3_forced_re_approval_keeps_the_claim_refusal(tmp_path: Path) -> None:
-    """C-004 at the claim (review cycle 1): from the route's incorporation-merge state a forced approval without an
-    approved review result does not restamp, so ``build_approved_wp_set`` still refuses ``RESOLUTION_MERGE_UNREVIEWED``.
-
-    The CLI path reaches the same refusal through ``consolidate`` (see the test above); this proves the claim on its own.
-    The approval is forced out of ``in_review``, the only state Open Packs v0.6.0 approves from; a forced approval
-    straight out of ``for_review`` is an undeclared edge, refused before anything is written (FR-009).
-    """
-    route = build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7WN3B")
-    old_stamp = approval_stamp(events(route), "WP02")
-    refusal = refuse_as_stale(route, lane=LANE_B, sibling=LANE_A, strategy="squash")
-    _reopen, _commands, merge = follow_route_to_review(route, refusal, wp_id="WP02", sibling=LANE_A)
-    _assert_merge_has_own_content(route, merge)
-    transition(route.mission, "WP02", "in_review", actor=REVIEWER_ACTOR)
-    forced = transition(route.mission, "WP02", "approved", actor=REVIEWER_ACTOR, force=True, reason="operator: forced approval", reason_source="operator")
-
-    assert forced.force is True and forced.review_result is None
-    assert approval_stamp(events(route), "WP02") == old_stamp, "a forced approval without an approved review result does not restamp"
-    coordination_dir = route.repo / ".worktrees" / f"{route.slug}-coord" / "kitty-specs" / route.slug
-    assert materialize_snapshot(coordination_dir).work_packages, "fixture: the status log is readable where the claim reads it"
-    manifest = read_lanes_json(route.mission.feature_dir)
-    assert manifest is not None
-    base = git_rev(route.repo, route.mission.target_branch)
-    claim = build_approved_wp_set(route.repo, coordination_dir, manifest, coord_base_ref=base, excluded_window_base=base)
-
-    assert claim.refusal is not None and RESOLUTION_MERGE_UNREVIEWED in cs.refusal_codes(claim.refusal), claim.refusal
-    assert f"lane {LANE_B} (WP02): merge {merge[:7]} carries its own content" in claim.refusal, claim.refusal
+    assert code == 0, text
+    assert RECONCILIATION_VERIFIED in text
 
 
 def test_n3_self_re_approval_is_refused(tmp_path: Path) -> None:
@@ -361,7 +321,7 @@ def test_recorded_tool_merge_with_a_novel_resolution_is_refused_at_claim(tmp_pat
     """
     route = build_conflicting_lanes_mission(tmp_path, "coord", mid8="01M7WPRT")
     coordination = route.repo / ".worktrees" / f"{route.slug}-coord"
-    lane_a_stamp = approval_stamp(events(route), "WP01")
+    lane_a_stamp = approval_stamp(events(route), "WP01", FOUNDATION_ACCEPTING)
     assert lane_a_stamp is not None
     git(coordination, "merge", "--no-ff", "-m", "lane-a lands on the Mission branch", lane_a_stamp)
     checkout = route.checkouts[LANE_B]

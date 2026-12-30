@@ -131,7 +131,6 @@ from specify_cli.consolidation.git_probes import (
 )
 
 # #5653: the --dry-run "attestation not applied" notice is a pure decision.
-from specify_cli.consolidation.approved_bound import ATTEST_APPROVED_FLAG
 from specify_cli.consolidation.lost_window_attestation import ATTEST_LOST_WINDOW_FLAG
 from specify_cli.consolidation.canceled_attestation import dry_run_attestation_notice
 
@@ -935,7 +934,6 @@ def _run_real_merge(
     skip_lanes: bool = False,
     attest_canceled_superseded: tuple[str, ...] = (),
     attest_reason: str | None = None,
-    attest_approved_reviewed: tuple[str, ...] = (),
     attest_lost_window: tuple[str, ...] = (),
     origin_check: str | None = None,
     dependency_refs: tuple[str, ...] = (),
@@ -959,7 +957,6 @@ def _run_real_merge(
             skip_lanes=skip_lanes,
             attest_canceled_superseded=attest_canceled_superseded,
             attest_reason=attest_reason,
-            attest_approved_reviewed=attest_approved_reviewed,
             attest_lost_window=attest_lost_window,
             origin_check=origin_check,
             dependency_refs=dependency_refs,
@@ -1124,7 +1121,6 @@ class ConsolidateOptions:
     note: str | None = None
     skip_lanes: bool = False
     attest_canceled_superseded: list[str] | None = None
-    attest_approved_reviewed: list[str] | None = None
     attest_lost_window: list[str] | None = None
     attest_reason: str | None = None
     release_branch: list[str] | None = None
@@ -1216,15 +1212,6 @@ def consolidate(
             "REFUSE whose attribution evidence can never appear later (a mixed lane, or an "
             "unstamped canceled WP on a canceled dependency lane); never lifts a FAIL. "
             "Requires --attest-reason; recorded in the Mission's ledger."
-        ),
-    ),
-    attest_approved_reviewed: list[str] | None = typer.Option(
-        None,
-        "--attest-approved-reviewed",
-        help=(
-            "Operator attestation (repeatable, one WP id each): the named approved work package, "
-            "whose approval recorded no lane head, was reviewed as it stands on its lane. "
-            "Requires --attest-reason. Does not lift a refusal for commits made after a recorded approval."
         ),
     ),
     attest_lost_window: list[str] | None = typer.Option(
@@ -1324,7 +1311,6 @@ def consolidate(
             skip_lanes=skip_lanes,
             attest_canceled_superseded=attest_canceled_superseded,
             attest_reason=attest_reason,
-            attest_approved_reviewed=attest_approved_reviewed,
             attest_lost_window=attest_lost_window,
             release_branch=release_branch,
             release_reason=release_reason,
@@ -1404,10 +1390,9 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
     dependency_refs = _clean_dependency_refs(options.dependency_refs)
 
     del context_token, keep_workspace
-    other_attestations = [wp for raw in (options.attest_approved_reviewed, options.attest_lost_window) for wp in _clean_attestation_inputs(raw, None)[0]]
+    other_attestations = _clean_attestation_inputs(options.attest_lost_window, None)[0]
     attested_wps = _validated_attestation_flags(attest_canceled_superseded, attest_reason, other_attestations)
-    approved_attested_wps = _validated_approved_attestation_flags(options.attest_approved_reviewed, attest_reason)
-    lost_window_wps = _validated_approved_attestation_flags(options.attest_lost_window, attest_reason, flag=ATTEST_LOST_WINDOW_FLAG)
+    lost_window_wps = _validated_lost_window_flags(options.attest_lost_window, attest_reason)
     release = _validated_release_flags(options.release_branch, options.release_reason, abort=abort)
     retarget, retarget_reason = _validated_retarget_flags(options.retarget, options.retarget_reason, target_branch, abort=abort)
 
@@ -1552,7 +1537,8 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
     if dry_run:
         # FR-012 / #5653: the notice decision is the pure
         # ``canceled_attestation.dry_run_attestation_notice``.
-        for notice in _dry_run_attestation_notices(attested_wps, approved_attested_wps, json_output=json_output):
+        notice = dry_run_attestation_notice(attested_wps, dry_run=True, json_output=json_output)
+        if notice is not None:
             console.print(f"[yellow]Note:[/yellow] {notice}")
         # WP06 (#2057): the dry-run preview + payload build lives in the
         # ``forecast`` seam. Behavior + JSON key set preserved byte-for-byte
@@ -1599,8 +1585,7 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
         skip_note=note,
         skip_lanes=skip_lanes,
         attest_canceled_superseded=attested_wps,
-        attest_reason=attest_reason if (attested_wps or approved_attested_wps or lost_window_wps) else None,
-        attest_approved_reviewed=approved_attested_wps,
+        attest_reason=attest_reason if (attested_wps or lost_window_wps) else None,
         attest_lost_window=lost_window_wps,
         origin_check=origin_check if isinstance(origin_check, str) else None,
         dependency_refs=dependency_refs,
@@ -1650,28 +1635,17 @@ def _validated_attestation_flags(wp_ids: object, reason: object, approved_wp_ids
         raise typer.Exit(2)
     other_requests = _clean_attestation_inputs(approved_wp_ids, None)[0]
     if reason and reason.strip() and not requested and not other_requests:
-        console.print(
-            f"[yellow]Note:[/yellow] --attest-reason has no effect without --attest-canceled-superseded, {ATTEST_APPROVED_FLAG} or {ATTEST_LOST_WINDOW_FLAG}."
-        )
+        console.print(f"[yellow]Note:[/yellow] --attest-reason has no effect without --attest-canceled-superseded or {ATTEST_LOST_WINDOW_FLAG}.")
     return requested
 
 
-def _validated_approved_attestation_flags(wp_ids: object, reason: object, *, flag: str = ATTEST_APPROVED_FLAG) -> tuple[str, ...]:
-    """CLI-boundary check for ``--attest-approved-reviewed`` (#5668) or another attestation *flag*: without a non-blank ``--attest-reason`` it is refused (exit 2)."""
+def _validated_lost_window_flags(wp_ids: object, reason: object) -> tuple[str, ...]:
+    """CLI-boundary check for ``--attest-lost-window``: without a non-blank ``--attest-reason`` it is refused (exit 2)."""
     requested, reason = _clean_attestation_inputs(wp_ids, reason)
     if requested and not (reason and reason.strip()):
-        console.print(f'[red]Error:[/red] {flag} requires --attest-reason "<what you checked>" so the attestation records why.')
+        console.print(f'[red]Error:[/red] {ATTEST_LOST_WINDOW_FLAG} requires --attest-reason "<what you checked>" so the attestation records why.')
         raise typer.Exit(2)
     return requested
-
-
-def _dry_run_attestation_notices(canceled_wps: tuple[str, ...], approved_wps: tuple[str, ...], *, json_output: bool) -> list[str]:
-    """The ``--dry-run`` "attestation not applied" notices, one per attestation flag in use (FR-012, #5653, #5668)."""
-    candidates = (
-        dry_run_attestation_notice(canceled_wps, dry_run=True, json_output=json_output),
-        dry_run_attestation_notice(approved_wps, dry_run=True, json_output=json_output, flag=ATTEST_APPROVED_FLAG, unevaluated="the approved bound"),
-    )
-    return [notice for notice in candidates if notice is not None]
 
 
 __all__ = [

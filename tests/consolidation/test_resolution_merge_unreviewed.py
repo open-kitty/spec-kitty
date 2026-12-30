@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation import approved_bound, git_probes, reconciliation_bound
 from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, render_refusals
 from specify_cli.consolidation.git_probes import GitProbeError
@@ -597,7 +598,9 @@ def _gate_drops(repo: Path, feature_dir: Path, manifest: LanesManifest, base: st
             continue
         branch = _branch(lane.lane_id)
         spine = _git(repo, "rev-list", "--first-parent", f"{base}..{branch}").split()
-        stamps = own_approval_stamps(lane, work_packages, approval_stamps(events, wp_ids), approval_presync_stamps(events, wp_ids))
+        stamps = own_approval_stamps(
+            lane, work_packages, approval_stamps(events, wp_ids, FOUNDATION_ACCEPTING), approval_presync_stamps(events, wp_ids, FOUNDATION_ACCEPTING)
+        )
         kept = set(_drop_unreviewed_merges(repo, spine, stamps))
         for sha in spine:
             if sha in kept:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation import write_branch_bound
 from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, check_lane
 from specify_cli.consolidation.wp_attribution import GapEntry, lane_exempt_commits
@@ -97,6 +98,7 @@ class _Repo:
             lane_id=_LANE,
             branch=_BRANCH,
             approved_wp_ids=approved,
+            accepting=FOUNDATION_ACCEPTING,
             claim_base="base",
             anchors=anchors,
             is_bookkeeping=_is_bookkeeping,
@@ -155,6 +157,7 @@ def test_commit_between_two_approvals_refuses_naming_the_preceding_work_package(
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=("WP01", "WP02"),
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,
@@ -181,6 +184,7 @@ def test_commit_before_the_first_claim_names_the_first_approval_after_it(repo: _
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=("WP01",),
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,
@@ -326,6 +330,7 @@ def test_tier_one_refusal_renders_through_the_lane_text(repo: _Repo) -> None:
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=("WP01",),
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,
@@ -334,7 +339,7 @@ def test_tier_one_refusal_renders_through_the_lane_text(repo: _Repo) -> None:
     text = render_write_branch_refusals(refusals, _SLUG)
 
     assert cs.refusal_codes(text) == ("APPROVAL_STAMP_MISSING",)
-    assert "--attest-approved-reviewed WP01" in text
+    assert "--attest-approved-reviewed" not in text
 
 
 @pytest.mark.timing
@@ -355,6 +360,7 @@ def test_bound_cost_10wp_200_commits(repo: _Repo) -> None:
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=approved,
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,
@@ -385,6 +391,7 @@ def _check_lane_windows(
         lane_id="lane-a",
         branch=_BRANCH,
         approved_wp_ids=approved,
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         exemption_anchors=anchors,
         windows=_lane_windows_of(repo, approved),
@@ -528,6 +535,7 @@ def test_check_lane_windows_without_windows_runs_tier_one_only(repo: _Repo) -> N
         lane_id="lane-a",
         branch=_BRANCH,
         approved_wp_ids=("WP01",),
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         exemption_anchors=(),
         windows=(),
@@ -551,6 +559,7 @@ def test_check_lane_exempt_keyword_matches_computed_exempt(repo: _Repo) -> None:
             lane_id="lane-a",
             branch=_BRANCH,
             approved_wp_ids=("WP01",),
+            accepting=FOUNDATION_ACCEPTING,
             claim_base="base",
             anchors=(anchored,),
             is_bookkeeping=_is_bookkeeping,
@@ -576,6 +585,7 @@ def _check_windows(repo: _Repo, approved: tuple[str, ...] = ("WP01", "WP02")) ->
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=approved,
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,
@@ -669,6 +679,7 @@ def test_check_write_branch_wrapper_unchanged(repo: _Repo) -> None:
         lane_id=_LANE,
         branch=_BRANCH,
         approved_wp_ids=("WP01",),
+        accepting=FOUNDATION_ACCEPTING,
         claim_base="base",
         anchors=(),
         is_bookkeeping=_is_bookkeeping,

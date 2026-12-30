@@ -51,7 +51,7 @@ from specify_cli.git import commit_helpers, ref_advance
 from tests.terminus import ref_transaction_log as rtl
 from tests.terminus.conftest import CoordMission, blob_present_at, build_coord_mission
 from tests.terminus.lanes_fixture import build_lanes_mission
-from tests.terminus.post_approval_support import build_post_approval_mission, strip_approval_stamps
+from tests.terminus.post_approval_support import ATTEST_WP02, build_post_approval_mission, cancel_wp02
 from tests.terminus.test_target_override_recorded_target_unwritable import _check_out_override, _coord, _lanes
 
 pytestmark = [
@@ -312,10 +312,6 @@ def test_gate_detects_a_report_made_after_the_move(tmp_path: Path, monkeypatch: 
 # --------------------------------------------------------------------------- T011: attestation window (S10)
 
 
-def _attest_flags() -> dict[str, Any]:
-    return {"attest_approved_reviewed": ("WP01",), "attest_reason": _REASON}
-
-
 def _first_attempt_dies_after_the_lane_merge(mission: CoordMission, monkeypatch: pytest.MonkeyPatch) -> None:
     """A hard kill after ``_phase_merge_lanes``: no rollback door runs, the record stays."""
     with monkeypatch.context() as patch:
@@ -328,18 +324,18 @@ def _first_attempt_dies_after_the_lane_merge(mission: CoordMission, monkeypatch:
         patch.setattr(executor, "_phase_merge_lanes", merge_then_die)
         patch.setattr(executor, "_report_rollback", lambda *_args, **_kwargs: None)
         with pytest.raises(RuntimeError, match=_FIRST_ATTEMPT):
-            _consolidate(mission, patch, **_attest_flags())
+            _consolidate(mission, patch, **ATTEST_WP02)
 
 
 def _attestation_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str) -> tuple[CoordMission, Path, rtl.AttestationWindow, rtl.SpanObservation]:
     mission = build_post_approval_mission(tmp_path, "coord" if topology == "coord" else "lanes")
-    strip_approval_stamps(mission, "WP01")
+    cancel_wp02(mission)
     log = _hooked(mission, tmp_path)
     _first_attempt_dies_after_the_lane_merge(mission, monkeypatch)
     seen = rtl.observe_attestations(monkeypatch, log)
     obs = rtl.observe_run(monkeypatch, log)
 
-    _consolidate(mission, monkeypatch, **_attest_flags())
+    _consolidate(mission, monkeypatch, **ATTEST_WP02)
 
     assert blob_present_at(mission.repo, mission.target_branch, "src/pkg/wp01.py"), "precondition: the re-run landed"
     return mission, log, seen, obs

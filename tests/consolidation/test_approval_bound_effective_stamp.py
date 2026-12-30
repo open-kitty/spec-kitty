@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.standing import FOUNDATION_ACCEPTING
 from tests._support.status_seed import start_ledger
 from tests._support.default_ledger import use_empty_services, use_real_services
 from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, StampDetail, StampVerdict, check_lane, effective_stamp, render_refusals
@@ -239,6 +240,7 @@ def _check(scenario: _Scenario, events: list[StatusEvent]) -> BoundRefusal | Non
         lane_id=_LANE_ID,
         branch=scenario.branch,
         approved_wp_ids=[_WP],
+        accepting=FOUNDATION_ACCEPTING,
         claim_base=scenario.claim_base,
         anchors=[scenario.claim_base],
         is_bookkeeping=_is_bookkeeping,
@@ -350,6 +352,7 @@ def test_tier_two_ends_each_window_at_the_effective_stamp(scenario: _Scenario) -
         lane_id=_LANE_ID,
         branch=scenario.branch,
         approved_wp_ids=[_WP],
+        accepting=FOUNDATION_ACCEPTING,
         claim_base=scenario.claim_base,
         exemption_anchors=[scenario.claim_base],
         windows=windows,

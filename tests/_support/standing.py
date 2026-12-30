@@ -31,6 +31,10 @@ def pinned_lifecycle() -> RecordedLifecycle:
     return lifecycle
 
 
+#: The states the foundation lifecycle lands work from: a move into one is an acceptance.
+FOUNDATION_ACCEPTING = frozenset({"approved"})
+
+
 def standing_in(state: str) -> Standing:
     """The standing the pinned lifecycle gives a work package in *state*."""
     return standing_of(pinned_lifecycle(), state)

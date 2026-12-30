@@ -375,6 +375,7 @@ def _build_claim(
         base=_bound_claim_base(repo_root, excluded_window_base, coord_base_ref),
         coord_base_ref=coord_base_ref,
         events=event_log.read(),
+        accepting=event_log.accepting(),
         mission_tip=mission_branch_tip,
         mission_base=pre_mission.base.sha,
     )
@@ -405,6 +406,7 @@ def _build_claim(
         attributes_source=excluded_window_base if excluded_window_base and presence.base == excluded_window_base else None,
         events=event_log.read_recorded,
         mission_base=taint_base,
+        attested=event_log.attested,
     )
     excluded_shas, excluded_patch_ids = _collect_excluded(
         repo_root,
@@ -437,7 +439,15 @@ def _build_claim(
         bound_lane_branches=bound.lane_branches,
         window_gaps=bound.window_gaps,
         planning_lane_notes=planning_lane_notes(
-            repo_root, lanes_manifest, work_packages, coord_base_ref, sb_window, event_log.read_recorded, pre_mission.base, taint_base=taint_base
+            repo_root,
+            lanes_manifest,
+            work_packages,
+            coord_base_ref,
+            sb_window,
+            event_log.read_recorded,
+            pre_mission.base,
+            taint_base=taint_base,
+            attested=event_log.attested,
         ),
         external_dependency_refs=external_dependency.refs,
         external_dependency_pins=dict(external_dependency.pins),

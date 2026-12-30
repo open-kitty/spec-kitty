@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from specify_cli.consolidation.canceled_attestation import OVERRIDABLE_REASONS, attestation_stamps
+from specify_cli.consolidation.canceled_attestation import OVERRIDABLE_REASONS
 from specify_cli.consolidation.git_probes import GitProbeError, commit_parents, commits_in_range, first_parent_commits_in_range
 from specify_cli.consolidation.reconciliation_claim_types import CanceledDependencyContent
 from specify_cli.consolidation.reconciliation_kernel import (
@@ -177,7 +177,7 @@ def _resolve_mixed_lanes(
     be computed without it.
 
     FR-012: an operator attestation
-    (:func:`~specify_cli.consolidation.canceled_attestation.attestation_stamps`)
+    (:meth:`_ClaimEventLog.attested`)
     adds its own ``lane_head`` stamp as a closed-world anchor for its lane (lane
     commits up to the attestation are exempt; a later straggler is still
     refused), and an attested WP's overridable Unattributable reason falls back
@@ -204,7 +204,7 @@ def _resolve_mixed_lanes(
         wp_id = next(wp for wp in sorted(lane.wp_ids) if wp in excluded_canceled_wp_ids)
         return _MixedLaneResolution(refusal=_mixed_lane_unattributable_refusal(lane.lane_id, wp_id, event_log.unreadable(lane.lane_id, wp_id)))
 
-    stamps = attestation_stamps(events)
+    stamps = event_log.attested()
     scope = _MixedLaneScope(
         repo_root=repo_root,
         lanes_manifest=lanes_manifest,
@@ -544,7 +544,7 @@ def _unstamped_carried_refusal(
         lane_id, carrier_ids = next(iter(carried.items()))
         wp_id = wps_by_lane[lane_id][0]
         return _carried_unattributable_refusal(lane_id, wp_id, carrier_ids, event_log.unreadable(lane_id, wp_id))
-    liftable = frozenset(attestation_stamps(events)) if UnattributableReason.NO_STAMP in OVERRIDABLE_REASONS else frozenset()
+    liftable = frozenset(event_log.attested()) if UnattributableReason.NO_STAMP in OVERRIDABLE_REASONS else frozenset()
     refusals = [
         _carried_unattributable_refusal(lane_id, wp_id, carrier_ids, Unattributable.for_reason(UnattributableReason.NO_STAMP, lane_id, wp_id))
         for lane_id, carrier_ids in carried.items()

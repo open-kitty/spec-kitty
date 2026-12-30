@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from specify_cli.consolidation import approved_attestation, reconciliation_canceled, reconciliation_claim
+from specify_cli.consolidation import reconciliation_canceled, reconciliation_claim
 from specify_cli.consolidation.reconciliation import MergeOutcomeVerifier
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, read_status_events, resolve_status_read
 from tests._meta_write_support import record_fixture_acceptance
@@ -211,20 +211,6 @@ def test_c_dependency_ref(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> 
     assert heads.results == [frozenset()], heads.results
     assert rc == 0 and _BANNER in out, out
     assert "Declared dependency ref(s): ext/dependency" in out, out
-
-
-def test_d_attest_approved_reviewed(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
-    """(d) Pins ``_has_review_approval_stamp`` (whether ``--attest-approved-reviewed`` is accepted)."""
-    build_and_approve(mission, "WP01")
-    build_and_approve(mission, "WP02")
-    assert_stamp_state(mission, ("WP01", "WP02"))
-    stamped = spy_on(monkeypatch, approved_attestation, "_has_review_approval_stamp")
-
-    rc, out = consolidate(mission, "--attest-approved-reviewed", "WP01", "--attest-reason", "reviewed in PR #123")
-
-    assert stamped.results == [False], stamped.results
-    assert rc == 0 and _BANNER in out, out
-    assert "Operator attestation recorded for approved WP01" in out, out
 
 
 def test_residual_late_commit_after_last_approval(mission: Mission) -> None:

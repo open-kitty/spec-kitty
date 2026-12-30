@@ -36,6 +36,7 @@ from specify_cli.coordination.surface_resolver import resolve_status_surface
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status import read_events
 from tests.consolidation.reconciliation_family import setattr_reconciliation_family
+from tests._support.operator_acts import attest_superseded
 from tests._support.status_seed import seed_status_rows, status_rows
 from tests.terminus.canceled_dependency_support import (
     LANE_A,
@@ -197,7 +198,7 @@ def test_attestation_lifts_the_unstamped_refusal_only_while_no_stamp_is_overrida
     """The lift follows the one authority (``canceled_attestation.OVERRIDABLE_REASONS``), never a second hard-wired rule."""
     built = build_canceled_dependency_mission(tmp_path, mid8="01M5569N")
     strip_lane_head_stamps(built.mission, "WP01")
-    monkeypatch.setattr(f"{_CANCELED}.attestation_stamps", lambda _events: {"WP01": None})
+    attest_superseded(_status_dir(built.mission), "WP01")
     monkeypatch.setattr(f"{_CANCELED}.OVERRIDABLE_REASONS", frozenset())
 
     refused = _claim(built)
@@ -223,7 +224,7 @@ def test_attesting_an_unstamped_wp_never_lifts_a_stamped_sibling_of_the_same_can
     two_wp_lane = replace(manifest, lanes=[replace(lane, wp_ids=("WP01", "WP03")) if lane.lane_id == LANE_A else lane for lane in manifest.lanes])
     events = read_events(_status_dir(mission))
     assert wpa.lacks_lane_head_stamps(events, "WP03") and not wpa.lacks_lane_head_stamps(events, "WP01"), "fixture precondition: one stamped, one unstamped"
-    monkeypatch.setattr(f"{_CANCELED}.attestation_stamps", lambda _events: {"WP03": None})
+    attest_superseded(_status_dir(built.mission), "WP03")
 
     claim = build_approved_wp_set(
         mission.repo,
@@ -293,7 +294,7 @@ def test_unreadable_event_log_refuses_and_cannot_be_overridden(tmp_path: Path, m
     def unreadable(_feature_dir: Path) -> list[object]:
         raise StoreError("corrupt line 3")
 
-    monkeypatch.setattr("specify_cli.status.read_events", unreadable)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", unreadable)
     claim = _claim(built)
 
     assert claim.refusal is not None
@@ -320,19 +321,17 @@ def test_never_started_dependency_claim_reads_the_event_log_once(tmp_path: Path,
     """NFR-001 (spec-kitty#5937): the never-started proof shares the claim's one ``_ClaimEventLog`` read.
 
     Same spy shape as ``tests/consolidation/test_reconciliation.py::test_claim_reads_the_event_log_exactly_once``.
-    It pins reads through the ``_ClaimEventLog`` reader (``specify_cli.status.read_events``),
-    not every read of the file: ``materialize_snapshot`` reads it separately through
-    ``read_event_stream``, which the spy does not see.
+    It pins the ``_ClaimEventLog`` read (``specify_cli.status.read_event_stream``); the snapshot is a separate read.
     """
-    from specify_cli.status import read_events as real_read_events
+    from specify_cli.status import read_event_stream as real_read_event_stream
 
     reads: list[Path] = []
 
     def _counting_read(read_dir: Path) -> object:
         reads.append(read_dir)
-        return real_read_events(read_dir)
+        return real_read_event_stream(read_dir)
 
-    monkeypatch.setattr("specify_cli.status.read_events", _counting_read)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", _counting_read)
     claim = _never_started_claim(tmp_path, "01M5937D")
 
     assert claim.refusal is None, claim.refusal
@@ -347,7 +346,7 @@ def test_never_started_dependency_with_an_unreadable_event_log_refuses_naming_th
     def unreadable(_feature_dir: Path) -> list[object]:
         raise StoreError("corrupt line 7")
 
-    monkeypatch.setattr("specify_cli.status.read_events", unreadable)
+    monkeypatch.setattr("specify_cli.status.read_event_stream", unreadable)
     claim = _never_started_claim(tmp_path, "01M5937E")
 
     assert claim.refusal is not None
@@ -370,7 +369,7 @@ def test_unreadable_carrier_spine_refuses_and_cannot_be_overridden(tmp_path: Pat
         raise GitProbeError("spine unreadable")
 
     monkeypatch.setattr(f"{_CANCELED}.canceled_spine_content", boom)
-    monkeypatch.setattr(f"{_CANCELED}.attestation_stamps", lambda _events: {"WP01": None})
+    attest_superseded(_status_dir(built.mission), "WP01")
     claim = _claim(built)
 
     assert claim.refusal is not None

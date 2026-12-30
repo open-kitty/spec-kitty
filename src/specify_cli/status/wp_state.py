@@ -15,8 +15,9 @@ See ADR: docs/adr/3.x/2026-04-06-1-wp-state-pattern-for-lane-behavior.md
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from specify_cli.status.models import ActorField, InnerStateChanged, Lane, WPInnerStateDelta, is_migration_actor
 
@@ -561,6 +562,8 @@ def annotate(
     actor: ActorField,
     at: str,
     event_id: str,
+    policy_metadata: Mapping[str, Any] | None = None,
+    authority: Mapping[str, str] | None = None,
 ) -> InnerStateChanged:
     """Construct a validated off-axis :class:`InnerStateChanged` annotation.
 
@@ -579,6 +582,8 @@ def annotate(
         actor: Identity of the actor causing the change.
         at: ISO-8601 occurrence timestamp.
         event_id: ULID event id (minted by the caller / emit seam).
+        policy_metadata: What the annotation is a record of, when it records an operator's act.
+        authority: The authority record that act was made under.
 
     Returns:
         A fully-typed :class:`InnerStateChanged` ready to persist.
@@ -601,4 +606,6 @@ def annotate(
         at=at,
         actor=actor,
         delta=delta,
+        policy_metadata=policy_metadata,
+        authority=authority,
     )

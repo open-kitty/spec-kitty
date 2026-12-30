@@ -55,6 +55,7 @@ import pytest
 from typer.testing import CliRunner
 
 from kernel.git.listing import merge_tree
+from tests._support.standing import FOUNDATION_ACCEPTING
 from specify_cli.consolidation.approved_bound import approval_stamp
 from specify_cli.consolidation.reconciliation_verifier import Divergence, MergeOutcomeVerifier, VerifyResult
 from specify_cli.coordination.workspace import CoordinationWorkspace
@@ -374,7 +375,7 @@ def lane_of(route: RouteMission, wp_id: str) -> str:
 def _assert_stamps_at_tips(route: RouteMission) -> None:
     log = events(route)
     for lane_id, wp in route.wp_of_lane.items():
-        stamp = approval_stamp(log, wp)
+        stamp = approval_stamp(log, wp, FOUNDATION_ACCEPTING)
         tip = git_rev(route.repo, route.lane_branches[lane_id])
         assert stamp == tip, f"fixture: {wp}'s newest approval stamp {stamp} must equal {lane_id}'s tip {tip}"
         assert lane_of(route, wp) == "approved", f"fixture: {wp} must be approved"
@@ -580,7 +581,7 @@ def follow_route_to_review(route: RouteMission, refusal: str, *, wp_id: str, sib
     assert incorporated.returncode == 3, output(incorporated)  # WP08: INCORPORATE_CONFLICT_EXIT, the merge is left in progress
     lane = next(lane_id for lane_id, wp in route.wp_of_lane.items() if wp == wp_id)
     checkout = route.checkouts[lane]
-    sibling_stamp = approval_stamp(events(route), route.wp_of_lane[sibling])
+    sibling_stamp = approval_stamp(events(route), route.wp_of_lane[sibling], FOUNDATION_ACCEPTING)
     assert git_rev(checkout, "MERGE_HEAD") == sibling_stamp, "the incorporation merges the sibling at its approval stamp"
     merge = resolve_conflict(checkout, RESOLVED_TEXT, novel_line=novel_line)
     handed_back = run_printed(route, _for_review_command(commands, wp_id))  # exactly as printed (#5604 review fold F1)
@@ -636,7 +637,7 @@ def run_route(route: RouteMission, *, lane: str, wp_id: str, sibling: str, strat
 def hand_merge(route: RouteMission, *, lane: str, sibling: str, novel_line: bool = False) -> str:
     """The old remedy's shape: merge *sibling*'s approval stamp into *lane*'s checkout by hand, resolve, commit; no send-back."""
     checkout = route.checkouts[lane]
-    stamp = approval_stamp(events(route), route.wp_of_lane[sibling])
+    stamp = approval_stamp(events(route), route.wp_of_lane[sibling], FOUNDATION_ACCEPTING)
     assert stamp is not None
     merged = subprocess.run(["git", "merge", "--no-ff", "--no-commit", stamp], cwd=str(checkout), capture_output=True, text=True, check=False)
     assert merged.returncode == 1, f"fixture: the hand merge must conflict: {merged.stdout}{merged.stderr}"

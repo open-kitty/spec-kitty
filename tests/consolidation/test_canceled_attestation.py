@@ -2,42 +2,30 @@
 
 ``specify_cli.consolidation.canceled_attestation`` — the record reader
 (:func:`attestation_stamps`), the request validation, and the shape of
-the forced ``canceled -> canceled`` transition written through the canonical
-transactional seam (seam call captured; its own persistence is covered by the
-coordination suite and end to end by
-``tests/terminus/test_mixed_lane_fail_recovery_and_attestation.py``).
+the annotation it writes. End to end: ``tests/terminus/test_mixed_lane_fail_recovery_and_attestation.py``.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
+import typer
 
 from specify_cli.consolidation import canceled_attestation as ca
-from specify_cli.status import Lane, StatusEvent, TransitionRequest
-from specify_cli.status.transitions import validate_transition
-from specify_cli.status.models import GuardContext
-from tests._support.mission_definition import foundation_lifecycle
-
-#: The lifecycle these moves are decided by: the foundation work-package lifecycle the pinned software-dev records.
-LIFECYCLE = foundation_lifecycle()
+from specify_cli.consolidation import executor
+from specify_cli.core import authority
+from specify_cli.status import InnerStateChanged, Lane, StatusEvent, materialize_snapshot, read_event_stream
+from tests._support.operator_acts import attestation
+from tests.terminus.post_approval_support import build_post_approval_mission, cancel_wp02
 
 pytestmark = [pytest.mark.unit]
 
 _OPERATOR = "operator"
 
 
-def _event(
-    seq: int,
-    wp_id: str,
-    from_lane: Lane,
-    to_lane: Lane,
-    *,
-    actor: str = "claude",
-    reason_source: str | None = None,
-    marker: str | None = None,
-) -> StatusEvent:
+def _event(seq: int, wp_id: str, from_lane: Lane, to_lane: Lane, *, actor: str = "claude") -> StatusEvent:
     return StatusEvent(
         event_id=f"01HXYZ{seq:020d}",
         mission_slug="m",
@@ -46,63 +34,53 @@ def _event(
         to_lane=to_lane,
         at=f"2026-09-29T00:00:{seq:02d}+00:00",
         actor=actor,
-        force=from_lane == to_lane,
+        force=False,
         execution_mode="worktree",
         reason="r",
-        reason_source=reason_source,
-        policy_metadata={ca.ATTESTATION_KEY: marker} if marker else None,
+        reason_source=_OPERATOR,
     )
 
 
-def _attestation(seq: int, wp_id: str = "WP02") -> StatusEvent:
-    return _event(seq, wp_id, Lane.CANCELED, Lane.CANCELED, reason_source=_OPERATOR, marker=ca.CANCELED_SUPERSEDED)
+def _attestation(seq: int, wp_id: str = "WP02", **changes: Any) -> InnerStateChanged:
+    return attestation(wp_id, event_id=f"01HXYZ{seq:020d}", **changes)
 
 
-def test_the_attested_self_transition_is_admitted_only_under_force() -> None:
-    """The record rides the FSM's own force rule: actor AND reason are required, and the marker names the attestation."""
-
-    def decide(ctx: GuardContext, attestation: str | None = ca.CANCELED_SUPERSEDED) -> bool:
-        return validate_transition("canceled", "canceled", ctx, lifecycle=LIFECYCLE, attestation=attestation)[0]
-
-    assert decide(GuardContext(force=True, actor="op", reason="checked")) is True
-    assert decide(GuardContext(force=False, actor="op", reason="checked")) is False
-    assert decide(GuardContext(force=True, actor="op", reason="")) is False
-    assert decide(GuardContext(force=True, actor="op", reason="checked"), attestation=None) is False
+_CANCELED = _event(1, "WP02", Lane.IN_PROGRESS, Lane.CANCELED)
 
 
-def test_valid_attestation_is_recognised() -> None:
-    events = [_event(1, "WP02", Lane.IN_PROGRESS, Lane.CANCELED, reason_source=_OPERATOR), _attestation(2)]
-    assert set(ca.attestation_stamps(events)) == {"WP02"}
+def test_valid_attestation_is_recognised_with_its_stamp_or_none() -> None:
+    assert ca.attestation_stamps([_CANCELED], [_attestation(2, lane_head="abc123")]) == {"WP02": "abc123"}
+    assert ca.attestation_stamps([_CANCELED], [_attestation(2)]) == {"WP02": None}
 
 
 @pytest.mark.parametrize(
-    "event",
+    "annotation",
     [
-        _event(2, "WP02", Lane.CANCELED, Lane.CANCELED, reason_source=_OPERATOR),  # no marker
-        _event(2, "WP02", Lane.CANCELED, Lane.CANCELED, marker=ca.CANCELED_SUPERSEDED),  # no operator provenance
-        _event(2, "WP02", Lane.CANCELED, Lane.CANCELED, reason_source=_OPERATOR, marker="something_else"),
-        _event(2, "WP02", Lane.IN_PROGRESS, Lane.CANCELED, reason_source=_OPERATOR, marker=ca.CANCELED_SUPERSEDED),
-        _event(2, "WP02", Lane.CANCELED, Lane.CANCELED, reason_source=_OPERATOR, marker=ca.CANCELED_SUPERSEDED, actor="migration:x"),
+        _attestation(2, policy_metadata=None),
+        _attestation(2, policy_metadata={ca.ATTESTATION_KEY: "something_else"}),
+        _attestation(2, authority=None),
+        _attestation(2, authority={"kind": "reviewer", "basis": "asserted"}),
     ],
+    ids=["no marker", "another marker", "no authority", "another authority"],
 )
-def test_non_attestation_shapes_are_not_recognised(event: StatusEvent) -> None:
-    assert ca.is_canceled_superseded_attestation(event) is False
-    assert ca.attestation_stamps([event]) == {}
+def test_non_attestation_shapes_are_not_recognised(annotation: InnerStateChanged) -> None:
+    assert ca.attestation_stamps([_CANCELED], [annotation]) == {}
 
 
-def test_later_governed_transition_voids_the_attestation() -> None:
-    events = [_attestation(1), _event(2, "WP02", Lane.CANCELED, Lane.IN_PROGRESS)]
-    assert ca.attestation_stamps(events) == {}
+def test_a_later_move_voids_the_attestation() -> None:
+    assert ca.attestation_stamps([_CANCELED, _event(3, "WP02", Lane.CANCELED, Lane.IN_PROGRESS)], [_attestation(2)]) == {}
 
 
-def test_migration_seed_after_attestation_does_not_void_it() -> None:
-    events = [_attestation(1), _event(2, "WP02", Lane.PLANNED, Lane.CLAIMED, actor="migration:backfill_runtime_state")]
-    assert set(ca.attestation_stamps(events)) == {"WP02"}
+def test_a_migration_row_or_another_work_packages_move_does_not_void_it() -> None:
+    migrated = _event(3, "WP02", Lane.PLANNED, Lane.CLAIMED, actor="migration:backfill_runtime_state")
+    other = _event(4, "WP01", Lane.APPROVED, Lane.DONE)
+
+    assert set(ca.attestation_stamps([_CANCELED, migrated, other], [_attestation(2)])) == {"WP02"}
 
 
-def test_other_wp_transitions_do_not_void_it() -> None:
-    events = [_attestation(1), _event(2, "WP01", Lane.APPROVED, Lane.DONE)]
-    assert set(ca.attestation_stamps(events)) == {"WP02"}
+def test_the_latest_attestation_wins() -> None:
+    """A re-attestation advances the stamp (each explicit attestation is a new operator act)."""
+    assert ca.attestation_stamps([_CANCELED], [_attestation(2, lane_head="old"), _attestation(3, lane_head="new")]) == {"WP02": "new"}
 
 
 def test_validate_dedupes_and_allows_empty() -> None:
@@ -110,36 +88,53 @@ def test_validate_dedupes_and_allows_empty() -> None:
     assert ca.validate_attestation_request([], None, acceptably_canceled=frozenset()) == ()
 
 
-def test_record_goes_through_the_transactional_seam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    captured: list[TransitionRequest] = []
+@pytest.mark.usefixtures("real_events")
+def test_the_attestation_is_recorded_as_an_operators_act_and_moves_nothing(tmp_path: Path) -> None:
+    """Through the real services: the reason, the authority as asserted, the lane head; the work package's row is unchanged."""
+    mission = build_post_approval_mission(tmp_path, "lanes")
+    cancel_wp02(mission)
+    before = materialize_snapshot(mission.feature_dir).work_packages["WP02"]
+    (decision,) = ca.authorise_attestations(["WP02"], "ivan", mission.repo)
 
-    def _fake_emit(request: TransitionRequest, *, retarget: tuple[str, str] | None = None) -> None:
-        assert retarget is None, "#7692: no retarget unless the consolidate run carries one"
-        captured.append(request)
-
-    monkeypatch.setattr("specify_cli.coordination.status_transition.emit_status_transition_transactional", _fake_emit)
     ca.record_canceled_superseded_attestation(
-        repo_root=tmp_path,
-        feature_dir=tmp_path / "kitty-specs" / "m",
-        mission_slug="m",
+        repo_root=mission.repo,
+        feature_dir=mission.feature_dir,
+        mission_slug=mission.slug,
         wp_id="WP02",
         reason="  verified by hand: file removed on the lane  ",
-        actor="stijn",
+        decision=decision,
     )
-    (request,) = captured
-    assert request.wp_id == "WP02"
-    assert request.to_lane == Lane.CANCELED
-    assert request.force is True
-    # #6722: the event carries the structured system actor; the identity is still "stijn".
-    assert request.actor == {"tool": "stijn", "role": "system", "profile": "system", "model": None}
-    assert request.reason_source == _OPERATOR
-    assert request.reason is not None and request.reason.endswith("verified by hand: file removed on the lane")
-    assert request.policy_metadata == {ca.ATTESTATION_KEY: ca.CANCELED_SUPERSEDED}
+
+    stream = read_event_stream(mission.feature_dir)
+    act = stream.annotations[-1]
+    head = mission.rev(mission.lane_branches["WP02"])
+    assert act.delta.note == "verified by hand: file removed on the lane"
+    assert act.authority == {"kind": "operator", "basis": "asserted"}
+    assert act.actor["tool"] == "ivan"
+    assert ca.attestation_stamps(stream.transitions, stream.annotations) == {"WP02": head}
+    assert materialize_snapshot(mission.feature_dir).work_packages["WP02"] == before
+
+
+def test_an_authority_source_that_denies_the_operator_refuses_before_anything_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class _Denies:
+        def holds(self, *_args: object) -> authority.Holding:
+            return authority.Holding.DOES_NOT_HOLD
+
+    monkeypatch.setattr(authority, "source_situation", lambda _root: authority.AuthoritySource("roster:team"))
+    monkeypatch.setattr(
+        "specify_cli.coordination.status_transition.emit_inner_state_changed_transactional", lambda *_a, **_k: pytest.fail("nothing may be recorded")
+    )
+
+    with authority.resolver_registered("roster", _Denies()), pytest.raises(typer.Exit) as excinfo:
+        executor._record_operator_attestations(tmp_path, "m", wp_ids=("WP02",), reason="checked", acceptably_canceled=frozenset({"WP02"}))
+
+    assert excinfo.value.exit_code == 1
+    assert "AUTHORITY_NOT_HELD" in capsys.readouterr().out
 
 
 def test_cli_boundary_requires_reason_with_the_flag() -> None:
-    import typer
-
     from specify_cli.cli.commands.consolidate import _validated_attestation_flags
 
     with pytest.raises(typer.Exit) as excinfo:
@@ -157,52 +152,9 @@ def test_cli_boundary_dedupes_and_tolerates_a_lone_reason() -> None:
 
 def test_cli_boundary_treats_unresolved_typer_defaults_as_absent() -> None:
     """A direct ``consolidate()`` call that omits the flags passes ``OptionInfo`` sentinels."""
-    import typer
-
     from specify_cli.cli.commands.consolidate import _validated_attestation_flags
 
     assert _validated_attestation_flags(typer.Option(None), typer.Option(None)) == ()
-
-
-def test_attestation_stamps_carry_the_lane_head_or_none() -> None:
-    stamped = StatusEvent(
-        event_id="01HXYZ00000000000000000009",
-        mission_slug="m",
-        wp_id="WP02",
-        from_lane=Lane.CANCELED,
-        to_lane=Lane.CANCELED,
-        at="2026-09-29T00:00:09+00:00",
-        actor="op",
-        force=True,
-        execution_mode="worktree",
-        reason="r",
-        reason_source=_OPERATOR,
-        policy_metadata={ca.ATTESTATION_KEY: ca.CANCELED_SUPERSEDED, "lane_head": "abc123"},
-    )
-    assert ca.attestation_stamps([stamped]) == {"WP02": "abc123"}
-    assert ca.attestation_stamps([_attestation(1)]) == {"WP02": None}
-
-
-def test_latest_attestation_stamp_wins() -> None:
-    """A re-attestation advances the stamp (each explicit attestation is a new operator act)."""
-
-    def stamped(seq: int, head: str) -> StatusEvent:
-        return StatusEvent(
-            event_id=f"01HXYZ{seq:020d}",
-            mission_slug="m",
-            wp_id="WP02",
-            from_lane=Lane.CANCELED,
-            to_lane=Lane.CANCELED,
-            at=f"2026-09-29T00:00:{seq:02d}+00:00",
-            actor="op",
-            force=True,
-            execution_mode="worktree",
-            reason="r",
-            reason_source=_OPERATOR,
-            policy_metadata={ca.ATTESTATION_KEY: ca.CANCELED_SUPERSEDED, "lane_head": head},
-        )
-
-    assert ca.attestation_stamps([stamped(1, "old"), stamped(2, "new")]) == {"WP02": "new"}
 
 
 # --------------------------------------------------------------------------- #
@@ -225,7 +177,7 @@ def test_validate_refuses_a_wp_that_is_not_acceptably_canceled_and_says_nothing_
     with pytest.raises(ca.AttestationError) as excinfo:
         ca.validate_attestation_request(["WP02", wp_id], "checked", acceptably_canceled=frozenset({"WP02"}))
     message = str(excinfo.value)
-    assert f"not canceled: {wp_id}" in message
+    assert f"not one: {wp_id}" in message
     assert "WP02" not in message
     assert "Nothing was recorded." in message
 

@@ -208,17 +208,6 @@ def _status_dir_for_command(
     return _status_dir_or_refuse(ms, json_output), mission_slug, main_repo_root
 
 
-def _read_mission_events(ms: MissionStatus) -> list[Any]:
-    """Lane transitions from the aggregate's declared source (the one read door)."""
-    from specify_cli.status import read_events
-    from specify_cli.status import read_status_events
-
-    surface = ms.status_read_surface()
-    if surface is None:
-        return list(read_events(ms.read_dir))
-    return read_status_events(surface)
-
-
 def _resolve_mission_status_for_repo(
     main_repo_root: Path,
     mission_slug: str,
@@ -524,23 +513,11 @@ def emit(
         if event.to_lane == Lane.FOR_REVIEW:
             record_tip_for_wp(main_repo_root, mission_slug, wp_id)
 
-        reloaded = ms
-        try:
-            reloaded = type(ms).load(
-                repo_root=main_repo_root,
-                mission_slug=mission_slug,
-            )
-        except Exception as reload_exc:  # noqa: BLE001
-            logger.debug(
-                "Could not reload mission status after transition for %s: %s",
-                mission_slug,
-                reload_exc,
-            )
-
-        from specify_cli.consolidation.approved_bound import approval_warnings
+        from specify_cli.consolidation.approved_bound import unstamped_approval_warning
         from specify_cli.status import profileless_claim_warning
 
-        for warning in approval_warnings(event, lambda: _read_mission_events(reloaded), repo_root=main_repo_root, mission_slug=mission_slug):
+        warning = unstamped_approval_warning(event, repo_root=main_repo_root, feature_dir=ms.read_dir, mission_slug=mission_slug)
+        if warning is not None:
             typer.echo(warning, err=True)
         try:
             claim_warning = profileless_claim_warning(event)

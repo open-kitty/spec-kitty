@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.consolidation.canceled_attestation import record_canceled_superseded_attestation
+from specify_cli.consolidation.canceled_attestation import authorise_attestations, record_canceled_superseded_attestation
 from tests.terminus.conftest import (
     CoordMission,
     blob_present_at,
@@ -108,13 +108,14 @@ def test_straggler_after_the_attestation_needs_the_approval_again(tmp_path: Path
     assert refused.returncode != 0
     pre_sha = mission.rev(mission.target_branch)
     # The operator attests (production recording seam), THEN a second straggler lands.
+    (decision,) = authorise_attestations(["WP02"], "landing-test-operator", mission.repo)
     record_canceled_superseded_attestation(
         repo_root=mission.repo,
         feature_dir=mission.feature_dir,
         mission_slug=mission.slug,
         wp_id="WP02",
         reason="checked: straggler_one carries no canceled work",
-        actor="landing-test-operator",
+        decision=decision,
     )
     late = _plant_straggler(mission, "src/pkg/straggler_two.py")
     result = run_terminus(mission, ["consolidate", "--mission", mission.slug, "--yes"])

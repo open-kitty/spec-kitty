@@ -76,7 +76,6 @@ def validate_transition(
     readiness: DependencyReadiness | None = None,
     wp_id: str | None = None,
     asset_verdicts: AssetGuardVerdicts | None = None,
-    attestation: str | None = None,
     history: Sequence[StatusEvent] | None = None,
     actor: object = None,
     owned_change: OwnedChangeEvidence | None = None,
@@ -88,9 +87,7 @@ def validate_transition(
     which the ``dependency-ready`` guard reads; ``None`` passes, as
     ``ctx.dependency_ready`` ``None`` does (C-004 fail-open).
     ``wp_id`` is the Work Package moved; ``asset_verdicts`` the asset guards run before
-    the write (``None`` when this door ran none). ``attestation`` is the move's
-    ``policy_metadata["attestation"]`` marker (:func:`attestation_marker`), read only by the
-    consolidate-attestation exemption (:data:`_CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS`).
+    the write (``None`` when this door ran none).
     ``history`` is the Work Package's recorded transitions (the move being decided not
     included) and ``actor`` the actor taking the move, as it will be recorded: a guard that
     reads the history (``review-independent``) reads them. ``owned_change`` is what the
@@ -110,7 +107,7 @@ def validate_transition(
     except ValueError:
         return False, f"Unknown lane: {to_lane}"
 
-    facts = _MoveFacts(readiness, wp_id, asset_verdicts, attestation, history=history, actor=actor, owned_change=owned_change)
+    facts = _MoveFacts(readiness, wp_id, asset_verdicts, history=history, actor=actor, owned_change=owned_change)
     return _check_recorded_move(lifecycle, source, target, ctx, facts)
 
 
@@ -121,32 +118,14 @@ class _MoveFacts:
     readiness: DependencyReadiness | None
     wp_id: str | None
     asset_verdicts: AssetGuardVerdicts | None
-    attestation: str | None = None
     history: Sequence[StatusEvent] | None = None
     actor: object = None
     owned_change: OwnedChangeEvidence | None = None
 
 
-#: ``policy_metadata`` key the consolidate attestations mark their record with
+#: ``policy_metadata`` key an operator attestation marks its record with
 #: (``consolidation.canceled_attestation.ATTESTATION_KEY``; this layer does not import consolidation).
 _ATTESTATION_KEY = "attestation"
-
-#: TRANSITIONAL EXEMPTION from FR-009 (operator ruling "Exempt attestations now", Decision Moment
-#: 01MAY7F27C9E4TD84E2CVVYDGG, 28 Dec 2026), deleted by PR4 (Events write service). The two
-#: ``consolidate`` attestations Core still records (``--attest-approved-reviewed``,
-#: ``--attest-canceled-superseded``) are forced self-transitions, an edge no recorded lifecycle
-#: declares. Until PR4 records them as annotations (WP06 T105), each passes the declared-edge check,
-#: and only as: a forced self-transition, carrying its own ``policy_metadata["attestation"]`` marker,
-#: in a lane its attestation records (marker -> lanes). These are exactly the moves the forced path
-#: admitted before FR-009 (commit 1a9cf8c250): ``done -> done`` and ``canceled -> canceled`` included,
-#: no other move out of ``done`` or ``canceled``. The no-implementation attestation is no longer
-#: recorded (its interim check is deleted), so it has no entry. REMOVE this table and
-#: :func:`_is_exempt_attestation` with PR4. Values mirror ``consolidation.approved_bound.APPROVED_REVIEWED``
-#: and ``consolidation.canceled_attestation.CANCELED_SUPERSEDED``.
-_CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS: dict[str, frozenset[Lane]] = {
-    "approved_reviewed": frozenset({Lane.APPROVED, Lane.DONE}),
-    "canceled_superseded": frozenset({Lane.CANCELED}),
-}
 
 
 def attestation_marker(policy_metadata: object) -> str | None:
@@ -155,13 +134,6 @@ def attestation_marker(policy_metadata: object) -> str | None:
         return None
     marker = policy_metadata.get(_ATTESTATION_KEY)
     return marker if isinstance(marker, str) else None
-
-
-def _is_exempt_attestation(source: Lane, target: Lane, ctx: GuardContext, facts: _MoveFacts) -> bool:
-    """Whether the move is a consolidate attestation's own forced self-transition (DM 01MAY7F27C9E4TD84E2CVVYDGG; removed by T105)."""
-    if not ctx.force or source != target or facts.attestation is None:
-        return False
-    return source in _CONSOLIDATE_ATTESTATION_SELF_TRANSITIONS.get(facts.attestation, frozenset())
 
 
 def _check_recorded_move(
@@ -184,10 +156,6 @@ def _check_recorded_move(
         return False, f"Illegal transition: {source.value} -> {target.value}: the lifecycle {lifecycle.id!r} starts a work package in {lifecycle.initial!r}"
     edge = lifecycle.edges.get((source.value, target.value))
     if edge is None:
-        if _is_exempt_attestation(source, target, ctx, facts):
-            # Named, transitional exemption (DM 01MAY7F27C9E4TD84E2CVVYDGG): a consolidate attestation's
-            # own forced self-transition. Integrity (actor and reason) ran above. Removed by T105.
-            return True, None
         # Force never creates a move (FR-009): an undeclared edge, a self-edge or a move out of a
         # terminal state is refused whether forced or not. The route is an authored edge.
         return False, f"Illegal transition: {source.value} -> {target.value} is not an edge of the lifecycle {lifecycle.id!r}"
@@ -258,8 +226,8 @@ def recorded_acts(lifecycle: RecordedLifecycle, events: Sequence[StatusEvent]) -
     """*events* as a history-reading guard sees them: each move's lifecycle event, the default applied, and its actor.
 
     The event is the one the lifecycle declares on the move's edge (``next`` when it names
-    none); a move along no edge of the lifecycle (the seed into its initial state, an
-    attestation's self-transition) carries ``None``.
+    none); a move along no edge of the lifecycle (the seed into its initial state)
+    carries ``None``.
     """
     from .guards.context import ActorDimensions, RecordedAct  # noqa: PLC0415 -- evaluation imports the runtime package
     from .guards.evaluation import DEFAULT_EVENT  # noqa: PLC0415
