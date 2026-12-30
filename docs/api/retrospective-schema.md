@@ -191,7 +191,7 @@ The synthesizer that judged and applied proposals was removed in 4.0.0.
 ## Retrospective status events
 
 Spec Kitty records what happened to a retrospective in the Mission's history, which the Events services keep in
-`kitty-events/<mission id>/`, not in `status.events.jsonl`. `spec-kitty retrospect summary` reads it back.
+`kitty-events/<mission id>/` on the branch `kitty/ledgers`, not in `status.events.jsonl`. `spec-kitty retrospect summary` reads it back.
 
 | Row | When it is recorded |
 |---|---|

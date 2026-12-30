@@ -90,6 +90,11 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
             "check that no other worktree has {branch} checked out (`git worktree list`) and that {worktree} can be written and is not"
             " already a folder of something else; then retry"
         ),
+        (ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE, "forgotten"): (
+            "do not delete that folder, it can hold history that was not committed. Stop the services"
+            " (`spec-kitty service stop --service write-service` and `--service read-service`), move the folder elsewhere and retry;"
+            " when history is missing then, copy the moved folder's kitty-events/ over {storage}"
+        ),
         (ServiceRefusalCode.CONTRACT_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so the pinned build is started",
         (ServiceRefusalCode.PIN_INVALID, None): "this spec-kitty version has no pin for {service} yet",
         (ServiceRefusalCode.PIN_INVALID, "malformed"): "re-run `spec-kitty service vendor`",

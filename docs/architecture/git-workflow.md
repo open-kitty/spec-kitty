@@ -139,7 +139,7 @@ A lane move is recorded in the Mission's ledger by the Events write service. It 
 
 The ledgers of every Mission live in one worktree of their own, `spec-kitty-ledgers` in the git common directory (usually `.git/spec-kitty-ledgers`), on the branch `kitty/ledgers`. Spec Kitty makes the worktree when it first starts an Events service. Switching branches, `git stash`, `git reset --hard` and `git clean` in your checkouts do not reach it.
 
-- **Commit.** As a command that recorded something ends, Spec Kitty commits the ledgers there, whatever `auto_commit` says. Your git identity and signing setting apply; your commit hooks do not run.
+- **Commit.** As a command that recorded something ends, Spec Kitty commits the ledgers there, whatever `auto_commit` says. Your git identity and signing setting apply; your commit hooks do not run, and neither does your pre-push hook when Spec Kitty publishes.
 - **Publish, only when you ask for it.** Name a remote and Spec Kitty also pushes that one branch after each commit:
 
   ```yaml
@@ -148,9 +148,10 @@ The ledgers of every Mission live in one worktree of their own, `spec-kitty-ledg
     publish_to: origin
   ```
 
-  This publishes the Missions' operational history: names, decisions, reviews and status. Without the setting nothing is pushed, also when the repository has remotes. The value is the name of a remote, not an address.
+  This publishes the Missions' operational history: names, decisions, reviews and status. Without the setting nothing is pushed, also when the repository has remotes, and the history exists only in this clone: delete the clone and it is gone. (`git push --all` is your own command and does push this branch.) Spec Kitty reads the setting in the repository root checkout; in a bare repository with worktrees, in the worktree you work in. The value is the name of a remote, not an address.
 - **When it fails.** What was recorded stays recorded and the command's result stands. A warning on standard error says what is outstanding, `spec-kitty service status` shows it, and the next command that records something tries again. Spec Kitty never forces a push.
-- **In another clone.** The first Events service started there continues from the remote's `kitty/ledgers`, if the clone has fetched it. A clone that already has its own ledger worktree brings later history in with `git fetch` and, in that worktree, `git merge origin/kitty/ledgers`.
+- **In another clone.** The first Events service started there continues from the remote's `kitty/ledgers`, if the clone has fetched it. A clone that has the ledger worktree but no history of its own takes it up after `git fetch`, when the services next start. A clone with history of its own brings later history in with `git fetch` and, in that worktree, `git merge origin/kitty/ledgers`.
+- **When you move or copy the repository.** The next command that starts a service makes the ledger worktree point at the new place. Do not delete `spec-kitty-ledgers`: it can hold history that was not committed yet.
 - **When the remote has other ledger commits.** Spec Kitty overwrites neither side and does not merge them for you. Stop the services (`spec-kitty service stop --service write-service` and `--service read-service`), run the `git fetch` and `git merge` the warning prints, and settle any conflict by hand.
 
 A commit of the ledgers is a durable copy, not a way to work together at the same time. Performers see each other's moves as they happen when their commands use the same Events services (`SPEC_KITTY_EVENTS_WRITE_URL` and `SPEC_KITTY_EVENTS_READ_URL`, on this machine only for now).

@@ -10,18 +10,22 @@ adds git's copy of those files and nothing else: it never reads a row, and no st
       ledger:
         publish_to: origin
 
+  It is read from the repository root checkout; a repository without one (a bare repository with worktrees, a
+  separate git directory, a submodule) uses the checkout the command works in.
   A remote that merely exists is no permission to publish. The push never forces, and Core never fetches or
   merges ledgers: performers who need each other's current status share one Events environment.
 
 Nothing here can undo or refuse what was recorded, so a commit or a push that fails is reported on standard
-error and the command's outcome stands. The next command that records something commits and pushes everything
+error and the command's outcome stands. The next command that records something tries again, with everything
 outstanding, and ``spec-kitty service status`` shows what is (:func:`custody_state`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,9 +34,9 @@ from typing import Any
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from kernel.git import status_entries
 from kernel.git.remote import RemoteUnreachable, configured_remotes, no_prompt_env, remote_heads, tracking_ref
 from kernel.git.runner import GitCommandError
+from kernel.git_topology import GitTopologyError, git_toplevel
 from kernel.locks import LockAcquireTimeout
 from specify_cli.git.commit_signing import CommitSigningUnavailableError, commit_tree_signing_args
 from specify_cli.git.ref_advance import RefAdvanceError, advance_branch_ref_for_commit
@@ -47,7 +51,7 @@ CONFIG_SOURCE = ".kittify/config.yaml"
 PUBLISH_KEY = "ledger.publish_to"
 _MESSAGE = "Record operational history"
 _LEDGER_REF = f"refs/heads/{LEDGER_BRANCH}"
-#: A push may run the project's own pre-push hook; it still may not hold a command for long.
+#: A remote that does not answer may not hold a command for long.
 _PUSH_TIMEOUT_S = 30.0
 #: Credentials written into a remote's URL, which git may repeat in an error.
 _URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
@@ -79,32 +83,43 @@ def _warn_stderr(message: str) -> None:
 
 def settle_recorded(warn: Callable[[str], None] = _warn_stderr) -> None:
     """Commit, and publish where configured, the ledgers this process wrote to; *warn* gets each failure. Never raises for one."""
-    layouts = {layout.ledger_worktree: layout for layout in _recorded.values()}
+    written = {layout.ledger_worktree: (layout, location) for location, layout in _recorded.items()}
     _recorded.clear()
-    for layout in layouts.values():
+    for layout, location in written.values():
         try:
             _commit(layout)
         except (_CustodyError, GitCommandError, RefAdvanceError, CommitSigningUnavailableError, LockAcquireTimeout, OSError) as exc:
             warn(
                 f"Warning: what this command recorded is saved in {layout.storage_dir} but not committed: {_plain(exc)}. "
-                "The next command that records something commits it."
+                "Once that is solved, the next command that records something commits it."
             )
             continue
         try:
-            _publish(layout)
+            _publish(layout, _project_checkout(layout, location))
         except (_CustodyError, GitCommandError, OSError) as exc:
             warn(
                 f"Warning: what this command recorded is committed on {LEDGER_BRANCH} but not published: {_plain(exc)}. "
-                "The next command that records something publishes it; `spec-kitty service status` shows what is outstanding."
+                "Once that is solved, the next command that records something publishes it; `spec-kitty service status` shows what is outstanding."
             )
 
 
 def _plain(exc: Exception) -> str:
     """One line for *exc*, without credentials."""
+    if isinstance(exc, GitCommandError) and exc.timed_out:
+        return "git did not finish in time"
     text = exc.stderr if isinstance(exc, GitCommandError) and exc.stderr.strip() else str(exc)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     named = [line for line in lines if line.startswith(("fatal:", "error:", "remote:", "!"))]
     return _URL_CREDENTIALS.sub("", " ".join((named or lines[:1])[:3])).rstrip(".")
+
+
+def _project_checkout(layout: ServiceLayout, location: Path) -> Path:
+    """The checkout whose project settings count: the main one, else, where git's main entry is no checkout, that of *location*."""
+    checkout: Path = layout.root
+    if not (checkout / ".git").exists():
+        with contextlib.suppress(GitTopologyError):
+            checkout = git_toplevel(location)
+    return checkout
 
 
 # -- commit --------------------------------------------------------------------------------------------
@@ -120,14 +135,36 @@ def _commit(layout: ServiceLayout) -> None:
     env = ledger_git_env()
     with ledger_lock(layout.git_common_dir):
         _refuse_unusual_checkout(worktree)
-        # An ignore rule of the user's, *.jsonl say, is not about these files.
-        ledger_git_text(worktree, "-c", "core.excludesFile=", "add", "--", STORAGE_DIRECTORY)
+        _stage(worktree, _changed_paths(worktree))
         tree = ledger_git_text(worktree, "write-tree")
         head = ledger_git_text(worktree, "rev-parse", "HEAD")
         if tree == ledger_git_text(worktree, "rev-parse", "HEAD^{tree}"):
             return
         commit = ledger_git_text(worktree, "commit-tree", *commit_tree_signing_args(worktree, env=env), tree, "-p", head, "-m", _MESSAGE)
         advance_branch_ref_for_commit(layout.root, worktree, LEDGER_BRANCH, commit, expected_old_sha=head, env=env, message=f"commit: {_MESSAGE}")
+
+
+def _changed_paths(worktree: Path) -> bytes:
+    """The files of the storage directory that are new, changed or gone, NUL-separated.
+
+    Only the ignore file the write service keeps in that directory counts. A rule of the user's or of this
+    clone (``*.jsonl`` in a global ignore file or in ``info/exclude``) is not about these files, and following
+    it would leave history out of git without a word.
+    """
+    listed: bytes = ledger_git(
+        worktree, "ls-files", "-z", "--others", "--modified", "--deleted", "--deduplicate", "--exclude-per-directory=.gitignore", "--", STORAGE_DIRECTORY
+    ).stdout
+    return listed
+
+
+def _stage(worktree: Path, paths: bytes) -> None:
+    if not paths:
+        return
+    with tempfile.TemporaryDirectory(prefix="spec-kitty-ledgers-") as scratch:
+        listing = Path(scratch) / "paths"
+        listing.write_bytes(paths)
+        # --force: the ignore rules were already judged by _changed_paths.
+        ledger_git(worktree, "--literal-pathspecs", "add", "--force", f"--pathspec-from-file={listing}", "--pathspec-file-nul")
 
 
 def _refuse_unusual_checkout(worktree: Path) -> None:
@@ -162,30 +199,35 @@ def _publish_to(root: Path) -> str | None:
     return remote
 
 
-def _publish(layout: ServiceLayout) -> None:
-    remote = _publish_to(layout.root)
+def _publish(layout: ServiceLayout, checkout: Path) -> None:
+    remote = _publish_to(checkout)
     if remote is None:
         return
-    # From the root: git resolves a remote's relative path against the directory it runs in.
+    tip = ledger_git_text(layout.ledger_worktree, "rev-parse", _LEDGER_REF)
+    # From the checkout: git resolves a remote's relative path against the directory it runs in.
+    # The project's pre-push hook is about its source tree, as its commit hooks are.
     pushed = ledger_git(
-        layout.root,
+        checkout,
         "push",
         "--quiet",
+        "--no-verify",
         "--no-follow-tags",
         "--recurse-submodules=no",
         remote,
-        f"{_LEDGER_REF}:{_LEDGER_REF}",
-        env=no_prompt_env(ledger_git_env(), cwd=layout.root),
+        f"{tip}:{_LEDGER_REF}",
+        env=no_prompt_env(ledger_git_env(), cwd=checkout),
         timeout=_PUSH_TIMEOUT_S,
         check=False,
     )
     if pushed.returncode != 0:
-        _explain_rejection(layout, remote, pushed.stderr.decode("utf-8", "replace"))
+        _explain_rejection(layout, checkout, remote, pushed.stderr.decode("utf-8", "replace"))
+        return
+    # git does this itself, except in a clone that fetches one branch only.
+    ledger_git(checkout, "update-ref", tracking_ref(remote, LEDGER_BRANCH), tip)
 
 
-def _explain_rejection(layout: ServiceLayout, remote: str, stderr: str) -> None:
+def _explain_rejection(layout: ServiceLayout, root: Path, remote: str, stderr: str) -> None:
     """Raise why the push failed; return when the remote already has everything (a concurrent command pushed it)."""
-    root = layout.root
     try:
         theirs = remote_heads(root, remote, [LEDGER_BRANCH]).get(LEDGER_BRANCH)
     except RemoteUnreachable as exc:
@@ -232,9 +274,10 @@ def custody_state(repo_root: Path) -> CustodyState | None:
     worktree = layout.ledger_worktree
     if not (worktree / ".git").exists():
         return None
-    uncommitted = bool(status_entries(worktree, pathspecs=(STORAGE_DIRECTORY,), optional_locks=False, env=ledger_git_env()))
+    staged = ledger_git(worktree, "diff-index", "--cached", "--quiet", "HEAD", "--", STORAGE_DIRECTORY, check=False).returncode != 0
+    uncommitted = staged or bool(_changed_paths(worktree))
     try:
-        remote = _publish_to(layout.root)
+        remote = _publish_to(_project_checkout(layout, Path(repo_root)))
     except _CustodyError as exc:
         return CustodyState(str(worktree), LEDGER_BRANCH, uncommitted, None, None, str(exc))
     unpublished = None

@@ -153,6 +153,56 @@ def test_a_worktree_left_half_made_is_finished_before_a_service_starts(repo: Pat
     assert (layout.storage_dir / _MISSION / "status.events.jsonl").read_text() == "one\n"
 
 
+@pytest.mark.parametrize("how", ["moved", "copied"])
+def test_a_moved_or_copied_repository_keeps_recording_its_own_history(repo: Path, tmp_path: Path, how: str) -> None:
+    ledger = _record(repo, "one").storage_dir / _MISSION / "status.events.jsonl"
+    _settle()
+    ledger.write_text("one\ntwo\n")  # recorded, and not committed when the repository goes elsewhere
+    elsewhere = tmp_path / "elsewhere"
+    if how == "moved":
+        repo.rename(elsewhere)
+    else:
+        shutil.copytree(repo, elsewhere, symlinks=True)
+        original = _git(repo, "rev-parse", LEDGER_BRANCH)
+    _record(elsewhere, "three")
+    assert _settle() == []
+    assert _ledger(elsewhere) == ["one", "two", "three"]
+    if how == "copied":
+        assert _git(repo, "rev-parse", LEDGER_BRANCH) == original
+        assert custody_state(repo) is not None
+        _record(repo, "four")
+        assert _settle() == []
+        assert _ledger(repo) == ["one", "two", "four"]
+
+
+def test_a_moved_worktree_git_forgot_is_refused_without_touching_it(repo: Path, tmp_path: Path) -> None:
+    _record(repo, "one")
+    moved = tmp_path / "moved"
+    repo.rename(moved)
+    _git(moved, "worktree", "prune")
+    layout = service_layout(moved)
+    with pytest.raises(ServiceRefusal) as refused:
+        ensure_ledger_worktree(layout.root, layout.git_common_dir)
+    assert "do not delete that folder" in str(refused.value)
+    assert (layout.storage_dir / _MISSION / "status.events.jsonl").read_text() == "one\n"
+    settle_recorded(lambda _: None)
+
+
+def test_a_clone_without_history_of_its_own_takes_up_what_was_published_later(repo: Path, shared: Path, tmp_path: Path) -> None:
+    _git(tmp_path, "clone", "-q", str(shared), "early")
+    layout = service_layout(tmp_path / "early")
+    ensure_ledger_worktree(layout.root, layout.git_common_dir)
+    layout.storage_dir.mkdir()
+    (layout.storage_dir / ".gitignore").write_text("*.lock\n")  # the write service makes it as it starts
+
+    _publish_to(repo, "origin")
+    _record(repo, "one")
+    assert _settle() == []
+    _git(tmp_path / "early", "fetch", "-q")
+    ensure_ledger_worktree(layout.root, layout.git_common_dir)
+    assert (layout.storage_dir / _MISSION / "status.events.jsonl").read_text() == "one\n"
+
+
 def test_a_sparse_checkout_hides_no_ledger(repo: Path) -> None:
     _git(repo, "config", "core.sparseCheckout", "true")
     (repo / ".git" / "info").mkdir(exist_ok=True)
@@ -205,12 +255,30 @@ def test_the_projects_commit_hooks_do_not_run_on_the_ledger_branch(repo: Path) -
     assert _ledger(repo) == ["one"]
 
 
-def test_an_ignore_rule_for_the_file_type_leaves_no_ledger_out(repo: Path, tmp_path: Path) -> None:
-    (tmp_path / "ignore").write_text("*.jsonl\n")
+@pytest.mark.parametrize("rule", ["*.jsonl", "kitty-events/"])
+@pytest.mark.parametrize("place", ["global", "clone"])
+def test_an_ignore_rule_of_the_users_leaves_no_ledger_out(repo: Path, tmp_path: Path, place: str, rule: str) -> None:
+    ignore = tmp_path / "ignore" if place == "global" else repo / ".git" / "info" / "exclude"
+    ignore.parent.mkdir(exist_ok=True)
+    ignore.write_text(f"{rule}\n")
     _git(repo, "config", "core.excludesFile", str(tmp_path / "ignore"))
-    _record(repo, "one")
+    layout = _record(repo, "one")
+    (layout.storage_dir / ".gitignore").write_text("*.lock\n")  # the write service's own rule holds
+    (layout.storage_dir / _MISSION / "status.lock").touch()
+    state = custody_state(repo)
+    assert state is not None
+    assert state.uncommitted
+
     assert _settle() == []
     assert _ledger(repo) == ["one"]
+    assert _git(repo, "ls-tree", "-r", "--name-only", LEDGER_BRANCH).splitlines() == [
+        ".gitattributes",
+        "kitty-events/.gitignore",
+        f"kitty-events/{_MISSION}/status.events.jsonl",
+    ]
+    state = custody_state(repo)
+    assert state is not None
+    assert not state.uncommitted
 
 
 def test_core_run_from_a_git_hook_commits_the_ledgers_not_the_hooks_index(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -280,6 +348,38 @@ def test_the_named_remote_gets_the_ledger_branch_and_nothing_else(repo: Path, sh
     assert _settle() == []
     assert _git(shared, "for-each-ref", "--format=%(refname)").splitlines() == [f"refs/heads/{LEDGER_BRANCH}", "refs/heads/main"]
     assert _ledger(shared) == ["one"]
+
+
+def test_a_repository_whose_main_entry_is_no_checkout_publishes_what_its_worktree_says(repo: Path, shared: Path, tmp_path: Path) -> None:
+    """A bare repository with worktrees; a separate git directory and a submodule give git the same kind of main entry."""
+    _git(tmp_path, "clone", "-q", "--bare", str(shared), "bare.git")
+    _git(tmp_path / "bare.git", "worktree", "add", "-q", str(tmp_path / "work"), "main")
+    work = tmp_path / "work"
+    _identify(work)
+    _publish_to(work, "origin")
+    _record(work, "one")
+    assert _settle() == []
+    assert _ledger(shared) == ["one"]
+    state = custody_state(work)
+    assert state is not None
+    assert (state.publish_to, state.unpublished) == ("origin", 0)
+
+
+def test_a_single_branch_clone_knows_what_it_published_and_no_pre_push_hook_runs(shared: Path, tmp_path: Path) -> None:
+    _git(tmp_path, "clone", "-q", "--single-branch", str(shared), "narrow")
+    narrow = tmp_path / "narrow"
+    _identify(narrow)
+    hook = narrow / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    _publish_to(narrow, "origin")
+    _record(narrow, "one")
+    assert _settle() == []
+    assert _ledger(shared) == ["one"]
+    state = custody_state(narrow)
+    assert state is not None
+    assert state.unpublished == 0
 
 
 @pytest.mark.parametrize("remote", ["elsewhere", "https://example.com/x.git", "[origin]", "true"])

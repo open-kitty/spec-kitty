@@ -480,7 +480,7 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   unprotected targets alike, with the topic branch as its coordination branch (the
   coordination branch shares the Mission branch's name). `--validate-only` only previews;
   a later finalize failure undoes the settlement; refusals are `WRITE_CHECKOUT_OCCUPIED`,
-  `WRITE_CHECKOUT_DIRTY`, `LEDGER_COMMITTED_ON_MISSION_BRANCH` and `TOPOLOGY_SETTLEMENT_REFUSED`. Until the landing, a default
+  `WRITE_CHECKOUT_DIRTY` and `TOPOLOGY_SETTLEMENT_REFUSED`. Until the landing, a default
   Mission's PRIMARY-partition artifacts live on the topic branch; once `consolidate` records
   the landing, the placement seam resolves them on `target_branch`. Before a default Mission
   lands, its planning lane writes to the Mission branch too (#7860, `mission_runtime.planning_write_ref`,

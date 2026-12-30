@@ -10,7 +10,8 @@ The Events services require ``--storage-dir`` and recommend a worktree nobody sw
 
 :func:`ensure_ledger_worktree` makes it before a service is started. A repository that already has the branch,
 locally or as a remote-tracking ref, gets a checkout of that history. Otherwise the branch starts at one root
-commit whose id is the same in every clone, so two clones never have unrelated ledger histories.
+commit whose id is the same in every clone, so two clones never have unrelated ledger histories. A branch
+that still holds nothing else moves to the remote's history once this clone has it.
 
 What Core commits there is :mod:`specify_cli.services.ledger_custody`. The rows, their order and their
 folding are the Events services' alone.
@@ -24,6 +25,7 @@ from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
 
+from kernel.atomic import atomic_write
 from kernel.git import commit_tree
 from kernel.git.remote import resolve_remote, tracking_ref
 from kernel.git.runner import GitCommandError, GitResult, run_git
@@ -31,6 +33,7 @@ from kernel.git_anchor import GIT_REDIRECT_ENV
 from kernel.locks import LockAcquireTimeout, anchored_lock_path, machine_file_lock
 from specify_cli.git.worktree_listing import worktree_entries
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode, remedy_for
+from specify_cli.services.launch_protocol import STORAGE_DIRECTORY
 
 __all__ = ["LEDGER_BRANCH", "LEDGER_WORKTREE", "commit_exists", "ensure_ledger_worktree", "ledger_git", "ledger_git_env", "ledger_git_text", "ledger_lock"]
 
@@ -99,10 +102,48 @@ def _add(root: Path, worktree: Path) -> None:
     ledger_git(root, "worktree", "add", "-q", *again, "--no-track", "-b", LEDGER_BRANCH, str(worktree), _start_point(root))
 
 
+def _record_of(worktree: Path) -> Path:
+    """Git's own directory for the worktree, as its ``.git`` file names it."""
+    pointer = (worktree / ".git").read_text(encoding="utf-8")
+    return worktree / pointer.removeprefix("gitdir:").strip()
+
+
 def _is_complete(worktree: Path) -> bool:
     """Whether the worktree is checked out: git writes its index last, after every ledger is on disk."""
-    pointer = (worktree / ".git").read_text(encoding="utf-8")
-    return (worktree / pointer.removeprefix("gitdir:").strip() / "index").exists()
+    return (_record_of(worktree) / "index").exists()
+
+
+def _follow_a_move(root: Path, worktree: Path, git_common_dir: Path) -> None:
+    """Point the worktree at this repository again after the repository was moved, renamed or copied.
+
+    Git names a worktree by absolute path, both ways. In a copy the old path is still there, so git run in the
+    copy's worktree would work on the original's index and branch.
+    """
+    record = git_common_dir / "worktrees" / _record_of(worktree).name
+    if _record_of(worktree).resolve() == record.resolve():
+        return
+    if not record.is_dir():
+        raise ServiceRefusal(
+            ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE,
+            f"git no longer knows the ledger worktree {worktree}: the repository was moved, and `git worktree prune` ran since",
+            remedy_for(ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE, variant="forgotten", worktree=worktree, storage=worktree / STORAGE_DIRECTORY),
+        )
+    atomic_write(worktree / ".git", f"gitdir: {record}\n")
+    ledger_git(root, "worktree", "repair", str(worktree))
+
+
+def _take_up_published_history(root: Path, worktree: Path) -> None:
+    """Move a branch that holds no ledger yet to the remote's history, when this clone has fetched it since."""
+    storage = worktree / STORAGE_DIRECTORY
+    if storage.is_dir() and any(entry.is_dir() for entry in storage.iterdir()):
+        return
+    remote = resolve_remote(root, LEDGER_BRANCH)
+    if remote is None:
+        return
+    published = tracking_ref(remote, LEDGER_BRANCH)
+    newer = commit_exists(root, published) and ledger_git(worktree, "merge-base", "--is-ancestor", "HEAD", published, check=False).returncode == 0
+    if newer:
+        ledger_git(worktree, "reset", "-q", "--hard", published)
 
 
 def ledger_lock(git_common_dir: Path) -> AbstractContextManager[object]:
@@ -112,7 +153,7 @@ def ledger_lock(git_common_dir: Path) -> AbstractContextManager[object]:
 
 
 def ensure_ledger_worktree(root: Path, git_common_dir: Path) -> None:
-    """Make the ledger worktree of the repository at *root* when it is missing; an existing one is left as it is.
+    """Make the ledger worktree of the repository at *root* when it is missing; the ledgers of an existing one are left as they are.
 
     Raises:
         ServiceRefusal: ``LEDGER_WORKTREE_UNAVAILABLE`` when git cannot make it.
@@ -122,9 +163,12 @@ def ensure_ledger_worktree(root: Path, git_common_dir: Path) -> None:
         with ledger_lock(git_common_dir):
             if not (worktree / ".git").exists():
                 _add(root, worktree)
-            elif not _is_complete(worktree):
+                return
+            _follow_a_move(root, worktree, git_common_dir)
+            if not _is_complete(worktree):
                 # An earlier start was stopped halfway; no service has run on it yet, so nothing there is newer.
                 ledger_git(worktree, "read-tree", "--reset", "-u", "HEAD")
+            _take_up_published_history(root, worktree)
     except (GitCommandError, LockAcquireTimeout, OSError) as exc:
         detail = exc.stderr.strip() if isinstance(exc, GitCommandError) else str(exc)
         raise ServiceRefusal(
