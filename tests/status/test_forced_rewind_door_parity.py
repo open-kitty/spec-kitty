@@ -6,14 +6,17 @@ acceptance are pinned on ``agent status emit`` in
 ``tests/status/test_forced_rewind_requires_review_ref.py``
 (``test_invalid_forced_rewind_is_refused_before_append`` and
 ``test_pointer_carrying_forced_rewind_still_appends``). This module keeps the other half:
-``move-task``'s own rewind, which cites no review when it has none (#8739), along Open Packs
-v0.6.0's declared withdraw edge; force crosses only declared edges (FR-009). The second
+``move-task``'s own rewind along Open Packs v0.6.0's declared withdraw edge, refused without a
+review unless the caller forces it (#8742); force crosses only declared edges (FR-009). The second
 generic door this module once drove, the orchestrator API's ``transition``, was retired with
 that interface (#8569).
 """
 
 from __future__ import annotations
 
+import json
+import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -47,26 +50,39 @@ def _last_move(m: object) -> dict[str, object]:
     return moves[-1]
 
 
-def test_move_task_rewind_from_for_review_walks_the_declared_withdraw_edge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """T007, on a Mission that records the released software-dev (Open Packs v0.6.0's ``work-package`` lifecycle).
+def test_an_unforced_rewind_the_guard_refuses_moves_nothing_and_says_how_to_continue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8742: v0.6.0 guards the withdraw edge (``for_review -> in_progress``) with ``review-ref``, and ``move-task`` adds no force of its own.
 
-    v0.6.0 authors the operator's withdrawal (``for_review -> in_progress``, event ``withdraw``,
-    ``authority: operator``, guarded by ``review-ref``). ``move-task``'s rewind lands along that
-    declared edge with no ``review_ref``, and the edge's operator authority is
-    decided at the move (asserted while no resolver answers).
+    That edge records no ``--review-feedback-file``, so the refusal offers only the forced move, and
+    the command it prints runs.
     """
     from tests.specify_cli.cli.commands.agent import _rework_loop_harness as h
 
     m = h.build_mission(tmp_path, monkeypatch)
     h.drive_to_for_review(m)
+    before = h.events(m)
 
-    result = _move_task(m)
+    refused = _move_task(m)
 
-    assert result.exit_code == 0, result.output
+    assert refused.exit_code == 1, refused.output
+    payload = json.loads(refused.output)
+    assert "guard 'review-ref' fail" in payload["error"]
+    assert "--review-feedback-file" not in payload["error"]
+    assert (payload["code"], payload["current_lane"], payload["requested_lane"]) == ("invalid_transition", "for_review", "in_progress")
+    assert h.events(m) == before
+
+    printed = re.search(r"spec-kitty agent tasks (move-task .*--force --note .*)$", payload["error"], flags=re.MULTILINE)
+    assert printed is not None, payload["error"]
+    from specify_cli.cli.commands.agent.tasks import app as tasks_app
+
+    forced = CliRunner().invoke(tasks_app, [*shlex.split(printed.group(1)), "--json"])
+
+    assert forced.exit_code == 0, forced.output
     last = _last_move(m)
-    assert (last["from_lane"], last["to_lane"]) == ("for_review", "in_progress")
+    assert (last["from_lane"], last["to_lane"], last["force"]) == ("for_review", "in_progress", True)
     assert last.get("review_ref") is None
-    assert '"kind": "operator"' in result.output and "the edge for_review -> in_progress" in result.output
+    # The edge's operator authority is decided at the move (asserted while no resolver answers).
+    assert '"kind": "operator"' in forced.output and "the edge for_review -> in_progress" in forced.output
 
 
 def test_move_task_explicit_force_rewind_lands_on_the_declared_edge_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

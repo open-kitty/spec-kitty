@@ -85,7 +85,7 @@ Two of these refusals are caused by the earlier upgrade and not by a work packag
 First, `LANE_MOVED_AFTER_APPROVAL` naming `.gitattributes`. The earlier upgrade committed on each
 lane. If a work package was approved before that commit, `consolidate` sees a commit made
 after approval and refuses, even though a tool made it. Send each named work package back with
-the printed `spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug>`, approve
+the printed `spec-kitty agent tasks move-task <WP> --to in_progress --mission <slug> --review-feedback-file <file>`, approve
 it again, and re-run `consolidate`. Attestation does not lift this refusal. See
 [A lane changed after its work package was approved](../guides/how-to/recovery/troubleshoot-merge.md#a-lane-changed-after-its-work-package-was-approved).
 

@@ -211,11 +211,11 @@ def test_every_gated_edge_refuses_an_unforced_pointerless_attempt(from_lane: str
 @pytest.mark.parametrize("old_lane", ["for_review", "approved"])
 @pytest.mark.parametrize("target_lane", ["in_progress", "planned"])
 @pytest.mark.parametrize("explicit_force", [False, True])
-def test_a_forced_plan_with_no_review_cites_none(old_lane: str, target_lane: str, explicit_force: bool) -> None:
-    """#8739: ``move-task`` forces the rewind either way, and a review it does not have is not made up."""
+def test_a_plan_with_no_review_cites_none_and_is_forced_only_by_its_caller(old_lane: str, target_lane: str, explicit_force: bool) -> None:
+    """A review ``move-task`` does not have is not made up (#8739), and neither is a force nobody asked for (#8742)."""
     plan = _plan(old_lane, target_lane, force=explicit_force)
 
-    assert plan.emit_force is True
+    assert plan.emit_force is explicit_force
     assert plan.emit_review_ref is None
 
 

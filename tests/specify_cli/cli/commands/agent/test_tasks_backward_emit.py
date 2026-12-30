@@ -9,8 +9,8 @@ persisted ``force`` bit is now honest per edge rather than blanket-``True``:
   edges).
 - ``for_review -> planned``: not an edge of the recorded lifecycle; ``move-task`` refuses it
   (``test_recorded_lifecycle_legality.py``).
-- ``in_review -> planned``: force stays ``True`` in the WP02 window (needs a
-  structured ``review_result`` that only WP06 threads).
+- ``in_review -> planned``: unforced, on the structured ``review_result`` the feedback gives.
+- ``approved -> in_progress`` without a review to cite: refused, with the way to continue (#8742).
 - FR-008 (d): the forward control ``planned → claimed`` does NOT
   auto-promote.
 - FR-008 (e): forward skip-ahead expansion preserved
@@ -28,6 +28,9 @@ mocks of ``emit_status_transition`` or ``validate_transition``.
 
 from __future__ import annotations
 
+import json
+import re
+import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -481,6 +484,30 @@ class TestBackwardEmitFeedbackRef:
         assert emitted.reason.startswith("backward rewind: approved -> planned")
         assert ": review-cycle://" in emitted.reason
         assert emitted.reason.endswith(note)
+
+
+def test_a_reopen_without_a_review_is_refused_and_the_printed_command_reopens_it(tmp_path: Path) -> None:
+    """#8742: ``approved -> in_progress`` must cite a review; the refusal prints the command that does, and it runs."""
+    mission_slug = "test-mission-reopen"
+    feature_dir, _wp_file = _build_feature_in_lane(tmp_path, mission_slug=mission_slug, wp_id="WP05", lane="approved")
+    before = _read_latest_events_for_wp(feature_dir, "WP05")
+
+    refused = _invoke_move(tmp_path=tmp_path, mission_slug=mission_slug, args=["move-task", "WP05", "--to", "in_progress", "--mission", mission_slug, "--json"])
+
+    assert refused.exit_code == 1, refused.output
+    error = json.loads(refused.output)["error"]
+    assert "guard 'review-ref' fail" in error and "--force --note" in error
+    assert _read_latest_events_for_wp(feature_dir, "WP05") == before
+
+    printed = re.search(r"spec-kitty agent tasks (move-task .* --review-feedback-file <file>)$", error, flags=re.MULTILINE)
+    assert printed is not None, error
+    argv = shlex.split(printed.group(1).replace("<file>", shlex.quote(str(_write_feedback_file(tmp_path)))))
+    reopened = _invoke_move(tmp_path=tmp_path, mission_slug=mission_slug, args=[*argv, "--no-auto-commit"])
+
+    assert reopened.exit_code == 0, reopened.output
+    last = _read_latest_events_for_wp(feature_dir, "WP05")[-1]
+    assert (str(last.to_lane), last.force) == ("in_progress", False)
+    assert last.review_ref
 
 
 # ---------------------------------------------------------------------------

@@ -265,7 +265,7 @@ def test_claim_refusal_prints_commands_unwrapped_and_paths_unparsed(monkeypatch:
         phase_claim._exit_on_claim_integrity_refusal(refusal)
 
     printed = out.getvalue()
-    assert f"spec-kitty agent tasks move-task WP01 --to in_progress --mission {slug}\n" in printed
+    assert f"spec-kitty agent tasks move-task WP01 --to in_progress --mission {slug} --review-feedback-file <file>\n" in printed
     assert "src/[/slug]/x.py" in printed
     assert "\nNo branch, worktree or status record was changed by this run." in printed
 

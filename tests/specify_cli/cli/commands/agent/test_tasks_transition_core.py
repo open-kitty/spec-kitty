@@ -976,21 +976,20 @@ def test_approved_reopen_preserves_supplied_feedback_without_force() -> None:
     assert plan.transition_targets == ["in_progress"]
 
 
-def test_non_force_backward_without_evidence_stays_forced() -> None:
-    """FR-015 (honest force): ``approved -> in_progress`` with NO ``review_ref``
-    evidence is FSM-rejected force-free, so ``emit_force`` stays truthfully ``True``.
-    Guards against over-suppression the other way (silent provenance loss)."""
+@pytest.mark.parametrize("old_lane", ["for_review", "in_review", "approved"])
+def test_a_rewind_without_evidence_is_planned_unforced(old_lane: str) -> None:
+    """#8742: the plan never adds force; the transition pipeline refuses the move its guards do not admit."""
     plan = build_transition_plan(
-        old_lane="approved",
+        old_lane=old_lane,
         target_lane="in_progress",
         force=False,
         review_feedback_pointer=None,
         note_text=None,
         lifecycle=foundation_lifecycle(),
     )
-    assert plan.emit_force is True
-    assert plan.emit_reason is not None
-    assert plan.emit_reason.startswith("backward rewind: approved -> in_progress")
+    assert plan.emit_force is False
+    assert plan.transition_targets == ["in_progress"]
+    assert plan.emit_reason == f"backward rewind: {old_lane} -> in_progress"
 
 
 def test_in_progress_to_planned_is_a_declared_rewind_and_records_no_force() -> None:
@@ -1024,21 +1023,6 @@ def test_approved_to_planned_records_no_force_and_carries_review_ref() -> None:
     assert plan.emit_review_ref == "feedback://WP01/review-cycle-1.md"
 
 
-def test_in_review_backward_without_review_result_stays_forced() -> None:
-    """WP02 window: the two ``in_review -> *`` edges need a structured
-    ``review_result`` (a scalar reason/ref is rejected, ``wp_state.py:624``). WP02
-    supplies none, so they honestly stay ``emit_force=True`` until WP06 threads it."""
-    plan = build_transition_plan(
-        old_lane="in_review",
-        target_lane="in_progress",
-        force=False,
-        review_feedback_pointer=None,
-        note_text=None,
-        lifecycle=foundation_lifecycle(),
-    )
-    assert plan.emit_force is True
-
-
 def test_in_review_backward_with_review_result_seam_is_force_free() -> None:
     """The ``review_result`` param is the WP06 seam: once a structured review
     outcome is threaded, the same edge-agnostic FSM query flips ``in_review -> *``
@@ -1068,21 +1052,6 @@ def test_review_result_param_defaults_to_none() -> None:
     sig = inspect.signature(build_transition_plan)
     assert "review_result" in sig.parameters
     assert sig.parameters["review_result"].default is None
-
-
-def test_genuine_force_backward_without_explicit_force_stays_forced() -> None:
-    """Non-vacuous positive control: ``for_review -> in_progress`` has no FSM edge,
-    so it is rejected force-free and ``emit_force`` stays ``True`` even without an
-    explicit ``--force``. Fails loudly if T007 over-suppresses genuine force."""
-    plan = build_transition_plan(
-        old_lane="for_review",
-        target_lane="in_progress",
-        force=False,
-        review_feedback_pointer=None,
-        note_text=None,
-        lifecycle=foundation_lifecycle(),
-    )
-    assert plan.emit_force is True
 
 
 def test_backward_reason_appends_user_note() -> None:

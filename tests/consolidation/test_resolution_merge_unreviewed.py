@@ -705,7 +705,7 @@ def test_render_one_refusal() -> None:
     assert lines[0] == (
         f"{_CODE}: lane lane-a (WP01): merge aaaaaaa carries its own content on 2 path(s) (e.g. 'src/x.py') and no review approval of the lane reaches it."
     )
-    assert "  spec-kitty agent tasks move-task WP01 --to in_progress --mission m-1" in lines
+    assert "  spec-kitty agent tasks move-task WP01 --to in_progress --mission m-1 --review-feedback-file <file>" in lines
     assert any("--force --note" in line for line in lines)
     assert any("the new approval must reach merge aaaaaaa" in line for line in lines)
     assert lines[-1] == "Then re-run: spec-kitty consolidate --mission m-1"

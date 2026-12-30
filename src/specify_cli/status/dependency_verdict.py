@@ -46,17 +46,6 @@ def readiness_from_snapshot(
     )
 
 
-def undecided_readiness(wp_id: str = "") -> DependencyReadiness:
-    """The verdict of a caller that asks whether an edge is open apart from its dependencies.
-
-    It writes nothing with the answer: the shell that makes the move judges the
-    dependencies in-lock (:func:`readiness_from_snapshot`).
-    """
-    from specify_cli.core.dependency_graph import DependencyReadiness  # noqa: PLC0415
-
-    return DependencyReadiness(wp_id=wp_id, dependencies=(), unsatisfied=())
-
-
 UNRESOLVABLE_MARKER = "<unresolvable>"
 
 
@@ -81,4 +70,4 @@ def unresolvable_readiness(wp_id: str, reason: str) -> DependencyReadiness:
 # ``UNRESOLVABLE_MARKER`` and ``wp_lanes_from_snapshot`` stay module-level (tests pin
 # them) but are not part of the public surface: no src/ caller outside this module
 # (dead-symbol gate, #470).
-__all__ = ["readiness_from_snapshot", "undecided_readiness", "unresolvable_readiness"]
+__all__ = ["readiness_from_snapshot", "unresolvable_readiness"]

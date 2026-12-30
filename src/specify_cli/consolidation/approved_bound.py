@@ -175,9 +175,16 @@ def _short(sha: str | None) -> str:
     return (sha or "")[:_SHORT_SHA]
 
 
+#: What ``<file>`` in :func:`move_back_command` holds; printed with it.
+_FEEDBACK_FILE_HINT = "Write in <file> what the new review must cover."
+
+
 def move_back_command(wp_id: str, mission_slug: str) -> str:
-    """The command that sends *wp_id* of *mission_slug* back to ``in_progress`` for rework and re-review."""
-    return f"spec-kitty agent tasks move-task {wp_id} --to in_progress --mission {mission_slug}"
+    """The command that sends *wp_id* of *mission_slug* back to ``in_progress`` for rework and re-review.
+
+    The move must cite a review (the lifecycle's ``review-ref`` guard, #8742): ``<file>`` says what to review again.
+    """
+    return f"spec-kitty agent tasks move-task {wp_id} --to in_progress --mission {mission_slug} --review-feedback-file <file>"
 
 
 class _StampTerm:
@@ -203,6 +210,7 @@ def _send_back_recovery(wp_ids: Sequence[str], mission: str, purpose: str) -> li
     return [
         f"Recovery: send {', '.join(wp_ids)} back for review so {purpose}:",
         *(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission)}" for wp_id in wp_ids),
+        _FEEDBACK_FILE_HINT,
         f"Then approve {pronoun} again and re-run spec-kitty consolidate.",
     ]
 
@@ -310,6 +318,7 @@ def _unreviewed_merge_block(group: Sequence[BoundRefusal], mission: str, term: _
         *findings[1:],
         f"Recovery: send {', '.join(wp_ids)} back for review:",
         *(f"{_COMMAND_INDENT}{move_back_command(wp_id, mission)}" for wp_id in wp_ids),
+        _FEEDBACK_FILE_HINT,
         'A work package that is already done needs --force --note "<why>" on that command.',
         f"Resolve the conflict if needed, submit for review, and have an independent reviewer approve again: the new approval must reach merge {merges}.",
     ]

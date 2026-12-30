@@ -7,9 +7,8 @@ Verified at the public entry points:
   access), sorted by code then subject, and names nothing a definition does not declare;
 * ``mission-type add`` prints those notices after the "Supplied Mission Type" line, and its
   ``--json`` row carries them as ``notices: [{code, subject, message}]``;
-* ``move-task`` names the guards it did not evaluate on a rollback it forced itself (human
-  line and ``guards_not_evaluated``), the asset guard on that edge never ran, and an
-  operator's own ``--force`` gets no such line.
+* ``move-task`` runs the guards of a rollback the operator did not force, and refuses it when
+  one fails (#8742); only the operator's own ``--force`` moves past them.
 """
 
 from __future__ import annotations
@@ -130,7 +129,7 @@ def test_mission_type_add_json_row_carries_the_notices(project: Path, tmp_path: 
     }
 
 
-# -- move-task: a rollback Core forces itself names the guards it skipped --------------
+# -- move-task: a rollback's guards are run unless the operator forces it --------------
 
 
 def _rollback_guarded_mission(root: Path) -> tuple[Path, Path]:
@@ -163,39 +162,45 @@ def _send_back(repo: Path, *extra: str) -> Any:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_a_rollback_move_task_forces_itself_names_the_guards_it_did_not_evaluate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_unforced_rollback_runs_the_edges_asset_guard_and_is_refused_when_it_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, feature_dir = _rollback_guarded_mission(tmp_path)
     monkeypatch.chdir(repo)
+    before = read_events(feature_dir)
 
-    human = _send_back(repo)
+    refused = _send_back(repo, "--json")
 
-    assert human.exit_code == 0, human.output
-    assert read_events(feature_dir)[-1].to_lane == Lane.IN_PROGRESS
-    assert read_events(feature_dir)[-1].force is True  # Core forced it: the operator passed no --force
-    assert f"Guards not evaluated on this rollback: review-ref, {_GUARD_ID}" in " ".join(human.output.split())
-    assert not (repo / _MARKER).exists()  # the asset guard on the edge never ran
+    assert refused.exit_code == 1, refused.output
+    payload = json.loads(refused.output[refused.output.index("{") :])
+    assert payload["codes"] == ["GUARD_FAILED"] and f"guard '{_GUARD_ID}' fail" in payload["error"]
+    # The review is cited already, so only the forced move is left to offer.
+    assert "--force --note" in payload["error"] and "--review-feedback-file" not in payload["error"]
+    assert (repo / _MARKER).exists()
+    assert read_events(feature_dir) == before
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_the_json_envelope_lists_the_guards_a_forced_rollback_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, _feature_dir = _rollback_guarded_mission(tmp_path)
+def test_an_unforced_rollback_whose_guards_pass_is_recorded_unforced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, feature_dir = _rollback_guarded_mission(tmp_path)
+    (feature_dir / "evidence.md").write_text("evidence\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
-    result = _send_back(repo, "--json")
+    result = _send_back(repo)
 
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.output[result.output.index("{") :])
-    assert payload["guards_not_evaluated"] == ["review-ref", _GUARD_ID]
+    last = read_events(feature_dir)[-1]
+    assert (last.to_lane, last.force) == (Lane.IN_PROGRESS, False)
+    assert (repo / _MARKER).exists()
 
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-def test_an_operator_force_is_not_reported_as_a_rollback_core_forced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, _feature_dir = _rollback_guarded_mission(tmp_path)
+def test_an_operator_force_moves_past_the_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, feature_dir = _rollback_guarded_mission(tmp_path)
     monkeypatch.chdir(repo)
 
     result = _send_back(repo, "--force", "--note", "operator rewind", "--json")
 
     assert result.exit_code == 0, result.output
-    assert "guards_not_evaluated" not in json.loads(result.output[result.output.index("{") :])
+    assert read_events(feature_dir)[-1].force is True
+    assert not (repo / _MARKER).exists()

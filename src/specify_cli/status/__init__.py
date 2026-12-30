@@ -86,6 +86,7 @@ from .transitions import (
     TERMINAL_LANES,
     is_terminal,
     lifecycle_allows_edge,
+    refused_by_guards,
     resolve_lane_alias,
     validate_transition,
 )
@@ -145,7 +146,6 @@ from .actor import (
     role_for_wp,
 )
 from .claim_release import planned_claim_release_fields
-from .dependency_verdict import undecided_readiness
 from .emit import (
     TransitionError,
     build_claim_policy_metadata,
@@ -909,7 +909,6 @@ __all__ = [
     "TransitionError",
     "readable_mission_work",
     "resolve_mission_work",
-    "undecided_readiness",
     "resolve_work_package_lifecycle",
     "ULID_PATTERN",
     "ValidationResult",
@@ -983,6 +982,7 @@ __all__ = [
     "validate_transition",
     "done_move_evidence",
     "lifecycle_allows_edge",
+    "refused_by_guards",
     "validate_transition_legality",
     "wp_snapshot_state",
     "state_label",

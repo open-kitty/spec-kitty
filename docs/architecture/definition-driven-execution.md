@@ -199,10 +199,11 @@ A lifecycle that does not name a guard gives up its check. For example, a Missio
 declares no `dependency-ready` on its claim lets a work package be claimed before its dependencies
 are approved.
 
-A force `move-task` or `agent action implement` adds to a move itself never crosses an edge the
-recorded lifecycle does not declare. `move-task` adds one to a rollback for the status log's wire contract, and `agent action implement`
-adds one when the implementer of record withdraws a `for_review` work package. Both refuse a move
-along an undeclared edge, and nothing is written. An operator's explicit `--force`, with an actor
+`move-task` never adds force to a move itself (#8742). A move back whose guards are not satisfied is
+refused like any other, and the refusal names the guard and how to continue: with a
+`--review-feedback-file` where the move records one, or with `--force --note`. `agent action implement`
+still adds a force when the implementer of record withdraws a `for_review` work package; it never
+crosses an edge the recorded lifecycle does not declare. An operator's explicit `--force`, with an actor
 and a reason (`--force --note` on `agent action implement`), bridges the guards of a declared edge and
 never crosses an undeclared one. Open Packs v0.6.0's
 foundation lifecycle declares `for_review -> in_progress` (event `withdraw`, `authority: operator`,
@@ -229,7 +230,7 @@ The state limit is Core's, not the Events services': a ledger records any state 
 
 ## Accepted but not acted on in this release
 
-Core accepts these four authored semantics and records them, but does not act on them. S1b turns
+Core accepts these three authored semantics and records them, but does not act on them. S1b turns
 each into a refusal or a "recorded, not executed" notice.
 
 - **Guard `limits`.** A guard's `limits` (`timeout_seconds`, `network`) are recorded with the guard
@@ -241,9 +242,6 @@ each into a refusal or a "recorded, not executed" notice.
   which transition leaves the step.
 - **A terminal state's `outcome`.** It is recorded in the Mission's copy of the definition. Nothing
   reads it.
-- **Guards on rollbacks `move-task` forces automatically.** When `move-task` forces a backward move
-  itself, the edge's guards are not evaluated, as before this change. The edge must still be one the
-  lifecycle declares.
 
 ## Transition actions
 

@@ -223,7 +223,8 @@ SNAPSHOTS: dict[str, str] = {
                 "'src/alpha/late.py'); see one with `git show <sha>`."
             ),
             "Recovery: send WP01 back for review so the new content is reviewed:",
-            "  spec-kitty agent tasks move-task WP01 --to in_progress --mission terminus-01M6Y9P3",
+            "  spec-kitty agent tasks move-task WP01 --to in_progress --mission terminus-01M6Y9P3 --review-feedback-file <file>",
+            "Write in <file> what the new review must cover.",
             "Then approve it again and re-run spec-kitty consolidate.",
             (
                 "LANE_MOVED_AFTER_APPROVAL: commit <sha> ('src/pkg/between.py') on branch 'kitty/mission-terminus-01M6Y9P3-lane-b' "

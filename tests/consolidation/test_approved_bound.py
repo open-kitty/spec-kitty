@@ -260,7 +260,7 @@ def test_several_work_packages_render_one_line_each_and_one_recovery_block() -> 
     assert "<mission>" not in text
     for code in BoundRefusalCode:  # one command template for all three codes: running it once proves the remedy of every code
         single = BoundRefusal(code, _LANE, _BRANCH, ("WP01",), commits=("a" * 40,), path="src/a.py", stamp="b" * 40).render("demo-mission")
-        assert "\n  spec-kitty agent tasks move-task WP01 --to in_progress --mission demo-mission\n" in single
+        assert "\n  spec-kitty agent tasks move-task WP01 --to in_progress --mission demo-mission --review-feedback-file <file>\n" in single
 
 
 def test_a_later_approval_of_a_lane_that_took_this_lane_in_covers_its_late_commit(repo: _Repo) -> None:

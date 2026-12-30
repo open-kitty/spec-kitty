@@ -66,6 +66,7 @@ unit-testable (NFR-002).
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,11 +78,8 @@ from specify_cli.cli.commands.agent.tasks_parsing_validation import (
 from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.status import (
     APPROVED,
-    GuardContext,
     lifecycle_allows_edge,
     resolve_lane_alias,
-    undecided_readiness,
-    validate_transition,
 )
 from specify_cli.status import _actor_key, is_latest_implementer, is_participant, is_stand_in
 
@@ -278,22 +276,14 @@ def build_transition_plan(
     threaded in by the shell after it runs the
     planned-rollback side effect (``None`` on the happy path).
 
-    FR-015 (force provenance): a backward edge is NOT blindly auto-promoted to
-    ``emit_force=True``. We ask the FSM whether the edge is legal *force-free*
-    given the plan-layer evidence (``reason`` / ``review_ref``, plus
-    ``review_result`` when the caller supplies it). This is edge-agnostic — there
-    is deliberately **no hard-coded edge list** (it would rot if the transition
-    matrix changes; ``contracts/emit-force.md``).
+    ``emit_force`` is what the caller passed (#8742): the plan never forces a move itself. A
+    rewind it does not force gets the structured reason ``backward rewind: <from> -> <to>``.
 
-    ``review_result`` is the seam WP06 threads its structured review outcome
-    (reviewer + verdict + reference) into for the two ``in_review -> *`` edges; it
-    feeds the lifecycle's verdict.
+    ``review_result`` is the structured review outcome (reviewer, verdict, reference) of a
+    move out of a review: its reference gives the row its ``review_ref``.
 
-    ``lifecycle`` is the Mission's (FR-003): the force-free question is asked of it.
-    ``None`` (a plan built without a Mission) has no lifecycle to ask, so the move is not
-    force-free. In a Mission
-    with a recorded lifecycle, :func:`_guard_lifecycle_edge` has already refused a
-    rollback along an edge the lifecycle does not declare, so it never bridges one.
+    ``lifecycle`` is the Mission's (FR-003): it says which moves rewind, and which hops a
+    move is written through.
     """
     canonical_lane = resolve_lane_alias(target_lane)
     source = resolve_lane_alias(old_lane)
@@ -317,29 +307,12 @@ def build_transition_plan(
     if force and not emit_reason and not bare_review_exit_force:
         emit_reason = f"Force move to {target_lane}"
 
-    emit_force = force
     if not emit_reason and not bare_review_exit_force:
         emit_reason = f"Force move to {target_lane}" if force else f"move-task: {old_lane} -> {target_lane}"
 
-    # #5447: a move out of a terminal state never rewinds, so force is never manufactured for one. The
-    # decision guard refuses it; if anything reaches here, the pipeline refuses the unforced edge.
+    # The plan never adds force (#8742): force is recorded only when the caller passed it, so the
+    # transition pipeline judges a rewind's guards like any other move's and refuses it when one fails.
     if not force and work.rewinds(source, canonical_lane):
-        # FR-015: ask the FSM whether this backward edge is legal WITHOUT force,
-        # given the plan-layer evidence we carry. Only promote emit_force when the
-        # FSM genuinely rejects the force-free transition. Edge-agnostic by design —
-        # the query works for ANY backward edge; only the evidence supplied differs,
-        # so the three plan-reachable edges resolve force-free while the two
-        # in_review->* edges (review_result=None in WP02) do not.
-        ctx_with_evidence = GuardContext(
-            reason=emit_reason,
-            review_ref=emit_review_ref,
-            review_result=review_result,
-        )
-        # The write judges the dependencies; an unready one must refuse there, never turn into force here.
-        legal_force_free = (
-            lifecycle is not None and validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=lifecycle, readiness=undecided_readiness())[0]
-        )
-        emit_force = not legal_force_free
         original_reason = None if emit_reason is None or emit_reason.startswith("move-task: ") else emit_reason
         reason_parts = [f"backward rewind: {old_lane} -> {canonical_lane}"]
         if review_feedback_pointer:
@@ -348,32 +321,40 @@ def build_transition_plan(
             reason_parts.append(original_reason)
         emit_reason = ": ".join(reason_parts)
 
-    transition_targets = _planned_hops(old_lane, canonical_lane, force=emit_force, lifecycle=lifecycle)
+    transition_targets = _planned_hops(old_lane, canonical_lane, force=force, lifecycle=lifecycle)
 
     return TransitionPlan(
         canonical_lane=canonical_lane,
         transition_targets=transition_targets,
-        emit_force=emit_force,
+        emit_force=force,
         emit_reason=emit_reason,
         emit_review_ref=emit_review_ref,
     )
 
 
-def guards_not_evaluated(plan: TransitionPlan, *, old_lane: str, force: bool, lifecycle: RecordedLifecycle | None) -> tuple[str, ...]:
-    """The guards of the edge a rollback that this command forced itself left unevaluated (FR-008).
+def rewind_continuation(req: MoveTaskRequest, *, owned_checkout: str | None = None) -> str | None:
+    """How to continue after a guard refused the unforced rewind *req* asks for (#8742); ``None`` for any other move.
 
-    When the operator did not pass ``--force`` but the plan emits ``force=True`` (a
-    rollback without the evidence its edge asks for, :func:`build_transition_plan`), the transition
-    pipeline bridges the edge's guards, built-in and asset alike, unrun. This names them,
-    in authored order, from the Mission's recorded lifecycle; ``()`` when the operator
-    forced the move, the plan is unforced, or the lifecycle declares no guard on the edge.
+    Cite the review when the edge records a ``--review-feedback-file`` and none was given,
+    or force the move with a note. Both commands keep the row honest: it says force only
+    when someone chose it. A Mission in an owned checkout takes no ``--force``
+    (``OWNED_OPTION_UNSUPPORTED``), so there the work goes back through its review instead.
     """
-    if force or not plan.emit_force or lifecycle is None:
-        return ()
-    edge = lifecycle.edges.get((resolve_lane_alias(old_lane), plan.canonical_lane))
-    if edge is None:
-        return ()
-    return tuple(dict.fromkeys(entry.ref for entry in edge.guards))
+    if req.force or not req.work.rewinds(req.source, req.target):
+        return None
+    mission = f" --mission {req.mission_slug}" if req.mission_slug else ""
+    owned = f" --owned-checkout {shlex.quote(owned_checkout)}" if owned_checkout else ""
+    move = f"spec-kitty agent tasks move-task {req.task_id} --to {req.target}{mission}{owned}"
+    lines = ["Nothing was moved. To continue:"]
+    citable = _feedback_edge_recordable(req) and not req.feedback_provided
+    if citable:
+        lines.append(f"  - cite the review the move acts on: {move} --review-feedback-file <file>")
+    if not owned_checkout:
+        lead = "or force it" if citable else "force it"
+        lines.append(f'  - {lead} past its guards, with your reason on the record: {move} --force --note "<why>"')
+    elif not citable:
+        lines.append("  - have its review send it back, with --review-feedback-file (an owned checkout takes no --force)")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -696,8 +677,7 @@ def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
 
     Every hop the plan would emit (:func:`_planned_hops`) must be an edge of
     the lifecycle. It runs before any guard whose proceed arm persists anything, so a
-    refused move writes nothing, and before :func:`build_transition_plan` adds
-    force to a rollback whose guards the evidence does not satisfy, which must not bridge a missing edge. A
+    refused move writes nothing. A
     request with no lifecycle (``req.lifecycle`` ``None``: no Mission resolved) is
     left to the transition pipeline. A ``--force`` move is held to the same edges:
     force bridges the guards of a declared edge, never the edge (FR-009).

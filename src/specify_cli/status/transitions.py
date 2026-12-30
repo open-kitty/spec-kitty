@@ -164,6 +164,10 @@ def _check_recorded_move(
     return _guards_verdict(lifecycle, source, target, edge.event, edge.guards, ctx, facts)
 
 
+#: How every refusal by an edge's guards reads; :func:`refused_by_guards` recognises it.
+_REFUSED_BY_GUARDS = "refused by the lifecycle"
+
+
 def _edge_name(source: Lane, target: Lane, event: str | None) -> str:
     return f"{source.value} -> {target.value}" + (f" (event {event!r})" if event else "")
 
@@ -218,7 +222,12 @@ def _guards_verdict(
     # contracts/cli.md: the GUARD_* codes name an asset guard's outcome; a built-in's refusal keeps its old form.
     codes = ", ".join(refusal_codes(outcome for outcome in refusals if lifecycle.guards[outcome.guard].asset is not None))
     lead = f"[{codes}] " if codes else ""
-    return False, f"{lead}Transition {_edge_name(source, target, event)} refused by the lifecycle {lifecycle.id!r}: {named}"
+    return False, f"{lead}Transition {_edge_name(source, target, event)} {_REFUSED_BY_GUARDS} {lifecycle.id!r}: {named}"
+
+
+def refused_by_guards(message: str) -> bool:
+    """Whether a refusal of :func:`validate_transition` is the verdict of the edge's guards (not a missing edge, or an integrity check)."""
+    return _REFUSED_BY_GUARDS in message
 
 
 def recorded_acts(lifecycle: RecordedLifecycle, events: Sequence[StatusEvent]) -> tuple[RecordedAct, ...]:

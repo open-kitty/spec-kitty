@@ -91,8 +91,8 @@ from specify_cli.cli.commands.agent.tasks_transition_core import (
     MoveTaskRequest,
     RefuseExit1,
     TransitionPlan,
-    guards_not_evaluated,
     invalid_transition_diagnostic,
+    rewind_continuation,
 )
 from specify_cli.cli.commands.agent.tasks_verdict_persistence import (
     VerdictDurabilitySignal,
@@ -124,6 +124,7 @@ from specify_cli.status import (
     WPInnerStateDelta,
     actor_compact_identity,
     read_authored_wp_frontmatter,
+    refused_by_guards,
     require_project_activation,
     resolve_lane_alias,
 )
@@ -1920,11 +1921,6 @@ def _mt_output(st: _MoveTaskState) -> None:
     if st.rollback_reset_summary is not None:
         _mt_apply_rollback_signal(result, st.rollback_reset_summary)
         message += "\n" + _mt_rollback_signal_lines(st.rollback_reset_summary)
-    skipped_guards = _mt_guards_not_evaluated(st)
-    if skipped_guards:
-        # FR-008: a rollback this command forced itself bridges its edge's guards unrun; say which.
-        result["guards_not_evaluated"] = list(skipped_guards)
-        message += f"\n[yellow]Guards not evaluated on this rollback: {', '.join(skipped_guards)}[/yellow]"
     decided = authority.decided()
     if decided:
         # FR-017: the authority an admitted move required, shown here until Events 13.0.0 records it on the row (WP05).
@@ -1933,14 +1929,6 @@ def _mt_output(st: _MoveTaskState) -> None:
     _tasks._output_result(st.json_output, result, message)
     # Check for dependent WP warnings when moving to for_review (T083).
     _tasks._check_dependent_warnings(st.repo_root, st.mission_slug, st.task_id, st.target_lane, st.json_output, work=st.work)
-
-
-def _mt_guards_not_evaluated(st: _MoveTaskState) -> tuple[str, ...]:
-    """The guards a rollback this command forced itself did not evaluate (``guards_not_evaluated``)."""
-    if st.emit_plan is None:
-        return ()
-    lifecycle = st.request.lifecycle if st.request is not None else None
-    return guards_not_evaluated(st.emit_plan, old_lane=str(st.old_lane), force=st.force, lifecycle=lifecycle)
 
 
 def _mt_post_transition_diagnostic(
@@ -2220,8 +2208,17 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
             diagnostic["failed_event_to_lane"] = diagnostic.get("to_lane")
             diagnostic["to_lane"] = st.canonical_lane
             diagnostic["requested_lane"] = st.canonical_lane
-        _tasks._output_error(args.json_output, str(e), diagnostic=diagnostic)
+        _tasks._output_error(args.json_output, _mt_refusal_text(e, st), diagnostic=diagnostic)
         raise typer.Exit(1) from None
+
+
+def _mt_refusal_text(error: Exception, st: _MoveTaskState) -> str:
+    """The refusal as shown: a guard's refusal of an unforced rewind also says how to continue (#8742)."""
+    text = str(error)
+    if not isinstance(error, TransitionError) or st.request is None or not refused_by_guards(text):
+        return text
+    continuation = rewind_continuation(st.request, owned_checkout=str(st.owned.owned_root) if st.owned is not None else None)
+    return f"{text}\n{continuation}" if continuation else text
 
 
 def _transition_error_diagnostic(error: TransitionError, st: _MoveTaskState) -> dict[str, object]:
@@ -2232,7 +2229,7 @@ def _transition_error_diagnostic(error: TransitionError, st: _MoveTaskState) -> 
     code of an unreadable recorded definition.
     """
     return invalid_transition_diagnostic(
-        str(error),
+        _mt_refusal_text(error, st),
         current_lane=(st.authoritative_lane_at_emit or st.old_lane).value,
         requested_lane=st.canonical_lane or resolve_lane_alias(str(st.target_lane)),
         codes=_transition_refusal_codes(str(error)),

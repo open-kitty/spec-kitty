@@ -458,7 +458,8 @@ SNAPSHOTS: dict[tuple[str, str], str] = {
             "LANE_MOVED_AFTER_APPROVAL: branch 'kitty/mission-terminus-01M6Y8P1-lane-b' (lane-b carries WP02) holds content committed after its "
             "approval stamp (the lane commit recorded when review approved it): <sha> (e.g. 'src/alpha/late.py'); see one with `git show <sha>`.",
             "Recovery: send WP02 back for review so the new content is reviewed:",
-            "  spec-kitty agent tasks move-task WP02 --to in_progress --mission terminus-01M6Y8P1",
+            "  spec-kitty agent tasks move-task WP02 --to in_progress --mission terminus-01M6Y8P1 --review-feedback-file <file>",
+            "Write in <file> what the new review must cover.",
             "Then approve it again and re-run spec-kitty consolidate.",
             "",
             _BOTH_NEEDED_LITERAL,
@@ -476,7 +477,8 @@ SNAPSHOTS: dict[tuple[str, str], str] = {
             "LANE_MOVED_AFTER_APPROVAL: branch 'kitty/mission-terminus-01M6Y8P2-lane-a' (lane-a carries WP01) holds content committed after its "
             "approval stamp (the lane commit recorded when review approved it): <sha> (e.g. 'src/pkg/late.py'); see one with `git show <sha>`.",
             "Recovery: send WP01 back for review so the new content is reviewed:",
-            "  spec-kitty agent tasks move-task WP01 --to in_progress --mission terminus-01M6Y8P2",
+            "  spec-kitty agent tasks move-task WP01 --to in_progress --mission terminus-01M6Y8P2 --review-feedback-file <file>",
+            "Write in <file> what the new review must cover.",
             "Then approve it again and re-run spec-kitty consolidate.",
             "",
             _BOTH_NEEDED_LITERAL,

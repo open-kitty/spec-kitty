@@ -51,12 +51,13 @@ def _unset_harness_variables(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(key, raising=False)
 
 
-def _printed_move_back(text: str, wp_id: str, slug: str) -> list[str]:
-    """The send-back line the refusal's recovery block printed for *wp_id* (indented, on its own line)."""
-    pattern = rf"^\s*(spec-kitty agent tasks move-task {wp_id} --to \S+ --mission {re.escape(slug)})\s*$"
+def _printed_move_back(text: str, wp_id: str, slug: str, feedback: Path) -> list[str]:
+    """The send-back line the refusal's recovery block printed for *wp_id* (indented, on its own line), its ``<file>`` filled in."""
+    feedback.write_text("Review the merge's resolution.\n", encoding="utf-8")
+    pattern = rf"^\s*(spec-kitty agent tasks move-task {wp_id} --to \S+ --mission {re.escape(slug)} --review-feedback-file <file>)\s*$"
     found = re.search(pattern, text, re.MULTILINE)
     assert found is not None, f"no printed send-back line for {wp_id} in:\n{text}"
-    return shlex.split(found.group(1))[1:]
+    return shlex.split(found.group(1).replace("<file>", shlex.quote(str(feedback))))[1:]
 
 
 def test_printed_move_back_runs_on_a_protected_main_coordination_mission(tmp_path: Path) -> None:
@@ -68,7 +69,7 @@ def test_printed_move_back_runs_on_a_protected_main_coordination_mission(tmp_pat
     refused = cli(route, "consolidate", "--mission", route.slug, "--yes", "--strategy", "squash")
     text = output(refused)
     assert refused.returncode == 1 and RESOLUTION_MERGE_UNREVIEWED in text, text
-    argv = _printed_move_back(text, "WP02", route.slug)
+    argv = _printed_move_back(text, "WP02", route.slug, tmp_path / "feedback.md")
     assert argv[argv.index("--to") + 1] == "in_progress", f"the refusal prints the send-back to in_progress: {argv}"
 
     main_before = git_rev(route.repo, "main")
@@ -101,7 +102,7 @@ def test_printed_recovery_lands_the_mission_on_a_protected_main_coordination_mis
     assert refused.returncode == 1 and RESOLUTION_MERGE_UNREVIEWED in text, text
     assert f"the new approval must reach merge {merge[:7]}" in " ".join(text.split()), text
 
-    moved = cli(route, *_printed_move_back(text, "WP02", route.slug))
+    moved = cli(route, *_printed_move_back(text, "WP02", route.slug, tmp_path / "feedback.md"))
     assert moved.returncode == 0, output(moved)
     submitted = cli(route, "agent", "tasks", "move-task", "WP02", "--to", "for_review", "--agent", IMPLEMENTER, "--mission", route.slug)
     assert submitted.returncode == 0, output(submitted)

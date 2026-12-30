@@ -116,10 +116,13 @@ def _printed_move_back_command(code: BoundRefusalCode, slug: str) -> str:
 
 
 def test_printed_recovery_command_runs_and_sends_the_work_package_back(tmp_path: Path) -> None:
-    """The remedy the refusals print is executed as printed (NFR-004); one command template serves all three codes (``test_approved_bound.py``)."""
+    """The remedy the refusals print is executed as printed, ``<file>`` filled in (NFR-004); one template serves all codes (``test_approved_bound.py``)."""
     mission = build_post_approval_mission(tmp_path, "lanes")
     assert _wp_lane(mission, "WP01") == "approved"
-    argv = shlex.split(_printed_move_back_command(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, mission.slug))
+    feedback = tmp_path / "what-to-review.md"
+    feedback.write_text("Review the commit made after the approval.\n", encoding="utf-8")
+    printed = _printed_move_back_command(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, mission.slug)
+    argv = shlex.split(printed.replace("<file>", shlex.quote(str(feedback))))
     assert argv[0] == "spec-kitty"
 
     moved = run_terminus(mission, argv[1:])

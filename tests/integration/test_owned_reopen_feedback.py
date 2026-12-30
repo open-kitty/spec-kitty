@@ -143,19 +143,21 @@ def test_owned_approved_reopen_feedback_contract(
         assert _snapshot(case.owned_root) == before
         assert list(read_events(case.mission_dir)) == old
         return
+    if kind == "absent":
+        # #8742: refused, never forced on the caller's behalf; an owned checkout takes no --force, so none is offered.
+        assert result.exit_code == 1, result.output
+        text = " ".join(result.output.split())
+        assert "guard 'review-ref' fail" in text
+        assert "--review-feedback-file <file>" in text and "--force" not in text
+        assert list(read_events(case.mission_dir)) == old
+        return
     assert result.exit_code == 0, result.output
     events = list(read_events(case.mission_dir))
     assert [e.to_dict() for e in events[: len(old)]] == [e.to_dict() for e in old]
     event = events[-1]
     assert event.to_lane == "in_progress"
-    if kind == "provided":
-        assert event.force is False, event.to_dict()
-        assert event.review_ref == str(feedback.resolve())
-    else:
-        # Existing FR-015 explicitly promotes the missing-ref backward move.
-        # Preserve that policy honestly; this case is never called force-free.
-        assert event.force is True, event.to_dict()
-        assert event.review_ref is None, event.to_dict()  # no feedback, so it cites none (#8739)
+    assert event.force is False, event.to_dict()
+    assert event.review_ref == str(feedback.resolve())
     assert event.actor == {"tool": "codex", "profile": "implementer-ivan", "profile_source": "flag", "model": None, "role": "implementer"}
 
 
