@@ -30,8 +30,8 @@ and fixed text: :data:`_CAVEAT` (RC9 integrity class 1) and, for a run that cros
 into 4.0.0rc10 (:func:`crosses_into_recorded_definitions`), :data:`_RELEASE_NOTES`
 (Mission Types are no longer bundled; ruling (c): the withdrawn decision-input mechanism).
 
-The Missions that record no Mission Type definition are not part of this notice: the
-converging step names them itself, with the two ways on.
+The Missions an earlier release created are not part of this notice: the converging
+step says how many there are, in one sentence of its own.
 """
 
 from __future__ import annotations

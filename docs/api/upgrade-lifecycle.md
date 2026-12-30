@@ -70,7 +70,7 @@ from the project's files alone and keeps no record of having run, so a second ru
 7. **`.kittify/metadata.yaml`** records the release, and the project schema where it is missing or not a
    valid stamp. This is the last write, so a run that could not finish does not record the release.
 8. **This clone's merge-driver settings** are installed.
-9. **Reports**: Missions that record no Mission Type definition, and files this release no longer reads.
+9. **Reports**: on the run that brings the project across from an earlier release, how many Missions that release created (one notice, no Mission named), and files this release no longer reads.
 10. **One commit** of the files the step changed (see [What is committed](#what-is-committed)).
 
 It leaves user data alone: `kitty-specs/`, `architecture/`, `docs/`, `src/` and anything else you author is
@@ -221,7 +221,7 @@ Behaviour:
 ## JSON output
 
 Project mode prints one object, for a finished run and for a refusal alike: `success`, `dry_run`,
-`version_before`, `version_after`, `changed`, `kept`, `warnings`, `unfinished_missions`, `commit`,
+`version_before`, `version_after`, `changed`, `kept`, `warnings`, `earlier_release_missions`, `commit`,
 `committed_paths`, `error_code`, `errors`. See
 [Upgrade an existing Spec Kitty project](../guides/how-to/installation/upgrade-project.md#json-output).
 

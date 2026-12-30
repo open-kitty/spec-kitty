@@ -20,8 +20,8 @@ Project mode, in order:
    floor, one that records no version, or one recorded at a later release than this CLI
    (exit 1).
 2. Converge the project. A file the user edited is kept and named; that is not a
-   failure (exit 0). Unfinished Missions that record no Mission Type definition are
-   named; they stop nothing.
+   failure (exit 0). On the run that brings a project across from an earlier release,
+   one notice says how many Missions that release created; it names none and stops nothing.
 3. Commit what the step changed (see :func:`_commit_changes` for the rule). A commit git
    refuses is reported with git's reason and the files it left; managed files that still
    have uncommitted changes at the end are named.
@@ -436,8 +436,9 @@ def _payload(
 
     ``changed`` holds one line per change (on a dry run: per change a real run would
     make), ``kept`` one line per file kept because the user edited it, ``warnings``
-    everything else to read, including why nothing was committed. ``commit`` is the SHA
-    of the commit this run made, or ``null``.
+    everything else to read, including why nothing was committed. ``earlier_release_missions``
+    is the number of Missions an earlier release created, on the run that brings the project
+    across (0 on every other run). ``commit`` is the SHA of the commit this run made, or ``null``.
     """
     commit = commit or _CommitOutcome()
     return {
@@ -448,7 +449,7 @@ def _payload(
         "changed": list(report.changed) if report else [],
         "kept": list(report.kept) if report else [],
         "warnings": [*(report.warnings if report else []), *commit.notes],
-        "unfinished_missions": list(report.unfinished_missions) if report else [],
+        "earlier_release_missions": report.earlier_release_missions if report else 0,
         "commit": commit.sha,
         "committed_paths": list(commit.paths),
         "error_code": error_code,
@@ -927,9 +928,10 @@ def upgrade(
     are brought to what a fresh ``init`` writes, generated skills and agent files are
     refreshed, files earlier releases generated and this one does not are removed where
     Spec Kitty can prove it wrote them, and the release is recorded in
-    ``.kittify/metadata.yaml``. A file you edited is kept and named. Missions that record
-    no Mission Type definition are named; nothing is changed in them. A second run finds
-    nothing to change and makes no commit.
+    ``.kittify/metadata.yaml``. A file you edited is kept and named. When the run brings
+    the project across from an earlier release, one notice says how many Missions that
+    release created: they are kept as an archive, and nothing is changed in them. A second
+    run finds nothing to change and makes no commit.
 
     Nothing is committed when the project is not in a git repository or when
     ``auto_commit`` is disabled; the changes stay in the working tree and the reason is

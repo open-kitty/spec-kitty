@@ -37,9 +37,7 @@ import yaml
 
 from specify_cli.lanes.consolidation import merge_driver_attribute_lines
 from specify_cli.skills.manifest_store import fingerprint_file
-from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.version_utils import get_version
-from tests._support.status_seed import seed_status_events
 from tests.upgrade._legacy_upgrade_fixture import MARKED_COMMAND_FILE, git, prepare_home, upgrade_env
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -444,43 +442,39 @@ def test_init_keeps_a_project_local_codex_home_out_of_git(tmp_path: Path) -> Non
     assert "Codex home" in " ".join(result.stdout.split())
 
 
-_UNFINISHED_MISSION = "demo-unfinished-01MABMDP"
+_EARLIER_MISSIONS = ("demo-open-01MABMDP", "demo-delivered-01MABMDQ")
 
 
-def test_init_names_an_unfinished_mission_it_cannot_continue_and_changes_nothing_in_it(tmp_path: Path) -> None:
-    """A Mission an earlier release left unfinished records no Mission Type definition: warned about, never refused."""
-    project, env = _released_project(tmp_path)
-    mission_dir = project / "kitty-specs" / _UNFINISHED_MISSION
-    mission_dir.mkdir(parents=True)
-    meta = {"mission_id": "01MABMDP0FCY4MN0NFN6MF6NQA", "mission_slug": _UNFINISHED_MISSION, "mission_type": "software-dev", "target_branch": "main"}
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    (mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
-    seed_status_events(
-        mission_dir,
-        [
-            StatusEvent(
-                event_id="seed-WP01",
-                mission_slug=_UNFINISHED_MISSION,
-                wp_id="WP01",
-                from_lane=Lane.PLANNED,
-                to_lane=Lane.IN_PROGRESS,
-                at="2026-01-01T00:00:00+00:00",
-                actor="fixture",
-                force=True,
-                execution_mode="worktree",
-            )
-        ],
-        record_definition=False,
-    )
+def _add_earlier_release_missions(project: Path, env: Mapping[str, str]) -> dict[str, bytes]:
+    """Two Missions as an earlier release left them (no ``mission-type/`` record); returns their files."""
+    for slug in _EARLIER_MISSIONS:
+        mission_dir = project / "kitty-specs" / slug
+        mission_dir.mkdir(parents=True)
+        meta = {"mission_slug": slug, "mission_type": "software-dev", "target_branch": "main"}
+        (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        (mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
+        # Not a readable status log: the notice must not depend on reading one.
+        (mission_dir / "status.events.jsonl").write_text("{ not a status row\n", encoding="utf-8")
     git(project, env, "add", "-A")
-    git(project, env, "commit", "-q", "-m", "an unfinished Mission")
-    before = {path.name: path.read_bytes() for path in mission_dir.iterdir() if path.is_file()}
+    git(project, env, "commit", "-q", "-m", "two Missions from an earlier release")
+    return {path.relative_to(project).as_posix(): path.read_bytes() for path in (project / "kitty-specs").rglob("*") if path.is_file()}
+
+
+def test_init_says_once_how_many_missions_come_from_an_earlier_release_and_changes_nothing_in_them(tmp_path: Path) -> None:
+    """One notice with the count, no Mission named, no claim about which are finished; not repeated once the release is recorded."""
+    project, env = _released_project(tmp_path)
+    before = _add_earlier_release_missions(project, env)
 
     result = _init(project, env)
 
     assert result.returncode == 0, result.stdout + result.stderr
     output = " ".join(result.stdout.split())
-    assert _UNFINISHED_MISSION in output
-    assert "spec-kitty mission-type record" in output
-    assert {path.name: path.read_bytes() for path in mission_dir.iterdir() if path.is_file()} == before
+    assert "2 Missions come from an earlier Spec Kitty release" in output
+    assert "keeps them as an archive" in output and "Spec Kitty 3.2.7" in output
+    assert not any(slug in output for slug in _EARLIER_MISSIONS)
+    assert {path.relative_to(project).as_posix(): path.read_bytes() for path in (project / "kitty-specs").rglob("*") if path.is_file()} == before
     assert _recorded_version(project) == get_version()
+
+    again = _init(project, env)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "from an earlier Spec Kitty release" not in " ".join(again.stdout.split())

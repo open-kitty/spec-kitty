@@ -277,8 +277,8 @@ class ConvergenceReport:
     #: The recorded Spec Kitty version before the run, and after it (equal when nothing was recorded).
     version_before: str | None = None
     version_after: str | None = None
-    #: Missions that record no Mission Type definition and are not finished.
-    unfinished_missions: list[str] = field(default_factory=list)
+    #: How many Missions an earlier release created, on the run that brings the project across (else 0).
+    earlier_release_missions: int = 0
     #: The project states that Spec Kitty manages none of its agent surfaces (#6493).
     stated_empty: bool = False
     #: The run only finished a command delivery an earlier ``init`` could not complete.
@@ -767,7 +767,8 @@ def converge_existing_project(
     Spec Kitty can prove it wrote it; generated skills and agent files are refreshed;
     the release (and, where missing, the project schema) is recorded last, so a run that
     could not finish does not record it; this clone's merge-driver settings are installed;
-    unfinished Missions and the files this release no longer reads are named.
+    the Missions an earlier release created are counted in one notice, and the files this
+    release no longer reads are named.
 
     Nothing is committed and no record of the run is kept: a second run finds nothing
     to change. The caller has already refused a project the upgrade floor refuses.
@@ -823,7 +824,7 @@ def converge_existing_project(
         )
     else:
         _restore_clone_merge_drivers(project_path, report)
-    _warn_about_unfinished_missions(project_path, report)
+    _say_earlier_release_missions(project_path, report)
     notice = collect_notice(project_path, crosses_release=crosses_into_recorded_definitions(report.version_before))
     for line in notice.lines():
         report.warnings.append(line)
@@ -1100,32 +1101,34 @@ def _record_schema_version(project_path: Path, *, write: bool = True) -> str | N
     return f"{verb} project schema {REQUIRED_SCHEMA_VERSION} in .kittify/metadata.yaml (was {recorded})."
 
 
-def _warn_about_unfinished_missions(project_path: Path, report: ConvergenceReport) -> None:
-    """Name the Missions an earlier release created that this release cannot continue.
+def _say_earlier_release_missions(project_path: Path, report: ConvergenceReport) -> None:
+    """Say once, in one notice, how many Missions an earlier release created and what becomes of them.
 
-    A Mission runs only from the Mission Type definition recorded in it. One created
-    by a release before 4.0 records none: nothing here refuses or changes it, the
-    operator is told which ones are affected and what the two ways on are.
+    Only on the run that brings the project across to recorded-definition-only execution
+    (``crosses_into_recorded_definitions`` of the version recorded before the run), so
+    not again once this release is recorded. It names no Mission and says nothing about
+    which are finished: no status file of an earlier release is read (Operator ruling,
+    30 December 2026). A dry run prints the same sentence, because it states a fact about
+    the project and no change. A project with no such Mission prints nothing.
     """
-    from specify_cli.core.governance_provider import record_command
-    from specify_cli.missions.unfinished import survey_missions
+    from specify_cli.core.incumbent_notice import crosses_into_recorded_definitions
+    from specify_cli.missions.unfinished import earlier_release_mission_count
 
+    if not crosses_into_recorded_definitions(report.version_before):
+        return
     try:
-        survey = survey_missions(project_path)
-    except (OSError, ValueError) as exc:
-        _warned(report, f"Could not check this project's Missions for a recorded Mission Type definition: {exc}")
+        count = earlier_release_mission_count(project_path)
+    except OSError as exc:
+        _warned(report, f"Could not count this project's Missions from an earlier release: {exc}")
         return
-    if not survey.in_flight and not survey.settled_unlanded:
+    if not count:
         return
-    named = [f"{mission.slug}: {mission.reason}" for mission in survey.in_flight]
-    named += [f"{slug}: no work outstanding, not landed" for slug in survey.settled_unlanded]
-    report.unfinished_missions.extend([mission.slug for mission in survey.in_flight] + list(survey.settled_unlanded))
+    report.earlier_release_missions = count
+    these = "1 Mission comes" if count == 1 else f"{count} Missions come"
     _warned(
         report,
-        "These Missions record no Mission Type definition, so this release cannot continue them (`spec-kitty next`, `accept` and `consolidate` refuse them):\n"
-        + "\n".join(f"  • {line}" for line in named)
-        + "\nFinish them with the Spec Kitty release that created them, or record a definition for each with "
-        f"`{record_command(project_path)}`. Nothing was changed in them.",
+        f"{these} from an earlier Spec Kitty release. This release keeps them as an archive and does not continue them: "
+        "finish any that are still open with Spec Kitty 3.2.7, or start them again here. Nothing was changed in them.",
     )
 
 

@@ -15,26 +15,23 @@ through the module entry point, the salvage cases on a real git project through 
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import shutil
 import subprocess
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from specify_cli.status.ledger_services import bound_seams
 from specify_cli.status.models import Lane, StatusEvent
-from specify_cli.missions.unfinished import find_in_flight_missions
+from specify_cli.missions.unfinished import earlier_release_mission_count
 from specify_cli.upgrade.in_flight_stop import UPGRADE_IN_FLIGHT_MISSIONS, stop_applies
 from specify_cli.version_utils import get_version
-from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, write_definition
 from tests._support.status_seed import seed_status_events
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
@@ -146,84 +143,6 @@ def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
     assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
     assert _version(project) == get_version()
-
-
-def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path) -> None:
-    """The predicate on its own: landed, all-terminal and recorded Missions are not in flight, and no Events service is asked."""
-    project = tmp_path / "p"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
-    _write_mission(project, "a-open", {"WP01": "for_review"})
-    _write_mission(project, "b-landed", {"WP01": "planned"}, merged=True)
-    _write_mission(project, "c-terminal", {"WP01": "done", "WP02": "canceled"})
-    recorded = _write_mission(project, "d-recorded", {"WP01": "planned"})
-    record_mission_type(recorded)
-    _write_mission(project, "e-empty", {})
-    _write_mission(project, "f-approved", {"WP01": "approved", "WP02": "done", "WP03": "canceled"})
-    _write_mission(project, "g-mixed", {"WP01": "approved", "WP02": "blocked"})
-
-    def unavailable(_root: Path) -> Any:
-        raise AssertionError("an upgrade asked the Events services whether an earlier release's Mission landed")
-
-    with bound_seams(unavailable, unavailable):
-        found = {mission.slug: mission.reason for mission in find_in_flight_missions(project)}
-
-    assert sorted(found) == ["a-open", "g-mixed"]
-    assert "1 of 2 work packages not approved, done or canceled (WP02)" in found["g-mixed"]
-
-
-@pytest.mark.parametrize("lane", ["planned", "claimed", "in_progress", "for_review", "in_review", "blocked"])
-def test_every_unsettled_lane_is_unfinished_activity(tmp_path: Path, lane: str) -> None:
-    project = tmp_path / "p"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
-    _write_mission(project, "m", {"WP01": "approved", "WP02": lane})
-
-    assert [mission.slug for mission in find_in_flight_missions(project)] == ["m"]
-
-
-@pytest.mark.parametrize(
-    ("facts", "stops"),
-    [
-        (None, False),
-        ({"issued_step_id": "plan"}, True),
-        ({"blocked_reason": "needs input"}, True),
-        ({"completed_step_ids": ("specify",)}, True),
-        ({"completed_step_ids": ("specify", "plan")}, False),
-        (RuntimeError("run index unreadable"), True),
-    ],
-    ids=["no-run", "issued", "blocked", "steps-left", "run-complete", "run-unreadable"],
-)
-def test_a_mission_without_work_packages_stops_only_on_unfinished_runtime_activity(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, facts: object, stops: bool
-) -> None:
-    """No work packages is no outstanding implementation; a runtime run can still show unfinished activity."""
-    from runtime.next import runtime_bridge_io
-    from runtime.next.runtime_bridge_io import RuntimeAcceptanceFacts
-
-    def _facts(_root: Path, _slug: str, *, mission_id: str | None = None) -> RuntimeAcceptanceFacts | None:
-        if isinstance(facts, Exception):
-            raise facts
-        if facts is None:
-            return None
-        complete = RuntimeAcceptanceFacts(
-            mission_family="research",
-            step_ids=("specify", "plan"),
-            completed_step_ids=("specify", "plan"),
-            issued_step_id=None,
-            blocked_reason=None,
-        )
-        assert isinstance(facts, dict)
-        return dataclasses.replace(complete, **facts)
-
-    monkeypatch.setattr(runtime_bridge_io, "read_runtime_acceptance_facts", _facts)
-    project = tmp_path / "p"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
-    _write_mission(project, "no-wps", {})
-
-    found = find_in_flight_missions(project)
-
-    assert [mission.slug for mission in found] == (["no-wps"] if stops else [])
-    if stops:
-        assert found[0].reason.startswith("no work packages, and its runtime run")
 
 
 @pytest.mark.parametrize(
@@ -400,48 +319,6 @@ def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping
         git(project, env, "worktree", "add", "-q", str(project.parent / "topic-checkout"), _BRANCH)
 
 
-_BRANCH_MISSION_ID = "01MABS26" + "A" * 18
-
-
-def _sh(repo: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
-
-
-def test_a_branch_mission_with_a_runtime_step_issued_is_in_flight_when_surveyed_from_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#8486: a default Mission with no work packages whose run has issued a step, surveyed from main.
-
-    Its meta.json is only on its own branch, so the checkout resolves no mission_id; the run index
-    keys its run by that id. The survey reads the id from the branch and finds the issued step.
-    """
-    repo = scaffold_software_dev(tmp_path / "repo", _BRANCH_SLUG)
-    # The runtime run store is local state, never committed (a project's .gitignore keeps it out).
-    with (repo / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
-        exclude.write(".kittify/runtime/\n")
-    mission_dir = repo / "kitty-specs" / _BRANCH_SLUG
-    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
-    meta["mission_id"] = _BRANCH_MISSION_ID
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    commit_all(repo, "the Mission's identity")
-    code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _BRANCH_SLUG, "--result", "success", "--json")
-    assert code == 0, output
-    issued = json.loads(output)["step_id"]
-    assert _BRANCH_MISSION_ID in json.loads((repo / ".kittify" / "runtime" / "feature-runs.json").read_text(encoding="utf-8"))
-    # As an rc9 default Mission: it lives on its own branch and records no definition; main holds no copy.
-    _sh(repo, "checkout", "-q", "-b", _BRANCH)
-    shutil.rmtree(mission_dir / "mission-type")
-    meta.update({"mission_branch": _BRANCH, "topology_source": "default", "mid8": "01MABS26"})
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    commit_all(repo, "the Mission on its topic branch, no recorded definition")
-    _sh(repo, "checkout", "-q", "main")
-    _sh(repo, "rm", "-rq", f"kitty-specs/{_BRANCH_SLUG}")
-    commit_all(repo, "main holds no copy of it")
-
-    found = find_in_flight_missions(repo)
-
-    assert [mission.slug for mission in found] == [_BRANCH_SLUG], found
-    assert repr(issued) in found[0].reason and _BRANCH in found[0].reason, found[0].reason
-
-
 def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     _mission_on_its_branch(project, env, {"WP01": "done", "WP02": "canceled"})
@@ -462,48 +339,6 @@ def test_record_from_main_names_the_mission_branch(tmp_path: Path, monkeypatch: 
     error = json.loads(output)["error"]
     assert error["code"] == "MISSION_NOT_FOUND" and f"git switch {_BRANCH}" in error["message"], error
     assert not (project / "kitty-specs").exists(), "a refused record wrote something"
-
-
-# --------------------------------------------------------------------------- an unreadable status surface (B1)
-
-
-def _coordination_mission_without_its_branch(project: Path) -> None:
-    """A pre-4.0 ``lanes_with_coord`` Mission whose coordination branch is gone."""
-    mission_dir = _write_mission(project, _MISSION, {"WP01": "planned"})
-    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
-    meta.update({"topology": "lanes_with_coord", "coordination_branch": f"kitty/mission-{_MISSION}"})
-    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-
-
-def test_a_mission_whose_coordination_branch_is_gone_is_reported_as_unreadable(tmp_path: Path) -> None:
-    project = tmp_path / "p"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
-    _coordination_mission_without_its_branch(project)
-
-    found = find_in_flight_missions(project)
-
-    assert [mission.slug for mission in found] == [_MISSION]
-    assert found[0].reason.startswith("its status cannot be read")
-
-
-def test_a_mission_whose_directory_cannot_be_resolved_is_in_flight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The placement seam refusing a Mission's PRIMARY read (for example PLANNING_CHECKOUT_MISSING) is never read as finished."""
-    import mission_runtime
-    from specify_cli.core.paths import MissionMetaReadError
-
-    project = tmp_path / "p"
-    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
-    _write_mission(project, _MISSION, {"WP01": "done"}, merged=True)
-    assert find_in_flight_missions(project) == (), "control: a landed Mission is finished"
-
-    def _refuse(*_args: object, **_kwargs: object) -> Path:
-        raise MissionMetaReadError(project / "kitty-specs" / _MISSION / "meta.json", OSError("PLANNING_CHECKOUT_MISSING"))
-
-    monkeypatch.setattr(mission_runtime, "read_dir_for", _refuse)
-    found = find_in_flight_missions(project)
-
-    assert [mission.slug for mission in found] == [_MISSION]
-    assert found[0].reason.startswith("its Mission directory cannot be read") and "PLANNING_CHECKOUT_MISSING" in found[0].reason
 
 
 # --------------------------------------------------------------------------- the JSON previews carry the result (S1)
@@ -545,7 +380,7 @@ def test_an_incomplete_record_does_not_read_as_recorded(tmp_path: Path) -> None:
     (partial / "mission-type").mkdir()
     (partial / "mission-type" / "partial.md").write_text("half a record", encoding="utf-8")
 
-    assert [mission.slug for mission in find_in_flight_missions(project)] == ["partial-record"]
+    assert earlier_release_mission_count(project) == 1, "a partial record is no record: the Mission still counts as an earlier release's"
 
 
 def test_an_incomplete_record_is_named_not_overwritten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

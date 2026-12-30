@@ -255,29 +255,25 @@ message names the supply command.
 **Finish open Missions with Spec Kitty 3.2.7 before you upgrade, or start them again afterwards.** 4.0 keeps part
 of a Mission's history in its [Events services](install-spec-kitty.md#the-events-services), and a Mission an
 earlier release made has none there. So 4.0 refuses to plan such a Mission, record its decisions or reopen it
-(`MISSION_LEDGER_NOT_FOUND`). A Mission that has landed stays readable, but cannot be reopened.
+(`MISSION_LEDGER_NOT_FOUND`). `next` and `accept` also refuse a Mission that records no Mission Type definition
+(`MISSION_DEFINITION_NOT_FOUND`), and no Mission from an earlier release records one.
 
-For this upgrade-safety check (it does not judge whether a Mission was delivered):
+4.0 keeps every Mission an earlier release made as an archive: its files stay in `kitty-specs/` and in git,
+and nothing is changed in them. It continues none of them, and it does not work out which of them were
+delivered: it does not read the status files of an earlier release. A command that reads or advances a
+Mission can refuse an old one, whether it was delivered or not.
 
-- a Mission whose landing is recorded has no outstanding work;
-- an `approved`, `done` or `canceled` work package needs no further implementation; any other lane
-  (`planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `blocked`) is outstanding work;
-- a Mission with no work packages has outstanding work only when its runtime run shows it (a step issued or
-  blocked, or a step not completed) or cannot be read;
-- a Mission whose status cannot be read, for example because its coordination branch was deleted, is
-  reported as `cannot be read` and counts as outstanding.
-
-`next` and `accept` also refuse a Mission that records no Mission Type definition (`MISSION_DEFINITION_NOT_FOUND`).
-
-`spec-kitty upgrade` names the Missions with outstanding work that record no definition, including Missions
-that live only on their own Mission branch. It changes nothing in them, does not stop for them, and exits 0.
-`spec-kitty init` in an existing project does the same. Choose one of two options.
+When `spec-kitty upgrade` brings the project to this release, it says once how many Missions come from an
+earlier release. It names none of them, changes nothing in them, does not stop for them and exits 0.
+`spec-kitty init` in an existing project does the same. A later run does not repeat the notice. With
+`--json`, the number is in `earlier_release_missions`. Choose one of two options for each Mission that is
+still open.
 
 ### Option A: finish the work first
 
-Finish the named Missions with the release that created them, before you upgrade the project. If the CLI is
-already on 4.0, reinstall 3.2.7 first (`pipx install --force spec-kitty-cli==3.2.7`). `spec-kitty upgrade --dry-run`
-names the Missions without changing the project.
+Before you upgrade the project, finish its open Missions with Spec Kitty 3.2.7. If the CLI is already on 4.0,
+reinstall 3.2.7 first (`pipx install --force spec-kitty-cli==3.2.7`). Use that release to see which Missions
+are open (`spec-kitty agent tasks status` there): 4.0 does not list them.
 
 ### Option B: upgrade, then start the Missions again
 
@@ -286,7 +282,7 @@ spec-kitty upgrade
 spec-kitty agent mission create <name> --mission-type <id>
 ```
 
-Create a new Mission for each named one and carry over its `spec.md`, `plan.md` and other documents from
+Create a new Mission for each open one and carry over its `spec.md`, `plan.md` and other documents from
 `kitty-specs/<mission>/`. The old Mission stays as it is.
 
 ### The steps for a project coming from 3.2.7
@@ -343,8 +339,6 @@ definition Charter supplies instead (`spec-kitty mission-type record <mission>`,
 | `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition: see [A Mission at a step the definition does not declare](#a-mission-at-a-step-the-definition-does-not-declare). |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id is not the Mission's type. |
 | `MISSION_NOT_FOUND` | No Mission with that handle exists, or it lives only on its Mission branch. In the second case the message names the branch: run `git switch <branch>`, then record it there. |
-
-A project whose earlier Missions are all finished upgrades without asking.
 
 #### A Mission with work packages but no recorded position
 

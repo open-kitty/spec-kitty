@@ -16,6 +16,8 @@ Every run is the real command in its own process. What is pinned here:
 * on a Mission branch the recovery names the branch the Mission lands on, and says to commit
   or stash first;
 * a file the user edited is kept and named, and the run exits 0;
+* Missions an earlier release created get one notice with their number, on the run that brings
+  the project across and on no later run; none is named and none is changed;
 * a link that leads outside the project, a linked agent file and a damaged manifest stop the
   run before the release is recorded and before anything is committed; the two links stop it
   before the first write;
@@ -40,9 +42,11 @@ from specify_cli.version_utils import get_version
 from tests.init.test_init_converges_released_project import (
     _COMMAND_ARCHIVE,
     _EDITED_PROFILE,
+    _EARLIER_MISSIONS,
     _SKILLS_MANIFEST,
     _TEAM_FILE,
     _add_codex_as_3_2_7_left_it,
+    _add_earlier_release_missions,
     _cli,
     _init,
     _recorded_version,
@@ -149,6 +153,7 @@ def test_upgrade_leaves_what_init_leaves_and_commits_exactly_what_it_changed(tmp
     assert any(path.startswith(_COMMAND_ARCHIVE) for path in _tree(project)), "the edited command file was moved, not deleted"
     output = _flat(upgraded)
     assert f"Committed {len(committed)} file(s)" in output
+    assert "from an earlier Spec Kitty release" not in output, "a project with no Mission gets no notice"
     assert _EDITED_PROFILE in output, "the profile copy the team edited is kept and named"
 
     # A second run finds nothing to change and commits nothing.
@@ -534,3 +539,27 @@ def test_a_commit_that_could_not_restore_the_staged_work_exits_1_and_says_where_
         assert "Error: SAFE_COMMIT_RECOVERY_FAILED" in text
     assert "Commit abc1234 did land." in text
     assert "stash@{0}" in text and "git stash pop --index stash@{0}" in text
+
+
+def test_missions_from_an_earlier_release_get_one_notice_with_their_number_and_no_names(tmp_path: Path) -> None:
+    project, env = _released_project(tmp_path)
+    before = _add_earlier_release_missions(project, env)
+
+    preview = json.loads(_cli(project, env, "upgrade", "--dry-run", "--json").stdout)
+    result = _cli(project, env, "upgrade")
+
+    assert preview["earlier_release_missions"] == 2 and "unfinished_missions" not in preview
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = _flat(result)
+    assert output.count("2 Missions come from an earlier Spec Kitty release") == 1
+    assert "keeps them as an archive" in output and "finish any that are still open with Spec Kitty 3.2.7, or start them again" in output
+    assert not any(slug in output for slug in _EARLIER_MISSIONS), "no Mission is named"
+    assert {path: (project / path).read_bytes() for path in before} == before, "nothing was changed in them"
+    assert not any(path.startswith("kitty-specs/") for path in git(project, env, "show", "--name-only", "--format=", "HEAD").stdout.split())
+
+    # The release is recorded now: the notice is not repeated.
+    again = _cli(project, env, "upgrade", "--json")
+    assert again.returncode == 0, again.stdout + again.stderr
+    payload = json.loads(again.stdout)
+    assert "unfinished_missions" not in payload and payload["earlier_release_missions"] == 0
+    assert not any("earlier Spec Kitty release" in line for line in payload["warnings"])

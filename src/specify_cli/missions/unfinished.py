@@ -1,37 +1,22 @@
-"""Unfinished Missions that recorded no definition: who they are and why (FR-009).
+"""Missions an earlier release created: how many there are, and where one on its own branch lives.
 
 Core 4.0.0 runs a Mission only from the definition recorded in it at create
-(ADR-0007 I-1). A Mission an earlier release created carries no recorded
-definition: once no work of it is outstanding nothing needs one, and its history
-stays readable; while work is outstanding it cannot be continued by this release.
-Such a Mission is *in flight*, and an upgrade from an earlier release would strand it.
+(ADR-0007 I-1). A Mission an earlier release created records none. This release
+keeps such a Mission as an archive and continues none of them; it does not work out
+which of them were finished (Operator ruling, 30 December 2026): that would mean
+reading the status files of an earlier release, and nothing here does.
 
-What counts as outstanding is an upgrade-safety judgement, not a judgement of
-fulfilment or delivery (Operator answer, 21 December 2026):
-
-* a Mission whose landing is recorded has none;
-* an ``approved``, ``done`` or ``canceled`` work package needs no further
-  implementation; any other lane (``planned``, ``claimed``, ``in_progress``,
-  ``for_review``, ``in_review``, ``blocked``, or none) is unfinished activity;
-* a Mission with no work packages has no implementation outstanding. It is in
-  flight only when its runtime run shows unfinished activity (a step issued or
-  blocked, or a declared step not completed) or cannot be read; with no run, or a
-  completed one, nothing demonstrates unfinished work.
-
-``spec-kitty upgrade`` and ``spec-kitty init`` name them and change nothing in them
-(:func:`specify_cli.cli.commands.init.converge_existing_project`). This module only reads: the Mission list,
-each Mission's ``meta.json`` landing marker, its status log through the status read door, and whether its recorded-definition
-directory exists. A Mission whose status cannot be read is reported as in flight
-(the safe direction: an unknown state is never read as finished).
-
-Where Missions are found: the Missions the repository root checkout lists
-(``kitty-specs/``, plus a default Mission's topic branch where a checkout holds it),
-and every Mission that lives only on its own Mission branch (``refs/heads/kitty/mission-*``,
-the topic branch an rc5+ ``agent mission create`` mints; lane branches excluded). A
-branch Mission is read from the branch tip through git, never checked out: its
-``meta.json``, whether its recorded-definition directory exists, and its status log
-through the status read door's ``MISSION_BRANCH_REF`` surface. A branch whose Mission
-cannot be read is reported as in flight.
+* :func:`earlier_release_mission_count` counts them for the one notice ``spec-kitty
+  upgrade`` and ``spec-kitty init`` print when they bring a project across to this
+  release (:func:`specify_cli.cli.commands.init.converge_existing_project`). It
+  reads names only: which folders under ``kitty-specs/`` hold a ``meta.json``, and
+  whether each holds a complete ``mission-type/`` record.
+* :func:`branch_missions` lists every Mission that lives on its own Mission branch
+  (``refs/heads/kitty/mission-*``, lane branches excluded), read from the branch tip
+  through git and never checked out. ``spec-kitty mission-type record`` uses it to
+  say which branch to switch to.
+* :class:`InFlightMission` is the row the retired migration chain's stop text is
+  written for (``specify_cli.upgrade.in_flight_stop``); nothing builds one any more.
 """
 
 from __future__ import annotations
@@ -44,14 +29,9 @@ from typing import Any
 
 __all__ = [
     "InFlightMission",
-    "MissionSurvey",
     "branch_missions",
-    "find_in_flight_missions",
-    "survey_missions",
+    "earlier_release_mission_count",
 ]
-
-#: Lanes whose work package needs no further implementation (not a delivery verdict).
-_SETTLED_LANES = frozenset({"approved", "done", "canceled"})
 
 
 @dataclass(frozen=True)
@@ -65,62 +45,26 @@ class InFlightMission:
         return {"mission": self.slug, "reason": self.reason}
 
 
-@dataclass(frozen=True)
-class MissionSurvey:
-    """The Missions without a recorded definition an upgrade must speak about.
+def earlier_release_mission_count(repo_root: Path) -> int:
+    """How many Missions in this checkout an earlier release created.
 
-    ``in_flight`` stops a writing upgrade (FR-009). ``settled_unlanded`` does not: every
-    work package is approved, done or canceled (at least one not canceled), so nothing
-    needs further implementation, but the Mission has not landed, and ``accept`` and
-    ``consolidate`` read the recorded definition, so they refuse it until one is recorded.
-    The upgrade notice names these so the refusal is not a surprise.
+    A Mission folder is a direct child of ``kitty-specs/`` that holds a ``meta.json``.
+    It comes from an earlier release when it holds no complete recorded Mission Type
+    definition (``mission-type/``): every Mission this release creates records one at
+    create. No status file and no ``meta.json`` content is read, so nothing is said
+    about which of them are finished.
     """
+    from runtime.next.mission_definition import record_is_complete
 
-    in_flight: tuple[InFlightMission, ...]
-    settled_unlanded: tuple[str, ...]
-
-
-def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
-    """The in-flight Missions of ``repo_root``, in slug order: checkout-listed and branch-only."""
-    return survey_missions(repo_root).in_flight
-
-
-def survey_missions(repo_root: Path) -> MissionSurvey:
-    """In-flight and settled-but-not-landed Missions of ``repo_root``, each in slug order."""
-    from specify_cli.context.mission_resolver import list_missions_for_selection
-
-    found: dict[str, InFlightMission] = {}
-    settled: set[str] = set()
-    listed: set[str] = set()
-    for listing in list_missions_for_selection(repo_root):
-        slug = listing.mission_slug
-        listed.add(slug)
-        primary_dir = _primary_dir(repo_root, slug)
-        if isinstance(primary_dir, str):
-            found[slug] = InFlightMission(slug, primary_dir)
-            continue
-        if _records_definition(primary_dir) or _has_landed(primary_dir):
-            continue
-        _sort_into(found, settled, slug, _assess_lanes(_work_package_lanes(repo_root, slug), repo_root, slug))
-    for mission in branch_missions(repo_root):
-        if mission.slug in listed or mission.slug in found:
-            continue
-        reason, is_settled = mission.assess(repo_root)
-        _sort_into(found, settled, mission.slug, (None if reason is None else f"{reason}; on branch {mission.branch}", is_settled))
-    return MissionSurvey(tuple(found[slug] for slug in sorted(found)), tuple(sorted(settled)))
-
-
-def _sort_into(found: dict[str, InFlightMission], settled: set[str], slug: str, assessment: tuple[str | None, bool]) -> None:
-    reason, is_settled = assessment
-    if reason is not None:
-        found[slug] = InFlightMission(slug, reason)
-    elif is_settled:
-        settled.add(slug)
+    specs = repo_root / "kitty-specs"
+    if not specs.is_dir():
+        return 0
+    return sum(1 for child in specs.iterdir() if (child / "meta.json").is_file() and not record_is_complete(child))
 
 
 @dataclass(frozen=True)
 class _BranchMission:
-    """A Mission read from its own Mission branch (no checkout), with the facts the stop needs."""
+    """A Mission read from its own Mission branch (no checkout)."""
 
     slug: str
     branch: str
@@ -134,44 +78,6 @@ class _BranchMission:
 
     def matches(self, handle: str) -> bool:
         return handle in {self.slug, str(self.meta.get("mid8") or ""), str(self.meta.get("mission_id") or "")}
-
-    def assess(self, repo_root: Path) -> tuple[str | None, bool]:
-        """Why it is unfinished (an unreadable branch is unfinished) and whether it is settled but not landed.
-
-        ``(None, False)`` when it records a definition or has landed.
-        """
-        if self.problem is not None:
-            return self.problem, False
-        if self.records_definition:
-            return None, False
-        from specify_cli.status import merge_marker_at
-
-        if merge_marker_at(dict(self.meta)) is not None:
-            return None, False
-        # Read from main, this Mission's meta.json is only on its branch: its runtime run is keyed by
-        # the mission_id recorded there, which the checkout cannot resolve (#8486).
-        mission_id = self.meta.get("mission_id")
-        return _assess_lanes(self._lanes(repo_root), repo_root, self.slug, mission_id=mission_id if isinstance(mission_id, str) and mission_id else None)
-
-    def _lanes(self, repo_root: Path) -> Mapping[str, str] | str:
-        from mission_runtime import MissionTopology, StatusReadPathNotFound
-
-        from specify_cli.status import StatusReadSource, StatusReadSurface, StoreError, materialize_status
-
-        try:
-            topology = MissionTopology(str(self.meta.get("topology") or MissionTopology.SINGLE_BRANCH.value))
-            surface = StatusReadSurface(
-                topology=topology,
-                source=StatusReadSource.MISSION_BRANCH_REF,
-                mission_dir_name=self.slug,
-                path=None,
-                repo_root=repo_root,
-                ref=self.ref,
-            )
-            snapshot = materialize_status(surface)
-        except (OSError, ValueError, RuntimeError, StoreError, StatusReadPathNotFound) as exc:
-            return f"its status on {self.branch} cannot be read ({exc})"
-        return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
 
 
 def branch_missions(repo_root: Path) -> tuple[_BranchMission, ...]:
@@ -218,110 +124,3 @@ def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[_Branch
         recorded = record_names_are_complete(names, f"kitty-specs/{slug}/{FROZEN_DEFINITION_DIRNAME}/")
         found.append(_BranchMission(slug, branch, meta, recorded))
     return found
-
-
-def _primary_dir(repo_root: Path, slug: str) -> Path | str:
-    """The directory holding ``slug``'s ``meta.json``, or why it cannot be resolved.
-
-    The placement seam's one PRIMARY read (a default Mission's topic-branch copy
-    before it lands, #7546). A Mission it cannot resolve counts as in flight: an
-    unknown state is never read as finished.
-    """
-    from mission_runtime import MissionArtifactKind, MissionSelectorAmbiguous, read_dir_for
-
-    try:
-        return read_dir_for(repo_root, slug, kind=MissionArtifactKind.PRIMARY_METADATA)
-    except (RuntimeError, OSError, ValueError, MissionSelectorAmbiguous) as exc:
-        return f"its Mission directory cannot be read ({exc})"
-
-
-def _records_definition(primary_dir: Path) -> bool:
-    """Whether the Mission holds a complete recorded definition (a partial ``mission-type/`` does not count)."""
-    from runtime.next.mission_definition import record_is_complete
-
-    return record_is_complete(primary_dir)
-
-
-def _has_landed(primary_dir: Path) -> bool:
-    """Whether ``meta.json`` records the landing (``merged_at``), as :meth:`_BranchMission.assess` reads it.
-
-    Asked only for a Mission without a recorded definition: an earlier release made it, its ``mission reopen``
-    removed ``merged_at``, and it has no Events ledger. So the services have nothing to add, and an upgrade
-    does not depend on them here.
-    """
-    from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
-    from specify_cli.status import merge_marker_at
-
-    try:
-        return merge_marker_at(load_meta_fail_closed(primary_dir) or {}) is not None
-    except MissionMetaReadError:
-        return False
-
-
-def _assess_lanes(lanes: Mapping[str, str] | str, repo_root: Path, slug: str, *, mission_id: str | None = None) -> tuple[str | None, bool]:
-    """For a Mission that has not landed: why it has outstanding work, and whether it is settled.
-
-    Settled means no implementation is outstanding, but the Mission has not landed, and the
-    commands that continue it (``next``, ``accept``, ``consolidate``) read its recorded
-    definition: either every work package is approved, done or canceled and at least one is
-    not canceled, or it has no work packages and no unfinished runtime activity (a Mission
-    just created, #8527: by the Operator's answer it is not in flight, but ``next`` cannot
-    run it until a definition is recorded, so the upgrade must name it).
-    """
-    reason = _lanes_reason(lanes, repo_root, slug, mission_id=mission_id)
-    if reason is not None or isinstance(lanes, str):
-        return reason, False
-    return None, not lanes or any(lane != "canceled" for lane in lanes.values())
-
-
-def _lanes_reason(lanes: Mapping[str, str] | str, repo_root: Path, slug: str, *, mission_id: str | None = None) -> str | None:
-    """Why a Mission with these work-package lanes has outstanding work, or ``None`` when it has none."""
-    if isinstance(lanes, str):
-        return lanes
-    if not lanes:
-        return _runtime_reason(repo_root, slug, mission_id=mission_id)
-    open_wps = sorted(wp for wp, lane in lanes.items() if lane not in _SETTLED_LANES)
-    if not open_wps:
-        return None
-    return f"{len(open_wps)} of {len(lanes)} work packages not approved, done or canceled ({', '.join(open_wps)})"
-
-
-def _runtime_reason(repo_root: Path, slug: str, *, mission_id: str | None = None) -> str | None:
-    """Why a Mission with no work packages shows unfinished activity in its runtime run, or ``None``."""
-    import yaml
-
-    from runtime.next.runtime_bridge_io import read_runtime_acceptance_facts
-
-    try:
-        facts = read_runtime_acceptance_facts(repo_root, slug, mission_id=mission_id)
-    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
-        return f"no work packages, and its runtime run cannot be read ({exc})"
-    if facts is None:
-        return None
-    if facts.blocked_reason:
-        return f"no work packages, and its runtime run is blocked ({facts.blocked_reason})"
-    if facts.issued_step_id:
-        return f"no work packages, and its runtime run has step {facts.issued_step_id!r} issued"
-    remaining = [step for step in facts.step_ids if step not in set(facts.completed_step_ids)]
-    if remaining:
-        return f"no work packages, and its runtime run has steps not completed ({', '.join(remaining)})"
-    return None
-
-
-def _work_package_lanes(repo_root: Path, slug: str) -> Mapping[str, str] | str:
-    """Each work package's lane from the status read door, or why it could not be read."""
-    from mission_runtime import StatusReadPathNotFound
-    from specify_cli.status import StoreError, materialize_status, resolve_status_read
-
-    # The status read door refuses a Mission whose status surface is gone (for example
-    # ``CoordinationBranchDeleted``); that Mission cannot be read, so it counts as in flight.
-    try:
-        snapshot = materialize_status(resolve_status_read(repo_root, slug))
-    except (OSError, ValueError, RuntimeError, StoreError, StatusReadPathNotFound) as exc:
-        return f"its status cannot be read ({exc})"
-    return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
-
-
-def _lane(state: Mapping[str, Any]) -> str:
-    lane = state.get("lane")
-    return str(lane) if lane is not None else ""

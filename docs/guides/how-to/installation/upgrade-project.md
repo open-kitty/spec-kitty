@@ -62,7 +62,7 @@ The step:
 4. Refreshes the generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) of the configured agents, in the project and in your home agent folders.
 5. Records the release (and, where it is missing, the project schema) in `.kittify/metadata.yaml`. This is the last write: a run that could not finish does not record the release.
 6. Installs this clone's merge-driver settings.
-7. Names Missions that record no Mission Type definition, and files this release no longer reads. Nothing is changed in them.
+7. On the run that brings the project across from an earlier release, says once how many Missions that release created: this release keeps them as an archive, and any still open must be finished with 3.2.7 or started again. It names none of them. It also names files this release no longer reads. Nothing is changed in either.
 
 It leaves your data alone: `kitty-specs/`, `architecture/` and any other content you authored are not touched, and no worktree under `.worktrees/` is visited.
 
@@ -94,7 +94,7 @@ Review a commit with `git show --stat HEAD`. Files under `kitty-specs/` hold you
 | `changed` | One line per change made (with `--dry-run`: per change a real run would make). |
 | `kept` | One line per file kept because you edited it. |
 | `warnings` | Everything else to read, including why nothing was committed. |
-| `unfinished_missions` | Missions that record no Mission Type definition and are not finished. |
+| `earlier_release_missions` | How many Missions an earlier release created, on the run that brings the project across; `0` on every other run. |
 | `commit`, `committed_paths` | The SHA of the commit this run made (`null` when it made none) and its files. |
 | `error_code`, `errors` | The code and text of a refusal; `null` and empty otherwise. |
 
