@@ -118,16 +118,21 @@ public final class Custody implements UndertakingCustody {
       return contested.getOrDefault(undertakingId, Set.of()).contains(ref);
     }
 
-    Set<String> unknown(String undertakingId) {
-      Set<String> unknown = new HashSet<>(unreadable);
-      unknown.addAll(contested.getOrDefault(undertakingId, Set.of()));
+    /** The refs that have something of the undertaking, and what it is cannot be told. */
+    Set<String> doubtful(String undertakingId) {
+      Set<String> doubtful = new HashSet<>(contested.getOrDefault(undertakingId, Set.of()));
       unidentified.forEach(
           (ref, directories) -> {
             if (mayHold(undertakingId, directories)) {
-              unknown.add(ref);
+              doubtful.add(ref);
             }
           });
-      return unknown;
+      return doubtful;
+    }
+
+    /** Whether a ref that is no known holder could hold the undertaking all the same. */
+    boolean cannotTell(String undertakingId, String ref) {
+      return unreadable.contains(ref) || doubtful(undertakingId).contains(ref) || (!states.containsKey(undertakingId) && unidentified.containsKey(ref));
     }
 
     /** Whether one of the directories, whose records say nothing, is where some branch holds the undertaking. */
@@ -150,14 +155,14 @@ public final class Custody implements UndertakingCustody {
 
   private Snapshot snapshot() {
     Refs read = store.refs();
-    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.historyExtent());
+    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.unreadable(), read.historyExtent());
     return snapshots
         .peek(refs)
         .orElseGet(
             () -> {
               Snapshot assembled = assemble(refs);
-              // One with an unreadable branch is not kept: the object may be supplied later, and the refs do not change then.
-              if (assembled.unreadable.isEmpty()) {
+              // One with a tip that cannot be read is not kept: the object may be supplied later, and the refs do not change then.
+              if (assembled.unreadable.size() == refs.unreadable().size()) {
                 snapshots.put(refs, assembled);
               }
               return assembled;
@@ -166,12 +171,9 @@ public final class Custody implements UndertakingCustody {
 
   private Snapshot assemble(Refs refs) {
     Map<String, Map<Located, List<RefTip>>> found = new HashMap<>();
-    Set<String> unreadable = new HashSet<>();
+    Set<String> unreadable = new HashSet<>(refs.unreadable());
     Map<String, Set<String>> contested = new HashMap<>();
     Map<String, Set<String>> unidentified = new HashMap<>();
-    if (!refs.tips().isEmpty() && refs.tips().stream().noneMatch(tip -> refs.defaultBranchRefs().contains(tip.ref()))) {
-      unreadable.addAll(refs.defaultBranchRefs()); // the repository names a default branch and has no commit for it
-    }
     for (RefTip tip : refs.tips()) {
       Map<String, Located> held;
       try {
@@ -214,7 +216,8 @@ public final class Custody implements UndertakingCustody {
     Outcome outcome =
         CurrentResolver.resolve(
             snapshot.states.get(undertakingId),
-            snapshot.unknown(undertakingId),
+            snapshot.unreadable,
+            snapshot.doubtful(undertakingId),
             snapshot.standing,
             (a, b) -> evidence(evidenceMissing, () -> materialAtForks(snapshot, undertakingId, a, b)),
             (tip, state) -> evidence(evidenceMissing, () -> store.heldInHistory(tip, state.path(), state.treeId())));
@@ -331,10 +334,10 @@ public final class Custody implements UndertakingCustody {
     if (selector.revision().isPresent()) {
       return atRevision(snapshot, undertakingId, selector.revision().get());
     }
-    List<State> states = statesOf(snapshot, undertakingId);
     if (selector.ref().isPresent()) {
-      return atRef(snapshot, undertakingId, states, selector.ref().get());
+      return atRef(snapshot, undertakingId, selector.ref().get());
     }
+    statesOf(snapshot, undertakingId);
     return switch (outcome(snapshot, undertakingId)) {
       case Resolved resolved ->
           new Origin(resolved.current().located(), committed(resolved.ref().commit(), Optional.of(resolved.ref().ref()), resolved.selection()));
@@ -354,6 +357,9 @@ public final class Custody implements UndertakingCustody {
   private Origin atRevision(Snapshot snapshot, String undertakingId, String revision) {
     if (!REVISION_ID.matcher(revision).matches()) {
       throw CustodyException.of(Code.REVISION_INVALID, "a revision is a full 40-character commit id");
+    }
+    if (snapshot.tips.stream().anyMatch(tip -> tip.commit().equals(revision) && snapshot.unreadable.contains(tip.ref()))) {
+      throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "a branch names that commit and it cannot be read");
     }
     Optional<Located> located =
         UNDERTAKING_ID.matcher(undertakingId).matches() && store.commit(revision).isPresent() ? reachable(snapshot, revision, undertakingId) : Optional.empty();
@@ -380,23 +386,24 @@ public final class Custody implements UndertakingCustody {
     return reachable ? located : Optional.empty();
   }
 
-  private Origin atRef(Snapshot snapshot, String undertakingId, List<State> states, String ref) {
+  private Origin atRef(Snapshot snapshot, String undertakingId, String ref) {
     if (ref.length() > MAX_REF_LENGTH || !(ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/"))) {
       throw CustodyException.of(Code.REF_INVALID, "a ref is a full name: refs/heads/... or refs/remotes/...");
     }
     if (snapshot.contested(undertakingId, ref)) {
       throw CustodyException.ambiguous(undertakingId, List.of());
     }
-    for (State state : states) {
+    for (State state : snapshot.states.getOrDefault(undertakingId, List.of())) {
       for (RefTip holder : state.holders()) {
         if (holder.ref().equals(ref)) {
           return new Origin(state.located(), committed(holder.commit(), Optional.of(ref), Selection.REQUESTED));
         }
       }
     }
-    if (snapshot.unknown(undertakingId).contains(ref)) {
+    if (UNDERTAKING_ID.matcher(undertakingId).matches() && snapshot.cannotTell(undertakingId, ref)) {
       throw CustodyException.of(Code.CONTENT_INACCESSIBLE, "the branch cannot be read, or its record of the undertaking cannot");
     }
+    statesOf(snapshot, undertakingId);
     throw CustodyException.of(Code.REF_NOT_FOUND, "no such ref, or it does not hold the undertaking");
   }
 

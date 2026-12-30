@@ -394,17 +394,50 @@ class CurrentStateJourneysTest {
   }
 
   @Test
-  void aDefaultBranchThatIsNamedAndGoneIsNotAnsweredFromAnotherBranch() throws Exception {
+  void aDefaultBranchRenamedAtTheRemoteIsNotAnsweredFromTheLocalBranchLeftBehind() throws Exception {
     String id = ulid(725);
-    git.commit("refs/heads/feature", base, Map.of("kitty-specs/left/meta.json", meta(id, "left", null, "feature")));
-    git.symbolicRef("HEAD", "refs/heads/feature"); // the checked-out branch is not deleted
-    git.deleteRef(MAIN);
+    String stale = git.commit(MAIN, null, Map.of("kitty-specs/left/meta.json", meta(id, "left", null, null), "kitty-specs/left/spec.md", "stale\n"));
+    git.ref("refs/remotes/origin/trunk", stale);
+    git.commit("refs/remotes/origin/trunk", null, Map.of("kitty-specs/left/spec.md", "newer\n"));
     git.remote("origin");
-    service = RunningService.start(git.root, temp.resolve("state")); // origin/HEAD names origin/main, which has no commit
+    service = RunningService.start(git.root, temp.resolve("state"), "--working-drafts"); // origin/HEAD still names origin/main, which is gone
 
-    assertThat(service.problem(409, "/undertakings/" + id + "/artefacts").get("candidates")).hasSize(1);
+    assertThat(service.problem(409, "/undertakings/" + id + "/artefacts").get("candidates")).hasSize(2);
     assertThat(service.problem(503, "/undertakings/" + ulid(726)).get("code").asString()).isEqualTo("content_inaccessible");
-    assertThat(incompleteRefs()).extracting(JsonNode::asString).containsExactly(MAIN, ORIGIN_MAIN);
+    assertThat(service.problem(503, "/undertakings/" + ulid(726) + "/workspaces").get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(incompleteRefs()).extracting(JsonNode::asString).containsExactly(ORIGIN_MAIN);
+    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("newer\n");
+  }
+
+  @Test
+  void aRemoteWhoseDefaultBranchIsGoneDoesNotTakeAwayTheDefaultBranchOfAnother() throws Exception {
+    String id = ulid(731);
+    String onMain = git.commit(MAIN, null, Map.of("kitty-specs/two/meta.json", meta(id, "two", null, null), "kitty-specs/two/spec.md", "on main\n"));
+    git.ref("refs/heads/f2", onMain);
+    git.commit("refs/heads/f2", null, Map.of("kitty-specs/two/meta.json", meta(id, "two", null, "f2"), "kitty-specs/two/spec.md", "names itself\n"));
+    git.remote("fork");
+    git.symbolicRef("refs/remotes/fork/HEAD", "refs/remotes/fork/main");
+    start();
+
+    assertThat(service.get("/undertakings/" + id + "/artefacts/content?artefact=spec.md").body()).isEqualTo("on main\n");
+  }
+
+  @Test
+  void aDamagedBranchFileIsABranchThatCannotBeRead() throws Exception {
+    String id = ulid(732);
+    git.commit(MAIN, null, Map.of("kitty-specs/cut/meta.json", meta(id, "cut", "kitty/m", null), "kitty-specs/cut/spec.md", "older\n"));
+    git.commit("refs/heads/kitty/m", MAIN, Map.of("kitty-specs/cut/spec.md", "current\n"));
+    String lone = ulid(733);
+    git.commit("refs/heads/lone", base, Map.of("kitty-specs/lone/meta.json", meta(lone, "lone", null, null)));
+    for (String branch : List.of("kitty/m", "lone")) {
+      Files.writeString(git.root.resolve(".git/refs/heads/" + branch), ""); // what a crash leaves
+    }
+    start();
+
+    assertThat(service.problem(409, "/undertakings/" + id + "/artefacts").get("code").asString()).isEqualTo("undertaking_source_ambiguous");
+    assertThat(service.problem(503, "/undertakings/" + lone + "/artefacts?ref=refs/heads/lone").get("code").asString()).isEqualTo("content_inaccessible");
+    assertThat(incompleteRefs()).extracting(JsonNode::asString).containsExactly("refs/heads/kitty/m", "refs/heads/lone");
   }
 
   @Test

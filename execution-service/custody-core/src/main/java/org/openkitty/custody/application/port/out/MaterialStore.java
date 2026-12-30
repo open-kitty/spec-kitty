@@ -72,10 +72,12 @@ public interface MaterialStore extends AutoCloseable {
    * @param defaultBranchRefs the full names of the refs that are the default branch: the branch the default remote's
    *     {@code HEAD} names, as its remote-tracking ref and as the local branch of that name; for a bare repository, the
    *     branch its own {@code HEAD} names. Empty when none is known. A name here need not have a tip.
+   * @param unreadable the full names of the refs that are named and have no commit that can be told: a default branch that
+   *     is gone, a symbolic ref to nothing, a damaged ref. In order of name.
    * @param historyExtent what bounds the history the store can read, as an opaque token: it changes when a shallow
    *     repository is deepened. Anything derived from walking history belongs to one extent.
    */
-  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, String historyExtent) {}
+  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, List<String> unreadable, String historyExtent) {}
 
   enum EntryKind {
     FILE,

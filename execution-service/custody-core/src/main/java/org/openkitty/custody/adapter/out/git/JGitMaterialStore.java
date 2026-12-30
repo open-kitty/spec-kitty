@@ -19,6 +19,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Config;
@@ -218,6 +224,8 @@ public final class JGitMaterialStore implements MaterialStore {
   @Override
   public Refs refs() {
     try {
+      // Before the refs are listed: a file seen here, not listed after and still there is one the listing passed over.
+      Map<String, Path> files = refFiles();
       List<RefTip> tips = new ArrayList<>();
       Set<String> remotes = new LinkedHashSet<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
@@ -233,9 +241,9 @@ public final class JGitMaterialStore implements MaterialStore {
         }
       }
       Map<String, String> remoteHeads = remoteHeads(remotes);
-      // One remote says where its default branch is, or there is only one remote: that one. Otherwise none can be told.
-      Optional<String> defaultRemote =
-          remoteHeads.size() == 1 ? Optional.of(remoteHeads.keySet().iterator().next()) : remoteHeads.isEmpty() && remotes.size() == 1 ? Optional.of(remotes.iterator().next()) : Optional.empty();
+      Set<String> branches = tips.stream().map(RefTip::ref).collect(Collectors.toSet());
+      Set<String> unreadable = new TreeSet<>();
+      Optional<String> defaultRemote = defaultRemote(remotes, remoteHeads, branches);
       Set<String> defaults = new LinkedHashSet<>();
       defaultRemote
           .map(remoteHeads::get)
@@ -243,16 +251,85 @@ public final class JGitMaterialStore implements MaterialStore {
               target -> {
                 defaults.add(HEADS + target.substring(REMOTES.length() + defaultRemote.get().length() + 1));
                 defaults.add(target);
+                // Whatever a local branch of that name holds: it can be what was left behind when the default was renamed.
+                if (!branches.contains(target)) {
+                  unreadable.add(target);
+                }
               });
       if (mainWorkingTree == null) {
         Ref head = repository.getRefDatabase().exactRef(Constants.HEAD);
         if (head != null && head.isSymbolic() && head.getTarget().getName().startsWith(HEADS)) {
-          defaults.add(head.getTarget().getName());
+          String name = head.getTarget().getName();
+          defaults.add(name);
+          if (!branches.contains(name) && !branches.isEmpty()) { // with no branch at all it is a repository nothing was put in yet
+            unreadable.add(name);
+          }
         }
       }
-      return new Refs(tips, List.copyOf(defaults), defaultRemote, derived().extent);
+      for (Map.Entry<String, Path> file : files.entrySet()) {
+        String name = file.getKey();
+        boolean known = branches.contains(name) || (name.endsWith("/HEAD") && remoteHeads.containsKey(name.substring(REMOTES.length(), name.length() - "/HEAD".length())));
+        if (known ? isEmpty(file.getValue()) : Files.exists(file.getValue())) {
+          unreadable.add(name);
+        }
+      }
+      tips.removeIf(tip -> unreadable.contains(tip.ref()));
+      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), derived().extent);
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
+    }
+  }
+
+  /**
+   * The remote that says where its default branch is, when one does; a {@code HEAD} whose branch is there comes before one
+   * whose branch is gone. When none does: the only remote there is.
+   */
+  private static Optional<String> defaultRemote(Set<String> remotes, Map<String, String> remoteHeads, Set<String> branches) {
+    List<String> live = remoteHeads.keySet().stream().filter(remote -> branches.contains(remoteHeads.get(remote))).toList();
+    Collection<String> saying = live.isEmpty() ? remoteHeads.keySet() : live;
+    Collection<String> candidates = saying.isEmpty() ? remotes : saying;
+    return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
+  }
+
+  /** The branches that are a file of their own, by ref name. A listing of the refs leaves out, silently, one that is damaged or names nothing. */
+  private Map<String, Path> refFiles() throws IOException {
+    Map<String, Path> files = new HashMap<>();
+    for (String prefix : List.of(HEADS, REMOTES)) {
+      Path directory = gitDir.resolve(prefix);
+      if (Files.isDirectory(directory)) {
+        Files.walkFileTree(
+            directory,
+            new SimpleFileVisitor<>() {
+              @Override
+              public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                String name = StreamSupport.stream(gitDir.relativize(file).spliterator(), false).map(Path::toString).collect(Collectors.joining("/"));
+                if (attributes.isRegularFile() && Repository.isValidRefName(name)) { // a lock file's name is no valid one
+                  files.put(name, file);
+                }
+                return FileVisitResult.CONTINUE;
+              }
+
+              @Override
+              public FileVisitResult visitFileFailed(Path file, IOException gone) {
+                return FileVisitResult.CONTINUE; // refs are packed and removed while they are read
+              }
+
+              @Override
+              public FileVisitResult postVisitDirectory(Path visited, IOException gone) {
+                return FileVisitResult.CONTINUE;
+              }
+            });
+      }
+    }
+    return files;
+  }
+
+  /** An empty ref file is what a crash leaves; git writes a ref whole and then renames it. */
+  private static boolean isEmpty(Path refFile) {
+    try {
+      return Files.size(refFile) == 0;
+    } catch (IOException gone) {
+      return false;
     }
   }
 

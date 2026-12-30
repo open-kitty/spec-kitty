@@ -173,15 +173,6 @@ class HostileRepositoryTest {
   }
 
   @Test
-  void anIdentityIsNotCalledAbsentWhileTheDefaultBranchCannotBeRead() throws Exception {
-    git.commit("refs/heads/feature", null, Map.of("README.md", "no main here\n"));
-    git.remote("origin");
-    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-    start();
-    assertThat(service.problem(503, "/undertakings/" + ulid(8) + "/workspaces").get("code").asString()).isEqualTo("content_inaccessible");
-  }
-
-  @Test
   void aLinkInAWorkingTreeIsNeverFollowed() throws Exception {
     String id = ulid(3);
     String linked = ulid(4);

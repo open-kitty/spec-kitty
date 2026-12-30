@@ -118,8 +118,10 @@ Changes made after the landing review (30 December 2026), still 0.3.0:
   cannot be read, where it would have decided. An identity no readable branch holds is `503 content_inaccessible`, not
   `404`, while the default branch cannot be read; `workspaces` answers the same.
 - **A default branch that is named and has no commit counts as one that cannot be read**: `refs/remotes/origin/HEAD`, or
-  the `HEAD` of a bare repository, names a branch that is gone. `git remote set-head origin --auto`, or
-  `git symbolic-ref HEAD <branch>` in a bare repository, corrects it. A repository with no branch at all is empty.
+  the `HEAD` of a bare repository, names a branch that is gone. A local branch of the old name does not stand in for it:
+  that is what a default branch renamed at the remote leaves behind. `git remote set-head origin --auto`, or
+  `git symbolic-ref HEAD <branch>` in a bare repository, corrects it. A bare repository with no branch at all is
+  empty. A damaged ref, and a symbolic one that names nothing, are branches that cannot be read too.
 - **A record that is there and cannot be understood** (no JSON, or over 2 MiB) is not "no undertaking". Its branch counts
   as one that cannot be read for the undertaking another branch holds in that directory, and no other. A record that
   names no identity still is no undertaking.
@@ -128,10 +130,11 @@ Changes made after the landing review (30 December 2026), still 0.3.0:
 - A branch that is a symbolic ref is a branch, with the tip of the one it names. It was left out, also as default branch.
 - **An identity two directories of one commit claim** is refused in the same way, also when `ref` or `revision` names
   that commit. Before, the first directory by name was served. When neither the default branch nor a recorded one holds
-  the undertaking, every holder counts, so one such branch is enough. Its `Holder` has no `artefacts` link.
+  the undertaking, every holder counts, so one such branch, or one with a record that cannot be understood, is enough. Its `Holder` has no `artefacts` link.
 - `candidates` can hold one branch or none: only branches that would answer are listed.
-- `revision` answers `503 content_inaccessible`, not `404`, when the commit is not found and part of the history cannot
-  be read. One damaged branch no longer hides the revisions the others reach.
+- `revision` answers `503 content_inaccessible`, not `404`, when no branch is seen to reach the commit and part of the
+  history cannot be read, and when a branch names a commit whose object is missing. Any other commit that is not in the
+  repository is `404`. `ref` answers `503` for a branch that cannot be read, whoever else holds the undertaking. One damaged branch no longer hides the revisions the others reach.
 - A `Revision` has no `artefacts` and no `content` link when that commit does not hold the undertaking, as before the
   directory recorded its identity. Those links answered `404`.
 - An undertaking with more than 50,000 entries, or more than 8 million characters of paths, is not listed

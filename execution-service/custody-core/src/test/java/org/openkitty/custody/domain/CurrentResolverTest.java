@@ -39,6 +39,9 @@ class CurrentResolverTest {
   /** The refs whose material is not known, and the commits whose history cannot be read. */
   private List<String> unknown = List.of();
 
+  /** The refs that have the identity twice, or a record of it that cannot be understood. */
+  private List<String> doubtful = List.of();
+
   private List<String> unreadableHistories = List.of();
 
   private final AtomicInteger mergeBasesAsked = new AtomicInteger();
@@ -86,6 +89,7 @@ class CurrentResolverTest {
     return CurrentResolver.resolve(
         List.of(states),
         unknown,
+        doubtful,
         standing,
         (a, b) -> {
           mergeBasesAsked.incrementAndGet();
@@ -124,10 +128,11 @@ class CurrentResolverTest {
   }
 
   @Test
-  void withNoLineAHolderThatHasTheIdentityTwiceLeavesEvenOneStateUndecided() {
+  void withNoLineADoubtfulBranchLeavesEvenOneStateUndecidedAndAnUnreadableOneDoesNot() {
     State only = state(material("t", null, null), "refs/heads/twice", "c1");
+    unknown = List.of("refs/heads/dark");
     assertThat(resolve(ORIGIN_MAIN, only).selection()).isEqualTo(Selection.ONLY);
-    unknown = List.of("refs/heads/twice");
+    doubtful = List.of("refs/heads/twice");
     undecided(ORIGIN_MAIN, only);
   }
 

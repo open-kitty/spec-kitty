@@ -14,8 +14,8 @@ properties:
     items:
       type: string
     description: >-
-      The refs that could not be read in full, on every page: the tip cannot be read, or a record on
-      it cannot be understood. An undertaking only they hold is missing from the items, so an empty
+      The refs that could not be read in full, on every page: the ref is damaged or names nothing, the
+      tip cannot be read, or a record on it cannot be understood. An undertaking only they hold is missing from the items, so an empty
       page says "none" only when this is empty too.
   next:
     type: [string, 'null']

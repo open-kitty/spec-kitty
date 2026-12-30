@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.openkitty.custody.domain.Model.Selection;
 
 /**
@@ -31,7 +32,7 @@ import org.openkitty.custody.domain.Model.Selection;
  *
  * <p>A ref whose material is not known (it cannot be read, or holds the identity twice) and that is on the declared line
  * leaves the source ambiguous: what it holds could be current. One the line does not name decides nothing, except that
- * with no line every holder counts, so one that holds the identity twice then leaves the source ambiguous too.
+ * with no line every holder counts, so a doubtful one then leaves the source ambiguous too.
  *
  * <p>State A is <em>superseded</em> by state B when at least one of these says so and neither says that B is superseded
  * by A, over every pair of their witnesses (the commits at which the refs of the line hold them):
@@ -142,16 +143,20 @@ public final class CurrentResolver {
 
   private static final Line ALL = (state, holder) -> true;
 
-  /** @param unknown the full names of the refs whose material is not known */
-  public static Outcome resolve(List<State> states, Collection<String> unknown, Standing standing, Forks forks, Past past) {
+  /**
+   * @param unreadable the full names of the refs of which nothing is known
+   * @param doubtful those that have something of this undertaking, and what it is cannot be told: the identity twice, or a
+   *     record in its directory that cannot be understood
+   */
+  public static Outcome resolve(List<State> states, Collection<String> unreadable, Collection<String> doubtful, Standing standing, Forks forks, Past past) {
     List<UndertakingRecord> naming = namingRecords(states, standing);
-    if (unknown.stream().anyMatch(ref -> standing.defaultBranchRefs().contains(ref) || naming.stream().anyMatch(record -> names(record, ref, standing)))) {
+    if (Stream.concat(unreadable.stream(), doubtful.stream()).anyMatch(ref -> standing.defaultBranchRefs().contains(ref) || naming.stream().anyMatch(record -> names(record, ref, standing)))) {
       return new Ambiguous(states);
     }
     Line declared = declaredLine(states, standing);
     List<State> onTheLine = states.stream().filter(state -> state.holders().stream().anyMatch(holder -> declared.has(state, holder))).toList();
     boolean noLine = onTheLine.isEmpty();
-    if (noLine && states.stream().flatMap(state -> state.holders().stream()).anyMatch(holder -> unknown.contains(holder.ref()))) {
+    if (noLine && !doubtful.isEmpty()) {
       return new Ambiguous(states);
     }
     if (states.size() == 1) {
