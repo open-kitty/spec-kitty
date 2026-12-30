@@ -12,6 +12,16 @@ the two differ, this page says so.
 java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>]
 ```
 
+One other form prints which build this is and exits 0:
+
+```
+java -jar undertaking-custody-api-<version>.jar --version
+undertaking-custody-api version <version> build <commit>
+```
+
+`<commit>` is the commit the jar was built from, with `-dirty` when tracked files
+differed, or `unknown`. `GET /api/v1/build` answers the same, with the build date.
+
 Any other command line exits 2 and publishes nothing. The service takes no
 other configuration: no property file, environment variable, JVM system
 property, `SPRING_APPLICATION_JSON` or `--server.*` key changes what it binds,
@@ -62,6 +72,8 @@ stops:
   "contract": { "name": "undertaking-custody", "version": "0.1.0" }
 }
 ```
+
+Its form is [`schemas/EndpointFile.yaml`](./schemas/EndpointFile.yaml).
 
 **Difference from Events:** no `storage_dir` key. The keys present have Events'
 names, order and forms.

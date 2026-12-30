@@ -37,3 +37,31 @@ Changes made after the first review (30 December 2026):
 - The general codes `not_found`, `method_not_allowed`, `bad_request` and `internal_error` are documented.
 - LAUNCH.md: the process environment and JVM system properties change nothing the service does; the stop completes
   within 5 seconds; a recommended heap is named.
+
+## 0.2.0 (candidate, 30 December 2026)
+
+Alignment with the conventions of the Events and Charter contracts. Breaking for a 0.1.0 consumer.
+
+- **Hypermedia.** Every resource carries `_links` (required), in the shape of Charter's `Link`/`Links`. New API root
+  `GET /api/v1`, the one address a client starts from; it links to `undertakings`, `handshake`, `health`, `build` and
+  `service-desc`. Relations: page `self`, `next`; undertaking `self`, `artefacts` (when resolved), `workspaces`; holder
+  and ambiguous candidate `artefacts`; artefact listing `self`, `undertaking`, `workspaces`; artefact `content`,
+  `revisions`; revision page `self`, `next`, `undertaking`, `up`; revision `content`, `artefacts`; workspace listing
+  `self`, `undertaking`; workspace `artefacts`; draft `content`. A content answer carries an RFC 8288 `Link` header
+  (`up`, and `revisions` for committed material). Handshake and health keep Events' shapes and carry no `_links`.
+- **Build identity.** New `GET /api/v1/build` and `build` in the API root: `version`, `commit_sha`, `build_date`.
+- **The contract document** is served bundled (every `$ref` inlined) with a strong `ETag`; `If-None-Match` is answered
+  304.
+- **The revisions route accepts `revision`** (the history as of that commit), so that an artefact's `revisions` link can
+  be pinned to its listing's source. This reverses the refusal recorded above; `workspace` is still refused.
+- **Closed and described.** Every object is closed and every property described. `Problem` is closed: `code` is a
+  closed list, `reason` a closed list, `candidates` is part of `Problem`. The contract now requires keys the service always wrote, null when
+  empty: `Source.committedAt`, `Source.ref`, `Artefact.contentHash`, `Artefact.unreadableReason`, `Revision.summary`,
+  `Revision.contentHash`, `Revision.size`, `Draft.modifiedAt`, and `title`, `type`, `createdAt` and `source` of an
+  undertaking.
+- **Statuses.** Every operation documents `400`, `401`, `403`, `500` and, where it reads the repository, `503`.
+- **Layout.** The module follows the Events layout: `openapi.yaml` holds the header and the path map; `paths/`,
+  `schemas/`, `parameters/`, `responses/`, `headers/`, `examples/`, each with an `_index.yaml`. New
+  `schemas/EndpointFile.yaml` for the endpoint file. At least one example per response schema, taken from the service's
+  output (two problems that cannot be captured are written by hand and say so).
+- LAUNCH.md: `--version`.

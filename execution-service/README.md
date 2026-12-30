@@ -13,28 +13,40 @@ It answers, over a published HTTP contract and independently of any checkout or 
 It writes nothing to the repository, executes nothing, and serves no status and no governance: those are Events' and
 Charter's.
 
-**Status: candidate.** The contract is version 0.1.0 and may change before 1.0.0. Nothing here is released.
+**Status: candidate.** The contract is version 0.2.0 and may change before 1.0.0. Nothing here is released.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
-- The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml)
+- The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
+  header and the path map; one file per path, schema, parameter, response, header and example beside it)
 - The process contract: [`contracts/undertaking-custody/LAUNCH.md`](contracts/undertaking-custody/LAUNCH.md)
 - Contract changes: [`contracts/undertaking-custody/CHANGELOG.md`](contracts/undertaking-custody/CHANGELOG.md)
 
 ## Build
 
-A JDK 25 or later. No `git` binary is needed, at build time or at run time.
+A JDK 25. `git` is used when present, to stamp the commit into the jar; without it the build says `unknown`. No `git`
+binary is needed at run time.
 
 ```bash
 ./gradlew build
+./gradlew build -Pcustody.javaVersion=27    # with another JDK (25 or later); the bytecode stays Java 25
 ```
 
-The build compiles for Java 25, runs the tests and writes
-`custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT.jar`.
+The build writes one dereferenced contract document from the contract module, compiles for Java 25, runs the tests and
+writes `custody-api/build/libs/undertaking-custody-api-0.1.0-SNAPSHOT.jar`. `java -jar <jar> --version` says which
+build it is.
 
-| Module | Holds |
+Dependencies are verified against `gradle/verification-metadata.xml` (sha256). After changing a dependency, regenerate
+it with `./gradlew --write-verification-metadata sha256 build`; it is never edited by hand. With `SOURCE_DATE_EPOCH`
+set, the jar is reproducible byte for byte.
+
+| Directory | Holds |
 |---|---|
-| `custody-core` | The custody rules (identity index, which state is current, eligibility, revisions, working drafts) and the JGit adapter. No Spring. |
-| `custody-api` | The Spring Boot deployable: launcher, request guards, HTTP routes, problem mapping. |
+| `contracts/undertaking-custody` | The contract module, in the layout of the Events contracts. |
+| `custody-core` | `org.openkitty.custody`: `domain` (answers, the current-state rule, eligibility), `application` (use cases and ports), `adapter/out/git` (JGit), `adapter/out/mission` (where a Mission keeps its files), `adapter/out/workingtree`. No Spring. |
+| `custody-api` | The Spring Boot deployable: `adapter/in/http`, `launch`, `config`. |
+| `buildSrc` | The task that bundles the contract. |
+
+Everything is relative to this directory; it can be moved into another repository as it is.
 
 ## Run
 
@@ -51,34 +63,36 @@ The service binds `127.0.0.1` on a port the operating system picks and publishes
 
 ## A walkthrough
 
+A client knows one address, the API root, and follows the links of each answer. It never builds a URL.
+
 ```bash
 PORT=$(jq -r .port "$STATE/endpoint.json")
 TOKEN=$(jq -r .token "$STATE/endpoint.json")
-api() { curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/api/v1$1" "${@:2}"; }
+follow() { curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT$1" "${@:2}"; }   # $1 is a link's href
 
-api /handshake                                   # what is running, and for which repository
-api '/undertakings?pageSize=5' | jq '.items[] | {undertakingId, handle, resolution, source}'
+follow /api/v1 | jq '{build, links: (._links | keys)}'          # the root: which build, and where to go
+LIST=$(follow /api/v1 | jq -r '._links.undertakings.href')
+follow "$LIST" | jq '.items[] | {handle, resolution, self: ._links.self.href}'
 
-ID=<an undertakingId from the list>
-api "/undertakings/$ID" | jq '{handle, source, holders: (.holders | length)}'
-api "/undertakings/$ID/artefacts" | jq '.artefacts[] | {artefactId, mediaType, size}'
-api "/undertakings/$ID/artefacts/content?artefact=spec.md" -D -      # the bytes; provenance in the Custody-* headers
+ONE=<the self link of an undertaking>
+follow "$ONE" | jq '{handle, source, holders: (.holders | length), links: ._links}'
+ARTEFACTS=$(follow "$ONE" | jq -r '._links.artefacts.href')
+follow "$ARTEFACTS" | jq '.artefacts[] | {artefactId, kind, content: ._links.content.href, revisions: ._links.revisions.href}'
 
-api "/undertakings/$ID/artefacts/revisions?artefact=spec.md" | jq '.items[] | {revision, committedAt, change}'
-REV=<a revision from that list>
-api "/undertakings/$ID/artefacts/content?artefact=spec.md&revision=$REV"   # the artefact as committed then
+follow <a content link> -D -                 # the bytes; provenance in the Custody-* headers, links in the Link header
+follow <a revisions link> | jq '.items[] | {revision, committedAt, change, content: ._links.content.href}'
+follow <the content link of an older revision>                  # the artefact as committed then
 
-api "/undertakings/$ID/workspaces"               # working places that hold it, and their uncommitted drafts
-WS=<a workspaceId>
-api "/undertakings/$ID/artefacts?workspace=$WS"  # the files as they stand there, drafts marked
+WORKSPACES=$(follow "$ONE" | jq -r '._links.workspaces.href')
+follow "$WORKSPACES" | jq '.workspaces[] | {workspaceId, drafts, artefacts: ._links.artefacts.href}'   # uncommitted drafts
 
-api /shutdown -X POST                            # 202; the service removes endpoint.json and exits 0
+follow /api/v1/shutdown -X POST              # 202; the service removes endpoint.json and exits 0
 ```
 
 The current material of an undertaking is taken from the branch its own record names as its target, then its Mission
 branch, then the repository's default branch, then from history. When none of these settles it, the list shows
-`resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous` with the candidate refs; repeat
-the request with `ref=<one of them>`.
+`resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous`; each holder of the
+undertaking, and each candidate of the refusal, links to the artefacts as that branch holds them.
 
 ## Limits of this increment
 
