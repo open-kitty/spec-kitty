@@ -9,8 +9,7 @@ planning surface; the verdict is threaded into
 
 This module is pure: no file, lock, git or log I/O. The gating semantics are
 NOT reimplemented here -- ``core.dependency_graph.dependency_readiness_for_wp``
-stays the single authority (FR-014: ``approved`` OR ``done`` OR
-``canceled``-with-operator-provenance satisfies). The reducer never sees any
+stays the single authority (FR-014). The reducer never sees any
 of this (C-005 replay purity).
 """
 
@@ -19,20 +18,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from .models import Lane, StatusSnapshot
+from .models import StatusSnapshot
 
 if TYPE_CHECKING:
     from specify_cli.core.dependency_graph import DependencyReadiness
-
-
-def wp_lanes_from_snapshot(snapshot: StatusSnapshot) -> dict[str, str]:
-    """Current lane per WP from a reduced snapshot (a lane-less state is ``genesis``).
-
-    Mirrors ``emit._derive_from_lane``'s reading of the same snapshot so the
-    guard's view of a dependency's lane cannot disagree with the shell's view
-    of the WP's own ``from_lane``.
-    """
-    return {wp_id: str(state.get("lane") or Lane.GENESIS.value) for wp_id, state in snapshot.work_packages.items()}
 
 
 def readiness_from_snapshot(
@@ -45,9 +34,6 @@ def readiness_from_snapshot(
     A WP that declares no dependencies gets a *satisfied* verdict -- still a
     verdict, never ``None``: the shells always supply one, and ``None`` is
     reserved for direct guard-level callers that supply nothing (C-004).
-    Per-dependency provenance is threaded from the snapshot so a
-    ``canceled``-with-operator-provenance dependency counts as resolved
-    (FR-014, same as every pre-flight site).
     """
     # Lazy: ``core.dependency_graph`` imports the ``status`` facade at module
     # load, so a top-level import here would cycle during package init.
@@ -56,8 +42,7 @@ def readiness_from_snapshot(
     return dependency_readiness_for_wp(
         wp_id,
         dependencies,
-        wp_lanes_from_snapshot(snapshot),
-        provenance=snapshot.work_packages,
+        snapshot.work_packages,
     )
 
 

@@ -56,6 +56,7 @@ from .models import (
     VerificationResult,
     WPInnerStateDelta,
 )
+from .standing import is_discontinued
 from .dependency_verdict import readiness_from_snapshot, unresolvable_readiness
 from .actor import build_status_actor, compose_status_actor
 from .resolved_binding import ResolvedBinding
@@ -405,6 +406,20 @@ def _coerce_declared_dependencies(raw: object, *, wp_id: str, wp_file: Path) -> 
     if isinstance(coerced, list) and all(isinstance(dep, str) for dep in coerced):
         return tuple(dep.strip() for dep in coerced if dep.strip())
     raise TransitionError(f"Cannot resolve the declared dependencies of {wp_id}: {wp_file} declares a malformed `dependencies` value ({raw!r})")
+
+
+def discontinued_refusal(wp_id: str) -> str:
+    """Why nobody moves, starts or resumes a work package an operator discontinued."""
+    return (
+        f"[WORK_PACKAGE_DISCONTINUED] An operator discontinued {wp_id}, so its work does not go on. To take it up again, an operator records it: "
+        f'spec-kitty agent tasks discontinue {wp_id} --resume --reason "<why>"'
+    )
+
+
+def _refuse_a_discontinued_move(snapshot: StatusSnapshot, wp_id: str) -> None:
+    """Refuse every move, a forced one too, of a work package an operator discontinued: only the operator takes it up again."""
+    if is_discontinued(snapshot.work_packages.get(wp_id)):
+        raise TransitionError(discontinued_refusal(wp_id))
 
 
 def _resolve_dependency_readiness(
@@ -1182,6 +1197,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
 
         # Step 2: read the served status once (NFR-004); ``from_lane`` and the dependency verdict both come from it.
         snapshot = _reduce_write_surface(canonical_feature_dir)
+        _refuse_a_discontinued_move(snapshot, request.wp_id)
         from_lane = _derive_from_lane(canonical_feature_dir, request.wp_id, snapshot=snapshot)
 
         # Step 3: the dependency verdict, in-lock, against the write surface
@@ -1347,6 +1363,7 @@ def emit_status_transition_batch(
         # One reduce of the write surface (NFR-004) feeds both the batch's
         # starting ``from_lane`` and its in-lock dependency verdict (FR-013).
         snapshot = _reduce_write_surface(feature_dir)
+        _refuse_a_discontinued_move(snapshot, wp_id)
         from_lane: str = str(_derive_from_lane(feature_dir, wp_id, snapshot=snapshot))
         readiness = _resolve_dependency_readiness(feature_dir, wp_id, snapshot, owned=requests[0].owned)
         lifecycle = resolve_work_package_lifecycle(feature_dir, owned=requests[0].owned)

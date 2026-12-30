@@ -30,8 +30,8 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from specify_cli.coordination.operator_act import authorise, record_operator_act, standing_acts
-from specify_cli.status import LANE_HEAD_KEY, InnerStateChanged, StatusEvent, build_system_actor
+from specify_cli.coordination.operator_act import authorise, record_operator_act
+from specify_cli.status import InnerStateChanged, StatusEvent, act_head, build_system_actor, standing_acts
 
 from .wp_attribution import UnattributableReason
 
@@ -83,9 +83,7 @@ def attestation_stamps(events: Sequence[StatusEvent], annotations: Sequence[Inne
     time: only lane commits reachable from it are covered; a straggler committed afterwards is still
     checked. ``None`` when no stamp could be taken: then nothing is exempted from the closed world.
     """
-    acts = standing_acts(events, annotations, ATTESTATION_KEY, CANCELED_SUPERSEDED)
-    stamps = {wp_id: (act.policy_metadata or {}).get(LANE_HEAD_KEY) for wp_id, act in acts.items()}
-    return {wp_id: stamp if isinstance(stamp, str) and stamp else None for wp_id, stamp in stamps.items()}
+    return {wp_id: act_head(act) for wp_id, act in standing_acts(events, annotations, ATTESTATION_KEY, CANCELED_SUPERSEDED).items()}
 
 
 def validate_attestation_request(

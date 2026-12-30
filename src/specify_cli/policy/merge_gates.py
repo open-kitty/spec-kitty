@@ -299,15 +299,10 @@ def _evaluate_dependency_gate(
                 if lane_val:
                     wp_lanes[wp_id_key] = str(lane_val)
 
-        # FR-009 merge face: a dependency counts as resolved when it is an
-        # acceptable ending — ``approved``/``done``, OR a ``canceled`` dependency
-        # with operator-authored provenance. Routed through the single
-        # ``is_acceptable_ending`` authority so a canceled-with-provenance
-        # dependency does not strand a surviving dependent at merge. The claim
-        # face asks the same ``dependency_readiness_for_wp``.
+        # The claim asks the same question of the same rows.
         incomplete_deps: list[str] = []
         for wp_id in wp_ids:
-            readiness = dependency_readiness_for_wp(wp_id, graph.get(wp_id, []), wp_lanes, wp_states)
+            readiness = dependency_readiness_for_wp(wp_id, graph.get(wp_id, []), wp_states)
             incomplete_deps.extend(f"{dep_id} (lane={wp_lanes.get(dep_id, 'unknown')})" for dep_id in readiness.unsatisfied)
 
         if incomplete_deps:

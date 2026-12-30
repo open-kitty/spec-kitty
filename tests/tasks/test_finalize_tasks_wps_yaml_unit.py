@@ -12,6 +12,7 @@ from contextlib import AbstractContextManager
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests._support.standing import served_rows
 from tests._support.served_rows import state_mission_ledger
 from tests._support.status_seed import start_ledger
 from typer.testing import CliRunner
@@ -474,7 +475,7 @@ class TestFinalizeKeepsFrontmatterDepsWhenManifestOmitsThem:
         wp03_lane = _lane_of(feature_dir, "WP03")
         assert wp02_lane["lane_id"] in wp03_lane["depends_on_lanes"]
         assert _report(result)["dependencies_parsed"]["WP03"] == ["WP02"]  # type: ignore[index]
-        readiness = dependency_readiness_for_wp("WP03", deps, {"WP01": "planned", "WP02": "planned", "WP03": "planned"})
+        readiness = dependency_readiness_for_wp("WP03", deps, served_rows({"WP01": "planned", "WP02": "planned", "WP03": "planned"}))
         assert readiness.satisfied is False
         assert "WP02" in readiness.unsatisfied
 

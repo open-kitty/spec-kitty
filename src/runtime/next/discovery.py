@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.dependency_graph import build_dependency_graph, dependency_readiness_for_wp
-from specify_cli.status import Lane, materialize_snapshot
+from specify_cli.status import Lane, is_discontinued, materialize_snapshot
 from specify_cli.task_utils.support import extract_scalar, split_frontmatter
 
 if TYPE_CHECKING:
@@ -118,7 +118,7 @@ def _preview_from_candidates(
     candidates: list[str],
     wp_lanes: dict[str, Lane],
     dependency_graph: dict[str, list[str]],
-    provenance: Mapping[str, Mapping[str, Any] | None] | None = None,
+    wp_states: Mapping[str, Mapping[str, Any]],
 ) -> ClaimablePreview:
     has_active_candidate = False
     has_dependency_blocked_candidate = False
@@ -133,18 +133,15 @@ def _preview_from_candidates(
         if lane == Lane.GENESIS:
             has_genesis_candidate = True
             continue
+        if is_discontinued(wp_states.get(wp_id)):
+            continue
         if lane == Lane.PLANNED:
-            # Thread per-dependency provenance so a dependent of a
-            # canceled-with-operator-provenance WP is surfaced as claimable
-            # rather than reported blocked (FR-009). The default (None) keeps
-            # the legacy lane-only behaviour for callers that pass no map.
             # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
             # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
             readiness = dependency_readiness_for_wp(
                 wp_id,
                 dependency_graph.get(wp_id, []),
-                wp_lanes,
-                provenance=provenance,
+                wp_states,
             )
             if not readiness.satisfied:
                 has_dependency_blocked_candidate = True
@@ -254,5 +251,5 @@ def preview_claimable_wp(
         candidates,
         _wp_lanes_from_states(wp_states),
         build_dependency_graph(feature_dir),
-        provenance=wp_states,
+        wp_states,
     )

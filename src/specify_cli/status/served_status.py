@@ -24,7 +24,8 @@ from specify_cli.mission_metadata import MissionIdentity, resolve_mission_identi
 from specify_cli.status.ledger_services import read_seam
 from specify_cli.status._mission_home import mission_home
 from specify_cli.status.mission_rows import MissionRowRefused
-from specify_cli.status.standing import INCORPORATION_KEY, ends_unlanded, landing_needs_history, standing_of
+from specify_cli.status.operator_acts import discontinuations
+from specify_cli.status.standing import INCORPORATION_KEY, Standing, ends_unlanded, landing_needs_history, recorded_standing, standing_of
 from specify_cli.status.reducer import REVIEW_RESULT_EVENT, REVIEW_RESULT_SUPERSEDED
 from specify_cli.status.models import NON_DISPLAY_LANES, EventStream, InnerStateChanged, Lane, StatusEvent, StatusSnapshot, actor_identity_str, decode_actor
 
@@ -86,8 +87,10 @@ def served_snapshot(feature_dir: Path) -> StatusSnapshot:
     require_read_ledger(overview, mission_id)
     last = overview.last_transition
     states = {state.wp_id: _work_package(state) for state in overview.work_packages or ()}
-    _mark_superseded_verdicts(feature_dir, states)
-    _mark_standings(feature_dir, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
+    stream = served_stream(feature_dir) if states else EventStream(transitions=[], annotations=[])
+    _mark_superseded_verdicts(stream, states)
+    _mark_standings(feature_dir, stream, states, {state.wp_id: state.last_transition for state in overview.work_packages or ()})
+    _mark_discontinued(stream, states)
     held = Counter(str(state["lane"]) for state in states.values() if "lane" in state)
     return StatusSnapshot(
         mission_slug=identity.mission_slug,
@@ -118,15 +121,13 @@ def _work_package(state: WorkPackageState) -> dict[str, Any]:
     return entry
 
 
-def _mark_superseded_verdicts(feature_dir: Path, states: Mapping[str, dict[str, Any]]) -> None:
+def _mark_superseded_verdicts(stream: EventStream, states: Mapping[str, dict[str, Any]]) -> None:
     """Flag each recorded verdict whose work package later left review without one (#5446).
 
     The read service serves the last verdict recorded, and that departure is a later answer: no verdict on record.
     """
     judged = {wp_id: state for wp_id, state in states.items() if REVIEW_RESULT_EVENT in state}
-    if not judged:
-        return
-    cleared = {event.wp_id: event.event_id for event in served_stream(feature_dir).transitions if event.from_lane == Lane.IN_REVIEW and event.review_result is None}
+    cleared = {event.wp_id: event.event_id for event in stream.transitions if event.from_lane == Lane.IN_REVIEW and event.review_result is None}
     for wp_id, state in judged.items():
         if state[REVIEW_RESULT_EVENT] < cleared.get(wp_id, ""):
             state[REVIEW_RESULT_SUPERSEDED] = True
@@ -164,11 +165,11 @@ def _recorded_lifecycle(feature_dir: Path) -> RecordedLifecycle | None:
     return lifecycle
 
 
-def _mark_standings(feature_dir: Path, states: Mapping[str, dict[str, Any]], last: Mapping[str, LastTransition | None]) -> None:
+def _mark_standings(feature_dir: Path, stream: EventStream, states: Mapping[str, dict[str, Any]], last: Mapping[str, LastTransition | None]) -> None:
     """Record on each row where its work package stands towards incorporation, by the Mission's recorded lifecycle (ADR-0099).
 
     A Mission whose recorded lifecycle cannot be read gets no standing; the readers that need one refuse by name.
-    The history is read only where the state cannot tell whether a landing was recorded.
+    The history decides only where the state cannot tell whether a landing was recorded.
     """
     held = {wp_id: str(row["lane"]) for wp_id, row in states.items() if "lane" in row}
     lifecycle = _recorded_lifecycle(feature_dir) if held else None
@@ -177,7 +178,7 @@ def _mark_standings(feature_dir: Path, states: Mapping[str, dict[str, Any]], las
     moves: dict[str, list[tuple[str, str]]] | None = None
     if landing_needs_history(lifecycle, frozenset(held.values())):
         moves = {wp_id: [] for wp_id in held}
-        for event in served_stream(feature_dir).transitions:
+        for event in stream.transitions:
             moves.setdefault(event.wp_id, []).append((str(event.from_lane), str(event.to_lane)))
     for wp_id, state in held.items():
         standing = standing_of(lifecycle, state, moves[wp_id] if moves is not None else None)
@@ -185,6 +186,15 @@ def _mark_standings(feature_dir: Path, states: Mapping[str, dict[str, Any]], las
         transition = last.get(wp_id)
         if ends_unlanded(standing) and transition is not None:
             states[wp_id].update(_ending_reason(transition))
+
+
+def _mark_discontinued(stream: EventStream, states: Mapping[str, dict[str, Any]]) -> None:
+    """Record on its row that an operator discontinued a work package, and why; work that landed stays landed."""
+    for wp_id, act in discontinuations(stream.annotations).items():
+        row = states.get(wp_id)
+        if row is not None and recorded_standing(row) is not Standing.LANDED:
+            row[INCORPORATION_KEY] = Standing.DISCONTINUED.value
+            row.update(cancellation_reason=act.delta.note, reason_source="operator")
 
 
 def served_stream(feature_dir: Path) -> EventStream:

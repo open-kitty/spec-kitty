@@ -551,17 +551,12 @@ def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, nor
     if self_lane not in (Lane.PLANNED, Lane.CLAIMED):
         return
 
-    # Thread per-dependency provenance (the reduced snapshot state dicts) into
-    # the gate so a canceled-with-operator-provenance dependency counts as
-    # resolved (FR-009). Collapsing to the lane-only map here would make the
-    # provenance-aware authority inert at the CLI claim path (pedro HIGH).
     # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
     # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
     readiness = dependency_readiness_for_wp(
         normalized_wp_id,
         wp_meta.dependencies,
-        dependency_lanes,
-        provenance=dependency_snapshot.work_packages,
+        dependency_snapshot.work_packages,
     )
     if not readiness.satisfied:
         blocked = ", ".join(readiness.unsatisfied)

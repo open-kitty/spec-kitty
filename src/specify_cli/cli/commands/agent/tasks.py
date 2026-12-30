@@ -1298,6 +1298,29 @@ def add_history(
         raise typer.Exit(1) from None
 
 
+@app.command(name="discontinue")
+def discontinue(
+    task_id: Annotated[str, typer.Argument(help="Work package ID (e.g., WP01)")],
+    reason: Annotated[str, typer.Option("--reason", help="Why its work stops, or goes on")],
+    mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
+    actor: Annotated[str, typer.Option("--actor", help="Who decides; defaults to the user")] = "user",
+    resume: Annotated[bool, typer.Option("--resume", help="Take the work of a discontinued work package up again")] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Output JSON format")] = False,
+) -> None:
+    """Stop a work package's work without moving it: an operator's decision, recorded with its reason.
+
+    The work package keeps its state. Nobody is handed it, it cannot be moved, and consolidate refuses
+    work of it that is still live on a branch.
+
+    Examples:
+        spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --reason "Superseded by WP05"
+        spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --resume --reason "WP05 was dropped"
+    """
+    from specify_cli.cli.commands.agent.tasks_discontinue import discontinue_work_package
+
+    discontinue_work_package(task_id, reason=reason, mission=mission, actor=actor, resume=resume, json_output=json_output)
+
+
 # ===========================================================================
 # WP08 (tasks-py-degod-wave2-01KWH9EQ / FR-001, FR-010): the ``finalize-tasks``
 # family — ``_do_finalize_tasks``, the 4 ``_ft_*`` phase helpers,

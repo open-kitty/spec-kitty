@@ -14,6 +14,7 @@ import pytest
 from specify_cli.core.dependency_graph import ensure_wp_claim_preconditions
 from specify_cli.status import WorkPackageStartRejected
 from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
+from tests._support.standing import served_row
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -22,12 +23,12 @@ _UNMET = "dependencies_not_satisfied: WP02 depends on {blocked}; all dependencie
 
 def _wps(**lanes: Any) -> dict[str, dict[str, Any]]:
     """Reduced-snapshot ``work_packages`` mapping from ``WPnn=<lane or state dict>`` pairs."""
-    return {wp: (state if isinstance(state, dict) else {"lane": state}) for wp, state in lanes.items()}
+    return {wp: (state if isinstance(state, dict) else served_row(state)) for wp, state in lanes.items()}
 
 
 def test_genesis_wp_is_rejected_with_the_finalize_tasks_hint() -> None:
     with pytest.raises(WorkPackageStartRejected) as excinfo:
-        ensure_wp_claim_preconditions("WP02", [], _wps(WP02="genesis"))
+        ensure_wp_claim_preconditions("WP02", [], _wps(WP02={"lane": "genesis"}))
 
     assert str(excinfo.value) == "WP WP02 is not finalized; run `spec-kitty agent mission finalize-tasks`"
 
@@ -63,13 +64,13 @@ def test_no_declared_dependencies_passes_for_a_finalized_wp() -> None:
 
 
 def test_operator_canceled_dependency_counts_as_satisfied() -> None:
-    wps = _wps(WP01={"lane": "canceled", "reason_source": OPERATOR_REASON_SOURCE}, WP02="planned")
+    wps = _wps(WP01=served_row("canceled", reason_source=OPERATOR_REASON_SOURCE), WP02="planned")
 
     assert ensure_wp_claim_preconditions("WP02", ["WP01"], wps) is None
 
 
 def test_synthetic_canceled_dependency_blocks() -> None:
-    wps = _wps(WP01={"lane": "canceled", "reason_source": "auto"}, WP02="planned")
+    wps = _wps(WP01=served_row("canceled", reason_source="auto"), WP02="planned")
 
     with pytest.raises(ValueError, match="dependencies_not_satisfied: WP02 depends on WP01"):
         ensure_wp_claim_preconditions("WP02", ["WP01"], wps)
@@ -82,7 +83,7 @@ def test_state_without_a_lane_key_reads_as_genesis() -> None:
 
 
 def test_present_but_falsy_lane_is_not_genesis() -> None:
-    """Pin (do not dedupe with ``wp_lanes_from_snapshot``): ``.get("lane", GENESIS)`` keeps a
+    """Pin: ``.get("lane", GENESIS)`` keeps a
     present-but-falsy lane (``None`` / ``""``) as-is, where ``str(state.get("lane") or GENESIS)``
     would coerce it to genesis. So the unseeded check passes for the WP itself, and a dependency in
     such a state is simply an unresolvable lane (blocked), never an unseeded rejection.

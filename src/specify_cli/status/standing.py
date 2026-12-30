@@ -13,6 +13,9 @@ author declared, never what a state happens to be called:
   **concluded**: its work is finished, and nothing incorporates it;
 * every other state is **open**.
 
+An operator who discontinued a work package (:mod:`specify_cli.status.operator_acts`) overrides all of
+these but a recorded landing: the work package is **discontinued**, keeps its state, and its work stays out.
+
 :func:`standing_of` is pure. The served status records its answer on each work package's row
 under :data:`INCORPORATION_KEY` (``served_status.served_snapshot``), so consolidation, the lane
 checks and acceptance read one answer. A row without the key was served for a Mission whose recorded
@@ -38,6 +41,7 @@ __all__ = [
     "ends_unlanded",
     "finishes",
     "is_accepted",
+    "is_discontinued",
     "is_delivered",
     "is_finished",
     "is_kept_out",
@@ -64,16 +68,17 @@ class Standing(StrEnum):
     ON_HOLD = "on_hold"
     ENDED = "ended"
     CONCLUDED = "concluded"
+    DISCONTINUED = "discontinued"
 
 
 #: The standings whose work the claim credits: accepted, or already landed.
 _CREDITED = frozenset({Standing.ACCEPTED, Standing.LANDED})
-#: The standings of work an author keeps out.
-_KEPT_OUT = frozenset({Standing.EXCLUDED, Standing.ON_HOLD})
+#: The standings of work that must not land: its author, or an operator, keeps it out.
+_KEPT_OUT = frozenset({Standing.EXCLUDED, Standing.ON_HOLD, Standing.DISCONTINUED})
 #: The standings that deliver something to the Mission.
 _DELIVERED = _CREDITED | {Standing.CONCLUDED}
 #: The standings of work that ended without landing: an acceptable end only with an operator's reason.
-_ENDS_UNLANDED = frozenset({Standing.EXCLUDED, Standing.ENDED})
+_ENDS_UNLANDED = frozenset({Standing.EXCLUDED, Standing.ENDED, Standing.DISCONTINUED})
 
 
 def accepted_states(lifecycle: RecordedLifecycle) -> frozenset[str]:
@@ -143,8 +148,13 @@ def is_accepted(row: Mapping[str, Any] | None) -> bool:
 
 
 def is_kept_out(row: Mapping[str, Any] | None) -> bool:
-    """Whether *row*'s state declares ``incorporation: excluded``."""
+    """Whether *row*'s state declares ``incorporation: excluded``, or an operator discontinued its work package."""
     return recorded_standing(row) in _KEPT_OUT
+
+
+def is_discontinued(row: Mapping[str, Any] | None) -> bool:
+    """Whether an operator discontinued the work package in *row*: its work is neither handed out, moved nor landed."""
+    return recorded_standing(row) is Standing.DISCONTINUED
 
 
 def is_undeclared(row: Mapping[str, Any] | None) -> bool:

@@ -333,6 +333,7 @@ def current_wp_state(
         CurrentWpState,
         Lane,
         actor_identity_str,
+        is_discontinued,
     )
 
     state = snapshot.work_packages.get(wp_id)
@@ -346,7 +347,7 @@ def current_wp_state(
     actor = state.get("actor")
     actor_key = actor_identity_str(actor) if actor is not None else ""
     role = state.get("role")
-    return CurrentWpState(lane, actor_key or None, role)
+    return CurrentWpState(lane, actor_key or None, role, discontinued=is_discontinued(state))
 
 
 __all__ = [

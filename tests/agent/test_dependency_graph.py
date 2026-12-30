@@ -17,6 +17,7 @@ from specify_cli.core.dependency_graph import (
 )
 from specify_cli.frontmatter import FrontmatterError
 from tests._support.served_rows import state_mission_ledger
+from tests._support.standing import served_rows
 
 pytestmark = pytest.mark.fast
 
@@ -33,17 +34,17 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP02",
             ["WP01"],
-            {"WP01": "done"},
+            served_rows({"WP01": "done"}),
         )
 
         assert readiness.satisfied is True
         assert readiness.unsatisfied == ()
 
-    def test_invalid_dependency_lane_fails_closed(self) -> None:
+    def test_a_row_without_a_standing_fails_closed(self) -> None:
         readiness = dependency_readiness_for_wp(
             "WP02",
             ["WP01"],
-            {"WP01": "not-a-lane"},
+            {"WP01": {"lane": "approved"}},
         )
 
         assert readiness.satisfied is False
@@ -55,7 +56,7 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP02",
             ["WP01"],
-            {"WP01": "approved"},
+            served_rows({"WP01": "approved"}),
         )
 
         assert readiness.satisfied is True
@@ -65,7 +66,7 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP02",
             ["WP01"],
-            {"WP01": "for_review"},
+            served_rows({"WP01": "for_review"}),
         )
 
         assert readiness.satisfied is False
@@ -77,7 +78,7 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP04",
             ["WP01", "WP02", "WP03"],
-            {"WP01": "approved", "WP02": "in_progress", "WP03": "done"},
+            served_rows({"WP01": "approved", "WP02": "in_progress", "WP03": "done"}),
         )
 
         assert readiness.satisfied is False
@@ -87,7 +88,7 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP03",
             ["WP01", "WP02"],
-            {"WP01": "approved", "WP02": "done"},
+            served_rows({"WP01": "approved", "WP02": "done"}),
         )
 
         assert readiness.satisfied is True
@@ -97,7 +98,7 @@ class TestDependencyReadiness:
         readiness = dependency_readiness_for_wp(
             "WP09",
             ["WP03", "WP01"],
-            {"WP03": "planned", "WP01": "blocked"},
+            served_rows({"WP03": "planned", "WP01": "blocked"}),
         )
 
         assert readiness.satisfied is False

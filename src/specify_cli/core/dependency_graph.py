@@ -14,9 +14,7 @@ from typing import Any
 
 from specify_cli.status import Lane
 from specify_cli.status import WorkPackageStartRejected
-from specify_cli.status import resolve_lane_alias
-from specify_cli.status import read_wp_frontmatter
-from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
+from specify_cli.status import is_finished, read_wp_frontmatter
 
 
 @dataclass(frozen=True)
@@ -32,72 +30,17 @@ class DependencyReadiness:
         return not self.unsatisfied
 
 
-def dependency_readiness_for_wp(
-    wp_id: str,
-    dependencies: Iterable[str],
-    wp_lanes: Mapping[str, Lane | str],
-    provenance: Mapping[str, Mapping[str, Any] | None] | None = None,
-) -> DependencyReadiness:
-    """Return whether every dependency has reached an acceptable ending.
+def dependency_readiness_for_wp(wp_id: str, dependencies: Iterable[str], work_packages: Mapping[str, Mapping[str, Any]]) -> DependencyReadiness:
+    """Return whether every dependency has reached an acceptable end.
 
-    A dependency is satisfied once it has reached a mission ending the shared
-    acceptable-ending authority (:func:`is_acceptable_ending`, WP02) accepts:
-
-      * ``approved`` — review passed, merge pending. ``done`` is emitted only by
-        the whole-mission merge, so gating strictly on ``done`` would deadlock
-        every same-mission dependency chain; accepting ``approved`` is what makes
-        intra-mission dependency ordering possible (this matches the merge
-        dependency gate in ``policy/merge_gates.py`` and the retrospective
-        generator).
-      * ``done`` — merged/integrated into the mission target branch.
-      * ``canceled`` **with operator-authored provenance** — a documented
-        cancellation is a valid removal of the dependency (FR-009). A ``canceled``
-        dependency *without* provenance (a synthetic, undocumented cancellation)
-        stays non-satisfying, consistent with FR-003.
-
-    Every other lane — ``for_review``, ``in_review``, ``blocked``, missing
-    status, etc. — is not ready.
-
-    ``provenance`` maps each dependency's WP id to its reduced status snapshot
-    (the ``StatusSnapshot.work_packages`` state dict), from which operator
-    provenance is read via :func:`has_operator_provenance`. It is **optional**:
-    when omitted (the default), no dependency carries provenance, so a
-    ``canceled`` dependency is treated as non-satisfying — preserving the legacy
-    lane-only behaviour for read-only callers that do not thread provenance.
+    *work_packages* are the served status rows; :func:`~specify_cli.status.is_finished` decides from
+    each row's standing, whatever its state is called: accepted work (``done`` is recorded only when the
+    whole Mission lands, so waiting for it would deadlock every dependency chain), landed or concluded
+    work, and work that ended without landing, or that an operator discontinued, with an operator's
+    reason. A dependency with no row, or with no standing, is not ready.
     """
     deps = tuple(dependencies)
-    unsatisfied = tuple(dep for dep in deps if not _dependency_resolved(dep, wp_lanes, provenance))
-    return DependencyReadiness(
-        wp_id=wp_id,
-        dependencies=deps,
-        unsatisfied=unsatisfied,
-    )
-
-
-def _dependency_resolved(
-    dep: str,
-    wp_lanes: Mapping[str, Lane | str],
-    provenance: Mapping[str, Mapping[str, Any] | None] | None,
-) -> bool:
-    """Return whether one dependency has reached an acceptable ending.
-
-    Consults the shared acceptable-ending authority (WP02) rather than a local
-    lane set, resolving operator provenance from the optional ``provenance`` map.
-    """
-    lane = _dependency_lane(wp_lanes.get(dep, Lane.PLANNED))
-    if lane is None:
-        return False
-    snapshot = provenance.get(dep) if provenance is not None else None
-    resolved: bool = is_acceptable_ending(str(lane), has_provenance=has_operator_provenance(snapshot))
-    return resolved
-
-
-def _dependency_lane(value: Lane | str) -> Lane | None:
-    """Normalize canonical/legacy dependency lanes without laundering invalid data."""
-    try:
-        return Lane(resolve_lane_alias(str(value)))
-    except ValueError:
-        return None
+    return DependencyReadiness(wp_id=wp_id, dependencies=deps, unsatisfied=tuple(dep for dep in deps if not is_finished(work_packages.get(dep))))
 
 
 def parse_wp_dependencies(wp_file: Path) -> list[str]:
@@ -430,15 +373,9 @@ def ensure_wp_claim_preconditions(
         # so programmatic callers catching WorkPackageStartRejected see this
         # path too (review M5).
         raise WorkPackageStartRejected(f"WP {wp_id} is not finalized; run `spec-kitty agent mission finalize-tasks`")
-    # Thread per-dependency provenance so a canceled-with-operator-provenance
-    # dependency counts as resolved (FR-009). `spec-kitty implement WP##` is the
-    # primary claim command (CLAUDE.md: "the only supported way to prepare a
-    # workspace"); collapsing to a lane-only map here would leave the #2945
-    # strand trap open on the main claim path (review REJECT), mirroring the
-    # workflow_executor gate fix.
     # Pre-flight UX only (FR-014, fsm-write-path-integrity WP04). The authoritative
     # dependency gate is `GuardContext.dependency_ready`, resolved in-lock by the emit shells.
-    dependency_readiness = dependency_readiness_for_wp(wp_id, declared_deps, wp_lanes, provenance=work_packages)
+    dependency_readiness = dependency_readiness_for_wp(wp_id, declared_deps, work_packages)
     if not dependency_readiness.satisfied:
         blocked = ", ".join(dependency_readiness.unsatisfied)
         raise ValueError(f"dependencies_not_satisfied: {wp_id} depends on {blocked}; all dependencies must be approved or done before implementation can start")

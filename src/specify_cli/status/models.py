@@ -534,12 +534,14 @@ class CurrentWpState:
     no role, so collision detection downstream is best-effort).
 
     An unseeded WP (no events / absent from the snapshot) yields
-    ``CurrentWpState(Lane.GENESIS, None, None)``.
+    ``CurrentWpState(Lane.GENESIS, None, None)``. ``discontinued`` says an operator
+    discontinued the WP, so nobody starts or resumes its work.
     """
 
     lane: Lane
     actor: str | None
     role: str | None
+    discontinued: bool = False
 
 
 @dataclass(frozen=True)

@@ -1,12 +1,7 @@
-"""Dependency-on-canceled closure at the claim gate (WP04, T016).
+"""Which ended dependencies free a dependent work package (FR-009, SC-005).
 
-FR-009 / SC-005: a ``canceled`` dependency that carries operator-authored
-provenance is a documented removal — its dependent must be claimable and able to
-reach an acceptable ending. A ``canceled`` dependency *without* provenance (a
-synthetic, undocumented cancellation) stays gated, consistent with FR-003.
-approved/done dependencies are unchanged, and the optional-``provenance``
-default keeps the legacy lane-only signature (the five deferred read-only
-callers) behaving exactly as before.
+A dependency an operator ended without landing, giving a reason, is a documented removal, and so is one an
+operator discontinued. One that ended with no operator's reason stays in the way (FR-003).
 """
 
 from __future__ import annotations
@@ -16,157 +11,29 @@ from typing import Any
 import pytest
 
 from specify_cli.core.dependency_graph import dependency_readiness_for_wp, ensure_wp_claim_preconditions
+from specify_cli.status import INCORPORATION_KEY, Standing
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status_lanes import OPERATOR_REASON_SOURCE
+from tests._support.mission_definition import ensure_recorded_lifecycle
+from tests._support.standing import served_row
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def _operator_canceled() -> dict[str, Any]:
-    """A reduced snapshot state for a canceled WP with operator provenance."""
-    return {"lane": "canceled", "reason_source": OPERATOR_REASON_SOURCE}
+@pytest.mark.parametrize(
+    ("row", "satisfied"),
+    [
+        pytest.param(served_row("canceled", reason_source=OPERATOR_REASON_SOURCE), True, id="ended-by-an-operator"),
+        pytest.param({"lane": "in_progress", INCORPORATION_KEY: Standing.DISCONTINUED.value, "reason_source": OPERATOR_REASON_SOURCE}, True, id="discontinued"),
+        pytest.param(served_row("canceled", reason_source="auto"), False, id="ended-with-no-operator-reason"),
+        pytest.param(served_row("in_progress", reason_source=OPERATOR_REASON_SOURCE), False, id="a-stray-reason-on-open-work"),
+        pytest.param(None, False, id="no-row"),
+    ],
+)
+def test_an_ended_dependency_frees_its_dependent_only_with_an_operators_reason(row: dict[str, Any] | None, satisfied: bool) -> None:
+    readiness = dependency_readiness_for_wp("WP02", ["WP01"], {"WP01": row} if row is not None else {})
 
-
-def _synthetic_canceled() -> dict[str, Any]:
-    """A reduced snapshot state for a canceled WP with a synthetic reason."""
-    return {"lane": "canceled", "reason_source": "auto"}
-
-
-class TestCanceledWithProvenance:
-    def test_canceled_operator_provenance_dependency_is_satisfied(self) -> None:
-        # SC-005: a documented cancellation resolves the dependency, so the
-        # dependent is claimable rather than permanently stranded.
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "canceled"},
-            provenance={"WP01": _operator_canceled()},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
-
-    def test_canceled_operator_provenance_unblocks_among_mixed_deps(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP03",
-            ["WP01", "WP02"],
-            {"WP01": "approved", "WP02": "canceled"},
-            provenance={"WP02": _operator_canceled()},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
-
-
-class TestCanceledSyntheticStaysGated:
-    def test_canceled_synthetic_provenance_dependency_stays_unsatisfied(self) -> None:
-        # FR-003: an undocumented cancellation is not a valid removal.
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "canceled"},
-            provenance={"WP01": _synthetic_canceled()},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
-    def test_canceled_without_provenance_entry_stays_unsatisfied(self) -> None:
-        # A provenance map missing the dependency entry resolves to no provenance.
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "canceled"},
-            provenance={},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
-    def test_canceled_none_snapshot_stays_unsatisfied(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "canceled"},
-            provenance={"WP01": None},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
-
-class TestApprovedDoneUnchangedWithProvenance:
-    def test_approved_dependency_still_satisfied_with_provenance_map(self) -> None:
-        # approved/done ignore provenance entirely (has_provenance is irrelevant).
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "approved"},
-            provenance={"WP01": {"lane": "approved"}},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
-
-    def test_done_dependency_still_satisfied_with_provenance_map(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "done"},
-            provenance={"WP01": {"lane": "done"}},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
-
-    def test_non_terminal_dependency_still_unsatisfied_with_provenance_map(self) -> None:
-        # A stray operator reason_source on a non-terminal lane must not satisfy
-        # the gate — only canceled acceptability turns on provenance.
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "in_progress"},
-            provenance={"WP01": {"lane": "in_progress", "reason_source": OPERATOR_REASON_SOURCE}},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
-
-class TestOptionalParamDefaultPreservesLegacyBehavior:
-    """The default (no provenance) keeps the five deferred lane-only callers working."""
-
-    def test_legacy_lane_only_signature_still_callable(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "approved"},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
-
-    def test_canceled_without_provenance_param_stays_gated(self) -> None:
-        # Legacy callers pass no provenance; a canceled dependency stays
-        # non-satisfying exactly as under the retired lane-set behaviour.
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "canceled"},
-        )
-
-        assert readiness.satisfied is False
-        assert readiness.unsatisfied == ("WP01",)
-
-    def test_done_without_provenance_param_satisfied(self) -> None:
-        readiness = dependency_readiness_for_wp(
-            "WP02",
-            ["WP01"],
-            {"WP01": "done"},
-        )
-
-        assert readiness.satisfied is True
-        assert readiness.unsatisfied == ()
+    assert readiness.unsatisfied == (() if satisfied else ("WP01",))
 
 
 class TestImplementClaimGateThreadsProvenance:
@@ -179,6 +46,7 @@ class TestImplementClaimGateThreadsProvenance:
 
     @staticmethod
     def _seed(status_dir: Any, wp01_reason_source: str) -> None:
+        ensure_recorded_lifecycle(status_dir)
         from specify_cli.status.models import Lane, StatusEvent
         from tests._support.status_seed import seed_status_event
 

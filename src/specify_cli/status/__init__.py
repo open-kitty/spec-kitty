@@ -165,6 +165,13 @@ from .transition_action_executor import (
     mission_definition,
     mission_lifecycle,
 )
+from .operator_acts import (
+    DISCONTINUED_KEY,
+    OPERATOR,
+    act_head,
+    discontinuations,
+    standing_acts,
+)
 from .standing import (
     accepted_states,
     INCORPORATION_KEY,
@@ -174,6 +181,7 @@ from .standing import (
     finishes,
     is_accepted,
     is_delivered,
+    is_discontinued,
     is_finished,
     is_kept_out,
     is_undeclared,
@@ -610,7 +618,13 @@ __all__ = [
     "finishes",
     "is_delivered",
     "is_finished",
+    "DISCONTINUED_KEY",
+    "OPERATOR",
+    "act_head",
+    "discontinuations",
+    "is_discontinued",
     "is_kept_out",
+    "standing_acts",
     "is_undeclared",
     "recorded_standing",
     "unfinished_wp_ids",

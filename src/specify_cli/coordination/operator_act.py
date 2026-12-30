@@ -11,29 +11,39 @@ its lifecycle gave it. The act is an ``InnerStateChanged`` annotation in the Mis
   run the command and gives a reason can record the act. A source that answers that the actor does not
   hold the authority refuses it (``AUTHORITY_NOT_HELD``) and nothing is written.
 
-A later move of the work package ends the act (:func:`standing_acts`): it was about the work package as
-it stood.
+The acts are read back with :mod:`specify_cli.status.operator_acts`. A later move of the work package ends
+an attestation: it was about the work package as it stood. Nothing but the operator's opposite act ends a
+**discontinuation** (:func:`record_discontinuation`): the work package keeps its last authored state, its work
+is not handed out and is refused at ``consolidate`` while it is live on a branch, and its moves are refused.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from specify_cli.core import authority
+from specify_cli.core.errors import StructuredError
 from specify_cli.status import (
+    DISCONTINUED_KEY,
     LANE_HEAD_KEY,
+    OPERATOR,
     InnerStateChanged,
-    StatusEvent,
+    Standing,
     WPInnerStateDelta,
-    is_migration_event,
+    is_discontinued,
+    materialize_snapshot,
     read_lane_head,
+    recorded_standing,
 )
 
-__all__ = ["OPERATOR", "authorise", "record_operator_act", "standing_acts"]
+__all__ = ["DiscontinuationRefused", "authorise", "record_discontinuation", "record_operator_act"]
 
-#: The kind of authority an operator's act is made under.
-OPERATOR = "operator"
+
+class DiscontinuationRefused(StructuredError):
+    """A discontinuation, or its reversal, that says nothing about the work package as it stands. Nothing is recorded."""
+
+    error_code = "DISCONTINUATION_REFUSED"
 
 
 def authorise(acts: Iterable[str], actor: authority.Actor, repo_root: Path) -> tuple[authority.AuthorityDecision, ...]:
@@ -75,19 +85,39 @@ def record_operator_act(
     return act
 
 
-def standing_acts(events: Sequence[StatusEvent], annotations: Sequence[InnerStateChanged], key: str, value: object) -> dict[str, InnerStateChanged]:
-    """Each work package's newest act marked ``policy_metadata[key] == value`` that no later move ended.
+def record_discontinuation(
+    *, repo_root: Path, feature_dir: Path, mission_slug: str, wp_id: str, reason: str, actor: authority.Actor, resume: bool = False
+) -> authority.AuthorityDecision:
+    """Record that an operator discontinued *wp_id*, or with *resume* that its work goes on; returns the authority it was made under.
 
-    A migration-written row is no move of the work package (FR-011). An annotation that records no
-    authority is not an operator's act and is not returned.
+    Raises :class:`DiscontinuationRefused` for a missing reason, an unknown work package, one whose work
+    already landed, and one that already stands as asked.
     """
-    moved: dict[str, str] = {}
-    for event in events:
-        if not is_migration_event(event):
-            moved[event.wp_id] = max(event.event_id, moved.get(event.wp_id, ""))
-    acts: dict[str, InnerStateChanged] = {}
-    for annotation in annotations:
-        marked = (annotation.policy_metadata or {}).get(key) == value and (annotation.authority or {}).get("kind") == OPERATOR
-        if marked and annotation.event_id > moved.get(annotation.wp_id, ""):
-            acts[annotation.wp_id] = annotation
-    return acts
+    refusal = _discontinuation_refusal(materialize_snapshot(feature_dir).work_packages.get(wp_id), wp_id, reason, resume=resume)
+    if refusal is not None:
+        raise DiscontinuationRefused(refusal)
+    (decision,) = authorise([f"{'resuming' if resume else 'discontinuing'} {wp_id}"], actor, repo_root)
+    record_operator_act(
+        repo_root=repo_root,
+        feature_dir=feature_dir,
+        mission_slug=mission_slug,
+        wp_id=wp_id,
+        reason=reason,
+        marker={DISCONTINUED_KEY: not resume},
+        decision=decision,
+    )
+    return decision
+
+
+def _discontinuation_refusal(row: Mapping[str, object] | None, wp_id: str, reason: str, *, resume: bool) -> str | None:
+    if not reason.strip():
+        return "Give the reason with --reason."
+    if row is None:
+        return f"{wp_id} is not a work package of this Mission's ledger."
+    if resume:
+        return None if is_discontinued(row) else f"{wp_id} is not discontinued."
+    if is_discontinued(row):
+        return f"{wp_id} is already discontinued."
+    if recorded_standing(row) is Standing.LANDED:
+        return f"{wp_id}'s work has landed. Discontinuing it would not take the work back: revert the change instead."
+    return None

@@ -1383,6 +1383,7 @@ def emit_status_transition_transactional(
         # transaction against ``txn.feature_dir`` (FR-013) -- the declared deps
         # come from the WP file on the primary planning surface.
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
+        _emit._refuse_a_discontinued_move(snapshot, request.wp_id)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, request.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, request.wp_id, snapshot, owned=identity.owned)
         lifecycle = _emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
@@ -1641,6 +1642,7 @@ def emit_status_transition_batch_transactional(
         # verdict is resolved in-transaction against ``txn.feature_dir``
         # (FR-013) with the declared deps from the primary WP file.
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
+        _emit._refuse_a_discontinued_move(snapshot, first.wp_id)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, first.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, first.wp_id, snapshot, owned=identity.owned)
         lifecycle = _emit.resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)

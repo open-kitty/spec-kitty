@@ -29,10 +29,10 @@ from specify_cli.coordination.status_transition import (
 )
 from specify_cli.core.dependency_graph import DependencyReadiness, parse_wp_dependencies
 from specify_cli.lanes.recovery import RECOVERY_ACTOR, _get_recovery_transitions
-from specify_cli.status.dependency_verdict import UNRESOLVABLE_MARKER, readiness_from_snapshot, wp_lanes_from_snapshot
+from specify_cli.status.dependency_verdict import UNRESOLVABLE_MARKER, readiness_from_snapshot
 from specify_cli.status.emit import TransitionError, emit_status_transition, emit_status_transition_batch
 from specify_cli.status.locking import feature_status_lock
-from specify_cli.status.models import GuardContext, Lane, StatusEvent, StatusSnapshot, TransitionRequest
+from specify_cli.status.models import GuardContext, Lane, StatusEvent, TransitionRequest
 from specify_cli.status.reducer import materialize_snapshot
 from specify_cli.status.store import read_events
 from specify_cli.status.transition_context import TransitionContext
@@ -292,17 +292,6 @@ class TestVerdictHelpers:
         assert verdict is not None
         assert verdict.satisfied is True
         assert verdict.dependencies == ()
-
-    def test_wp_lanes_from_snapshot_reports_lane_less_state_as_genesis(self) -> None:
-        snapshot = StatusSnapshot(
-            mission_slug=_SLUG,
-            materialized_at="2026-01-01T00:00:00+00:00",
-            event_count=0,
-            last_event_id=None,
-            work_packages={"WP01": {"actor": "x"}, "WP02": {"lane": "approved"}},
-            summary={},
-        )
-        assert wp_lanes_from_snapshot(snapshot) == {"WP01": "genesis", "WP02": "approved"}
 
     def test_declared_dependencies_missing_file_declares_nothing(self, feature_dir: Path) -> None:
         assert emit_module._declared_dependencies(feature_dir, "WP09") == ()

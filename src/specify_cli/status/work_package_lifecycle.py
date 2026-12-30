@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from specify_cli.status.actor import ActorRole
-from specify_cli.status.emit import TransitionError
+from specify_cli.status.emit import TransitionError, discontinued_refusal
 from specify_cli.status.models import parse_agent_boundary_string
 from specify_cli.status.locking import feature_status_lock
 from specify_cli.status.mission_write import mission_lock_key
@@ -441,6 +441,8 @@ def start_implementation_status(
             wp_id=wp_id,
             repo_root=repo_root,
         )
+        if current.discontinued:
+            raise WorkPackageStartRejected(discontinued_refusal(wp_id))
         current_lane = current.lane
         current_actor = current.actor
 
@@ -607,6 +609,8 @@ def start_review_status(
             wp_id=wp_id,
             repo_root=repo_root,
         )
+        if current.discontinued:
+            raise WorkPackageStartRejected(discontinued_refusal(wp_id))
         current_lane = current.lane
         current_actor = current.actor
         current_role = current.role
