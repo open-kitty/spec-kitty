@@ -709,6 +709,8 @@ def _finish_existing_project_convergence(project_path: Path, report: Convergence
     * generated project-local command files (written before 3.1.2) are moved to
       ``.kittify/backups/project-command-files/`` where they carry Spec Kitty's version
       marker (the marker does not prove a file unchanged, so none is deleted);
+    * the two runtime files the retired dashboard of 3.2.7 left behind are removed, after a
+      dashboard server still running from that release is stopped (``core.retired_dashboard``);
     * generated skills and agent files are brought to this release
       (:func:`_refresh_generated_agent_surfaces`).
 
@@ -717,9 +719,10 @@ def _finish_existing_project_convergence(project_path: Path, report: Convergence
     Anything Spec Kitty cannot prove it wrote is kept and named.
 
     Raises:
-        ValueError: a proven copy could not be removed, the Codex home could not be
-            excluded, or the generated agent files could not be refreshed.
+        ValueError: a proven copy or a dashboard runtime file could not be removed, the Codex home
+            could not be excluded, or the generated agent files could not be refreshed.
     """
+    from specify_cli.core.retired_dashboard import remove_retired_dashboard_state
     from specify_cli.agent_utils.codex_home_exclusion import exclude_project_local_codex_home
     from specify_cli.agent_utils.project_command_files import ARCHIVE_REL as command_archive
     from specify_cli.agent_utils.project_command_files import remove_generated_project_command_files
@@ -729,6 +732,7 @@ def _finish_existing_project_convergence(project_path: Path, report: Convergence
     codex_home = exclude_project_local_codex_home(project_path, dry_run=dry)
     copies = remove_proven_generated_copies(project_path, dry_run=dry)
     commands = remove_generated_project_command_files(project_path, dry_run=dry)
+    dashboard = remove_retired_dashboard_state(project_path, dry_run=dry)
     # A dry run reports each copy it would remove as one "Would remove <path>" line.
     copy_paths = [line.removeprefix("Would remove ") for line in copies.changes] if dry else list(copies.removed)
     if copy_paths:
@@ -736,7 +740,7 @@ def _finish_existing_project_convergence(project_path: Path, report: Convergence
         where = ", ".join(f"{folder} ({count})" for folder, count in sorted(folders.items()))
         verb = "Would remove" if dry else "Removed"
         _changed(report, f"{verb} {len(copy_paths)} generated file(s) Spec Kitty no longer generates, each unchanged since it was generated: {where}")
-    for change in (*codex_home.changes, *commands.changes):
+    for change in (*codex_home.changes, *commands.changes, *dashboard.changes):
         _changed(report, change)
     if commands.archived:
         _warned(
@@ -744,9 +748,9 @@ def _finish_existing_project_convergence(project_path: Path, report: Convergence
             f"The moved command files are kept under {command_archive}/ in case you had edited one; nothing reads them there. "
             "Git shows that folder: take what you need from it, then delete it instead of committing it.",
         )
-    for warning in (*codex_home.warnings, *copies.warnings, *commands.warnings):
+    for warning in (*codex_home.warnings, *copies.warnings, *commands.warnings, *dashboard.warnings):
         _warned(report, warning)
-    errors = (*codex_home.errors, *copies.errors)
+    errors = (*codex_home.errors, *copies.errors, *dashboard.errors)
     if errors:
         raise ValueError("; ".join(errors))
     _refresh_generated_agent_surfaces(project_path, report)

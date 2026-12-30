@@ -29,6 +29,7 @@ import json
 import subprocess
 import sys
 import tarfile
+import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -481,3 +482,78 @@ def test_init_says_once_how_many_missions_come_from_an_earlier_release_and_chang
     again = _init(project, env)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "from an earlier Spec Kitty release" not in " ".join(again.stdout.split())
+
+
+_DASHBOARD_META = ".kittify/.dashboard"
+_DASHBOARD_BANNER = ".kittify/preflight-warning.json"
+
+
+def _sleeper(*marker: str) -> subprocess.Popen[bytes]:
+    """A process that only waits; *marker* is appended to its command line."""
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", *marker])
+
+
+def _leave_dashboard_state(project: Path, pid: int) -> None:
+    """The two files the 3.2.7 dashboard writes: URL, port, token and PID; and its preflight banner."""
+    (project / _DASHBOARD_META).write_text(f"http://127.0.0.1:9237\n9237\ntoken\n{pid}\n", encoding="utf-8")
+    (project / _DASHBOARD_BANNER).write_text('{"blocked_reason": "project charter is not initialized"}', encoding="utf-8")
+
+
+def test_init_stops_the_dashboard_3_2_7_left_running_and_removes_its_two_files(tmp_path: Path) -> None:
+    """The dashboard is gone from this release: its server would run on, and git shows its banner file."""
+    project, env = _released_project(tmp_path)
+    server = _sleeper("specify_cli.dashboard._server_main")
+    # The real server is a daemon nobody waits for. This one is the test's child, so it is
+    # reaped here as soon as it ends; unreaped, its PID would still read as a live process.
+    reaper = threading.Thread(target=server.wait, daemon=True)
+    reaper.start()
+    try:
+        _leave_dashboard_state(project, server.pid)
+
+        result = _init(project, env)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        reaper.join(timeout=10)
+        assert server.returncode not in (None, 0), "the recorded dashboard server was stopped"
+    finally:
+        server.kill()
+    assert not (project / _DASHBOARD_META).exists()
+    assert not (project / _DASHBOARD_BANNER).exists()
+    output = " ".join(result.stdout.split())
+    assert f"Stopped the running dashboard server (PID {server.pid})" in output
+    assert _DASHBOARD_BANNER in output
+
+    again = _init(project, env)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "dashboard" not in again.stdout
+
+
+def test_init_never_stops_another_program_that_now_holds_the_recorded_pid(tmp_path: Path) -> None:
+    """A PID is reused after a reboot: only a command line that names the dashboard server is stopped."""
+    project, env = _released_project(tmp_path)
+    bystander = _sleeper()
+    try:
+        _leave_dashboard_state(project, bystander.pid)
+
+        result = _init(project, env)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert bystander.poll() is None, "a process that is not the dashboard server keeps running"
+    finally:
+        bystander.kill()
+    assert not (project / _DASHBOARD_META).exists()
+    assert "Stopped the running dashboard server" not in result.stdout
+
+
+def test_init_leaves_a_linked_dashboard_file_and_its_target_alone(tmp_path: Path) -> None:
+    """A link is never followed: neither the link nor the file it names outside the project is removed."""
+    project, env = _released_project(tmp_path)
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    (project / _DASHBOARD_BANNER).symlink_to(outside)
+
+    result = _init(project, env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (project / _DASHBOARD_BANNER).is_symlink()
+    assert outside.read_text(encoding="utf-8") == "{}"
