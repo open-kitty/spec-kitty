@@ -284,11 +284,11 @@ partial-failure runbook below instead.
   ```
 - [ ] Verify the workflow:
   - passes the nightly gate (not waived)
+  - fetches and digest-verifies the pinned services (`sync_services.py --service all`, then `--check`)
   - runs tests
   - validates release metadata
   - checks shared-package drift
   - proves exact wheel installability with plain `pip`
-  - fetches and digest-verifies the pinned services (`sync_services.py --service all`, then `--check`)
   - builds distributions
   - re-verifies the downloaded files against `SHA256SUMS.txt`
   - attests build provenance of every released file (`actions/attest-build-provenance`)
