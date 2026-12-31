@@ -145,7 +145,7 @@ def _disable_status_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(emit_module, "_status_fan_out", lambda *a, **k: None)
 
 
-def _run_finalize(repo_root: Path, mission_slug: str = MISSION_SLUG) -> tuple[int, str]:
+def _run_finalize(repo_root: Path, mission_slug: str = MISSION_SLUG, *, as_json: bool = True) -> tuple[int, str]:
     """Run the REAL ``finalize-tasks`` CLI command, isolating only ambient identity."""
     with (
         patch(
@@ -165,7 +165,7 @@ def _run_finalize(repo_root: Path, mission_slug: str = MISSION_SLUG) -> tuple[in
     ):
         result = runner.invoke(
             app,
-            ["finalize-tasks", "--mission", mission_slug, "--json"],
+            ["finalize-tasks", "--mission", mission_slug, *(["--json"] if as_json else [])],
             catch_exceptions=False,
         )
     return result.exit_code, result.output
@@ -253,7 +253,8 @@ def _init_overlap_repo(tmp_path: Path, *, spec_suffix: str = "") -> Path:
     return root
 
 
-def test_ownership_overlap_refusal_leaves_no_partial_writes(tmp_path: Path) -> None:
+@pytest.mark.parametrize("as_json", [True, False])
+def test_ownership_overlap_refusal_leaves_no_partial_writes(tmp_path: Path, as_json: bool) -> None:
     """FR-015: the ownership-manifest-overlap refusal (R-07) leaves no partial writes.
 
     ``_validate_ownership_manifests`` runs AFTER the WP frontmatter flush and
@@ -268,10 +269,11 @@ def test_ownership_overlap_refusal_leaves_no_partial_writes(tmp_path: Path) -> N
     root = _init_overlap_repo(tmp_path)
 
     before = _take_oracle(root)
-    exit_code, output = _run_finalize(root)
+    exit_code, output = _run_finalize(root, as_json=as_json)
 
     assert exit_code != 0, output
     assert "Ownership validation failed" in output, output
+    assert "OWNERSHIP_VALIDATION_FAILED" in output, output
     after = _take_oracle(root)
     assert after.head == before.head, "HEAD moved despite the ownership-overlap refusal"
     assert after.porcelain == before.porcelain, f"working tree left dirty:\n{after.porcelain!r}"
@@ -451,7 +453,8 @@ def test_lane_cycle_refusal_leaves_no_partial_writes(repo: Path) -> None:
     _assert_oracle_unchanged(before, _take_oracle(repo), "the lane-cycle refusal")
 
 
-def test_lane_glob_revalidation_refusal_leaves_no_partial_writes(repo: Path) -> None:
+@pytest.mark.parametrize("as_json", [True, False])
+def test_lane_glob_revalidation_refusal_leaves_no_partial_writes(repo: Path, as_json: bool) -> None:
     """T070 row: the lane-compute glob RE-validation (``LaneGlobValidationError``) refuses after the writes.
 
     The earlier ownership-stage glob check (``mission_finalize`` calls
@@ -469,11 +472,23 @@ def test_lane_glob_revalidation_refusal_leaves_no_partial_writes(repo: Path) -> 
         "specify_cli.lanes.compute_and_persist.validate_glob_matches",
         return_value=GlobValidationResult(errors=["src/gone.py matches zero files (simulated)"]),
     ):
-        exit_code, output = _run_finalize(repo)
+        exit_code, output = _run_finalize(repo, as_json=as_json)
 
     assert exit_code != 0, output
-    assert "ownership_literal_path_errors" in output, output
+    assert "OWNED_FILES_MATCH_NOTHING" in output, output
+    assert "src/gone.py" in output, output
     _assert_oracle_unchanged(before, _take_oracle(repo), "the lane-glob re-validation refusal")
+
+
+def test_an_owned_file_that_does_not_exist_is_refused_with_its_code_in_text(repo: Path) -> None:
+    """#8780: text output names the code too; the ``--json`` body is held by ``tests/tasks/test_finalize_tasks_owned_files_validation.py``."""
+    wp = repo / "kitty-specs" / MISSION_SLUG / "tasks" / "WP01-task.md"
+    wp.write_text(wp.read_text(encoding="utf-8").replace("src/module_wp01/**", "src/module_wp01/gone.py"), encoding="utf-8")
+
+    exit_code, output = _run_finalize(repo, as_json=False)
+
+    assert exit_code == 1, output
+    assert "Error: OWNED_FILES_MATCH_NOTHING: Ownership validation failed" in output, output
 
 
 def _mission_dir_hashes(mission_dir: Path) -> dict[str, str]:

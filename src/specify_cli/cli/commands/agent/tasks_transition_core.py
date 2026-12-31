@@ -360,6 +360,10 @@ def rewind_continuation(req: MoveTaskRequest, *, owned_checkout: str | None = No
     return "\n".join(lines)
 
 
+#: A move that sends work back carries no ``--review-feedback-file``.
+REVIEW_FEEDBACK_REQUIRED = "REVIEW_FEEDBACK_REQUIRED"
+
+
 # ---------------------------------------------------------------------------
 # Guard helpers (pure; each returns a RefuseExit1 or None). Order matters.
 # ---------------------------------------------------------------------------
@@ -607,6 +611,11 @@ def _guard_feedback_file(req: MoveTaskRequest) -> RefuseExit1 | None:
     return None
 
 
+def _rollback_is_declared(req: MoveTaskRequest) -> bool:
+    """Whether the lifecycle declares the move, so that review feedback is all it lacks."""
+    return req.lifecycle is None or bool(lifecycle_allows_edge(req.lifecycle, req.source, req.target))
+
+
 def _planned_rollback_message(req: MoveTaskRequest) -> str:
     """Source-aware refusal text for a move that sends work back without feedback.
 
@@ -621,9 +630,9 @@ def _planned_rollback_message(req: MoveTaskRequest) -> str:
       the steps declare one. Never tell the operator to fabricate a review file.
     """
     work, lifecycle = req.work, req.lifecycle
-    if lifecycle is None or lifecycle_allows_edge(lifecycle, req.source, req.target):
+    if lifecycle is None or _rollback_is_declared(req):
         return (
-            f"❌ Moving {req.task_id} to '{req.target}' requires review feedback.\n\n"
+            f"❌ {REVIEW_FEEDBACK_REQUIRED}: Moving {req.task_id} to '{req.target}' requires review feedback.\n\n"
             "Please provide feedback:\n"
             "  1. Create feedback file: echo '**Issue**: Description' > feedback.md\n"
             f"  2. Run: spec-kitty agent tasks move-task {req.task_id} "
@@ -644,7 +653,8 @@ def _guard_planned_rollback(req: MoveTaskRequest) -> RefuseExit1 | None:
     if not req.sends_back:
         return None
     if not (req.feedback_provided and req.feedback_exists and req.feedback_is_file):
-        return RefuseExit1(_planned_rollback_message(req))
+        message = _planned_rollback_message(req)
+        return RefuseExit1(message, diagnostic={"error": message, "error_code": REVIEW_FEEDBACK_REQUIRED} if _rollback_is_declared(req) else None)
     if not (req.feedback_content or "").strip():
         return RefuseExit1(f"Review feedback file is empty: {req.feedback_source}")
     return None

@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from specify_cli.status import WPMetadata
 
 __all__ = [
+    "OWNED_FILES_MATCH_NOTHING",
+    "OWNERSHIP_VALIDATION_FAILED",
     "ValidationResult",
     "build_wp_manifests",
     "globs_overlap",
@@ -40,6 +42,11 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+#: The work packages' ownership declarations contradict each other, such as an overlap.
+OWNERSHIP_VALIDATION_FAILED = "OWNERSHIP_VALIDATION_FAILED"
+#: A literal ``owned_files`` path matches no file and is not declared in ``create_intent``.
+OWNED_FILES_MATCH_NOTHING = "OWNED_FILES_MATCH_NOTHING"
 
 
 def is_glob_pattern(path: str) -> bool:
@@ -66,6 +73,10 @@ class GlobValidationResult:
     """Glob-pattern entries that matched zero files — soft warning."""
     info: list[str] = field(default_factory=list)
     """Informational notes (e.g. create_intent suppression notices)."""
+
+    def refusal_payload(self, message: str) -> dict[str, object]:
+        """The ``--json`` body of a command that refuses over :attr:`errors`."""
+        return {"error": message, "error_code": OWNED_FILES_MATCH_NOTHING, "ownership_literal_path_errors": self.errors}
 
     @property
     def passed(self) -> bool:

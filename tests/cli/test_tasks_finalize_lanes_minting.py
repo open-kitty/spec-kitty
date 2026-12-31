@@ -175,3 +175,28 @@ def test_finalize_tasks_captures_a_single_branch_pin_on_its_mission_branch(
 
     assert result.exit_code == 0, f"CLI error: {result.output}"
     assert captured == ["kitty/mission-lanes-minting-01ARZ3ND"]
+
+
+@patch("specify_cli.cli.commands.agent.tasks._ensure_target_branch_checked_out")
+@patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
+@patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
+def test_finalize_tasks_names_the_code_when_an_owned_file_does_not_exist(
+    mock_slug: MagicMock,
+    mock_root: MagicMock,
+    mock_branch: MagicMock,
+    tmp_path: Path,
+) -> None:
+    """#8780: the same refusal, code and JSON body as ``agent mission finalize-tasks``."""
+    feature_dir = _build_feature_with_owned_wps(tmp_path, _MISSION_SLUG)
+    wp = feature_dir / "tasks" / "WP01-test.md"
+    wp.write_text(wp.read_text(encoding="utf-8").replace("src/wp01/**", "src/wp01/gone.py"), encoding="utf-8")
+    mock_root.return_value = tmp_path
+    mock_slug.return_value = _MISSION_SLUG
+    mock_branch.return_value = (tmp_path, "main")
+
+    result = runner.invoke(app, ["finalize-tasks", "--mission", _MISSION_SLUG, "--json"])
+
+    assert result.exit_code == 1, result.output
+    payload = json.loads(result.stdout)
+    assert payload["error_code"] == "OWNED_FILES_MATCH_NOTHING"
+    assert any("src/wp01/gone.py" in error for error in payload["ownership_literal_path_errors"])

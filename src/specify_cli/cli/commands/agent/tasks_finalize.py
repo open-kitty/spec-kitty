@@ -69,6 +69,7 @@ from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     validate_wp_coverage,
 )
 from specify_cli.cli.commands.agent.tasks_outline import TASKS_MD_FILENAME
+from specify_cli.ownership.validation import OWNED_FILES_MATCH_NOTHING
 from specify_cli.status import BootstrapResult
 
 if TYPE_CHECKING:
@@ -417,8 +418,8 @@ def _ft_apply_writes(st: _FinalizeState) -> None:
             error_msg = str(exc)
             _tasks._output_error(
                 st.json_output,
-                error_msg,
-                {"error": error_msg, "ownership_literal_path_errors": exc.result.errors},
+                f"{OWNED_FILES_MATCH_NOTHING}: {error_msg}",
+                exc.result.refusal_payload(error_msg),
             )
             raise typer.Exit(1) from None
 
