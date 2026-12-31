@@ -93,6 +93,8 @@ class TestRetiredCommandFilesFromStableRelease:
         directory = tmp_path / "out"
         directory.mkdir()
         monkeypatch.setattr("specify_cli.runtime.agent_commands.get_global_command_dir", lambda _: directory)
+        # Its own inventory: these tests read and, in one case, damage it, and the worker's home is shared.
+        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "kittify"))
         return directory
 
     @staticmethod
