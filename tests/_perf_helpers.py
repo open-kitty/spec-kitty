@@ -380,20 +380,17 @@ def _chain():
             return
 
 
-_TOKEN = {token!r}
-_BURNED = _TOKEN is None or _TOKEN in sys.argv[1:]
-if _BURNED:
-    _burn({iterations})
+_burn({iterations})
 _chain()
 '''
 
 
-def plant_source(iterations: int, *, argv_token: str | None = None) -> str:
-    """The ``sitecustomize.py`` text: a fixed-iteration CPU-bound loop, optionally gated on an argv token."""
-    return _PLANT_TEMPLATE.format(iterations=int(iterations), token=argv_token)
+def plant_source(iterations: int) -> str:
+    """The ``sitecustomize.py`` text: a fixed-iteration CPU-bound loop."""
+    return _PLANT_TEMPLATE.format(iterations=int(iterations))
 
 
-def write_cpu_plant(directory: Path, iterations: int, *, argv_token: str | None = None) -> Path:
+def write_cpu_plant(directory: Path, iterations: int) -> Path:
     """Write the planted ``sitecustomize.py`` into *directory* and return the directory.
 
     Put it first on the child's ``PYTHONPATH`` with :func:`with_plant`. The
@@ -401,7 +398,7 @@ def write_cpu_plant(directory: Path, iterations: int, *, argv_token: str | None 
     way real work does; a sleep would not.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "sitecustomize.py").write_text(plant_source(iterations, argv_token=argv_token), encoding="utf-8")
+    (directory / "sitecustomize.py").write_text(plant_source(iterations), encoding="utf-8")
     return directory
 
 

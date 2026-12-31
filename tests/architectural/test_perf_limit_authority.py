@@ -273,25 +273,6 @@ def test_a_plant_source_compiles_and_embeds_its_iteration_count() -> None:
     assert "_burn(12345)" in source
 
 
-def _run_with_plant(directory: Path, *args: str) -> str:
-    env = with_plant({"PATH": ""}, directory)
-    code = "import sitecustomize, sys; print(getattr(sitecustomize, '_BURNED', None))"
-    completed = subprocess.run([sys.executable, "-c", code, *args], env=env, capture_output=True, text=True, check=False)
-    assert completed.returncode == 0, completed.stderr
-    return completed.stdout.strip()
-
-
-def test_an_ungated_plant_burns_in_every_interpreter(tmp_path: Path) -> None:
-    write_cpu_plant(tmp_path / "plant", 10)
-    assert _run_with_plant(tmp_path / "plant") == "True"
-
-
-def test_a_gated_plant_burns_only_when_the_argv_token_is_present(tmp_path: Path) -> None:
-    write_cpu_plant(tmp_path / "plant", 10, argv_token="agent")
-    assert _run_with_plant(tmp_path / "plant", "agent", "tasks") == "True"
-    assert _run_with_plant(tmp_path / "plant", "--version") == "False"
-
-
 def test_a_plant_chains_to_a_later_sitecustomize(tmp_path: Path) -> None:
     other = tmp_path / "other"
     other.mkdir()
