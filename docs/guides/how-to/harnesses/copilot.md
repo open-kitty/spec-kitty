@@ -40,6 +40,7 @@ Inside Copilot Chat, prompt files are invoked with the slash-command convention:
 /spec-kitty.specify "<one-line mission description>"
 /spec-kitty.plan
 /spec-kitty.tasks
+/spec-kitty.analyze
 /spec-kitty.implement WP01
 ```
 

@@ -135,6 +135,7 @@ Open your AI coding agent in the project and run the core workflow:
 /spec-kitty.specify Build a small task list app.
 /spec-kitty.plan
 /spec-kitty.tasks
+/spec-kitty.analyze
 ```
 
 Agents that load Spec Kitty as Agent Skills (Codex, Vibe, Pi, Letta, Antigravity and Devin CLI / Devin Local) run the same commands as skills named `spec-kitty-<command>`: for example `$spec-kitty-specify` in Codex, `/skill:spec-kitty-specify` in Pi and `/spec-kitty-specify` in the others.

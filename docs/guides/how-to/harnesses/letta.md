@@ -55,6 +55,7 @@ Letta Code can load a skill directly with slash syntax. For Spec Kitty command-s
 /spec-kitty-specify "a hello world page"
 /spec-kitty-plan
 /spec-kitty-tasks
+/spec-kitty-analyze
 /spec-kitty-implement WP01
 ```
 

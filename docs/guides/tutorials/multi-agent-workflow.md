@@ -49,6 +49,7 @@ In your agent:
 
 ```text
 /spec-kitty.tasks
+/spec-kitty.analyze
 ```
 
 Confirm two independent packages are `lane: "planned"`.

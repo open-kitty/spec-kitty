@@ -99,6 +99,11 @@ spec-kitty agent tasks status
 
 You'll see your tasks organized in the "Planned" lane!
 
+**Check the plan before you build.** In a `software-dev` Mission, implementation starts only after this has written `analysis-report.md`:
+```text
+/spec-kitty.analyze
+```
+
 ### 6. Implement Feature
 Execute implementation:
 ```text

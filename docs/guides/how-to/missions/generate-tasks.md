@@ -61,6 +61,16 @@ In your terminal:
 spec-kitty agent mission finalize-tasks
 ```
 
+## Analyzing Before You Implement
+
+In a `software-dev` Mission, implementation starts only after the analysis has written `analysis-report.md`.
+
+In your agent:
+
+```text
+/spec-kitty.analyze
+```
+
 ## Example Output
 
 ```
