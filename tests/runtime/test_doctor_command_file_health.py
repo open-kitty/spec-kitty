@@ -61,11 +61,12 @@ def _write_full_consumer_file_set(
     agent_root: str = ".claude",
 ) -> None:
     """Write every consumer command file using *factory(command, is_prompt) -> str*."""
-    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, PROMPT_DRIVEN_COMMANDS
+    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, SHELL_COMMANDS
 
     target_dir = _global_dir(tmp_path, agent_root)
     target_dir.mkdir(parents=True, exist_ok=True)
-    for command in PROMPT_DRIVEN_COMMANDS:
+    # The shells Core renders: ``charter`` has none, and a file of that name is a retired command's.
+    for command in SHELL_COMMANDS:
         (target_dir / f"spec-kitty.{command}.md").write_text(factory(command, True), encoding="utf-8")
     for command in CLI_DRIVEN_COMMANDS:
         (target_dir / f"spec-kitty.{command}.md").write_text(factory(command, False), encoding="utf-8")
@@ -298,3 +299,20 @@ def test_rendered_command_shells_are_healthy(tmp_path: Path, monkeypatch: pytest
         (target_dir / name).write_bytes(content)
 
     assert check_command_file_health(project) == []
+
+
+def test_a_kept_file_of_a_retired_command_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`/spec-kitty.merge` has no command behind it in this release: a file still offering it is named (#8818)."""
+    _patch_global_command_dir(monkeypatch, tmp_path)
+    project = _bootstrap_project(tmp_path)
+    target_dir = _global_dir(tmp_path)
+    target_dir.mkdir(parents=True)
+    (target_dir / "spec-kitty.merge.md").write_text("`spec-kitty merge $ARGUMENTS`\nmy own note\n", encoding="utf-8")
+    (target_dir / "spec-kitty.merge.toml").write_text("another agent's file name\n", encoding="utf-8")
+    (target_dir / "spec-kitty.my-own.md").write_text("mine\n", encoding="utf-8")
+
+    retired = [issue for issue in check_command_file_health(project) if "retired" in issue["issue"]]
+
+    assert [(issue["agent"], issue["command"], issue["severity"], issue["file"]) for issue in retired] == [
+        ("claude", "merge", "warning", str(target_dir / "spec-kitty.merge.md"))
+    ]

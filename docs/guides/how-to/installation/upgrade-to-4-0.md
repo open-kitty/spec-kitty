@@ -408,6 +408,15 @@ The upgrade prints what it found but does not change, and `--json` carries the s
 Edited copies of retired skills or dropped diagramming guides are kept and reported; the upgrade
 still exits 0.
 
+3.2.7 installed command files for three slash commands this release does not have: the one that is now
+`/spec-kitty.consolidate`, `/spec-kitty.charter` and the dashboard command. For each agent the project
+configures, the upgrade, or the first other command this release runs in the project, removes them from the
+agent's user-level command directory (for example `~/.claude/commands`) when a file is byte for byte what
+3.2.7 wrote on Linux or macOS. A file it cannot prove unedited is kept: a copy you edited, a link, or a file 3.2.7 wrote on
+Windows, where the line endings differ. The upgrade prints a `Kept` line that names it, and
+`spec-kitty doctor command-files` lists it, and exits 1, until you remove it. For agents the project does not
+configure, the command files of 3.2.7 stay as they are, these three included: delete them by hand.
+
 The upgrade does not touch a project's `.agent/workflows/` folder. Antigravity stopped reading it and
 Spec Kitty no longer writes to it, so the `spec-kitty.<command>.md` files there are unused: delete them by
 hand when you no longer want them.

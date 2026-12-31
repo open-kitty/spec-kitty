@@ -10,6 +10,7 @@ bootstrap (ADR-0007 I-2); the stale-shared-assets check (1A-10) and
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -169,7 +170,59 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
                     }
                 )
 
+        issues.extend(_retired_command_file_issues(agent_key, agent_dir))
+
     return issues
+
+
+def _retired_command_file_issues(agent_key: str, agent_dir: Path) -> list[dict[str, str]]:
+    """A warning for each file of a retired command in *agent_dir* (#8818).
+
+    Spec Kitty removes such a file only when its bytes are the recorded ones 3.2.7 wrote.
+    One that is here was edited, is a link, comes from another version or was written
+    with other line endings: it is kept, and named because the agent still offers a
+    slash command this release does not have.
+    """
+    from specify_cli.runtime.agent_commands import retired_command_files
+
+    return [
+        {
+            "agent": agent_key,
+            "command": command,
+            "file": str(agent_dir / filename),
+            "issue": (
+                f"retired command: this release has no /spec-kitty.{command}. Spec Kitty removes this file only "
+                "when it can prove it is the unedited file 3.2.7 wrote; remove it if you do not need it"
+            ),
+            "severity": "warning",
+        }
+        for filename, (command, _sha256) in sorted(retired_command_files(agent_key).items())
+        if os.path.lexists(agent_dir / filename)
+    ]
+
+
+def kept_retired_command_files(project_path: Path) -> list[tuple[str, Path]]:
+    """``(command, path)`` for each retired command's file Spec Kitty keeps for the project's agents (#8818).
+
+    A file is kept when it is anything but the unedited regular file 3.2.7 wrote, which
+    the next refresh of the global command files removes. ``upgrade`` names these.
+    """
+    from specify_cli.runtime.agent_commands import retired_command_files
+    from specify_cli.runtime.asset_preparation import digest
+
+    kept: list[tuple[str, Path]] = []
+    for agent_key, agent_dir in resolve_command_file_dirs(project_path).items():
+        for filename, (command, sha256) in sorted(retired_command_files(agent_key).items()):
+            path = agent_dir / filename
+            if not os.path.lexists(path):
+                continue
+            try:
+                unedited = not path.is_symlink() and path.is_file() and digest(path.read_bytes()) == sha256
+            except OSError:
+                unedited = False
+            if not unedited:
+                kept.append((command, path))
+    return kept
 
 
 # --- leftovers under a previous user-global root (#7723) ----------------------
@@ -234,8 +287,6 @@ def _moved_mirror(mirror: Path, current: Path | None) -> bool:
 
 def _same_directory(left: Path, right: Path) -> bool:
     """``os.path.samefile`` when both exist; else compare the resolved paths."""
-    import os
-
     try:
         return os.path.samefile(left, right)
     except OSError:
@@ -348,8 +399,6 @@ def _recorded_file_digests(owner: str) -> dict[Path, str]:
 
 def _ownership_proof(path: Path, existing: bytes, recorded: dict[Path, str]) -> str | None:
     """``ownership_record`` when the inventory records *path* with exactly these bytes."""
-    import os
-
     from specify_cli.runtime.asset_preparation import digest
 
     sha256 = recorded.get(Path(os.path.abspath(path)))

@@ -36,3 +36,7 @@ kitty-specs/**/canary-evidence/** linguist-generated=true
 # `doctor`). Two branches that each append conflict at the end of the file; git's built-in
 # `union` driver keeps both sides' lines, so local rebases and merges stop conflicting on it.
 kitty-ops/lifecycle.jsonl merge=union
+
+# Released 3.2.7 command files whose exact bytes are an ownership proof (#8818): never
+# convert their line endings on checkout.
+tests/upgrade/fixtures/retirement/global-commands-3.2.7/* -text

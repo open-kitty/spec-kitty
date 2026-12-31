@@ -11,6 +11,12 @@
 # (a project-pack directive and a glossary; for 3.2.7 also the pre-cutover .kittify/doctrine/).
 # The archive holds the working tree without .git; the test commits it itself.
 #
+# global-commands-3.2.7/ holds the user-level command files that 3.2.7 init wrote for the three
+# commands 4.0 retired (merge, charter, dashboard), byte for byte: the Markdown render from
+# ~/.claude/commands and the TOML render from ~/.gemini/commands (3.2.7 wrote every agent's
+# directory, whichever agents the project configured). Their sha256 is the removal proof in
+# src/specify_cli/runtime/agent_commands.py (#8818). .gitattributes keeps them byte-exact.
+#
 # Usage: generate.sh <output-dir>   (needs network for uv to fetch the released wheels)
 set -euo pipefail
 out="$(cd "${1:?output dir}" && pwd)"
@@ -46,4 +52,10 @@ for version in 3.2.7 4.0.0rc8 4.0.0rc9; do
     fi
   )
   tar --exclude=.git -czf "$out/project-$version.tgz" -C "$project" .
+  if [ "$version" = "3.2.7" ]; then
+    mkdir -p "$out/global-commands-3.2.7"
+    for command in merge charter dashboard; do
+      cp "$HOME/.claude/commands/spec-kitty.$command.md" "$HOME/.gemini/commands/spec-kitty.$command.toml" "$out/global-commands-3.2.7/"
+    done
+  fi
 done
