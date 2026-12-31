@@ -1,0 +1,212 @@
+(commit: start)
+grant: exit 0 
+(commit: connect and grant)
+
+## Create
+$ agent mission create first --mission-type <type>
+  exit 0
+  says it created: <project>/kitty-specs/<mission>/spec.md, <project>/kitty-specs/<mission>/meta.json, <project>/kitty-specs/<mission>/tasks/README.md
+  of these, on disk: meta.json, README.md
+  next_step: Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`.
+  plan_guard: SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED
+  files: meta.json, tasks/.gitkeep, tasks/README.md
+
+## Before the first step
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "not_started"
+  preview_step: "mix-slip"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "mix-slip"
+  action: "mix-slip"
+  step_id: "mix-slip"
+  prompt: governed, look-twice
+
+## mix-slip completed without its blocking output, then with it
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "mix-slip"
+  action: "mix-slip"
+  guard_failures: ["Required artifact missing: slip.md"]
+  guard_failure_paths: {"slip.md": "kitty-specs/<mission>/slip.md"}
+  step_id: "mix-slip"
+  prompt: governed, look-twice
+(write slip.md)
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "fire-tile"
+  action: "fire-tile"
+  step_id: "fire-tile"
+  events: ["cooled->read-tile", "shattered->mix-slip"]
+  prompt: governed, look-twice
+  stderr: Authority 'potter' for step 'mix-slip': asserted
+
+## fire-tile: no event, an undeclared event, a guard that fails, a guard that passes
+$ next --result success
+  exit 1
+  kind: "blocked"
+  mission_state: "fire-tile"
+  reason: "Step 'fire-tile' is completed on one of its declared events ('cooled', 'shattered'); report one with the result. The run was not advanced."
+  step_id: "fire-tile"
+  error_code: "NEXT_EVENT_REQUIRED"
+$ next --result success --event nonsense
+  exit 1
+  kind: "blocked"
+  mission_state: "fire-tile"
+  reason: "Step 'fire-tile' declares no transition on event 'nonsense'; it is left on: 'cooled', 'shattered'. The run was not advanced."
+  step_id: "fire-tile"
+  error_code: "NEXT_EVENT_NOT_DECLARED"
+$ next --result success --event cooled
+  exit 1
+  kind: "blocked"
+  mission_state: "fire-tile"
+  reason: "Step 'fire-tile' is left on event 'cooled' by 1 guarded transition(s), and the guards of none pass (to 'read-tile': [GUARD_FAILED] guard 'kiln-log-signed' fail (the kiln log is not signed)). The run was not advanced."
+  step_id: "fire-tile"
+  error_code: "STEP_TRANSITION_NO_GUARD_PASSES"
+  stderr: Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  Script: '<project>/kitty-specs/<mission>/mission-type/assets/kiln_log_signed.py' (guard 'kiln-log-signed')
+  Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:44:30.971618+00:00'.
+  Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+(write kiln-log.md)
+$ next --result success --event cooled
+  exit 0
+  kind: "step"
+  mission_state: "read-tile"
+  action: "read-tile"
+  step_id: "read-tile"
+  events: ["holds->seal-recipe", "crazed->mix-slip", "given_up->end"]
+  prompt: governed, look-twice
+  stderr: Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  Script: '<project>/kitty-specs/<mission>/mission-type/assets/kiln_log_signed.py' (guard 'kiln-log-signed')
+  Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:44:30.971618+00:00'.
+  Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+Authority 'potter' for step 'fire-tile': asserted
+
+## read-tile: reported failed, then sent back by its own event
+$ next --result failed
+  exit 1
+  kind: "blocked"
+  mission_state: "read-tile"
+  reason: "Step 'read-tile' was reported failed. When its work is done, report it with `--result success`: the run then goes on."
+  step_id: "read-tile"
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "read-tile"
+  reason: "Step 'read-tile' was reported failed. When its work is done, report it with `--result success`: the run then goes on."
+  step_id: "read-tile"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+$ next --result success --event crazed
+  exit 0
+  kind: "step"
+  mission_state: "mix-slip"
+  action: "mix-slip"
+  step_id: "mix-slip"
+  prompt: governed, look-twice
+  stderr: Authority 'critic' for step 'read-tile': asserted
+(commit: the tile crazed)
+
+## Resumption: a fresh clone, back at mix-slip
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "mix-slip"
+  step_id: "mix-slip"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+
+## Round again, to the recipe
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "fire-tile"
+  action: "fire-tile"
+  step_id: "fire-tile"
+  events: ["cooled->read-tile", "shattered->mix-slip"]
+  prompt: governed, look-twice
+  stderr: Authority 'potter' for step 'mix-slip': asserted
+$ next --result success --event cooled
+  exit 0
+  kind: "step"
+  mission_state: "read-tile"
+  action: "read-tile"
+  step_id: "read-tile"
+  events: ["holds->seal-recipe", "crazed->mix-slip", "given_up->end"]
+  prompt: governed, look-twice
+  stderr: Warning: Spec Kitty is about to run code from pack 'kiln-and-gallery' with your privileges (your files, your network).
+  Script: '<project>/kitty-specs/<mission>/mission-type/assets/kiln_log_signed.py' (guard 'kiln-log-signed')
+  Allowed by: '<project>/kitty-specs/<mission>/mission-type/provenance.yaml', a file in this repository that records the permission as given by 'claude' at '2026-12-30T14:44:30.971618+00:00'.
+  Anyone who can commit to the repository can add such a permission. If you do not trust this branch, review both files.
+Authority 'potter' for step 'fire-tile': asserted
+$ next --result success --event holds
+  exit 0
+  kind: "step"
+  mission_state: "seal-recipe"
+  action: "seal-recipe"
+  step_id: "seal-recipe"
+  prompt: governed, look-twice
+  stderr: Authority 'critic' for step 'read-tile': asserted
+
+## seal-recipe completed without its output, then with it; the Mission ends
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "seal-recipe"
+  action: "seal-recipe"
+  guard_failures: ["Required artifact missing: recipe.md"]
+  guard_failure_paths: {"recipe.md": "kitty-specs/<mission>/recipe.md"}
+  step_id: "seal-recipe"
+  prompt: governed, look-twice
+(write recipe.md)
+$ next --result success
+  exit 0
+  kind: "terminal"
+  mission_state: "done"
+  reason: "The run reached the definition's end"
+  stderr: Authority 'potter' for step 'seal-recipe': asserted
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "done"
+  next_command: "spec-kitty accept --mission <mission>"
+(commit: sealed)
+
+## Acceptance and consolidation
+$ spec-kitty accept --mission <mission> --mode local
+  exit 0
+  | No outstanding acceptance issues detected.
+  | 
+  | Warnings
+  | - path conventions not checked: the Mission's recorded definition declares none
+  | 
+  | Acceptance metadata
+  | • Mission: <mission>
+  | • Accepted at: 2026-12-30T14:45:51Z
+  | • Accepted by: system
+  | • Acceptance commit: <sha>
+  | • Parent commit: <sha>
+  | 
+  | Next steps
+  |   1. Acceptance passed. Run the mission consolidation: `spec-kitty consolidate 
+  | --mission <mission>`
+  |   2. After merge, run /spec-kitty-mission-review and the retrospective workflow.
+  | 
+  | Cleanup
+  |   1. `spec-kitty consolidate` lands the Mission branch 
+  | `kitty/mission-<mission>` onto its target branch and removes it; there is 
+  | nothing to delete by hand.
+  | 
+  | Notes
+  |   - Acceptance commit: <sha>
+  |   - Accepted from parent commit: <sha>
+$ spec-kitty consolidate --mission <mission>
+  exit 0
+  | Landed <mission>: kitty/mission-<mission> -> main (accepted at 
+  | 5b7fa4061a1b)
+  |   main now at 16e48cdbefb0 (merge 6429023c040a); kitty/mission-<mission> is
+  | kept

@@ -1,0 +1,66 @@
+schema_version: '1.0'
+id: museum-show-claimed-b
+title: Museum show
+description: Hang the pieces of a show, keep watch over a quiet night, and open the doors.
+content: |-
+  Each piece is a Work Package. The show's own steps are not the pieces' states: the night watch comes after the
+  hanging whatever state the pieces are in, and a cold night sends the show back to the hanging.
+work_package_lifecycle:
+  lifecycle: museum-piece-claimed
+steps:
+- id: choose-pieces
+  title: Choose the pieces
+  description: Write one work package for each piece.
+  role: curator
+  prompt_path: steps/choose-pieces.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.pieces.chosen
+    artifact_class: output
+    path_pattern: tasks/WP*.md
+    blocking: true
+- id: implement
+  title: Hang the pieces
+  description: Hang each piece.
+  role: rigger
+  prompt_path: steps/implement.prompt.md
+  work_package_moves:
+  - transition: {from: planned, to: claimed}
+  - transition: {from: claimed, to: in_progress}
+  - transition: {from: in_progress, to: for_review}
+  completes_when:
+    work_packages_in: [for_review, approved]
+- id: night-watch
+  title: Night watch
+  description: Sit with the show for a night and log the humidity.
+  role: warden
+  prompt_path: steps/night-watch.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.watch.logged
+    artifact_class: output
+    path_pattern: watch.md
+    blocking: true
+  transitions:
+  - to: review
+    event: dry
+  - to: implement
+    event: damp
+- id: review
+  title: Judge the light
+  description: Judge how each piece is lit.
+  role: critic
+  prompt_path: steps/review.prompt.md
+  work_package_moves:
+  - transition: {from: for_review, to: approved}
+  - transition: {from: for_review, to: in_progress}
+  completes_when:
+    work_packages_in: [approved]
+- id: open-doors
+  title: Open the doors
+  description: Write the notice and open.
+  role: curator
+  prompt_path: steps/open-doors.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.notice.posted
+    artifact_class: output
+    path_pattern: notice.md
+    blocking: true

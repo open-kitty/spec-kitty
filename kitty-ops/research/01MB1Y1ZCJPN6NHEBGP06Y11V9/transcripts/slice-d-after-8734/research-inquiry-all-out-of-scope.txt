@@ -1,0 +1,278 @@
+(commit: start)
+$ spec-kitty mission-type add <open-packs>/packs/analysis-research --mission-type <type> --trust-assets
+  exit 0
+  |   Notice GUARD_NETWORK_LIMIT_NOT_ENFORCED (evidence-cited): Guard 
+  | 'evidence-cited' declares limits.network: false: recorded, not enforced; the 
+  | guard has the network access of the user who runs spec-kitty.
+  |   Notice GUARD_NETWORK_LIMIT_NOT_ENFORCED (opposed-review-recorded): Guard 
+  | 'opposed-review-recorded' declares limits.network: false: recorded, not 
+  | enforced; the guard has the network access of the user who runs spec-kitty.
+  |   Notice GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED (evidence-cited): Asset guard 
+  | 'evidence-cited' runs with the user's file access: Core does not restrict it to 
+  | reading the repository.
+  |   Notice GUARD_REPOSITORY_ACCESS_NOT_RESTRICTED (opposed-review-recorded): Asset
+  | guard 'opposed-review-recorded' runs with the user's file access: Core does not 
+  | restrict it to reading the repository.
+(commit: supply)
+
+## Create and frame
+$ agent mission create first --mission-type <type>
+  exit 0
+  says it created: <project>/kitty-specs/<mission>/spec.md, <project>/kitty-specs/<mission>/meta.json, <project>/kitty-specs/<mission>/tasks/README.md
+  of these, on disk: meta.json, README.md
+  next_step: Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`.
+  plan_guard: SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED
+  files: meta.json, tasks/.gitkeep, tasks/README.md
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "frame-question"
+  action: "frame-question"
+  step_id: "frame-question"
+  prompt: NO GOVERNANCE, without look-twice
+(write question.md)
+(write inquiries/WP01.md)
+(write tasks/WP01-line.md)
+(write inquiries/WP02.md)
+(write tasks/WP02-line.md)
+(write inquiries/WP03.md)
+(write tasks/WP03-line.md)
+(commit: framed)
+$ spec-kitty agent mission finalize-tasks --mission <mission>
+  exit 0
+  | Branch: main (target for this mission)
+  | Warning: This Mission Type declares no requirement kinds, so nothing in spec.md 
+  | is a requirement ID and no work-package coverage applies.
+  | ✓ Bootstrapped canonical status: 3 WPs seeded
+  | ✓ Computed 1 execution lane(s)
+  |  Scaffolded kitty-specs/<mission>/acceptance-matrix.json
+  | ✓ primary (kitty/mission-<mission>): committed 77db6a5 — 8 files
+  | Updated 3 WP files with dependencies
+  | INFO: WP01: owned_files path 'kitty-specs/<mission>/evidence/WP01.md' has 
+  | no match — suppressed by create_intent (planned-new-file).
+  | INFO: WP02: owned_files path 'kitty-specs/<mission>/evidence/WP02.md' has 
+  | no match — suppressed by create_intent (planned-new-file).
+  | INFO: WP03: owned_files path 'kitty-specs/<mission>/evidence/WP03.md' has 
+  | no match — suppressed by create_intent (planned-new-file).
+  | WARNING: Ownership: WP01: owned_files glob 
+  | 'kitty-specs/<mission>/challenges/WP01/**' matches zero files in the 
+  | repository
+  | WARNING: Ownership: WP02: owned_files glob 
+  | 'kitty-specs/<mission>/challenges/WP02/**' matches zero files in the 
+  | repository
+  | WARNING: Ownership: WP03: owned_files glob 
+  | 'kitty-specs/<mission>/challenges/WP03/**' matches zero files in the 
+  | repository
+  board: WP01=proposed, WP02=proposed, WP03=proposed
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "investigate"
+  action: "investigate"
+  wp_id: "WP01"
+  workspace_path: "<project>"
+  step_id: "investigate"
+  prompt: NO GOVERNANCE, without look-twice
+  stderr: Authority 'researcher' for step 'frame-question': asserted
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "investigate"
+  wp_id: "WP01"
+  step_id: "investigate"
+  preview_step: "investigate"
+  next_command: "spec-kitty next --agent claude --mission <mission> --result success"
+
+## Every line is out of scope
+$ spec-kitty agent tasks move-task WP01 --to rejected --mission <mission> --agent claude:model:investigator
+  exit 0
+  | Branch: on 'kitty/mission-<mission>', mission targets 'main'
+  | ✓ Moved WP01 from proposed to rejected
+  board: WP01=rejected, WP02=proposed, WP03=proposed
+$ spec-kitty agent tasks move-task WP02 --to rejected --mission <mission> --agent claude:model:investigator
+  exit 0
+  | Branch: on 'kitty/mission-<mission>', mission targets 'main'
+  | ✓ Moved WP02 from proposed to rejected
+  board: WP01=rejected, WP02=rejected, WP03=proposed
+$ spec-kitty agent tasks move-task WP03 --to rejected --mission <mission> --agent claude:model:investigator
+  exit 0
+  | Branch: on 'kitty/mission-<mission>', mission targets 'main'
+  | ✓ Moved WP03 from proposed to rejected
+  board: WP01=rejected, WP02=rejected, WP03=rejected
+$ next --result success
+  exit 0
+  kind: "step"
+  mission_state: "challenge-findings"
+  action: "challenge-findings"
+  step_id: "challenge-findings"
+  events: ["reinvestigate->investigate", "all_decided->publish-findings"]
+  prompt: NO GOVERNANCE, without look-twice
+  stderr: Authority 'researcher' for step 'investigate': asserted
+$ next --result success --event all_decided
+  exit 0
+  kind: "step"
+  mission_state: "publish-findings"
+  action: "publish-findings"
+  step_id: "publish-findings"
+  events: ["published->end", "reinvestigate->investigate"]
+  prompt: NO GOVERNANCE, without look-twice
+  stderr: Authority 'reviewer' for step 'challenge-findings': asserted
+
+## Publish
+(write findings.md)
+(commit: findings)
+$ next --result success --event published
+  exit 0
+  kind: "terminal"
+  mission_state: "done"
+  reason: "The run reached the definition's end"
+  stderr: Authority 'researcher' for step 'publish-findings': asserted
+$ next 
+  exit 0
+  kind: "query"
+  mission_state: "done"
+  next_command: "spec-kitty accept --mission <mission>"
+
+## Acceptance and consolidation
+$ spec-kitty accept --mission <mission> --mode local
+  exit 0
+  | ┡━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━┩
+  | │ planned     │     0 │ -                │
+  | │ claimed     │     0 │ -                │
+  | │ in_progress │     0 │ -                │
+  | │ for_review  │     0 │ -                │
+  | │ in_review   │     0 │ -                │
+  | │ approved    │     0 │ -                │
+  | │ done        │     0 │ -                │
+  | │ blocked     │     0 │ -                │
+  | │ canceled    │     0 │ -                │
+  | │ rejected    │     3 │ WP01, WP02, WP03 │
+  | └─────────────┴───────┴──────────────────┘
+  | 
+  | No outstanding acceptance issues detected.
+  | 
+  | Warnings
+  | - path conventions not checked: the Mission's recorded definition declares none
+  | 
+  | Acceptance metadata
+  | • Mission: <mission>
+  | • Accepted at: 2026-12-30T14:55:56Z
+  | • Accepted by: system
+  | • Acceptance commit: <sha>
+  | • Parent commit: <sha>
+  | • Accepted WPs: WP01, WP02, WP03
+  | • Merge-pending WPs: WP01, WP02, WP03
+  | 
+  | Next steps
+  |   1. Acceptance passed. Run the mission consolidation: `spec-kitty consolidate 
+  | --mission <mission>`
+  |   2. After merge, run /spec-kitty-mission-review and the retrospective workflow.
+  | 
+  | Cleanup
+  |   1. `spec-kitty consolidate` lands the Mission branch 
+  | `kitty/mission-<mission>` onto its target branch and removes it; there is 
+  | nothing to delete by hand.
+  | 
+  | Notes
+  |   - Acceptance commit: <sha>
+  |   - Accepted from parent commit: <sha>
+(commit: the ledger)
+$ spec-kitty consolidate --mission <mission> --dry-run
+  exit 0
+  | would assign mission_number=1 to mission <mission>
+  | Window gaps (judged by the approval-stamp bound)
+  |   - WP01 (lane-planning): not recorded
+  |   - WP02 (lane-planning): not recorded
+  |   - WP03 (lane-planning): not recorded
+  | {"spec_kitty_version": "4.0.0rc10", "mission_slug": "<mission>", "target_branch": "main", "strategy": "squash", "delete_branch": true, "remove_worktree": true, "push": false, "mission_branch": "kitty/mission-<mission>", "lanes": [{"lane_id": "lane-planning", "wp_ids": ["WP01", "WP02", "WP03"], "write_scope": ["kitty-specs/<mission>/challenges/WP01/**", "kitty-specs/<mission>/challenges/WP02/**", "kitty-specs/<mission>/challenges/WP03/**", "kitty-specs/<mission>/evidence/WP01.md", "kitty-specs/<mission>/evidence/WP02.md", "kitty-specs/<mission>/evidence/WP03.md"], "predicted_surfaces": [], "depends_on_lanes": [], "parallel_group": 0}], "would_assign_mission_number": 1, "retention": {"branch_source": "default", "worktree_source": "default", "warnings": []}, "window_gaps": [{"wp_id": "WP01", "lane_id": "lane-planning", "reason": "not recorded"}, {"wp_id": "WP02", "lane_id": "lane-planning", "reason": "not recorded"}, {"wp_id": "WP03", "lane_id": "lane-planning", "reason": "not recorded"}]}
+$ spec-kitty consolidate --mission <mission>
+  exit 0
+  | Lane-based merge for <mission>
+  |   Mission branch: kitty/mission-<mission>
+  |   Lanes: lane-planning
+  |   ✓ Gate evidence: All 3 WPs are finished
+  |   ✓ Gate risk: Risk score 0.00 within threshold
+  |   ✓ Gate dependency: All dependencies complete
+  |   ✓ Gate issue_matrix_completeness: No gating issue references discovered — 
+  | nothing to enforce
+  |   ✓ Gate issue_matrix_verdict_terminality: No issue-matrix authored and no 
+  | gating issue references — nothing to enforce
+  | Window gaps (judged by the approval-stamp bound)
+  |   - WP01 (lane-planning): not recorded
+  |   - WP02 (lane-planning): not recorded
+  |   - WP03 (lane-planning): not recorded
+  |   ✓ lane-planning has no lane branch to consolidate
+  |   Merging mission branch into main...
+  | 
+  | ✓ kitty/mission-<mission> → main
+  |   Commit: bbd7c53
+  | Assigned mission_number=1 to mission <mission>
+  |   ✓ Reconciliation verified: approved-WP claim integrity and squash content 
+  | attribution verified (no un-attributable content on the target); per-SHA 
+  | approved-reachability deferred under squash strategy.
+  |   Recording the landing of merged work packages...
+  |   Running stale-assertion check...
+  | 
+  | Stale assertion findings:
+  |   No likely-stale assertions detected.
+  | 
+  | Next: Run /spec-kitty-mission-review to audit the merged mission for spec→code 
+  | fidelity, drift, risks, and security.
+  | Then, while context is fresh, review the retrospective that was captured at 
+  | terminus:
+  |   spec-kitty retrospect summary — cross-mission view
+  board: WP01=consolidated, WP02=consolidated, WP03=consolidated
+uiries/WP02.md       |   1 +
+ kitty-specs/first-01MB3Q4V/inquiries/WP03.md       |   1 +
+ kitty-specs/first-01MB3Q4V/lanes.json              |  36 +++
+ kitty-specs/first-01MB3Q4V/meta.json               |  42 ++++
+ kitty-specs/first-01MB3Q4V/mission-events.jsonl    |  14 ++
+ .../mission-type/assets/evidence_cited_guard.py    | 203 ++++++++++++++++
+ .../assets/evidence_cited_guard.py.asset.yaml      |   8 +
+ .../mission-type/assets/opposed_review_guard.py    | 261 +++++++++++++++++++++
+ .../assets/opposed_review_guard.py.asset.yaml      |   8 +
+ .../mission-type/guards/evidence-cited.guard.yaml  |  10 +
+ .../guards/opposed-review-recorded.guard.yaml      |  25 ++
+ .../lifecycles/research-inquiry.lifecycle.yaml     |  68 ++++++
+ .../first-01MB3Q4V/mission-type/provenance.yaml    |  12 +
+ .../research-inquiry.mission-type.yaml             | 121 ++++++++++
+ .../steps/challenge-findings.prompt.md             |  44 ++++
+ .../mission-type/steps/frame-question.prompt.md    |  33 +++
+ .../mission-type/steps/investigate.prompt.md       |  26 ++
+ .../mission-type/steps/publish-findings.prompt.md  |  25 ++
+ kitty-specs/first-01MB3Q4V/question.md             |   1 +
+ kitty-specs/first-01MB3Q4V/retrospective.yaml      |  51 ++++
+ kitty-specs/first-01MB3Q4V/tasks/.gitkeep          |   0
+ kitty-specs/first-01MB3Q4V/tasks/README.md         |  70 ++++++
+ kitty-specs/first-01MB3Q4V/tasks/WP01-line.md      |  21 ++
+ kitty-specs/first-01MB3Q4V/tasks/WP02-line.md      |  21 ++
+ kitty-specs/first-01MB3Q4V/tasks/WP03-line.md      |  21 ++
+ 39 files changed, 1175 insertions(+)
+ba1dfa5 supply
+ .../assets/evidence_cited_guard.py                 | 203 ++++++++++++++++
+ .../assets/evidence_cited_guard.py.asset.yaml      |   8 +
+ .../assets/opposed_review_guard.py                 | 261 +++++++++++++++++++++
+ .../assets/opposed_review_guard.py.asset.yaml      |   8 +
+ .../guards/evidence-cited.guard.yaml               |  10 +
+ .../guards/opposed-review-recorded.guard.yaml      |  25 ++
+ .../lifecycles/research-inquiry.lifecycle.yaml     |  68 ++++++
+ .../mission-types/research-inquiry/provenance.yaml |  10 +
+ .../research-inquiry.mission-type.yaml             | 121 ++++++++++
+ .../steps/challenge-findings.prompt.md             |  44 ++++
+ .../steps/frame-question.prompt.md                 |  33 +++
+ .../research-inquiry/steps/investigate.prompt.md   |  26 ++
+ .../steps/publish-findings.prompt.md               |  25 ++
+ 13 files changed, 842 insertions(+)
+ac54473 chore: initialize spec-kitty project
+ .claude/CLAUDE.md      | 17 +++++++++++++++
+ .claude/settings.json  | 24 +++++++++++++++++++++
+ .claudeignore          | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ .gitattributes         | 24 +++++++++++++++++++++
+ .gitignore             | 52 ++++++++++++++++++++++++++++++++++++++++++++
+ .kittify/config.yaml   | 12 +++++++++++
+ .kittify/metadata.yaml | 18 ++++++++++++++++
+ 7 files changed, 205 insertions(+)
+db987f2 start
+ README.md | 1 +
+ 1 file changed, 1 insertion(+)
+

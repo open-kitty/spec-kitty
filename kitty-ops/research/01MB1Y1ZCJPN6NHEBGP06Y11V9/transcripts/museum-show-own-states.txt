@@ -1,0 +1,15 @@
+(commit: start)
+mission-type show gave no revision:
+ Error: Error reading Mission Type 'museum-show-own-states': 
+museum-show-own-states.mission-type.yaml: 
+lifecycles/museum-piece-own-states.lifecycle.yaml: the states 'crated', 
+'hanging', 'hung', 'lit' cannot be recorded by this Core's status log (Events 12
+records approved, blocked, canceled, claimed, done, for_review, in_progress, 
+in_review, planned)
+ 
+(commit: connect and grant)
+
+## Create
+$ agent mission create first --mission-type <type>
+  exit 1
+  {"error_code": "LIFECYCLE_NOT_RECORDABLE", "error": "<type>.mission-type.yaml: lifecycles/museum-piece-own-states.lifecycle.yaml: the states 'crated', 'hanging', 'hung', 'lit' cannot be recorded by this Core's status log (Events 12 records approved, blocked, canceled, claimed, done, for_review, in_progress, in_review, planned)", "spec_kitty_version": "4.0.0rc10"}

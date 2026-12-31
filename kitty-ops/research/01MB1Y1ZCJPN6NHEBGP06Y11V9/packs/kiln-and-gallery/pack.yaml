@@ -1,0 +1,5 @@
+schema_version: '2.0'
+pack_id: 01MB1Y1ZKJ0000000000000001
+pack_version: 0.1.0
+name: kiln-and-gallery
+pack_drg: drg/fragment.yaml

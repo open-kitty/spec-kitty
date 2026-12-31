@@ -1,0 +1,56 @@
+schema_version: '1.0'
+id: glaze-trial-e
+title: Glaze trial
+description: Find out whether a glaze suits a clay body, by firing tiles until one holds or the glaze is given up.
+content: |-
+  A glaze trial has no work packages. A potter mixes a slip, fires a tile, reads the tile, and either mixes
+  again, seals the recipe or gives the glaze up.
+steps:
+- id: tasks-packages
+  title: Mix the slip
+  description: Write down what goes into the slip.
+  role: potter
+  prompt_path: steps/tasks-packages.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.slip.mixed
+    artifact_class: output
+    path_pattern: slip.md
+    blocking: true
+- id: fire-tile
+  title: Fire a tile
+  description: Fire one tile with the slip and keep the kiln log.
+  role: potter
+  prompt_path: steps/fire-tile.prompt.md
+  expected_input_artifacts:
+  - artifact_key: output.slip.mixed
+    path_pattern: slip.md
+    blocking: true
+  transitions:
+  - to: read-tile
+    event: cooled
+    guard:
+    - ref: kiln-log-signed
+  - to: tasks-packages
+    event: shattered
+- id: read-tile
+  title: Read the tile
+  description: Judge the tile.
+  role: critic
+  prompt_path: steps/read-tile.prompt.md
+  transitions:
+  - to: seal-recipe
+    event: holds
+  - to: tasks-packages
+    event: crazed
+  - to: end
+    event: given_up
+- id: seal-recipe
+  title: Seal the recipe
+  description: Write the recipe that held.
+  role: potter
+  prompt_path: steps/seal-recipe.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.recipe.sealed
+    artifact_class: output
+    path_pattern: recipe.md
+    blocking: true

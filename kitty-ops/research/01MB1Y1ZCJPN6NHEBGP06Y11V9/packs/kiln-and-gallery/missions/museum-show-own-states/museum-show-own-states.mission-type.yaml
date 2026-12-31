@@ -1,0 +1,65 @@
+schema_version: '1.0'
+id: museum-show-own-states
+title: Museum show
+description: Hang the pieces of a show, keep watch over a quiet night, and open the doors.
+content: |-
+  Each piece is a Work Package. The show's own steps are not the pieces' states: the night watch comes after the
+  hanging whatever state the pieces are in, and a cold night sends the show back to the hanging.
+work_package_lifecycle:
+  lifecycle: museum-piece-own-states
+steps:
+- id: choose-pieces
+  title: Choose the pieces
+  description: Write one work package for each piece.
+  role: curator
+  prompt_path: steps/choose-pieces.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.pieces.chosen
+    artifact_class: output
+    path_pattern: tasks/WP*.md
+    blocking: true
+- id: hang-pieces
+  title: Hang the pieces
+  description: Hang each piece.
+  role: rigger
+  prompt_path: steps/hang-pieces.prompt.md
+  work_package_moves:
+  - transition: {from: crated, to: hanging}
+  - transition: {from: hanging, to: hung}
+  completes_when:
+    work_packages_in: [hung, lit]
+- id: night-watch
+  title: Night watch
+  description: Sit with the show for a night and log the humidity.
+  role: warden
+  prompt_path: steps/night-watch.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.watch.logged
+    artifact_class: output
+    path_pattern: watch.md
+    blocking: true
+  transitions:
+  - to: judge-light
+    event: dry
+  - to: hang-pieces
+    event: damp
+- id: judge-light
+  title: Judge the light
+  description: Judge how each piece is lit.
+  role: critic
+  prompt_path: steps/judge-light.prompt.md
+  work_package_moves:
+  - transition: {from: hung, to: lit}
+  - transition: {from: hung, to: hanging}
+  completes_when:
+    work_packages_in: [lit]
+- id: open-doors
+  title: Open the doors
+  description: Write the notice and open.
+  role: curator
+  prompt_path: steps/open-doors.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.notice.posted
+    artifact_class: output
+    path_pattern: notice.md
+    blocking: true
