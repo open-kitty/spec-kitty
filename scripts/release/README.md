@@ -277,7 +277,7 @@ python -m pip install --upgrade --pre \
   --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
 # or pin an exact build
 python -m pip install --upgrade \
-  --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+  --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 ```
 
 Versions up to 4.0.0rc8 are also on PyPI; later versions are only on GitHub Releases and the

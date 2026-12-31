@@ -1,6 +1,6 @@
 ---
 title: Upgrade the Spec Kitty CLI
-description: Upgrade the Spec Kitty CLI to the 4.x release candidate, verify the installed binary, and know when project migrations are still required.
+description: Upgrade the Spec Kitty CLI to 4.0, verify the installed binary, and know when project migrations are still required.
 doc_status: active
 kind: How-To
 updated: '2026-12-31T00:00:00Z'
@@ -22,13 +22,13 @@ Upgrade the `spec-kitty` binary to a newer release. This page covers the CLI its
 
 ## Quick reference
 
-> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc11` pin in the install commands on this page selects the release candidate; keep it.
+> **4.0 is not on PyPI.** pip or pipx without the release index installs 3.2.7 from PyPI, which has no `consolidate` command. Keep the index option in the install commands on this page.
 
 | Install method | Upgrade command |
 |---|---|
-| pipx | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"` |
-| uv tool | `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` |
-| pip (in venv) | `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` |
+| pipx | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"` |
+| uv tool | `uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"` |
+| pip (in venv) | `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"` |
 
 Let the CLI tell you which one applies:
 
@@ -46,14 +46,14 @@ operations remain standalone; combining them with `--cli`, `--project` or
 ## pipx
 
 ```bash
-pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
+pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"
 ```
 
 `--force` also repairs a corrupted install.
 
 For 4.0.0rc9 or earlier, with any installer, use the
 [rollback commands](uninstall.md#1-reinstall-the-previous-cli-version). To pin a later version, replace `<version>`
-with a released version such as `4.0.0rc11`:
+with a released version such as `4.0.0`:
 
 ```bash
 pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" 'spec-kitty-cli==<version>'
@@ -62,7 +62,7 @@ pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/
 ## uv tool
 
 ```bash
-uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 ```
 
 Or reinstall pinned:
@@ -76,7 +76,7 @@ uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ 
 Activate the venv first, then:
 
 ```bash
-pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 ```
 
 Or pin a version:
@@ -89,7 +89,7 @@ pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/
 
 ```bash
 spec-kitty --version
-# spec-kitty-cli version 4.0.0rc11
+# spec-kitty-cli version 4.0.0
 ```
 
 If `--version` still reports the old number after an upgrade, your shell PATH is picking up a different install. Run `which spec-kitty` (or `where.exe spec-kitty` on Windows) and remove or correct the stale entry.
@@ -108,7 +108,7 @@ When a newer CLI version is available on the release index, spec-kitty prints a 
 
 ## Troubleshooting
 
-**`pipx upgrade` says "already at latest" but a newer version is released** — Your pipx cache is stale. Run `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"`.
+**`pipx upgrade` says "already at latest" but a newer version is released** — Your pipx cache is stale. Run `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"`.
 
 **`uv tool upgrade` fails with "tool not installed"** — You installed via pipx, not uv. Use the matching upgrade command for your original install method.
 

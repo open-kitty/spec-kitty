@@ -150,8 +150,8 @@ message names the supply command.
   `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
   The grant is a file in the repository, so anyone who checks it out has it too. Spec Kitty prints a warning before
   each run, naming the pack, the script and that file.
-- **The `software-dev` of Open Packs v0.5.0 and later needs Spec Kitty 4.0.0rc10 or later.** From v0.5.0
-  (foundation 5.0.0) it references the `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with
+- **The `software-dev` of Open Packs v0.5.0 and later needs Spec Kitty 4.0.** From v0.5.0
+  (foundation 5.0.0) it references the `work-package` lifecycle, which releases before 4.0 refuse with
   `MISSION_DEFINITION_UNSUPPORTED_FIELD` naming `work_package_lifecycle`. With those releases, supply `software-dev`
   from Open Packs v0.4.0.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step

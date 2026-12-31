@@ -64,8 +64,8 @@ def test_a_pin_is_read_and_a_placeholder_is_not(line: str, expected: list[str]) 
 
 def test_the_snapshot_names_real_releases_and_no_yanked_or_missing_one() -> None:
     versions = released_versions()
-    assert {"3.2.7", "4.0.0rc8", "4.0.0rc9"} <= versions  # non-vacuity
-    assert not {"4.0.0", "3.2.6rc3", "4.1.5", "4.2.0a1"} & versions  # never published, or yanked
+    assert {"3.2.7", "4.0.0rc8", "4.0.0rc9", "4.0.0"} <= versions  # non-vacuity
+    assert not {"3.2.6rc3", "4.1.5", "4.2.0a1"} & versions  # never published, or yanked
 
 
 def test_no_living_page_pins_an_unreleased_cli_version() -> None:

@@ -64,22 +64,21 @@ index.
 As a tool:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter]==4.0.0rc11"
+uv tool install --index https://open-kitty.github.io/spec-kitty/simple/ \
+  "spec-kitty-cli[charter]==4.0.0"
 ```
 
 Into an existing virtual environment (activate it first, or pass `--python <path>`):
 
 ```bash
-uv pip install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter]==4.0.0rc11"
+uv pip install --index https://open-kitty.github.io/spec-kitty/simple/ \
+  "spec-kitty-cli[charter]==4.0.0"
 ```
 
 uv checks the client wheel against the `#sha256` the index lists, which is the checksum Charter's
-`v0.3.0` release records. `spec-kitty --version` then reports `4.0.0rc11`.
+`v0.3.0` release records. `spec-kitty --version` then reports `4.0.0`.
 
-`--prerelease=if-necessary-or-explicit` admits a pre-release only where a requirement asks for one (the client's exact
-pin) or where no final release fits. `--prerelease=allow` admits pre-releases of every dependency, for example a
+Do not add `--prerelease=allow`: it admits pre-releases of every dependency, for example a
 development build of `httpx` without the `socks` extra Spec Kitty declares.
 
 Do not install the extra with pip or pipx. The client, `openkitty-charter-client`, is served only by the
