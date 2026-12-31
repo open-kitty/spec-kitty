@@ -2,6 +2,7 @@
 
 The recorded lifecycle's ``review-independent`` guard counts every review claim since the work
 last restarted, so a claim by the implementer blocks every later approval. Real CLI, isolated HOME.
+Who is refused is tested in ``tests/status/test_review_claim_refusal.py``.
 """
 
 from __future__ import annotations
@@ -43,15 +44,8 @@ def _printed(output: str) -> list[list[str]]:
     return [shlex.split(line)[1:] for line in output.replace("<reason-file>", "why.md").splitlines() if line.startswith("  spec-kitty ")]
 
 
-def test_only_a_reviewer_who_could_approve_claims_and_each_gets_their_own_commands(tmp_path: Path) -> None:
+def test_claimed_is_said_once_and_each_reviewer_gets_their_own_commands(tmp_path: Path) -> None:
     mission = _handed_in(tmp_path, _PEDRO)
-    before = status_rows(mission.feature_dir)
-
-    own = _review(mission, _PEDRO)
-
-    assert own.returncode == 1 and "REVIEW_CLAIM_NOT_SEPARATED" in own.stdout, own.stdout
-    assert "must claim this review" in own.stdout and "move-task" not in own.stdout
-    assert status_rows(mission.feature_dir) == before
 
     assert _CLAIMED in _review(mission, _RENATA).stdout
     resumed = _review(mission, _RENATA)
