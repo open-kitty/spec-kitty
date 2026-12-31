@@ -203,6 +203,19 @@ jobs:
           EOF
           python verify_isolation.py
 
+      # The pinned services (#6590, #6904, #6915): fetch and sha256-verify this host's pinned assets
+      # (the read service's native build, ~95 MB once per release, plus the extras), then prove the
+      # cache equals the pins. A digest mismatch exits 1 here, before anything is built. The CLI wheel
+      # ships the pins only, never a service binary (ADR 2026-10-29-1 D-4; asserted in "Verify wheel
+      # contents"). Direct script calls, not the sync-services composite action: the "wire it now"
+      # ratchet in tests/ci/test_sync_services.py is about the jobs that run the service conformance suites.
+      # Before the tests: tests/release starts the real services, and the test harness never downloads them.
+      - name: Fetch and verify the pinned services (fail-closed on drift)
+        run: PYTHONPATH=src uv run --frozen --no-sync python scripts/sync_services.py --service all
+
+      - name: Verify the cached services equal their pins
+        run: PYTHONPATH=src uv run --frozen --no-sync python scripts/sync_services.py --service all --check
+
       - name: Run tests
         run: |
           # Main CI owns the broad module matrix. The tag-time release workflow
@@ -226,18 +239,6 @@ jobs:
             echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
           fi
         shell: bash
-
-      # The pinned services (#6590, #6904, #6915): fetch and sha256-verify this host's pinned assets
-      # (the read service's native build, ~95 MB once per release, plus the extras), then prove the
-      # cache equals the pins. A digest mismatch exits 1 here, before anything is built. The CLI wheel
-      # ships the pins only, never a service binary (ADR 2026-10-29-1 D-4; asserted in "Verify wheel
-      # contents"). Direct script calls, not the sync-services composite action: the "wire it now"
-      # ratchet in tests/ci/test_sync_services.py is about the jobs that run the service conformance suites.
-      - name: Fetch and verify the pinned services (fail-closed on drift)
-        run: PYTHONPATH=src uv run --frozen --no-sync python scripts/sync_services.py --service all
-
-      - name: Verify the cached services equal their pins
-        run: PYTHONPATH=src uv run --frozen --no-sync python scripts/sync_services.py --service all --check
 
       - name: Build distributions
         run: python -m build
