@@ -47,8 +47,8 @@ title: "line {wp}"
 dependencies: []
 subtasks: []
 owned_files:
-  - "inquiries/{wp}.md"
-authoritative_surface: "inquiries/"
+  - "kitty-specs/{slug}/inquiries/{wp}.md"
+authoritative_surface: "kitty-specs/{slug}/inquiries/"
 ---
 
 # Line of inquiry {wp}
@@ -133,7 +133,7 @@ def _frame(scratch: _Scratch) -> None:
     scratch.write("tasks.md", _TASKS)
     for wp in ("WP01", "WP02"):
         scratch.write(f"inquiries/{wp}.md", f"# {wp}\n")
-        scratch.write(f"tasks/{wp}-line.md", _WP.format(wp=wp))
+        scratch.write(f"tasks/{wp}-line.md", _WP.format(wp=wp, slug=scratch.slug))
     scratch.commit_all("frame the question")
 
 

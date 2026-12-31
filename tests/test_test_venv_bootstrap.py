@@ -589,9 +589,10 @@ source = { editable = "." }
     assert lock_pin_constraints(tmp_path / "absent.lock") == []
 
 
-def test_lock_pin_constraints_cover_the_repo_events_pin() -> None:
+def test_lock_pin_constraints_cover_the_repo_events_clients() -> None:
     pins = lock_pin_constraints(root_conftest.REPO_ROOT / "uv.lock")
-    assert any(pin.startswith("spec-kitty-events==") for pin in pins)
+    for client in ("openkitty-events-mission-status-client", "openkitty-events-mission-write-client"):
+        assert any(pin.startswith(f"{client}==") for pin in pins), client
 
 
 def test_project_index_urls_reads_declared_indexes_in_order(tmp_path: Path) -> None:
@@ -615,8 +616,8 @@ url = "https://second.example/simple/"
     assert project_index_urls(tmp_path / "absent.toml") == []
 
 
-def test_test_venv_install_reaches_the_release_index_serving_the_events_pin() -> None:
-    """The pinned spec-kitty-events is served only by the release index, so the install must name it."""
+def test_test_venv_install_reaches_the_release_index_serving_the_events_clients() -> None:
+    """The Events clients are served only by the release index, so the install must name it."""
     urls = project_index_urls(root_conftest.REPO_ROOT / "pyproject.toml")
     assert "https://open-kitty.github.io/spec-kitty/simple/" in urls
 

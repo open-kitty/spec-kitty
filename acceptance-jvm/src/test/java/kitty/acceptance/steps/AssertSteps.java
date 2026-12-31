@@ -172,7 +172,7 @@ public final class AssertSteps {
         assertThat(result.exitCode()).as("Exit code of consolidate:%n%s", result).isNotZero();
         String refusal = flowed(output());
         assertThat(refusal).as("The refusal from consolidate:%n%s", result).contains("not merge-ready");
-        assertThat(refusal).as("The refusal from consolidate:%n%s", result).contains("missing review approval");
+        assertThat(refusal).as("The refusal from consolidate:%n%s", result).contains("not accepted");
         assertThat(refusal).as("The refusal from consolidate names %s:%n%s", wp, result).contains(wp);
     }
 
