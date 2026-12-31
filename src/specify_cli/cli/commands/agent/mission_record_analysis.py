@@ -225,13 +225,14 @@ def _enforce_analysis_report_write_preflight(
         dirty_paths = [*dirt.own, *blocking_outside]
         foreign = tuple(path for path in dirt.foreign if path not in blocking_outside)
     if dirty_paths:
+        remedy = _dirty_remedy(repo_root, dirty_paths, mission_slug)
         payload = {
             _PAYLOAD_KEY_SUCCESS: False,
             "error_code": "DIRTY_WORKTREE",
             _PAYLOAD_KEY_ERROR: "Refusing to record analysis report with pre-existing dirty working tree.",
             "dirty_paths": dirty_paths,
             "remediation": [
-                "Commit or stash the listed paths, then rerun /spec-kitty.analyze.",
+                remedy,
                 "Spec Kitty's own bookkeeping files, such as decisions/index.json.lock, are never listed here; do not commit them.",
             ],
         }
@@ -241,6 +242,7 @@ def _enforce_analysis_report_write_preflight(
             console.print(f"{_RED_ERROR_PREFIX}{payload[_PAYLOAD_KEY_ERROR]}")
             for path in dirty_paths:
                 console.print(f"  - {path}")
+            console.print(remedy, markup=False, soft_wrap=True)
         raise typer.Exit(1)
 
     # T014 / WP02 / FR-001: protected-branch check removed here.
@@ -252,6 +254,16 @@ def _enforce_analysis_report_write_preflight(
     # the subsequent commit_for_mission call stages the written artifact on
     # the coordination worktree before committing.
     return foreign
+
+
+def _dirty_remedy(repo_root: Path, dirty_paths: list[str], mission_slug: str | None) -> str:
+    """What to do about *dirty_paths*: the committing command when they are this Mission's decision ledger (#8804)."""
+    from specify_cli.coordination.decision_ledger_commit import decision_ledger_commit_line
+
+    commit_line = decision_ledger_commit_line(dirty_paths, checkout=repo_root, mission_slug=mission_slug) if mission_slug else None
+    if commit_line is None:
+        return "Commit or stash the listed paths, then rerun /spec-kitty.analyze."
+    return f"The listed paths are this Mission's decision records. Commit them with `{commit_line}`, then rerun /spec-kitty.analyze."
 
 
 def _material_input_paths(repo_root: Path, mission_slug: str) -> frozenset[str] | None:
