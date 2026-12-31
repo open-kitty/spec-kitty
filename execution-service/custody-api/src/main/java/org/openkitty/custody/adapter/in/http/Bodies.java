@@ -10,6 +10,8 @@ import org.openkitty.custody.domain.Model.Artefact;
 import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Change;
 import org.openkitty.custody.domain.Model.Draft;
+import org.openkitty.custody.domain.HandleLadder;
+import org.openkitty.custody.domain.Model.HandleAsked;
 import org.openkitty.custody.domain.Model.Holder;
 import org.openkitty.custody.domain.Model.MaterialState;
 import org.openkitty.custody.domain.Model.Revision;
@@ -58,6 +60,7 @@ final class Bodies {
     Map<String, Object> links = links();
     links.put(SELF, Hrefs.link(Hrefs.root()));
     links.put("undertakings", Hrefs.link(Hrefs.undertakings()));
+    links.put("undertakings-by-handle", Hrefs.template(Hrefs.undertakingsByHandle()));
     links.put("handshake", Hrefs.link(Hrefs.service("handshake")));
     links.put("health", Hrefs.link(Hrefs.service("health")));
     links.put("build", Hrefs.link(Hrefs.service("build")));
@@ -128,13 +131,22 @@ final class Bodies {
 
   static Map<String, Object> page(UndertakingPage page, int pageSize, Optional<String> cursor, boolean workingDrafts) {
     Map<String, Object> links = links();
-    links.put(SELF, Hrefs.link(Hrefs.undertakings(pageSize, cursor)));
-    page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.undertakings(pageSize, Optional.of(next)))));
+    Optional<String> handle = page.handle().map(HandleAsked::given);
+    links.put(SELF, Hrefs.link(Hrefs.undertakings(pageSize, cursor, handle)));
+    page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.undertakings(pageSize, Optional.of(next), handle))));
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("items", page.items().stream().map(summary -> summary(summary, workingDrafts)).toList());
     body.put("incompleteRefs", page.incompleteRefs());
     body.put("next", orNull(page.next()));
+    body.put("handle", orNull(page.handle().map(Bodies::handle)));
     body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> handle(HandleAsked asked) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("given", asked.given());
+    body.put("matchedBy", orNull(asked.matchedBy().map(HandleLadder.Level::wire)));
     return body;
   }
 

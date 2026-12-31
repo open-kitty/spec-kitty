@@ -5,10 +5,12 @@ get:
   description: >-
     Every undertaking held by the tip of a local or remote-tracking branch, by identity, newest
     identity first, with where its current material is. Nothing depends on which branch is checked
-    out or where the caller runs. Follow the page's `next` link for the next page.
+    out or where the caller runs. Follow the page's `next` link for the next page. With `handle`, only
+    the undertakings that answer to that text, and how it was read.
   parameters:
     - $ref: ../parameters/PageSize.yaml
     - $ref: ../parameters/PageCursor.yaml
+    - $ref: ../parameters/Handle.yaml
   responses:
     '200':
       description: One page of undertakings.
@@ -19,6 +21,8 @@ get:
           examples:
             first:
               $ref: ../examples/UndertakingPage.first.yaml
+            byHandle:
+              $ref: ../examples/UndertakingPage.by-handle.yaml
     '400':
       $ref: ../responses/BadRequest.yaml
     '401':

@@ -43,6 +43,7 @@ value:
         href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/workspaces
   incompleteRefs: []
   next: 4BQC4TQHETMTYD9938G4ZQ878K
+  handle: null
   _links:
     self:
       href: /api/v1/undertakings?pageSize=2

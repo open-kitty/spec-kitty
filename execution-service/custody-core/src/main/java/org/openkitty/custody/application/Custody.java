@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -42,6 +43,8 @@ import org.openkitty.custody.domain.Model.Artefact;
 import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Content;
 import org.openkitty.custody.domain.Model.Draft;
+import org.openkitty.custody.domain.HandleLadder;
+import org.openkitty.custody.domain.Model.HandleAsked;
 import org.openkitty.custody.domain.Model.Holder;
 import org.openkitty.custody.domain.Model.MaterialState;
 import org.openkitty.custody.domain.Model.Revision;
@@ -112,6 +115,27 @@ public final class Custody implements UndertakingCustody {
       this.contested = contested;
       this.unidentified = unidentified;
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
+    }
+
+    /**
+     * By identity, every name a readable branch tip gives the undertaking: the handle its record names and the name of the
+     * directory that holds it. The two differ when a directory was renamed or numbered without its record; Core's resolver
+     * reads the directory's name, so both answer. Read from what the index already holds.
+     */
+    Map<String, Set<String>> names() {
+      Map<String, Set<String>> names = new HashMap<>();
+      states.forEach(
+          (id, held) ->
+              names.put(
+                  id,
+                  held.stream()
+                      .flatMap(state -> Stream.of(state.located().record().handle(), directoryName(state.located().path())))
+                      .collect(Collectors.toSet())));
+      return names;
+    }
+
+    private static String directoryName(String path) {
+      return path.substring(path.lastIndexOf('/') + 1);
     }
 
     boolean contested(String undertakingId, String ref) {
@@ -259,14 +283,16 @@ public final class Custody implements UndertakingCustody {
   }
 
   @Override
-  public UndertakingPage undertakings(int pageSize, Optional<String> cursor) {
+  public UndertakingPage undertakings(int pageSize, Optional<String> cursor, Optional<String> handle) {
     if (cursor.filter(given -> !UNDERTAKING_ID.matcher(given).matches()).isPresent()) {
       throw CustodyException.of(Code.PAGE_CURSOR_INVALID, "the cursor is not one this service issued");
     }
     Snapshot snapshot = snapshot();
+    Optional<HandleLadder.Answer> named = handle.map(given -> HandleLadder.ask(given, snapshot.names()));
+    List<String> listed = named.map(HandleLadder.Answer::identities).orElse(snapshot.newestFirst);
     List<UndertakingSummary> items = new ArrayList<>();
     Optional<String> next = Optional.empty();
-    for (String id : snapshot.newestFirst) {
+    for (String id : listed) {
       if (cursor.filter(given -> id.compareTo(given) >= 0).isPresent()) {
         continue;
       }
@@ -276,7 +302,7 @@ public final class Custody implements UndertakingCustody {
       }
       items.add(summary(snapshot, id));
     }
-    return new UndertakingPage(items, next, snapshot.incomplete());
+    return new UndertakingPage(items, next, snapshot.incomplete(), handle.map(given -> new HandleAsked(given, named.orElseThrow().level())));
   }
 
   @Override

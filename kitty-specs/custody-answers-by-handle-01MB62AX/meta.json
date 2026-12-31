@@ -1,0 +1,42 @@
+{
+  "accept_commit": "eb2430ad975fe33d579db7f9b88538debcaf8478",
+  "acceptance_history": [
+    {
+      "accept_commit": "eb2430ad975fe33d579db7f9b88538debcaf8478",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-31T13:35:39.781829+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "ea03159e08b1c369b077478716e391e815548c83"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-31T13:35:39.781829+00:00",
+  "accepted_by": "claude",
+  "accepted_from_commit": "ea03159e08b1c369b077478716e391e815548c83",
+  "create_return_branch": "main",
+  "created_at": "2026-12-31T12:48:56.999961+00:00",
+  "flattened": false,
+  "friendly_name": "custody answers by handle",
+  "mid8": "01MB62AX",
+  "mission_base_sha": "10c3ea6b9f1b94c5a855ed3c4c414452cf7a0f33",
+  "mission_branch": "kitty/mission-custody-answers-by-handle-01MB62AX",
+  "mission_id": "01MB62AXGZH4BZFV6J1YMB1MFN",
+  "mission_number": 274,
+  "mission_slug": "custody-answers-by-handle-01MB62AX",
+  "mission_type": "software-dev",
+  "purpose_context": "This mission advances custody answers by handle on main so stakeholders can track the work from mission creation onward.",
+  "purpose_tldr": "custody answers by handle",
+  "slug": "custody-answers-by-handle-01MB62AX",
+  "target_branch": "main",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": true,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

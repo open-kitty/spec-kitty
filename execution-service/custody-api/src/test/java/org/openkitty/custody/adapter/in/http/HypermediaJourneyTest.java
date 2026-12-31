@@ -76,7 +76,7 @@ class HypermediaJourneyTest {
         // The one address a consumer knows.
         JsonNode api = service.json("");
         assertThat(service.json("/")).isEqualTo(api);
-        assertThat(api.get("_links").propertyNames()).containsExactly("self", "undertakings", "handshake", "health", "build", "service-desc");
+        assertThat(api.get("_links").propertyNames()).containsExactly("self", "undertakings", "undertakings-by-handle", "handshake", "health", "build", "service-desc");
         assertThat(service.followJson(link(api, "self"))).isEqualTo(api);
         assertThat(api.get("capabilities").get("workingDrafts").asBoolean()).isTrue();
         assertThat(service.endpoint.get("working_drafts").asBoolean()).isTrue();

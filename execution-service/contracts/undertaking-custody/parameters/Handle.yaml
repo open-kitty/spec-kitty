@@ -1,0 +1,13 @@
+name: handle
+in: query
+description: >-
+  What a person or a tool calls an undertaking: its identity, the start of its identity (8 to 25
+  characters), its handle or the name of its directory, either without the number or the identity
+  part it carries, or its number. A value that is empty, longer than 128 characters or holds a
+  control character is refused (`400 parameter_invalid`). The answer holds only the undertakings that answer to it, and says in `handle.matchedBy`
+  which of these it was read as. Several items mean the text is ambiguous; none means nobody
+  answers to it. The API root's `undertakings-by-handle` relation is the template for it.
+schema:
+  type: string
+  minLength: 1
+  maxLength: 128

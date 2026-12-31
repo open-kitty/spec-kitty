@@ -1,0 +1,89 @@
+{
+  "mission_slug": "custody-answers-by-handle-01MB62AX",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "GET /undertakings?handle= answers with the undertakings the handle names, on a repository whose Missions are read from branch tips",
+      "proof_type": "automated_test",
+      "evidence": "execution-service/custody-api/src/test/java/org/openkitty/custody/adapter/in/http/HandleJourneysTest.java",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:32.108284+00:00",
+      "notes": "./gradlew build in execution-service at f43dadae33: 187 tests, 0 failures (run by the implementer and by the cycle-2 reviewer)"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "The levels are asked most specific first and the first that names anything answers",
+      "proof_type": "automated_test",
+      "evidence": "execution-service/custody-core/src/test/java/org/openkitty/custody/domain/HandleLadderTest.java",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:33.089338+00:00",
+      "notes": "./gradlew build in execution-service at f43dadae33: 187 tests, 0 failures (run by the implementer and by the cycle-2 reviewer)"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "The answer says which level matched, or null when none did",
+      "proof_type": "automated_test",
+      "evidence": "execution-service/custody-api/src/test/java/org/openkitty/custody/adapter/in/http/HandleJourneysTest.java",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:33.975826+00:00",
+      "notes": "./gradlew build in execution-service at f43dadae33: 187 tests, 0 failures (run by the implementer and by the cycle-2 reviewer); wire values validated against the contract by RunningService"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Every undertaking a handle names at the answering level is returned; the service never chooses",
+      "proof_type": "automated_test",
+      "evidence": "execution-service/custody-api/src/test/java/org/openkitty/custody/adapter/in/http/HandleJourneysTest.java",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:34.874538+00:00",
+      "notes": "./gradlew build in execution-service at f43dadae33: 187 tests, 0 failures (run by the implementer and by the cycle-2 reviewer); journeys for 012 and 01KFFFFF, and paging of an ambiguous answer"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "An empty, over-long or control-character handle is refused with 400 parameter_invalid",
+      "proof_type": "automated_test",
+      "evidence": "execution-service/custody-api/src/test/java/org/openkitty/custody/adapter/in/http/HandleJourneysTest.java",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:35.776245+00:00",
+      "notes": "./gradlew build in execution-service at f43dadae33: 187 tests, 0 failures (run by the implementer and by the cycle-2 reviewer); aHandleThatCannotBeOneIsRefused"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Contract 0.4.0 carries the parameter, HandleAnswer, MatchLevel, the templated relation, an example and the changelog",
+      "proof_type": "code_review",
+      "evidence": "execution-service/contracts/undertaking-custody/CHANGELOG.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:36.672202+00:00",
+      "notes": "Read by two reviewers; answers are validated against the bundled contract in the journeys"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "The comparison with Core's resolver on Core's repository is recorded with every difference explained",
+      "proof_type": "manual_qa",
+      "evidence": "execution-service/docs/handle-parity-2026-12-31.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:37.566209+00:00",
+      "notes": "Run three times with the same counts (implementer, two reviewers): 4318 asked, 3479 equal, 839 different, 0 unexplained"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "next-extractions.md says what the increment adds and what still blocks moving a Core caller",
+      "proof_type": "code_review",
+      "evidence": "execution-service/docs/next-extractions.md",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T13:35:38.456096+00:00",
+      "notes": "Read by the cycle-2 reviewer against C-003: ES-3 and ES-8 stated as open"
+    }
+  ],
+  "negative_invariants": []
+}

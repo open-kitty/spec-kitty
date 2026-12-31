@@ -1,0 +1,646 @@
+schema_version: '1.0'
+id: software-dev
+title: Software Development
+description: Build software through a structured, charter-governed workflow from specification
+  to acceptance
+requires_substantive_spec: true
+expected_output_artifacts:
+- artifact_key: evidence.research
+  path_pattern: research.md
+  blocking: false
+  artifact_class: evidence
+- artifact_key: evidence.gap-analysis
+  path_pattern: gap-analysis.md
+  blocking: false
+  artifact_class: evidence
+- artifact_key: evidence.quickstart
+  path_pattern: quickstart.md
+  blocking: false
+  artifact_class: evidence
+- artifact_key: evidence.data-model
+  path_pattern: data-model.md
+  blocking: false
+  artifact_class: evidence
+- artifact_key: evidence.contracts
+  path_pattern: contracts/
+  blocking: false
+  artifact_class: evidence
+- artifact_key: runtime.charter-lint.decay
+  path_pattern: lint-report.json
+  blocking: false
+  artifact_class: runtime
+steps:
+- id: discovery
+  title: Discovery & Research
+  description: Research technologies and best practices
+  prompt_path: steps/discovery.prompt.md
+- id: specify
+  title: Specification
+  description: Define user scenarios and acceptance criteria
+  prompt_path: steps/specify.prompt.md
+  guidelines_path: steps/specify.guidelines.md
+  expected_output_artifacts:
+  - artifact_key: input.spec.main
+    path_pattern: spec.md
+    blocking: true
+    artifact_class: input
+    template_path: templates/spec-template.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action specify --json
+    inputs: []
+  - id: capture-intent
+    description: Conduct or verify the human discovery interview, then capture confirmed
+      user intent
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_010
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_010/meta
+      - id: DIRECTIVE_037
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_037/meta
+  - id: map-examples
+    description: Capture concrete rules, examples, and open questions for the behavior
+      slice
+    inputs: []
+    delegatesTo:
+      kind: procedure
+      candidates:
+      - id: example-mapping-workshop
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/procedure/example-mapping-workshop/meta
+  - id: validate-requirements
+    description: Validate requirements against spec fidelity rules
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: requirements-validation-workflow
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/requirements-validation-workflow/meta
+  - id: document-decisions
+    description: Record any design decisions made during specification
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_003
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_003/meta
+  - id: write-spec
+    description: Write spec.md to kitty-specs/{mission_slug}/
+    command: Write spec.md in kitty-specs/{mission_slug}/
+    inputs: []
+  - id: commit-spec
+    description: Commit the specification to the planning branch the CLI reports
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_029
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_029/meta
+      - id: DIRECTIVE_033
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_033/meta
+- id: plan
+  title: Implementation Planning
+  description: Design technical architecture
+  prompt_path: steps/plan.prompt.md
+  guidelines_path: steps/plan.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.main
+    path_pattern: spec.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.plan.main
+    path_pattern: plan.md
+    blocking: true
+    artifact_class: output
+    template_path: templates/plan-template.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action plan --json
+    inputs: []
+  - id: read-spec
+    description: Read and understand the mission specification
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_010
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_010/meta
+  - id: design-architecture
+    description: Design the implementation architecture and component breakdown
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: requirements-validation-workflow
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/requirements-validation-workflow/meta
+      - id: adr-drafting-workflow
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/adr-drafting-workflow/meta
+  - id: document-decisions
+    description: Record architectural decisions as ADRs
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_003
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_003/meta
+  - id: supply-chain-security-check
+    description: 'Surface install-time and dependency supply-chain risk, per DIRECTIVE_051
+      and the supply-chain-install-safety tactic, for any dependency the plan introduces
+      or upgrades. Visibility and evidence are required: an unexamined default is
+      a gap, not a pass.'
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: supply-chain-install-safety
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/supply-chain-install-safety/meta
+  - id: write-plan
+    description: Write plan.md to kitty-specs/{mission_slug}/
+    command: Write plan.md in kitty-specs/{mission_slug}/
+    inputs: []
+  - id: commit-plan
+    description: Commit the plan to the planning branch the CLI reports
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_029
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_029/meta
+      - id: DIRECTIVE_033
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_033/meta
+- id: tasks
+  title: Task Breakdown
+  description: Create task breakdown, work package prompts, and finalized dependencies
+  prompt_path: steps/tasks.prompt.md
+  guidelines_path: steps/tasks.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.main
+    path_pattern: spec.md
+    blocking: true
+  - artifact_key: output.plan.main
+    path_pattern: plan.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.tasks.list
+    path_pattern: tasks.md
+    blocking: true
+    artifact_class: output
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+    artifact_class: output
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action tasks --json
+    inputs: []
+  - id: outline
+    description: Produce tasks.md with the work packages translated from implementation
+      concerns in the plan
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: problem-decomposition
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/problem-decomposition/meta
+      - id: requirements-validation-workflow
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/requirements-validation-workflow/meta
+  - id: packages
+    description: Generate individual tasks/WP##.md prompt files
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_010
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_010/meta
+      - id: DIRECTIVE_024
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_024/meta
+  - id: finalize
+    description: Validate dependencies and finalize WP metadata
+    command: spec-kitty agent mission finalize-tasks
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_024
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_024/meta
+- id: analyze
+  title: Analysis
+  description: Cross-artifact consistency analysis, recorded as a current analysis
+    report
+  prompt_path: steps/analyze.prompt.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.main
+    path_pattern: spec.md
+    blocking: true
+  - artifact_key: output.plan.main
+    path_pattern: plan.md
+    blocking: true
+  - artifact_key: output.tasks.list
+    path_pattern: tasks.md
+    blocking: true
+- id: implement
+  title: Implementation
+  description: Execute implementation
+  role: implementer
+  prompt_path: steps/implement.prompt.md
+  guidelines_path: steps/implement.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action implement --json
+    inputs: []
+  - id: workspace
+    description: Create or enter the work package workspace
+    inputs: []
+    delegatesTo:
+      kind: toolguide
+      candidates:
+      - id: execution-lanes
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/toolguide/execution-lanes/meta
+    guidance: 'The execution-lanes toolguide describes the only supported git worktree
+      mechanism. Spec Kitty chooses the topology at `finalize-tasks` by Mission size:
+      small Missions run `single_branch` in the write checkout, and lane topologies
+      use the lane worktrees that `spec-kitty agent action implement` allocates. Do
+      not create or reuse a lane worktree by hand.'
+  - id: branching-paradigm
+    description: Apply trunk-based development when selected by the project charter
+    inputs: []
+    delegatesTo:
+      kind: paradigm
+      candidates:
+      - id: trunk-based
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/paradigm/trunk-based/meta
+    guidance: Use this branch-management paradigm for trunk-based and shared-branch
+      CI workflows. Skip it when the charter selects the Git Flow procedure instead.
+  - id: branching-procedure
+    description: Apply Git Flow when the project charter selects that branching workflow
+    inputs: []
+    delegatesTo:
+      kind: procedure
+      candidates:
+      - id: git-flow
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/procedure/git-flow/meta
+    guidance: Skip this step unless the project charter selects Git Flow. Follow its
+      feature, release, and hotfix branch workflow instead of trunk-based branching.
+  - id: execute
+    description: Implement the work package according to the prompt file
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: tdd-red-green-refactor
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/tdd-red-green-refactor/meta
+      - id: acceptance-test-first
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/acceptance-test-first/meta
+      - id: change-apply-smallest-viable-diff
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/change-apply-smallest-viable-diff/meta
+  - id: supply-chain-security-check
+    description: Run the supply-chain-install-safety tactic's checklist, per DIRECTIVE_051,
+      for any dependency added or changed during implementation, before the standard
+      quality gate. Record the evidence for every control the directive names.
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: supply-chain-install-safety
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/supply-chain-install-safety/meta
+  - id: quality-gate
+    description: Run tests and type checks
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_030
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_030/meta
+  - id: commit
+    description: Commit changes with co-author attribution
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_029
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_029/meta
+      - id: DIRECTIVE_033
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_033/meta
+    guidance: Use conventional commit format. Scope the subject with the mission slug.
+  - id: status-transition
+    description: Move WP to for_review
+    command: spec-kitty agent tasks move-task {wp_id} --to for_review --mission {mission_slug}
+    inputs: []
+  work_package_moves:
+  - transition:
+      from: planned
+      to: claimed
+  - transition:
+      from: claimed
+      to: in_progress
+  - transition:
+      from: blocked
+      to: in_progress
+  - transition:
+      from: in_progress
+      to: for_review
+  completes_when:
+    work_packages_in:
+    - for_review
+    - in_review
+    - approved
+    - done
+    - canceled
+- id: review
+  title: Code Review
+  description: Review and validate
+  role: reviewer
+  prompt_path: steps/review.prompt.md
+  guidelines_path: steps/review.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action review --json
+    inputs: []
+  - id: verify-spec-fidelity
+    description: Verify implementation matches specification intent
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_010
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_010/meta
+      - id: DIRECTIVE_037
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_037/meta
+  - id: verify-example-sync
+    description: Verify canonical examples, acceptance checks, and docs stayed in
+      sync
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: usage-examples-sync
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/usage-examples-sync/meta
+  - id: assess-intent-and-risk
+    description: Evaluate changes for intent alignment and risk
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: review-intent-and-risk-first
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/review-intent-and-risk-first/meta
+  - id: supply-chain-security-review
+    description: Require explicit supply-chain evidence, per DIRECTIVE_051 and the
+      supply-chain-install-safety tactic, before recommending approval for any change
+      that touches the dependency tree. Silence or an unexamined default is a gap
+      in evidence, not a pass.
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: supply-chain-install-safety
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/supply-chain-install-safety/meta
+  - id: quality-gate
+    description: Verify tests pass and type checks succeed
+    inputs: []
+    delegatesTo:
+      kind: directive
+      candidates:
+      - id: DIRECTIVE_030
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/directive/DIRECTIVE_030/meta
+  - id: verify-stopping-conditions
+    description: Check that work has reached completion criteria
+    inputs: []
+    delegatesTo:
+      kind: tactic
+      candidates:
+      - id: quality-gate-verification
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/quality-gate-verification/meta
+      - id: stopping-conditions
+        _links:
+          meta:
+            href: /api/v1/activations/spec-kitty/artifacts/tactic/stopping-conditions/meta
+  - id: status-transition
+    description: Move WP to approved or request changes
+    command: spec-kitty agent tasks move-task {wp_id} --to approved --mission {mission_slug}
+    inputs: []
+    guidance: If changes are needed, move to in_progress with a reason. If review
+      passes, move to approved with evidence. The executor later takes approved ->
+      done, which invokes its landing.
+  work_package_moves:
+  - transition:
+      from: for_review
+      to: in_review
+  - transition:
+      from: in_review
+      to: approved
+  - transition:
+      from: in_review
+      to: in_progress
+  - transition:
+      from: approved
+      to: in_progress
+  - transition:
+      from: in_review
+      to: planned
+  - transition:
+      from: approved
+      to: planned
+  completes_when:
+    work_packages_in:
+    - approved
+    - done
+    - canceled
+- id: accept
+  title: Acceptance
+  description: Validate mission completeness
+  prompt_path: steps/accept.prompt.md
+  expected_input_artifacts:
+  - artifact_key: output.tasks.list
+    path_pattern: tasks.md
+    blocking: true
+  completes_when:
+    work_packages_in:
+    - approved
+    - done
+    - canceled
+on_demand_steps:
+- id: charter
+  title: Charter
+  description: Interview the operator and compile the project charter that governs
+    every mission.
+  prompt_path: steps/charter.prompt.md
+- id: tasks-finalize
+  title: Finalize Tasks
+  description: Validate WP dependencies, finalize WP frontmatter, generate tasks.md
+    and commit the task artifacts.
+  prompt_path: steps/tasks-finalize.prompt.md
+  expected_input_artifacts:
+  - artifact_key: output.tasks.index
+    path_pattern: wps.yaml
+    blocking: true
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+    artifact_class: output
+  - artifact_key: output.tasks.list
+    path_pattern: tasks.md
+    blocking: true
+    artifact_class: output
+- id: tasks-outline
+  title: Task Outline
+  description: 'Write the work package manifest, wps.yaml: each WP''s scope, dependencies
+    and owned files.'
+  prompt_path: steps/tasks-outline.prompt.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.main
+    path_pattern: spec.md
+    blocking: true
+  - artifact_key: output.plan.main
+    path_pattern: plan.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.tasks.index
+    path_pattern: wps.yaml
+    blocking: true
+    artifact_class: output
+- id: tasks-packages
+  title: Task Packages
+  description: Generate one tasks/WP*.md prompt file per work package from the wps.yaml
+    manifest.
+  prompt_path: steps/tasks-packages.prompt.md
+  expected_input_artifacts:
+  - artifact_key: output.tasks.index
+    path_pattern: wps.yaml
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.tasks.per_wp
+    path_pattern: tasks/WP*.md
+    blocking: true
+    artifact_class: output
+- id: retrospect
+  title: Retrospective
+  description: Capture what helped, what did not and the governance gaps of a finished
+    mission as a retrospective record.
+  role: facilitator
+  prompt_path: steps/retrospect.prompt.md
+requirement_kinds:
+- prefix: FR
+  term: term:spec-kitty-core/functional-requirement
+  coverage: gated
+- prefix: NFR
+  term: term:spec-kitty-core/non-functional-requirement
+  coverage: untracked
+- prefix: C
+  term: term:spec-kitty-core/constraint
+  coverage: untracked
+- prefix: SC
+  term: term:spec-kitty-core/success-criterion
+  coverage: reported
+content: 'You are a software development agent.
+
+  Follow the project''s charter: it sets the principles, practices and quality
+
+  gates for this mission. Load the charter context each step names; do not
+
+  assume principles the charter does not state.
+
+
+  The mission runs these steps in order:
+
+  discovery -> specify -> plan -> tasks -> analyze -> implement -> review -> accept.
+
+
+  On-demand steps run when needed: charter, tasks-outline, tasks-packages,
+
+  tasks-finalize and retrospect.'
+path_conventions:
+  workspace: src/
+  tests: tests/
+  documentation: docs/
+work_package_lifecycle:
+  lifecycle: work-package

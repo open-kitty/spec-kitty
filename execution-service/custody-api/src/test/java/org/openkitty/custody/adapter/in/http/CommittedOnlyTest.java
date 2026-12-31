@@ -101,7 +101,9 @@ class CommittedOnlyTest {
     if (node.isObject()) {
       assertThat(node.propertyNames()).as("no relation or field of working places in " + node).doesNotContain("workspaces", "workspace", "workspaceId", "drafts");
       if (node.has("href")) {
-        found.add(node.get("href").asString());
+        // A template is expanded before it is followed; with no value for its variables the query part falls away (RFC 6570).
+        String href = node.get("href").asString();
+        found.add(node.path("templated").asBoolean(false) ? href.replaceAll("\\{\\?[^}]*\\}", "") : href);
       }
     }
     node.forEach(child -> collectLinks(child, found));

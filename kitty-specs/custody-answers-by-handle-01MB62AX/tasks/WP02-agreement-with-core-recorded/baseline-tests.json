@@ -1,0 +1,20 @@
+{
+  "wp_id": "WP02",
+  "captured_at": "2026-12-31T13:25:18Z",
+  "base_branch": "3898a9d555473914981f91bbd9d41eda10f42a24",
+  "base_commit": "3898a9d555473914981f91bbd9d41eda10f42a24",
+  "test_runner": "custom",
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "test": "tests.status.test_authority_on_edges",
+      "error": "collection failure",
+      "file": "unknown:?"
+    }
+  ],
+  "source_identity": "DeclaredCommandScopeSource/junit_xml",
+  "test_timeout_seconds": 1200
+}

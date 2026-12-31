@@ -33,6 +33,7 @@ class UndertakingController {
   private static final int DEFAULT_PAGE = 50;
   private static final int MAX_PAGE = 200;
   private static final int MAX_CURSOR = 128;
+  private static final int MAX_HANDLE = 128;
 
   private final UndertakingCustody custody;
 
@@ -49,13 +50,19 @@ class UndertakingController {
   }
 
   @GetMapping
-  Map<String, Object> list(@RequestParam(required = false) String pageSize, @RequestParam(required = false) String pageCursor) {
+  Map<String, Object> list(
+      @RequestParam(required = false) String pageSize,
+      @RequestParam(required = false) String pageCursor,
+      @RequestParam(required = false) String handle) {
     if (pageCursor != null && (pageCursor.isEmpty() || pageCursor.length() > MAX_CURSOR)) {
       throw CustodyException.of(Code.PAGE_CURSOR_INVALID, "the cursor is not one this service issued");
     }
+    if (handle != null && (handle.isEmpty() || handle.length() > MAX_HANDLE || handle.chars().anyMatch(Character::isISOControl))) {
+      throw new ParameterInvalid("handle is 1 to " + MAX_HANDLE + " characters, none of them a control character");
+    }
     int size = bounded("pageSize", pageSize);
     Optional<String> cursor = Optional.ofNullable(pageCursor);
-    return Bodies.page(custody.undertakings(size, cursor), size, cursor, custody.workingDrafts());
+    return Bodies.page(custody.undertakings(size, cursor, Optional.ofNullable(handle)), size, cursor, custody.workingDrafts());
   }
 
   @GetMapping("/{undertakingId}")
