@@ -135,7 +135,7 @@ Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`
 | 2    | Usage error (for example `--cli` with `--project`, or an option the command does not have) | Fix the command line. |
 | 4    | (other commands that change the project) The project schema recorded in `.kittify/metadata.yaml` is missing, not a whole number, or older than this release uses. A 3.2.7 project does not get this code. | Run `spec-kitty upgrade`. |
 | 5    | Project too new for the CLI | Upgrade the CLI first (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`). |
-| 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (`charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
+| 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (among them `charter context`, `mission-type list`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
 
 ## Options that are gone
 
