@@ -13,6 +13,7 @@ repository with the real Events services. The unmoved controls for coordination 
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -230,6 +231,13 @@ def test_single_branch_mission_branch_is_deleted_only_at_its_recorded_tip(single
 
     assert resumed.exit_code == 75 and "COORD_MOVED_AFTER_LANDING" in resumed.codes, resumed.output[-3000:]
     assert _tip(mission.repo, mission.mission_branch) == late
+    # #8825: the commit was made before this resume started, so the refusal may not place it in the teardown,
+    # and the listing it prints shows that commit.
+    refusal = " ".join(resumed.output.split())
+    assert "during teardown" not in refusal and "while teardown" not in refusal, refusal[-1500:]
+    [listing] = re.findall(r"`(git log [^`]+)`", refusal)
+    listed = subprocess.run(shlex.split(listing), cwd=mission.repo, capture_output=True, text=True, check=False)
+    assert listed.returncode == 0 and f"commit {late}" in listed.stdout, f"{listing}\n{listed.stdout}{listed.stderr}"
 
 
 def test_an_unmoved_coordination_landing_resumes(tmp_path: Path) -> None:

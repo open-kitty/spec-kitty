@@ -219,15 +219,17 @@ def _tip_moved_teardown_error(branch: str, exc: RefDeleteMismatchError, *, coord
     A coordination mission names the branch, the intact marker and the ``--resume`` that projects
     the late commit(s) and finishes teardown. A mission without coordination topology has no
     coordination branch, marker or projection to resume, so it is called the *mission branch* and
-    the operator is told to land the commit(s) and delete the branch themselves.
+    the operator is told to land the commit(s) and delete the branch themselves. Its expected tip
+    is the one the record holds for the landing, which an earlier run may have written, so that
+    text places the move after that recording and never in the teardown (#8825).
     """
     moved = (exc.actual_sha or "")[:12]
     approved = exc.expected_sha[:12]
     review = f"Review the commit(s) with `git log {approved}..{branch}`"
     if not coordination:
         return CoordMovedAfterLanding(
-            f"mission branch {branch!r} moved to {moved} while teardown was deleting it (it was at {approved}; "
-            f"a commit landed during teardown); it was NOT deleted. {review}; if they belong on the target, "
+            f"mission branch {branch!r} moved to {moved} after its tip {approved} was recorded for the landing, so it was NOT deleted: "
+            f"commits made after that tip are not part of the landing. {review}; if they belong on the target, "
             f"land them there, then delete the branch yourself.{COORD_MOVED_AFTER_LANDING_SUFFIX}"
         )
     return CoordMovedAfterLanding(

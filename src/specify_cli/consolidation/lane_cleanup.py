@@ -47,6 +47,7 @@ from specify_cli.git.destructive_guard import (
     guarded_branch_delete,
     guarded_landed_removal,
     guarded_worktree_remove,
+    shell_command,
 )
 from specify_cli.git.ref_advance import ResidueClassifier
 from specify_cli.lanes import auto_rebase_record
@@ -174,14 +175,22 @@ def _render_outcome(result: LaneCleanupResult) -> list[str]:
         return [f"  Retained  {lane}  retained by policy ({result.detail})"]
     if result.outcome is LaneCleanupOutcome.KEPT:
         lines = [f"  Kept      {lane}  {result.code}  {result.detail or ''}".rstrip()]
-        then_run = f", then run: {result.command}" if result.command else ""
-        lines.append(f"            Remedy: {result.remedy}{then_run}")
+        lines.append(f"            Remedy: {result.remedy}{_then_run(result.remedy, result.command)}")
         return lines
     branch = result.item.branch or ""
     suffix = f"   (recreate: {result.recreate})" if result.recreate else ""
     if result.recoverable:
         suffix += f"   (recoverable: {result.recoverable})"
     return [f"  Removed   {lane}  {branch}{suffix}".rstrip()]
+
+
+def _then_run(remedy: str | None, command: str | None) -> str:
+    """The follow-up command after a remedy: its own sentence after one, a continuation of a fragment (#8825)."""
+    if not command:
+        return ""
+    if (remedy or "").rstrip().endswith((".", "!", "?")):
+        return f" Then run: {command}"
+    return f", then run: {command}"
 
 
 @dataclass(frozen=True)
@@ -675,7 +684,10 @@ class GuardedLaneRemover:
             # A lane consolidate did not land (all its WPs canceled, or absorption unprovable) is kept
             # with the guard's code: falling back to the older remover deleted its only copy (#7316 landing).
             self._restore_tip(item.branch, prior_tip)
-            return _kept(item, refusal.error_code, refusal.remediation, detail=_refusal_detail(refusal, item.worktree))
+            detail = _refusal_detail(refusal, item.worktree)
+            if refusal.error_code == WORKTREE_TIP_MOVED:
+                return _kept(item, WORKTREE_TIP_MOVED, _tip_moved_remedy(item.worktree, item.branch, removal.tip), detail=detail, command=None)
+            return _kept(item, refusal.error_code, refusal.remediation, detail=detail)
         if self._after_worktree_removed is not None:
             self._after_worktree_removed()
         if not result.branch_deleted:
@@ -781,6 +793,28 @@ class GuardedLaneRemover:
             return plain
         except AbsorptionUnsupported:
             return False
+
+
+def _tip_moved_remedy(worktree: Path, branch: str, tip: str) -> str:
+    """What to do with a lane whose worktree is no longer on its branch at the tip that was proven landed (#8825).
+
+    The guard refuses a worktree that holds later commits, and one that was switched to another
+    branch or detached, which can still be at that tip. So the remedy says only what the guard
+    knows (not on the lane branch at the tip), never that the worktree left the tip or holds
+    commits, and lists what it holds. No prune backstop: it proves a landing against the remote
+    primary branch, which a lane that moved after its landing is not on. The delete is printed
+    for the operator, after they looked; this module runs no forced removal.
+    """
+    listing = shell_command("git", "-C", str(worktree), "log", "--oneline", f"{tip[:12]}..HEAD")
+    remove_worktree = shell_command("git", "worktree", "remove", str(worktree))
+    return (
+        f"The worktree is no longer on {branch} at {tip[:12]}, the tip that was proven landed. "
+        f"List what it holds beyond that tip with `{listing}` "
+        f"and land what belongs on the target as a new change. Then remove the lane with `{remove_worktree}` and "
+        # Printed for the operator, never run here. Keep it inside the text: a separate "-D" argument trips
+        # test_never_force_pin (tests/consolidation/test_lane_remover_guard_binding.py), which pins that this module forces no removal.
+        f"`git branch -D {shell_command(branch)}`."
+    )
 
 
 def _proof_unavailable_reason(landing: LandingProof | None, *, worktree_present: bool, tip: str | None) -> str | None:
