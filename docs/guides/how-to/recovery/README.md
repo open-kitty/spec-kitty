@@ -14,6 +14,7 @@ Recover from implementation crashes and interrupted merges, and troubleshoot mer
 
 - [Recover from an Implementation Crash](recover-from-implementation-crash.md) — How to recover from an implementation crash with Spec Kitty 3.2: Learn how to restore a work package that is stuck in inprogress after an agent crash or.
 - [Recover from an Interrupted Consolidation](recover-from-interrupted-merge.md) — How to recover from an interrupted consolidation with Spec Kitty 3.2: Learn how to resume or abort a spec-kitty consolidate run that was interrupted before it completed.
+- [Recover after consolidate refuses with WORK_MOVED_AFTER_VERIFIED_LANDING](recover-after-moved-work-refusal.md) — How to finish a Mission whose spec-kitty consolidate refused because a work branch moved after the landing was verified, and keep the later commits.
 - [How to Troubleshoot Merge Issues](troubleshoot-merge.md) — How to troubleshoot spec-kitty consolidate with Spec Kitty 3.2: resume or abort a stopped run and fix the refusals operators meet most, each with its command.
 
 ## See also
