@@ -232,18 +232,22 @@ gh pr merge --squash --delete-branch
 
 ### 6. Tag the Release from `main`
 
-- [ ] On the exact commit to tag, run what `release.yml` checks before it builds. No pull-request check
-  runs the first two, and a change that landed after the release PR, such as a new changelog fragment,
-  makes the first one refuse (v4.0.0rc10's first tag could not be released for that reason):
+```bash
+git checkout main
+git pull origin main
+```
+
+- [ ] On that commit, the one to tag, run what `release.yml` checks before it builds. No pull-request
+  check runs the first two, and a change that landed after the release PR, such as a new changelog
+  fragment, makes the first one refuse. The tests need the pinned services:
   ```bash
+  make sync-services
   python scripts/release/validate_release.py --mode tag --tag vX.Y.Z --tag-pattern "v*.*.*"
   python scripts/release/check_shared_package_drift.py --check-installed
   python -m pytest --import-mode=importlib tests/release -q
   ```
 
 ```bash
-git checkout main
-git pull origin main
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin vX.Y.Z
 ```
@@ -280,7 +284,8 @@ partial-failure runbook below instead.
 If the run failed before it published anything and the fix needs a new commit, the tag has to
 move: the tagged commit itself cannot be released. Whether to move the tag or to skip to the next
 version is the Operator's decision. To move it: land the fix, get a green nightly on that commit,
-confirm that no GitHub Release exists for the tag, then delete the tag and create it again there.
+confirm that no published GitHub Release exists for the tag, delete a draft one if the failed run
+left it, then delete the tag and create it again there.
 
 > **Reruns of older tags.** A tag cut before the move to GitHub Releases (rc8 or
 > earlier) carries the PyPI publication jobs in its own `release.yml`; do not re-run
