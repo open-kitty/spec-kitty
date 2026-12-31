@@ -448,6 +448,7 @@ def test_has_prior_rejection_and_fix_mode_see_a_primary_only_local_only_cycle(
         mission_slug=mission_slug,
         normalized_wp_id=_WP_ID,
         repo_root=repo,
+        governed_step="implement",
     )
     assert prompt_path is not None, "fix-mode render must not silently skip a PRIMARY-only local-only cycle"
     assert feedback_text.strip() in prompt_path.read_text(encoding="utf-8")

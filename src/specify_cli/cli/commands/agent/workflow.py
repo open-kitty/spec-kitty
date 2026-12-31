@@ -1279,6 +1279,7 @@ def implement(
             mission_slug=mission_slug,
             normalized_wp_id=normalized_wp_id,
             repo_root=repo_root,
+            governed_step=governed_step,
         )
         if fix_prompt_file is not None:
             _exit_if_incorporate_conflict(incorporation)

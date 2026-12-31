@@ -51,6 +51,7 @@ from mission_runtime import ActionContextError, MissionArtifactKind, OwnedChecko
 from specify_cli.cli.commands._commit_recipes import safe_commit_recipe
 from specify_cli.core.commit_recipe import implementation_commit_step
 from specify_cli.cli.commands.implement_claim import DispatchedClaimIdentity
+from specify_cli.cli.commands.agent.review_claim_report import held_by, held_by_another, report_unapprovable_review
 from specify_cli.cli.commands.agent.workflow_cores import (
     has_prior_rejection,
     is_missing_canonical_status_error,
@@ -1079,11 +1080,13 @@ def implement_try_render_fix_mode_prompt(
     mission_slug: str,
     normalized_wp_id: str,
     repo_root: Path,
+    governed_step: str,
 ) -> Path | None:
     """Render the focused fix-mode prompt when the WP was rejected and has
     review-cycle artifacts. The fix-prompt completely replaces the full WP
     prompt (not appended). Returns the written prompt path, or ``None`` when
     fix-mode does not apply (caller should render the full prompt instead).
+    It carries the governance section the full prompt would (``governed_step``, #8769).
 
     ``feature_dir`` is retained for the stable public signature (this WP's
     only caller, ``workflow.py``, passes it by keyword) but is no longer
@@ -1095,6 +1098,7 @@ def implement_try_render_fix_mode_prompt(
     del feature_dir  # WP05/T024: directory resolution now routes through repo_root + mission_slug
     if not fix_mode_active:
         return None
+    governance = render_governance_text(repo_root, governed_step, mission_type=governance_mission_type(repo_root, mission_slug))
 
     try:
         from specify_cli.cli.console import console
@@ -1135,6 +1139,7 @@ def implement_try_render_fix_mode_prompt(
             worktree_path=workspace_path,
             mission_slug=mission_slug,
             wp_id=normalized_wp_id,
+            governance=governance,
         )
         fix_prompt_file = write_prompt_to_file("implement", mission_slug, normalized_wp_id, fix_prompt_text, repo_root=repo_root)
         print()
@@ -1792,7 +1797,10 @@ def review_claim_transition(
     repo_root: Path,
     resolved_binding: ResolvedBinding | None = None,
 ) -> WorkPackage:
-    """Claim a WP for review: start the step that reviews it, where it is not started already."""
+    """Claim a WP for review: start the step that reviews it, where it is not started already.
+
+    A review already under way that nobody can approve is not resumed: the commands that start it again are printed (#8770).
+    """
     from specify_cli.status import start_review_status
     from specify_cli.status import emit_inner_state_changed
     from specify_cli.status import WPInnerStateDelta
@@ -1837,6 +1845,17 @@ def review_claim_transition(
         binding=resolved_binding,
     )
 
+    def unapprovable() -> bool:
+        return report_unapprovable_review(
+            feature_dir=feature_dir,
+            wp_file=wp.path,
+            repo_root=main_repo_root,
+            mission_slug=mission_slug,
+            wp_id=normalized_wp_id,
+            actor=transition_actor,
+        )
+
+    holder: str | None = None
     # ``feature_dir`` is the status write surface (``_canonical_status_feature_dir``): the
     # coordination worktree's Mission directory on a coord Mission (A15).
     with ExitStack() as hold:
@@ -1862,13 +1881,20 @@ def review_claim_transition(
                 annotation_delta=claim_delta,
             )
         except WorkPackageClaimConflict as exc:
-            print(f"Error: {exc}")
+            if not unapprovable():
+                print(f"Error: {exc}")
             raise typer.Exit(1) from exc
         except WorkPackageStartRejected as exc:
             print(f"Error: {exc}")
             raise typer.Exit(1) from exc
 
-        if started.no_op:
+        # A review under way that this command did not claim: its claim stands, and only its holder resumes it.
+        under_way = started.no_op and str(started.to_lane) in resolve_mission_work(feature_dir).held_states()
+        if under_way:
+            if unapprovable():
+                raise typer.Exit(1)
+            holder = held_by_another(feature_dir, normalized_wp_id, transition_actor)
+        if started.no_op and holder is None:
             emit_inner_state_changed(
                 feature_dir,
                 normalized_wp_id,
@@ -1886,7 +1912,14 @@ def review_claim_transition(
         # file (byte-stable across the claim).
 
     sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
-    print(f"✓ Claimed {normalized_wp_id} for review (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
+    if holder is not None:
+        print(f"⚠️  {normalized_wp_id} is already under review by {holder}. No claim was recorded for {agent}.")
+        print(f"   The commands below record the verdict as {holder}.")
+    elif under_way:
+        print(f"Resuming the review of {normalized_wp_id}, claimed by {held_by(feature_dir, normalized_wp_id) or agent}.")
+    else:
+        print(f"✓ Claimed {normalized_wp_id} for review (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
+        unapprovable()  # a warning here: this reviewer can still send the work back
 
     # Reload to get updated content
     return _locate_wp(repo_root, mission_slug, normalized_wp_id)

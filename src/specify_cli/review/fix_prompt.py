@@ -19,6 +19,7 @@ Usage:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from specify_cli.review.artifacts import ReviewCycleArtifact
@@ -117,6 +118,7 @@ def generate_fix_prompt(
     worktree_path: Path,
     mission_slug: str,
     wp_id: str,
+    governance: Sequence[str] = (),
 ) -> str:
     """Generate a focused fix-mode prompt from a review-cycle artifact.
 
@@ -129,6 +131,7 @@ def generate_fix_prompt(
         worktree_path: Root of the execution worktree (for reading source files).
         mission_slug: Mission identifier, e.g. "066-review-loop-stabilization".
         wp_id: Normalized work package ID, e.g. "WP01".
+        governance: The governance section the implement prompt carries; empty when no provider is established.
 
     Returns:
         The complete fix-mode prompt as a string.
@@ -138,6 +141,7 @@ def generate_fix_prompt(
     # ── Header ──────────────────────────────────────────────────────────────
     sections.append(f"# Fix Mode: {wp_id} — Cycle {artifact.cycle_number}")
     sections.append("")
+    sections.extend(governance)
 
     # ── Review Findings ──────────────────────────────────────────────────────
     sections.append("## Review Findings")
