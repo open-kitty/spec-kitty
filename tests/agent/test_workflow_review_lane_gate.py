@@ -521,7 +521,7 @@ def test_workflow_review_uses_existing_canonical_event_lane(workflow_repo: Path)
                 mission_slug=mission_slug,
                 wp_id="WP01",
                 to_lane=lane,
-                actor="system",
+                actor="test-implementer:::implementer",
                 force=True,
                 reason="seed canonical lane",
                 repo_root=workflow_repo,

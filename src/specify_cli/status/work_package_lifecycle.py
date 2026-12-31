@@ -29,8 +29,6 @@ from specify_cli.status.models import (
     TransitionRequest,
     WPInnerStateDelta,
     actor_compact_identity,
-    actor_full_identity,
-    actor_identities_independent,
     actor_identity_str,
     is_migration_actor,
 )
@@ -587,30 +585,6 @@ def start_implementation_status(
     raise WorkPackageStartRejected(f"WP {wp_id} is in '{current_lane}', cannot start implementation")
 
 
-def _refuse_unseparated_claim(feature_dir: Path, mission_slug: str, wp_id: str, state: str, actor: ActorField, work: MissionWork) -> None:
-    """Refuse a review claim by an actor whose approval the lifecycle's ``review-independent`` guard would refuse (#8770).
-
-    Only when somebody else could still approve: a review nobody can approve is reported with
-    its way out by the caller. Whoever holds the review already is let through to resume it.
-    """
-    from specify_cli.status import emit as _emit
-    from specify_cli.status.review_roles import latest_review_claimant
-    from specify_cli.status.review_standing import REVIEW_CLAIM_NOT_SEPARATED, judge_review
-
-    events = _emit._wp_status_events(feature_dir, wp_id)
-    if state in work.held_states() and not actor_identities_independent(latest_review_claimant(events, wp_id, work), actor_full_identity(actor)):
-        return
-    standing = judge_review(work, events, state, actor)
-    if standing.finding is None or not standing.anyone:
-        return
-    who = "Another profile or tool" if standing.another_profile else "Another tool"
-    raise WorkPackageStartRejected(
-        f"{REVIEW_CLAIM_NOT_SEPARATED}: {actor_compact_identity(actor) or _UNKNOWN_ACTOR} cannot review {wp_id}, because it could not approve it: "
-        f"{standing.finding}. Nothing was recorded.\n"
-        f"{who} must claim this review: spec-kitty agent action review {wp_id} --mission {mission_slug} --agent <tool>::<profile>"
-    )
-
-
 def start_review_status(
     *,
     feature_dir: Path,
@@ -629,14 +603,17 @@ def start_review_status(
     The step is the one the WP's standing belongs to. Its start moves the WP to where the
     reviewer holds it (the foundation's ``for_review -> in_review``). A step that declares
     only the moves that end it (approve, send back) is started where the WP stands: nothing
-    is recorded until the reviewer decides. A reviewer who could not approve the work is
-    refused first (:func:`_refuse_unseparated_claim`).
+    is recorded until the reviewer decides. A review that
+    could not end in an approval is refused first (``review_standing.review_claim_refusal``).
     """
     # Lazy import breaks the status↔coordination cycle (see start_implementation_status).
     from specify_cli.coordination.status_transition import (
         emit_status_transition_batch_transactional,
         read_current_wp_state_transactional,
     )
+
+    from specify_cli.status import emit as _emit
+    from specify_cli.status.review_standing import review_claim_refusal
 
     feature_dir = canonicalize_feature_dir(feature_dir)
     lock_root = _repo_root_for_lock(feature_dir, repo_root)
@@ -657,7 +634,9 @@ def start_review_status(
         step = work.step_performed(REVIEW_VERB, current_lane)
         path = step.start_path(current_lane) if step is not None else ()
         if step is not None:
-            _refuse_unseparated_claim(feature_dir, mission_slug, wp_id, current_lane, actor, work)
+            refusal = review_claim_refusal(work, _emit._wp_status_events(feature_dir, wp_id), current_lane, actor, wp_id=wp_id, mission_slug=mission_slug)
+            if refusal is not None:
+                raise WorkPackageStartRejected(refusal)
 
         if step is not None and path and work.activity(current_lane) is not None:
             events = emit_status_transition_batch_transactional(

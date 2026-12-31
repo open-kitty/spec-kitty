@@ -89,7 +89,7 @@ def _seed_stamped(feature_dir: Path, wp_id: str, from_lane: Lane, to_lane: Lane)
             from_lane=from_lane,
             to_lane=to_lane,
             at=_SEQUENCED_AT[to_lane],
-            actor="test",
+            actor="test:::implementer",
             force=True,
             execution_mode="direct_repo",
             policy_metadata=stamps,

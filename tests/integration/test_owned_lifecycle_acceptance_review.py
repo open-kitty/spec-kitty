@@ -206,7 +206,7 @@ class TestFr025RepositoryRootReviewBase:
         monkeypatch.chdir(repo)
         monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
 
-        result = runner.invoke(workflow_module.app, ["review", "WP01", "--mission", _NON_OWNED_SLUG, "--agent", "claude"])
+        result = runner.invoke(workflow_module.app, ["review", "WP01", "--mission", _NON_OWNED_SLUG, "--agent", "codex"])
 
         assert result.exit_code == 0, result.output
         log_line = f"  git log --oneline {base}..{tip} -- wp01.py"

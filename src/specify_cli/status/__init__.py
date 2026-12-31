@@ -371,7 +371,6 @@ from .review_roles import (
     resubmitter_may_be_implementer,
     settled_unstarted,
 )
-from .review_standing import REVIEW_CLAIM_NOT_SEPARATED, judge_review
 from .work_package_lifecycle import (
     GENERIC_IMPLEMENTATION_ACTORS,
     ActorClass,
@@ -743,9 +742,7 @@ __all__ = [
     "CurrentWpState",
     "actor_compact_identity",
     "actor_full_identity",
-    "REVIEW_CLAIM_NOT_SEPARATED",
     "actor_identities_independent",
-    "judge_review",
     "review_separation",
     "ReviewSeparation",
     "actor_identity_str",
