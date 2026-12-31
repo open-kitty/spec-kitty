@@ -107,7 +107,7 @@ Spec Kitty does not undo the verified landing and cannot add the later commits t
 refusal prints these steps with your branch names and commits filled in; run them from the
 repository root, in order:
 
-1. **Keep the later commits.** `git branch recovered-<mission>-<lane>-<tip> <tip>` puts a branch
+1. **Keep the later commits.** `git branch recovered-<work branch>-<tip> <tip>` puts a branch
    of your own on the moved tip, so nothing is lost when the work branch moves back. If this
    command fails, stop: step 2 would leave those commits on no branch. (If it fails only because
    that branch already exists from an earlier attempt, go on.)
@@ -125,7 +125,7 @@ repository root, in order:
    packages as done **for the content that landed** and runs the cleanup. The Mission is then
    finished and the consolidation record is cleared.
 4. **Land the later commits as a new change.** `git log --oneline --first-parent --no-merges
-   <verified tip>..recovered-<mission>-<lane>-<tip>` lists the commits made on the branch. Cherry-pick
+   <verified tip>..recovered-<work branch>-<tip>` lists the commits made on the branch. Cherry-pick
    the ones that change your work onto a branch cut from the target and take that branch through
    your normal review route (a pull request, or a new Mission). Do not merge the old work branch:
    after a squash landing the merge conflicts in the files the landing already changed.

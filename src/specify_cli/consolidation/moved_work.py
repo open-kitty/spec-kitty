@@ -45,8 +45,6 @@ __all__ = ["WORK_MOVED_AFTER_VERIFIED_LANDING", "MovedWork", "refuse_work_moved_
 
 WORK_MOVED_AFTER_VERIFIED_LANDING = "WORK_MOVED_AFTER_VERIFIED_LANDING"
 
-_MISSION_BRANCH_PREFIX = "kitty/mission-"
-
 
 @dataclass(frozen=True)
 class MovedWork:
@@ -145,8 +143,8 @@ def refuse_work_moved_after_verified_landing(run: _MergeRunState) -> None:
 
 
 def _recovery_branch(item: MovedWork) -> str:
-    """A branch name for the moved tip; the tip is part of it, so a later refusal for a newer tip never collides with it."""
-    return f"recovered-{item.branch.removeprefix(_MISSION_BRANCH_PREFIX).replace('/', '-')}-{item.live_tip[:8]}"
+    """A branch name for the moved tip: the work branch's whole name and the tip, so a later refusal for a newer tip never collides with it."""
+    return f"recovered-{item.branch.replace('/', '-')}-{item.live_tip[:8]}"
 
 
 def _reset_commands(main_repo: Path, target: str, item: MovedWork) -> list[str]:
