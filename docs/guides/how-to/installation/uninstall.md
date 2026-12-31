@@ -117,14 +117,14 @@ If a CLI upgrade or project migration left you in a bad state, roll back in two 
 
 ### 1. Reinstall the previous CLI version
 
-> **Rolling back to a 4.0 release candidate?** Every 4.0 release candidate needs a `spec-kitty-events` version below 12, which the release index does not carry. The uv line, and pipx when it uses its uv backend, cannot install one today. Use the pip line, or pipx with `--backend pip`. See [Install the RC9 release](install-spec-kitty.md#install-the-rc9-release).
+> **These commands are for 4.0.0rc9 and earlier.** Those releases need older `spec-kitty-events` versions, which only PyPI carries. That is why uv needs `--index-strategy unsafe-best-match` and pipx needs `--backend pip`. An older pipx without `--backend` uses pip anyway; leave the flag out there. On this route a package of the same name on PyPI can win over the release index, so use it only to roll back.
 
 ```bash
 # pipx
-pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli==<previous-version>
+pipx install --force --backend pip --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" 'spec-kitty-cli==<previous-version>'
 
 # uv tool
-uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match spec-kitty-cli==<previous-version>
+uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match 'spec-kitty-cli==<previous-version>'
 
 # pip in venv
 pip install --force-reinstall --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ 'spec-kitty-cli==<previous-version>'
@@ -159,7 +159,7 @@ git revert <upgrade-commit-sha>
 Uninstalling does not lock you out. To reinstall:
 
 ```bash
-pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 cd /path/to/project
 spec-kitty init . --ai claude   # idempotent; re-creates agent dirs only for configured agents
 ```

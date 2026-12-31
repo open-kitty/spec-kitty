@@ -1,1 +1,0 @@
-- **The nightly acceptance scenarios supply their Mission Types from the pinned Open Packs pack roots again, after the pinned copy moved to Open Packs' own pack layout** (#8626).

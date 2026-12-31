@@ -1,1 +1,0 @@
-- Removed the dead `ci-fleet-verdict.yml` and `ci-stale-running-sweep.yml` workflows; issue templates, pack pins and `pins/README.md` point at the `open-kitty` organization.

@@ -354,9 +354,9 @@ external source.
   (`--extra-index-url` with more than one index). The operator accepted it for
   the RC9 interim only: RC9 is not a long-term release, and the focus is 4.0.
   The script's comment records the same decision. Do not carry this
-  arrangement to a later version without a new decision. The same route for
-  users outside this environment is documented, with how it was verified, in
-  [Install the RC9 release](../../guides/how-to/installation/install-spec-kitty.md#install-the-rc9-release).
+  arrangement to a later version without a new decision. Users outside
+  this environment who roll back to RC9 use the same route:
+  [Reinstall the previous CLI version](../../guides/how-to/installation/uninstall.md#1-reinstall-the-previous-cli-version).
 - **Never an editable build.** The instrument is always a released version
   from the index. Do not install the CLI from a checkout
   (`uv tool install --editable`, `pip install -e`) as the instrument, not even

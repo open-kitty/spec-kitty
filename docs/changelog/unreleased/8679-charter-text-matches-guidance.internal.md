@@ -1,1 +1,0 @@
-- Core's charter no longer asks for a coverage percentage as a goal in itself: tests cover meaningful behavior, and the 90% diff-cover gate stays (#8679).

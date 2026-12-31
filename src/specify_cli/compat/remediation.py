@@ -45,16 +45,15 @@ _PYTEST_NAME = "pytest"
 # A release candidate whose dependency range only the other index satisfies
 # is then unresolvable (4.0.0rc9: ``spec-kitty-events<12`` and
 # ``spec-kitty-tracker`` are on PyPI only, while the release index carries
-# events 12.0.0). The verified route (docs/guides/how-to/installation/
-# install-spec-kitty.md, "Install the RC9 release") pins the version and lets
+# events 12.0.0). The route verified for that release pins the version and lets
 # pip compare versions across both indexes: pip itself, or pipx told to use
 # its pip backend. It accepts the dependency-confusion exposure of pip with
 # ``--extra-index-url``, which the operator accepted as an RC9 interim risk
 # (2026-12-17). For uv, the Operator's later ruling (#8531) admits
-# ``--index-strategy unsafe-best-match`` with an exact pin, which is the route
-# the installation guide documents: a uv-tool upgrade to a known version gets
+# ``--index-strategy unsafe-best-match`` with an exact pin, which rc9
+# needs and later releases accept: a uv-tool upgrade to a known version gets
 # that command; without a version to pin it gets a note naming the guide.
-# Every hint with the release index follows the documented route (#8547):
+# Every hint with the release index follows that route (#8547):
 # pip gets ``--pre``, and an unpinned pipx upgrade gets ``PIP_PRE=1`` (the
 # CHK028 class has no quote, so ``--pip-args`` cannot carry two flags).
 _PIPX_PIP_BACKEND_FLAGS: tuple[str, ...] = ("--backend", "pip")

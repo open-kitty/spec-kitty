@@ -59,24 +59,18 @@ That is technical evidence, not a qualification of the journey (#8410).
 The Charter client is the optional `charter` extra. Install it with uv, taking the client from the Spec Kitty release
 index.
 
-**Pre-release route (until a Spec Kitty release carries the extra, #8410).** No Spec Kitty release on the index has
-the `charter` extra yet: 4.0.0rc9 declares none, so `"spec-kitty-cli[charter]"` from the index installs no client.
-Until a release that has it is published, install Spec Kitty from a stated Git revision of `main` and take the client,
-`openkitty-charter-client` 0.3.0, from the release index. This is pre-release software. Replace `<revision>` below with
-the `main` commit you mean to run; its `pyproject.toml` must name client 0.3.0.
-
 As a tool:
 
 ```bash
 uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@<revision>"
+  "spec-kitty-cli[charter]==4.0.0rc10"
 ```
 
 Into an existing virtual environment (activate it first, or pass `--python <path>`):
 
 ```bash
 uv pip install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@<revision>"
+  "spec-kitty-cli[charter]==4.0.0rc10"
 ```
 
 uv checks the client wheel against the `#sha256` the index lists, which is the checksum Charter's

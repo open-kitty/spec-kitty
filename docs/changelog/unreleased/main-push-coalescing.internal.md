@@ -1,1 +1,0 @@
-- **Pushes to `main` no longer queue one full CI Router and Windows run per merge, and a bot commit that only regenerates the docs index, page inventory or ADR era tables starts no router, module or Windows run on `main` (Operator ruling, 28 December 2026).**

@@ -38,7 +38,7 @@ governance from Charter.
 
 ### Answer summary
 
-- Current version line: Spec Kitty 4.0 (release candidates; `pyproject.toml` reads `4.0.0rc9` at the time of writing).
+- Current version line: Spec Kitty 4.0 (release candidates; `pyproject.toml` reads `4.0.0rc10` at the time of writing).
 - Current runtime model: a Mission runs from the Mission Type definition recorded in it;
   governance comes from an established Charter provider.
 - Current governance source: the Charter service activation named in

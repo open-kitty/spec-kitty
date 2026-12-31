@@ -50,12 +50,14 @@ delete customised template files without a backup. See
 3. Reinstall the current release and upgrade again:
 
    ```bash
-   pipx install --force --pip-args=--pre spec-kitty-cli
+   pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
    spec-kitty upgrade
    ```
 
 If you use `pip` or `uv` instead of `pipx`, install `spec-kitty-cli==3.2.7` the same way you
-installed Spec Kitty, then the current release.
+installed Spec Kitty, then the current release
+([Upgrade the CLI](../guides/how-to/installation/upgrade-cli.md) has each command). With `uv` and the release index,
+3.2.7 needs the flag the [rollback steps](../guides/how-to/installation/uninstall.md#1-reinstall-the-previous-cli-version) give.
 
 ## What still works before you upgrade
 

@@ -51,8 +51,7 @@ Three words are used precisely here:
   A project without that file is ungoverned, which is an ordinary, supported arrangement: Missions run, and
   `spec-kitty charter context` says that no provider is established.
 - **This release reads Charter `v0.3.0`** (contract `0.3.0`; the governed journey is not yet qualified, see #8410), with
-  the client `openkitty-charter-client` 0.3.0 that the `charter` extra installs (no release on the release index has that
-  extra yet; install by the pre-release route in the
+  the client `openkitty-charter-client` 0.3.0 that the `charter` extra installs (see the
   [connect guide](../governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client)). It reads
   every final `0.3.x` release of the contract; a release candidate, and any other minor version, is refused with
   `CHARTER_CONTRACT_MISMATCH`. A project running Charter `v0.2.0` or a release candidate upgrades the service to `v0.3.0`. Charter refuses a stored pack
@@ -67,50 +66,44 @@ Three words are used precisely here:
 ## 1. Supply the Mission Types the project runs
 
 Mission Type definitions are published in Open Packs
-([open-kitty/open-packs](https://github.com/open-kitty/open-packs)), for example:
-
-| Mission Type | Location in Open Packs |
-|---|---|
-| `software-dev`, `research`, `plan` | `packs/foundation/missions/<id>/` |
-| `documentation` | `packs/writing/missions/documentation/` |
-| `qa` | `packs/qa/missions/qa/` |
-
-Get a copy at a revision you choose (a clone or a downloaded archive). Spec Kitty does not download it for you.
-
-### In a new project
-
-Name each definition when you initialize the project. `--mission-type` takes a mission-type directory, or a
-`.tar.gz` or `.zip` archive of mission-type directories, and can be repeated:
+([open-kitty/open-packs](https://github.com/open-kitty/open-packs)). Get a copy at a release you choose; Spec Kitty
+does not download it for you. Then, in the project, name the pack and the Mission Type:
 
 ```bash
-spec-kitty init my-project --ai claude \
-  --mission-type ~/open-packs/packs/foundation/missions/software-dev
-```
-
-### In an existing project
-
-```bash
-spec-kitty mission-type add ~/open-packs/packs/foundation/missions/software-dev
+git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
+spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 spec-kitty mission-type list
 ```
 
-Both commands validate every definition before anything is placed, and copy it to
-`.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records.
+For a new project, run `spec-kitty init my-project --ai claude` first, then the commands above in `my-project`.
 
-### A Mission Type whose lifecycle lives in its pack
+`mission-type add` validates the definition before anything is placed, and copies it to
+`.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records. The
+`EDGE_EVENT_NOT_SELECTING` notices it prints for `software-dev` need no action.
+
+In Open Packs v0.7.0 the Mission Types are in these packs:
+
+| Mission Type | Pack to name |
+|---|---|
+| `software-dev`, `plan` | `packs/foundation` |
+| `research` | `packs/planning-analysis` |
+| `documentation` | `packs/writing` |
+| `qa` | `packs/quality-assurance` |
+
+### Why the pack is named
 
 A definition may reference a work-package lifecycle (`work_package_lifecycle`). Its lifecycle and guards are
-files of the pack, beside `missions/`: `lifecycles/<id>.lifecycle.yaml` and `guards/<id>.guard.yaml`. Open Packs
-foundation 4.1.0's `software-dev` is one. Name the pack root and the type, and the copy placed in the project
-carries the lifecycle and guards the type references:
+files of the pack, beside `missions/`: `lifecycles/<id>.lifecycle.yaml` and `guards/<id>.guard.yaml`. When you name the
+pack, the copy placed in the project carries the lifecycle and guards the type references.
 
-```bash
-spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
-```
+`software-dev` is such a type. Its directory supplied on its own (`packs/foundation/missions/software-dev`) is refused
+with `LIFECYCLE_REFERENCE_UNRESOLVED`.
 
-The type's directory supplied on its own is refused with `LIFECYCLE_REFERENCE_UNRESOLVED`, unless it carries
-its own `lifecycles/` and `guards/`. `spec-kitty init --mission-type` takes only a directory or an archive: for
-such a type, initialize without it and run the command above.
+### A definition directory or archive
+
+`spec-kitty mission-type add <path>` and `spec-kitty init --mission-type <path>` (repeatable) take one mission-type
+directory, or a `.tar.gz` or `.zip` archive of them. Use this form for a definition that references no lifecycle, or
+that carries its own `lifecycles/` and `guards/`. `init` does not take a pack.
 
 ### When supplying refuses
 
@@ -220,23 +213,19 @@ message names the supply command.
   `next --json` adds an `events` key to the decision of a step completed on declared events: a list of
   `{"event": ..., "to": ...}` in authored order. The key is additive: it is absent for any other decision, so
   those envelopes are unchanged. A transition may name the `transition-context-complete` and `review-ref` guards,
-  which choose between transitions on one event; any other guard is refused at supply and create
-  (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event. The run's
-  journal rows are appended before its `state.json` is written, so a crash between the two leaves the run where
-  it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
-  the crashed call recorded unanswered.
+  which choose between transitions on one event; any other built-in guard is refused at supply and create
+  (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event.
 - **A step is held only by what its definition declares.** `next` keeps a step until each blocking output its
   recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). This
   fails open: a step whose definition declares no blocking output advances on any successful result. No check
-  applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
-  `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
+  applies because of a step's name. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
   `source_documented` rows and a `gate_passed` row named `publication_approved` in `mission-events.jsonl`, which
   no command wrote. Two consequences:
   - **Withdrawn research gates.** A `research` Mission's `gathering` step no longer needs at least three
     `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
-    Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts still ask
-    for these rows ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
+    Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts of Open
+    Packs v0.7.0 ask for these rows only on 4.0.0rc9 and earlier ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
   - **Documentation's `generate` is unheld with packs before Open Packs v0.4.0.** Open Packs v0.2.0, v0.2.1 and v0.3.0
     declare documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
     step advances with no docs at all. Open Packs v0.4.0 marks it blocking (d3eeb02,
@@ -293,7 +282,7 @@ Create a new Mission for each open one and carry over its `spec.md`, `plan.md` a
    `spec-kitty init` in the project runs the same step and commits nothing: review and commit its changes
    yourself. Run one of the two in every clone, because skills and git settings are per clone.
 3. Supply the Mission Types the project runs ([section 1](#1-supply-the-mission-types-the-project-runs)):
-   `spec-kitty mission-type add <path>`.
+   `spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev`.
 
 What the step changes:
 

@@ -1,1 +1,0 @@
-- **The nightly escalation keeps a priority a person set** (#8614): a red run adds `priority:P0` only to an issue with no `priority:*` label, labels a new issue `status:triage` (and warns if GitHub drops it), and sets no milestone (the closed `4.0.0 release scope` only made each filing warn).
