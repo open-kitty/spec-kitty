@@ -25,6 +25,11 @@ Shape (``?`` lines are optional; an optional line renders with the two-space ite
     REVIEW COMMANDS:
       git log --oneline <base>..<tip> -- <listing pathspecs>
       git diff <base>..<tip> -- <listing pathspecs>
+    ? outside the owned files (the approval covers the whole range; …):
+        git log --oneline <base>..<tip> -- <outside pathspecs>
+        git diff <base>..<tip> -- <outside pathspecs>
+    ?   the range holds merge commits: … this branch's own commits only:
+        git log -p --first-parent --no-merges <base>..<tip> -- <outside pathspecs>
     ? RESOLUTION MERGE (operator-authored, review these bytes): git <pins> --attr-source=<target tip> show --remerge-diff --no-ext-diff --no-textconv <sha>
     ? RESOLUTION MERGE <sha12>: this git cannot show the resolution (needs git >= 2.36); review the merge by hand
     ? RESOLUTION MERGES: could not be listed; run git rev-list --merges --full-history <base>..<tip> and review each with
@@ -46,7 +51,19 @@ COMMANDS lines stays within :data:`BYTE_BUDGET` bytes (NFR-001, ruling Q11): the
 provenance lines are always kept, and the commit list, the file list and the out-of-map paths are
 filled in that order until the budget is reached, the rest of each replaced by one ``… <k> more``
 line. The command lines are printed in full on top of the budget, so they run verbatim over the
-listing pathspecs; a work package that owns many files can exceed 4,096 bytes in total. No patch
+listing pathspecs; a work package that owns many files can exceed 4,096 bytes in total.
+
+An approval covers the work package's whole commit window, not its owned paths (ADR ``2026-10-04-5``,
+ADR ``2026-11-08-2``), and an out-of-map change is permitted with a rationale, never refused. So when
+the range holds a change outside the owned files (``WpReviewRange.has_outside_changes``), the
+REVIEW COMMANDS section also prints the same two commands over the complement pathspecs
+(``WpReviewRange.outside_pathspecs``: ``.`` minus the owned globs and minus the Mission's
+bookkeeping), under their own label and one indent deeper (#8807). The owned commands and the outside
+commands together reach every non-bookkeeping change of the range. The outside commands do not say
+whose a commit is: a commit another work package or branch made inside the range (a merge into the
+lane, a commit on a shared target) shows there with its own subject, and the label says so. When the
+range holds merge commits, a third command lists this branch's own commits only
+(``--first-parent --no-merges``), so what a merge brought in can be told apart. No patch
 text is ever rendered (C-001): only command strings, commit subjects and numstat counts. The
 RESOLUTION MERGE lines (one per merge of the range, ``WpReviewRange.merges``; FR-007 of Mission
 ``approved-lane-resolution-route``) are commands too: they point the reviewer at each merge's own
@@ -76,7 +93,16 @@ from specify_cli.consolidation.merge_attribute_guard import MERGE_PROBE_CONFIG_P
 from specify_cli.requirement_mapping.text import TEXT_LIMIT, TRUNCATION_MARKER, CitedRequirement, Resolution
 from specify_cli.review.wp_range import FileChange, RangeSource, RangeStatus, WpReviewRange
 
-__all__ = ["describe_gap", "render_review_context", "review_diff_command", "review_header_line", "review_log_command"]
+__all__ = [
+    "describe_gap",
+    "render_review_context",
+    "review_covering_diff_command",
+    "review_diff_command",
+    "review_header_line",
+    "review_log_command",
+    "review_outside_diff_command",
+    "review_outside_summary",
+]
 
 #: The block without CITED REQUIREMENTS and the REVIEW COMMANDS lines is at most this many UTF-8 bytes, newlines included (NFR-001, Q11).
 BYTE_BUDGET = 4096
@@ -111,6 +137,15 @@ _PINNED_CONFIG = " ".join(f"-c {shlex.quote(f'{key}={value}')}" for key, value i
 UNAVAILABLE_COMMAND_LINE = f"{_INDENT}(no deterministic range; inspect `spec-kitty agent tasks status` and the WP's commits)"
 
 _COMMANDS_HEADING = "REVIEW COMMANDS:"
+#: The outside commands sit one indent deeper than the owned ones, under this label (#8807).
+_OUTSIDE_COMMANDS_LABEL = (
+    f"{_INDENT}outside the owned files (the approval covers the whole range, so review these too;"
+    " a commit that other work on this branch made in the range shows here as well):"
+)
+_OUTSIDE_MERGES_LABEL = (
+    f"{_INDENT}{_INDENT}the range holds merge commits, so the two commands above also show what a merge brought in"
+    " from another branch; this branch's own commits only:"
+)
 _FILES_HEADING = "CHANGED FILES (owned files, +added -removed):"
 _REQUIREMENTS_HEADING = "CITED REQUIREMENTS:"
 _DEFAULT_BRANCH_LABEL = "the branch"
@@ -251,12 +286,65 @@ def review_diff_command(review_range: WpReviewRange) -> str:
     return f"git diff {_range_and_scope(review_range)}"
 
 
+def _range_and_outside(review_range: WpReviewRange) -> str:
+    """``<base>..<tip> -- <quoted outside pathspecs>``: the range over everything but the owned files and bookkeeping."""
+    scope = " ".join(shlex.quote(spec) for spec in review_range.outside_pathspecs)
+    return f"{review_range.base}..{review_range.tip} -- {scope}"
+
+
+def review_outside_diff_command(review_range: WpReviewRange) -> str | None:
+    """The ``git diff`` over what the range changed outside the owned files, ``None`` when it changed nothing there (#8807)."""
+    if review_range.status is RangeStatus.UNAVAILABLE or not review_range.has_outside_changes:
+        return None
+    return f"git diff {_range_and_outside(review_range)}"
+
+
+def review_covering_diff_command(review_range: WpReviewRange) -> str:
+    """One command line that shows everything of the range an approval covers (the topology payload's ``diff_command``).
+
+    The block's own ``git diff`` line, followed by the outside-owned-files diff when the range
+    changed anything there, joined with ``&&`` so it runs as printed. An approval covers the
+    commit window, so a payload that carried only the owned-file diff would hide part of it (#8807).
+    """
+    owned = review_diff_command(review_range)
+    outside = review_outside_diff_command(review_range)
+    return owned if outside is None else f"{owned} && {outside}"
+
+
+def review_outside_summary(review_range: WpReviewRange) -> str | None:
+    """One line saying that the range changed paths outside the owned files, ``None`` when it did not.
+
+    What ``agent action review`` prints on the terminal beside the range line, so the changes are
+    named where the reviewer first looks, not only in the prompt file.
+    """
+    if review_outside_diff_command(review_range) is None:
+        return None
+    return (
+        f"OUTSIDE OWNED FILES: {len(review_range.out_of_map)} path(s) changed in the range; "
+        f"{review_range.out_of_map_only_commits} commit(s) touch no owned file; the approval covers them"
+    )
+
+
+def _outside_command_lines(review_range: WpReviewRange) -> list[str]:
+    """The outside-owned-files commands (nothing when the range changed nothing there), one indent deeper than the owned ones."""
+    diff = review_outside_diff_command(review_range)
+    if diff is None:
+        return []
+    scope = _range_and_outside(review_range)
+    nested = f"{_INDENT}{_INDENT}"
+    lines = [_OUTSIDE_COMMANDS_LABEL, f"{nested}git log --oneline {scope}", f"{nested}{diff}"]
+    if review_range.merges or review_range.merges_unlisted:
+        lines += [_OUTSIDE_MERGES_LABEL, f"{nested}git log -p --first-parent --no-merges {scope}"]
+    return lines
+
+
 def _command_lines(review_range: WpReviewRange) -> list[str]:
-    """``git log`` / ``git diff`` over the full-SHA range, scoped to the quoted listing pathspecs (the commit list's own)."""
+    """``git log`` / ``git diff`` over the full-SHA range: the quoted listing pathspecs (the commit list's own), then the rest."""
     return [
         _COMMANDS_HEADING,
         f"{_INDENT}{review_log_command(review_range)}",
         f"{_INDENT}{review_diff_command(review_range)}",
+        *_outside_command_lines(review_range),
     ]
 
 

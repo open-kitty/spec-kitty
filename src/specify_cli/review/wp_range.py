@@ -35,6 +35,14 @@ follow the resolved Mission directory name, never the caller's handle (a mid8 or
   paths, split by ``ownership.matches_owned`` (the evidence axis' matcher, so review and
   ``IMPLEMENTATION_MISSING`` agree).
 * ``out_of_map_only_commits``: the non-bookkeeping commits of the range that are not in ``commits``.
+* ``outside_pathspecs`` (#8807): the complement of the owned pathspecs inside the range, ``.`` with
+  an ``:(exclude)`` per owned glob and per bookkeeping entry, so a printed command over them reaches
+  exactly what ``out_of_map`` lists and what the ``out_of_map_only_commits`` touch. An approval covers
+  the whole window, not the owned paths (ADR ``2026-10-04-5``), so the renderer prints commands over
+  both. The window is what keeps a lane-mate's work out: a work package that ran earlier on the lane
+  committed before ``base``, a later one after ``tip``. A commit another work package or branch made
+  *inside* the window (a merge into the lane, a foreign commit on a shared target, parallel claims)
+  is reached by the outside commands, and by no owned-file command unless it touches an owned file.
 * ``merges``: every merge commit of ``base..tip``, oldest first, from
   ``git rev-list --merges --reverse base..tip`` with no pathspec (no history simplification applies
   without one, so no ``--full-history`` is needed). It does not reuse
@@ -229,6 +237,32 @@ class WpReviewRange:
         """The pathspecs the commit list was listed with and the printed review commands carry (one value)."""
         return _listing_scope(self.owned_pathspecs, self.bookkeeping_pathspecs)
 
+    @property
+    def outside_pathspecs(self) -> tuple[str, ...]:
+        """The pathspecs that reach what the range changed outside the owned files (#8807); empty when unscoped.
+
+        ``.`` minus every owned glob and minus the Mission's bookkeeping: the complement of
+        :attr:`listing_pathspecs` within the range, so the two together reach every
+        non-bookkeeping change the approval covers. Its length follows the owned globs, never the
+        number of out-of-map paths. An unscoped range lists everything already.
+        """
+        owned = tuple(spec for spec in self.owned_pathspecs if not spec.startswith(_EXCLUDE))
+        if not owned:
+            return ()
+        return (_ALL_PATHS, *(f"{_EXCLUDE}{spec}" for spec in owned), *self.bookkeeping_pathspecs)
+
+    @property
+    def has_outside_changes(self) -> bool:
+        """Whether the range holds a change outside the owned files, or may hold one the listing could not read.
+
+        A failed listing of the out-of-map paths or commits leaves them empty for want of a listing,
+        so a scoped range with such a gap counts: the reviewer is shown the outside commands either way.
+        """
+        if not self.outside_pathspecs:
+            return False
+        unlisted = _OUTSIDE_STEPS.intersection((self.listing_gap or "").split(", "))
+        return bool(self.out_of_map or self.out_of_map_only_commits or unlisted)
+
     @classmethod
     def unavailable(cls, wp_id: str, gap: str, owned_pathspecs: tuple[str, ...] = ()) -> WpReviewRange:
         """A range that could not be determined, naming why."""
@@ -405,6 +439,10 @@ def _select_base(ctx: _Context, tip: str) -> tuple[str | None, RangeSource, Rang
 
 #: The merge listing's step name in ``listing_gap`` (FR-007): the renderer prints a manual fallback when it failed.
 _MERGES_STEP = "merges"
+_OUT_OF_MAP_COMMITS_STEP = "out-of-map commits"
+_NUMSTAT_STEP = "numstat"
+#: The steps that fill ``out_of_map`` and ``out_of_map_only_commits``: when one failed, nothing says the range is clean outside the owned files.
+_OUTSIDE_STEPS = frozenset({_OUT_OF_MAP_COMMITS_STEP, _NUMSTAT_STEP})
 
 
 @dataclass
@@ -494,8 +532,8 @@ def _listing(request: _ListingRequest) -> _Listing:
             listing.moved_past = _count(request.repo_root, f"{request.tip}..{request.head}", request.bookkeeping)
 
     listing.attempt("commits", _commits)
-    listing.attempt("out-of-map commits", _out_of_map_only)
-    listing.attempt("numstat", _stat)
+    listing.attempt(_OUT_OF_MAP_COMMITS_STEP, _out_of_map_only)
+    listing.attempt(_NUMSTAT_STEP, _stat)
 
     def _merges() -> None:
         # No pathspec: simplification under the owned pathspecs would drop a merge (FR-007).

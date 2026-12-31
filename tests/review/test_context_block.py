@@ -19,7 +19,10 @@ from specify_cli.review.context_block import (
     UNAVAILABLE_COMMAND_LINE,
     describe_gap,
     render_review_context,
+    review_covering_diff_command,
     review_diff_command,
+    review_outside_diff_command,
+    review_outside_summary,
 )
 from specify_cli.review.wp_range import FileChange, RangeCommit, RangeGap, RangeSource, RangeStatus, WpReviewRange
 
@@ -82,6 +85,10 @@ def test_recorded_range_golden() -> None:
         "REVIEW COMMANDS:",
         f"  git log --oneline {BASE}..{TIP} -- 'src/m2/**'",
         f"  git diff {BASE}..{TIP} -- 'src/m2/**'",
+        "  outside the owned files (the approval covers the whole range, so review these too;"
+        " a commit that other work on this branch made in the range shows here as well):",
+        f"    git log --oneline {BASE}..{TIP} -- . ':(exclude)src/m2/**'",
+        f"    git diff {BASE}..{TIP} -- . ':(exclude)src/m2/**'",
         *_CITED_LINES,
     ]
 
@@ -246,7 +253,10 @@ def _many(n_commits: int, n_files: int, n_outside: int = 0) -> WpReviewRange:
 def _budgeted(lines: list[str]) -> int:
     """The bytes NFR-001 budgets: the block before CITED REQUIREMENTS, without the REVIEW COMMANDS lines (ruling Q11)."""
     commands = lines.index("REVIEW COMMANDS:")
-    budgeted = lines[:commands] + lines[commands + 3 : lines.index(REQS)]
+    after = commands + 1
+    while lines[after].lstrip().startswith("git ") or lines[after].startswith("  outside the owned files"):
+        after += 1
+    budgeted = lines[:commands] + lines[after : lines.index(REQS)]
     return len("".join(f"{line}\n" for line in budgeted).encode("utf-8"))
 
 
@@ -318,9 +328,9 @@ def test_commits_keep_input_order_and_files_and_paths_are_sorted() -> None:
 def test_commands_carry_full_shas_and_labels_twelve_characters() -> None:
     lines = render_review_context(_range(), ())
 
-    commands = [line for line in lines if line.startswith("  git ")]
-    assert all(f"{BASE}..{TIP}" in line for line in commands)
-    labels = [line for line in lines if not line.startswith("  git ")]
+    commands = [line for line in lines if line.lstrip().startswith("git ")]
+    assert len(commands) == 4 and all(f"{BASE}..{TIP}" in line for line in commands)
+    labels = [line for line in lines if not line.lstrip().startswith("git ")]
     assert not [line for line in labels if BASE in line or TIP in line or C1 in line]
     assert "  111111111111 feat(WP02): first" in lines
 
@@ -423,3 +433,58 @@ def test_review_diff_command_of_an_unavailable_range_names_the_gap_and_points_at
     assert command == "unavailable: the work package has no for_review submission (no_submission); see REVIEW RANGE"
     assert render_review_context(unavailable, ())[0].endswith(describe_gap("no_submission"))
     assert ".." not in command
+
+
+# --------------------------------------------------------------------------- outside the owned files (#8807)
+
+
+def test_the_topology_diff_command_covers_the_owned_and_the_outside_changes() -> None:
+    """The one-line ``diff_command`` runs the block's owned diff and then its outside diff, so it shows what the approval covers."""
+    review_range = _range()
+    block = render_review_context(review_range, ())
+    outside = review_outside_diff_command(review_range)
+
+    assert outside is not None and f"    {outside}" in block
+    assert review_covering_diff_command(review_range) == f"{review_diff_command(review_range)} && {outside}"
+    assert shlex.split(outside)[shlex.split(outside).index("--") + 1 :] == [".", ":(exclude)src/m2/**"]
+
+
+def test_a_range_with_nothing_outside_the_owned_files_keeps_one_diff_and_no_summary() -> None:
+    inside = _range(out_of_map=(), out_of_map_only_commits=0)
+
+    assert review_outside_diff_command(inside) is None and review_outside_summary(inside) is None
+    assert review_covering_diff_command(inside) == review_diff_command(inside)
+    assert len([line for line in render_review_context(inside, ()) if line.lstrip().startswith("git ")]) == 2
+
+
+def test_an_unscoped_range_has_no_outside_commands() -> None:
+    """With no ``owned_files`` the owned commands already list every non-bookkeeping path."""
+    unscoped = _range(owned_pathspecs=(), out_of_map=(), out_of_map_only_commits=0, bookkeeping_pathspecs=(":(exclude)kitty-specs/m/status.*",))
+
+    assert review_outside_diff_command(unscoped) is None
+    assert review_covering_diff_command(unscoped) == review_diff_command(unscoped)
+
+
+def test_outside_commands_leave_out_the_owned_globs_and_the_missions_bookkeeping() -> None:
+    owned = ("src/m2/**", "it's.py", ":(exclude)kitty-specs/m/tasks/*")
+    bookkeeping = (":(exclude)kitty-specs/m/status.*", ":(exclude).kittify/*")
+    outside = review_outside_diff_command(_range(owned_pathspecs=owned, bookkeeping_pathspecs=bookkeeping))
+
+    assert outside is not None
+    assert shlex.split(outside)[shlex.split(outside).index("--") + 1 :] == [".", ":(exclude)src/m2/**", ":(exclude)it's.py", *bookkeeping]
+
+
+@pytest.mark.parametrize("gap", ["numstat", "out-of-map commits", "commits, numstat"])
+def test_a_failed_outside_listing_still_prints_the_outside_commands(gap: str) -> None:
+    """Fail towards showing: an empty out-of-map list for want of a listing is not a range that stayed inside its map."""
+    unlisted = _range(out_of_map=(), out_of_map_only_commits=0, listing_gap=gap)
+
+    assert review_outside_diff_command(unlisted) is not None
+    assert review_outside_diff_command(_range(out_of_map=(), out_of_map_only_commits=0, listing_gap="merges")) is None
+
+
+def test_the_terminal_summary_says_the_range_changed_paths_outside_the_owned_files() -> None:
+    summary = review_outside_summary(_range(out_of_map=("README.md", "tests/test_extra.py"), out_of_map_only_commits=0))
+
+    assert summary is not None and summary.startswith("OUTSIDE OWNED FILES: 2 path(s) changed in the range; 0 commit(s) touch no owned file")
+    assert review_outside_summary(WpReviewRange.unavailable("WP02", "no_submission", ("src/m2/**",))) is None

@@ -143,7 +143,9 @@ commands stay `move-task` lines with `--owned-checkout`.
 
 A review-verb step's prompt carries the review range (`render_review_context`) for every Mission, and
 an owned `single_branch` review whose range cannot be proven refuses with
-`OWNED_REVIEW_BASE_UNAVAILABLE`. These are facts Core computes. Core adds no other review-specific
+`OWNED_REVIEW_BASE_UNAVAILABLE`. The range's printed commands cover the whole commit window an
+approval stands for: the owned files, and under their own label what the window changed outside
+them (#8807). These are facts Core computes. Core adds no other review-specific
 text, such as the incumbent's approve and reject commands or its anti-pattern checklist: the
 definition's review prompt carries it.
 
