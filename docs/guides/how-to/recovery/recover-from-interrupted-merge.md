@@ -3,7 +3,7 @@ title: Recover from an Interrupted Consolidation
 description: 'How to recover from an interrupted consolidation: Learn how to resume or abort a spec-kitty consolidate run that was interrupted before it completed.'
 doc_status: active
 kind: How-To
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -88,6 +88,76 @@ The resume refuses, before it changes anything, in these cases:
   that no other git process is running, remove the lock file named in the
   message, and resume.
 
+### Work moved after the landing was verified
+
+A run that stops after `✓ Reconciliation verified` has landed the Mission and has checked that
+landing against the work branches as they were then. If a work branch gains a commit before the
+resume (a work package was sent back, reworked and approved again, or someone committed to a lane),
+that commit is not in the landing. `spec-kitty consolidate --resume` (and a plain `consolidate`,
+which resumes the same record) then refuses with `Error code: WORK_MOVED_AFTER_VERIFIED_LANDING.`
+and exit 1, before it records any work package as done and before it removes a branch or a
+worktree. Earlier releases exited 0, recorded the work packages `done` and left the later commits
+on no landing (#8746).
+
+The best route is to avoid it: when a run stops after `Reconciliation verified`, resume it before
+anything else touches a lane or the Mission branch, and do the rework afterwards as new work.
+
+Spec Kitty does not undo the verified landing and cannot add the later commits to it, and
+`--abort` keeps refusing as it does for every verified landing. **The way out is manual git.** The
+refusal prints these steps with your branch names and commits filled in; run them from the
+repository root, in order:
+
+1. **Keep the later commits.** `git branch recovered-<work branch>-<tip> <tip>` puts a branch
+   of your own on the moved tip, so nothing is lost when the work branch moves back. If this
+   command fails, stop: step 2 would leave those commits on no branch. (If it fails only because
+   that branch already exists from an earlier attempt, go on.)
+2. **Put the work branch back at its verified tip.** For a lane this is
+   `git -C <lane worktree> reset --keep <verified tip>`. For a `single_branch` Mission whose
+   Mission branch is checked out in the repository root, it is `git switch <target>` followed by
+   `git branch -f <mission branch> <verified tip>`; when another worktree holds the target, git
+   refuses that switch, and the printed step is `git reset --keep <verified tip>` instead. Git
+   keeps an uncommitted edit or stops instead of overwriting it; stash the edit or copy it
+   elsewhere before step 3, which needs a clean checkout. Do not commit it on the work branch:
+   that moves the branch again. After the reset in place the repository root stays on the Mission
+   branch, so the resume finishes the landing but cannot switch that checkout or delete the
+   Mission branch: switch to another branch and delete the Mission branch yourself afterwards.
+3. **Finish the landing.** `spec-kitty consolidate --resume --mission <slug>` records the work
+   packages as done **for the content that landed** and runs the cleanup. The Mission is then
+   finished and the consolidation record is cleared.
+4. **Land the later commits as a new change.** `git log --oneline --first-parent --no-merges
+   <verified tip>..recovered-<work branch>-<tip>` lists the commits made on the branch. Cherry-pick
+   the ones that change your work onto a branch cut from the target and take that branch through
+   your normal review route (a pull request, or a new Mission). Do not merge the old work branch:
+   after a squash landing the merge conflicts in the files the landing already changed.
+
+What to expect along the way:
+
+- **A work package that is not approved again yet.** If it was sent back and is still in
+  progress, `consolidate` first says the Mission is not merge-ready. Finish its review and get it
+  approved; the refusal above then follows, and the steps apply.
+- **A lane branch that no longer exists.** If a lane branch was deleted before the resume, Spec
+  Kitty refuses in the same way. When it recorded the lane's last tip
+  (`refs/spec-kitty/lane-tip/<branch>`), step 1 puts the recovery branch on that tip; the resume
+  in step 3 clears that record, so do not skip step 1. When it holds no record, step 1 prints a
+  warning instead of a command: find the tip yourself (`git reflog`, `git fsck --lost-found`)
+  before you go on. Step 2 is `git branch <branch> <verified tip>`, which puts the branch back
+  where the landing read it. A lane renamed inside its own worktree is stopped earlier by the
+  sparse-checkout preflight; rename it back first. A deleted Mission branch is stopped earlier
+  too, by `Missing mission branch`, which prints its own `git branch` remedy.
+- **A branch that was rewound or rewritten.** The refusal is the same, and so are the steps; the
+  listing in step 4 then shows what the recovery branch holds beyond the verified tip.
+- **A lane the tool itself moved.** Claiming a sent-back work package merges the Mission branch
+  into its lane. The lane has then moved although nobody committed work to it, and the refusal is
+  the same. Follow the steps; the listing in step 4 is empty and there is nothing to land.
+- **The record after the route.** A reworked work package is recorded `done` although its last
+  approval names the rework tip. That `done` describes the content that landed; the rework
+  arrives with the change of step 4.
+- **Lanes kept by the cleanup.** The cleanup in step 3 may report a lane as `Kept` instead of
+  removing it. This was seen on a coordination Mission whose coordination branch gained records
+  after the landing (a review cycle): the cleanup landed those records on the target first. Remove the lane worktrees and branches
+  yourself (`git worktree remove <path>`, `git branch -D <branch>`) once step 4 is done. The
+  recovery branch holds the later commits; delete it when they are on the target.
+
 ### Exit code 75: the landing stands, the cleanup did not finish
 
 `spec-kitty consolidate` exits with code 75 and a message ending in
@@ -100,7 +170,10 @@ the late commit is intact and the target is not rolled back.
   in the message, then run `spec-kitty consolidate --resume`. It lands the late
   commit(s) on the target and finishes the teardown.
 - **Mission branch without a coordination topology:** land the commit(s) that
-  belong on the target yourself, then delete the branch.
+  belong on the target yourself, then delete the branch. The delete compares the
+  branch with the tip the consolidation recorded for it, so this also covers a
+  commit made on the Mission branch between an interrupted run and its resume
+  (#8746): the work packages were already recorded done, and the branch stays.
 
 ### The lane workspace contexts are committed on teardown
 
