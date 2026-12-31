@@ -38,8 +38,9 @@ re-checks this copy. Not mirrored (they need inputs core does not have, or only
 add advisories): the charter overrides (core's ``docs/_meta/charter.yaml`` declares only the
 ``adr.id`` axis, which no frontmatter rule reads), the path-derived ``type`` advisory, the
 generated-page exemptions (core has no generated pages), the shape errors of optional fields
-core does not use (``tom_classification`` entries, ``sidebar_child_cap``, ``hub_page_size``, and
-the page-comments ``feedback`` key of doc-kitty 0.10.0), the
+core does not use (``tom_classification`` entries, ``sidebar_child_cap``, ``hub_page_size``,
+the page-comments ``feedback`` key of doc-kitty 0.10.0, and the ``title_backdrop`` key of 0.11.0), the
+types and kinds a charter or a section registry adds (doc-kitty 0.12.0, ADR-0102; core declares none), the
 ``tom_classification`` key-spelling advisory and the ``required_fields.when_status`` rule (its
 charter declares no such rule), the OKF advisories (``okf_version``, actor shapes), the fix-naming
 hints of doc-kitty 0.9.1 (#480: the quoting hint on unparseable frontmatter, and the advisory for a
@@ -338,7 +339,7 @@ def is_immutable(rel_under_docs: str) -> bool:
 # ---------------------------------------------------------------------------
 
 #: The doc-kitty commit the rules below are copied from; ``site/package.json`` pins the same one.
-DOCKITTY_PIN: Final[str] = "349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a"
+DOCKITTY_PIN: Final[str] = "5eb82219bc9fce58be3919c640d4ca77417ae9cc"
 
 #: ``CANONICAL_REQUIRED``: an absent (or empty) member is an error.
 REQUIRED_FIELDS: Final[tuple[str, ...]] = ("title", "description", "doc_status", "updated", "kind")
