@@ -54,7 +54,7 @@ def _joining_refusal(work: MissionWork, events: Sequence[StatusEvent], state: st
     finding = _approval_finding(work, events, state, ActorDimensions.of(actor))
     if finding is None:
         return None
-    return f"{REVIEW_CLAIM_NOT_SEPARATED}: {_cannot_review(asking, wp_id)}: {finding}. Nothing was recorded.\n{holder} holds this review and can decide it."
+    return f"{REVIEW_CLAIM_NOT_SEPARATED}: {_cannot_review(asking, wp_id)}: {finding}. Nothing was recorded.\n{holder} holds this review."
 
 
 def _cannot_review(asking: str, wp_id: str) -> str:
