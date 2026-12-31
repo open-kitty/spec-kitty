@@ -199,11 +199,11 @@ A lifecycle that does not name a guard gives up its check. For example, a Missio
 declares no `dependency-ready` on its claim lets a work package be claimed before its dependencies
 are approved.
 
-`move-task` never adds force to a move itself (#8742). A move back whose guards are not satisfied is
+Neither `move-task` nor `agent action implement` adds force to a move itself (#8742). A move back whose guards are not satisfied is
 refused like any other, and the refusal names the guard and how to continue: with a
-`--review-feedback-file` where the move records one, or with `--force --note`. `agent action implement`
-still adds a force when the implementer of record withdraws a `for_review` work package; it never
-crosses an edge the recorded lifecycle does not declare. An operator's explicit `--force`, with an actor
+`--review-feedback-file` where the move records one, or with `--force --note`. An implementer
+of record who withdraws a `for_review` work package with `agent action implement` meets the same
+guards. An operator's explicit `--force`, with an actor
 and a reason (`--force --note` on `agent action implement`), bridges the guards of a declared edge and
 never crosses an undeclared one. Open Packs v0.6.0's
 foundation lifecycle declares `for_review -> in_progress` (event `withdraw`, `authority: operator`,

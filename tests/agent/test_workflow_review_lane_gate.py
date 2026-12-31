@@ -381,7 +381,7 @@ def test_workflow_implement_uses_main_current_lane_for_rework_from_sparse_lane(
 
     result = CliRunner().invoke(
         workflow.app,
-        ["implement", "WP01", "--mission", mission_slug, "--agent", "test-agent"],
+        ["implement", "WP01", "--mission", mission_slug, "--agent", "test-agent", "--force", "--note", "one more fix"],
     )
 
     assert result.exit_code == 0, result.stdout

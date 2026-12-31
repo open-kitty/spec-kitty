@@ -7,6 +7,7 @@ creation stays with the caller; durable lane transitions live here.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
@@ -31,6 +32,7 @@ from specify_cli.status.models import (
     actor_identity_str,
     is_migration_actor,
 )
+from specify_cli.status.transitions import refused_by_guards
 from specify_cli.workspace import canonicalize_feature_dir
 
 if TYPE_CHECKING:
@@ -365,9 +367,8 @@ def _review_lane_exit_reason(
 def _refuse_undeclared_withdrawal(work: MissionWork, wp_id: str, current_lane: Lane, target: str, *, forced: bool = False) -> None:
     """Refuse a withdrawal to *target*, the state implementation is done in, when the Mission's recorded lifecycle does not declare it.
 
-    Force bridges the guards of a declared edge, never the edge (FR-009): neither the force
-    Core adds to the implementer's withdrawal nor an operator's explicit ``--force --note``
-    crosses an edge the recorded lifecycle lacks. The route is an authored edge (Open Packs
+    Force bridges the guards of a declared edge, never the edge (FR-009): an operator's explicit
+    ``--force --note`` crosses no edge the recorded lifecycle lacks, and Core adds no force of its own. The route is an authored edge (Open Packs
     #531 authors the withdrawal ``for_review -> in_progress`` on operator authority).
     """
     from specify_cli.status.transitions import lifecycle_allows_edge
@@ -380,6 +381,17 @@ def _refuse_undeclared_withdrawal(work: MissionWork, wp_id: str, current_lane: L
         f"lifecycle {lifecycle.id!r} (recorded in its mission-type definition), so it cannot be withdrawn"
         + (", forced or not: force bridges the guards of a declared edge, never the edge. " if forced else ". ")
         + "The route is an edge the Mission Type authors; nothing was written."
+    )
+
+
+def _withdrawal_refused(error: TransitionError, mission_slug: str, wp_id: str, actor: ActorField) -> str:
+    """The guards' refusal of an unforced withdrawal, and how to continue (#8742): Core adds no force of its own."""
+    agent = shlex.quote(actor_compact_identity(actor) or _UNKNOWN_ACTOR)
+    return (
+        f"{error}\nNothing was moved. To continue:\n"
+        "  - force it past its guards, with your reason on the record: "
+        f'spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent {agent} --force --note "<why>"\n'
+        "  - or leave the submission where it is and wait for its review"
     )
 
 
@@ -449,7 +461,7 @@ def start_implementation_status(
     ``review_lane_exit`` is an explicit opt-in held only by ``agent action
     implement``: without it a WP its claiming step already handed over is rejected.
     With it, that state is left only by the implementer of record withdrawing a
-    submission no reviewer holds, or by an operator supplying ``operator_force_note``
+    submission no reviewer holds, when the edge's guards admit it (#8742), or by an operator supplying ``operator_force_note``
     (#5446).
     """
     # Lazy import breaks the status↔coordination cycle (status/__init__ imports
@@ -537,22 +549,27 @@ def start_implementation_status(
                 work=work,
                 target=path[-1],
             )
-            event = emit_status_transition_transactional(
-                TransitionRequest(
-                    feature_dir=feature_dir,
-                    mission_slug=mission_slug,
-                    wp_id=wp_id,
-                    to_lane=Lane(path[-1]),
-                    actor=actor,
-                    force=True,
-                    reason=reason,
-                    workspace_context=workspace_context,
-                    execution_mode=execution_mode,
-                    repo_root=repo_root,
-                    policy_metadata=policy_metadata,
-                    annotation_delta=annotation_delta,
-                ),
-            )
+            try:
+                event = emit_status_transition_transactional(
+                    TransitionRequest(
+                        feature_dir=feature_dir,
+                        mission_slug=mission_slug,
+                        wp_id=wp_id,
+                        to_lane=Lane(path[-1]),
+                        actor=actor,
+                        force=operator_force_note is not None,
+                        reason=reason,
+                        workspace_context=workspace_context,
+                        execution_mode=execution_mode,
+                        repo_root=repo_root,
+                        policy_metadata=policy_metadata,
+                        annotation_delta=annotation_delta,
+                    ),
+                )
+            except TransitionError as exc:
+                if operator_force_note is not None or not refused_by_guards(str(exc)):
+                    raise
+                raise WorkPackageStartRejected(_withdrawal_refused(exc, mission_slug, wp_id, actor)) from exc
             return WorkPackageStartResult(
                 wp_id,
                 current_lane,

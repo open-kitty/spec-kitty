@@ -285,7 +285,7 @@ the moves that send work back for rework, `for_review -> in_progress` (#6514),
 |---|---|
 | `spec-kitty agent status emit --to in_progress` | the caller's `--review-ref <ref>`, or the `reference` of the structured `--review-result-json` outcome (#7080), or none when forced; an unforced request with neither is refused |
 | `spec-kitty agent tasks move-task --to in_progress` | the supplied review-feedback file on the `approved` reopen, or the structured review result's `reference`, or none when forced; an unforced move the guard asks a pointer of is refused, and the refusal says how to continue (#8742) |
-| `spec-kitty agent action implement` (implementer of record or `--force --note` withdrawal) | none |
+| `spec-kitty agent action implement` (a withdrawal) | none; the guard therefore refuses it unless it is forced with `--force --note`, and the refusal says so (#8742) |
 
 With a `--review-feedback-file`, the `approved` reopen needs no force (the reopen is still not a rejected verdict and mints no rejection review
 cycle). The implementer projection (`status/review_roles.py`) counts whoever forces a rewind that

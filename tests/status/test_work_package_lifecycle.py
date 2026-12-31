@@ -560,7 +560,7 @@ def _record_foundation_lifecycle(feature_dir: Path, tmp_path: Path) -> None:
 
 
 def test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_lacks(tmp_path: Path) -> None:
-    """Neither the force Core adds nor an operator's explicit force crosses an undeclared edge (FR-009)."""
+    """No withdrawal, forced or not, crosses an undeclared edge (FR-009)."""
     feature_dir = _feature_dir(tmp_path)
     _record_foundation_lifecycle(feature_dir, tmp_path)
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
@@ -581,24 +581,51 @@ def test_implementer_withdrawal_does_not_bridge_an_edge_the_recorded_lifecycle_l
     assert read_events(feature_dir) == before
 
 
-def test_implementer_withdraws_through_the_declared_withdraw_edge_on_open_packs_v060(tmp_path: Path) -> None:
-    """Open Packs v0.6.0 declares ``withdraw`` (``for_review -> in_progress``, operator authority recorded, not enforced).
-
-    Operator ruling, 28 Dec 2026: follow the definition. The implementer of record can pull its
-    submission back again on such a Mission; the edge is declared, so the force Core adds only
-    bridges its guard.
-    """
+def test_an_unforced_withdrawal_the_guard_refuses_writes_nothing_and_says_how_to_continue(tmp_path: Path) -> None:
+    """#8742: the foundation guards ``withdraw`` with ``review-ref``; Core adds no force to get the implementer past it."""
     from tests._support.mission_definition import record_mission_type
 
     feature_dir = _feature_dir(tmp_path)
     record_mission_type(feature_dir)
     _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
+    before = read_events(feature_dir)
 
-    result = _start_wp(feature_dir, tmp_path, review_lane_exit=True)
+    with pytest.raises(WorkPackageStartRejected) as refused:
+        _start_wp(feature_dir, tmp_path, review_lane_exit=True)
+
+    message = str(refused.value)
+    assert "guard 'review-ref' fail" in message
+    assert 'spec-kitty agent action implement WP01 --mission 099-lifecycle-test --agent claude --force --note "<why>"' in message
+    assert read_events(feature_dir) == before
+
+    result = _start_wp(feature_dir, tmp_path, review_lane_exit=True, operator_force_note="one more fix")
 
     assert (result.from_lane, result.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
+    assert read_events(feature_dir)[-1].force is True
+
+
+def test_a_withdrawal_the_lifecycle_does_not_guard_is_recorded_unforced(tmp_path: Path) -> None:
+    import shutil
+
+    import yaml
+
+    from tests._support.mission_definition import pinned_definitions, record_mission_type
+
+    feature_dir = _feature_dir(tmp_path)
+    definition = tmp_path / "supply" / "software-dev"
+    shutil.copytree(pinned_definitions() / "software-dev", definition)
+    lifecycle = definition / "lifecycles" / "work-package.lifecycle.yaml"
+    data = yaml.safe_load(lifecycle.read_text(encoding="utf-8"))
+    del next(edge for edge in data["transitions"] if edge.get("event") == "withdraw")["guard"]
+    lifecycle.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    record_mission_type(feature_dir, source=definition)
+    _seed_review_lane(feature_dir, Lane.FOR_REVIEW)
+
+    _start_wp(feature_dir, tmp_path, review_lane_exit=True)
+
     last = read_events(feature_dir)[-1]
-    assert (last.from_lane, last.to_lane) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS)
+    assert (last.from_lane, last.to_lane, last.force) == (Lane.FOR_REVIEW, Lane.IN_PROGRESS, False)
+    assert last.reason == "Implementer of record withdrew WP01 from for_review to continue implementation"
 
 
 @pytest.mark.parametrize("lane", [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS])
