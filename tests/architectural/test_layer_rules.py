@@ -605,6 +605,8 @@ _MERGE_CLI_CONSOLE_IMPORTERS: frozenset[str] = frozenset(
         "specify_cli/consolidation/phase_finalize.py",
         "specify_cli/consolidation/entry_preflight.py",
         "specify_cli/consolidation/resume_recovery.py",
+        # #8746: prints the WORK_MOVED_AFTER_VERIFIED_LANDING refusal and its manual route.
+        "specify_cli/consolidation/moved_work.py",
     }
 )
 
