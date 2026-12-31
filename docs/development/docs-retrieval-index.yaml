@@ -3299,6 +3299,7 @@ pages:
     - {slug: "references", text: "References", level: 2}
     - {slug: "amendment-2026-12-29-status-is-recorded-in-the-mission-s-ledger", text: "Amendment 2026-12-29: status is recorded in the Mission's ledger", level: 2}
     - {slug: "amendment-2026-12-30-window-stamps-are-read-on-every-topology-from-what-the-recorded-steps-move-8702", text: "Amendment 2026-12-30: window stamps are read on every topology, from what the recorded steps move (#8702)", level: 2}
+    - {slug: "amendment-2026-12-31-8807-the-review-commands-cover-the-whole-range-not-only-the-owned-files", text: "Amendment 2026-12-31 (#8807): the review commands cover the whole range, not only the owned files", level: 2}
   - path: "docs/adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md"
     title: "ADR: distribution moves from PyPI to GitHub Releases and a Pages simple index"
     divio_type: "none"
