@@ -16,10 +16,10 @@ events, and synthesizer exit codes.
 
 Retrospective records are stored at:
 ```
-.kittify/missions/<mission_id>/retrospective.yaml
+kitty-specs/<mission>/retrospective.yaml
 ```
 
-The file is keyed by canonical mission ULID, not display number. The schema is implemented by
+The file lives in the Mission's directory, beside its other documents. The schema is implemented by
 `specify_cli.retrospective.schema.RetrospectiveRecord`.
 
 | Field | Type | Required | Description |

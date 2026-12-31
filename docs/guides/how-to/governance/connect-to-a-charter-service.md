@@ -3,7 +3,7 @@ title: How to Connect a Project to a Charter Service
 description: Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
 doc_status: active
 kind: How-To
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -52,6 +52,8 @@ that.
 Steps 2 to 4 were last run on 2026-12-30, with the released `v0.3.0` jar and client and the Open Packs v0.7.0 packs,
 on linux-x64 with Java 25, from a source checkout; `next` was run up to the `specify` step. All four steps were last
 run in full on 2026-12-24, with the release candidate `service-v0.1.0-rc.10` and Open Packs v0.4.0.
+Steps 1 to 4 were run again on 2026-12-31 with the released 4.0.0rc10 installed from the release index as in step 1,
+against Charter `v0.3.0` on linux-x64; `next` was run up to the `discovery` step.
 That is technical evidence, not a qualification of the journey (#8410).
 
 ## 1. Install Spec Kitty with the Charter client
@@ -137,7 +139,16 @@ which the services serve.
 
 ## 4. Check the connection
 
-Create a Mission whose type the activation puts in force:
+First ask which Mission Types the activation puts in force. This reaches Charter and writes nothing:
+
+```bash
+spec-kitty mission-type list
+```
+
+It prints `Mission Types in force under Charter activation <id>:` and the list. A refusal names one of the
+[codes below](#refusal-codes).
+
+Then create a Mission of one of those types:
 
 ```bash
 spec-kitty agent mission create demo --mission-type software-dev --json
@@ -145,9 +156,18 @@ spec-kitty agent mission create demo --mission-type software-dev --json
 
 The new Mission records where its definition came from in `kitty-specs/<mission>/mission-type/provenance.yaml`:
 `source: charter`, with the activation, the revision and governance fingerprint the definition was read at, the
-source fingerprint of the packs it was read from, and the pack that holds it. Then run `spec-kitty next`. Each
-step's prompt begins its governance section with `Governance from Charter activation <id>`, or states that the
-activation determined that no governance applies to that step.
+source fingerprint of the packs it was read from, and the pack that holds it.
+
+Then have `next` issue the first step. Use the Mission's directory name under `kitty-specs/` and your agent's key:
+
+```bash
+spec-kitty next --agent claude --mission <mission> --result success
+```
+
+`next` without `--result` only reports where the Mission stands and issues no prompt. With it, `next` prints the
+path of the step's prompt file. That file begins its governance section with
+`Governance from Charter activation <id>`, or states that the activation determined that no governance applies to
+that step.
 
 ---
 

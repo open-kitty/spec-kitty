@@ -1,6 +1,6 @@
 ---
 title: Install Spec Kitty on macOS
-description: Install the Spec Kitty 3.2 CLI on macOS with pipx, uv, or a virtual environment and verify the command works.
+description: Install the Spec Kitty CLI on macOS with pipx, uv, or a virtual environment and verify the command works.
 doc_status: active
 kind: How-To
 updated: '2026-12-24T00:00:00Z'

@@ -1,6 +1,6 @@
 ---
 title: Install Spec Kitty on Windows
-description: Install the Spec Kitty 3.2 CLI on Windows 10 or 11 with PowerShell, pipx, uv, or a virtual environment.
+description: Install the Spec Kitty CLI on Windows 10 or 11 with PowerShell, pipx, uv, or a virtual environment.
 doc_status: active
 kind: How-To
 updated: '2026-12-24T00:00:00Z'

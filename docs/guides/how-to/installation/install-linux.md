@@ -1,6 +1,6 @@
 ---
 title: Install Spec Kitty on Linux
-description: Install the Spec Kitty 3.2 CLI on Linux with pipx, uv, or a virtual environment and verify the command works.
+description: Install the Spec Kitty CLI on Linux with pipx, uv, or a virtual environment and verify the command works.
 doc_status: active
 kind: How-To
 updated: '2026-12-24T00:00:00Z'

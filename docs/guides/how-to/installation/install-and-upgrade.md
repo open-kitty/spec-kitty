@@ -1,9 +1,9 @@
 ---
 title: How to Install and Upgrade Spec Kitty
-description: 'How to install and upgrade spec kitty with Spec Kitty 3.2: Spec Kitty has two distinct upgrade concepts:.'
+description: Install the Spec Kitty CLI, upgrade it, and bring a project to the installed release; the upgrade notice, the compatibility gate and their exit codes.
 doc_status: active
 kind: How-To
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -22,7 +22,7 @@ related:
 Spec Kitty has two distinct upgrade concepts:
 
 - **Upgrading the CLI** — installing a newer `spec-kitty` binary (pipx, pip, Homebrew, etc.).
-- **Migrating a project** — updating `.kittify/` schema inside one specific project to match the installed CLI.
+- **Bringing a project to the installed release** — updating one project's `.kittify/` metadata, ignore rules and generated agent files to match the installed CLI.
 
 Spec Kitty never silently upgrades itself and never touches projects you are not currently inside.
 
@@ -68,7 +68,10 @@ Run from anywhere:
 spec-kitty upgrade --cli
 ```
 
-Spec Kitty detects your install method and prints a command for it. The commands for 4.0.0rc10 are:
+When a newer release is available, Spec Kitty detects your install method and prints a command for it. When the
+installed CLI is not older than the newest release it looks for (stable releases by default; see
+[the rc channel](#opt-in-to-the-rc-pre-release-channel)), the command prints nothing and exits 0. The commands for
+4.0.0rc10 are:
 
 | Install method | Upgrade command |
 |---|---|
@@ -310,7 +313,7 @@ larger than 256 KiB, or the document or its `spec_kitty` value is not a mapping.
 refused, and so is `spec-kitty upgrade` (the real run and `--dry-run`), and nothing is
 written. Read-only reports, such as `spec-kitty agent tasks status` and `spec-kitty doctor`,
 still run. Reports that need a readable project are still
-refused: `charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`. Restore the file from the project's history:
+refused, among them `charter context`, `mission-type list`, `agent config list`, `agent config status`, `verify-setup` and `service status`. Restore the file from the project's history:
 `git log -- .kittify/metadata.yaml` shows its earlier versions.
 
 A missing file is not exit 6 (`spec-kitty upgrade` refuses it with `UPGRADE_FLOOR_REFUSED`, exit 1,
