@@ -230,7 +230,7 @@ def test_backfill_rows_appended_after_operator_lines_are_still_spec_kittys(tmp_p
     for entry in (".agents/skills/", ".cursor/commands/", ".cursor/skills/"):
         assert entry not in lines
     assert "build/" in lines
-    assert not any("Kept your own" in warning for warning in result.warnings)
+    assert not any("Kept the ignore rule" in warning for warning in result.warnings)
 
 
 def test_operator_cursor_row_after_the_managed_run_is_kept(tmp_path: Path) -> None:
@@ -267,4 +267,4 @@ def test_operator_rule_for_a_still_ignored_state_folder_draws_no_warning(tmp_pat
     result = narrow_agent_ignores(project)
 
     assert ".pi/" in _lines(project)
-    assert not any("Kept your own" in warning for warning in result.warnings)
+    assert not any("Kept the ignore rule" in warning for warning in result.warnings)

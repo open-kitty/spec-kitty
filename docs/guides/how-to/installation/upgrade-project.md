@@ -3,7 +3,7 @@ title: Upgrade an existing Spec Kitty project
 description: Bring an existing project to the installed Spec Kitty release with one command, and review what it changed.
 doc_status: active
 kind: How-To
-updated: '2026-12-29T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 related:
 - guides/how-to/installation/install-and-upgrade
 - guides/how-to/installation/uninstall
@@ -24,7 +24,7 @@ After you upgrade the CLI, bring each existing project to that release with one 
 Run a project upgrade when:
 
 - You just upgraded the CLI (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"` or equivalent).
-- A spec-kitty command exits with code **4** and says `This project must be brought to this Spec Kitty release`.
+- A command that changes the project exits with code **4** and says `This project must be brought to this Spec Kitty release`. This happens when the project schema recorded in `.kittify/metadata.yaml` (`spec_kitty.schema_version`) is missing, is not a whole number, or is older than the one this release uses. A 3.2.7 project records the schema this release uses (3), so no command stops it this way: upgrade it all the same, as [Upgrade a project to Spec Kitty 4.0](upgrade-to-4-0.md) describes.
 - You opened an older project on a newer CLI for the first time.
 
 ## The upgrade flow
@@ -68,7 +68,7 @@ It leaves your data alone: `kitty-specs/`, `architecture/` and any other content
 
 A file you edited is kept and named, and the command still exits 0. To take this release's version of such a file, delete it and run the command again. The one exception is a command skill (`.agents/skills/spec-kitty-<command>/SKILL.md`): it is always regenerated, and one that differed is named.
 
-Per clone: the skills, the home-folder files and the git settings are not committed, so run `spec-kitty upgrade` (or `spec-kitty init`) once in every clone.
+Per clone: the skills, the home-folder files and the git settings are not committed, so run `spec-kitty upgrade` (or `spec-kitty init`) once in every clone. Do it in order: upgrade one clone and push its commit; in every other clone pull that commit first, then run the command, which then commits nothing. Two clones that each upgrade from the same earlier commit make two commits that conflict in `.kittify/metadata.yaml` and `.kittify/command-skills-manifest.json` (see "The steps for a project coming from 3.2.7" in [Upgrade a project to Spec Kitty 4.0](upgrade-to-4-0.md)).
 
 ## What it commits
 
@@ -133,9 +133,9 @@ Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`
 | 0    | Done, nothing to do, or a completed `--dry-run` | Continue working. |
 | 1    | Refused (see [Where it refuses](#where-it-refuses)), or a step could not finish (`UPGRADE_INCOMPLETE`: the release is not recorded and nothing is committed) | Read the message, fix the cause, run it again. |
 | 2    | Usage error (for example `--cli` with `--project`, or an option the command does not have) | Fix the command line. |
-| 4    | (other commands) The project must be upgraded | Run `spec-kitty upgrade`. |
+| 4    | (other commands that change the project) The project schema recorded in `.kittify/metadata.yaml` is missing, not a whole number, or older than this release uses. A 3.2.7 project does not get this code. | Run `spec-kitty upgrade`. |
 | 5    | Project too new for the CLI | Upgrade the CLI first (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`). |
-| 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (`charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
+| 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (among them `charter context`, `mission-type list`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
 
 ## Options that are gone
 

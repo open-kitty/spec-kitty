@@ -549,6 +549,28 @@ def test_refused_implement_leaves_no_tracked_changes_and_no_vcs_lock(repo: Path)
     assert "vcs" not in json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
 
 
+def test_dirty_decision_ledger_refusal_names_the_command_that_commits_it(repo: Path) -> None:
+    """#8804: the ledger is committed by ``spec-commit``, so the refusal names that line, not "stash".
+
+    The control is the test below: any other uncommitted path keeps "Commit or stash them".
+    """
+    mission_slug = "impl-dirty-ledger"
+    feature_dir = _build_mission(repo, mission_slug, "01JMPKDJRTYEDGER0000001000")
+    decisions = feature_dir / "decisions"
+    decisions.mkdir()
+    (decisions / "index.json").write_text("{}\n", encoding="utf-8")
+    (decisions / "DM-01JMPKDJRTYEDGER0000002000.md").write_text("# Decision\n", encoding="utf-8")
+    ws = _resolved_workspace(repo, mission_slug, "WP01", "trunk")
+
+    with pytest.raises(WriteCheckoutDirtyError) as excinfo:
+        _ensure_repo_root_checkout_available(repo, mission_slug, "WP01", ws)
+
+    message = str(excinfo.value)
+    assert f"spec-kitty spec-commit --mission {mission_slug}" in message
+    assert f"kitty-specs/{mission_slug}/decisions/index.json" in message
+    assert "Commit or stash them" not in message
+
+
 def test_dirty_refusal_is_isolated_and_carries_error_code_and_remedy(repo: Path) -> None:
     """Unit-isolated (review cycle-1 issue 3): correct branch, no occupant --
     only the dirty-tree check can fire.

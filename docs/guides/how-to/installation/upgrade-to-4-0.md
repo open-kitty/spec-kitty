@@ -58,6 +58,14 @@ Three words are used precisely here:
   whose `pack.yaml` predates `schema_version` `"2.0"` (`pack_unreadable`), which includes every pack of Open Packs v0.3.0:
   register its packs again from Open Packs v0.4.0 or later.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
+- **The `merge` command is now `consolidate`.** The command that lands a Mission, and the agent command of the
+  same name, were called `merge` in 3.2.7. Use `spec-kitty consolidate` and `/spec-kitty.consolidate`. The old
+  name is refused as an unknown command (exit 2), so change scripts that call it.
+- **Creating a Mission moves your checkout to a Mission branch.** `spec-kitty agent mission create` makes a
+  branch for the Mission, named `kitty/mission-<name>-<id>` (for example `kitty/mission-my-mission-01MB6BF5`), and
+  checks it out. 3.2.7 left the checkout on the branch it was on. The Mission's documents are committed on that
+  branch, and `spec-kitty consolidate` lands the Mission on its target branch. `git branch --show-current` shows
+  where you are.
 - **Two diagnostics lost options and keys.** `spec-kitty verify-setup` no longer has `--check-files`, and its
   output no longer has the `file_integrity` key; the `spec-kitty agent status doctor` JSON no longer has `global_runtime`.
 
@@ -76,6 +84,9 @@ spec-kitty mission-type list
 ```
 
 For a new project, run `spec-kitty init my-project --ai claude` first, then the commands above in `my-project`.
+
+For the `documentation` Mission Type, take Open Packs v0.8.1 or later instead: see "Supply `documentation` from
+Open Packs v0.8.1 or later" under [Limitations of supplied Mission Types](#limitations-of-supplied-mission-types).
 
 `mission-type add` validates the definition before anything is placed, and copies it to
 `.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records. The
@@ -222,7 +233,9 @@ message names the supply command.
   which choose between transitions on one event; any other built-in guard is refused at supply and create
   (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event.
 - **A step is held only by what its definition declares.** `next` keeps a step until each blocking output its
-  recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). This
+  recorded definition declares exists (a declared glob such as `tasks/WP*.md` until one file matches it). A
+  declared output is looked for in the Mission directory, `kitty-specs/<mission>/`; a definition cannot yet name
+  a path in the project (#8817). This
   fails open: a step whose definition declares no blocking output advances on any successful result. No check
   applies because of a step's name. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
@@ -232,11 +245,14 @@ message names the supply command.
     `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
     Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts of Open
     Packs v0.7.0 ask for these rows only on 4.0.0rc9 and earlier ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
-  - **Documentation's `generate` is unheld with packs before Open Packs v0.4.0.** Open Packs v0.2.0, v0.2.1 and v0.3.0
-    declare documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
-    step advances with no docs at all. Open Packs v0.4.0 marks it blocking (d3eeb02,
-    [open-kitty/open-packs#482](https://github.com/open-kitty/open-packs/pull/482)); a documentation Mission recorded
-    from an earlier release keeps its recorded definition.
+  - **Supply `documentation` from Open Packs v0.8.1 or later.** Open Packs v0.4.0 to v0.8.0 declare the
+    `docs/**/*.md` output of documentation's `generate` step blocking
+    ([open-kitty/open-packs#482](https://github.com/open-kitty/open-packs/pull/482)). The step writes its pages to
+    the project's `docs/`, and Spec Kitty looks for a declared output in the Mission directory, so with those
+    releases `next` holds a documentation Mission at `generate`. Open Packs v0.8.1 retires that requirement ([open-kitty/open-packs#588](https://github.com/open-kitty/open-packs/pull/588)): no check
+    holds `generate`, as with Open Packs v0.2.0 to v0.3.0, and the next step, `validate`, still needs its
+    `audit-report.md`. A Mission records the definition that is supplied when it is created, so supply
+    `documentation` from v0.8.1 or later before you create a documentation Mission.
 
 ---
 
@@ -286,7 +302,19 @@ Create a new Mission for each open one and carry over its `spec.md`, `plan.md` a
    ```
 
    `spec-kitty init` in the project runs the same step and commits nothing: review and commit its changes
-   yourself. Run one of the two in every clone, because skills and git settings are per clone.
+   yourself.
+
+   Skills and git settings are per clone, so every clone runs one of the two, in this order:
+
+   1. Run `spec-kitty upgrade` in one clone and push its commit.
+   2. In every other clone, pull that commit first, then run `spec-kitty upgrade` there. It restores that
+      clone's skills and git settings and commits nothing.
+
+   Do not upgrade two clones from the same 3.2.7 commit. Each makes its own commit, the two differ only in
+   timestamps, and they conflict in `.kittify/metadata.yaml` and `.kittify/command-skills-manifest.json`. If that
+   happened, keep the commit you pushed. In the other clone, when the upgrade commit is its only local commit and
+   nothing else is uncommitted, run `git fetch`, then `git reset --hard origin/<branch>`, then `spec-kitty upgrade`
+   again. `git reset --hard` discards uncommitted changes to tracked files.
 3. Supply the Mission Types the project runs ([section 1](#1-supply-the-mission-types-the-project-runs)):
    `spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev`.
 

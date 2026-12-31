@@ -3,7 +3,7 @@ title: Upgrade the Spec Kitty CLI
 description: Upgrade the Spec Kitty CLI to the 4.x release candidate, verify the installed binary, and know when project migrations are still required.
 doc_status: active
 kind: How-To
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 related:
 - guides/how-to/installation/install-and-upgrade
 - guides/how-to/installation/upgrade-project
@@ -99,7 +99,7 @@ If `--version` still reports the old number after an upgrade, your shell PATH is
 The CLI does not automatically modify any of your projects. When you next run a project command (e.g. `spec-kitty next`, `spec-kitty implement`), spec-kitty checks whether the project schema matches the new CLI:
 
 - **Compatible** → command runs normally.
-- **Project needs migration** → command exits with code 4 and tells you to run `spec-kitty upgrade` in the project root. See [Upgrade a project](upgrade-project.md).
+- **Project needs migration** → command exits with code 4 and tells you to run `spec-kitty upgrade` in the project root. See [Upgrade a project](upgrade-project.md). A project last upgraded by 3.2.7 records the schema 4.0 uses, so it gets no such message: upgrade it all the same.
 - **Project too new for this CLI** → command exits with code 5. You upgraded down, not up; reinstall the newer CLI.
 
 ## Throttled upgrade nag

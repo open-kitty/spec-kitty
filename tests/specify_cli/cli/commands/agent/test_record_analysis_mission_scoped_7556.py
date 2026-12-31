@@ -10,6 +10,7 @@ uncommitted edits still refuse (same fixture, the control).
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 import pytest
@@ -69,3 +70,33 @@ def test_this_missions_own_uncommitted_edit_still_refuses(mission, tmp_path: Pat
     payload = json_of(proc)
     assert payload["error_code"] == "DIRTY_WORKTREE"
     assert payload["dirty_paths"] == [f"kitty-specs/{mission.slug}/spec.md"]
+
+
+def test_the_refusal_names_the_committer_only_for_the_decision_ledger(mission, tmp_path: Path) -> None:
+    """#8804: an uncommitted decision ledger is named with the command that commits it; other dirt is not."""
+    opened = mission.run(
+        "agent", "decision", "open", "--mission", mission.slug, "--flow", "plan", "--input-key", "store", "--question", "Which store?", "--step-id", "s1"
+    )
+    assert opened.returncode == 0, flat(opened)[-2000:]
+
+    refused = json_of(_record(mission, tmp_path, "--json"))
+
+    assert refused["error_code"] == "DIRTY_WORKTREE"
+    ledger_remedy = refused["remediation"][0]
+    assert f"spec-kitty spec-commit --mission {mission.slug}" in ledger_remedy
+    assert f"kitty-specs/{mission.slug}/decisions/index.json" in ledger_remedy
+    assert "index.json.lock" not in ledger_remedy
+    # The printed line is the remedy: run as printed, it clears the refusal.
+    printed = shlex.split(ledger_remedy.split("`")[1])
+    assert printed[0] == "spec-kitty"
+    committed = mission.run(*printed[1:])
+    assert committed.returncode == 0, flat(committed)[-2000:]
+    assert json_of(_record(mission, tmp_path, "--json"))["success"] is True
+
+    spec = mission.feature_dir / "spec.md"
+    spec.write_text(spec.read_text(encoding="utf-8") + "\n- **FR-002**: edited, not committed.\n", encoding="utf-8")
+
+    mixed = json_of(_record(mission, tmp_path, "--json"))
+
+    assert mixed["error_code"] == "DIRTY_WORKTREE"
+    assert "spec-commit" not in mixed["remediation"][0]

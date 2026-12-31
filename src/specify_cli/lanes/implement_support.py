@@ -343,10 +343,16 @@ def _ensure_repo_root_checkout_available(
     if not is_resume:
         dirty = _claim_dirty_paths(write_checkout, mission_slug)
         if dirty:
+            from specify_cli.coordination.decision_ledger_commit import decision_ledger_commit_line
+
             listed = ", ".join(dirty)
-            raise WriteCheckoutDirtyError(
-                f"The write checkout at {write_checkout} has uncommitted changes: {listed}. Commit or stash them before claiming {mission_slug} {wp_id}."
+            commit_line = decision_ledger_commit_line(dirty, checkout=write_checkout, mission_slug=mission_slug)
+            remedy = (
+                f"Commit or stash them before claiming {mission_slug} {wp_id}."
+                if commit_line is None
+                else f"They are this Mission's decision records: in that checkout, commit them with `{commit_line}` before claiming {mission_slug} {wp_id}."
             )
+            raise WriteCheckoutDirtyError(f"The write checkout at {write_checkout} has uncommitted changes: {listed}. {remedy}")
     return True
 
 
