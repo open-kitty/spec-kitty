@@ -118,7 +118,9 @@ repository root, in order:
    refuses that switch, and the printed step is `git reset --keep <verified tip>` instead. Git
    keeps an uncommitted edit or stops instead of overwriting it; stash the edit or copy it
    elsewhere before step 3, which needs a clean checkout. Do not commit it on the work branch:
-   that moves the branch again.
+   that moves the branch again. After the reset in place the repository root stays on the Mission
+   branch, so the resume finishes the landing but cannot switch that checkout or delete the
+   Mission branch: switch to another branch and delete the Mission branch yourself afterwards.
 3. **Finish the landing.** `spec-kitty consolidate --resume --mission <slug>` records the work
    packages as done **for the content that landed** and runs the cleanup. The Mission is then
    finished and the consolidation record is cleared.
@@ -133,12 +135,15 @@ What to expect along the way:
 - **A work package that is not approved again yet.** If it was sent back and is still in
   progress, `consolidate` first says the Mission is not merge-ready. Finish its review and get it
   approved; the refusal above then follows, and the steps apply.
-- **A work branch that no longer exists.** If a lane branch (or the Mission branch of a Mission
-  without a coordination branch) was deleted or renamed before the resume, Spec Kitty cannot tell
-  what it held, and refuses in the same way. Step 1 then prints no command: a renamed branch still
-  holds its commits; for a deleted one, find its last tip in `git reflog` or in
-  `refs/spec-kitty/lane-tip/<branch>` and put a branch on it. Step 2 is
-  `git branch <branch> <verified tip>`, which puts the branch back where the landing read it.
+- **A lane branch that no longer exists.** If a lane branch was deleted before the resume, Spec
+  Kitty refuses in the same way. When it recorded the lane's last tip
+  (`refs/spec-kitty/lane-tip/<branch>`), step 1 puts the recovery branch on that tip; the resume
+  in step 3 clears that record, so do not skip step 1. When it holds no record, step 1 prints a
+  warning instead of a command: find the tip yourself (`git reflog`, `git fsck --lost-found`)
+  before you go on. Step 2 is `git branch <branch> <verified tip>`, which puts the branch back
+  where the landing read it. A lane renamed inside its own worktree is stopped earlier by the
+  sparse-checkout preflight; rename it back first. A deleted Mission branch is stopped earlier
+  too, by `Missing mission branch`, which prints its own `git branch` remedy.
 - **A branch that was rewound or rewritten.** The refusal is the same, and so are the steps; the
   listing in step 4 then shows what the recovery branch holds beyond the verified tip.
 - **A lane the tool itself moved.** Claiming a sent-back work package merges the Mission branch

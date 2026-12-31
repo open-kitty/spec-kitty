@@ -35,6 +35,7 @@ from specify_cli.consolidation.state import ConsolidationState
 from specify_cli.git.destructive_guard import shell_command
 from specify_cli.git.ref_advance import RefAdvanceError, worktrees_with_branch_checked_out
 from specify_cli.lanes.compute import lane_created_branch
+from specify_cli.lanes.lane_tip import LANE_TIP_REF_PREFIX
 from specify_cli.status import StoreError, has_ended
 
 if TYPE_CHECKING:
@@ -49,15 +50,16 @@ _MISSION_BRANCH_PREFIX = "kitty/mission-"
 
 @dataclass(frozen=True)
 class MovedWork:
-    """A Mission work branch that is no longer where the verified landing read it; ``live_tip`` is empty when the branch is gone."""
+    """A Mission work branch that is no longer where the verified landing read it.
+
+    For a branch that is ``gone``, ``live_tip`` is its recorded work tip (``refs/spec-kitty/lane-tip/<branch>``)
+    when that names a commit other than the verified tip, and empty when nothing says what the branch last held.
+    """
 
     branch: str
     verified_tip: str
     live_tip: str
-
-    @property
-    def missing(self) -> bool:
-        return not self.live_tip
+    gone: bool = False
 
 
 def work_moved_since_verified_landing(
@@ -75,8 +77,9 @@ def work_moved_since_verified_landing(
     coordination branch, the Mission branch's recorded tip (the tip its delete compares against). A lane
     whose work packages have all ended is not read: its landing is recorded, and a later commit on it is
     new work the cleanup keeps. A branch that no longer exists counts as moved until the cleanup has started:
-    before that only a person removed or renamed it, and what it held beyond the verified tip is unknown.
-    Once the cleanup started, a missing branch is one the cleanup removed.
+    what it held beyond the verified tip is unknown. The tool removes a lane branch only after the cleanup
+    started, and the Mission branch only after every work package was recorded (so nothing is undelivered
+    and this function is not reached); a branch missing here was removed or renamed by hand.
     """
     if not undelivered_wp_ids:
         return ()
@@ -93,7 +96,8 @@ def work_moved_since_verified_landing(
     for branch, tip in verified.items():
         live = _resolve_ref_sha(main_repo, f"refs/heads/{branch}")
         if not live and not state.cleanup_started:
-            moved.append(MovedWork(branch, tip, ""))
+            recorded = _resolve_ref_sha(main_repo, f"{LANE_TIP_REF_PREFIX}{branch}")
+            moved.append(MovedWork(branch, tip, recorded if recorded != tip else "", gone=True))
         elif live and live != tip:
             moved.append(MovedWork(branch, tip, live))
     return tuple(moved)
@@ -153,7 +157,7 @@ def _reset_commands(main_repo: Path, target: str, item: MovedWork) -> list[str]:
     where the resume finishes cleanly, then move the ref; when another checkout already holds the target,
     git refuses both, so the reset is done in place. Checked out nowhere: move the ref. Gone: create it again.
     """
-    if item.missing:
+    if item.gone:
         recreate: str = shell_command("git", "branch", item.branch, item.verified_tip)
         return [recreate]
     try:
@@ -183,16 +187,19 @@ def _checked_out_elsewhere(main_repo: Path, branch: str) -> bool:
 
 
 def _moved_line(item: MovedWork) -> str:
-    now = "the branch no longer exists" if item.missing else f"now at {item.live_tip[:12]}"
-    return f"  {item.branch}: verified at {item.verified_tip[:12]}, {now}"
+    if not item.gone:
+        return f"  {item.branch}: verified at {item.verified_tip[:12]}, now at {item.live_tip[:12]}"
+    last = f" (its last recorded tip is {item.live_tip[:12]})" if item.live_tip else ""
+    return f"  {item.branch}: verified at {item.verified_tip[:12]}, the branch no longer exists{last}"
 
 
 def _keep_line(item: MovedWork) -> str:
-    """Step 1 for one branch: a branch on the moved tip, or, for a branch that is gone, where to look for what it held."""
-    if item.missing:
+    """Step 1 for one branch: a branch on the moved tip, or, when nothing records the tip of a branch that is gone, a warning."""
+    if not item.live_tip:
         return (
-            f"       ({item.branch} no longer exists. If it was renamed, the renamed branch holds its commits. If it was deleted, "
-            f"find its last tip in the reflog or in refs/spec-kitty/lane-tip/{item.branch} and put a branch on it before you go on.)"
+            f"       ({item.branch} no longer exists and Spec Kitty holds no record of its last tip. If it was renamed, the renamed branch "
+            "holds its commits. If it was deleted, find its last tip yourself (git reflog, git fsck --lost-found) and put a branch on it "
+            "before you go on: step 3 does not keep it.)"
         )
     return f"       {shell_command('git', 'branch', _recovery_branch(item), item.live_tip)}"
 
@@ -219,7 +226,8 @@ def _refusal_lines(main_repo: Path, mission_slug: str, target: str, moved: Seque
         "The non-merge commits made on each branch (a merge you made yourself is not listed):",
     ]
     for item in moved:
-        if item.missing:
+        if not item.live_tip:
+            lines.append(f"       (no listing for {item.branch}: list from the branch you put on its last tip)")
             continue
         commits = f"{item.verified_tip[:12]}..{_recovery_branch(item)}"
         lines.append(f"       {shell_command('git', 'log', '--oneline', '--first-parent', '--no-merges', commits)}")
