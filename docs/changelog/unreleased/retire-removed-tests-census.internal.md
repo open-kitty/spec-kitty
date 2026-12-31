@@ -1,1 +1,0 @@
-- **The removed-tests census is retired.** By the Operator's ruling of 28 December 2026, `tests/architectural/data/removed_tests.json` (about 2,400 records of deleted tests) is deleted, with the `removed_record` pointer that tied it to the absorption ledger. Why a test was retired is recorded in the pull request that retires it, its changelog entry and Git history.

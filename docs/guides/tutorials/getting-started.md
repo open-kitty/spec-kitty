@@ -1,6 +1,6 @@
 ---
 title: Getting Started with Spec Kitty
-description: Install Spec Kitty 3.2, initialize a project, and create your first mission with a guided beginner workflow.
+description: Install Spec Kitty 4.0, initialize a project, and create your first mission with a guided beginner workflow.
 doc_status: active
 kind: Tutorial
 updated: '2026-12-24T00:00:00Z'
@@ -29,7 +29,7 @@ _Stylized splash — the "GET STARTED" lettering is decorative. Install steps an
 Install the CLI with `pipx`:
 
 ```bash
-pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 ```
 
 `pipx` is preferred for command-line tools because it creates an isolated
@@ -37,17 +37,17 @@ virtual environment for Spec Kitty and avoids the
 `externally-managed-environment` errors that modern Linux distributions can
 raise for direct `pip install` commands.
 
-> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--pre` for pip, and for uv the exact `==4.0.0rc9` pin) installs the latest 4.x release candidate.
+> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc10` pin in the install commands on this page selects the release candidate; keep it.
 
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 ```
 
 ```bash
 # Inside an activated virtual environment
-python -m pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 ```
 
 Verify the CLI is available:
@@ -59,7 +59,7 @@ spec-kitty --version
 Expected output (abridged):
 
 ```
-spec-kitty-cli version 4.0.0rc8
+spec-kitty-cli version 4.0.0rc10
 ```
 
 If this step gives you trouble — a platform not covered above, an
@@ -69,15 +69,15 @@ instructions and troubleshooting.
 
 ## Step 2: Initialize a Project
 
-Create a new project directory with the agent you plan to use and the Mission Type
-it will run, then put it under git. Spec Kitty bundles no Mission Type: take a
-definition from [Open Packs](https://github.com/open-kitty/open-packs) and name it
-with `--mission-type`. This tutorial uses `software-dev`:
+Create a new project directory with the agent you plan to use, supply the Mission Type
+it will run, then put it under git. Spec Kitty bundles no Mission Type: take one from
+[Open Packs](https://github.com/open-kitty/open-packs). This tutorial uses `software-dev`:
 
 ```bash
-git clone https://github.com/open-kitty/open-packs ~/open-packs
-spec-kitty init my-spec-project --ai claude --mission-type ~/open-packs/packs/foundation/missions/software-dev
+git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
+spec-kitty init my-spec-project --ai claude
 cd my-spec-project
+spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 git init -b main
 git add -A && git commit -m "Initial commit"
 git checkout -b my-first-mission
@@ -90,8 +90,11 @@ OK Initialized Spec Kitty project
 OK Created .kittify/ scaffold
 ```
 
+`mission-type add` prints `Supplied Mission Type software-dev` and some `EDGE_EVENT_NOT_SELECTING` notices.
+The notices need no action.
+
 >[!IMPORTANT]
->**Complete the git setup before continuing.** The first two commands prepare
+>**Complete the git setup before continuing.** The first two git commands prepare
 >the repository; the working branch allows planning artifacts to be committed:
 >
 >1. `git init -b main` — `spec-kitty init` creates files and never runs
@@ -112,9 +115,9 @@ OK Created .kittify/ scaffold
 >and just make a working branch before continuing.
 
 >[!TIP]
->Use `spec-kitty init . --ai claude --mission-type <path>` to initialize the current folder instead of
+>Use `spec-kitty init . --ai claude` to initialize the current folder instead of
 >creating a new one. The git requirement above applies either way. Supply more
->Mission Types later with `spec-kitty mission-type add <path>`.
+>Mission Types later with `spec-kitty mission-type add <pack> --mission-type <id>`.
 
 ## Step 3: Create Your First Specification
 
@@ -173,7 +176,7 @@ ls .worktrees
 ## Troubleshooting
 
 - **`spec-kitty: command not found`**: Reopen your shell, run `pipx ensurepath` if you installed with `pipx`, or reinstall via `pipx` or `uv`. Then rerun `spec-kitty --version`.
-- **`pip install` fails with `externally-managed-environment`**: Use `pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`, or create and activate a virtual environment before using `python -m pip install --pre spec-kitty-cli`.
+- **`pip install` fails with `externally-managed-environment`**: Use `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`, or create and activate a virtual environment before using `python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"`.
 - **Planning artifacts left uncommitted on a protected branch**: mission creation can succeed while reporting its uncommitted files. Run `git checkout -b my-first-mission`, review and commit those files, and continue the existing mission. Do not run `specify` again.
 - **`SPEC_KITTY_REPO_NOT_INITIALIZED` from `specify`**: the project directory is not a git repository. Run `git init -b main`, then `git add -A && git commit -m "Initial commit"`, and retry. `spec-kitty init` does not create the repository for you.
 - **"This checkout has no commits yet"**: the repository exists but has no commit, so Spec Kitty cannot commit its mission scaffold. Run `git add -A && git commit -m "Initial commit"` (or `git commit --allow-empty -m "Initial commit"` if there is nothing to stage) and retry.

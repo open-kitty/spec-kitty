@@ -23,7 +23,7 @@ After you upgrade the CLI, bring each existing project to that release with one 
 
 Run a project upgrade when:
 
-- You just upgraded the CLI (`pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` or equivalent).
+- You just upgraded the CLI (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"` or equivalent).
 - A spec-kitty command exits with code **4** and says `This project must be brought to this Spec Kitty release`.
 - You opened an older project on a newer CLI for the first time.
 
@@ -134,7 +134,7 @@ Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`
 | 1    | Refused (see [Where it refuses](#where-it-refuses)), or a step could not finish (`UPGRADE_INCOMPLETE`: the release is not recorded and nothing is committed) | Read the message, fix the cause, run it again. |
 | 2    | Usage error (for example `--cli` with `--project`, or an option the command does not have) | Fix the command line. |
 | 4    | (other commands) The project must be upgraded | Run `spec-kitty upgrade`. |
-| 5    | Project too new for the CLI | Upgrade the CLI first (`pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`). |
+| 5    | Project too new for the CLI | Upgrade the CLI first (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`). |
 | 6    | Project metadata unreadable (`.kittify/metadata.yaml` is not valid YAML, not UTF-8 text, larger than 256 KiB, or not a mapping) | Restore the file from the project's history: `git log -- .kittify/metadata.yaml` shows its earlier versions. Until then `upgrade` and commands that change the project are refused; read-only reports still run, except those that need a readable project (`charter status`, `agent config list`, `agent config status`, `verify-setup` and `service status`). |
 
 ## Options that are gone
@@ -149,7 +149,7 @@ Each Mission's `kitty-specs/<slug>/meta.json` carries its immutable `mission_id`
 
 **`spec-kitty upgrade` or `spec-kitty init` refuses with `UPGRADE_FLOOR_REFUSED`, or a command says it cannot run on a project older than 3.2.7** — See [Upgrading a project older than 3.2.7](../../../migrations/upgrade-floor.md).
 
-**`spec-kitty upgrade` says my project schema is too new** — The installed CLI is older than the schema in `.kittify/metadata.yaml`. Upgrade the CLI: `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`.
+**`spec-kitty upgrade` says my project schema is too new** — The installed CLI is older than the schema in `.kittify/metadata.yaml`. Upgrade the CLI: `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`.
 
 ## Rollback
 
@@ -159,13 +159,7 @@ The commit `spec-kitty upgrade` made can be reverted with git:
 git revert HEAD
 ```
 
-Generated files that git ignores (skills, home-folder files) are brought back to an earlier release by that release's own `spec-kitty init`. Reinstall the previous CLI version first:
-
-```bash
-pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli==<previous-version>
-```
-
-See [Uninstall](uninstall.md) for the full rollback procedure.
+Generated files that git ignores (skills, home-folder files) are brought back to an earlier release by that release's own `spec-kitty init`. Reinstall the previous CLI version first: see [Rollback from a failed upgrade](uninstall.md#rollback-from-a-failed-upgrade).
 
 ## Next steps
 

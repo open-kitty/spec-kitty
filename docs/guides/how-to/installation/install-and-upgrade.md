@@ -30,12 +30,10 @@ Spec Kitty never silently upgrades itself and never touches projects you are not
 
 ## Install the CLI
 
-> **Installing 4.0.0rc9.** The commands on this page install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](install-spec-kitty.md#install-the-rc9-release).
-
 For new installations, prefer `pipx`:
 
 ```bash
-pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 pipx ensurepath
 spec-kitty --version
 ```
@@ -49,12 +47,12 @@ installations.
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 ```
 
 ```bash
 # Inside an activated virtual environment or managed CI Python image
-python -m pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 ```
 
 Use `pip` when you are intentionally managing the Python environment yourself.
@@ -64,21 +62,19 @@ Do not use `--break-system-packages` as a normal Spec Kitty install path.
 
 ## Upgrade the CLI
 
-> **Installing 4.0.0rc9?** The uv and pipx commands on this page do not install or upgrade to it today. Use the [verified RC9 route](install-spec-kitty.md#install-the-rc9-release).
-
 Run from anywhere:
 
 ```bash
 spec-kitty upgrade --cli
 ```
 
-Spec Kitty detects your install method and prints the right command:
+Spec Kitty detects your install method and prints a command for it. The commands for 4.0.0rc10 are:
 
 | Install method | Upgrade command |
 |---|---|
-| pipx (preferred) | `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` |
-| pip (user) | `pip install --upgrade --user --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` |
-| pip (venv/system) | `pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` |
+| pipx (preferred) | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"` |
+| pip (user) | `pip install --upgrade --user --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` |
+| pip (venv/system) | `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` |
 | Homebrew | `brew upgrade spec-kitty` |
 | System package | use your package manager |
 
@@ -134,7 +130,7 @@ SPEC_KITTY_PRERELEASE=1
 ```
 
 With the channel on, the newest pre-release is surfaced and the proposed upgrade command is a
-**pinned** install (`pip install spec-kitty-cli==4.0.0rc8`, for example) — never a floating
+**pinned** install (`pip install spec-kitty-cli==4.0.0rc10`, for example) — never a floating
 `--pre` flag, so you always know exactly which candidate you are about to install. Check which
 channel is active at any time:
 

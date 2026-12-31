@@ -39,8 +39,6 @@ Install the `spec-kitty` CLI on macOS using your preferred Python tooling. Three
 
 - Optional but recommended: **Homebrew** for installing `pipx` or `uv`.
 
-> **Installing 4.0.0rc9.** The commands on this page install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](install-spec-kitty.md#install-the-rc9-release).
-
 ## Method 1: pipx (recommended for global tool install)
 
 `pipx` installs each Python application into its own isolated virtual environment and exposes its console scripts on your PATH. This is the safest default on a Mac where the system Python is managed by Apple or Homebrew.
@@ -48,14 +46,14 @@ Install the `spec-kitty` CLI on macOS using your preferred Python tooling. Three
 ```bash
 brew install pipx
 pipx ensurepath
-pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 ```
 
 Open a new shell so the PATH change takes effect, then verify:
 
 ```bash
 spec-kitty --version
-# spec-kitty-cli version 4.0.0rc8
+# spec-kitty-cli version 4.0.0rc10
 ```
 
 ## Method 2: uv tool
@@ -64,7 +62,7 @@ spec-kitty --version
 
 ```bash
 brew install uv
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 spec-kitty --version
 ```
 
@@ -77,7 +75,7 @@ Use this only when you are intentionally managing the Python environment yoursel
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
 spec-kitty --version
 ```
 
@@ -96,7 +94,7 @@ spec-kitty --version
 You should see output similar to:
 
 ```
-spec-kitty-cli version 4.0.0rc8
+spec-kitty-cli version 4.0.0rc10
 ```
 
 Then probe further:

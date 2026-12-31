@@ -1,1 +1,0 @@
-- Removed the retired agent fleet's CI reporter scripts (`fleet_verdict.py`, `fleet_main.py`, `stale_running_sweep.py`); the CI Aggregate artifact poll now uses a small read-only GitHub client, `scripts/ci/github_api.py`.

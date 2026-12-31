@@ -20,13 +20,13 @@ only from the definition recorded in it when it was created.
 
 | Source | How |
 |---|---|
-| Supplied by the project | `spec-kitty init --mission-type <path>` (repeatable) or `spec-kitty mission-type add <path>` copies a mission-type directory, or a `.tar.gz` / `.zip` archive of them, into `.kittify/mission-types/<id>/` after validating it. Nothing is fetched. |
+| Supplied by the project | `spec-kitty init --mission-type <path>` (repeatable) or `spec-kitty mission-type add <path>` copies a mission-type directory, or a `.tar.gz` / `.zip` archive of them, into `.kittify/mission-types/<id>/` after validating it. `spec-kitty mission-type add <pack> --mission-type <id>` takes the type from its pack, with the lifecycle and guards it references; `software-dev` needs this form. Nothing is fetched. |
 | Charter provider | In a project whose `.kittify/charter/charter-service.json` names an activation, `agent mission create` takes the definition Charter establishes (see [How to connect a project to a Charter service](../guides/how-to/governance/connect-to-a-charter-service.md)). |
 
 Open Packs ([open-kitty/open-packs](https://github.com/open-kitty/open-packs)) publishes the
-common Mission Types: `software-dev`, `research` and `plan` in `packs/foundation/missions/`,
-`documentation` in `packs/writing/missions/`, and `qa` in `packs/qa/missions/`. What each one
-does is described there.
+common Mission Types. In v0.7.0, `software-dev` and `plan` are in `packs/foundation`, `research` in
+`packs/planning-analysis`, `documentation` in `packs/writing`, and `qa` in `packs/quality-assurance`.
+What each one does is described there.
 
 `spec-kitty mission-type list` lists the supplied types; `spec-kitty mission-type show <id>`
 prints one definition.

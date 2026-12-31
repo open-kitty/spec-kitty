@@ -1,1 +1,0 @@
-- **`move-task --json` gives every refused move the same payload.** **Before:** a move the Mission's lifecycle does not declare returned only an `error` message. **After:** it also returns `code: invalid_transition`, `current_lane` and `requested_lane`, like a move refused at the status write.
