@@ -68,7 +68,7 @@ It leaves your data alone: `kitty-specs/`, `architecture/` and any other content
 
 A file you edited is kept and named, and the command still exits 0. To take this release's version of such a file, delete it and run the command again. The one exception is a command skill (`.agents/skills/spec-kitty-<command>/SKILL.md`): it is always regenerated, and one that differed is named.
 
-Per clone: the skills, the home-folder files and the git settings are not committed, so run `spec-kitty upgrade` (or `spec-kitty init`) once in every clone. Do it in order: upgrade one clone and push its commit; in every other clone pull that commit first, then run the command, which then commits nothing. Two clones that each upgrade from the same earlier commit make two commits that conflict in `.kittify/metadata.yaml` and `.kittify/command-skills-manifest.json` (see [the steps for a project coming from 3.2.7](upgrade-to-4-0.md#the-steps-for-a-project-coming-from-327)).
+Per clone: the skills, the home-folder files and the git settings are not committed, so run `spec-kitty upgrade` (or `spec-kitty init`) once in every clone. Do it in order: upgrade one clone and push its commit; in every other clone pull that commit first, then run the command, which then commits nothing. Two clones that each upgrade from the same earlier commit make two commits that conflict in `.kittify/metadata.yaml` and `.kittify/command-skills-manifest.json` (see "The steps for a project coming from 3.2.7" in [Upgrade a project to Spec Kitty 4.0](upgrade-to-4-0.md)).
 
 ## What it commits
 

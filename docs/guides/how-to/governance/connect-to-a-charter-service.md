@@ -127,7 +127,7 @@ Create `.kittify/charter/charter-service.json` in the project and commit it:
 | Key | Meaning |
 |---|---|
 | `activation_id` | The Charter activation whose governance the project runs on. Required. At most 128 letters, digits, `.`, `_`, `:` or `-`. |
-| `revision` | Required text. Spec Kitty does not use this value: when a Mission is created it records the revision Charter reports, in the Mission's `provenance.yaml`. |
+| `revision` | Required text. Spec Kitty does not use this value: when a Mission is created it records the revision Charter reports, in `kitty-specs/<mission>/mission-type/provenance.yaml`. |
 | `on_unavailable` | `refuse` (the default when the key is absent) or `report`, which is transitional for 4.0.0. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
 
 This file is what makes the project governed through Charter. Delete it to disconnect the project.

@@ -10,6 +10,7 @@ uncommitted edits still refuse (same fixture, the control).
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
 import pytest
@@ -85,6 +86,12 @@ def test_the_refusal_names_the_committer_only_for_the_decision_ledger(mission, t
     assert f"spec-kitty spec-commit --mission {mission.slug}" in ledger_remedy
     assert f"kitty-specs/{mission.slug}/decisions/index.json" in ledger_remedy
     assert "index.json.lock" not in ledger_remedy
+    # The printed line is the remedy: run as printed, it clears the refusal.
+    printed = shlex.split(ledger_remedy.split("`")[1])
+    assert printed[0] == "spec-kitty"
+    committed = mission.run(*printed[1:])
+    assert committed.returncode == 0, flat(committed)[-2000:]
+    assert json_of(_record(mission, tmp_path, "--json"))["success"] is True
 
     spec = mission.feature_dir / "spec.md"
     spec.write_text(spec.read_text(encoding="utf-8") + "\n- **FR-002**: edited, not committed.\n", encoding="utf-8")

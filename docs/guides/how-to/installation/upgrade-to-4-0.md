@@ -85,6 +85,9 @@ spec-kitty mission-type list
 
 For a new project, run `spec-kitty init my-project --ai claude` first, then the commands above in `my-project`.
 
+For the `documentation` Mission Type, take Open Packs v0.8.1 or later instead: see "Supply `documentation` from
+Open Packs v0.8.1 or later" under [Limitations of supplied Mission Types](#limitations-of-supplied-mission-types).
+
 `mission-type add` validates the definition before anything is placed, and copies it to
 `.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records. The
 `EDGE_EVENT_NOT_SELECTING` notices it prints for `software-dev` need no action.
@@ -309,8 +312,9 @@ Create a new Mission for each open one and carry over its `spec.md`, `plan.md` a
 
    Do not upgrade two clones from the same 3.2.7 commit. Each makes its own commit, the two differ only in
    timestamps, and they conflict in `.kittify/metadata.yaml` and `.kittify/command-skills-manifest.json`. If that
-   happened, keep the commit you pushed. In the other clone, when the upgrade commit is its only local commit,
-   run `git reset --hard origin/<branch>` and then `spec-kitty upgrade` again.
+   happened, keep the commit you pushed. In the other clone, when the upgrade commit is its only local commit and
+   nothing else is uncommitted, run `git fetch`, then `git reset --hard origin/<branch>`, then `spec-kitty upgrade`
+   again. `git reset --hard` discards uncommitted changes to tracked files.
 3. Supply the Mission Types the project runs ([section 1](#1-supply-the-mission-types-the-project-runs)):
    `spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev`.
 
