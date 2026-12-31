@@ -184,7 +184,7 @@ def _build_mission(
         )
         + "\n"
     )
-    for fname in ("spec.md", "plan.md", "tasks.md"):
+    for fname in ("spec.md", "plan.md", "tasks.md", "analysis-report.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
     # The Mission records its definition at create; acceptance refuses one without (cb6c3b2a3c).
     # The tree lays out src/, tests/, docs/ and a mission-scoped contracts/, so the conventions

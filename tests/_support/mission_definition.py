@@ -44,9 +44,9 @@ if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import RecordedLifecycle
 
 #: The Open Packs release the vendored definitions were copied from.
-OPEN_PACKS_RELEASE = "v0.7.0"
+OPEN_PACKS_RELEASE = "v0.8.0"
 #: The commit :data:`OPEN_PACKS_RELEASE` names.
-OPEN_PACKS_SHA = "cbff59814dbc7cf802ced43aad3039815357fea9"
+OPEN_PACKS_SHA = "f2c851e2bdf78ec2121bff4dbd42a79dfd98bfc4"
 #: The vendored packs, one directory per pack, in Open Packs' own layout.
 PINNED_PACKS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "packs"
 #: The pack each pinned Mission Type is taken from, at :data:`OPEN_PACKS_RELEASE`.
@@ -409,13 +409,8 @@ def with_blocking_outputs(directory: Path, step_id: str, *patterns: str) -> Path
 
 
 def pinned_with_analysis_report(directory: Path) -> Path:
-    """Copy the pinned software-dev into ``directory`` with ``analyze`` declaring ``analysis-report.md`` blocking.
-
-    What open-kitty/open-packs#575 declares; the pinned release predates it, and Core checks
-    the report only where a step declares it.
-    """
-    shutil.copytree(pinned_definitions() / "software-dev", directory)
-    return with_blocking_outputs(directory, "analyze", "analysis-report.md")
+    """Copy the pinned software-dev, whose ``analyze`` declares ``analysis-report.md`` blocking, into ``directory``."""
+    return Path(shutil.copytree(pinned_definitions() / "software-dev", directory))
 
 
 def pinned_with_work_packages(directory: Path, mission_type: str) -> Path:
@@ -537,11 +532,11 @@ def write_unfamiliar_definition(directory: Path) -> Path:
 
 
 def record_without_path_conventions(feature_dir: Path, mission_type: str = "software-dev", *, dropped_guards: Iterable[str] = ()) -> None:
-    """Record the pinned ``mission_type`` in ``feature_dir`` with its ``path_conventions`` removed.
+    """Record the pinned ``mission_type`` in ``feature_dir`` without its ``path_conventions`` and its ``analyze`` report.
 
-    For fixtures whose subject is not path conventions and whose repository lays out
-    no ``src/``, ``tests/`` or ``contracts/``: the Mission still records a real
-    definition (acceptance refuses one without), and the layout checks the fixture
+    For fixtures whose subject is neither and whose repository lays out no ``src/``,
+    ``tests/`` or ``contracts/`` and holds no ``analysis-report.md``: the Mission still
+    records a real definition (acceptance refuses one without), and the checks the fixture
     does not model stay out of its verdict. ``dropped_guards`` also removes those guards
     from its lifecycle (:func:`without_guards`).
     """
@@ -553,6 +548,9 @@ def record_without_path_conventions(feature_dir: Path, mission_type: str = "soft
         path = source / f"{mission_type}.mission-type.yaml"
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         data.pop("path_conventions", None)
+        for step in data.get("steps", []):
+            if step["id"] == "analyze":
+                step.pop("expected_output_artifacts", None)
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
         if dropped_guards:
             without_guards(source, dropped_guards, mission_type)

@@ -24,7 +24,7 @@ only from the definition recorded in it when it was created.
 | Charter provider | In a project whose `.kittify/charter/charter-service.json` names an activation, `agent mission create` takes the definition Charter establishes (see [How to connect a project to a Charter service](../guides/how-to/governance/connect-to-a-charter-service.md)). |
 
 Open Packs ([open-kitty/open-packs](https://github.com/open-kitty/open-packs)) publishes the
-common Mission Types. In v0.7.0, `software-dev` and `plan` are in `packs/foundation`, `research` in
+common Mission Types. In v0.8.0, `software-dev` and `plan` are in `packs/foundation`, `research` in
 `packs/planning-analysis`, `documentation` in `packs/writing`, and `qa` in `packs/quality-assurance`.
 What each one does is described there.
 

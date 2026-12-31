@@ -167,7 +167,7 @@ What this does today:
 4. Supply a Mission Type; Spec Kitty bundles none. Commit what this adds:
 
    ```bash
-   git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
+   git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
    spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
    ```
 

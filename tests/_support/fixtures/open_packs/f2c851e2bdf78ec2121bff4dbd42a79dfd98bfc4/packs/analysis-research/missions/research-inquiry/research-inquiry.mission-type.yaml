@@ -12,6 +12,7 @@ content: |-
   - An opposed reviewer attacks each finding before it is accepted or rejected, and may send it back for more
     evidence.
   - A refuted line is a finding too: publish what was rejected, and why, beside what was accepted.
+    The records of both are incorporated into the target.
   - Every inquiry frames at least one line: a question with no sub-questions is framed as a single line.
     Every line may turn out to be out of scope: the inquiry still completes, and publishes what it found.
 work_package_lifecycle:

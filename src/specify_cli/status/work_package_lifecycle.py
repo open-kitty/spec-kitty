@@ -85,7 +85,10 @@ class WorkPackageClaimConflict(TransitionError):
         if submitted is not None:
             # A WP handed in for review (it stands in *submitted*) is a submission, not a claim: say who may withdraw it.
             holder = claimed_by if claimed_by not in ("", _UNKNOWN_ACTOR) else "none on record"
-            super().__init__(f"WP {wp_id} is in {submitted}; only its implementer of record ({holder}) may withdraw it, or an operator with {FORCE_NOTE_HINT}")
+            super().__init__(
+                f"WP {wp_id} is in {submitted}; only its implementer of record ({holder}) may withdraw it, "
+                f"when the guards of that move allow it, or an operator with {FORCE_NOTE_HINT}"
+            )
         else:
             kind = "review" if review else "implementation"
             super().__init__(f"WP {wp_id} is already claimed for {kind} by '{claimed_by}'")
@@ -388,7 +391,7 @@ def _withdrawal_refused(error: TransitionError, mission_slug: str, wp_id: str, a
     """The guards' refusal of an unforced withdrawal, and how to continue (#8742): Core adds no force of its own."""
     agent = shlex.quote(actor_compact_identity(actor) or _UNKNOWN_ACTOR)
     return (
-        f"{error}\nNothing was moved. To continue:\n"
+        f"{error}\n{wp_id} stays where it is. To continue:\n"
         "  - force it past its guards, with your reason on the record: "
         f'spec-kitty agent action implement {wp_id} --mission {mission_slug} --agent {agent} --force --note "<why>"\n'
         "  - or leave the submission where it is and wait for its review"
