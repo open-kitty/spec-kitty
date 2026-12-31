@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T18:36:38.445184Z",
+      "decision_id": "01MB6P7J5DH37M752146Y0WHZJ",
+      "final_answer": "Renderer, all Kept codes; new remedy only for WORKTREE_TIP_MOVED. Answered by the performing agent from the commission of 31 December 2026 ('if an item needs more than a text correction, do the honest minimum and say so'); the Operator was not asked live. The other codes keep their remedy text and backstop.",
+      "input_key": "kept_line_join_scope",
+      "mission_id": "01MB6P342EPYNRQKK6SWVVYST4",
+      "mission_slug": "consolidation-messages-say-what-is-true-01MB6P34",
+      "opened_by": "cli",
+      "options": [
+        "Renderer, all Kept codes; new remedy only for WORKTREE_TIP_MOVED",
+        "WORKTREE_TIP_MOVED only",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Item 1's garbled join ('Nothing was removed., then run: ...') comes from the shared Kept-line renderer and shows on every guard code that keeps a lane, not only WORKTREE_TIP_MOVED. Correct the join once in the renderer (all codes), or only reword the WORKTREE_TIP_MOVED line?",
+      "rationale": null,
+      "resolved_at": "2026-12-31T18:36:43.939455Z",
+      "resolved_by": "cli",
+      "slot_key": "specify.scope.kept-line-join",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB6P342EPYNRQKK6SWVVYST4",
+  "version": 1
+}

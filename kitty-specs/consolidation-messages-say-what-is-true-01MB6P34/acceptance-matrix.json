@@ -1,0 +1,59 @@
+{
+  "mission_slug": "consolidation-messages-say-what-is-true-01MB6P34",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/consolidation/test_lane_cleanup_tip_moved_remedy_8825.py (join test on a real guard refusal; red on base sources in review cycle 1); 37 passed at c5da7d9f87",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T19:22:48.823369+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/consolidation/test_lane_cleanup_tip_moved_remedy_8825.py (kept lane, no prune backstop, later-commit and detached cases); reviewer rendered five cases in cycle 2",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T19:22:49.591894+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/consolidation/test_lane_cleanup_tip_moved_remedy_8825.py runs the printed commands against a real repository; scratch reproduction wp01-reproduction/reproduce-run2.out (no remote)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T19:22:50.374894+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "tests/consolidation/test_resume_refuses_moved_work_8746.py (no 'during teardown', printed listing run); scratch reproduction exit 75",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T19:22:51.171930+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "unchanged tests green: test_coord_moved_after_landing_exit_code.py, test_lane_remover_guard_binding.py, test_lane_remover_proof_unavailable_7325.py; coordination text byte-identical (reviewer, cycle 2)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-31T19:22:51.961422+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}
