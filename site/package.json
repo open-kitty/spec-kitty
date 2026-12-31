@@ -14,8 +14,8 @@
   "dependencies": {
     "@astrojs/markdown-remark": ">=7.3.0 <8",
     "@astrojs/starlight": ">=0.42.0 <0.43.0",
-    "@open-kitty/design": "github:open-kitty/open-kitty-design#3a652260d36b4332bcb634726fef796144a3b005",
-    "@open-kitty/doc-toolkit": "github:open-kitty/doc-kitty#349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a&path:/src",
+    "@open-kitty/design": "github:open-kitty/open-kitty-design#1a29cd73c41e0a023c7edb9365f1f4214f6b83c8",
+    "@open-kitty/doc-toolkit": "github:open-kitty/doc-kitty#5eb82219bc9fce58be3919c640d4ca77417ae9cc&path:/src",
     "astro": ">=7.4.13 <8",
     "playwright": "1.62.1"
   },

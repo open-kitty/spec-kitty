@@ -21,11 +21,11 @@ importers:
         specifier: '>=0.42.0 <0.43.0'
         version: 0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))
       '@open-kitty/design':
-        specifier: github:open-kitty/open-kitty-design#3a652260d36b4332bcb634726fef796144a3b005
-        version: https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/3a652260d36b4332bcb634726fef796144a3b005
+        specifier: github:open-kitty/open-kitty-design#1a29cd73c41e0a023c7edb9365f1f4214f6b83c8
+        version: https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/1a29cd73c41e0a023c7edb9365f1f4214f6b83c8
       '@open-kitty/doc-toolkit':
-        specifier: github:open-kitty/doc-kitty#349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a&path:/src
-        version: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)
+        specifier: github:open-kitty/doc-kitty#5eb82219bc9fce58be3919c640d4ca77417ae9cc&path:/src
+        version: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)
       astro:
         specifier: '>=7.4.13 <8'
         version: 7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)
@@ -173,10 +173,6 @@ packages:
 
   '@babel/helper-validator-identifier@7.29.20':
     resolution: {integrity: sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-validator-identifier@7.29.7':
-    resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/parser@7.29.12':
@@ -627,14 +623,14 @@ packages:
     resolution: {integrity: sha512-sXiVUI18qaCei5Y5qXty7xfEKrk4Vx89qKNZkG2sGWZG/iTThO3Xmnp5IjQpXCy941IksVDcl41HhvWRuhDLyw==}
     engines: {node: '>= 12'}
 
-  '@open-kitty/design@https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/3a652260d36b4332bcb634726fef796144a3b005':
-    resolution: {tarball: https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/3a652260d36b4332bcb634726fef796144a3b005}
-    version: 0.1.1
+  '@open-kitty/design@https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/1a29cd73c41e0a023c7edb9365f1f4214f6b83c8':
+    resolution: {tarball: https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/1a29cd73c41e0a023c7edb9365f1f4214f6b83c8}
+    version: 0.2.0
     engines: {node: '>=22.22.0'}
 
-  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a#path:/src':
-    resolution: {path: /src, tarball: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a}
-    version: 0.10.0
+  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src':
+    resolution: {path: /src, tarball: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc}
+    version: 0.12.0
     engines: {node: '>=22.22.0'}
     hasBin: true
     peerDependencies:
@@ -2932,8 +2928,6 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.20': {}
 
-  '@babel/helper-validator-identifier@7.29.7': {}
-
   '@babel/parser@7.29.12':
     dependencies:
       '@babel/types': 7.29.11
@@ -2943,7 +2937,7 @@ snapshots:
   '@babel/types@7.29.11':
     dependencies:
       '@babel/helper-string-parser': 7.29.11
-      '@babel/helper-validator-identifier': 7.29.7
+      '@babel/helper-validator-identifier': 7.29.20
 
   '@beoe/fenceparser@2.3.1': {}
 
@@ -3362,9 +3356,9 @@ snapshots:
       '@node-rs/xxhash-win32-ia32-msvc': 1.7.8
       '@node-rs/xxhash-win32-x64-msvc': 1.7.8
 
-  '@open-kitty/design@https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/3a652260d36b4332bcb634726fef796144a3b005': {}
+  '@open-kitty/design@https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/1a29cd73c41e0a023c7edb9365f1f4214f6b83c8': {}
 
-  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/349610bd6e1da1c7b13dde281c1c0b6f3bd7d01a#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)':
+  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)':
     dependencies:
       '@astrojs/markdown-remark': 7.3.5
       '@astrojs/sitemap': 3.7.4
