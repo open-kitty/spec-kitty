@@ -46,14 +46,14 @@ Install the `spec-kitty` CLI on macOS using your preferred Python tooling. Three
 ```bash
 brew install pipx
 pipx ensurepath
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 ```
 
 Open a new shell so the PATH change takes effect, then verify:
 
 ```bash
 spec-kitty --version
-# spec-kitty-cli version 4.0.0rc10
+# spec-kitty-cli version 4.0.0rc11
 ```
 
 ## Method 2: uv tool
@@ -62,7 +62,7 @@ spec-kitty --version
 
 ```bash
 brew install uv
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 spec-kitty --version
 ```
 
@@ -75,7 +75,7 @@ Use this only when you are intentionally managing the Python environment yoursel
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 spec-kitty --version
 ```
 
@@ -94,7 +94,7 @@ spec-kitty --version
 You should see output similar to:
 
 ```
-spec-kitty-cli version 4.0.0rc10
+spec-kitty-cli version 4.0.0rc11
 ```
 
 Then probe further:

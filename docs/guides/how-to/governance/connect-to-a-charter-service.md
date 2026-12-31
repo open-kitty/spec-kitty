@@ -65,18 +65,18 @@ As a tool:
 
 ```bash
 uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter]==4.0.0rc10"
+  "spec-kitty-cli[charter]==4.0.0rc11"
 ```
 
 Into an existing virtual environment (activate it first, or pass `--python <path>`):
 
 ```bash
 uv pip install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
-  "spec-kitty-cli[charter]==4.0.0rc10"
+  "spec-kitty-cli[charter]==4.0.0rc11"
 ```
 
 uv checks the client wheel against the `#sha256` the index lists, which is the checksum Charter's
-`v0.3.0` release records. `spec-kitty --version` then reports `4.0.0rc10`.
+`v0.3.0` release records. `spec-kitty --version` then reports `4.0.0rc11`.
 
 `--prerelease=if-necessary-or-explicit` admits a pre-release only where a requirement asks for one (the client's exact
 pin) or where no final release fits. `--prerelease=allow` admits pre-releases of every dependency, for example a

@@ -17,15 +17,15 @@ Use it to build a governed software factory around Claude Code, Codex, Cursor, G
 [![License: EUPL-1.2+](https://img.shields.io/badge/license-EUPL--1.2%2B-blue?style=flat-square)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue?style=flat-square)](https://www.python.org/downloads/)
 
-## Latest release candidate: 4.0.0rc10
+## Latest release candidate: 4.0.0rc11
 
 `main` carries the 4.x release-candidate line. To try the latest candidate, install it through the release index:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 ```
 
-Other installers are under [Quick Start](#quick-start). To upgrade a project, run `spec-kitty upgrade` in it; the command commits the files it changes. What changed and what to do is in the [4.0.0rc10 release notes](https://github.com/open-kitty/spec-kitty/releases/tag/v4.0.0rc10).
+Other installers are under [Quick Start](#quick-start). To upgrade a project, run `spec-kitty upgrade` in it; the command commits the files it changes. What changed and what to do is in the [4.0.0rc11 release notes](https://github.com/open-kitty/spec-kitty/releases/tag/v4.0.0rc11).
 
 Release candidates are for qualification; stable launch acceptance is still pending.
 A normal install without a version still selects the latest stable release.
@@ -93,7 +93,7 @@ a project without one runs ungoverned. Upgrading from 4.0.0rc9 or earlier: see
 Install the CLI:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 ```
 
 > **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the stricter route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
@@ -104,14 +104,14 @@ common on modern Linux distributions. `uv tool install`, below, does the same. T
 install with uv and the `charter` extra instead: see
 [connect a project to Charter](docs/guides/how-to/governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client).
 
-> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc10` pin in the install commands on this page selects the release candidate; keep it.
+> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc11` pin in the install commands on this page selects the release candidate; keep it.
 
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 # or, inside an activated virtual environment
-python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 Create or initialize a project, then supply the Mission Types it will run. Spec Kitty bundles none;
@@ -120,7 +120,7 @@ Create or initialize a project, then supply the Mission Types it will run. Spec 
 ```bash
 spec-kitty init my-project --ai claude
 cd my-project
-git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
+git clone --branch v0.8.1 https://github.com/open-kitty/open-packs ~/open-packs
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 git init -b main && git add -A && git commit -m "Initial commit"
 spec-kitty verify-setup

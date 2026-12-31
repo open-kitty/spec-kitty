@@ -108,9 +108,9 @@ For most users, **pipx** is the right default. It is:
 
 - Officially blessed by the Python packaging ecosystem.
 - Available on every major distribution.
-- Self-contained — `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"` is one command.
+- Self-contained — `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"` is one command.
 
-If your team has already standardized on uv, prefer `uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` so all your Python tooling lives in the same place.
+If your team has already standardized on uv, prefer `uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` so all your Python tooling lives in the same place.
 
 Only fall back to `pip in a venv` when you are managing the venv intentionally (contributors, CI/CD, special interpreters).
 

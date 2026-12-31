@@ -37,7 +37,7 @@ Spec Kitty provides structured slash commands that keep Claude Code focused on r
 
 ```bash
 # 1. Install both tools
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 
 # 2. Initialize your project
 spec-kitty init myproject --ai claude

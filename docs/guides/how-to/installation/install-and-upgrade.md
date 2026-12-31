@@ -33,7 +33,7 @@ Spec Kitty never silently upgrades itself and never touches projects you are not
 For new installations, prefer `pipx`:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 pipx ensurepath
 spec-kitty --version
 ```
@@ -47,12 +47,12 @@ installations.
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 ```bash
 # Inside an activated virtual environment or managed CI Python image
-python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 Use `pip` when you are intentionally managing the Python environment yourself.
@@ -71,13 +71,13 @@ spec-kitty upgrade --cli
 When a newer release is available, Spec Kitty detects your install method and prints a command for it. When the
 installed CLI is not older than the newest release it looks for (stable releases by default; see
 [the rc channel](#opt-in-to-the-rc-pre-release-channel)), the command prints nothing and exits 0. The commands for
-4.0.0rc10 are:
+4.0.0rc11 are:
 
 | Install method | Upgrade command |
 |---|---|
-| pipx (preferred) | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"` |
-| pip (user) | `pip install --upgrade --user --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` |
-| pip (venv/system) | `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` |
+| pipx (preferred) | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"` |
+| pip (user) | `pip install --upgrade --user --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` |
+| pip (venv/system) | `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` |
 | Homebrew | `brew upgrade spec-kitty` |
 | System package | use your package manager |
 
@@ -133,7 +133,7 @@ SPEC_KITTY_PRERELEASE=1
 ```
 
 With the channel on, the newest pre-release is surfaced and the proposed upgrade command is a
-**pinned** install (`pip install spec-kitty-cli==4.0.0rc10`, for example) — never a floating
+**pinned** install (`pip install spec-kitty-cli==4.0.0rc11`, for example) — never a floating
 `--pre` flag, so you always know exactly which candidate you are about to install. Check which
 channel is active at any time:
 
