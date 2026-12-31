@@ -53,6 +53,9 @@ def test_claimed_is_said_once_and_each_reviewer_gets_their_own_commands(tmp_path
     assert f"Resuming the review of WP01, claimed by {_RENATA}" in resumed.stdout
 
     claimed = status_rows(mission.feature_dir)
+    implementer = _review(mission, _PEDRO)
+    assert implementer.returncode == 1 and "REVIEW_CLAIM_NOT_SEPARATED" in implementer.stdout
+    assert "--to approved" not in implementer.stdout and f"{_RENATA} holds this review" in implementer.stdout
     other = _review(mission, _ROB)
     assert other.returncode == 0 and _CLAIMED not in other.stdout
     assert f"already under review by {_RENATA}" in other.stdout

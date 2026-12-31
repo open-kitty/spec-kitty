@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from specify_cli.status.guards.context import ActorDimensions, GuardInputs, RecordedAct, TransitionEdge
-from specify_cli.status.models import StatusEvent, actor_compact_identity
+from specify_cli.status.models import StatusEvent, actor_compact_identity, actor_identities_independent
 from specify_cli.status.transitions import recorded_acts
 
 if TYPE_CHECKING:
@@ -26,32 +26,52 @@ REVIEW_CLAIM_NOT_SEPARATED = "REVIEW_CLAIM_NOT_SEPARATED"
 def review_claim_refusal(work: MissionWork, events: Sequence[StatusEvent], state: str, actor: object, *, wp_id: str, mission_slug: str) -> str | None:
     """Why *actor* may not start or join the review of the work package in *state*, with the way forward; else ``None``.
 
-    A review under way is judged by who holds it, a review not started by *actor*.
+    A review not started is judged by *actor*. A review under way is judged by who holds it, and then
+    by *actor* when that is provably someone else, who would record a verdict of its own (#8791).
     """
     held = next((event for event in reversed(events) if str(event.to_lane) == state), None) if state in work.held_states() else None
     reviewer = ActorDimensions.of(held.actor if held is not None else actor)
     finding = _approval_finding(work, events, state, reviewer)
     if finding is None:
-        return None
+        return None if held is None else _joining_refusal(work, events, state, held, actor, wp_id)
     asking = actor_compact_identity(actor) or "<tool>::<profile>"
     review = f"spec-kitty agent action review {wp_id} --mission {mission_slug} --agent <tool>::<profile>"
     if held is not None:
         problem = f"nobody can approve {wp_id} in this review, held by {actor_compact_identity(held.actor) or 'an unnamed reviewer'}"
     else:
-        problem = f"{asking} cannot review {wp_id}, because it could not approve it"
+        problem = _cannot_review(asking, wp_id)
     lead = f"{REVIEW_CLAIM_NOT_SEPARATED}: {problem}: {finding}. Nothing was recorded.\n"
     if held is None and _approval_finding(work, events, state, replace(reviewer, profile="<another profile>")) is None:
-        return f"{lead}A profile or tool that did not implement it must claim this review: {review}"
+        return f"{lead}A profile or tool that implemented none of it must claim this review; a second implementer cannot either: {review}"
     return lead + _send_back_hint(work, state, asking, wp_id, mission_slug)
+
+
+def _joining_refusal(work: MissionWork, events: Sequence[StatusEvent], state: str, held: StatusEvent, actor: object, wp_id: str) -> str | None:
+    """Why *actor*, provably someone else than who holds the review, could not approve it either; else ``None``."""
+    holder, asking = actor_compact_identity(held.actor), actor_compact_identity(actor)
+    if asking is None or not actor_identities_independent(holder, asking):
+        return None
+    finding = _approval_finding(work, events, state, ActorDimensions.of(actor))
+    if finding is None:
+        return None
+    return f"{REVIEW_CLAIM_NOT_SEPARATED}: {_cannot_review(asking, wp_id)}: {finding}. Nothing was recorded.\n{holder} holds this review and can decide it."
+
+
+def _cannot_review(asking: str, wp_id: str) -> str:
+    return f"{asking} cannot review {wp_id}, because it could not approve it"
 
 
 def _send_back_hint(work: MissionWork, state: str, asking: str, wp_id: str, mission_slug: str) -> str:
     """How the work gets a review that can pass: claimed again under a named profile, then reviewed by another."""
-    hint = "Send the work back, so that its implementation is claimed again under a named profile. Then another profile or tool can claim the review."
+    hint = (
+        "Send the work back, so that its implementation is claimed again under a named profile. "
+        "Then a profile or tool that implemented none of it can claim the review."
+    )
     step, back = work.activity(state), work.verdict_moves(state)[1]
     if step is None or back is None:
         return hint
     move = f"spec-kitty agent tasks move-task {wp_id} --mission {mission_slug} --agent {asking} --to"
+    # --force: the work may be assigned to another tool, whose move `move-task` otherwise refuses as an agent mismatch.
     commands = [
         *(f"{move} {hop}" for hop in step.start_path(state)),
         f'{move} {back} --review-feedback-file <reason-file> --force --note "Start the review again"',
