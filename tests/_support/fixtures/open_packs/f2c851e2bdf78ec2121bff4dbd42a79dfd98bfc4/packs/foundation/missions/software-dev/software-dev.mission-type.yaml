@@ -221,6 +221,11 @@ steps:
   - artifact_key: output.tasks.list
     path_pattern: tasks.md
     blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.analysis.report
+    artifact_class: output
+    path_pattern: analysis-report.md
+    blocking: true
 - id: implement
   title: Implementation
   description: Execute implementation

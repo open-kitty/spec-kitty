@@ -102,6 +102,7 @@ def checkouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pa
     )
     (mission / "plan.md").write_text("# Plan\n\nUse the owned checkout.\n", encoding="utf-8")
     (mission / "tasks.md").write_text("# Tasks\n\n## Work Package WP01\n\n**Dependencies**: None\n", encoding="utf-8")
+    (mission / "analysis-report.md").write_text("# Analysis Report\n\nNo issues found.\n", encoding="utf-8")
     (mission / "tasks/WP01-test.md").write_text(
         "---\nwork_package_id: WP01\ntitle: Local task\ndependencies: []\n"
         "requirement_refs: [FR-001]\nsubtasks: []\nowned_files: [app.py]\n"

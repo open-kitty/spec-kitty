@@ -74,7 +74,7 @@ it will run, then put it under git. Spec Kitty bundles no Mission Type: take one
 [Open Packs](https://github.com/open-kitty/open-packs). This tutorial uses `software-dev`:
 
 ```bash
-git clone --branch v0.7.0 https://github.com/open-kitty/open-packs ~/open-packs
+git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
 spec-kitty init my-spec-project --ai claude
 cd my-spec-project
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
