@@ -232,7 +232,7 @@ _ARMS = {
     # An artifact writer (issue matrix) goes through the write seam's own gate, not the status seam.
     "issueverdict": ("agent", "issue-verdict", "--issue", "#5936", "--verdict", "in-mission", "--actor", "teammate", "--wp", "WP01"),
     # The WP is assigned to its implementer; the teammate takes the review seat.
-    "movetask": ("agent", "tasks", "move-task", "WP01", "--to", "in_review", "--agent", "teammate"),
+    "movetask": ("agent", "tasks", "move-task", "WP01", "--to", "in_review", "--agent", "teammate", "--force", "--note", "take the review"),
     "review": ("agent", "action", "review", "WP01", "--agent", "teammate"),
     # Without a WP id, review auto-detects the first for_review WP by reading status first.
     "reviewauto": ("agent", "action", "review", "--agent", "teammate"),
