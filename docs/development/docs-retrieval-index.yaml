@@ -8033,6 +8033,29 @@ pages:
     abstract: "Recover from implementation crashes and interrupted merges, and troubleshoot merge failures."
     anchors:
     - {slug: "see-also", text: "See also", level: 2}
+  - path: "docs/guides/how-to/recovery/recover-after-moved-work-refusal.md"
+    title: "Recover after consolidate refuses with WORK_MOVED_AFTER_VERIFIED_LANDING"
+    divio_type: "how-to"
+    abstract: "How to finish a Mission whose spec-kitty consolidate refused because a work branch moved after the landing was verified, and keep the later commits."
+    anchors:
+    - {slug: "goal", text: "Goal", level: 2}
+    - {slug: "before-you-start", text: "Before you start", level: 2}
+    - {slug: "quick-summary", text: "Quick summary", level: 2}
+    - {slug: "detailed-steps", text: "Detailed steps", level: 2}
+    - {slug: "1-keep-the-later-commits", text: "1. Keep the later commits", level: 3}
+    - {slug: "2-put-the-work-branch-back-at-its-verified-tip", text: "2. Put the work branch back at its verified tip", level: 3}
+    - {slug: "3-finish-the-landing", text: "3. Finish the landing", level: 3}
+    - {slug: "4-land-the-later-commits-as-a-new-change", text: "4. Land the later commits as a new change", level: 3}
+    - {slug: "verification", text: "Verification", level: 2}
+    - {slug: "clean-up", text: "Clean up", level: 2}
+    - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
+    - {slug: "issue-consolidate-says-the-mission-is-not-merge-ready", text: "Issue: consolidate says the Mission is not merge-ready", level: 3}
+    - {slug: "issue-the-work-branch-no-longer-exists", text: "Issue: the work branch no longer exists", level: 3}
+    - {slug: "issue-a-different-error-stops-the-run-before-this-refusal", text: "Issue: a different error stops the run before this refusal", level: 3}
+    - {slug: "issue-the-branch-was-rewound-or-rewritten-not-extended", text: "Issue: the branch was rewound or rewritten, not extended", level: 3}
+    - {slug: "issue-a-work-package-is-done-but-its-last-approval-names-a-later-commit", text: "Issue: a work package is done, but its last approval names a later commit", level: 3}
+    - {slug: "how-to-avoid-it", text: "How to avoid it", level: 2}
+    - {slug: "see-also", text: "See Also", level: 2}
   - path: "docs/guides/how-to/recovery/recover-from-implementation-crash.md"
     title: "Recover from an Implementation Crash"
     divio_type: "how-to"
