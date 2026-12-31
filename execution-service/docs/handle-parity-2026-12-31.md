@@ -17,7 +17,7 @@ Core's own repository. It is evidence for the handles asked, not a proof that th
 
 | | |
 |---|---|
-| Repository | a clone of `open-kitty/spec-kitty`, checked out at `f43dadae33` (`main` at `10c3ea6b9f` plus this increment); 3 local and 465 remote-tracking branches, 872 Missions in the checkout |
+| Repository | a clone of `open-kitty/spec-kitty`, checked out at `f43dadae33` (`main` at `10c3ea6b9f` plus this increment); 3 local and 464 remote-tracking branches, 872 Missions in the checkout |
 | Service | `undertaking-custody-api` 0.1.0-SNAPSHOT, build `f43dadae33b9c31a6c59d120dad8b75933fc3170` (`./gradlew build` of that commit), started with `java -Xmx256m -jar ... serve --root <clone> --state-dir <a directory outside the clone>`, without `--working-drafts` |
 | Core's resolver | `WalkOnceMissionResolver` of the same checkout (`PYTHONPATH=<clone>/src`), in the Python environment of Spec Kitty 4.0.0rc10 |
 | Command | `PYTHONPATH=<clone>/src python tools/handle-parity.py --repo <clone> --endpoint <state-dir>/endpoint.json --json report.json` |
@@ -69,7 +69,7 @@ which branch holds them it does not). Three were checked by hand against git:
 | `01KN2371` | 45 Missions (refused as ambiguous) | 11 more | not checked one by one |
 
 For a consumer this matters: three handles that Core resolves to one Mission are ambiguous through the service,
-because a stale release branch or an unmerged topic branch still holds another undertaking that answers to them.
+because a release branch or a topic branch still on the remote holds another undertaking that answers to them.
 Whether a consumer should ask about every branch or about fewer is not decided here.
 
 ## What agreed, and is worth knowing
