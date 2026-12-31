@@ -28,6 +28,9 @@ def analysis_checkouts(request, monkeypatch, tmp_path, protected):
         config = root / ".kittify/config.yaml"
         config.write_text(config.read_text(encoding="utf-8") + "charter: .kittify/charter/charter.yaml\n", encoding="utf-8")
         git(root, "add", str(charter), str(config))
+        # The shared fixture holds a report, which acceptance asks for; these tests record the first one.
+        if (root / REPORT).exists():
+            git(root, "rm", "-q", REPORT)
         git(root, "commit", "-qm", "fixture: analysis charter")
     monkeypatch.delenv("SPECIFY_REPO_ROOT", raising=False)
     monkeypatch.delenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", raising=False)
