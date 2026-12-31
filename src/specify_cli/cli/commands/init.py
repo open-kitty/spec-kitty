@@ -908,7 +908,7 @@ def _agent_file_changes(prepared: PreparedUpgradeRepairs) -> frozenset[tuple[str
     return frozenset(
         (effect.action, effect.destination)
         for effect in prepared.effects
-        if effect.root.scope == "project" and effect.after.kind != "directory" and not effect.destination.is_relative_to(backups)
+        if effect.root.scope == "project" and "directory" not in (effect.before.kind, effect.after.kind) and not effect.destination.is_relative_to(backups)
     )
 
 
@@ -1121,8 +1121,7 @@ def _record_schema_version(project_path: Path, *, write: bool = True) -> str | N
     The command gate refuses mutating commands in a project whose ``schema_version`` is
     absent, not a stamp, or below the supported one, and names ``spec-kitty upgrade`` as
     the way out; this is the write that makes that true. A valid stamp is never lowered
-    (a project too new for this CLI is refused before this point by ``upgrade``, and left
-    as it is by ``init``). Returns the line that says what was recorded, else ``None``.
+    (a project too new for this CLI is refused before this point). Returns the line that says what was recorded, else ``None``.
     """
     from specify_cli.core.project_metadata import ProjectMetadata
     from specify_cli.migration.schema_version import REQUIRED_SCHEMA_VERSION, get_project_schema_version, pending_schema_stamp_change
@@ -2378,7 +2377,7 @@ def init(  # noqa: C901
     if templates_root:
         claudeignore_template = templates_root / "claudeignore-template"
         claudeignore_dest = project_path / ".claudeignore"
-        if claudeignore_template.exists() and not claudeignore_dest.exists():
+        if claudeignore_template.exists() and not claudeignore_dest.exists() and not claudeignore_dest.is_symlink():
             shutil.copy2(claudeignore_template, claudeignore_dest)
             _console.print("[dim]Created .claudeignore to optimize AI assistant scanning[/dim]")
 

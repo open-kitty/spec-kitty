@@ -99,14 +99,16 @@ reason, and exits non-zero; the JSON output carries the same ids in `repair.fail
 and the causes in `repair.findings_after`. A clean repair prints
 `Repaired: N surface(s)` and exits 0.
 
-Plugin bundles follow the same rule per distribution target. A project that
+Plugin bundles are a build output, so a plain `--fix` leaves them out, as
+`spec-kitty upgrade` does. To write them under `dist/spec-kitty-plugins/`, name the
+kind: `spec-kitty doctor tool-surfaces --kind plugin-manifest --fix`. A project that
 configures more than one assistant stages all three bundles, each from its own
 native renderings (Claude profiles and skills for the Claude bundle, Copilot or
 VS Code renderings for theirs, the shared `.agents/skills` rendering for skills);
 a Codex TOML agent profile is never renamed into a Markdown bundle member.
 
 `spec-kitty upgrade` and `spec-kitty init` in an existing project use the same owner
-assessments, without the optional plugin bundles: they stage nothing under `dist/`.
+assessments and also stage nothing under `dist/`.
 `spec-kitty upgrade --dry-run` says how many generated files a real run would update, add
 and remove, and names every file it would keep because you edited it. An incomplete
 required owner stops the run before the release is recorded instead of becoming an empty
