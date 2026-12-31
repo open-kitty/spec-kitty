@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "mission_slug": "consolidation-messages-say-what-is-true-01MB6P34",
+  "mission_id": "01MB6P342EPYNRQKK6SWVVYST4",
+  "mission_branch": "kitty/mission-consolidation-messages-say-what-is-true-01MB6P34",
+  "target_branch": "main",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/changelog/unreleased/8825-consolidation-messages.fixed.md",
+        "src/specify_cli/consolidation/lane_cleanup.py",
+        "src/specify_cli/consolidation/phase_teardown.py",
+        "tests/consolidation/test_lane_cleanup_tip_moved_remedy_8825.py",
+        "tests/terminus/test_coord_moved_after_landing_exit_code.py"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-31T18:41:00.707819+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "de0b712f392e68b7a8d4dac73c39cf849af7e15d"
+}

@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#8825": {
+      "evidence_ref": "Partly addressed: items 1 and 3 by WP01 (FR-001 to FR-004; commits d58b59ca89, 476a51416f). Items 2 and 4 to 10 are not in this Mission. Follow-up: they stay open on #8825, which must stay open (do not close it from this Mission's PR).",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Consolidation messages: inaccurate texts after a landing (items 1 and 3 of 10 addressed here)",
+      "verdict": "deferred-with-followup",
+      "wp": "WP01"
+    }
+  },
+  "schema_version": 1
+}

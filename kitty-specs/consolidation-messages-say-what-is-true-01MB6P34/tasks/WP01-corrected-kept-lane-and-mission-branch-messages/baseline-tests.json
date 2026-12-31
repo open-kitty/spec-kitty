@@ -1,0 +1,70 @@
+{
+  "wp_id": "WP01",
+  "captured_at": "2026-12-31T19:03:24Z",
+  "base_branch": "d58b59ca894909020a08644ebb8c8b8e61d53bd5",
+  "base_commit": "d58b59ca894909020a08644ebb8c8b8e61d53bd5",
+  "test_runner": "custom",
+  "total": 11,
+  "passed": 0,
+  "failed": 11,
+  "skipped": 0,
+  "failures": [
+    {
+      "test": "tests.status.test_authority_on_edges",
+      "error": "collection failure",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_an_acknowledgement_is_the_contracts_durability_ack",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_each_refusal_is_one_the_contract_names[malformed]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_each_refusal_is_one_the_contract_names[no-key]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_each_refusal_is_one_the_contract_names[protocol-1]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_a_wrong_token_is_the_contracts_token_refusal",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_an_unsupplied_read_is_the_contracts_not_found",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_a_preset_write_refusal_is_one_the_contract_names[409-TRANSITION_REJECTED-stale_previous_event]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_a_preset_write_refusal_is_one_the_contract_names[503-SERVICE_BUSY-None]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_a_preset_write_refusal_is_one_the_contract_names[409-STATUS_LOCK_HELD-None]",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    },
+    {
+      "test": "tests.status.test_events_stub_fidelity.test_an_acknowledged_mission_created_starts_the_missions_ledger_and_nothing_else_does",
+      "error": "Failed: SERVICE_BINARY_MISSING contract-bundles-13.0.0.tar.gz: not in the cache; run `make sync-services` (pinned read-service extra 'contracts', cache /home/stijn/.local/share/departure2/evidence/rc1",
+      "file": "unknown:?"
+    }
+  ],
+  "source_identity": "DeclaredCommandScopeSource/junit_xml",
+  "test_timeout_seconds": 1200
+}
