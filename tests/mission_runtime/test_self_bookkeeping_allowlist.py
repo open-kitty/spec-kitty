@@ -392,7 +392,9 @@ def test_preflight_still_refuses_a_genuinely_dirty_file_beside_the_lock(tmp_path
         _enforce_analysis_report_write_preflight(repo_root, json_output=True, placement_ref=None, mission_slug=_MISSION_SLUG)
     payload = json.loads(capsys.readouterr().out)
     assert payload["dirty_paths"] == [f"kitty-specs/{_MISSION_SLUG}/decisions/index.json"]
-    assert payload["remediation"][0] == "Commit or stash the listed paths, then rerun /spec-kitty.analyze."
+    # #8804: the dirty file is this Mission's decision ledger, so the remedy names its committer and never the lock.
+    assert f"spec-kitty spec-commit --mission {_MISSION_SLUG}" in payload["remediation"][0]
+    assert "index.json.lock" not in payload["remediation"][0]
     assert "do not commit them" in payload["remediation"][1]
 
 
