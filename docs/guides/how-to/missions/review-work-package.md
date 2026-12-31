@@ -91,6 +91,12 @@ The review command:
 - Prints the path to a generated review prompt file
 - Shows the full prompt and the exact commands for passing or requesting changes
 
+If the Mission's lifecycle asks for an independent review, the implementer cannot claim it. The
+command then refuses with `REVIEW_CLAIM_NOT_SEPARATED` and records nothing; claim the review with
+another tool or profile. If the implementer recorded no profile, or already holds the review, send
+the work back with the command the message prints, claim the implementation again under a named
+profile, and then review it as someone else.
+
 ## Step 4: Read the Review Prompt
 
 Read the review prompt file whose path was printed in Step 3:

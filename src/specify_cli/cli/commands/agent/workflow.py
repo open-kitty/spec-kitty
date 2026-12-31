@@ -1279,6 +1279,7 @@ def implement(
             mission_slug=mission_slug,
             normalized_wp_id=normalized_wp_id,
             repo_root=repo_root,
+            governed_step=governed_step,
         )
         if fix_prompt_file is not None:
             _exit_if_incorporate_conflict(incorporation)
@@ -2017,7 +2018,9 @@ def review(
             )
             raise typer.Exit(1)
 
+        asking = _executor.asking_reviewer(agent, resolved_binding)
         prompt_lines = _executor.build_review_prompt_lines(
+            asking=asking,
             normalized_wp_id=normalized_wp_id,
             wp=wp,
             workspace=workspace,
@@ -2034,6 +2037,7 @@ def review(
         )
 
         _executor.review_finalize_and_print(
+            asking=asking,
             prompt_lines=prompt_lines,
             main_repo_root=main_repo_root,
             mission_slug=mission_slug,

@@ -84,6 +84,8 @@ from specify_cli.status import (
     TransitionError,
     WorkPackageClaimConflict,
     WorkPackageStartRejected,
+    actor_compact_identity,
+    actor_identities_independent,
     read_wp_frontmatter,
 )
 from specify_cli.status import UNBOUNDED_LOCK_WAIT, mission_write_lock, resolve_mission_work
@@ -1079,11 +1081,13 @@ def implement_try_render_fix_mode_prompt(
     mission_slug: str,
     normalized_wp_id: str,
     repo_root: Path,
+    governed_step: str,
 ) -> Path | None:
     """Render the focused fix-mode prompt when the WP was rejected and has
     review-cycle artifacts. The fix-prompt completely replaces the full WP
     prompt (not appended). Returns the written prompt path, or ``None`` when
     fix-mode does not apply (caller should render the full prompt instead).
+    It carries the governance section the full prompt would (``governed_step``, #8769).
 
     ``feature_dir`` is retained for the stable public signature (this WP's
     only caller, ``workflow.py``, passes it by keyword) but is no longer
@@ -1095,6 +1099,7 @@ def implement_try_render_fix_mode_prompt(
     del feature_dir  # WP05/T024: directory resolution now routes through repo_root + mission_slug
     if not fix_mode_active:
         return None
+    governance = render_governance_text(repo_root, governed_step, mission_type=governance_mission_type(repo_root, mission_slug))
 
     try:
         from specify_cli.cli.console import console
@@ -1135,6 +1140,7 @@ def implement_try_render_fix_mode_prompt(
             worktree_path=workspace_path,
             mission_slug=mission_slug,
             wp_id=normalized_wp_id,
+            governance=governance,
         )
         fix_prompt_file = write_prompt_to_file("implement", mission_slug, normalized_wp_id, fix_prompt_text, repo_root=repo_root)
         print()
@@ -1778,6 +1784,15 @@ def review_enforce_bulk_edit_gate(
         )
 
 
+def asking_reviewer(agent: str | None, binding: ResolvedBinding | None) -> str | None:
+    """The reviewer running ``agent action review``, as ``--agent`` spells it; ``None`` when nobody was named."""
+    if not agent:
+        return None
+    actor = _status_facade.build_status_actor(role=_REVIEW_CLAIM_ROLE, agent=agent, fallback_tool=None, binding=binding)
+    identity: str | None = actor_compact_identity(actor)
+    return identity
+
+
 def review_claim_transition(
     *,
     wp: WorkPackage,
@@ -1837,6 +1852,8 @@ def review_claim_transition(
         binding=resolved_binding,
     )
 
+    asking = asking_reviewer(agent, resolved_binding)
+    holder: str | None = None
     # ``feature_dir`` is the status write surface (``_canonical_status_feature_dir``): the
     # coordination worktree's Mission directory on a coord Mission (A15).
     with ExitStack() as hold:
@@ -1868,7 +1885,10 @@ def review_claim_transition(
             print(f"Error: {exc}")
             raise typer.Exit(1) from exc
 
-        if started.no_op:
+        if started.no_op and str(started.to_lane) in resolve_mission_work(feature_dir).held_states():
+            holder = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
+        others = holder is not None and actor_identities_independent(holder, asking)
+        if started.no_op and not others:
             emit_inner_state_changed(
                 feature_dir,
                 normalized_wp_id,
@@ -1886,7 +1906,15 @@ def review_claim_transition(
         # file (byte-stable across the claim).
 
     sync_lane_after_claim(repo_root=main_repo_root, mission_slug=mission_slug, wp_id=normalized_wp_id)
-    print(f"✓ Claimed {normalized_wp_id} for review (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
+    if started.status_changed:
+        print(f"✓ Claimed {normalized_wp_id} for review (agent: {agent}, PID: {shell_pid}, target: {target_branch})")
+    elif others:
+        print(f"⚠️  {normalized_wp_id} is already under review by {holder}. No claim was recorded for {asking}.")
+        print(f"   The commands below record the verdict as {asking}.")
+    elif holder is not None:
+        print(f"Resuming the review of {normalized_wp_id}, claimed by {holder}.")
+    else:
+        print(f"Reviewing {normalized_wp_id} as {asking}. This Mission's review starts without a claim.")
 
     # Reload to get updated content
     return _locate_wp(repo_root, mission_slug, normalized_wp_id)
@@ -2063,7 +2091,7 @@ def resolve_review_completion_reviewer(*, main_repo_root: Path, mission_slug: st
     A Mission whose review starts without a move has no state a reviewer holds the work package
     in. There the claim is on record as the work package's assigned agent.
     """
-    from specify_cli.status import actor_compact_identity, wp_snapshot_state
+    from specify_cli.status import wp_snapshot_state
     from specify_cli.status import read_events as _rrc_read_events
 
     w = _wf()
@@ -2085,6 +2113,12 @@ def resolve_review_completion_reviewer(*, main_repo_root: Path, mission_slug: st
             if identity:
                 return identity
     return "user"
+
+
+def review_command_reviewer(*, main_repo_root: Path, mission_slug: str, normalized_wp_id: str, asking: str | None) -> str:
+    """Whom the printed verdict commands name: the review's claimant, or *asking* when that is provably someone else (#8770)."""
+    claimant = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
+    return asking if asking is not None and actor_identities_independent(claimant, asking) else claimant
 
 
 def render_review_completion_commands(
@@ -2133,6 +2167,7 @@ def build_review_prompt_lines(
     main_repo_root: Path,
     review_feedback_path: Path,
     governed_step: str,
+    asking: str | None = None,
     owned: OwnedCheckout | None = None,
 ) -> list[str]:
     """Assemble the full ``REVIEW: <wp>`` prompt body."""
@@ -2181,7 +2216,7 @@ def build_review_prompt_lines(
     wp_slug = wp.path.stem
     lines.extend(_review_baseline_context_lines(main_repo_root=main_repo_root, mission_slug=mission_slug, wp_slug=wp_slug))
 
-    reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
+    reviewer_identity = review_command_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id, asking=asking)
     approve_command, reject_command = render_review_completion_commands(
         main_repo_root=main_repo_root,
         normalized_wp_id=normalized_wp_id,
@@ -2277,6 +2312,7 @@ def review_finalize_and_print(
     target_branch: str,
     dependents_warning: list[str],
     review_feedback_path: Path,
+    asking: str | None,
 ) -> None:
     """Write the review prompt (with metadata), validate it, and print the
     concise stdout summary."""
@@ -2319,6 +2355,7 @@ def review_finalize_and_print(
         review_ctx=review_ctx,
         dependents_warning=dependents_warning,
         review_feedback_path=review_feedback_path,
+        asking=asking,
     )
 
 
@@ -2333,6 +2370,7 @@ def _review_print_finalize_summary(
     review_ctx: dict[str, object],
     dependents_warning: list[str],
     review_feedback_path: Path,
+    asking: str | None,
 ) -> None:
     """The concise stdout summary printed after the review prompt is written."""
     print()
@@ -2351,7 +2389,7 @@ def _review_print_finalize_summary(
     print()
     print("▶▶▶ NEXT STEP: Read the full prompt file now:")
     print(f"    cat {prompt_file}")
-    reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
+    reviewer_identity = review_command_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id, asking=asking)
     approve_command, reject_command = render_review_completion_commands(
         main_repo_root=main_repo_root,
         normalized_wp_id=normalized_wp_id,

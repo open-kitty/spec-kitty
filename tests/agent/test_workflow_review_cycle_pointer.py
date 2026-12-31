@@ -297,6 +297,7 @@ def test_fix_mode_render_failure_emits_visible_warning_not_silent_fallthrough(tm
         mission_slug=mission_slug,
         normalized_wp_id="WP01",
         repo_root=repo,
+        governed_step="implement",
     )
 
     assert result is None, "a render failure must fall through to the full prompt (return None), never crash"
@@ -479,6 +480,7 @@ def test_sc005_no_preseed_rejection_renders_feedback_text_coord(tmp_path: Path, 
         mission_slug=ctx.slug,
         normalized_wp_id="WP01",
         repo_root=ctx.repo,
+        governed_step="implement",
     )
 
     assert fix_prompt_path is not None, "fix-mode prompt generation must not fall through to None"
@@ -514,6 +516,7 @@ def test_sc005_no_preseed_rejection_renders_feedback_text_single_branch(tmp_path
         mission_slug=_PARITY_MISSION_SLUG,
         normalized_wp_id="WP01",
         repo_root=repo,
+        governed_step="implement",
     )
 
     assert fix_prompt_path is not None

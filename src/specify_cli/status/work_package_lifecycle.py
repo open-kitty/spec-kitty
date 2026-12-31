@@ -603,13 +603,17 @@ def start_review_status(
     The step is the one the WP's standing belongs to. Its start moves the WP to where the
     reviewer holds it (the foundation's ``for_review -> in_review``). A step that declares
     only the moves that end it (approve, send back) is started where the WP stands: nothing
-    is recorded until the reviewer decides.
+    is recorded until the reviewer decides. A review that
+    could not end in an approval is refused first (``review_standing.review_claim_refusal``).
     """
     # Lazy import breaks the status↔coordination cycle (see start_implementation_status).
     from specify_cli.coordination.status_transition import (
         emit_status_transition_batch_transactional,
         read_current_wp_state_transactional,
     )
+
+    from specify_cli.status import emit as _emit
+    from specify_cli.status.review_standing import review_claim_refusal
 
     feature_dir = canonicalize_feature_dir(feature_dir)
     lock_root = _repo_root_for_lock(feature_dir, repo_root)
@@ -629,6 +633,10 @@ def start_review_status(
         work = resolve_mission_work(feature_dir)
         step = work.step_performed(REVIEW_VERB, current_lane)
         path = step.start_path(current_lane) if step is not None else ()
+        if step is not None:
+            refusal = review_claim_refusal(work, _emit._wp_status_events(feature_dir, wp_id), current_lane, actor, wp_id=wp_id, mission_slug=mission_slug)
+            if refusal is not None:
+                raise WorkPackageStartRejected(refusal)
 
         if step is not None and path and work.activity(current_lane) is not None:
             events = emit_status_transition_batch_transactional(

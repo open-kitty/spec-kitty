@@ -239,6 +239,32 @@ def test_implement_and_review_each_ask_once_and_render_that_answer(
     assert double.questions == [("checks", "implement"), ("checks", "review")]
 
 
+@pytest.mark.parametrize("governed", [True, False], ids=["governed", "ungoverned"])
+def test_the_rework_prompt_carries_the_section_the_first_prompt_does(ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
+    """#8769: after a rejection ``implement`` writes the Fix Mode prompt, with the same single consultation."""
+    repo, slug = ready
+    if governed:
+        establish(repo)
+        _commit(repo, "govern")
+    double = ProviderDouble(answers("- directive D-WORK [required]")).install(monkeypatch)
+    _move_to_for_review(repo, slug)
+    assert _cli(repo, "agent", "action", "review", "WP01", "--mission", slug, "--agent", "reviewer").exit_code == 0
+    feedback = repo.parent / "feedback.md"
+    feedback.write_text("Handle the empty case.\n", encoding="utf-8")
+    sent_back = _cli(repo, *("agent", "tasks", "move-task", "WP01", "--to", "planned", "--mission", slug), *("--review-feedback-file", str(feedback)))
+    assert sent_back.exit_code == 0, sent_back.output
+    double.questions.clear()
+
+    rework = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
+
+    assert rework.exit_code == 0, rework.output
+    prompt = _prompt_of(rework.output)
+    assert "# Fix Mode" in prompt and "Handle the empty case." in prompt
+    assert ("D-WORK" in prompt) is governed
+    assert governed or "governance" not in prompt.lower()
+    assert double.questions == ([("checks", "implement")] if governed else [])
+
+
 @pytest.mark.parametrize("statement", [{}, {"on_unavailable": "refuse"}], ids=["absent", "refuse"])
 def test_unavailable_refuses_the_hand_offs_while_inspection_runs(ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch, statement: dict[str, str]) -> None:
     repo, slug = ready
@@ -405,3 +431,14 @@ def test_a_claim_with_no_stated_profile_records_none(ready: tuple[Path, str]) ->
     assert claim.exit_code == 0, claim.output
     assert "python-pedro" not in _claim_events(repo, slug)
     assert not list(repo.glob("kitty-ops/*.jsonl")), "a claim with no --invocation-id opens no Op"
+
+
+def test_the_implementer_may_claim_the_review_where_the_lifecycle_has_no_independence_guard(ready: tuple[Path, str]) -> None:
+    """#8770: the ``checks`` lifecycle names no ``review-independent`` guard, so Core adds no rule of its own."""
+    repo, slug = ready
+    assert _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude::python-pedro").exit_code == 0
+    _move_to_for_review(repo, slug)
+
+    review = _cli(repo, "agent", "action", "review", "WP01", "--mission", slug, "--agent", "claude::python-pedro")
+
+    assert review.exit_code == 0 and "✓ Claimed WP01" in review.output, review.output
