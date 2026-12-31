@@ -178,9 +178,10 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
 def _retired_command_file_issues(agent_key: str, agent_dir: Path) -> list[dict[str, str]]:
     """A warning for each file of a retired command in *agent_dir* (#8818).
 
-    Spec Kitty removes such a file only when its bytes are exactly what 3.2.7 wrote. One
-    that is here was edited, is a link or comes from another version: it is kept, and
-    named because the agent still offers a slash command this release does not have.
+    Spec Kitty removes such a file only when its bytes are the recorded ones 3.2.7 wrote.
+    One that is here was edited, is a link, comes from another version or was written
+    with other line endings: it is kept, and named because the agent still offers a
+    slash command this release does not have.
     """
     from specify_cli.runtime.agent_commands import retired_command_files
 
@@ -191,7 +192,7 @@ def _retired_command_file_issues(agent_key: str, agent_dir: Path) -> list[dict[s
             "file": str(agent_dir / filename),
             "issue": (
                 f"retired command: this release has no /spec-kitty.{command}. Spec Kitty removes this file only "
-                "when it is the unedited file 3.2.7 wrote; remove it if you do not need it"
+                "when it can prove it is the unedited file 3.2.7 wrote; remove it if you do not need it"
             ),
             "severity": "warning",
         }

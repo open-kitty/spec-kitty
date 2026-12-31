@@ -249,6 +249,10 @@ def test_3_2_7_retired_command_files_are_removed_when_unedited_and_kept_when_not
     linked.symlink_to(elsewhere)
     edited_bytes = released[edited.name] + b"\nA line the user added.\n"
     edited.write_bytes(edited_bytes)
+    # The project configures Claude only: Gemini's directory is not this upgrade's to clean.
+    unconfigured = Path(env["HOME"]) / ".gemini" / "commands" / "spec-kitty.merge.toml"
+    unconfigured.parent.mkdir(parents=True)
+    unconfigured.write_bytes((_GLOBAL_COMMANDS_3_2_7 / unconfigured.name).read_bytes())
 
     preview = run_upgrade(project, env, "--dry-run")  # removes nothing, and does not call the unedited file kept
     assert preview.returncode == 0, preview.stdout + preview.stderr
@@ -267,6 +271,7 @@ def test_3_2_7_retired_command_files_are_removed_when_unedited_and_kept_when_not
     for path in (edited, linked):
         assert any(str(path) in line for line in kept_lines), f"{path} was not named as kept:\n{output}"
     assert str(unedited) not in output
+    assert unconfigured.read_bytes() == (_GLOBAL_COMMANDS_3_2_7 / unconfigured.name).read_bytes()
 
     doctor = subprocess.run(
         [sys.executable, "-m", "specify_cli", "doctor", "command-files", "--json"],

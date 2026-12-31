@@ -117,7 +117,9 @@ _COMMAND_FILE_PREFIX = "spec-kitty."
 #: the TOML agents (Gemini, Qwen). 3.2.7 kept no inventory, so these bytes are the only proof
 #: that such a file is Spec Kitty's own unedited output; a name or a version marker proves
 #: nothing for a removal (#8818; plan A-M8, R-M5). Read from a ``spec-kitty-cli==3.2.7``
-#: install: the bytes are in ``tests/upgrade/fixtures/retirement/global-commands-3.2.7/``.
+#: install on Linux: the bytes are in ``tests/upgrade/fixtures/retirement/global-commands-3.2.7/``.
+#: 3.2.7 wrote these files in text mode, so on Windows they have CRLF line endings and
+#: other digests: there they are kept and named, never removed.
 #: Release candidates are not listed: what they wrote is removed by its inventory record.
 _RETIRED_COMMAND_RENDERS: dict[str, dict[str, str]] = {
     "merge": {
@@ -134,18 +136,21 @@ _RETIRED_COMMAND_RENDERS: dict[str, dict[str, str]] = {
     },
 }
 
+#: Slash-command agents added after 3.2.7: it never wrote a file into their directories.
+_AGENTS_ADDED_AFTER_3_2_7 = frozenset({"llxprt"})
+
 
 def retired_command_files(agent_key: str) -> dict[str, tuple[str, str]]:
     """``{filename: (command, sha256)}`` of the retired commands' 3.2.7 files for *agent_key*.
 
     The filename is the one 3.2.7 wrote into that agent's global command directory, and
-    the digest is that of the bytes it wrote there. Empty for an agent without a
-    slash-command row.
+    the digest is that of the bytes it wrote there. Empty for an agent 3.2.7 wrote no
+    command files for: one without a slash-command row, or one added since.
     """
     from specify_cli.core.config import AGENT_COMMAND_CONFIG
 
     config = AGENT_COMMAND_CONFIG.get(agent_key)
-    if config is None:
+    if config is None or agent_key in _AGENTS_ADDED_AFTER_3_2_7:
         return {}
     render = "toml" if config["ext"] == "toml" else "md"
     return {_compute_output_filename(command, agent_key): (command, digests[render]) for command, digests in _RETIRED_COMMAND_RENDERS.items()}

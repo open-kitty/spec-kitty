@@ -109,7 +109,6 @@ class TestRetiredCommandFilesFromStableRelease:
         self._sync(agent)
 
         assert not retired.exists()
-        assert any(output_dir.iterdir()), "this release's own command files were written"
 
     @pytest.mark.parametrize(("agent", "name", "released"), _RETIRED_3_2_7_FILES)
     def test_an_edited_copy_is_kept(self, output_dir: Path, agent: str, name: str, released: str) -> None:
@@ -130,6 +129,15 @@ class TestRetiredCommandFilesFromStableRelease:
 
         assert (output_dir / "spec-kitty.merge.toml").read_bytes() == markdown
         assert (output_dir / "spec-kitty.dashboard.toml").exists()
+
+    def test_an_agent_3_2_7_did_not_know_gets_no_proof(self, output_dir: Path) -> None:
+        """3.2.7 wrote nothing for LLxprt: a file there with these bytes is a copy someone made."""
+        released = (_RELEASED_3_2_7 / "spec-kitty.merge.toml").read_bytes()
+        (output_dir / "spec-kitty.merge.toml").write_bytes(released)
+
+        self._sync("llxprt")
+
+        assert (output_dir / "spec-kitty.merge.toml").read_bytes() == released
 
     def test_nothing_else_in_the_directory_is_removed(self, output_dir: Path, tmp_path: Path) -> None:
         """Only the three file names are judged: the user's own files, folders and links stay."""

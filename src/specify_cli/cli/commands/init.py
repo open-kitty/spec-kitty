@@ -999,7 +999,8 @@ def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceRep
             elif (warning := warning_message(disposition)) is not None:
                 kept.append(warning)
     kept.extend(
-        f"Kept {path}: this release has no /spec-kitty.{command}, and the file is not the unedited one 3.2.7 wrote. Remove it when you no longer need it."
+        f"Kept {path}: this release has no /spec-kitty.{command}, and Spec Kitty could not prove the file is the unedited one 3.2.7 wrote. "
+        "Remove it when you no longer need it."
         for command, path in kept_retired_command_files(project_path)
     )
     for line in dict.fromkeys(kept):
