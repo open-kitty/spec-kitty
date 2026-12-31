@@ -127,10 +127,16 @@ Create `.kittify/charter/charter-service.json` in the project and commit it:
 | Key | Meaning |
 |---|---|
 | `activation_id` | The Charter activation whose governance the project runs on. Required. At most 128 letters, digits, `.`, `_`, `:` or `-`. |
-| `revision` | Required text. Spec Kitty records the revision Charter reports with each answer, not this value. |
+| `revision` | Required text. Spec Kitty does not use this value: when a Mission is created it records the revision Charter reports, in the Mission's `provenance.yaml`. |
 | `on_unavailable` | `refuse` (the default when the key is absent) or `report`, which is transitional for 4.0.0. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
 
 This file is what makes the project governed through Charter. Delete it to disconnect the project.
+
+The Mission Type definition is pinned when the Mission is created; the guidance of each step is read live,
+from the activation as it is when the step is issued. The step's prompt names the revision and governance
+fingerprint that guidance was read at. Spec Kitty does not record them, so they can differ from the ones in
+`provenance.yaml` without any notice. Whether and where a step's governance reference is recorded is an open
+question ([open-kitty/wayfinder#203](https://github.com/open-kitty/wayfinder/issues/203)).
 
 Spec Kitty also writes the activation id on every row it records in the Mission ledgers, so that a
 reader can tell which project a row belongs to. Rows recorded before you connected the project carry no id, and it
