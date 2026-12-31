@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
@@ -380,8 +381,12 @@ def _wp01_owner_observer(log: Path) -> Iterator[None]:
         exec(compile(module, inspect.getfile(write_observer), "exec"), scope)
         callback = cast(Callable[[str, tuple[Any, ...]], None], scope["record"])
 
+        # The test harness starts the next test's Events services on a thread of its own
+        # (``AddressedServices``), and that thread writes files whenever it is ready.
+        observed_thread = threading.get_ident()
+
         def bounded(event: str, values: tuple[Any, ...]) -> None:
-            if active:
+            if active and threading.get_ident() == observed_thread:
                 callback(event, values)
 
         sys.addaudithook(bounded)
