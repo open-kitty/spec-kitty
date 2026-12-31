@@ -339,7 +339,7 @@ def is_immutable(rel_under_docs: str) -> bool:
 # ---------------------------------------------------------------------------
 
 #: The doc-kitty commit the rules below are copied from; ``site/package.json`` pins the same one.
-DOCKITTY_PIN: Final[str] = "5eb82219bc9fce58be3919c640d4ca77417ae9cc"
+DOCKITTY_PIN: Final[str] = "6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1"
 
 #: ``CANONICAL_REQUIRED``: an absent (or empty) member is an error.
 REQUIRED_FIELDS: Final[tuple[str, ...]] = ("title", "description", "doc_status", "updated", "kind")

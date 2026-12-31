@@ -1,0 +1,1 @@
+- **A PlantUML diagram on the docs site gets 20 seconds to render, instead of 10.** This makes it less likely that a docs build fails with a timeout. The site moves to doc-kitty 0.12.1 (`6a928e4`).
