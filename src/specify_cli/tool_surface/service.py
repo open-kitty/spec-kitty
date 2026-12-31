@@ -168,7 +168,10 @@ def run_tool_surfaces(
     report = SurfaceStatusService(providers).collect(project_root, plans, configured_tools=tools)
     if not fix:
         return ToolSurfaceOutcome(report=_with_global_skill_findings(report, kind_set, tool_filter))
-    repair = SurfaceRepairService(providers).repair(project_root, report.surfaces, kinds=kind_set)
+    # A plugin bundle is a build output under ``dist/``, not part of the project's setup:
+    # an unfiltered repair reports it and writes it only when ``--kind plugin-manifest`` asks.
+    repair_kinds = kind_set if kind_set is not None else set(ToolSurfaceKind) - {ToolSurfaceKind.PLUGIN_MANIFEST}
+    repair = SurfaceRepairService(providers).repair(project_root, report.surfaces, kinds=repair_kinds)
     plans = builder.build(plan_tools, project_root)
     if kind_set is not None:
         plans = _filter_plans_by_kinds(plans, kind_set)
