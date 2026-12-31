@@ -135,12 +135,24 @@ public final class Model {
     }
   }
 
-  /** {@code incompleteRefs}: the refs that could not be read in full, so that what they hold may be missing from the items. */
-  public record UndertakingPage(List<UndertakingSummary> items, Optional<String> next, List<String> incompleteRefs) {
+  /** The handle a listing was asked for, and the level of the ladder that named its items; no level when nothing answers to it. */
+  public record HandleAsked(String given, Optional<HandleLadder.Level> matchedBy) {
+    public HandleAsked {
+      Objects.requireNonNull(given, "given");
+      Objects.requireNonNull(matchedBy, "matchedBy");
+    }
+  }
+
+  /**
+   * One page of undertakings. {@code incompleteRefs}: the refs that could not be read in full, so that what they hold may be
+   * missing from the items. {@code handle} is present exactly when the listing was asked for a handle.
+   */
+  public record UndertakingPage(List<UndertakingSummary> items, Optional<String> next, List<String> incompleteRefs, Optional<HandleAsked> handle) {
     public UndertakingPage {
       items = List.copyOf(items);
       incompleteRefs = List.copyOf(incompleteRefs);
       Objects.requireNonNull(next, "next");
+      Objects.requireNonNull(handle, "handle");
     }
   }
 

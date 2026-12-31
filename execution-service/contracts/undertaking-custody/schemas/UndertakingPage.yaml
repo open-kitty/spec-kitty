@@ -2,7 +2,7 @@ title: UndertakingPage
 description: 'One page of undertakings, newest identity first. Relations: `self`, and `next` when there is a further page.'
 type: object
 additionalProperties: false
-required: [items, incompleteRefs, next, _links]
+required: [items, incompleteRefs, next, handle, _links]
 properties:
   items:
     type: array
@@ -20,6 +20,14 @@ properties:
   next:
     type: [string, 'null']
     description: The `pageCursor` of the next page; null on the last page. The `next` relation carries it already.
+  handle:
+    oneOf:
+      - $ref: HandleAnswer.yaml
+      - type: 'null'
+    description: >-
+      Null when the request named no `handle`. Otherwise what was asked and how it was read; the
+      items are then only the undertakings that answer to it. More than one item means the handle
+      is ambiguous: the client chooses, or asks for a more exact one. The service never picks.
   _links:
     $ref: Links.yaml
     description: '`self`, and `next` when there is a further page.'

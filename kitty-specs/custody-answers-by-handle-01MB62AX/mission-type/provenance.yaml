@@ -1,0 +1,9 @@
+id: software-dev
+sha256: e9d443f3e6507e8aaddf17e71c0ff9e386a7406dc893af674c83ae394cfa0626
+source: charter
+activation: spec-kitty
+revision: sha256:eeabed839a7016cc10dccb3db45888206863f8433c93fd203e54f3be40e4152d
+governance_fingerprint: sha256:1bec63db3888387f641f2e796c9160806d38963b14be25d0cb9033d940392402
+source_fingerprint: sha256:a0fa0619b6a8a72d510a6bcdcd18e274bfbc0d81a3130af0120bceaf0385d1f4
+pack: foundation
+lifecycle_pack: foundation

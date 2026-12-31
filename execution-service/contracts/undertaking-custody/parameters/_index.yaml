@@ -1,6 +1,7 @@
 files:
   - After.yaml
   - Artefact.yaml
+  - Handle.yaml
   - IfNoneMatch.yaml
   - Limit.yaml
   - PageCursor.yaml

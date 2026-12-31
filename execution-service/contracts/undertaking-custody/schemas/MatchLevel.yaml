@@ -1,0 +1,13 @@
+title: MatchLevel
+description: >-
+  How a given handle was read. The levels are asked in this order and the first that names an
+  undertaking decides; a later level is not asked. `identity`: the text is a full identity (26
+  characters of `0-9A-Z`). `identity-prefix`: the text is 8 to 25 such characters and an identity
+  starts with it. A text of that shape is read as an identity or the start of one and as nothing
+  else, also when no identity matches. `handle`: the text is a name of an undertaking, in any
+  state a readable branch holds: the handle its record names, or the name of the directory that
+  holds it. `plain-handle`: the text is such a name without its leading number (`012-`) or without
+  the trailing start of its own identity (`-01KRB8AC`). `number`: the text is digits only and such
+  a name starts with exactly those three digits and a hyphen.
+type: string
+enum: [identity, identity-prefix, handle, plain-handle, number]

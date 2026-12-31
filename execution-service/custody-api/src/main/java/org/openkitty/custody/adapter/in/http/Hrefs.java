@@ -53,6 +53,13 @@ final class Hrefs {
     return link;
   }
 
+  /** A link whose address is an RFC 6570 template the client expands before following it. */
+  static Map<String, Object> template(String href) {
+    Map<String, Object> link = link(href);
+    link.put("templated", true);
+    return link;
+  }
+
   static String root() {
     return ROOT;
   }
@@ -61,8 +68,16 @@ final class Hrefs {
     return ROOT + "/" + name;
   }
 
-  static String undertakings(int pageSize, Optional<String> cursor) {
-    return UNDERTAKINGS + "?pageSize=" + pageSize + cursor.map(given -> "&pageCursor=" + encoded(given)).orElse("");
+  static String undertakings(int pageSize, Optional<String> cursor, Optional<String> handle) {
+    return UNDERTAKINGS
+        + "?pageSize=" + pageSize
+        + cursor.map(given -> "&pageCursor=" + encoded(given)).orElse("")
+        + handle.map(given -> "&handle=" + encoded(given)).orElse("");
+  }
+
+  /** The RFC 6570 template of the listing asked for a handle: the one address of this contract a client fills in. */
+  static String undertakingsByHandle() {
+    return UNDERTAKINGS + "{?handle}";
   }
 
   static String undertakings() {

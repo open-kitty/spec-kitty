@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-31T12:50:12.279372Z",
+      "decision_id": "01MB62D75QWD0AGZ4JE6VXN3J7",
+      "final_answer": "Service answers by handle; no Core caller moves. Decided by the performer (Departure II dispatcher, claude) under the Operator's written brief of 2026-12-31, which names extending the Java execution service and progressively transferring responsibilities from the Python implementation as a suitable objective and leaves the execution strategy to the performer. The Operator was not asked this question interactively; the pull request is where the Operator accepts or rejects the choice.",
+      "input_key": "core_increment",
+      "mission_id": "01MB62AXGZH4BZFV6J1YMB1MFN",
+      "mission_slug": "custody-answers-by-handle-01MB62AX",
+      "opened_by": "cli",
+      "options": [
+        "Service answers by handle; no Core caller moves",
+        "Move doctor branch-only discovery to the service now",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which increment of the execution service does this Mission deliver, given that Core cannot yet start the service (no release, Wayfinder ES-3 open)?",
+      "rationale": null,
+      "resolved_at": "2026-12-31T12:50:52.246624Z",
+      "resolved_by": "cli",
+      "slot_key": "specify.scope.core-increment",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MB62AXGZH4BZFV6J1YMB1MFN",
+  "version": 1
+}

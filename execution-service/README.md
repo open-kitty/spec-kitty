@@ -16,7 +16,7 @@ only by an instance started with `--working-drafts`.
 It writes nothing to the repository, executes nothing, and serves no status and no governance: those are Events' and
 Charter's.
 
-**Status: candidate.** The contract is version 0.3.0 and may change before 1.0.0. Nothing here is released.
+**Status: candidate.** The contract is version 0.4.0 and may change before 1.0.0. Nothing here is released.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
 - The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
@@ -83,6 +83,11 @@ follow() { curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT$1"
 follow /api/v1 | jq '{build, capabilities, links: (._links | keys)}'   # the root: which build, what it serves, where to go
 LIST=$(follow /api/v1 | jq -r '._links.undertakings.href')
 follow "$LIST" | jq '.items[] | {handle, resolution, self: ._links.self.href}'
+
+# Someone holds a name, not an identity: the root's template says how to ask (expand it, RFC 6570).
+BY_HANDLE=$(follow /api/v1 | jq -r '._links["undertakings-by-handle"].href')    # /api/v1/undertakings{?handle}
+follow "${BY_HANDLE%\{*}?handle=ledger-repair" | jq '{handle, found: [.items[] | {undertakingId, handle}]}'
+# handle.matchedBy says how the text was read; several items mean it is ambiguous, none that nobody answers to it.
 
 ONE=<the self link of an undertaking>
 follow "$ONE" | jq '{handle, source, holders: (.holders | length), links: ._links}'

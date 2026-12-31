@@ -2,7 +2,7 @@
 title: "After the first increment: Core as a consumer, and what to extract next"
 description: "Which of Core's reads the custody service can displace, in what order, and what is deliberately left."
 doc_status: draft
-updated: 2026-12-30
+updated: 2026-12-31
 type: Explanation
 audience: maintainers of Core
 ---
@@ -28,6 +28,18 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
    same question from refs. Moving the read-side selector
    (`doctor identity`, handle resolution) displaces the walk; if callers do not
    move, the service is a seventh family.
+
+   *31 December 2026:* the service now answers by handle
+   (`GET /undertakings?handle=`, contract candidate 0.4.0), with the levels of
+   Core's resolver. No caller in Core has moved. One run on Core's repository
+   compared the two: [handle parity](handle-parity-2026-12-31.md). Of 4,318
+   handles, 3,479 got the same answer; the 839 others have two causes (the
+   service reads a longer start of an identity, and it sees undertakings that
+   only another branch holds). The record also lists constructed cases the run
+   does not exercise, one of which (a recorded name that shuts out an ambiguity
+   Core would refuse) should be settled before a caller moves. Still open, and
+   not decided here: a release of this service that Core can pin (step 1), who
+   starts it (Wayfinder ES-3), and what the CLI does without it (ES-8).
 3. **Read-only document reads.** Commands that only read a Mission's documents
    (the review context, `agent tasks status`' document parts, the dashboard
    replacement) read by identity and revision instead of resolving a surface
@@ -53,6 +65,11 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
 - **One launcher library.** This repository re-implements Events' launcher
   contract (D6). Three JVM services now share it; publishing it once is the
   cheaper end state (wayfinder#165).
+- **Which branches a handle is asked of.** Core's resolver answers for one
+  checkout. The service answers for every branch tip, so a stale release
+  branch can make a handle ambiguous that Core resolves (three such handles in
+  the recorded run). Whether a Core caller wants all branches, or a narrower
+  question the contract does not have yet, is undecided.
 - **Archived status files.** `status.events.jsonl` and `status.json` under
   `kitty-specs/` are Events' former records; the service refuses them. Core's
   retirement of those copies would let the rule go.

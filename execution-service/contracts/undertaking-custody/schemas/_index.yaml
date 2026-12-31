@@ -9,11 +9,13 @@ files:
   - ContentHash.yaml
   - Draft.yaml
   - EndpointFile.yaml
+  - HandleAnswer.yaml
   - Handshake.yaml
   - Health.yaml
   - Holder.yaml
   - Link.yaml
   - Links.yaml
+  - MatchLevel.yaml
   - MaterialState.yaml
   - Problem.yaml
   - ProblemCode.yaml

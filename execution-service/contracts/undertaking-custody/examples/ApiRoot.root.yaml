@@ -14,6 +14,9 @@ value:
       href: /api/v1
     undertakings:
       href: /api/v1/undertakings
+    undertakings-by-handle:
+      href: /api/v1/undertakings{?handle}
+      templated: true
     handshake:
       href: /api/v1/handshake
     health:

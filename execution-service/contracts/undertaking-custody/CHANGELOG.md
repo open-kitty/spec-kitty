@@ -139,3 +139,26 @@ Changes made after the landing review (30 December 2026), still 0.3.0:
   directory recorded its identity. Those links answered `404`.
 - An undertaking with more than 50,000 entries, or more than 8 million characters of paths, is not listed
   (`503 content_inaccessible`). A Mission Type definition that cannot be read gives `kind: null`, not `500`.
+
+## 0.4.0 (candidate, 31 December 2026)
+
+The service answers by handle. It is the first responsibility named for transfer from Core's Python
+(`docs/next-extractions.md`, step 2); no caller in Core uses it yet.
+
+- `GET /undertakings` gained the query parameter `handle`: the answer holds only the undertakings that answer to that
+  text. The levels are those of Core's resolver, asked in its order: a full identity, the start of an identity (8 to 25
+  characters), a name, a name without its number or its own identity part, the number. The first level that names an
+  undertaking decides. A text shaped like an identity or the start of one is never read as a name.
+- A name is the handle an undertaking's record gives it or the name of the directory that holds it. Core's resolver
+  reads the directory's name only; the two differ for a directory numbered or renamed without its record.
+- Where the levels leave Core's: Core reads only 8 characters of `0-9A-Z` as the start of an identity, so a name of 9 to
+  25 such characters is found by Core and not here; and Core refuses several matches, where this answers with all.
+- New required `UndertakingPage.handle`: null when no handle was asked, otherwise `{given, matchedBy}` (`HandleAnswer`,
+  `MatchLevel`). **A consumer that validates answers strictly must accept the new member.**
+- Several items mean the handle is ambiguous, none that nobody answers to it. The service never chooses. Both are `200`:
+  the question was understood. A full identity no readable branch holds is an empty answer here, where
+  `GET /undertakings/{undertakingId}` answers `404`.
+- An undertaking answers to the names of every state a readable branch holds, not only to that of its current source,
+  so a renamed undertaking is found by both names until the old state is gone.
+- The API root gained the templated relation `undertakings-by-handle` (`/api/v1/undertakings{?handle}`).
+- A `handle` that is empty, longer than 128 characters or holds a control character is `400 parameter_invalid`.

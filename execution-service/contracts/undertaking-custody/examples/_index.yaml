@@ -16,5 +16,6 @@ files:
   - Problem.working-drafts-disabled.yaml
   - RevisionPage.history.yaml
   - UndertakingDetail.resolved.yaml
+  - UndertakingPage.by-handle.yaml
   - UndertakingPage.first.yaml
   - WorkspaceListing.drafts.yaml

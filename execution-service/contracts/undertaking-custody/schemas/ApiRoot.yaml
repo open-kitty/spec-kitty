@@ -1,7 +1,8 @@
 title: ApiRoot
 description: >-
   The API root: the one known place a client starts from. Relations: `self`, `undertakings` (the
-  list of undertakings), `handshake`, `health`, `build` and `service-desc` (this contract document,
+  list of undertakings), `undertakings-by-handle` (a template: the undertakings that answer to a
+  handle), `handshake`, `health`, `build` and `service-desc` (this contract document,
   RFC 8631).
 type: object
 additionalProperties: false

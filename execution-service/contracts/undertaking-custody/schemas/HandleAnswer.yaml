@@ -1,0 +1,17 @@
+title: HandleAnswer
+description: >-
+  What was asked by handle, and how it was read. With `matchedBy` null no undertaking answers to
+  the text and `items` is empty; when `incompleteRefs` is not empty, one a branch that could not
+  be read holds may still answer to it.
+type: object
+additionalProperties: false
+required: [given, matchedBy]
+properties:
+  given:
+    type: string
+    description: The text of the `handle` parameter, as given.
+  matchedBy:
+    oneOf:
+      - $ref: MatchLevel.yaml
+      - type: 'null'
+    description: The level that named the items; null when none did.

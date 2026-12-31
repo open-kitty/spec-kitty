@@ -23,8 +23,11 @@ public interface UndertakingCustody {
    */
   boolean workingDrafts();
 
-  /** One page of undertakings, newest identity first; {@code cursor} is the {@code next} of the page before. */
-  UndertakingPage undertakings(int pageSize, Optional<String> cursor);
+  /**
+   * One page of undertakings, newest identity first; {@code cursor} is the {@code next} of the page before. With a
+   * {@code handle}, only the undertakings that handle names, every one of them: several is an answer, and so is none.
+   */
+  UndertakingPage undertakings(int pageSize, Optional<String> cursor, Optional<String> handle);
 
   UndertakingDetail undertaking(String undertakingId);
 
