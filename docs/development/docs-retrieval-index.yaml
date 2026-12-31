@@ -7538,7 +7538,7 @@ pages:
   - path: "docs/guides/how-to/installation/install-and-upgrade.md"
     title: "How to Install and Upgrade Spec Kitty"
     divio_type: "how-to"
-    abstract: "How to install and upgrade spec kitty with Spec Kitty 3.2: Spec Kitty has two distinct upgrade concepts:."
+    abstract: "Install the Spec Kitty CLI, upgrade it, and bring a project to the installed release; the upgrade notice, the compatibility gate and their exit codes."
     anchors:
     - {slug: "two-upgrades-not-one", text: "Two upgrades, not one", level: 2}
     - {slug: "install-the-cli", text: "Install the CLI", level: 2}
@@ -7565,7 +7565,7 @@ pages:
   - path: "docs/guides/how-to/installation/install-linux.md"
     title: "Install Spec Kitty on Linux"
     divio_type: "how-to"
-    abstract: "Install the Spec Kitty 3.2 CLI on Linux with pipx, uv, or a virtual environment and verify the command works."
+    abstract: "Install the Spec Kitty CLI on Linux with pipx, uv, or a virtual environment and verify the command works."
     anchors:
     - {slug: "prerequisites", text: "Prerequisites", level: 2}
     - {slug: "method-1-pipx-recommended-for-global-tool-install", text: "Method 1: pipx (recommended for global tool install)", level: 2}
@@ -7578,7 +7578,7 @@ pages:
   - path: "docs/guides/how-to/installation/install-macos.md"
     title: "Install Spec Kitty on macOS"
     divio_type: "how-to"
-    abstract: "Install the Spec Kitty 3.2 CLI on macOS with pipx, uv, or a virtual environment and verify the command works."
+    abstract: "Install the Spec Kitty CLI on macOS with pipx, uv, or a virtual environment and verify the command works."
     anchors:
     - {slug: "prerequisites", text: "Prerequisites", level: 2}
     - {slug: "method-1-pipx-recommended-for-global-tool-install", text: "Method 1: pipx (recommended for global tool install)", level: 2}
@@ -7612,7 +7612,7 @@ pages:
   - path: "docs/guides/how-to/installation/install-windows.md"
     title: "Install Spec Kitty on Windows"
     divio_type: "how-to"
-    abstract: "Install the Spec Kitty 3.2 CLI on Windows 10 or 11 with PowerShell, pipx, uv, or a virtual environment."
+    abstract: "Install the Spec Kitty CLI on Windows 10 or 11 with PowerShell, pipx, uv, or a virtual environment."
     anchors:
     - {slug: "prerequisites", text: "Prerequisites", level: 2}
     - {slug: "get-python-from-python-org-not-the-microsoft-store", text: "Get Python from python.org, not the Microsoft Store", level: 2}
@@ -8406,7 +8406,7 @@ pages:
   - path: "docs/guides/tutorials/your-first-mission.md"
     title: "Your First Mission: Complete Workflow"
     divio_type: "tutorial"
-    abstract: "Walk through a complete Spec Kitty 3.2 mission from specification through plan, tasks, implementation, review, and merge."
+    abstract: "Walk through a complete Spec Kitty 4.0 mission from specification through plan, tasks, implementation, review, and merge."
     anchors:
     - {slug: "overview", text: "Overview", level: 2}
     - {slug: "step-1-have-a-mission-to-work-in", text: "Step 1: Have a Mission to Work In", level: 2}
