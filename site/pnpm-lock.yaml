@@ -24,8 +24,8 @@ importers:
         specifier: github:open-kitty/open-kitty-design#9113b41378c11a000e45f523c9947b63ce11476d
         version: https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/9113b41378c11a000e45f523c9947b63ce11476d
       '@open-kitty/doc-toolkit':
-        specifier: github:open-kitty/doc-kitty#5eb82219bc9fce58be3919c640d4ca77417ae9cc&path:/src
-        version: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)
+        specifier: github:open-kitty/doc-kitty#6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1&path:/src
+        version: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)
       astro:
         specifier: '>=7.4.13 <8'
         version: 7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)
@@ -628,9 +628,9 @@ packages:
     version: 0.3.0
     engines: {node: '>=22.22.0'}
 
-  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src':
-    resolution: {path: /src, tarball: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc}
-    version: 0.12.0
+  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1#path:/src':
+    resolution: {path: /src, tarball: https://codeload.github.com/open-kitty/doc-kitty/tar.gz/6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1}
+    version: 0.12.1
     engines: {node: '>=22.22.0'}
     hasBin: true
     peerDependencies:
@@ -3358,7 +3358,7 @@ snapshots:
 
   '@open-kitty/design@https://codeload.github.com/open-kitty/open-kitty-design/tar.gz/9113b41378c11a000e45f523c9947b63ce11476d': {}
 
-  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/5eb82219bc9fce58be3919c640d4ca77417ae9cc#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)':
+  '@open-kitty/doc-toolkit@https://codeload.github.com/open-kitty/doc-kitty/tar.gz/6a928e429b9f70c0d8239bc74fcb9ba8f7d6cee1#path:/src(@astrojs/markdown-remark@7.3.5)(@astrojs/starlight@0.42.8(@astrojs/markdown-remark@7.3.5)(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1)))(astro@7.5.3(@astrojs/markdown-remark@7.3.5)(@types/node@24.19.2)(yaml@2.9.1))(openapi-types@13.1.1)(playwright@1.62.1)':
     dependencies:
       '@astrojs/markdown-remark': 7.3.5
       '@astrojs/sitemap': 3.7.4
