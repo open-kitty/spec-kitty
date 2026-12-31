@@ -43,7 +43,7 @@ from specify_cli.runtime.asset_preparation import _GlobalAssetPreparation
 from specify_cli.tool_surface.operations import ApplyConsent, Disposition, FileState, OperationRoot, OwnerAssessment, OwnershipProof
 
 if TYPE_CHECKING:
-    from specify_cli.runtime.asset_preparation import AssetPreparation
+    from specify_cli.runtime.asset_preparation import AssetPreparation, RetireProof
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +111,59 @@ _FRESHNESS_SCHEMA = 2
 _RETIRED_ANTIGRAVITY_KEY = "antigravity"
 _RETIRED_ANTIGRAVITY_ROW: dict[str, str] = {"dir": ".agent/workflows", "ext": "md", "arg_format": "$ARGUMENTS"}
 _COMMAND_FILE_PREFIX = "spec-kitty."
+
+#: sha256 of the global command file stable 3.2.7 wrote for each command this release no
+#: longer renders, by output format: one byte sequence for every Markdown agent and one for
+#: the TOML agents (Gemini, Qwen). 3.2.7 kept no inventory, so these bytes are the only proof
+#: that such a file is Spec Kitty's own unedited output; a name or a version marker proves
+#: nothing for a removal (#8818; plan A-M8, R-M5). Read from a ``spec-kitty-cli==3.2.7``
+#: install: the bytes are in ``tests/upgrade/fixtures/retirement/global-commands-3.2.7/``.
+#: Release candidates are not listed: what they wrote is removed by its inventory record.
+_RETIRED_COMMAND_RENDERS: dict[str, dict[str, str]] = {
+    "merge": {
+        "md": "5d5be00a242003a54622af7e46a982b48f983ec5c44ac0bfe9455dfe285677a0",
+        "toml": "0bc4a158ed0de5966922a3a8a95f9548edd82b4e61c34a7e8557348fb69bb371",
+    },
+    "charter": {
+        "md": "edc20f859e5c3290002339383bb088d25d796dd3d1f83fab5b2142dabc6156be",
+        "toml": "8c8eb312904e150b16b02aa5d700494cc488af33dd05a7ac1ee8a4c524581153",
+    },
+    "dashboard": {
+        "md": "6906f7a781c41d8883ec1090adbc89a7748ad83a704ee00c734517bbabd969a1",
+        "toml": "49ae2e4dd7b5617ad6892dc2c62322896087ad7143f3eba61352117efe1afd2a",
+    },
+}
+
+
+def retired_command_files(agent_key: str) -> dict[str, tuple[str, str]]:
+    """``{filename: (command, sha256)}`` of the retired commands' 3.2.7 files for *agent_key*.
+
+    The filename is the one 3.2.7 wrote into that agent's global command directory, and
+    the digest is that of the bytes it wrote there. Empty for an agent without a
+    slash-command row.
+    """
+    from specify_cli.core.config import AGENT_COMMAND_CONFIG
+
+    config = AGENT_COMMAND_CONFIG.get(agent_key)
+    if config is None:
+        return {}
+    render = "toml" if config["ext"] == "toml" else "md"
+    return {_compute_output_filename(command, agent_key): (command, digests[render]) for command, digests in _RETIRED_COMMAND_RENDERS.items()}
+
+
+def _retired_command_proof(prepared: AssetPreparation, agent_key: str, existing: Path) -> RetireProof | None:
+    """The byte proof for *existing* when it is a regular file named as a retired command's, else ``None``.
+
+    ``None`` leaves ``retire`` with the inventory record as its only proof. It is given
+    for every other name on purpose: with a byte proof ``retire`` judges an unrecorded
+    directory by its children, so an empty directory of the user's would be removed.
+    A directory or a link under a retired command's name gets no proof either.
+    """
+    retired = retired_command_files(agent_key).get(existing.name)
+    if retired is None or prepared.observe(existing, role="destination_probe").kind != "file":
+        return None
+    expected = retired[1]
+    return lambda _path, sha256: sha256 == expected
 
 
 # ---------------------------------------------------------------------------
@@ -736,7 +789,7 @@ def assess_global_agent_commands(
             if state.kind == "directory":
                 for existing in output.iterdir():
                     if existing.name not in canonical:
-                        prepared.retire(existing)
+                        prepared.retire(existing, proven=_retired_command_proof(prepared, key, existing))
         _retire_antigravity_workflows(prepared)
         # Written into the SAME AssetPreparation batch as the rendered
         # command files above, staged, locked and applied atomically

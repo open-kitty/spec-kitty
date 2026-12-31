@@ -53,7 +53,7 @@ def _write_healthy_command_files(global_dir: Path) -> None:
     from importlib.metadata import version as pkg_version
 
     from specify_cli import __version__
-    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, PROMPT_DRIVEN_COMMANDS
+    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, SHELL_COMMANDS
 
     try:
         current = pkg_version("spec-kitty-cli")
@@ -61,7 +61,7 @@ def _write_healthy_command_files(global_dir: Path) -> None:
         current = __version__
     marker = f"<!-- spec-kitty-command-version: {current} -->"
     global_dir.mkdir(parents=True, exist_ok=True)
-    for command in sorted(PROMPT_DRIVEN_COMMANDS):
+    for command in sorted(SHELL_COMMANDS):
         body = "\n".join(f"Step {index}: do the thing." for index in range(60))
         (global_dir / f"spec-kitty.{command}.md").write_text(f"{marker}\n{body}\n", encoding="utf-8")
     for command in sorted(CLI_DRIVEN_COMMANDS):

@@ -66,6 +66,123 @@ class TestRendererStaleRemoval:
 
 
 # ---------------------------------------------------------------------------
+# #8818: the files 3.2.7 wrote for commands this release retired
+# ---------------------------------------------------------------------------
+
+#: The global command files a ``spec-kitty-cli==3.2.7`` install wrote for the three retired
+#: commands, byte for byte (``tests/upgrade/fixtures/retirement/generate.sh``).
+_RELEASED_3_2_7 = Path(__file__).resolve().parents[2] / "upgrade" / "fixtures" / "retirement" / "global-commands-3.2.7"
+
+#: (agent, file name in that agent's global command directory, the 3.2.7 file holding its bytes).
+_RETIRED_3_2_7_FILES = [
+    ("claude", "spec-kitty.merge.md", "spec-kitty.merge.md"),
+    ("claude", "spec-kitty.charter.md", "spec-kitty.charter.md"),
+    ("claude", "spec-kitty.dashboard.md", "spec-kitty.dashboard.md"),
+    ("copilot", "spec-kitty.merge.prompt.md", "spec-kitty.merge.md"),
+    ("gemini", "spec-kitty.merge.toml", "spec-kitty.merge.toml"),
+    ("gemini", "spec-kitty.charter.toml", "spec-kitty.charter.toml"),
+    ("qwen", "spec-kitty.dashboard.toml", "spec-kitty.dashboard.toml"),
+]
+
+
+class TestRetiredCommandFilesFromStableRelease:
+    """A retired command's file is removed only when it is, byte for byte, the file 3.2.7 wrote."""
+
+    @pytest.fixture
+    def output_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        directory = tmp_path / "out"
+        directory.mkdir()
+        monkeypatch.setattr("specify_cli.runtime.agent_commands.get_global_command_dir", lambda _: directory)
+        return directory
+
+    @staticmethod
+    def _sync(agent: str) -> None:
+        from specify_cli.runtime.agent_commands import _sync_agent_commands
+
+        _sync_agent_commands(agent)
+
+    @pytest.mark.parametrize(("agent", "name", "released"), _RETIRED_3_2_7_FILES)
+    def test_the_unedited_3_2_7_file_is_removed(self, output_dir: Path, agent: str, name: str, released: str) -> None:
+        retired = output_dir / name
+        retired.write_bytes((_RELEASED_3_2_7 / released).read_bytes())
+
+        self._sync(agent)
+
+        assert not retired.exists()
+        assert any(output_dir.iterdir()), "this release's own command files were written"
+
+    @pytest.mark.parametrize(("agent", "name", "released"), _RETIRED_3_2_7_FILES)
+    def test_an_edited_copy_is_kept(self, output_dir: Path, agent: str, name: str, released: str) -> None:
+        edited = (_RELEASED_3_2_7 / released).read_bytes() + b"my own note\n"
+        (output_dir / name).write_bytes(edited)
+
+        self._sync(agent)
+
+        assert (output_dir / name).read_bytes() == edited
+
+    def test_the_bytes_of_another_format_or_command_prove_nothing(self, output_dir: Path) -> None:
+        """The proof is per file name: the Markdown render under the TOML name is not what 3.2.7 wrote there."""
+        markdown = (_RELEASED_3_2_7 / "spec-kitty.merge.md").read_bytes()
+        (output_dir / "spec-kitty.merge.toml").write_bytes(markdown)
+        (output_dir / "spec-kitty.dashboard.toml").write_bytes((_RELEASED_3_2_7 / "spec-kitty.merge.toml").read_bytes())
+
+        self._sync("gemini")
+
+        assert (output_dir / "spec-kitty.merge.toml").read_bytes() == markdown
+        assert (output_dir / "spec-kitty.dashboard.toml").exists()
+
+    def test_nothing_else_in_the_directory_is_removed(self, output_dir: Path, tmp_path: Path) -> None:
+        """Only the three file names are judged: the user's own files, folders and links stay."""
+        released = (_RELEASED_3_2_7 / "spec-kitty.merge.md").read_bytes()
+        (output_dir / "spec-kitty.merge.backup.md").write_bytes(released)  # the same bytes under a name 3.2.7 never wrote
+        (output_dir / "my-command.md").write_text("mine\n", encoding="utf-8")
+        (output_dir / "my-empty-folder").mkdir()
+        (output_dir / "spec-kitty.charter.md").mkdir()  # a folder under a retired command's name
+        outside = tmp_path / "elsewhere" / "merge.md"
+        outside.parent.mkdir()
+        outside.write_bytes(released)
+        (output_dir / "spec-kitty.merge.md").symlink_to(outside)  # a link is never proven by bytes
+
+        self._sync("claude")
+
+        assert (output_dir / "spec-kitty.merge.backup.md").read_bytes() == released
+        assert (output_dir / "my-command.md").read_text(encoding="utf-8") == "mine\n"
+        assert (output_dir / "my-empty-folder").is_dir()
+        assert (output_dir / "spec-kitty.charter.md").is_dir()
+        assert (output_dir / "spec-kitty.merge.md").is_symlink()
+        assert outside.read_bytes() == released, "the link was not followed out of the directory"
+
+    def test_a_second_run_changes_nothing(self, output_dir: Path) -> None:
+        (output_dir / "spec-kitty.merge.md").write_bytes((_RELEASED_3_2_7 / "spec-kitty.merge.md").read_bytes())
+        edited = b"my own dashboard command\n"
+        (output_dir / "spec-kitty.dashboard.md").write_bytes(edited)
+        self._sync("claude")
+        after_first = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in output_dir.iterdir()}
+
+        self._sync("claude")
+
+        assert {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in output_dir.iterdir()} == after_first
+        assert "spec-kitty.merge.md" not in after_first
+        assert after_first["spec-kitty.dashboard.md"][0] == edited
+
+    def test_a_damaged_inventory_removes_nothing(self, output_dir: Path) -> None:
+        """With an unreadable inventory the run fails before it stages any removal."""
+        from specify_cli.runtime.asset_preparation import StartupAssetError
+        from specify_cli.runtime.home import get_kittify_home
+
+        retired = output_dir / "spec-kitty.merge.md"
+        retired.write_bytes((_RELEASED_3_2_7 / "spec-kitty.merge.md").read_bytes())
+        self._sync("gemini")  # any earlier run: it writes the inventory this one damages
+        inventory = get_kittify_home() / "cache" / "slash_commands-assets.json"
+        inventory.write_text("{ not json", encoding="utf-8")
+
+        with pytest.raises(StartupAssetError):
+            self._sync("claude")
+
+        assert retired.exists()
+
+
+# ---------------------------------------------------------------------------
 # #4609: cross-release canonical-predecessor proof + unmigrated-file warning
 # ---------------------------------------------------------------------------
 

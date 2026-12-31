@@ -950,6 +950,7 @@ def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceRep
         AgentConfigError: the agent configuration cannot be read.
     """
     from specify_cli.gitignore_manager import refresh_agent_block
+    from specify_cli.runtime.doctor import kept_retired_command_files
     from specify_cli.session_presence.writers.markdown_rules import EDITED_ORIENTATION_REASON
     from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
     from specify_cli.tool_surface.providers.command_skills import warning_message
@@ -997,6 +998,10 @@ def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceRep
                 )
             elif (warning := warning_message(disposition)) is not None:
                 kept.append(warning)
+    kept.extend(
+        f"Kept {path}: this release has no /spec-kitty.{command}, and the file is not the unedited one 3.2.7 wrote. Remove it when you no longer need it."
+        for command, path in kept_retired_command_files(project_path)
+    )
     for line in dict.fromkeys(kept):
         _warned(report, line, kept=True)
     if report.dry_run:
