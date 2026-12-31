@@ -1,6 +1,6 @@
 """Walk one Mission of the experiment's pack with the real CLI, printing every call and its answer.
 
-    walk.py <glaze|show> <mission type> <project dir>
+    walk.py <glaze|show> <mission type> <new project dir>
 
 The same acts are performed for a Mission Type and its renamed twins; step ids are printed with their original
 name, so two transcripts differ only where Core behaved differently. Environment: SPEC_KITTY (the executable),
@@ -95,8 +95,9 @@ def commit(message: str) -> None:
 
 def setup() -> None:
     global slug
-    if PROJECT.exists():
-        shutil.rmtree(PROJECT)
+    for place in (PROJECT, PROJECT.with_name(PROJECT.name + "-clone")):
+        if place.exists():
+            sys.exit(f"{place} exists already; name a new project directory")
     PROJECT.mkdir(parents=True)
     run("git", "init", "-q", "-b", "main")
     run("git", "config", "user.name", "Tester")

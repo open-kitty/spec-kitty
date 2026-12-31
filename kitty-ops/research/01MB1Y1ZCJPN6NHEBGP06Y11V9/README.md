@@ -1,7 +1,8 @@
 # Does Core run a Mission it has never seen?
 
 Three experiments with the real CLI against a running Charter service, 29 December 2026, repeated on
-30 December as the Core changes landed. The last section has the result on the version now on `main`.
+30 December as the Core changes landed. The last section has the result on `ef99e35605`, the commit on `main` that
+landed #8744. The commits after it, #8763, #8765 and #8766 among them, were not run.
 
 This is a record of runs, with the scripts to repeat them. It is not part of the test suite and CI does
 not run it. The transcripts of the last three repetitions were not kept: where a section says a run matches, it was
@@ -9,19 +10,27 @@ compared with `transcripts/slice-d-after-8734/`.
 
 ## Answer
 
-| Experiment | Result |
+**Before #8744.** Experiments 2 and 3 describe a development commit of 29 December (see below). 4.0.0rc10
+contains #8744 and does not behave this way.
+
+| Experiment | Result before #8744 |
 |---|---|
 | 1. An unfamiliar Mission without work packages | **Works, start to landing.** Every step, declared guard, loop, refusal and resumption followed the authored definition. |
 | 2. An unfamiliar Mission with work packages | **Does not work.** The Mission's position does follow only its own progression, but no work package can be started or submitted through the commands Core itself prints, and `consolidate` cannot land it. |
 | 3. Renaming steps to familiar names | **Names alone change behaviour, in both directions.** Naming a step `analyze` or `tasks` adds requirements the definition never made. Naming the hanging step `implement` makes experiment 2's broken commands work. |
 
-The Architect's challenge holds: with Mission Type keying gone, keying on step and state names
-still decides whether an authored Mission can run.
+The Architect's challenge held: with Mission Type keying gone, keying on step and state names
+still decided whether an authored Mission could run.
+
+**With #8744** (`ef99e35605`): experiment 1 still works. In experiment 2 every step runs with the commands Core prints
+and the Mission is accepted; `consolidate` refuses with `LANDING_NOT_DECLARED`, because these lifecycles declare no
+transition that lands work. In experiment 3 no name changes behaviour any more.
 
 ## What was run, and where
 
 - **Core:** commit `2f45e79a9d`, which is #8692 (head `9671951baf`) rebased on main `9537668519`.
-  All `path:line` references are to that commit. CLI version 4.0.0rc10.
+  All `path:line` references are to that commit. The CLI called itself 4.0.0rc10, the
+  number `main` carried before that release; this is not the released 4.0.0rc10.
 - **Charter:** the rc.13 service jar Core pins (digest checked against the pin), really running, with
   its own activation `gallery`. No mocks.
 - **Place:** the cloud session's container, **not** the Architect's machine aboard Catlena, which this
@@ -34,10 +43,14 @@ still decides whether an authored Mission can run.
 
 ### Run it again
 
-Start the service, then:
+Use a disposable Charter service of its own, never one that others use: `activate.sh` replaces the pack
+`kiln-and-gallery` in the service's configuration root and writes to its activation `gallery`. Set `HOME` to an empty
+directory: `walk.py` runs `spec-kitty init`, which can write agent files to the home directory. The project directory
+must not exist yet. The recorded runs used Charter's rc.13 service; 4.0.0rc10 reads Charter 0.3.x.
 
 ```bash
-export CHARTER_API=http://127.0.0.1:18080/api/v1 CHARTER_TOKEN_FILE=<token file>
+export HOME=<empty directory>
+export CHARTER_API=http://127.0.0.1:<port of the disposable service>/api/v1 CHARTER_TOKEN_FILE=<token file>
 python3 build_packs.py packs
 ./activate.sh <the service's configuration root>
 SPEC_KITTY=<spec-kitty command> python3 walk.py glaze glaze-trial <new project directory>
