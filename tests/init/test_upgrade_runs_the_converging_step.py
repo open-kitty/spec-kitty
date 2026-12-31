@@ -238,6 +238,10 @@ def test_a_dry_run_writes_nothing_and_says_what_a_real_run_would_change(tmp_path
     assert payload["changed"] and payload["commit"] is None and payload["committed_paths"] == []
     assert any(_EDITED_PROFILE in line for line in payload["warnings"]), "a kept copy is named in a preview too"
 
+    real = json.loads(_cli(project, env, "upgrade", "--json").stdout)
+    counts = [[re.findall(r"\d+ (?:updated|added|removed)", line) for line in answer["changed"] if " updated, " in line] for answer in (payload, real)]
+    assert counts[0] and counts[0] == counts[1], "the preview counts what the real run counts"
+
 
 def test_json_reports_the_versions_the_changes_the_kept_file_and_the_commit(tmp_path: Path) -> None:
     project, env = _released_project(tmp_path)

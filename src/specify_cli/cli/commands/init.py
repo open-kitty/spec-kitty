@@ -283,6 +283,9 @@ class ConvergenceReport:
     stated_empty: bool = False
     #: The run only finished a command delivery an earlier ``init`` could not complete.
     resumed: bool = False
+    #: Each ``(action, path)`` planned for the generated skills and agent files before the first write.
+    #: A real run counts from it too: earlier steps of the run already carry out part of the plan.
+    planned_files: frozenset[tuple[str, Path]] = frozenset()
 
 
 def _changed(report: ConvergenceReport, text: str, *, style: str = "dim") -> None:
@@ -508,8 +511,8 @@ _GITHUB_DIFF_GITATTRIBUTES_ENTRIES = (
 _OPERATOR_AUTHORED_SUBTREES = ("missions", "memory")
 
 
-def _refuse_project_below_upgrade_floor(project_path: Path) -> None:
-    """Exit 1 when the upgrade floor refuses the existing project in *project_path*.
+def _refuse_ineligible_project(project_path: Path) -> None:
+    """Exit 1 for an existing project ``spec-kitty upgrade`` would refuse: below the upgrade floor, or newer than this CLI.
 
     That is a ``.kittify/metadata.yaml`` recording a Spec Kitty version below the upgrade
     floor or one that does not parse, and one that records no version, the rule
@@ -518,10 +521,26 @@ def _refuse_project_below_upgrade_floor(project_path: Path) -> None:
     earlier init, a reset), which init keeps.
     """
     from specify_cli import __version__  # noqa: PLC0415
-    from specify_cli.compat.floor import NO_RECORDED_VERSION_FIX, UPGRADE_FLOOR_VERSION, recorded_version_shortfall  # noqa: PLC0415
+    from specify_cli.compat.floor import (  # noqa: PLC0415
+        NO_RECORDED_VERSION_FIX,
+        UPGRADE_FLOOR_VERSION,
+        recorded_project_version,
+        recorded_version_shortfall,
+        upgrade_eligibility_refusal,
+    )
 
     shortfall = recorded_version_shortfall(project_path, __version__)
     if shortfall is None:
+        recorded_version = recorded_project_version(project_path)
+        refusal = upgrade_eligibility_refusal(project_path, recorded_version, __version__) if recorded_version else None
+        if refusal is not None:
+            assert _console is not None
+            _console.print(
+                f"[red]Error:[/red] {escape(refusal.message.rstrip('.'))}. Nothing was changed. Update spec-kitty-cli to the "
+                "project's release or later, then run `spec-kitty init` again.",
+                soft_wrap=True,
+            )
+            raise typer.Exit(1)
         return
     floor = UPGRADE_FLOOR_VERSION
     assert _console is not None
@@ -793,15 +812,9 @@ def converge_existing_project(
         from specify_cli.cli.console import console as shared_console
 
         _console = shared_console
-    if (project_path / ".gitattributes").is_symlink():
-        # A write would follow the link and change a file that may lie outside the project.
-        # Checked before the first write of the whole step, so a refusal changes nothing.
-        raise ValueError(
-            ".gitattributes is a link, and Spec Kitty does not write through one. Replace it with a plain file, "
-            "then re-run `spec-kitty init` or `spec-kitty upgrade`"
-        )
-    _refuse_linked_agent_file(project_path)
-    report = ConvergenceReport(dry_run=dry_run)
+    # Before the first write of the whole step, so a refusal changes nothing.
+    _refuse_linked_file(project_path, ".gitattributes")
+    report = ConvergenceReport(dry_run=dry_run, planned_files=_planned_agent_files(project_path))
     report.version_before = report.version_after = recorded_project_version(project_path)
     selected: list[str] = []
     if not dry_run:
@@ -837,12 +850,27 @@ def converge_existing_project(
     return report
 
 
+def _refuse_linked_file(project_path: Path, name: str) -> None:
+    """Refuse a git file that is a link: a write would follow it and change a file that may lie outside the project.
+
+    Raises:
+        ValueError: the file is a link, dangling or not.
+    """
+    if (project_path / name).is_symlink():
+        raise ValueError(
+            f"{name} is a link, and Spec Kitty does not write through one. Nothing was changed. Replace it with a plain file, "
+            "then re-run `spec-kitty init` or `spec-kitty upgrade`"
+        )
+
+
 #: How the session-presence writers word their refusal of a link (``observe_presence_path``).
 _LINK_REFUSAL_PREFIX = "Refusing unowned symlink: "
 
 
-def _refuse_linked_agent_file(project_path: Path) -> None:
-    """Refuse, before the first write of the step, an agent file that is a link (for example ``ln -s CLAUDE.md AGENTS.md``).
+def _planned_agent_files(project_path: Path) -> frozenset[tuple[str, Path]]:
+    """What the step will do to the generated skills and agent files, planned before its first write.
+
+    It refuses an agent file that is a link (for example ``ln -s CLAUDE.md AGENTS.md``).
 
     The refresh of the generated agent files refuses such a link, but it runs after
     ``.gitignore`` and ``.gitattributes`` were written. This asks the same repair for its
@@ -857,12 +885,12 @@ def _refuse_linked_agent_file(project_path: Path) -> None:
         AgentConfigError: the agent configuration cannot be read.
     """
     if no_cli_managed_agents(load_agent_config(project_path)):
-        return
+        return frozenset()
     try:
-        diagnostics = _prepared_surface_repairs(project_path).diagnostics
+        prepared = _prepared_surface_repairs(project_path)
     except ValueError:
-        return  # an unreadable manifest: the refresh step reports it, with the fix
-    for diagnostic in diagnostics:
+        return frozenset()  # an unreadable manifest: the refresh step reports it, with the fix
+    for diagnostic in prepared.diagnostics:
         if diagnostic.severity == "error" and diagnostic.message.startswith(_LINK_REFUSAL_PREFIX):
             name = diagnostic.message.removeprefix(_LINK_REFUSAL_PREFIX)
             if (project_path / name).is_dir():
@@ -871,6 +899,17 @@ def _refuse_linked_agent_file(project_path: Path) -> None:
                 f"{name} is a link, and Spec Kitty does not write through one. Nothing was changed. Replace the link with a plain "
                 "copy of what it points to, then re-run `spec-kitty init` or `spec-kitty upgrade`"
             )
+    return _agent_file_changes(prepared)
+
+
+def _agent_file_changes(prepared: PreparedUpgradeRepairs) -> frozenset[tuple[str, Path]]:
+    """Each ``(action, path)`` of the repair inside the project; the backup copies it keeps under ``.kittify/`` are not counted."""
+    backups = prepared.root.path / ".kittify" / ".migration-backup"
+    return frozenset(
+        (effect.action, effect.destination)
+        for effect in prepared.effects
+        if effect.root.scope == "project" and effect.after.kind != "directory" and not effect.destination.is_relative_to(backups)
+    )
 
 
 def _record_release(project_path: Path, report: ConvergenceReport) -> None:
@@ -901,7 +940,7 @@ def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceRep
     a first ``init`` do.
 
     Optional plugin bundles (``dist/spec-kitty-plugins/``) are not staged: this repair
-    selects none, unlike an unfiltered ``spec-kitty doctor tool-surfaces --fix``.
+    selects none, as an unfiltered ``spec-kitty doctor tool-surfaces --fix`` does.
 
     A project that states it manages no agents through the CLI is left alone (#6493).
     A second run finds nothing to change and prints only the kept files.
@@ -920,10 +959,11 @@ def _refresh_generated_agent_surfaces(project_path: Path, report: ConvergenceRep
         return
     prepared = _prepared_surface_repairs(project_path)
     done = _applied_surface_effects(prepared, dry_run=report.dry_run)
-    in_project = [effect for effect in prepared.effects if effect.id in done and effect.root.scope == "project" and effect.after.kind != "directory"]
+    not_done = {(effect.action, effect.destination) for effect in prepared.effects if effect.id not in done}
+    in_project = (report.planned_files or _agent_file_changes(prepared)) - not_done
     if in_project:
-        removed = sum(effect.action == "delete" for effect in in_project)
-        added = sum(effect.action == "create" for effect in in_project)
+        actions = Counter(action for action, _path in in_project)
+        removed, added = actions["delete"], actions["create"]
         verb = "Would bring" if report.dry_run else "Brought"
         _changed(
             report,
@@ -1827,7 +1867,7 @@ def init(  # noqa: C901
     # metadata.yaml that records NO usable spec_kitty.version is refused as
     # `spec-kitty upgrade` refuses it. Not closed: a .kittify/ with no metadata.yaml at all
     # (the FR-007 case) is not refused here; `spec-kitty upgrade` refuses it.
-    _refuse_project_below_upgrade_floor(project_path)
+    _refuse_ineligible_project(project_path)
     _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists(), project_path=project_path)
 
     # T004 — Idempotency check: exit 0 cleanly if already initialized.
@@ -1853,6 +1893,13 @@ def init(  # noqa: C901
             )
         )
         raise typer.Exit(0)
+
+    try:
+        for git_file in (".gitignore", ".gitattributes"):
+            _refuse_linked_file(project_path, git_file)
+    except ValueError as exc:
+        _console.print(f"[red]Error:[/red] {escape(str(exc))}", soft_wrap=True)
+        raise typer.Exit(1) from exc
 
     # FR-007: config.yaml alone is a correlated sentinel, not the cause --
     # a .kittify/ that is missing only config.yaml (deleted to reset

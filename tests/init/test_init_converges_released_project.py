@@ -349,6 +349,35 @@ def test_init_does_not_write_through_a_linked_gitattributes(tmp_path: Path) -> N
     assert _recorded_version(project) == "3.2.7"
 
 
+@pytest.mark.parametrize("name", [".gitattributes", ".gitignore"])
+def test_a_first_init_refuses_a_linked_git_file_before_it_writes_anything(tmp_path: Path, name: str) -> None:
+    _released, env = _released_project(tmp_path)
+    project, outside = tmp_path / "new", tmp_path / "shared"
+    project.mkdir()
+    outside.write_text("mine\n", encoding="utf-8")
+    (project / name).symlink_to(outside)
+
+    result = _init(project, env)
+
+    assert result.returncode == 1
+    assert f"{name} is a link" in " ".join(result.stdout.split())
+    assert outside.read_text(encoding="utf-8") == "mine\n"
+    assert [path.name for path in project.iterdir()] == [name]
+
+
+def test_init_refuses_a_project_a_later_release_brought_forward(tmp_path: Path) -> None:
+    """The refusal ``upgrade`` gives; recording this release would hide that the project is newer."""
+    project, env = _released_project(tmp_path)
+    metadata = project / ".kittify" / "metadata.yaml"
+    metadata.write_text(metadata.read_text(encoding="utf-8").replace("3.2.7", "99.0.0"), encoding="utf-8")
+
+    result = _init(project, env)
+
+    assert result.returncode == 1
+    assert "Refusing to downgrade project metadata from 99.0.0" in " ".join(result.stdout.split())
+    assert _recorded_version(project) == "99.0.0"
+
+
 #: A skill this release still ships and one it retired, both present in the 3.2.7 fixture.
 #: The team edits one file of each: neither is provably Spec Kitty's any more.
 _EDITED_SKILL = ".claude/skills/spk-start-here/SKILL.md"

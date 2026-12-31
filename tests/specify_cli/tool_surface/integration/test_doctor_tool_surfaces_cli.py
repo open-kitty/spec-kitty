@@ -152,6 +152,16 @@ def test_finding_codes_are_kebab_case(tmp_path: Path) -> None:
         assert "_" not in code
 
 
+def test_an_unfiltered_fix_writes_no_plugin_bundle_and_an_explicit_one_does(tmp_path: Path) -> None:
+    project = write_controlled_project(tmp_path)
+
+    run_spec_kitty("doctor", "tool-surfaces", "--fix", cwd=project)
+    assert not (project / "dist").exists()
+
+    run_spec_kitty("doctor", "tool-surfaces", "--kind", "plugin-manifest", "--fix", cwd=project)
+    assert (project / "dist" / "spec-kitty-plugins").is_dir()
+
+
 def test_doctor_tool_surfaces_plugin_manifest_kind(tmp_path: Path) -> None:
     """``--kind plugin-manifest`` surfaces the staging bundle manifests (WP09)."""
     project = write_controlled_project(tmp_path)
