@@ -48,7 +48,7 @@ from specify_cli.git.ref_advance import (
     worktrees_with_branch_checked_out,
 )
 from specify_cli.consolidation.git_probes import GitProbeError, _paths_have_status_changes, is_ancestor_strict
-from specify_cli.consolidation import landed_coordination, lane_cleanup
+from specify_cli.consolidation import landed_coordination, lane_cleanup, rollback
 from specify_cli.consolidation.lane_cleanup import (
     LaneCleanupItem,
     LaneCleanupReport,
@@ -1331,7 +1331,9 @@ def _cleanup_mission_branch_and_coordination(run: _MergeRunState) -> None:
     # ``meta.mission_branch``, which ``_clear_landed_single_branch_mission_branch`` drops.
     landed_single_branch = lands_mission_branch(run.main_repo, run.lanes_manifest)
     if run.delete_branch:
-        _delete_mission_branch(run)
+        # #8746: compare-and-swap at the tip the record holds for the branch, never at whatever it holds now, so a
+        # commit made on it after the landing was verified keeps the branch (``COORD_MOVED_AFTER_LANDING``).
+        _delete_mission_branch(run, rollback.expected_tips(run.state).get(run.lanes_manifest.mission_branch))
     # Landed => the branch is no longer the write target, kept or deleted.
     _clear_landed_single_branch_mission_branch(run)
     if run.delete_branch:
