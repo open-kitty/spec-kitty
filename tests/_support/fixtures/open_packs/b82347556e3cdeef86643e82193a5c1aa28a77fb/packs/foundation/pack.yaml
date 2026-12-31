@@ -1,6 +1,6 @@
 schema_version: '2.0'
 pack_id: 01M75HSYR9S9KPA372PHGT0EX3
-pack_version: 5.2.0
+pack_version: 5.2.1
 name: foundation
 pack_level: built-in
 mutability_policy: policy.yaml
