@@ -50,7 +50,7 @@ delete customised template files without a backup. See
 3. Reinstall the current release and upgrade again:
 
    ```bash
-   pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+   pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
    spec-kitty upgrade
    ```
 

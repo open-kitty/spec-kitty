@@ -6,7 +6,7 @@ kind: Reference
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
-updated: '2026-12-30'
+updated: '2026-12-31'
 ---
 # Changelog
 
@@ -17,10 +17,31 @@ All notable changes to the Spec Kitty CLI and templates are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 4.0.0rc11
+## [Unreleased]
 
 _Next candidate cycle. Entries land here until the release chore finalizes
 this section at publish._
+
+## [4.0.0rc11] - 2026-12-31
+
+4.0.0rc11 is the eleventh release candidate for Spec Kitty 4.0.0. It corrects what work on 4.0.0rc10 found: an interrupted `consolidate` no longer reports later work as landed, the upgrade removes the retired slash commands 3.2.7 installed, and reviewers see every change an approval covers. Supply Mission Types from Open Packs v0.8.1, the first release from which the `documentation` type completes. The **Breaking** and **Upgrade Notes** of 4.0.0rc10 apply unchanged.
+
+### Changed
+
+- **The docs site waits up to 20 seconds for a PlantUML diagram** (#8772). **Before:** a diagram that took longer than 10 seconds stopped the build, and with it the update of the package index. **After:** the limit is 20 seconds. The site moves to Doc Kitty 0.12.1 (`6a928e4`).
+- **The docs site has a wider reading column with larger text.** **Before:** prose and tables were set in a 36rem column, which used less than half of a wide screen. **After:** the column is 48rem wide, and prose is 18px instead of 16px on a screen of 40rem or wider; phones and print keep 16px. The site moves to Open Kitty Design 0.3.0 (`9113b41`).
+
+### Fixed
+
+- **`spec-kitty consolidate` no longer finishes a verified landing over work that moved after it** (#8746). **Before:** when a run stopped after `Reconciliation verified` and a work package was then reworked and approved again (or a lane gained any commit), the resumed run exited 0, recorded every work package `done` and left the later commits on no landing; on `single_branch` it could also delete the Mission branch that held them. **After:** the resume refuses with `WORK_MOVED_AFTER_VERIFIED_LANDING` (also when a lane branch was deleted) before anything is recorded or removed and prints a manual git route. The landing is not undone and `--abort` behaves as before. A Mission branch without a coordination topology is deleted only at its recorded tip; a later commit keeps it (`COORD_MOVED_AFTER_LANDING`, exit 75). Steps: the guide "Recover from an Interrupted Consolidation".
+- **Three refusals now carry a stable code** (#8780), as `error_code` with `--json` and in the text output. **Before:** they had only a message. **After:** `finalize-tasks` names `OWNED_FILES_MATCH_NOTHING` when an `owned_files` path matches no file, and `OWNERSHIP_VALIDATION_FAILED` when work packages claim the same files. `move-task` names `REVIEW_FEEDBACK_REQUIRED` when a move that sends work back has no `--review-feedback-file`.
+- **An implementer who asks to review work that someone else is reviewing is refused** (#8791). **Before:** `spec-kitty agent action review` exited 0 and printed an approve command in the implementer's name, which the lifecycle's `review-independent` guard then refused. **After:** it refuses with `REVIEW_CLAIM_NOT_SEPARATED`, records nothing and names who holds the review. The message for a review nobody holds yet now says that a second implementer cannot claim it either.
+- **The review context shows the changes outside `owned_files` that an approval covers** (#8807). **Before:** `spec-kitty agent action review` and the `next` review step named the paths a work package changed outside its `owned_files` once, and every command they printed showed the owned files only, so a reviewer who ran them never saw those changes and the approval still covered them. **After:** the review commands also print `git log` and `git diff` over everything else the commit window changed (the Mission's bookkeeping paths and `.kittify/` are left out, as before), the terminal summary of `agent action review` names those changes, and the topology `diff_command` runs both diffs. Nothing new is refused.
+- **The command files 3.2.7 wrote for the three retired slash commands are removed** (#8818). **Before:** after an upgrade from 3.2.7, `spec-kitty.merge`, `spec-kitty.charter` and `spec-kitty.dashboard` stayed in the user-level command directory of each configured agent, `/spec-kitty.merge` called a command that no longer exists, and `spec-kitty doctor command-files` reported all files healthy. **After:** `spec-kitty upgrade`, or the first other command this release runs in the project, removes a file that is byte for byte what 3.2.7 wrote on Linux or macOS. A file that cannot be proven unedited is kept: a copy you edited, a link, or a file 3.2.7 wrote on Windows, where the line endings differ. The upgrade prints a `Kept` line that names it, and `doctor command-files` lists it as a warning and exits 1 until you remove it. Agents the project does not configure are not touched.
+- **A refusal on an uncommitted decision ledger names the command that commits it** (#8804). **Before:** `spec-kitty agent mission record-analysis` (`DIRTY_WORKTREE`) and `spec-kitty agent action implement` (`WRITE_CHECKOUT_DIRTY`) said "commit or stash" when the uncommitted paths were the Mission's own `decisions/` records. **After:** when every refusing path is one of those records, both print the `spec-kitty spec-commit --mission <mission> -m "Record decisions" <files>` line. Other uncommitted paths keep the earlier text. Who commits the ledger is unchanged.
+- **`spec-kitty verify-setup` names a command that exists** (#8813). **Before:** for missing or changed managed skills it advised `spec-kitty init --here`, an option `init` does not have. **After:** it says to run `spec-kitty init` in the project.
+- **The upgrade no longer says who wrote an ignore rule it keeps** (#8813). **Before:** "Kept your own ignore rule '.codex/' (Spec Kitty did not write it)", also for lines an earlier Spec Kitty wrote. **After:** "Kept the ignore rule '.codex/' (Spec Kitty cannot tell who wrote it)".
+- **The upgrade and Charter guides match what the commands do** (#8808, #8809, #8817). **Before:** the upgrade guides did not name `consolidate` as the replacement of `merge`, did not say that creating a Mission moves the checkout to a Mission branch, gave no order for upgrading several clones, and described an exit code 4 that a 3.2.7 project never gets; the Charter guide said the revision Charter reports is recorded with each answer. **After:** they say each of these as it is: upgrade one clone, push, then pull and upgrade the others; exit code 4 depends on the recorded project schema; a declared output is looked for in the Mission directory, and the `documentation` Mission Type is supplied from Open Packs v0.8.1 or later; a Mission's definition is pinned at creation, each step's guidance is read live, and only creation records the revision.
 
 ## [4.0.0rc10] - 2026-12-31
 

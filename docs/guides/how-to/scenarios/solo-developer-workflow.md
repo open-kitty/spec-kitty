@@ -24,7 +24,7 @@ Quick iteration for individual developers using Spec Kitty with a single AI agen
 ### 0. Install & Initialize (One-time)
 ```bash
 # Install CLI
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 
 # Initialize project
 spec-kitty init my-saas-app --ai claude

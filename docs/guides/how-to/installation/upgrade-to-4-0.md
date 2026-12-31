@@ -78,21 +78,21 @@ Mission Type definitions are published in Open Packs
 does not download it for you. Then, in the project, name the pack and the Mission Type:
 
 ```bash
-git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
+git clone --branch v0.8.1 https://github.com/open-kitty/open-packs ~/open-packs
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 spec-kitty mission-type list
 ```
 
 For a new project, run `spec-kitty init my-project --ai claude` first, then the commands above in `my-project`.
 
-For the `documentation` Mission Type, take Open Packs v0.8.1 or later instead: see "Supply `documentation` from
+The `documentation` Mission Type needs Open Packs v0.8.1 or later: see "Supply `documentation` from
 Open Packs v0.8.1 or later" under [Limitations of supplied Mission Types](#limitations-of-supplied-mission-types).
 
 `mission-type add` validates the definition before anything is placed, and copies it to
 `.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records. The
 `EDGE_EVENT_NOT_SELECTING` notices it prints for `software-dev` need no action.
 
-In Open Packs v0.8.0 the Mission Types are in these packs:
+In Open Packs v0.8.1 the Mission Types are in these packs:
 
 | Mission Type | Pack to name |
 |---|---|

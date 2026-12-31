@@ -22,7 +22,7 @@ Spec Kitty has two distinct upgrade concepts:
 
 | Scope | What it changes | How |
 |---|---|---|
-| **CLI** | The `spec-kitty-cli` Python package on PATH. | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`, `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"`, or `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"` ([Upgrade the CLI](../guides/how-to/installation/upgrade-cli.md)). |
+| **CLI** | The `spec-kitty-cli` Python package on PATH. | `pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"`, `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"`, or `pip install --upgrade --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"` ([Upgrade the CLI](../guides/how-to/installation/upgrade-cli.md)). |
 | **Project** | One project's git files, `.kittify/` and agent surfaces, to match the installed CLI's release. | `spec-kitty upgrade` inside the project root (or `spec-kitty init` there, which runs the same step and commits nothing). |
 
 The CLI never silently upgrades a project. Projects never silently upgrade the CLI.
@@ -146,7 +146,7 @@ When the project schema does not match the installed CLI, commands like `spec-ki
 |---|---|---|
 | Up to date | 0 | None. |
 | Project older than CLI | 4 | `spec-kitty upgrade` |
-| Project newer than CLI | 5 | Upgrade the CLI (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`). `--yes` does **not** bypass this. |
+| Project newer than CLI | 5 | Upgrade the CLI (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"`). `--yes` does **not** bypass this. |
 | Metadata corrupt | 6 | Check `.kittify/metadata.yaml` exists and is valid YAML. |
 
 Commands that are always allowed regardless of schema:

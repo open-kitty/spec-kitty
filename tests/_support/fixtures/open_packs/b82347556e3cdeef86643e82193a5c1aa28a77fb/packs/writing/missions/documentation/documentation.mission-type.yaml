@@ -203,7 +203,6 @@ steps:
   - artifact_key: output.docs.generated
     artifact_class: output
     path_pattern: docs/**/*.md
-    blocking: true
   substeps:
   - id: bootstrap
     description: Load charter context for this action

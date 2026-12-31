@@ -59,11 +59,11 @@ Spec Kitty keeps part of each Mission's history (its planning phases, decisions 
 
 > **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the stricter route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
 
-> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc10` pin in the install commands on this page selects the release candidate; keep it. Do not add `--pre`: it also admits pre-releases of dependencies, such as an `httpx` development build without the `socks` extra Spec Kitty declares.
+> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc11` pin in the install commands on this page selects the release candidate; keep it. Do not add `--pre`: it also admits pre-releases of dependencies, such as an `httpx` development build without the `socks` extra Spec Kitty declares.
 
 **Using pipx (preferred):**
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 ```
 
 `pipx` installs Spec Kitty as an application in an isolated virtual environment
@@ -87,12 +87,12 @@ spec-kitty --version
 
 **Using uv:**
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 **Using pip in an activated virtual environment or managed CI Python image:**
 ```bash
-python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 Use `pip` when you are already inside a project-specific virtual environment,
@@ -133,7 +133,7 @@ ends by naming both as required next steps. Before you create a Mission:
 
 ```bash
 cd <PROJECT_NAME>
-git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
+git clone --branch v0.8.1 https://github.com/open-kitty/open-packs ~/open-packs
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 git init -b main && git add -A && git commit -m "Initial commit"
 ```
@@ -144,12 +144,12 @@ Without `--ai`, `init` asks which agents to set up.
 
 **Using pipx:**
 ```bash
-pipx run --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" --spec "spec-kitty-cli==4.0.0rc10" spec-kitty init <PROJECT_NAME>
+pipx run --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" --spec "spec-kitty-cli==4.0.0rc11" spec-kitty init <PROJECT_NAME>
 ```
 
 **Using uvx:**
 ```bash
-uvx --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --from "spec-kitty-cli==4.0.0rc10" spec-kitty init <PROJECT_NAME>
+uvx --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --from "spec-kitty-cli==4.0.0rc11" spec-kitty init <PROJECT_NAME>
 ```
 
 `uvx` runs the executable named after the *distribution*, and this distribution
@@ -183,7 +183,7 @@ What this does:
 4. Supply a Mission Type; Spec Kitty bundles none. Commit what this adds:
 
    ```bash
-   git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
+   git clone --branch v0.8.1 https://github.com/open-kitty/open-packs ~/open-packs
    spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
    ```
 
@@ -243,7 +243,7 @@ refuse direct system-wide `pip install spec-kitty-cli` commands because the OS
 owns the system Python environment. Install the CLI with `pipx` instead:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
 pipx ensurepath
 ```
 
@@ -252,7 +252,7 @@ If you must use `pip`, create and activate a virtual environment first:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
 ```
 
 ### Git Credential Manager on Linux
