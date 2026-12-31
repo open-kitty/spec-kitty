@@ -123,6 +123,9 @@ SendGrid for email, JWT tokens with refresh rotation.
 /spec-kitty.tasks
 # Creates 6 work packages
 
+/spec-kitty.analyze
+# Checks the plan; implementation needs its report
+
 /spec-kitty.implement
 # Start implementing...
 ```
@@ -162,6 +165,9 @@ TanStack Query for data fetching, Tailwind CSS.
 /spec-kitty.tasks
 # Creates 8 work packages
 
+/spec-kitty.analyze
+# Checks the plan; implementation needs its report
+
 /spec-kitty.implement
 # Start implementing...
 ```
@@ -200,6 +206,9 @@ idempotency keys, PCI-compliant data handling.
 
 /spec-kitty.tasks
 # Creates 7 work packages
+
+/spec-kitty.analyze
+# Checks the plan; implementation needs its report
 
 /spec-kitty.implement
 # Start implementing...

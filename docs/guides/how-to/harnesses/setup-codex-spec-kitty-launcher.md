@@ -45,6 +45,7 @@ Codex should expose these as `$spec-kitty-<command>` skills, for example:
 $spec-kitty-specify
 $spec-kitty-plan
 $spec-kitty-tasks
+$spec-kitty-analyze
 $spec-kitty-implement
 ```
 

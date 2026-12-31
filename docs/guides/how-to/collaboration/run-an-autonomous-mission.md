@@ -55,7 +55,8 @@ If you are operating from a terminal, finalize tasks explicitly:
 spec-kitty agent mission finalize-tasks --mission <mission-slug>
 ```
 
-Check `lanes.json` and WP prompt frontmatter before implementation starts.
+Check `lanes.json` and WP prompt frontmatter before implementation starts. In a `software-dev` Mission, also run
+`/spec-kitty.analyze`: implementation needs the `analysis-report.md` it writes.
 
 ## 4. Run Implementation and Review
 

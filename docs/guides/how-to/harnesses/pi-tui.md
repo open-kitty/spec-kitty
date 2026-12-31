@@ -55,6 +55,7 @@ Pi's skills documentation says skills register as `/skill:<name>` commands. For 
 /skill:spec-kitty-specify "<one-line mission description>"
 /skill:spec-kitty-plan
 /skill:spec-kitty-tasks
+/skill:spec-kitty-analyze
 /skill:spec-kitty-implement WP01
 ```
 

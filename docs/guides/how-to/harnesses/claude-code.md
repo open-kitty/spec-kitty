@@ -41,6 +41,7 @@ Slash-command syntax inside the Claude Code TUI:
 /spec-kitty.specify "<one-line mission description>"
 /spec-kitty.plan
 /spec-kitty.tasks
+/spec-kitty.analyze
 /spec-kitty.implement WP01
 ```
 

@@ -173,6 +173,7 @@ overlay is absent or invalid. See [Handoff Packet v1](../contracts/handoff-packe
 
 **Prerequisites**:
 - Work packages exist in `kitty-specs/<feature>/tasks/`.
+- In a `software-dev` Mission, `/spec-kitty.analyze` has written `analysis-report.md`.
 - Run from the repository root checkout for the action prompt; the execution workspace is created or reused by the CLI.
 
 **What it does**:

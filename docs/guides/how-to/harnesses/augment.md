@@ -40,6 +40,7 @@ Inside Augment Code's chat, slash commands are invoked as:
 /spec-kitty.specify "<one-line mission description>"
 /spec-kitty.plan
 /spec-kitty.tasks
+/spec-kitty.analyze
 /spec-kitty.implement WP01
 ```
 

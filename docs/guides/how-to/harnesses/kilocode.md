@@ -39,6 +39,7 @@ Inside Kilo Code, the workflow files are surfaced as slash commands:
 /spec-kitty.specify "<one-line mission description>"
 /spec-kitty.plan
 /spec-kitty.tasks
+/spec-kitty.analyze
 /spec-kitty.implement WP01
 ```
 

@@ -20,6 +20,7 @@ Use this guide to implement a single work package (WP) in its execution workspac
 ## Prerequisites
 
 - Tasks have been generated and finalized
+- For a `software-dev` Mission: `/spec-kitty.analyze` has written `analysis-report.md`. Without it, `spec-kitty agent action implement` refuses
 - You know the WP ID (for example, `WP01`)
 
 ## Step 1: Get the WP Prompt

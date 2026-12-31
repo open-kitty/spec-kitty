@@ -44,6 +44,7 @@ Inside the Codex CLI, skills are invoked with the `$` prefix:
 $spec-kitty-specify "<one-line mission description>"
 $spec-kitty-plan
 $spec-kitty-tasks
+$spec-kitty-analyze
 $spec-kitty-implement WP01
 ```
 

@@ -54,7 +54,10 @@ claude
 # Claude creates technical plan with database schema, API design
 
 /spec-kitty.tasks
-# Generates 5-10 work packages ready for implementation
+# Generates 5-10 work packages
+
+/spec-kitty.analyze
+# Checks spec, plan and tasks against each other; implementation needs its report
 
 /spec-kitty.implement
 # Claude implements first task, moves it through kanban lanes
@@ -314,6 +317,9 @@ and WebSocket for live reload. Dark mode toggle.
 
 **Step 6: Implement (variable time)**
 ```
+/spec-kitty.analyze
+# Checks spec, plan and tasks against each other; implementation needs its report
+
 /spec-kitty.implement
 # Claude picks WP01, moves to "doing", implements
 
