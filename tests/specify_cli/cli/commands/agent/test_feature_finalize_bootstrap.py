@@ -1521,6 +1521,7 @@ class TestOwnershipOverlapAcceptance:
         results = _run_finalize_validate_only(tmp_path, capsys)
         failures = [r for r in results if r.get("error") == "Ownership validation failed"]
         assert failures, f"expected ownership failure, got {results}"
+        assert failures[0]["error_code"] == "OWNERSHIP_VALIDATION_FAILED"
         errors = failures[0]["ownership_errors"]
         assert isinstance(errors, list)
         assert any("WP01" in e and "WP02" in e for e in errors)

@@ -81,6 +81,7 @@ def _claim(feature_dir: Path, actor: str) -> str:
         pytest.param("claude:opus:python-pedro", None, "claude:sonnet:python-pedro", "must claim this review", "move-task", id="only-the-model-differs"),
         pytest.param("claude", None, _RENATA, "--to in_review\n", "must claim this review", id="implementer-without-a-profile"),
         pytest.param(_PEDRO, _PEDRO, _RENATA, "nobody can approve WP01 in this review", "--to in_review", id="implementer-already-holds-it"),
+        pytest.param(_PEDRO, _RENATA, _PEDRO, f"{_RENATA} holds this review", "nobody can approve", id="implementer-joins-another-reviewers-review"),
     ],
 )
 def test_a_claim_that_cannot_end_in_an_approval_is_refused_with_the_way_forward(
@@ -94,7 +95,8 @@ def test_a_claim_that_cannot_end_in_an_approval_is_refused_with_the_way_forward(
 
     message = str(refused.value)
     assert message.startswith("REVIEW_CLAIM_NOT_SEPARATED: ") and says in message and says_not not in message, message
-    assert ("--to planned" in message) == (_CLAIM_AGAIN in message) == ("must claim this review" not in message), message
+    somebody_can_approve = "must claim this review" in message or "holds this review" in message
+    assert ("--to planned" in message) == (_CLAIM_AGAIN in message) == (not somebody_can_approve), message
     assert read_events(feature_dir) == before
 
 
@@ -104,3 +106,9 @@ def test_a_claim_that_cannot_end_in_an_approval_is_refused_with_the_way_forward(
 )
 def test_a_reviewer_the_lifecycle_would_let_approve_claims(tmp_path: Path, claimant: str, guarded: bool) -> None:
     assert _claim(_handed_in(tmp_path, _PEDRO, guarded=guarded), claimant) == Lane.IN_REVIEW
+
+
+@pytest.mark.parametrize("asking", [pytest.param("claude", id="holder-without-its-profile"), pytest.param("claude::reviewer-rob", id="another-reviewer")])
+def test_a_review_under_way_is_open_to_its_holder_and_to_another_reviewer(tmp_path: Path, asking: str) -> None:
+    """The bare tool could not approve on its own; it is not shown to be someone else than the holder, whose verdict it records."""
+    assert _claim(_handed_in(tmp_path, _PEDRO, held_by=_RENATA), asking) == Lane.IN_REVIEW

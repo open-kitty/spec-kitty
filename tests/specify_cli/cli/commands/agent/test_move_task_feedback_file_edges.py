@@ -24,6 +24,7 @@ the production Typer app through the shared rework-loop harness:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -91,7 +92,9 @@ def test_rejection_edge_still_requires_the_feedback_file(tmp_path: Path, monkeyp
     missing = move(m, WP, "planned", REVIEWER)
 
     assert missing.exit_code == 1, missing.output
-    assert "requires review feedback" in missing.output
+    assert "REVIEW_FEEDBACK_REQUIRED: " in missing.output and "requires review feedback" in missing.output
+    as_json = move(m, WP, "planned", REVIEWER, "--json")
+    assert json.loads(as_json.stdout)["error_code"] == "REVIEW_FEEDBACK_REQUIRED"
     assert _lane_events(m)[-1]["to_lane"] == "in_review"
 
 

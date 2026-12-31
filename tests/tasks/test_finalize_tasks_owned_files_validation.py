@@ -170,5 +170,6 @@ def test_validate_only_json_suppresses_ownership_stderr_on_error(tmp_path: Path)
     commit_for_mission.assert_not_called()
     payload = _strict_json_payload(result.stdout)
     assert payload["error"] == ("Ownership validation failed: literal-path owned_files entries match zero files. Fix the paths or add them to 'create_intent'.")
+    assert payload["error_code"] == "OWNED_FILES_MATCH_NOTHING"
     assert payload["ownership_literal_path_errors"]
     assert result.stderr == ""

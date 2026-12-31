@@ -21,6 +21,7 @@ from mission_runtime import MissionArtifactKind, MissionTopology, TopologyManife
 from mission_runtime import OwnedCheckout
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.ownership.models import OwnershipManifest
+from specify_cli.ownership.validation import OWNED_FILES_MATCH_NOTHING
 from specify_cli.status import WPMetadata
 from specify_cli.cli.commands.agent.mission_finalize_seams import logger
 
@@ -313,9 +314,9 @@ def _compute_and_write_lanes(
         # re-hardcoding the identical literal here (SSOT — squad MINOR).
         error_msg = str(exc)
         if json_output:
-            _mf._emit_json({"error": error_msg, "ownership_literal_path_errors": glob_result.errors})
+            _mf._emit_json(glob_result.refusal_payload(error_msg))
         else:
-            _mf.console.print(f"[red]Error:[/red] {error_msg}")
+            _mf.console.print(f"[red]Error:[/red] {OWNED_FILES_MATCH_NOTHING}: {error_msg}")
         raise typer.Exit(1) from None
     except TopologyManifestMismatch as exc:
         # #5100 WP05: a single_branch mission whose on-disk lanes.json still

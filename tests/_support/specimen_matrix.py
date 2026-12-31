@@ -53,7 +53,9 @@ authoritative_surface: "kitty-specs/{slug}/inquiries/"
 
 # Line of inquiry {wp}
 """
-_EVIDENCE = "# Evidence {wp}\n\nSource: https://example.org/{wp}\n\nInterpretation kept apart from the source.\n"
+_EVIDENCE = "# Evidence {wp}\n\nsource: https://example.org/{wp}\n\nInterpretation kept apart from the source.\n"
+#: The back-edge sends work back, so the move names the review that asked for more.
+_MORE_EVIDENCE = ("--review-feedback-file", "kitty-specs/{slug}/challenges/WP01/more-evidence.review.md")
 _REVIEW = "---\nverdict: {verdict}\nopposed: true\n---\n\n# Opposed review of {wp}\n"
 
 
@@ -180,7 +182,7 @@ def matrix_steps() -> tuple[MatrixStep, ...]:
         MatrixStep("step: investigate", _next()),
         MatrixStep("proposed->investigating", _move("WP01", "investigating")),
         MatrixStep("investigating->challenged (guard)", _move("WP01", "challenged"), _evidence),
-        MatrixStep("challenged->investigating (back-edge)", _move("WP01", "investigating"), _review("more-evidence", "WP01")),
+        MatrixStep("challenged->investigating (back-edge)", (*_move("WP01", "investigating"), *_MORE_EVIDENCE), _review("more-evidence", "WP01")),
         MatrixStep("investigating->challenged (again)", _move("WP01", "challenged")),
         MatrixStep("challenged->accepted", _move("WP01", "accepted"), _review("accept", "WP01")),
         MatrixStep("WP02 proposed->investigating", _move("WP02", "investigating")),

@@ -34,6 +34,8 @@ from specify_cli.ownership.inference import detect_post_integration_acceptance
 from specify_cli.ownership.kind_normalisation import KindRewrite
 from specify_cli.ownership.models import OwnershipManifest, WorkProductKind
 from specify_cli.ownership.validation import (
+    OWNED_FILES_MATCH_NOTHING,
+    OWNERSHIP_VALIDATION_FAILED,
     GlobValidationResult,
     validate_glob_matches,
 )
@@ -621,9 +623,9 @@ def _validate_ownership_manifests(
     if not ownership_result.passed:
         error_msg = "Ownership validation failed"
         if json_output:
-            _mf._emit_json({"error": error_msg, "ownership_errors": ownership_result.errors})
+            _mf._emit_json({"error": error_msg, "error_code": OWNERSHIP_VALIDATION_FAILED, "ownership_errors": ownership_result.errors})
         else:
-            _mf.console.print(f"[red]Error:[/red] {error_msg}")
+            _mf.console.print(f"[red]Error:[/red] {OWNERSHIP_VALIDATION_FAILED}: {error_msg}")
             for err in ownership_result.errors:
                 _mf.console.print(f"  - {err}")
         raise typer.Exit(1) from None
@@ -634,9 +636,9 @@ def _validate_ownership_manifests(
     if not glob_result.passed:
         error_msg = "Ownership validation failed: literal-path owned_files entries match zero files. Fix the paths or add them to 'create_intent'."
         if json_output:
-            _mf._emit_json({"error": error_msg, "ownership_literal_path_errors": glob_result.errors})
+            _mf._emit_json(glob_result.refusal_payload(error_msg))
         else:
-            _mf.console.print(f"[red]Error:[/red] {error_msg}")
+            _mf.console.print(f"[red]Error:[/red] {OWNED_FILES_MATCH_NOTHING}: {error_msg}")
         raise typer.Exit(1) from None
 
     codebase_wide = [list(m.owned_files) for m in wp_manifests.values() if m.is_codebase_wide]
