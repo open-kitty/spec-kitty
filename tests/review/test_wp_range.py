@@ -729,3 +729,115 @@ def test_whole_mission_dir_ownership_never_lists_a_bookkeeping_only_commit(
 
     assert _subjects(found) == ["docs(WP01): research notes"]
     assert _printed_log_subjects(m, found) == _subjects(found)
+
+
+# --------------------------------------------------------------------------- the printed commands cover what the approval covers (#8807)
+
+
+def _command_lines(found: WpReviewRange, verb: str) -> list[str]:
+    """Every printed ``git <verb>`` command of the rendered block, owned and outside alike."""
+    return [line for line in render_review_context(found, ()) if line.lstrip().startswith(f"git {verb} ")]
+
+
+def _paths_reached(repo: Path, command_lines: list[str]) -> set[str]:
+    """The paths the printed diff / log commands show, each run as written through ``bash``."""
+    reached: set[str] = set()
+    for line in command_lines:
+        output = run_printed_command(repo, line)
+        reached.update(row.removeprefix("+++ b/") for row in output.splitlines() if row.startswith("+++ b/"))
+    return reached
+
+
+def test_printed_diff_commands_reach_every_change_of_the_range_the_approval_covers(
+    sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#8807: an approval covers the commit window, so the printed commands show the out-of-map changes too.
+
+    One commit changes an owned file, an existing file outside the map and a new test; the Mission's own
+    tool-written status file changes as well. A reviewer who runs every printed ``git diff`` sees the
+    three content paths and nothing of the bookkeeping; the owned command alone still shows only owned files.
+    """
+    m = _checkout(sb_templates.get("minted"), tmp_path, monkeypatch)
+    sb.commit_file(m, "README.md", "before\n", "docs: a readme that exists before the claim")
+    sb.claim(m, "WP01")
+    sb.implement(m, "WP01")
+    bookkeeping = f"{status_only_excluded_prefixes(m.slug)[0]}tool-written"
+    changed = {"src/m1/real.py": "VALUE = 2\n", "README.md": "after\n", "tests/test_extra.py": "def test_x(): ...\n", bookkeeping: "x\n"}
+    for path, text in changed.items():
+        (m.repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (m.repo / path).write_text(text, encoding="utf-8")
+    sb.git(m.repo, "add", "-f", "--", *changed)
+    sb.git(m.repo, "commit", "-qm", "feat(WP01): owned change with a readme note and a test")
+    sb.submit(m, "WP01")
+
+    found = _resolve_sb(m)
+    diffs = _command_lines(found, "diff")
+
+    assert found.out_of_map == ("README.md", "tests/test_extra.py"), "precondition: the range changed two paths outside the owned files"
+    assert len(diffs) == 2, diffs
+    owned_diff, outside_diff = diffs
+    assert _paths_reached(m.repo, [owned_diff]) == {"src/m1/real.py"}
+    assert _paths_reached(m.repo, [outside_diff]) == {"README.md", "tests/test_extra.py"}
+    assert bookkeeping not in run_printed_command(m.repo, outside_diff), "the Mission's own tool-written files are not shown as out-of-map changes"
+    outside_log = _command_lines(found, "log")[1]
+    assert "owned change with a readme note and a test" in run_printed_command(m.repo, outside_log)
+
+
+def test_a_range_inside_the_owned_files_prints_no_outside_command(sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    m = _checkout(sb_templates.get("minted+submitted"), tmp_path, monkeypatch)
+
+    found = _resolve_sb(m)
+
+    assert found.out_of_map == () and not found.has_outside_changes
+    assert len(_command_lines(found, "diff")) == 1 and len(_command_lines(found, "log")) == 1
+
+
+def test_outside_commands_on_a_shared_lane_do_not_reach_a_lane_mates_work(lane_templates: _LaneTemplates, tmp_path: Path, lane_env: None) -> None:
+    """A shared lane: the window, not the pathspec, keeps a lane-mate's commits out of the outside commands.
+
+    WP01 and WP02 ran one after the other on one lane. Each is resolved with an owned map its work
+    lies outside, so its own change is an out-of-map change and the outside commands print. They
+    reach that work package's change and never the lane-mate's: WP01's commit is before WP02's
+    window opens, WP02's is after WP01's submitted tip.
+    """
+    mission = lane_templates.copy("lanes_with_coord", tmp_path)
+    elsewhere = ("docs/elsewhere/**",)
+
+    wp01 = _resolve_lane(mission, "WP01", owned=elsewhere)
+    wp02 = _resolve_lane(mission, "WP02", owned=elsewhere)
+
+    assert wp01.out_of_map == (cs.WP01_PATH,) and wp02.out_of_map == (cs.WP02_PATH,)
+    for found, own, mate in ((wp01, "WP01", "WP02"), (wp02, "WP02", "WP01")):
+        outside_log, outside_diff = (_command_lines(found, verb)[1] for verb in ("log", "diff"))
+        logged = run_printed_command(mission.repo, outside_log)
+        assert f"{own} work" in logged and f"{mate} work" not in logged
+        assert _paths_reached(mission.repo, [outside_diff]) == {cs.WP01_PATH if own == "WP01" else cs.WP02_PATH}
+
+
+def test_a_merge_in_the_range_is_shown_and_this_branchs_own_commits_can_be_told_apart(
+    sb_templates: _SingleBranchTemplates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A merge inside the window brings another branch's change into the range the approval covers.
+
+    The outside diff shows it (nothing the approval reaches is hidden), and the block prints one
+    more command that lists this branch's own commits only, where the merged-in change is absent.
+    """
+    m = _checkout(sb_templates.get("minted"), tmp_path, monkeypatch)
+    sb.claim(m, "WP01")
+    sb.implement(m, "WP01")
+    branch = m.mission_branch
+    sb.git(m.repo, "switch", "-q", "-c", "side")
+    sb.commit_file(m, "other/side.py", "SIDE = 1\n", "feat(WP09): another branch's work")
+    sb.git(m.repo, "switch", "-q", branch)
+    sb.commit_file(m, "README.md", "note\n", "docs(WP01): a note outside the owned files")
+    sb.git(m.repo, "merge", "-q", "--no-ff", "-m", "merge side work", "side")
+    sb.submit(m, "WP01")
+
+    found = _resolve_sb(m)
+    logs, diffs = _command_lines(found, "log"), _command_lines(found, "diff")
+
+    assert len(found.merges) == 1 and len(diffs) == 2 and len(logs) == 3, (logs, diffs)
+    assert _paths_reached(m.repo, [diffs[1]]) == {"README.md", "other/side.py"}
+    own_commits_only = run_printed_command(m.repo, logs[2])
+    assert "a note outside the owned files" in own_commits_only and "+++ b/README.md" in own_commits_only
+    assert "another branch's work" not in own_commits_only and "other/side.py" not in own_commits_only

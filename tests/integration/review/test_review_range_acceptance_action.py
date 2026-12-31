@@ -262,6 +262,22 @@ def test_site3_prints_the_blocks_header_and_git_log_line_verbatim(reviews: _Revi
     assert "..HEAD" not in review.stdout
 
 
+@pytest.mark.parametrize("name", REVIEW_READY)
+def test_site3_names_the_changes_outside_the_owned_files_and_prints_a_command_that_reaches_them(reviews: _Reviews, name: str) -> None:
+    """#8807: the terminal summary is where a reviewer first looks, so it shows the out-of-map changes the approval covers."""
+    review = reviews.get(name)
+    fx = review.fixture
+    assert fx.out_of_map_paths, f"precondition: {name}'s range changes a path outside the owned files"
+    outside_diff = _command(_site2_block(review), "    git diff ")
+
+    stdout_lines = review.stdout.splitlines()
+    assert outside_diff in stdout_lines, review.stdout
+    assert any(line.startswith(f"  OUTSIDE OWNED FILES: {len(fx.out_of_map_paths)} path(s) changed in the range") for line in stdout_lines), review.stdout
+    shown = run_printed_command(fx.repo, outside_diff)
+    for path in fx.out_of_map_paths:
+        assert f"+++ b/{path}" in shown or f"--- a/{path}" in shown, shown
+
+
 # --------------------------------------------------------------------------- C-001 and NFR-005
 
 
@@ -423,5 +439,8 @@ def test_site2_topology_diff_command_is_the_review_range_diff(reviews: _Reviews,
     diff_command = _topology_diff_command(review.prompt)
 
     assert diff_command is not None, f"precondition: {name}'s review prompt carries the worktree topology"
-    assert diff_command == diff_line.strip()
+    # #8807: the approval covers the window, so the outside-owned-files diff follows the block's own diff line.
+    outside = [line.strip() for line in _site2_block(review).splitlines() if line.startswith("    git diff ")]
+    assert diff_command == " && ".join([diff_line.strip(), *outside])
+    assert bool(outside) == bool(review.fixture.out_of_map_paths)
     assert "..HEAD" not in diff_command

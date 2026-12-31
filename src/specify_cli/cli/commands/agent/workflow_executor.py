@@ -67,7 +67,15 @@ from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.git import safe_commit
 from specify_cli.missions._read_path_resolver import mission_write_lock_dir
 from specify_cli.requirement_mapping.text import CitedRequirement
-from specify_cli.review.context_block import describe_gap, render_review_context, review_diff_command, review_header_line, review_log_command
+from specify_cli.review.context_block import (
+    describe_gap,
+    render_review_context,
+    review_covering_diff_command,
+    review_header_line,
+    review_log_command,
+    review_outside_diff_command,
+    review_outside_summary,
+)
 from specify_cli.review.context_inputs import cited_requirements
 from specify_cli.review.wp_range import WpReviewRange, resolve_wp_review_range
 from specify_cli.review.lane_test_invocation import (
@@ -1977,10 +1985,11 @@ def _topology_review_diff_command(review_ctx: dict[str, object]) -> str:
 
     One source, the range resolved once for this review; an unavailable range names its gap and
     points at the REVIEW RANGE notice, and a review with no resolved range says so. Never a
-    ``<base>..HEAD`` diff.
+    ``<base>..HEAD`` diff. When the range changed paths outside the owned files, the block's
+    outside-owned-files diff follows on the same line, so the value shows what the approval covers (#8807).
     """
     review_range = _review_range_of(review_ctx)
-    return review_diff_command(review_range) if review_range is not None else _NO_REVIEW_RANGE_DIFF_COMMAND
+    return review_covering_diff_command(review_range) if review_range is not None else _NO_REVIEW_RANGE_DIFF_COMMAND
 
 
 def review_cited_requirements(*, repo_root: Path, mission_slug: str, wp: WorkPackage, owned: OwnedCheckout | None) -> tuple[CitedRequirement, ...]:
@@ -2017,7 +2026,8 @@ def _review_context_line(*, workspace_path: Path, review_ctx: dict[str, object],
 def _review_range_summary_lines(review_ctx: dict[str, object]) -> list[str]:
     """Render site 3: the block's header line and its ``git log`` command, from the renderer's own structured helpers.
 
-    An unavailable range prints ``Review range unavailable — <reason>``.
+    An unavailable range prints ``Review range unavailable — <reason>``. A range that changed paths
+    outside the owned files also says so and prints the diff command that shows them (#8807).
     """
     review_range = _review_range_of(review_ctx)
     if review_range is None:
@@ -2025,7 +2035,11 @@ def _review_range_summary_lines(review_ctx: dict[str, object]) -> list[str]:
     log_command = review_log_command(review_range)
     if log_command is None:
         return [f"Review range unavailable — {describe_gap(review_range.gap)}"]
-    return ["🔀 Review range (run in the workspace):", review_header_line(review_range), f"  {log_command}"]
+    lines = ["🔀 Review range (run in the workspace):", review_header_line(review_range), f"  {log_command}"]
+    outside_summary, outside_diff = review_outside_summary(review_range), review_outside_diff_command(review_range)
+    if outside_summary is not None and outside_diff is not None:
+        lines += [f"  {outside_summary}:", f"    {outside_diff}"]
+    return lines
 
 
 def _review_baseline_context_lines(*, main_repo_root: Path, mission_slug: str, wp_slug: str) -> list[str]:

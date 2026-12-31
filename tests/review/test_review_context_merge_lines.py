@@ -237,10 +237,11 @@ def test_merge_listing_failure_is_fail_soft(tmp_path: Path, monkeypatch: pytest.
         f"  RESOLUTION MERGES: could not be listed; run git rev-list --merges --full-history {found.base}..{found.tip}"
         f" and review each with git {_PINS} --attr-source={target} show --remerge-diff --no-ext-diff --no-textconv <sha>"
     )
-    diff_at = next(index for index, line in enumerate(lines) if line.startswith("  git diff "))
-    assert lines[diff_at + 1] == fallback
-    assert lines[diff_at + 2] == _ATTR_NOTE.replace("eeeeeeeeeeee", target[:12])
-    assert lines[diff_at + 3] == REQS
+    # The fallback follows the command lines (the owned pair, then the outside-owned-files ones, #8807).
+    last_command = max(index for index, line in enumerate(lines) if line.lstrip().startswith("git "))
+    assert lines[last_command + 1] == fallback
+    assert lines[last_command + 2] == _ATTR_NOTE.replace("eeeeeeeeeeee", target[:12])
+    assert lines[last_command + 3] == REQS
 
 
 @pytest.mark.integration
