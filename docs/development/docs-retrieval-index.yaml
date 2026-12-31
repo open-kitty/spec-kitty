@@ -7843,6 +7843,7 @@ pages:
     - {slug: "what-gets-created", text: "What Gets Created", level: 2}
     - {slug: "understanding-work-packages", text: "Understanding Work Packages", level: 2}
     - {slug: "finalizing-tasks", text: "Finalizing Tasks", level: 2}
+    - {slug: "analyzing-before-you-implement", text: "Analyzing Before You Implement", level: 2}
     - {slug: "example-output", text: "Example Output", level: 2}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
     - {slug: "command-reference", text: "Command Reference", level: 2}
