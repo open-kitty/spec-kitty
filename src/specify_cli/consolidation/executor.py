@@ -154,6 +154,7 @@ from specify_cli.consolidation.phase_gate import (
 from specify_cli.consolidation.phase_teardown import (
     _phase_cleanup_worktrees_and_branches,
 )
+from specify_cli.consolidation.moved_work import refuse_work_moved_after_verified_landing
 from specify_cli.consolidation.resume_recovery import (
     _pre_mutation_safety_preflight_with_recovery,
 )
@@ -568,6 +569,9 @@ def _run_lane_based_consolidation_locked(
         # clears that record too instead of leaving a zero-progress resume behind.
         _persist_executed_strategy(run.state, run.strategy, is_resume=run.is_resume, main_repo=run.main_repo)
         _phase_gates_and_state(run)
+        # #8746: a verified landing does not hold work its branches gained since. Refuse before the claim, the
+        # recording of any work package and every delete; after the readiness check, whose advice comes first.
+        refuse_work_moved_after_verified_landing(run)
         # terminus-merge-integrity WP06 (T027/T029): capture the fail-closed,
         # reduced-snapshot reconciliation claim + the transaction-start target tip
         # (CAS anchor / excluded-window base) NOW — before any mutation — and refuse
