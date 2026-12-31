@@ -368,7 +368,7 @@ def run_enhanced_verify(
             observations.append(f"Feature {mission_slug} has no worktree but has development artifacts")
 
     if skill_has_issues:
-        observations.append("Managed skills: some files are missing or drifted (run spec-kitty init --here to restore)")
+        observations.append("Managed skills: some files are missing or drifted (run `spec-kitty init` in the project to restore)")
 
     output_data["observations"] = observations
 

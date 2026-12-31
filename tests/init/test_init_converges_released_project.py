@@ -225,7 +225,7 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     assert ignore_after[: len(_TEAM_IGNORE_LINES)] == list(_TEAM_IGNORE_LINES)
     assert _ignored(project, env, ".kiro/steering/team.md")
     output = " ".join(first.stdout.split())
-    assert "Kept your own ignore rule '.kiro/'" in output
+    assert "Kept the ignore rule '.kiro/'" in output
     assert _TEAM_FILE in output, "the files git now shows are not listed"
 
     # Generated copies of what Spec Kitty no longer generates: the unchanged ones are gone,

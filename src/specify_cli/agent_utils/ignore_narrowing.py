@@ -260,7 +260,7 @@ def visibility_warning(paths: list[str]) -> str | None:
 
 def operator_rule_warnings(rules: list[str]) -> list[str]:
     return [
-        f"Kept your own ignore rule '{rule}' (Spec Kitty did not write it); remove it if your team commits files under {_OPERATOR_FOLDER_FORMS[rule]}"
+        f"Kept the ignore rule '{rule}' (Spec Kitty cannot tell who wrote it); remove it if your team commits files under {_OPERATOR_FOLDER_FORMS[rule]}"
         for rule in sorted(set(rules))
     ]
 
