@@ -3,7 +3,7 @@ title: Install Spec Kitty — macOS, Linux, and Windows Installation Guide
 description: Step-by-step guide to install Spec Kitty on macOS, Linux, and Windows. Set up the CLI, initialize your project, and configure AI coding agents.
 doc_status: active
 kind: How-To
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -20,7 +20,7 @@ related:
 
 > Spec Kitty is inspired by GitHub's [Spec Kit](https://github.com/github/spec-kit). Installation commands below target the spec-kitty distribution while crediting the original project.
 
-> **📖 Looking for the complete workflow?** See the [README: Getting Started guide](https://github.com/open-kitty/spec-kitty#-getting-started-complete-workflow) for the full lifecycle from CLI installation through feature development and merging.
+> **📖 Looking for the complete workflow?** The [Getting Started](../../tutorials/getting-started.md) and [Your First Mission](../../tutorials/your-first-mission.md) tutorials go from installing the CLI to a consolidated Mission.
 
 ![Install Spec Kitty — Mission Kitty as a detective with a toolbox and gears](../../../assets/images/install-spec-kitty-mission-kitty.png)
 
@@ -31,7 +31,7 @@ _Stylized splash — decorative only. Platform install paths and CLI steps are i
 
 ## Prerequisites
 
-- **Linux/macOS** (or Windows; PowerShell scripts now supported without WSL)
+- Linux, macOS or Windows
 - AI coding agent: [Claude Code](https://www.anthropic.com/claude-code), [GitHub Copilot](https://code.visualstudio.com/), or [Gemini CLI](https://github.com/google-gemini/gemini-cli)
 - [Python 3.11+](https://www.python.org/downloads/)
 - [Git](https://git-scm.com/downloads)
@@ -57,7 +57,7 @@ Spec Kitty keeps part of each Mission's history (its planning phases, decisions 
 
 #### From the release index (Recommended)
 
-> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
+> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the stricter route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
 
 > **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc10` pin in the install commands on this page selects the release candidate; keep it. Do not add `--pre`: it also admits pre-releases of dependencies, such as an `httpx` development build without the `socks` extra Spec Kitty declares.
 
@@ -125,8 +125,20 @@ After installation, initialize a new project:
 
 **If installed with pipx, uv, or an active virtual environment:**
 ```bash
-spec-kitty init <PROJECT_NAME>
+spec-kitty init <PROJECT_NAME> --ai claude
 ```
+
+`init` creates the directory and its files. It never runs `git init` and supplies no Mission Type, and it
+ends by naming both as required next steps. Before you create a Mission:
+
+```bash
+cd <PROJECT_NAME>
+git clone --branch v0.8.0 https://github.com/open-kitty/open-packs ~/open-packs
+spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
+git init -b main && git add -A && git commit -m "Initial commit"
+```
+
+Without `--ai`, `init` asks which agents to set up.
 
 **One-time usage (without installing):**
 
@@ -154,16 +166,20 @@ cd /path/to/existing-project
 spec-kitty init . --ai claude
 ```
 
-What this does today:
+What this does:
 - Creates the `.kittify/` scaffold in the current directory
-- Adds the selected agent command directories
-- Updates ignore files such as `.gitignore` / `.claudeignore`
-- Commits the files it wrote when the folder is already a git repository; it never runs `git init`
+- Installs the selected agent's files. For Claude Code these are `.claude/skills/`, `.claude/CLAUDE.md` and
+  `.claude/settings.json` in the project, and the `/spec-kitty.*` commands and a copy of the skills in your
+  user-level Claude Code configuration (`~/.claude/`, or `$CLAUDE_CONFIG_DIR`), which every project shares. `spec-kitty agent config status` shows where each agent's
+  commands are.
+- Writes or updates `.gitignore`, `.gitattributes` and `.claudeignore`
+- Commits the files it wrote when the folder is already a git repository (`--no-commit` skips that); it never
+  runs `git init`. The generated skills are ignored by git and are not part of the commit.
 
 **Best practices for existing projects:**
 1. Commit or stash your current work before adding Spec Kitty.
 2. Review `.gitignore` after init: Spec Kitty ignores only the files it generates in agent folders (the `# >>> Spec Kitty agent files` block), so team files such as `.claude/settings.json` stay committable.
-3. Use `spec-kitty doctor skills --json` if you want a post-install skill health check.
+3. Run `spec-kitty verify-setup` for a post-install check; it includes the skills Spec Kitty installed. `spec-kitty doctor skills --json` goes deeper for the Agent Skills agents (Codex, Vibe, Pi, Letta, Antigravity and Devin); for the other agents it checks only that their slash commands are present.
 4. Supply a Mission Type; Spec Kitty bundles none. Commit what this adds:
 
    ```bash
@@ -265,7 +281,7 @@ rm gcm-linux_amd64.2.6.1.deb
 ## See Also
 
 - [Non-Interactive Init](non-interactive-init.md)
-- [Upgrade to 0.11.0](install-and-upgrade.md)
+- [Install and Upgrade](install-and-upgrade.md)
 
 ## Background
 

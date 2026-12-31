@@ -1,9 +1,9 @@
 ---
 title: 'Your First Mission: Complete Workflow'
-description: Walk through a complete Spec Kitty 3.2 mission from specification through plan, tasks, implementation, review, and merge.
+description: Walk through a complete Spec Kitty 4.0 mission from specification through plan, tasks, implementation, review, and merge.
 doc_status: active
 kind: Tutorial
-updated: '2026-09-14T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -38,7 +38,7 @@ Workflow path:
 /spec-kitty.specify → /spec-kitty.plan → /spec-kitty.tasks → /spec-kitty.analyze → spec-kitty next → /spec-kitty.accept → /spec-kitty.consolidate
 ```
 
-You will build a tiny "task list" feature as the concrete example.
+You will build a tiny "task list" app as the concrete example.
 
 ## Step 1: Have a Mission to Work In
 
@@ -90,7 +90,9 @@ the plain-prose flow above, and the discovery interview still runs. See
 
 ## Step 2: Create the Technical Plan
 
-Stay in the repository root checkout. Planning happens there, but the mission target branch can be the current branch or an explicit branch you chose before creation.
+Stay in the repository root checkout, on the mission's branch. Creating the mission
+checked out `kitty/mission-<slug>-<id>`; planning is committed there, and the branch you
+were on before (`main` in Getting Started) is where the work lands at the end.
 
 In your terminal, capture the exact directory name from Getting Started. The
 commands below use this handle throughout; repeat this assignment if you open a
@@ -101,7 +103,6 @@ ls kitty-specs
 printf 'Paste your mission directory name: '
 read -r MISSION
 test -f "kitty-specs/$MISSION/spec.md"
-MISSION_ID=$(jq -r .mission_id "kitty-specs/$MISSION/meta.json")
 ```
 
 Finish the specification with your agent before planning: it must contain real
@@ -146,7 +147,9 @@ This generates `tasks.md` and individual work package files under:
 kitty-specs/$MISSION/tasks/
 ```
 
-Each WP file includes frontmatter with its `lane` and dependencies.
+Each work package (WP) file has frontmatter with its dependencies and the files it owns. Its status is not
+in the file: Spec Kitty keeps it in the mission's history, and `spec-kitty agent tasks status --mission "$MISSION"`
+shows it.
 
 ## Step 4: Check Consistency Before Implementing
 
@@ -262,12 +265,12 @@ Before you move on, complete the three post-merge steps:
 
 1. **Mission review** — run `/spec-kitty-mission-review` in your agent to verify spec→code
    fidelity.
-2. **Verify the retrospective** — under default policy Spec Kitty already wrote a
-   `retrospective.yaml` during merge. Find it at:
+2. **Verify the retrospective** — the record is written when the mission's run ends,
+   or by `consolidate` if it is still missing. It lives beside the mission's other documents:
    ```bash
-   cat ".kittify/missions/$MISSION_ID/retrospective.yaml"
+   cat "kitty-specs/$MISSION/retrospective.yaml"
    ```
-   If the file is absent, author it: `spec-kitty retrospect create --mission "$MISSION_ID"`.
+   If the file is absent, author it: `spec-kitty retrospect create --mission "$MISSION"`.
 3. **Surface findings** — review the record's proposals:
    ```bash
    spec-kitty retrospect summary                              # cross-mission aggregation (read-only)
@@ -278,8 +281,8 @@ For the retrospective record's fields, see the
 
 ## Troubleshooting
 
-- **"Planning created a worktree"**: Planning stays in the repository root checkout in the current 3.2 workflow. If you see an unexpected planning worktree, upgrade with `spec-kitty upgrade`.
-- **"I want to plan from here but not land on `main`"**: Stay in the repository root checkout and choose the right target branch first. See [How to Keep Main Clean](../how-to/missions/keep-main-clean.md).
+- **"Planning created a worktree"**: Planning stays in the repository root checkout. If you see an unexpected planning worktree, bring the project to your installed release with `spec-kitty upgrade`.
+- **"I want to plan from here but not land on `main`"**: A mission lands on the branch you were on when you created it. Check out that branch before you run `specify`. See [How to Keep Main Clean](../how-to/missions/keep-main-clean.md).
 - **"WP has dependencies"**: Keep following the `spec-kitty next` decisions; the runtime will only issue implementation work when its dependencies are satisfied.
 
 ## What's Next?

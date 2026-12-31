@@ -3,7 +3,7 @@ title: Getting Started with Spec Kitty
 description: Install Spec Kitty 4.0, initialize a project, and create your first mission with a guided beginner workflow.
 doc_status: active
 kind: Tutorial
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -80,39 +80,34 @@ cd my-spec-project
 spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
 git init -b main
 git add -A && git commit -m "Initial commit"
-git checkout -b my-first-mission
 ```
 
-Expected output (abridged):
+Near the end, `init` prints `Project ready.` and a "Next Steps" box. The box names the two steps you run next:
 
 ```
-OK Initialized Spec Kitty project
-OK Created .kittify/ scaffold
+2. Required: run git init here before agent, dispatch, next, and implement commands
+3. Required before creating a Mission: supply a Mission Type with spec-kitty mission-type add <path> (none is defined by default)
 ```
 
 `mission-type add` prints `Supplied Mission Type software-dev` and some `EDGE_EVENT_NOT_SELECTING` notices.
 The notices need no action.
 
 >[!IMPORTANT]
->**Complete the git setup before continuing.** The first two git commands prepare
->the repository; the working branch allows planning artifacts to be committed:
+>**Complete the git setup before continuing.**
 >
->1. `git init -b main` — `spec-kitty init` creates files and never runs
+>1. `git init -b main`: `spec-kitty init` creates files and never runs
 > `git init` (inside an existing repository it commits the files it wrote
-> instead). It even prints `Required: run git init here before
-> agent/worktree commands`. Without a repository, `specify` stops with
+> instead). Without a repository, `specify` stops with
 > `SPEC_KITTY_REPO_NOT_INITIALIZED`.
->2. `git commit` — Spec Kitty needs a committed HEAD to create and commit
-> its mission scaffold. Without it you get "this checkout has no commits
+>2. `git commit`: Spec Kitty needs a committed HEAD to create and commit
+> its mission scaffold. Without it you get "This checkout has no commits
 > yet".
->3. `git checkout -b my-first-mission` — use a working branch so Spec Kitty
-> can commit planning artifacts. On a protected branch, mission creation can
-> succeed with a warning listing uncommitted files. Continue that existing
-> mission after switching branches; do not run `specify` again. The branch
-> name is yours to choose.
 >
->Already working in an existing git repository with history? Skip the first two
->and just make a working branch before continuing.
+>Already working in an existing git repository with history? Skip both.
+
+You do not make a working branch. Creating a mission makes a branch for it, named
+`kitty/mission-<slug>-<id>`, and checks it out. The branch you are on at that moment becomes the
+mission's target: the branch its work lands on when you consolidate. Here that is `main`.
 
 >[!TIP]
 >Use `spec-kitty init . --ai claude` to initialize the current folder instead of
@@ -133,9 +128,11 @@ You'll be asked a discovery interview. Answer each question until the command co
 
 The agent lists the Mission Types the project supplies (`spec-kitty mission-type list`)
 and creates the mission with the one that fits, here `software-dev`, the type you
-supplied in Step 2. From a terminal, the same step is
-`spec-kitty specify --mission-type software-dev "<description>"`; Spec Kitty chooses
-no type for you.
+supplied in Step 2. Spec Kitty chooses no type for you.
+
+From a terminal, `spec-kitty specify task-list --mission-type software-dev` creates the same
+mission. Its argument is a short name, which becomes the first part of the directory name, not a description. The
+terminal command creates the scaffold only: nobody has written the specification yet.
 
 Expected results:
 
@@ -143,7 +140,11 @@ Expected results:
   example `task-list-01M20JM4`. The trailing token is the mission's own
   identifier, so yours will differ.
 - `spec.md` inside it (the mission spec)
-- Mission creation commits its generated metadata, event log, and task scaffold.
+- A new branch, `kitty/mission-task-list-01M20JM4` in this example, checked out
+  in place of `main`. `git branch` also shows `kitty/ledgers`, where Spec Kitty keeps the
+  mission's history; leave it alone.
+- One commit on that branch with the mission's metadata, a copy of the Mission Type
+  definition it runs from (`mission-type/`) and the task scaffold.
   Your agent then writes the substantive specification and commits it with
   `spec-kitty spec-commit`; the initial `spec.md` scaffold alone is not ready
   for planning.
@@ -177,8 +178,8 @@ ls .worktrees
 
 - **`spec-kitty: command not found`**: Reopen your shell, run `pipx ensurepath` if you installed with `pipx`, or reinstall via `pipx` or `uv`. Then rerun `spec-kitty --version`.
 - **`pip install` fails with `externally-managed-environment`**: Use `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"`, or create and activate a virtual environment before using `python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc10"`.
-- **Planning artifacts left uncommitted on a protected branch**: mission creation can succeed while reporting its uncommitted files. Run `git checkout -b my-first-mission`, review and commit those files, and continue the existing mission. Do not run `specify` again.
-- **`SPEC_KITTY_REPO_NOT_INITIALIZED` from `specify`**: the project directory is not a git repository. Run `git init -b main`, then `git add -A && git commit -m "Initial commit"`, and retry. `spec-kitty init` does not create the repository for you.
+- **`git branch` no longer shows `main` as the current branch**: expected. Creating the mission checked out its branch, `kitty/mission-<slug>-<id>`. Stay on it for the next tutorial.
+- **`SPEC_KITTY_REPO_NOT_INITIALIZED` from `specify`**: the project directory is not a git repository. The message says `.kittify/config.yaml` is missing and suggests `spec-kitty init`; ignore that when you have already run `init`. Run `git init -b main`, then `git add -A && git commit -m "Initial commit"`, and retry. `spec-kitty init` does not create the repository for you.
 - **"This checkout has no commits yet"**: the repository exists but has no commit, so Spec Kitty cannot commit its mission scaffold. Run `git add -A && git commit -m "Initial commit"` (or `git commit --allow-empty -m "Initial commit"` if there is nothing to stage) and retry.
 - **No `/spec-kitty.specify` command available**: Re-run `spec-kitty init . --ai <your-agent>` from the project root, then verify the setup with `spec-kitty verify-setup --diagnostics`.
 - **`WAITING_FOR_DISCOVERY_INPUT`**: The command is paused for your answers; provide the requested details and continue.

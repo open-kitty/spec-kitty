@@ -3,7 +3,7 @@ title: Upgrade a project to Spec Kitty 4.0
 description: Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads.
 doc_status: active
 kind: How-To
-updated: '2026-12-24T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 related:
 - guides/how-to/installation/upgrade-project
 - guides/how-to/installation/install-and-upgrade
@@ -89,6 +89,11 @@ In Open Packs v0.8.0 the Mission Types are in these packs:
 | `research` | `packs/planning-analysis` |
 | `documentation` | `packs/writing` |
 | `qa` | `packs/quality-assurance` |
+| `research-inquiry` | `packs/analysis-research` |
+| `cave-dev` | `packs/cave-kitty` |
+
+`packs/spdd` also has a `missions/software-dev/` directory. It holds enhancements of the foundation type, not
+a definition, and naming that pack is refused with `MISSION_DEFINITION_NOT_FOUND`.
 
 ### Why the pack is named
 
@@ -134,9 +139,10 @@ message names the supply command.
   `mission-type grant <pack> --revision <rev>`); without one, a move it guards is refused with `GUARD_UNAUTHORISED`.
   The grant is a file in the repository, so anyone who checks it out has it too. Spec Kitty prints a warning before
   each run, naming the pack, the script and that file.
-- **Open Packs foundation 4.1.0's `software-dev` needs Spec Kitty 4.0.0rc10 or later.** It references the
-  `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with `MISSION_DEFINITION_UNSUPPORTED_FIELD`
-  naming `work_package_lifecycle`. With those releases, supply `software-dev` from an earlier Open Packs release.
+- **The `software-dev` of Open Packs v0.5.0 and later needs Spec Kitty 4.0.0rc10 or later.** From v0.5.0
+  (foundation 5.0.0) it references the `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with
+  `MISSION_DEFINITION_UNSUPPORTED_FIELD` naming `work_package_lifecycle`. With those releases, supply `software-dev`
+  from Open Packs v0.4.0.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
   `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer` and `next --decision-id` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.

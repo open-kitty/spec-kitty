@@ -25,7 +25,7 @@ Use it to build a governed software factory around Claude Code, Codex, Cursor, G
 pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 ```
 
-Other installers are under [Quick Start](#quick-start). To upgrade a project, run `spec-kitty upgrade` in it and commit the result. What changed and what to do is in the [4.0.0rc10 release notes](https://github.com/open-kitty/spec-kitty/releases/tag/v4.0.0rc10).
+Other installers are under [Quick Start](#quick-start). To upgrade a project, run `spec-kitty upgrade` in it; the command commits the files it changes. What changed and what to do is in the [4.0.0rc10 release notes](https://github.com/open-kitty/spec-kitty/releases/tag/v4.0.0rc10).
 
 Release candidates are for qualification; stable launch acceptance is still pending.
 A normal install without a version still selects the latest stable release.
@@ -96,11 +96,13 @@ Install the CLI:
 pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc10"
 ```
 
-> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
+> **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the Events clients the CLI depends on, which are released on GitHub only, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the stricter route: its `--index` takes `spec-kitty-cli` and the Events clients from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of any of them if one ever appeared on PyPI.
 
 `pipx` is the preferred installer for the CLI because it keeps Spec Kitty in its
 own virtual environment and avoids the `externally-managed-environment` errors
-common on modern Linux distributions.
+common on modern Linux distributions. `uv tool install`, below, does the same. To govern a project through a Charter service,
+install with uv and the `charter` extra instead: see
+[connect a project to Charter](docs/guides/how-to/governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client).
 
 > **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc10` pin in the install commands on this page selects the release candidate; keep it.
 
@@ -217,8 +219,12 @@ No. Spec Kitty is local-first and stores its core artifacts in your repo; it shi
 ```bash
 git clone https://github.com/open-kitty/spec-kitty.git
 cd spec-kitty
-pip install -e ".[test]"
+make dev-setup
 ```
+
+`make dev-setup` runs `uv sync --frozen --all-extras` and installs the slash commands. Use uv here: the
+lockfile takes the Events clients from the release index, and a plain `pip install -e .` cannot find them
+on PyPI. The checkout's CLI is `.venv/bin/spec-kitty` (or `uv run --frozen spec-kitty`).
 
 When testing templates from a source checkout:
 
