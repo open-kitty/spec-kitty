@@ -29,7 +29,7 @@ _Stylized splash — the "GET STARTED" lettering is decorative. Install steps an
 Install the CLI with `pipx`:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"
 ```
 
 `pipx` is preferred for command-line tools because it creates an isolated
@@ -37,17 +37,17 @@ virtual environment for Spec Kitty and avoids the
 `externally-managed-environment` errors that modern Linux distributions can
 raise for direct `pip install` commands.
 
-> **4.x is in release candidate.** Until 4.0.0 is released, pip or pipx without a version installs the latest stable 3.x release, which has no `consolidate` command. The `==4.0.0rc11` pin in the install commands on this page selects the release candidate; keep it.
+> **4.0 is not on PyPI.** pip or pipx without the release index installs 3.2.7 from PyPI, which has no `consolidate` command. Keep the index option in the install commands on this page.
 
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+uv tool install --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 ```
 
 ```bash
 # Inside an activated virtual environment
-python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 ```
 
 Verify the CLI is available:
@@ -59,7 +59,7 @@ spec-kitty --version
 Expected output (abridged):
 
 ```
-spec-kitty-cli version 4.0.0rc11
+spec-kitty-cli version 4.0.0
 ```
 
 If this step gives you trouble — a platform not covered above, an
@@ -177,7 +177,7 @@ ls .worktrees
 ## Troubleshooting
 
 - **`spec-kitty: command not found`**: Reopen your shell, run `pipx ensurepath` if you installed with `pipx`, or reinstall via `pipx` or `uv`. Then rerun `spec-kitty --version`.
-- **`pip install` fails with `externally-managed-environment`**: Use `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"`, or create and activate a virtual environment before using `python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"`.
+- **`pip install` fails with `externally-managed-environment`**: Use `pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"`, or create and activate a virtual environment before using `python -m pip install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"`.
 - **`git branch` no longer shows `main` as the current branch**: expected. Creating the mission checked out its branch, `kitty/mission-<slug>-<id>`. Stay on it for the next tutorial.
 - **`SPEC_KITTY_REPO_NOT_INITIALIZED` from `specify`**: the project directory is not a git repository. The message says `.kittify/config.yaml` is missing and suggests `spec-kitty init`; ignore that when you have already run `init`. Run `git init -b main`, then `git add -A && git commit -m "Initial commit"`, and retry. `spec-kitty init` does not create the repository for you.
 - **"This checkout has no commits yet"**: the repository exists but has no commit, so Spec Kitty cannot commit its mission scaffold. Run `git add -A && git commit -m "Initial commit"` (or `git commit --allow-empty -m "Initial commit"` if there is nothing to stage) and retry.

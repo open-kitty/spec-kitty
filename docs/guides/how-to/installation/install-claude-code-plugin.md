@@ -24,9 +24,9 @@ agent profiles directly inside Claude Code.
 If you have neither, install the CLI:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+uv tool install --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 # or
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"
 ```
 
 ---
@@ -80,9 +80,9 @@ The runtime wrapper could not find a CLI it may run. The message names the
 release series the bundle was built for. Either install that series:
 
 ```bash
-uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc11"
+uv tool install --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0"
 # or
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"
 ```
 
 or install `uv` so the wrapper can run the pinned version on demand:

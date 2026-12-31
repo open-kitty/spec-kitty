@@ -159,7 +159,7 @@ git revert <upgrade-commit-sha>
 Uninstalling does not lock you out. To reinstall:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"
+pipx install --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"
 cd /path/to/project
 spec-kitty init . --ai claude   # idempotent; re-creates agent dirs only for configured agents
 ```

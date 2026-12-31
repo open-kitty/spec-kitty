@@ -151,7 +151,7 @@ Each command template contains:
 
 ### Keeping Templates in Sync
 
-When you upgrade Spec Kitty (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0rc11"`, or the equivalent
+When you upgrade Spec Kitty (`pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" "spec-kitty-cli==4.0.0"`, or the equivalent
 command for your installer), migrations update all agent directories:
 
 ```python
