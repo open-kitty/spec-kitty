@@ -49,11 +49,15 @@ _MISSION_BRANCH_PREFIX = "kitty/mission-"
 
 @dataclass(frozen=True)
 class MovedWork:
-    """A Mission work branch that is no longer where the verified landing read it."""
+    """A Mission work branch that is no longer where the verified landing read it; ``live_tip`` is empty when the branch is gone."""
 
     branch: str
     verified_tip: str
     live_tip: str
+
+    @property
+    def missing(self) -> bool:
+        return not self.live_tip
 
 
 def work_moved_since_verified_landing(
@@ -70,7 +74,9 @@ def work_moved_since_verified_landing(
     auto-rebase (the tip the lane cleanup already compares against), and, on a Mission without a
     coordination branch, the Mission branch's recorded tip (the tip its delete compares against). A lane
     whose work packages have all ended is not read: its landing is recorded, and a later commit on it is
-    new work the cleanup keeps. A branch that no longer exists has not moved (the cleanup removed it).
+    new work the cleanup keeps. A branch that no longer exists counts as moved until the cleanup has started:
+    before that only a person removed or renamed it, and what it held beyond the verified tip is unknown.
+    Once the cleanup started, a missing branch is one the cleanup removed.
     """
     if not undelivered_wp_ids:
         return ()
@@ -86,7 +92,9 @@ def work_moved_since_verified_landing(
     moved = []
     for branch, tip in verified.items():
         live = _resolve_ref_sha(main_repo, f"refs/heads/{branch}")
-        if live and live != tip:
+        if not live and not state.cleanup_started:
+            moved.append(MovedWork(branch, tip, ""))
+        elif live and live != tip:
             moved.append(MovedWork(branch, tip, live))
     return tuple(moved)
 
@@ -112,6 +120,11 @@ def refuse_work_moved_after_verified_landing(run: _MergeRunState) -> None:
             soft_wrap=True,
         )
         console.print(str(exc), markup=False, soft_wrap=True)
+        console.print(
+            f"Run this again once the status can be read: {shell_command('spec-kitty', 'consolidate', '--resume', '--mission', run.mission_slug)}",
+            markup=False,
+            soft_wrap=True,
+        )
         raise typer.Exit(1) from exc
     undelivered = frozenset(wp_id for wp_id in run.all_wp_ids if not has_ended(rows.get(wp_id)))
     moved = work_moved_since_verified_landing(run.main_repo, state, run.lanes_manifest, undelivered, has_coordination_branch=_is_coord_topology_mission(run))
@@ -137,8 +150,12 @@ def _reset_commands(main_repo: Path, target: str, item: MovedWork) -> list[str]:
 
     In a lane or other linked checkout: a reset there. In the repository root checkout (a Mission that
     works on its own branch there): switch that checkout to the target first, where the landing is and
-    where the resume finishes cleanly, then move the ref. Checked out nowhere: move the ref.
+    where the resume finishes cleanly, then move the ref; when another checkout already holds the target,
+    git refuses both, so the reset is done in place. Checked out nowhere: move the ref. Gone: create it again.
     """
+    if item.missing:
+        recreate: str = shell_command("git", "branch", item.branch, item.verified_tip)
+        return [recreate]
     try:
         checkouts = worktrees_with_branch_checked_out(main_repo, item.branch)
     except RefAdvanceError:
@@ -147,32 +164,63 @@ def _reset_commands(main_repo: Path, target: str, item: MovedWork) -> list[str]:
     if not checkouts:
         return [move_ref]
     if checkouts[0].resolve() == main_repo.resolve():
+        if _checked_out_elsewhere(main_repo, target):
+            in_place: str = shell_command("git", "reset", "--keep", item.verified_tip)
+            return [in_place]
         switch: str = shell_command("git", "switch", target)
         return [switch, move_ref]
     reset: str = shell_command("git", "-C", str(checkouts[0]), "reset", "--keep", item.verified_tip)
     return [reset]
 
 
+def _checked_out_elsewhere(main_repo: Path, branch: str) -> bool:
+    """Whether a checkout other than the repository root holds ``branch`` (unreadable: no, the stock route is printed)."""
+    try:
+        checkouts = worktrees_with_branch_checked_out(main_repo, branch)
+    except RefAdvanceError:
+        return False
+    return any(checkout.resolve() != main_repo.resolve() for checkout in checkouts)
+
+
+def _moved_line(item: MovedWork) -> str:
+    now = "the branch no longer exists" if item.missing else f"now at {item.live_tip[:12]}"
+    return f"  {item.branch}: verified at {item.verified_tip[:12]}, {now}"
+
+
+def _keep_line(item: MovedWork) -> str:
+    """Step 1 for one branch: a branch on the moved tip, or, for a branch that is gone, where to look for what it held."""
+    if item.missing:
+        return (
+            f"       ({item.branch} no longer exists. If it was renamed, the renamed branch holds its commits. If it was deleted, "
+            f"find its last tip in the reflog or in refs/spec-kitty/lane-tip/{item.branch} and put a branch on it before you go on.)"
+        )
+    return f"       {shell_command('git', 'branch', _recovery_branch(item), item.live_tip)}"
+
+
 def _refusal_lines(main_repo: Path, mission_slug: str, target: str, moved: Sequence[MovedWork]) -> list[str]:
     """The refusal below its headline: what moved, what was left alone, and the manual route (each command runs as printed)."""
-    lines = [f"  {item.branch}: verified at {item.verified_tip[:12]}, now at {item.live_tip[:12]}" for item in moved]
+    lines = [_moved_line(item) for item in moved]
     lines += [
         "This run recorded no work package as landed and removed no branch or worktree.",
         "",
         f"The verified landing stays on {target}: Spec Kitty never rolls a verified landing back, and it cannot add later commits to one.",
         "It does not land the later commits for you. The route is manual git, run from the repository root:",
-        "  1. Keep the later commits on a branch of their own (if this fails, stop: step 2 would leave them on no branch):",
+        "  1. Keep the later commits on a branch of their own (if this fails for any reason other than that branch already existing "
+        "from an earlier attempt, stop: step 2 would leave them on no branch):",
     ]
-    lines += [f"       {shell_command('git', 'branch', _recovery_branch(item), item.live_tip)}" for item in moved]
+    lines += [_keep_line(item) for item in moved]
     lines.append("  2. Put each work branch back at its verified tip (git keeps an uncommitted edit, or stops rather than overwrite it):")
     lines += [f"       {command}" for item in moved for command in _reset_commands(main_repo, target, item)]
     lines += [
-        "  3. Finish the verified landing. It records the work packages as landed for the content that landed:",
+        "  3. Finish the verified landing. It records the work packages as landed for the content that landed, not for the later commits:",
         f"       {shell_command('spec-kitty', 'consolidate', '--resume', '--mission', mission_slug)}",
         "     If its cleanup reports a lane as Kept, remove that lane's worktree and branch yourself afterwards.",
-        f"  4. Land the later commits as a new change on {target}, through your normal review route. The commits made on each branch:",
+        f"  4. Land the later commits as a new change on {target}, through your normal review route. "
+        "The non-merge commits made on each branch (a merge you made yourself is not listed):",
     ]
     for item in moved:
+        if item.missing:
+            continue
         commits = f"{item.verified_tip[:12]}..{_recovery_branch(item)}"
         lines.append(f"       {shell_command('git', 'log', '--oneline', '--first-parent', '--no-merges', commits)}")
     lines += [

@@ -21,8 +21,9 @@ from typing import Any
 import pytest
 import typer
 
-from specify_cli.consolidation import executor, phase_bookkeeping
+from specify_cli.consolidation import executor, moved_work, phase_bookkeeping
 from specify_cli.consolidation.state import load_state
+from specify_cli.status import StoreError
 from tests._support.status_seed import status_rows
 from tests.consolidation import characterization_support as cs
 from tests.terminus.canceled_dependency_support import LANE_A, _commit_in
@@ -127,6 +128,46 @@ def test_the_printed_route_finishes_the_landing_and_keeps_the_later_commits(topo
     assert not _on_target(mission, REWORK_PATH), "the route does not land them: that is a change of its own"
 
 
+def test_resume_refuses_when_a_reworked_lane_branch_is_gone(tmp_path: Path) -> None:
+    """The lane was reworked, then its branch deleted: what it held is unknown, so nothing is recorded; putting it back finishes."""
+    mission = _lane_mission(tmp_path, "coord")
+    lane = mission.lane_branches["WP01"]
+    _land_without_recording(mission)
+    rework_tip = rework_and_reapprove(mission.coord_mission(), "WP01")
+    assert _git(mission.repo, "tag", "kept-by-the-test", rework_tip).returncode == 0
+    for checkout in _git(mission.repo, "worktree", "list", "--porcelain").stdout.split("\n\n"):
+        if f"branch refs/heads/{lane}" in checkout:
+            assert _git(mission.repo, "worktree", "remove", "--force", checkout.splitlines()[0].removeprefix("worktree ")).returncode == 0
+    assert _git(mission.repo, "branch", "-D", lane).returncode == 0 and _tip(mission.repo, lane) is None
+
+    refusal = cs.run_in_process(mission, cs.consolidate_args(mission, "resume"))
+
+    assert refusal.exit_code == 1 and _CODE in refusal.codes, refusal.output[-3000:]
+    assert _done(mission) == [] and not _on_target(mission, REWORK_PATH), "work that is on no landing is never recorded as landed"
+
+    _follow_printed_git_commands(mission, refusal.output)
+    finished = cs.run_in_process(mission, cs.consolidate_args(mission, "resume"))
+
+    assert finished.exit_code == 0 and _done(mission) == ["WP01", "WP02"], finished.output[-3000:]
+
+
+def test_resume_refuses_when_the_status_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mission = _lane_mission(tmp_path, "coord")
+    landed = _land_without_recording(mission)
+    record = load_state(mission.repo, mission.mission_id)
+
+    def _unreadable(*_args: Any, **_kwargs: Any) -> None:
+        raise StoreError("the read service did not answer")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(moved_work, "current_wp_rows", _unreadable)
+        resumed = cs.run_in_process(mission, cs.consolidate_args(mission, "resume"))
+
+    assert resumed.exit_code == 1 and "could not be read" in resumed.output, resumed.output[-3000:]
+    assert _done(mission) == [] and _tip(mission.repo, mission.target_branch) == landed and _tip(mission.repo, mission.lane_branches["WP01"])
+    assert load_state(mission.repo, mission.mission_id) == record, "the record is as it was, so the resume can be run again"
+
+
 @pytest.fixture(scope="module")
 def single_branch_template(module_real_events: None, tmp_path_factory: pytest.TempPathFactory) -> cs.ShapeMission:
     """One approved ``single_branch`` Mission on its own Mission branch, built once and copied per test."""
@@ -149,11 +190,19 @@ def test_single_branch_resume_refuses_and_keeps_the_mission_branch(single_branch
     assert _done(mission) == [] and _tip(mission.repo, mission.mission_branch) == late, "nothing recorded, and the branch that holds the commit stays"
 
 
-def test_single_branch_route_from_the_mission_branch_checkout_finishes_the_landing(single_branch_template: cs.ShapeMission, tmp_path: Path) -> None:
-    """The rework is committed in the repository root checkout, on the Mission branch, where a single_branch Mission works."""
+@pytest.mark.parametrize("target_checked_out_elsewhere", [False, True])
+def test_single_branch_route_from_the_mission_branch_checkout_finishes_the_landing(
+    target_checked_out_elsewhere: bool, single_branch_template: cs.ShapeMission, tmp_path: Path
+) -> None:
+    """The rework is committed in the repository root checkout, on the Mission branch, where a single_branch Mission works.
+
+    With the target checked out in another worktree git refuses to switch the root to it, so the route resets in place.
+    """
     mission = cs.copy_mission(single_branch_template, tmp_path / "m")
     _land_without_recording(mission)
     assert _git(mission.repo, "checkout", "-q", mission.mission_branch).returncode == 0
+    if target_checked_out_elsewhere:
+        assert _git(mission.repo, "worktree", "add", "-q", str(tmp_path / "target-checkout"), mission.target_branch).returncode == 0
     late = _commit_in(mission.repo, LATE_PATH, "LATE = True\n", "rework on the Mission branch after the landing")
     refusal = cs.run_in_process(mission, cs.consolidate_args(mission, "resume"))
     assert refusal.exit_code == 1 and _CODE in refusal.codes, refusal.output[-3000:]
@@ -164,7 +213,8 @@ def test_single_branch_route_from_the_mission_branch_checkout_finishes_the_landi
     assert finished.exit_code == 0, finished.output[-3000:]
     assert _done(mission) == ["WP01", "WP02"] and load_state(mission.repo, mission.mission_id) is None
     assert _git(mission.repo, "branch", "--format=%(refname:short)", "--points-at", late).stdout.split(), "the later commit is still on a branch"
-    assert _git(mission.repo, "status", "--porcelain", "--untracked-files=no").stdout == "", "the checkout is left clean, on the target"
+    if not target_checked_out_elsewhere:
+        assert _git(mission.repo, "status", "--porcelain", "--untracked-files=no").stdout == "", "the checkout is left clean, on the target"
 
 
 def test_single_branch_mission_branch_is_deleted_only_at_its_recorded_tip(single_branch_template: cs.ShapeMission, tmp_path: Path) -> None:
