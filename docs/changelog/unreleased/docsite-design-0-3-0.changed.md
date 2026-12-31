@@ -1,0 +1,1 @@
+- **The docs site has a wider reading column with larger text.** **Before:** prose and tables were set in a 36rem column, which used less than half of a wide screen. **After:** the column is 48rem wide, and prose is 18px instead of 16px on a screen of 40rem or wider; phones and print keep 16px. The site moves to Open Kitty Design 0.3.0 (`9113b41`).
