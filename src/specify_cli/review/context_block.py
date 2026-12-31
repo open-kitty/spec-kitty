@@ -319,9 +319,12 @@ def review_outside_summary(review_range: WpReviewRange) -> str | None:
     """
     if review_outside_diff_command(review_range) is None:
         return None
+    if not review_range.out_of_map and not review_range.out_of_map_only_commits:
+        return "OUTSIDE OWNED FILES: could not be listed; the approval covers the whole range, so run the command below"
+    merged = " (merge commits in the range: what they brought in from another branch is counted too)" if review_range.merges else ""
     return (
         f"OUTSIDE OWNED FILES: {len(review_range.out_of_map)} path(s) changed in the range; "
-        f"{review_range.out_of_map_only_commits} commit(s) touch no owned file; the approval covers them"
+        f"{review_range.out_of_map_only_commits} commit(s) touch no owned file{merged}; the approval covers the whole range"
     )
 
 

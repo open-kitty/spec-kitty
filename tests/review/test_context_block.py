@@ -488,3 +488,12 @@ def test_the_terminal_summary_says_the_range_changed_paths_outside_the_owned_fil
 
     assert summary is not None and summary.startswith("OUTSIDE OWNED FILES: 2 path(s) changed in the range; 0 commit(s) touch no owned file")
     assert review_outside_summary(WpReviewRange.unavailable("WP02", "no_submission", ("src/m2/**",))) is None
+
+
+def test_the_terminal_summary_does_not_state_a_count_it_could_not_list_and_names_merged_in_work() -> None:
+    unlisted = review_outside_summary(_range(out_of_map=(), out_of_map_only_commits=0, listing_gap="numstat"))
+    merged = review_outside_summary(_range(merges=("c" * 40,)))
+
+    assert unlisted is not None and "could not be listed" in unlisted and "0 path(s)" not in unlisted
+    assert merged is not None and "merge commits in the range" in merged
+    assert "merge commits" not in (review_outside_summary(_range()) or "")
