@@ -99,6 +99,9 @@ and exit 1, before it records any work package as done and before it removes a b
 worktree. Earlier releases exited 0, recorded the work packages `done` and left the later commits
 on no landing (#8746).
 
+[Recover after consolidate refuses with WORK_MOVED_AFTER_VERIFIED_LANDING](recover-after-moved-work-refusal.md)
+is the step-by-step page for this refusal, with the checks that tell you the recovery worked.
+
 The best route is to avoid it: when a run stops after `Reconciliation verified`, resume it before
 anything else touches a lane or the Mission branch, and do the rework afterwards as new work.
 
