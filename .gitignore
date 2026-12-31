@@ -130,7 +130,6 @@ node_modules/
 *.zip
 sdd-*/
 
-# Added by Spec Kitty CLI (auto-managed)
 # Local to each maintainer: generated skills and profiles, hooks and session state. Never tracked here.
 .claude/
 .agents/
@@ -266,13 +265,9 @@ site/.beoe-cache/
 .vibe/
 .pi/
 .letta/
+.devin/
 .github/copilot/
 .agents/skills/adversarial-squad/
-.agents/skills/kitty-issue-triage/
-.agents/skills/kitty-land-pr/
-.agents/skills/kitty-mission-from-issue/
-.agents/skills/kitty-report-debrief/
-.agents/skills/kitty-semi-auto/
 .agents/skills/spec-kitty-*/
 .agents/skills/spec-kitty.*/
 .agents/skills/spec-kitty/
@@ -301,11 +296,6 @@ site/.beoe-cache/
 .claude/agents/synthesizer-sam.md
 .claude/commands/spec-kitty.*
 .claude/skills/adversarial-squad/
-.claude/skills/kitty-issue-triage/
-.claude/skills/kitty-land-pr/
-.claude/skills/kitty-mission-from-issue/
-.claude/skills/kitty-report-debrief/
-.claude/skills/kitty-semi-auto/
 .claude/skills/spec-kitty-*/
 .claude/skills/spec-kitty.*/
 .claude/skills/spec-kitty/
@@ -336,3 +326,5 @@ site/.beoe-cache/
 .cursor/rules/spec-kitty.mdc
 .opencode/command/spec-kitty.*
 # <<< Spec Kitty agent files <<<
+kitty-specs/*/.kittify/dossiers/
+.worktrees/
