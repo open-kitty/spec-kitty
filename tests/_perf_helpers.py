@@ -34,9 +34,7 @@ interpreter cold start therefore assert a *ratio* of two medians sampled
 *interleaved in the same run*, so drift in machine speed during the run
 moves numerator and denominator together:
 
-* the owned-checkout commands are divided by a **start-up floor**
-  (:data:`STARTUP_FLOOR_ARGV`, a bare ``--version``);
-* CLI start-up itself is divided by a **fixed interpreter workload**
+* CLI start-up is divided by a **fixed interpreter workload**
   (:func:`fixed_workload_argv`, a fresh interpreter that imports a fixed list of
   standard-library modules and then compiles a fixed amount of generated
   source), which contains no product code.
@@ -68,45 +66,14 @@ from pathlib import Path
 #: Spawns per series in one measurement: 5 floor and 5 command runs, interleaved.
 SAMPLE_RUNS = 5
 
-#: Ratio limit for an owned-checkout command median over the start-up floor
-#: median (``agent tasks status``, ``agent mission setup-plan``,
-#: ``agent context resolve``). Chosen from data, not in advance (D5).
-#:
-#: Recalibrated 2026-12-12 (#8140): #8045 stopped ordinary commands installing
-#: agent assets at start-up, so owned commands lost about 1.1 s while the
-#: ``--version`` floor did not, and clean ratios fell from about 1.39 to about 1.0.
-#: Post-#8045 clean ratios: CI 0.979 to 1.0005 (6 values, 3 runner instances),
-#: local 0.783 to 1.097 (12 values, a machine shared with other work). 1.30 is
-#: 18 percent above the largest clean value (1.097) and about 31 percent above the
-#: median (0.99), the headroom the first calibration gave (28 percent). Figures:
-#: decision record, "CI recalibration 2026-12-12 (#8140)".
-#:
-#: First calibration (limit 1.78, superseded): of 450
-#: clean evaluations (idle and CPU-throttled series, plus a 30-run robustness
-#: campaign) the median is 1.39, 360 calibration ratios lay between 1.21 and 1.65,
-#: and one campaign evaluation exceeded the first limit tried, 1.70 (its value was
-#: not captured). Planted ratios with the first committed plant (12M iterations)
-#: lay between 1.85 and 2.01 locally and reached 1.806 on the CI runner, 1.5 percent
-#: above the limit (#5753); the plant was then enlarged (see ``OWNED_PLANT_ITERATIONS``).
-#: The limit is 1.78: 4 percent below the smallest first-plant value, 8 percent
-#: above the largest calibration value, 28 percent above the median clean ratio
-#: and 18 percent above the largest ratio any nightly run showed (1.51). Figures
-#: and method:
-#: ``docs/adr/4.x/2026-10-05-2-runner-relative-performance-budgets.md``.
-#: Replaces the absolute 2.5 s (#5419).
-OWNED_CHECKOUT_RATIO_LIMIT = 1.30
-
 #: Ratio limit for ``--help`` start-up over the fixed interpreter workload.
 #: Catches the ~1.8 s import-time tax #4409 removed (``--help`` fell from
-#: ~3.2 s to ~1.0 s) returning, without naming a number of seconds. Calibration
-#: 1 (local): 60 clean ratios lay between 2.12 and 2.59 and 20 planted ratios
-#: between 3.23 and 3.58, which gave 2.90. Calibration 2 (CI, #7454): the nightly
-#: runner put clean ratios above 2.90 on 4 of 41 runs (2.927, 2.942, 2.950, 2.987;
-#: the other 37 passed at or below 2.90), with no product change. 3.35 is 12 percent
-#: above the largest CI clean ratio (2.987). Figures and method: decision record
-#: ``docs/adr/4.x/2026-10-05-2-runner-relative-performance-budgets.md``,
-#: "CI recalibration 2026-11-08 (#7454)".
-STARTUP_RATIO_LIMIT = 3.35
+#: ~3.2 s to ~1.0 s) returning, without naming a number of seconds. Start-up has
+#: become faster since the limit was 3.35: CI clean ratios were 2.6 to 3.1 in
+#: mid-December and 1.54 to 1.91 from 29 to 31 December 2026. 2.3 is 20 percent
+#: above the largest of those. Figures and method: decision record
+#: ``docs/adr/4.x/2026-10-05-2-runner-relative-performance-budgets.md``.
+STARTUP_RATIO_LIMIT = 2.3
 
 #: Ratio limit for a WARM (second) ``context list --json`` over the fixed
 #: interpreter workload. The regression it exists for is the ~11 s
@@ -117,67 +84,24 @@ STARTUP_RATIO_LIMIT = 3.35
 #: largest warm value and a little under half the smallest regressed one.
 WARM_LEAF_RATIO_LIMIT = 6.0
 
-#: Lowest clean ratios seen in any calibration series or CI run. They feed the
-#: detection threshold of each planted-work test: a plant is only detected when
-#: ``clean ratio + cost fraction`` exceeds the limit, so the lower band edge below must
-#: stay above ``limit - lowest clean ratio`` (owned: 0.52; start-up: ``limit / lowest - 1``,
-#: 0.580 at the limit 3.35). Owned: 0.783 (local, ``agent tasks status``, after #8045; CI lowest
-#: 0.979); it was 1.210 before #8045 (#8140).
-#: Start-up: 2.120 (throttled calibration); CI sample 1 clean 2.482.
-OWNED_LOWEST_CLEAN_RATIO = 0.78
-STARTUP_LOWEST_CLEAN_RATIO = 2.12
-
-#: Band, as fractions of the start-up FLOOR median, for the cost of the owned-checkout
-#: plant (planted command median minus clean command median, both interleaved with
-#: the floor). The lower edge keeps the plant meaningful and must clear the
-#: detection threshold (0.52 at the lowest clean ratio): at 0.55 any in-band plant
-#: is detected, since 0.78 + 0.55 = 1.33 > 1.30. The upper edge keeps an oversized
-#: plant from passing under any limit: an in-band plant is still detected at a limit
-#: up to 0.78 + 1.25 = 2.03, under the pinned 1.6 times the limit (2.08). Contains the
-#: expected cost fractions at 22M iterations with margin: CI after #8045 0.666 to 0.777
-#: at 20M (three runner instances), so about 0.73 to 0.85; local 0.53 to 0.65 at 20M;
-#: the fastest earlier runner about 1.08 (0.98 at 20M, #5753). Recalibrated with the
-#: limit (#8140; it was 0.62 to 1.30).
-#: CI samples: decision record.
-OWNED_PLANT_MIN_FRACTION_OF_FLOOR = 0.55
-OWNED_PLANT_MAX_FRACTION_OF_FLOOR = 1.25
+#: Lowest clean ``--help`` ratio on the nightly runner (1.543, 31 December 2026).
+STARTUP_LOWEST_CLEAN_RATIO = 1.54
 
 #: Band, as fractions of the CLEAN ``--help`` median (not the workload), for the cost
-#: of the start-up plant. The ratio under test is ``--help`` over the workload, so a
-#: plant of fraction ``f`` multiplies the clean ratio by ``1 + f``. Detection needs
-#: ``f > 3.35 / clean ratio - 1``, which is 0.580 at the lowest clean ratio 2.12. At
-#: 0.62, 2.12 * 1.62 = 3.43 > 3.35 for any in-band plant (2.4 percent above the limit).
-#: The upper edge keeps an oversized plant from passing under any limit: an in-band plant
-#: is still detected at a limit up to 2.12 * 2.50 = 5.30, 58 percent above 3.35, inside the
-#: 1.6 * limit (5.36) that ``test_perf_limit_authority.py`` pins. The edges moved from
-#: 0.45 / 1.10 with the limit (#7454); the plant grew from 15M to 25M iterations so the
-#: expected cost fraction (about 0.85 to 0.95 on a CI runner, scaled linearly from 0.531
-#: at 15M in CI sample 1; local readings in the decision record) sits well inside it.
+#: of the start-up plant. A plant of fraction ``f`` multiplies the clean ratio by
+#: ``1 + f``, so detection needs ``f > 2.3 / 1.54 - 1 = 0.494`` at the lowest clean
+#: ratio. At 0.62 any in-band plant is detected (1.54 * 1.62 = 2.49). The upper edge
+#: keeps an oversized plant from passing under any limit: an in-band plant is still
+#: detected at a limit up to 1.54 * 2.35 = 3.62, inside the 1.6 * limit (3.68) that
+#: ``test_perf_limit_authority.py`` pins.
 STARTUP_PLANT_MIN_FRACTION_OF_CLEAN = 0.62
-STARTUP_PLANT_MAX_FRACTION_OF_CLEAN = 1.50
+STARTUP_PLANT_MAX_FRACTION_OF_CLEAN = 1.35
 
-#: Iterations of the planted CPU-bound loop (:func:`write_cpu_plant`) for the
-#: owned-checkout test. About 47 ns per iteration on the runner, so about 1.0 s of CPU.
-#: At 20,000,000 the runner measured 0.666 to 0.777 of the floor after #8045 (floors
-#: 1.40 to 2.10 s) and a loaded local machine 0.53 to 0.65, too close to the band's
-#: lower edge (0.55); 22,000,000 scales that to about 0.73 to 0.85 on the runner and
-#: 0.59 to 0.71 locally, and the fastest earlier runner (0.98 at 20M, floor 1.14 s,
-#: #5753) to about 1.08, under the upper edge 1.25 (#8140). At the lowest clean ratio
-#: the planted ratio is then about 0.78 + 0.73 = 1.51, 16 percent above the limit 1.30.
-#: It was 12,000,000 before #5753, then 20,000,000. The loop is CPU-bound, so it
-#: scales with the runner; the test checks the realised cost against the band above on
-#: every run.
-OWNED_PLANT_ITERATIONS = 22_000_000
-
-#: Iterations of the planted loop for the start-up test: about 43 ns per
-#: iteration on the runner, so about 1.1 s. It was 15,000,000 (0.53 of the clean
-#: ``--help`` in CI sample 1), sized for the old limit 2.90; at 3.35 the band
-#: minimum is 0.62, so the plant is scaled by 5/3 to about 0.88 (#7454).
-STARTUP_PLANT_ITERATIONS = 25_000_000
-
-#: The start-up floor for owned-checkout commands: the cheapest command that
-#: still pays the full CLI import chain.
-STARTUP_FLOOR_ARGV: tuple[str, ...] = ("--version",)
+#: Iterations of the planted loop for the start-up test. At 25,000,000 it cost 2.2 to
+#: 2.8 times the workload on the runner (December 2026), so 15,000,000 costs about 1.3
+#: to 1.7: 0.69 to 1.1 of the clean ``--help`` over the clean ratios seen since
+#: 29 December, inside the band above.
+STARTUP_PLANT_ITERATIONS = 15_000_000
 
 #: Standard-library modules the fixed interpreter workload imports. Fixed, so
 #: the workload costs the same in every run on a given machine and carries no
@@ -350,7 +274,7 @@ class Measurement:
         """The assertion name: both medians, the ratio, the limit, the raw samples, any failure."""
         variant = self.variants[label]
         text = (
-            f"{title}: command median {variant.median:.3f} s / start-up floor median {self.floor.median:.3f} s "
+            f"{title}: command median {variant.median:.3f} s / floor median {self.floor.median:.3f} s "
             f"= ratio {self.ratio(label):.3f} (limit {limit}); command samples {variant.raw}; floor samples {self.floor.raw}"
         )
         failures = [item for item in (self.floor.failure, variant.failure) if item]

@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-05'
-updated: '2026-11-18T00:00:00Z'
+updated: '2026-12-31T00:00:00Z'
 ---
 
 **Status:** Accepted
@@ -310,3 +310,23 @@ At the measured CI figures (20,000,000 iterations) the planted ratio was already
 **What still protects the guarantee.** `tests/integration/test_owned_lifecycle_acceptance_e2e.py` checks in the nightly run that each owned command, `setup-plan` included, validates ownership exactly once. Its check for extra git processes covers `agent tasks status` only.
 
 **What is lost.** Nothing now fails when `setup-plan` alone becomes slower.
+
+## Amendment 2026-12-31: the owned-checkout ratio tests are retired and the start-up limit follows a faster start-up
+
+**Trigger.** The nightly on the 4.0.0rc10 release commit failed on both planted-work controls. Start-up had become faster, so a plant of fixed size was too large a share of it.
+
+**Decision 1: the remaining owned-checkout ratio tests are removed** (Operator ruling, 31 December 2026): `agent tasks status`, `agent context resolve` and their planted-work control, with every `OWNED_*` constant and the `--version` floor. This replaces the sentence of the amendment above that kept them, and point 1 of the Decision. They had the flaw that retired the `setup-plan` test: a faster start-up shrinks the divisor and raises the ratio. The clean ratios had reached 1.279 and 1.296 against the limit 1.30.
+
+**What is lost.** Nothing now fails when these commands alone become slower. Against the fixed workload, `agent tasks status` cost 1.9 on 29 December, 2.1 on 30 December and 2.3 on 31 December (2.6 to 3.0 in mid-December). `tests/integration/test_owned_lifecycle_acceptance_e2e.py` still checks one ownership validation per owned command and no extra git process for `agent tasks status`.
+
+**Decision 2: the `--help` limit and its control are recalibrated.** Nightly clean ratios from 29 to 31 December lay between 1.54 and 1.91; they were 2.6 to 3.1 in mid-December.
+
+| Setting | Was | Now | Derivation |
+|---|---|---|---|
+| `STARTUP_RATIO_LIMIT` | 3.35 | 2.3 | 20 percent above the largest clean ratio since 29 December (1.91) |
+| `STARTUP_LOWEST_CLEAN_RATIO` | 2.12 | 1.54 | lowest clean ratio on the runner |
+| `STARTUP_PLANT_MIN_FRACTION_OF_CLEAN` | 0.62 | 0.62 | detection needs more than 2.3 / 1.54 - 1 = 0.494 |
+| `STARTUP_PLANT_MAX_FRACTION_OF_CLEAN` | 1.50 | 1.35 | an in-band plant is detected at a limit up to 1.54 times 2.35 = 3.62, under the pinned 1.6 times 2.3 = 3.68 |
+| `STARTUP_PLANT_ITERATIONS` | 25,000,000 | 15,000,000 | 25,000,000 cost 2.2 to 2.8 times the workload; 15,000,000 is expected to cost 0.69 to 1.1 of the clean `--help` |
+
+The expected plant cost is scaled, not measured, until the next nightly runs it.

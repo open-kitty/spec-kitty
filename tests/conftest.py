@@ -449,6 +449,20 @@ def _default_events_ledger(request: pytest.FixtureRequest, monkeypatch: pytest.M
     yield from default_events_ledger(request, monkeypatch, _default_events_stub, _TESTS_ROOT)
 
 
+@pytest.fixture(autouse=True)
+def _forget_recorded_ledgers() -> Iterator[None]:
+    """Drop the ledgers a test wrote through the status seam and no command settled.
+
+    Core remembers them per process and commits them when the next command ends. In the shared
+    test process that is another test's command, which then prints a warning about a repository
+    that is gone after its own output, for example after its ``--json`` line.
+    """
+    yield
+    custody = sys.modules.get("specify_cli.services.ledger_custody")
+    if custody is not None:
+        custody._recorded.clear()
+
+
 @pytest.fixture
 def canonical_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The one canonical ``SPEC_KITTY_HOME`` pin for tests (#3121).

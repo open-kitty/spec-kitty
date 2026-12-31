@@ -34,10 +34,6 @@ import pytest
 
 from tests._perf_helpers import (
     IN_PROCESS_SAMPLE_RUNS,
-    OWNED_CHECKOUT_RATIO_LIMIT,
-    OWNED_LOWEST_CLEAN_RATIO,
-    OWNED_PLANT_MAX_FRACTION_OF_FLOOR,
-    OWNED_PLANT_MIN_FRACTION_OF_FLOOR,
     SAMPLE_RUNS,
     STARTUP_LOWEST_CLEAN_RATIO,
     STARTUP_PLANT_MAX_FRACTION_OF_CLEAN,
@@ -66,7 +62,6 @@ TESTS_ROOT = REPO_ROOT / "tests"
 AUTHORITY_FILE = TESTS_ROOT / "_perf_helpers.py"
 THIS_FILE = Path(__file__).resolve()
 OWNED_PERFORMANCE_FILES = (
-    "tests/performance/test_owned_checkout_perf.py",
     "tests/performance/test_cli_startup_budget_4409.py",
     "tests/performance/test_cli_startup_agent_commands_freshness.py",
 )
@@ -320,27 +315,17 @@ def test_with_plant_puts_the_plant_directory_first_and_keeps_the_existing_path(t
 
 
 def test_the_limits_and_plant_bounds_are_sane_numbers() -> None:
-    assert 1.0 < OWNED_CHECKOUT_RATIO_LIMIT < 5.0
     assert STARTUP_RATIO_LIMIT > 1.0
     assert WARM_LEAF_RATIO_LIMIT > 1.0
-    assert 0.0 < OWNED_PLANT_MIN_FRACTION_OF_FLOOR < OWNED_PLANT_MAX_FRACTION_OF_FLOOR
     assert 0.0 < STARTUP_PLANT_MIN_FRACTION_OF_CLEAN < STARTUP_PLANT_MAX_FRACTION_OF_CLEAN
 
 
-def test_the_owned_plant_band_always_detects_and_still_bounds_the_limit() -> None:
-    """An in-band owned plant is detected at the limit and not at a limit about 60 percent wider (#5753).
+def test_the_startup_plant_band_always_detects_and_still_bounds_the_limit() -> None:
+    """An in-band start-up plant multiplies the clean ratio by ``1 + fraction`` (#5753).
 
-    Detection needs ``clean ratio + cost fraction > limit``. The lower edge must
-    clear that at the lowest clean ratio ever seen; the upper edge sets the widest
+    The lower edge must be detected at the lowest clean ratio seen; the upper edge sets the widest
     limit an in-band plant would still catch.
     """
-    assert OWNED_LOWEST_CLEAN_RATIO + OWNED_PLANT_MIN_FRACTION_OF_FLOOR > OWNED_CHECKOUT_RATIO_LIMIT
-    widest_detected_limit = OWNED_LOWEST_CLEAN_RATIO + OWNED_PLANT_MAX_FRACTION_OF_FLOOR
-    assert widest_detected_limit < 1.6 * OWNED_CHECKOUT_RATIO_LIMIT
-
-
-def test_the_startup_plant_band_always_detects_and_still_bounds_the_limit() -> None:
-    """An in-band start-up plant multiplies the clean ratio by ``1 + fraction``; same two edges as the owned band (#5753)."""
     assert STARTUP_LOWEST_CLEAN_RATIO * (1 + STARTUP_PLANT_MIN_FRACTION_OF_CLEAN) > STARTUP_RATIO_LIMIT
     widest_detected_limit = STARTUP_LOWEST_CLEAN_RATIO * (1 + STARTUP_PLANT_MAX_FRACTION_OF_CLEAN)
     assert widest_detected_limit < 1.6 * STARTUP_RATIO_LIMIT
@@ -439,7 +424,7 @@ def test_no_test_file_that_times_a_cli_spawn_defines_its_own_numeric_limit() -> 
     assert not offenders, f"start-up limits must live in tests/_perf_helpers.py, not beside the test: {offenders}"
 
 
-def test_the_scan_covers_the_three_owned_performance_files() -> None:
+def test_the_scan_covers_the_owned_performance_files() -> None:
     scanned = {path.relative_to(REPO_ROOT).as_posix() for path in _timing_spawning_test_files()}
     missing = [name for name in OWNED_PERFORMANCE_FILES if name not in scanned]
     assert not missing, f"the single-authority scan no longer reaches {missing}"
@@ -447,7 +432,7 @@ def test_the_scan_covers_the_three_owned_performance_files() -> None:
 
 def test_the_authority_module_defines_the_limits_the_scan_protects() -> None:
     defined = module_level_limit_definitions(AUTHORITY_FILE.read_text(encoding="utf-8"))
-    assert {"OWNED_CHECKOUT_RATIO_LIMIT", "STARTUP_RATIO_LIMIT", "WARM_LEAF_RATIO_LIMIT"} <= set(defined)
+    assert {"STARTUP_RATIO_LIMIT", "WARM_LEAF_RATIO_LIMIT"} <= set(defined)
 
 
 _PLANTED_LIMIT_SOURCE = """\
