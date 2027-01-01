@@ -173,8 +173,10 @@ member or changed a meaning.
   undertaking recorded (`DefinitionRecord`: `id`, `artefactId`, `provenance`, relation `content`) and its
   `expectations` (`Expectation`), one per artefact declaration of that definition, in its order: `key`, `class`,
   `pathPattern`, `blocking`, `step`, `direction`, `template`, `held`, `heldTruncated`, relation `template`.
+- Bounds: at most the first 512 declarations are listed, and one whose `key` or `pathPattern` is longer than 256
+  characters is left out.
 - The definition is read from the undertaking's own material at the source, and from nowhere else. An undertaking
-  that recorded none, more than one, or one that cannot be understood is answered `definition: null` with no
+  that recorded none, more than one, one that cannot be understood or one over 2 MiB is answered `definition: null` with no
   expectations, `200`. At a `revision` the answer is what was recorded then.
 - `DefinitionProvenance` (`source`, `activation`, `revision`, `governanceFingerprint`, `sourceFingerprint`, `pack`,
   `lifecyclePack`, `sha256`) is as recorded, not verified by this service.

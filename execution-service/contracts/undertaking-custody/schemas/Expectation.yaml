@@ -19,7 +19,8 @@ properties:
     description: >-
       Where the definition expects the artefact, as declared: a glob in which `*` matches within one
       segment and `**` any number of segments, and a trailing `/` names everything below a
-      directory. The service reads it relative to the undertaking, as an `artefactId` is.
+      directory. The service reads it relative to the undertaking, as an `artefactId` is. It matches
+      `?`, `[...]` and a leading `./` literally, so the presence check of Core can differ.
   blocking:
     type: boolean
     description: Whether the definition declares the artefact as blocking; false when the declaration does not say.
@@ -47,7 +48,8 @@ properties:
       $ref: ArtefactId.yaml
     description: >-
       The artefacts the undertaking holds at the source that the pattern names, by `artefactId`, at
-      most 200. Empty when it holds none: what the definition expects is not there yet.
+      most 200. Empty when the service found none at this source: the artefact may not exist yet,
+      may be on another branch, or be named in a way `pathPattern` matches literally here.
   heldTruncated:
     type: boolean
     description: Whether the undertaking holds more such artefacts than `held` names.
