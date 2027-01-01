@@ -780,6 +780,12 @@ class RecordRevisionTest {
     // As after the remote renamed its default and `git fetch --prune`: HEAD names a branch that is gone.
     git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/master");
     assertNothingIsWritten(main, before);
+    // Another remote whose HEAD is there does not say what the first one's default is now.
+    git.remote("upstream");
+    git.ref("refs/remotes/upstream/trunk", main);
+    git.symbolicRef("refs/remotes/upstream/HEAD", "refs/remotes/upstream/trunk");
+    assertNothingIsWritten(main, before);
+    git.deleteRef("refs/remotes/upstream/HEAD");
 
     // Made known while the service runs, it is known to the next request; taken away again, so is that.
     git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/main");

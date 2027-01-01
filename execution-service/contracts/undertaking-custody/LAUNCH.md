@@ -96,9 +96,9 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   branch at all**: every write is refused 403 `ref_protected`, with a detail
   that says why, and no answer carries a `record-revision` relation. That is so
   in a repository with no remote, in one whose remote has no `HEAD` (after
-  `git init`, `git remote add` and `git push -u`), where `HEAD` names a branch
-  that is not there (after the remote renamed its default and
-  `git fetch --prune`), and from the moment that `HEAD` is removed while the
+  `git init`, `git remote add` and `git push -u`), where the `HEAD` of any
+  remote names a branch that is not there (after the remote renamed its default
+  and `git fetch --prune`), and from the moment that `HEAD` is removed while the
   service runs: the question is asked again on every request. **One case cannot
   be detected locally:** a `HEAD` that is out of date while the branch it names
   still exists protects that old branch and not the new default, until

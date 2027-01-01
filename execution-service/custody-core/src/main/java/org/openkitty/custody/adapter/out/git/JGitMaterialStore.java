@@ -285,7 +285,7 @@ public final class JGitMaterialStore implements MaterialStore {
         }
       }
       tips.removeIf(tip -> unreadable.contains(tip.ref()));
-      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), Map.copyOf(aliases), derived().extent);
+      return new Refs(tips, List.copyOf(defaults), defaultRemote, branches.containsAll(remoteHeads.values()), List.copyOf(unreadable), Map.copyOf(aliases), derived().extent);
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
     }
