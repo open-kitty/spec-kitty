@@ -20,12 +20,13 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shlex
 
 from kernel.git import GitCommandError, is_object_id, status_entries
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.errors import StructuredError
 from specify_cli.core.local_operator import local_actor
-from specify_cli.core.paths import MissionMetaReadError, get_main_repo_root, load_meta_fail_closed
+from specify_cli.core.paths import MissionMetaReadError, get_main_repo_root, get_status_read_root, is_worktree_context, load_meta_fail_closed
 from specify_cli.git.destructive_guard import (
     DISCARD_INTENT,
     DestructiveOpRefused,
@@ -50,6 +51,7 @@ from rich.text import Text
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
+from specify_cli.cli.commands._owned_checkout import owned_checkout_option, resolve_owned_op_record_root
 from specify_cli.cli.commands.mission_type_record import record_mission_type
 from runtime.next.definition_notices import notice_lines, notices_for
 from runtime.next.mission_definition import (
@@ -1973,6 +1975,12 @@ def show_mission_type(
 # ---------------------------------------------------------------------------
 
 
+_ADD_OWNED_CHECKOUT_HELP = (
+    "Supply the definition to an owned checkout, for a Mission created there with the same flag: a linked checkout of this repository. "
+    "Refuses the repository root checkout, coordination worktrees and lane worktrees."
+)
+
+
 @app.command("add")
 def add_mission_type(
     source: Path = typer.Argument(
@@ -1992,6 +2000,7 @@ def add_mission_type(
             "an asset guard is recorded but its move is refused as unauthorised."
         ),
     ),
+    owned_checkout: Annotated[Path | None, owned_checkout_option(help=_ADD_OWNED_CHECKOUT_HELP)] = None,
     json_output: bool = typer.Option(False, "--json", help="Output as JSON."),
 ) -> None:
     """Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).
@@ -2005,12 +2014,17 @@ def add_mission_type(
     beside its ``missions/``: name the pack root and ``--mission-type <id>`` to supply
     the type with them (``mission-type add <pack-root> --mission-type software-dev``).
 
+    Without ``--owned-checkout`` the definition goes to the repository root checkout, also when
+    the command runs in a linked worktree; the output names the checkout.
+
     Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.
     """
     from specify_cli.core.execution_grants import supply_record
     from specify_cli.core.governance_provider import GovernanceRefusal, local_definition_refusal
 
-    project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
+    primary_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
+    owned_root = resolve_owned_op_record_root(primary_root, owned_checkout, cwd=Path.cwd(), json_output=json_output)
+    project_root = owned_root or primary_root
     with json_output_guard(json_output):
         try:
             governed = local_definition_refusal(project_root, "mission-type add")
@@ -2037,13 +2051,31 @@ def add_mission_type(
             }
             for item in placed
         ]
-        console.emit_json({"ok": True, "supplied": rows})
+        console.emit_json({"ok": True, "checkout": str(project_root), "supplied": rows})
         return
     granted = " – its assets may run in this project" if trust_assets else ""
     for item in placed:
         console.print(f"Supplied Mission Type [cyan]{escape(item.id)}[/cyan] – {escape(item.title)} (.kittify/mission-types/{item.id}/){granted}")
         for line in notice_lines(item):
             console.print(f"[yellow]{escape(line)}[/yellow]")
+    if owned_root is None:
+        options = (["--mission-type", mission_type] if mission_type else []) + (["--trust-assets"] if trust_assets else [])
+        _print_written_to_root_checkout(project_root, [str(source), *options])
+
+
+def _print_written_to_root_checkout(project_root: Path, arguments: list[str]) -> None:
+    """Say so when ``add`` ran in a linked worktree and wrote to the repository root checkout (#8864)."""
+    from specify_cli.core.mission_creation_roots import worktree_that_can_own_a_mission
+
+    if not is_worktree_context(Path.cwd()) or get_status_read_root(Path.cwd()).resolve() == project_root:
+        return  # the root checkout itself, or a worktree that is the only initialised checkout
+    console.print(f"Written to the repository root checkout: {escape(str(project_root))}", soft_wrap=True)
+    here = worktree_that_can_own_a_mission(Path.cwd())
+    if here is None:
+        return
+    console.print("A Mission created in this worktree does not read it there. To supply this worktree, run:", soft_wrap=True)
+    command = shlex.join(["spec-kitty", "mission-type", "add", *arguments, "--owned-checkout", str(here)])
+    console.print(f"  {escape(command)}", soft_wrap=True)
 
 
 # ---------------------------------------------------------------------------

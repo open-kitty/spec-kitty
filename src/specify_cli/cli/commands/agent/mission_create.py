@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn, cast
 from mission_runtime import MissionTopology
 from specify_cli.cli.console import console
 import typer
+from rich.markup import escape
 
 from specify_cli.cli.commands._owned_checkout import OwnedCheckoutOption, owned_refusal_payload
 from specify_cli.cli.selector_resolution import resolve_selector
@@ -577,7 +578,7 @@ def _emit_create_core_error_and_exit(
                 error_payload["error_code"] = exc.error_code
             _emit_json(error_payload)
         else:
-            console.print(f"[bold red]Error:[/bold red] {error_msg}", soft_wrap=True)
+            console.print(f"[bold red]Error:[/bold red] {escape(error_msg)}", soft_wrap=True)
             _print_worktree_navigation_hint(mission_slug, error_msg)
     elif isinstance(exc, (MissionDefinitionError, GovernanceRefusal)):
         # No runnable Mission Type definition (none supplied, or one the executor
@@ -586,7 +587,7 @@ def _emit_create_core_error_and_exit(
         if json_output:
             _emit_json({"error_code": exc.error_code, "error": str(exc)})
         else:
-            console.print(f"[bold red]Error:[/bold red] {exc}")
+            console.print(f"[bold red]Error:[/bold red] {escape(str(exc))}", soft_wrap=True)
     else:
         if json_output:
             _emit_json({"error": str(exc)})
@@ -616,7 +617,9 @@ def _mint_owned_create_root(
     before any of those phases, so a claim is validated -- or refused -- before
     a single git command touches the claimed path.
 
-    Returns ``None`` when no claim was given (``owned_checkout is None``).
+    Returns ``None`` when no claim was given (``owned_checkout is None``), and
+    refuses that case from a linked worktree here as well (#8866): every later
+    phase would act on the repository root checkout before core refuses it.
     With a claim: fails closed with the SAME typed ``MissionCreationError``
     the unowned-create path uses when ``repo_root`` could not be located
     (HIGH-3 fix-cycle-1); otherwise mints via WP02's
@@ -625,11 +628,16 @@ def _mint_owned_create_root(
     :func:`_emit_create_core_error_and_exit`, so the ``--json`` envelope is
     byte-identical to the funnel's own classification of the same errors.
     """
-    if owned_checkout is None:
-        return None
-
     from specify_cli.core.mission_creation import MissionCreationError
+    from specify_cli.core.mission_creation_roots import refuse_worktree_context
     from specify_cli.core.owned_mission import resolve_owned_create_root
+
+    if owned_checkout is None:
+        try:
+            refuse_worktree_context(Path.cwd().resolve())
+        except MissionCreationError as exc:
+            _emit_create_core_error_and_exit(exc, mission_slug=mission_slug, json_output=json_output)
+        return None
 
     if repo_root is None:
         _emit_create_core_error_and_exit(

@@ -878,7 +878,7 @@ def _emit_validate_only_report(
             dependency_graph=wp_dependencies,
             ownership_manifests=wp_manifests,
             mission_slug=mission_slug,
-            target_branch=_mf._resolve_merge_target_branch(planning_dir, target_branch) if owned else target_branch,
+            target_branch=_mf._resolve_merge_target_branch(planning_dir, target_branch, owned=True) if owned else target_branch,
             wp_bodies=wp_bodies,
             mission_id=mission_id,
             previous_lanes=read_lanes_json(planning_dir),

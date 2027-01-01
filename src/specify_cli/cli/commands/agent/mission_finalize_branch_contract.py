@@ -85,8 +85,13 @@ def _resolve_target_branch(
     raise typer.Exit(1)
 
 
-def _resolve_merge_target_branch(primary_dir: Path, planning_branch: str) -> str:
-    """Resolve final landing without conflating it with planning placement."""
+def _resolve_merge_target_branch(primary_dir: Path, planning_branch: str, *, owned: bool) -> str:
+    """Resolve final landing without conflating it with planning placement.
+
+    A PR-bound Mission, and an ``owned`` one, whose planning branch is the branch its
+    checkout is on (#8865), lands on the target it declares; any other Mission lands
+    where it was planned.
+    """
 
     from specify_cli.cli.commands.agent import mission_finalize as _mf
 
@@ -96,7 +101,7 @@ def _resolve_merge_target_branch(primary_dir: Path, planning_branch: str) -> str
         return explicit_target.strip()
 
     declared_target = meta.get("target_branch")
-    if meta.get("pr_bound") and isinstance(declared_target, str) and declared_target.strip() and declared_target.strip() != planning_branch:
+    if (owned or meta.get("pr_bound")) and isinstance(declared_target, str) and declared_target.strip() and declared_target.strip() != planning_branch:
         return declared_target.strip()
     return planning_branch
 

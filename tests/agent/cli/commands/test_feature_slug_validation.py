@@ -11,6 +11,12 @@ pytestmark = pytest.mark.git_repo
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _outside_the_checkout(tmp_path, monkeypatch):
+    """Create refuses a linked worktree, and the suite may run in one."""
+    monkeypatch.chdir(tmp_path)
+
+
 def test_mission_slug_with_spaces_rejected():
     """Feature slugs with spaces should be rejected."""
     # Arrange

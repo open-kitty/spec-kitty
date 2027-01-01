@@ -176,6 +176,29 @@ def test_owned_non_pr_and_commit_to_target_controls(checkouts, monkeypatch, prot
         assert json.loads((mission / "lanes.json").read_text(encoding="utf-8"))["target_branch"] == "codex/owned"
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_owned_mission_on_its_own_branch_keeps_its_declared_landing_without_pr_bound(pr_bound_checkouts, monkeypatch, explicit):
+    """#8865: an owned create never records ``pr_bound``; its lanes and work packages must still name the real target."""
+    primary, owned, sibling = pr_bound_checkouts
+    mission = owned / "kitty-specs" / SLUG
+    meta = json.loads((mission / "meta.json").read_text(encoding="utf-8"))
+    del meta["pr_bound"]
+    (mission / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    git(owned, "commit", "-qam", "fixture: a Mission create did not mark PR-bound")
+    monkeypatch.chdir(sibling if explicit else owned)
+
+    result = invoke("finalize-tasks", owned, opt_in=explicit)
+
+    assert result.exit_code == 0, result.output
+    lanes = json.loads((mission / "lanes.json").read_text(encoding="utf-8"))
+    assert (lanes["mission_branch"], lanes["target_branch"]) == (PLANNING, "main")
+    work_package = (mission / "tasks" / "WP01-test.md").read_text(encoding="utf-8")
+    assert f"planning_base_branch: {PLANNING}\n" in work_package
+    assert "merge_target_branch: main\n" in work_package
+    accepted = invoke("accept", owned)
+    assert "target branch mismatch" not in accepted.output
+
+
 def test_validated_owned_path_never_calls_legacy_recovery(pr_bound_checkouts, monkeypatch):
     from specify_cli.cli.commands.agent import mission_finalize
 

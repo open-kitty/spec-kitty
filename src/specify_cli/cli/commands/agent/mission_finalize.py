@@ -843,7 +843,7 @@ def _run_finalize_branch_setup(
             target_branch_override=target_branch_override,
             json_output=json_output,
         )
-    merge_target_branch = _resolve_merge_target_branch(ctx.primary_dir, target_branch)
+    merge_target_branch = _resolve_merge_target_branch(ctx.primary_dir, target_branch, owned=ctx.owned is not None)
     if ctx.owned is None:
         _preflight_recovered_pr_bound_contract(
             ctx.repo_root,
