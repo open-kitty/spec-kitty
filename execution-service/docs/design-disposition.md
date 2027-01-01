@@ -2,7 +2,7 @@
 title: "Undertaking custody, first increment: design disposition"
 description: "What the first increment of the execution service is, the decisions taken to build it, and what stays open."
 doc_status: draft
-updated: 2026-12-30
+updated: 2027-01-01
 type: Explanation
 audience: maintainers of Core, Events and Charter; consumers who evaluate the candidate contract
 ---
@@ -31,6 +31,13 @@ resident loopback service that answers, over a published HTTP contract:
 It decides no progression, holds no governance, and records no facts. Status and
 history stay with Events; definitions and governance stay with Charter.
 
+**Since 1 January 2027 (Operation Second Light)** the same service also
+**records a revision** of an undertaking's artefacts, only when its launcher
+starts it with `--writes` (D17, below). Everything this page says about a
+service that writes nothing is about the default start, and stays true of it:
+without `--writes` no object, ref, lock or file is written, and nothing that
+could write is constructed.
+
 The consumer evidence is Ocelle Studio's
 ([spec-kitty-events#455](https://github.com/open-kitty/spec-kitty-events/issues/455),
 [discussion #20](https://github.com/orgs/open-kitty/discussions/20)).
@@ -58,6 +65,7 @@ reserves for the Architect; the build does not wait for it.
 | D14 | **Hexagonal packages under `org.openkitty.custody`** (Operator, 30 December 2026: the root package stays `org.openkitty`): `domain` (the answers, the current-state rule, eligibility), `application` (the use cases, `port/in`, `port/out`), `adapter/out/git` (JGit), `adapter/out/mission` (the only code that knows where a Mission keeps its files), `adapter/out/workingtree`, `adapter/in/http`, `launch`, `config`. One ArchUnit test pins it. | The Events services' structure. The rules pinned are the ones whose breach would cost something: a domain that needs a framework, a second place that knows Core's directory layout, transport shapes in the domain. | Packages are names; the two Gradle modules already keep the domain free of Spring at compile time. |
 | D15 | **The API is REST with hypermedia (HATEOAS)** (Operator, 30 December 2026), in the pattern of Charter's ADR-0007: one `Link`/`Links` component, `_links` on every resource, an API root at `GET /api/v1`, and RFC 8288 `Link` headers on the raw content answers. A consumer follows links and builds no URL. | One pattern across the services. A consumer no longer needs to know which selector pins a listing to its source; the links carry it. | The link relations are contract; removing one is a breaking change. |
 | D16 | **Expectations are passed through from the definition the undertaking recorded, and from no other** (1 January 2027). `GET .../expectations` answers every artefact declaration of that definition with the step that declares it, the recorded template it names and the artefacts its pattern names at the source. See below. | Consumers (a Studio, Core's CLI) need to know what an undertaking is expected to hold and from which template without knowing Core's layout. Wayfinder's ruling of 21 December 2026 (definition continuity): running work continues under the definition recorded when it was established. | The port method `Arrangement.definitionOf` and one parser in the Mission-layout adapter. |
+| D17 | **A write is one commit on a local branch the consumer names, by compare-and-swap on the revision it read; off unless the launcher opts in (`--writes`)** (1 January 2027). `POST .../revisions`. The default branch and the branches the launcher names are protected. See below. | Git stays the only store (D4) and the revision stays the commit (D8), so a written revision is read back by every route there already is. Custody enforces identity, containment, eligibility, the compare-and-swap and a truthful outcome; it does not decide on which branch material belongs, which no definition declares (D16). | One out-port (`MaterialWriter`), one adapter class, one operation of a candidate contract. Nothing read depends on it. |
 
 ### What "current" means (D9)
 
@@ -305,6 +313,234 @@ answers what it declares.
   path over 256 characters is passed over, other text is cut at 512
   characters; `held` names at most 200 artefacts. The answer is kept by the
   undertaking's tree id (D10).
+- **Matching has a budget of work, not of time.** Patterns and artefact names
+  are committed content, and 512 patterns against tens of thousands of long
+  names is more work than an answer may cost: without a bound such a
+  definition made the expectations and the artefact listing never answer.
+  One computed answer (one expectations answer, one artefact listing) may
+  spend 50 000 000 matcher steps, a step being one character or path segment
+  compared; a definition of ordinary size uses thousands. When the budget is
+  spent the answer stops matching and says so: the declaration it was at and
+  every later one are `heldTruncated: true` (with what was found until then,
+  which for the later ones is nothing), and `kind` is `null` for the artefact
+  it was at and every later one. Truncated never means "holds none". There is
+  no deadline by the clock, so the same material gives the same answer on
+  every machine, and the truncated answer is kept by tree id like any other.
+  Many requests for the same tree at once compute it once: the others wait
+  for the first (`Lru.once`).
+
+### Recording a revision (D17)
+
+**What it is.** One operation, `POST /undertakings/{undertakingId}/revisions`,
+on an instance started with `--writes`. The request names a local branch
+(`ref`), the revision the consumer read there (`expectedRevision`), an author,
+a message, and 1 to 64 artefacts, each with its whole new content: inline, or
+as the working draft of a named working place (`fromWorkspace`). The answer
+(`201`, `RevisionReceipt`) names the new revision, what it did to each
+artefact, and what became of the files of each working place that has the
+branch checked out.
+
+**Both directions of Wayfinder Q6 are served**, and neither is chosen over the
+other. Inline content is the direction in which performers write *through*
+custody. `fromWorkspace` is the direction in which a performer writes in a
+working place and custody *ingests* what it wrote. Which of the two Core's
+performers use is not decided here.
+
+**What custody enforces, and what it leaves.**
+
+- *Identity.* The branch's tip must hold the undertaking, exactly once: the
+  refusals of a read at a `ref` apply unchanged.
+- *Containment.* An artefact id is relative to the undertaking's directory and
+  cannot leave it. In the tip's tree every existing segment on the way must be
+  a directory and an existing target a regular file: nothing is written
+  through or onto a committed symbolic link, a submodule or a folder. A new
+  name that Git refuses on some platform (another spelling of `.git`, a
+  Windows device name, a trailing dot) is refused on all of them. So is a new
+  name longer than 255 bytes of UTF-8, which no common file system can check
+  out, and a new name that is the name of an existing entry of the same tree
+  but for case or Unicode composition, which macOS and Windows would check out
+  as one file. The comparison is NFC, then upper and lower case in the root
+  locale: an approximation of full case folding, not the table of any one
+  file system. Ids of one request are compared the same way.
+- *Eligibility.* What a listing would not serve is not written (dot segments,
+  credential-like names, Events' archived records), nor text over 2 MiB or
+  bytes that are no UTF-8 text. Two more files are served and not written
+  (`artefact_not_writable`): the record that establishes the undertaking
+  (`undertaking_record`) and everything of the definition it recorded
+  (`recorded_definition`). Establishing an undertaking and its definition is
+  its creator's act (Wayfinder's ruling on definition continuity), not an
+  artefact edit; the arrangement adapter names those files, as it names every
+  other (D14). A name that a rule protects is protected under every spelling
+  that folds to it after NFKC and case folding (`miſſion-type/x`,
+  `ſtatus.json`, `META.JSON`, a full-width letter), and an id that folds to
+  no well-formed id is refused. The folding is applied to the credential-name
+  and Events-record rules on reads too: a committed file under such a spelling
+  was listed before and is withheld now. Nothing else about reads changed.
+- *Compare-and-swap.* The branch must be at `expectedRevision`. If it is not,
+  nothing is written and the answer carries where it is (`revision_conflict`,
+  `currentRevision`). The service never rebases, merges or retries: the
+  consumer reads again and decides anew. The comparison is on the branch's
+  tip, so it is coarse: a commit that touched other files conflicts too.
+- *Protection.* The default branch unless `--write-default-branch`, and the
+  branches `--protected-ref` names. A remote-tracking branch is never written,
+  nor a name that stands for another branch (a symbolic ref): what protects a
+  branch is its name, and no `record-revision` link is offered from either.
+  **Protection fails closed.** The default branch is known only through the
+  default remote's `HEAD` (or a bare repository's own). A service that was
+  not started with `--write-default-branch` and cannot tell the default
+  branch, asked at each request, refuses every write with `ref_protected` and
+  offers no `record-revision` link: a repository with no remote, one whose
+  remote has no `HEAD`, and one that lost it while the service ran. Guessing
+  (`main`, `master`, the checked-out branch) was rejected: a wrong guess
+  protects the wrong branch silently. `--write-default-branch` therefore
+  means "nothing is protected by default; the launcher names what is".
+- *Placement is the consumer's.* The service does not choose the branch. The
+  hypermedia says where a revision would not be refused outright
+  (`record-revision`, on an undertaking and on a listing read from a writable
+  local branch) and nothing about where it belongs.
+
+**The order of a write**, under one lock in the process (one write at a time),
+is the order of `git commit`:
+
+1. The branch is read again (D10). Not at `expectedRevision`: refused.
+2. The blobs, the trees and the commit are written. Each tree on the way is
+   rewritten entry by entry; every entry the request does not name is copied
+   as the bytes it was. The commit's parent is the tip, its author and
+   committer the identity given, its time now, its message the summary, the
+   body and the trailer `Recorded-By: undertaking-custody-api <version>`
+   (joined to the body's own trailers when it ends in some). Objects no ref
+   reaches are not material: a refusal after this point leaves them, as an
+   interrupted `git commit` does.
+3. The index of every working place that has this branch checked out is
+   locked (`index.lock`). A lock that is held, an index JGit cannot read (a
+   sparse index, a split index), or a merge conflict on a written path refuses
+   the whole write (`working_place_busy`) with the locks released. So does an
+   operation under way: `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` or
+   `BISECT_LOG` in a working place on the branch, or a rebase of the branch in
+   any working place (`rebase-merge/head-name`, `rebase-apply/head-name`).
+3a. **The drafts are looked for, with the locks held.** For each changed
+   artefact in each locked working place: a staged entry that is neither the
+   previous blob nor the new one, or a working file that is neither content,
+   is a draft (also a file deleted there, something that is no regular file
+   in its place or on the way to it, and a present file of a `skip-worktree`
+   entry). Unless the request says `onDraft: leave`, a draft refuses the
+   whole write with `draft_conflict` and the list of working places and
+   artefacts, before the branch moves. A working file that cannot be read, or
+   a platform that cannot write working files at all, refuses it with
+   `working_place_busy` whatever `onDraft` says. What is staged for an
+   artefact the request publishes from that very working place
+   (`fromWorkspace`) is not counted: the file is what its author asked to
+   record.
+4. **The branch is moved by compare-and-swap.** This is the one point of
+   truth: before it nothing a reader can see has changed, after it the
+   revision exists. When the move fails and the branch is somewhere else, it
+   is a `revision_conflict`. When it fails and the branch is still at the
+   expected revision (its lock is held, its directory cannot be written), or
+   the store took no new object, it is `store_busy`: nobody moved it, and
+   reading again would show the consumer nothing new.
+5. Each locked index takes the new blob for a written path **when its entry
+   was as the previous revision had it** (or absent, for a new path), with no
+   cached facts of the file, so that Git reads the file again. An entry that
+   held something else, a staged deletion included, is someone's staged work
+   and is left staged, now against the new revision.
+6. Each working file is brought along **only when it is clean**: its bytes are
+   those of the previous revision (or it is absent and there was none), or
+   they are those bytes with every line feed written as CR LF. It then holds
+   the new content (`updated`), with CR LF line endings in the second case. A
+   file that already holds the new content is left (`unchanged`: the draft
+   that was just recorded). A file that holds anything else is not touched and
+   is a draft against the new revision (`left_as_draft`), as is a path whose
+   index entry was left in step 5: after step 3a that is a draft the request
+   knowingly left, or a file that changed between 3a and here. An entry the
+   place does not have checked out (skip-worktree), and a place with no index
+   at all, is `not_checked_out`.
+
+**Why a draft refuses by default.** Leaving a differing file and advancing the
+index, which was the first design, turns the draft into a silent revert: the
+file was written against the previous revision, and after the move Git shows
+it as a plain change against the new one. `git commit -a` in that working
+place then records the old or half-written content over the recorded
+revision, with no conflict anywhere. Refusing first puts the decision where
+the knowledge is: the consumer publishes the draft, or leaves it knowingly.
+
+**Line endings.** The service reads no Git configuration (LAUNCH.md), so it
+cannot ask whether a checkout converts line endings. It measures: a file that
+is the previous content with every line ending a CR LF and no carriage return
+on its own is what `core.autocrlf=true` makes of a blob with line feeds, and
+is clean. The new content is written to it with CR LF, unless it holds a
+carriage return itself (Git leaves such content alone too). This is applied
+wherever the bytes say so, also in a repository that converts nothing, where
+a file changed only in its line endings is then overwritten with the new
+content in the same line endings. Filters, `ident` and working-tree encodings
+are not recognised; such a file is a draft.
+
+A failure in step 5 or 6 is never reported as a failed write: the revision
+exists. It is reported in the `201` as `not_updated` and logged by the class
+of what failed; errors are caught there too, not only exceptions. The residual
+window is `git commit`'s own: a process killed after step 4 and before step 5
+completes leaves the branch at the new revision, an index at the old one and a
+stale `index.lock`.
+
+**Working files are written as they are read** (D11): from the working tree's
+root one segment at a time by directory handle, never through a symbolic link,
+to a temporary file in the target's directory that is then moved over the
+target through the same handle. Nothing that is not a regular file is
+replaced. Two things fall short of that and are disclosed. The JDK cannot
+create a directory relative to an open one, so a missing directory is created
+by path, after checking that the path so far holds no link, and then entered
+by handle: a link put in the way in that instant gets an empty directory made
+where it points, and the file is not written. And between the comparison of a
+file and its replacement another writer's change to that file is lost, as it
+is under `git checkout`. On a platform without directory handles (Windows) no
+working file is written, so a write to a branch that a working place has
+checked out is refused there (`working_place_busy`) instead of leaving every
+file of it stale; a branch nobody has checked out is written as everywhere.
+
+**Receiving.** A request body is held whole (up to 8 MiB), with what is parsed
+from it, until its revision is recorded. At most two are received at once; a
+third waits two seconds and is answered `429 too_many_writes` unread, so that
+parallel bodies cannot exhaust the recommended 256 MB heap.
+
+**Who may write.** The loopback token, `--writes`, the protected branches and
+eligibility are the whole of it. One token covers reads and writes; there is
+no authorisation per actor, and the author is asserted by the caller and
+recorded as given, because the host's Git identity is deliberately hidden from
+the service (LAUNCH.md). The holder of the token is the operating-system user
+that runs the service, or someone it gave the endpoint file to; that user can
+commit with `git` under any name already.
+
+**Considered and not chosen.**
+
+- *The service chooses the destination from the undertaking's record* (its
+  `mission_branch`, or the current source of D9). Rejected: on which branch an
+  artefact belongs is not declared by any definition (D16); Core decides it in
+  code, in its placement seam. A second rule here would be a competing
+  authority for the same decision. The consumer names the branch, and Core
+  will name the one its seam resolves.
+- *A staging store* (drafts kept by the service until published). Rejected by
+  D4: a second store, with its own consistency and retention questions.
+- *Write working files only and leave the commit to `git`.* It would leave two
+  writers of history (this service's consumers and whoever then commits), and
+  no revision to answer a write with.
+- *Run `git commit`.* The service runs no program (LAUNCH.md), and a hook
+  would run with the service's authority on behalf of an asserted author.
+
+**Limits of this increment.** No deletion and no rename of an artefact; no
+partial edit (an artefact is written whole); no hooks, no signing, no push; no
+line-ending conversion on the way into the repository, and in a working place
+only the CR LF of `core.autocrlf` is recognised;
+the compare-and-swap is per branch, not per artefact; no idempotency key, so a
+request repeated after a lost answer is a `revision_conflict` and the consumer
+finds its revision by reading; the reflog of the branch records the move and
+the `HEAD` reflog of a working place does not (JGit writes it only for an
+update made through `HEAD`, and doing that would write whichever branch
+`HEAD` names at that instant); optional index extensions JGit
+does not know (the untracked cache) are dropped when it writes an index, which
+Git rebuilds; an index entry marked `assume-unchanged` is read like any
+other; a file that changes between the look for drafts and the move of the
+branch is reported afterwards, not refused; the name folding is an
+approximation, and a new name is compared with the entries of its own folder
+at the branch's tip only.
 
 ### Two guarantees, kept apart
 
@@ -339,9 +575,9 @@ otherwise; the service keeps no list of file kinds of its own.
 
 ## What is not built
 
-Remote mutation, publication, execution endpoints, a store of its own, a CLI
-verb in Core, authentication beyond the loopback token, Governed Operation
-records (Wayfinder Q9).
+Remote mutation (a push, a fetch), execution endpoints, a store of its own, a
+CLI verb in Core, authentication beyond the loopback token, authorisation per
+actor, deletion of an artefact, Governed Operation records (Wayfinder Q9).
 
 ## Open, disclosed
 
@@ -365,8 +601,15 @@ records (Wayfinder Q9).
 - **Repository content is untrusted.** `title`, `handle`, `author`, `summary`
   and the artefact bytes come from the repository. A consumer must escape them
   as it would any user-supplied text.
-- **Shallow and partial clones**: answers computed from history (supersession,
-  revisions) are cached by commit id; after a deepen they can stay stale until
-  the service restarts.
+- **Shallow clones**: answers computed from history (supersession, revisions)
+  are kept per extent of the history, which is the content of the repository's
+  `shallow` file, and are dropped when it changes (D9, "Both proofs are
+  answered from memory"), so a deepened repository is answered from its whole
+  history at the next request. An earlier version of this page said they could
+  stay stale until a restart; that was true of the first implementation and is
+  not of this one. **Partial clones** are not supported (above).
+- **Writes are not yet used by Core.** The operation of D17 exists and is
+  tested against real repositories; no Core command records through it, and
+  Core's own policy for protected branches is not yet passed at launch.
 - **Core as a consumer.** Not migrated in this increment. See
   [next extractions](./next-extractions.md).

@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, started without --writes, 1 January 2027.
+value:
+  type: about:blank
+  title: Forbidden
+  status: 403
+  detail: this service was started without writes; it records nothing
+  code: writes_disabled

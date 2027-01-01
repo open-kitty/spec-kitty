@@ -18,7 +18,11 @@ import org.openkitty.custody.domain.HandleLadder;
 import org.openkitty.custody.domain.Model.HandleAsked;
 import org.openkitty.custody.domain.Model.Holder;
 import org.openkitty.custody.domain.Model.MaterialState;
+import org.openkitty.custody.domain.Model.BroughtPlace;
+import org.openkitty.custody.domain.Model.RecordedArtefact;
 import org.openkitty.custody.domain.Model.Revision;
+import org.openkitty.custody.domain.Model.RevisionReceipt;
+import org.openkitty.custody.domain.Model.WriteTargets;
 import org.openkitty.custody.domain.Model.RevisionPage;
 import org.openkitty.custody.domain.Model.Source;
 import org.openkitty.custody.domain.Model.UndertakingDetail;
@@ -42,6 +46,8 @@ final class Bodies {
   private static final String UNDERTAKING = "undertaking";
   private static final String EXPECTATIONS = "expectations";
   private static final String TEMPLATE = "template";
+  private static final String RECORD_REVISION = "record-revision";
+  private static final String REVISIONS = "revisions";
 
   private Bodies() {}
 
@@ -62,7 +68,7 @@ final class Bodies {
     return body;
   }
 
-  static Map<String, Object> root(BuildIdentity build, boolean workingDrafts) {
+  static Map<String, Object> root(BuildIdentity build, boolean workingDrafts, boolean writes) {
     Map<String, Object> links = links();
     links.put(SELF, Hrefs.link(Hrefs.root()));
     links.put("undertakings", Hrefs.link(Hrefs.undertakings()));
@@ -74,6 +80,7 @@ final class Bodies {
     Map<String, Object> body = new LinkedHashMap<>();
     Map<String, Object> capabilities = new LinkedHashMap<>();
     capabilities.put("workingDrafts", workingDrafts);
+    capabilities.put("writes", writes);
     body.put("build", build(build));
     body.put("capabilities", capabilities);
     body.put(LINKS, links);
@@ -104,8 +111,11 @@ final class Bodies {
     return body;
   }
 
-  /** {@code workingDrafts}: whether the service reads working places; when it does not, nothing links to one. */
-  static Map<String, Object> summary(UndertakingSummary summary, boolean workingDrafts) {
+  /**
+   * {@code workingDrafts}: whether the service reads working places; when it does not, nothing links to one.
+   * {@code targets}: where it accepts a revision; the link to record one is there only when it would not be refused outright.
+   */
+  static Map<String, Object> summary(UndertakingSummary summary, boolean workingDrafts, WriteTargets targets) {
     String id = summary.undertakingId();
     Map<String, Object> links = links();
     links.put(SELF, Hrefs.link(Hrefs.undertaking(id)));
@@ -115,6 +125,7 @@ final class Bodies {
     if (workingDrafts) {
       links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
     }
+    summary.source().filter(targets::accepts).ifPresent(writable -> links.put(RECORD_REVISION, Hrefs.link(Hrefs.recordRevision(id))));
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("undertakingId", id);
     body.put("arrangement", summary.arrangement());
@@ -128,21 +139,21 @@ final class Bodies {
     return body;
   }
 
-  static Map<String, Object> detail(UndertakingDetail detail, boolean workingDrafts) {
-    Map<String, Object> body = summary(detail.summary(), workingDrafts);
+  static Map<String, Object> detail(UndertakingDetail detail, boolean workingDrafts, WriteTargets targets) {
+    Map<String, Object> body = summary(detail.summary(), workingDrafts, targets);
     Object links = body.remove(LINKS);
     body.put("holders", detail.holders().stream().map(holder -> holder(detail.summary().undertakingId(), holder)).toList());
     body.put(LINKS, links);
     return body;
   }
 
-  static Map<String, Object> page(UndertakingPage page, int pageSize, Optional<String> cursor, boolean workingDrafts) {
+  static Map<String, Object> page(UndertakingPage page, int pageSize, Optional<String> cursor, boolean workingDrafts, WriteTargets targets) {
     Map<String, Object> links = links();
     Optional<String> handle = page.handle().map(HandleAsked::given);
     links.put(SELF, Hrefs.link(Hrefs.undertakings(pageSize, cursor, handle)));
     page.next().ifPresent(next -> links.put("next", Hrefs.link(Hrefs.undertakings(pageSize, Optional.of(next), handle))));
     Map<String, Object> body = new LinkedHashMap<>();
-    body.put("items", page.items().stream().map(summary -> summary(summary, workingDrafts)).toList());
+    body.put("items", page.items().stream().map(summary -> summary(summary, workingDrafts, targets)).toList());
     body.put("incompleteRefs", page.incompleteRefs());
     body.put("next", orNull(page.next()));
     body.put("handle", orNull(page.handle().map(Bodies::handle)));
@@ -157,7 +168,7 @@ final class Bodies {
     return body;
   }
 
-  static Map<String, Object> listing(ArtefactListing listing, Selector asked, boolean workingDrafts) {
+  static Map<String, Object> listing(ArtefactListing listing, Selector asked, boolean workingDrafts, WriteTargets targets) {
     String id = listing.undertakingId();
     Map<String, Object> links = links();
     links.put(SELF, Hrefs.link(Hrefs.artefacts(id, Pin.of(asked))));
@@ -168,6 +179,10 @@ final class Bodies {
     }
     if (workingDrafts) {
       links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
+    }
+    // Only where a revision can be recorded: the listing was read from a local branch this instance may write.
+    if (targets.accepts(listing.source())) {
+      links.put(RECORD_REVISION, Hrefs.link(Hrefs.recordRevision(id)));
     }
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("undertakingId", id);
@@ -185,7 +200,7 @@ final class Bodies {
     }
     // A working file that was never committed has no revisions.
     if (artefact.draft().filter(Change.ADDED::equals).isEmpty()) {
-      links.put("revisions", Hrefs.link(Hrefs.revisions(undertakingId, artefact.artefactId(), Pin.revision(source.revision()))));
+      links.put(REVISIONS, Hrefs.link(Hrefs.revisions(undertakingId, artefact.artefactId(), Pin.revision(source.revision()))));
     }
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("artefactId", artefact.artefactId());
@@ -341,6 +356,55 @@ final class Bodies {
     body.put("change", draft.change().wire());
     body.put("modifiedAt", orNull(draft.modifiedAt()));
     body.put(LINKS, links);
+    return body;
+  }
+
+  /** The receipt of a recorded revision: everything it links to is pinned to the new revision. */
+  static Map<String, Object> receipt(RevisionReceipt receipt) {
+    String id = receipt.undertakingId();
+    Pin there = Pin.revision(receipt.revision());
+    Map<String, Object> links = links();
+    links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(id, there)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("ref", receipt.ref());
+    body.put("revision", receipt.revision());
+    body.put("previousRevision", receipt.previousRevision());
+    body.put("committedAt", receipt.committedAt());
+    body.put(ARTEFACTS, receipt.artefacts().stream().map(artefact -> recorded(id, artefact, there)).toList());
+    body.put("workingPlaces", receipt.workingPlaces().stream().map(Bodies::brought).toList());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> recorded(String undertakingId, RecordedArtefact artefact, Pin there) {
+    Map<String, Object> links = links();
+    links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, artefact.artefactId(), there)));
+    links.put(REVISIONS, Hrefs.link(Hrefs.revisions(undertakingId, artefact.artefactId(), there)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("artefactId", artefact.artefactId());
+    body.put("contentHash", artefact.contentHash());
+    body.put("size", artefact.size());
+    body.put("change", artefact.change().wire());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> brought(BroughtPlace place) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("workspaceId", place.workspaceId());
+    body.put(
+        ARTEFACTS,
+        place.artefacts().stream()
+            .map(
+                artefact -> {
+                  Map<String, Object> one = new LinkedHashMap<>();
+                  one.put("artefactId", artefact.artefactId());
+                  one.put("outcome", artefact.outcome().wire());
+                  return one;
+                })
+            .toList());
     return body;
   }
 }

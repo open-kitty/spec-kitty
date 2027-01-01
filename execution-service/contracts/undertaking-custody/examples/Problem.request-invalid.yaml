@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Bad Request
+  status: 400
+  detail: the body has a member the contract does not name
+  code: request_invalid

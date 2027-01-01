@@ -135,4 +135,22 @@ class ContractRulesTest {
     }
     assertThat(examples).isGreaterThan(50);
   }
+
+  /** What a consumer sends is contract as much as what it is answered: a request body has examples, and they are valid. */
+  @Test
+  void everyRequestSchemaHasAnExampleAndEveryExampleSatisfiesItsSchema() {
+    int examples = 0;
+    for (Operation operation : operations()) {
+      for (Map.Entry<String, JsonNode> media : operation.node().path("requestBody").path("content").properties()) {
+        String what = operation.name() + " request " + media.getKey();
+        JsonNode given = media.getValue().path("examples");
+        assertThat(given.size()).as(what + ": at least one example").isPositive();
+        for (Map.Entry<String, JsonNode> example : given.properties()) {
+          assertThat(contract.errors(media.getValue().get("schema"), example.getValue().get("value").toString())).as(what + " example " + example.getKey()).isEmpty();
+          examples++;
+        }
+      }
+    }
+    assertThat(examples).isPositive();
+  }
 }

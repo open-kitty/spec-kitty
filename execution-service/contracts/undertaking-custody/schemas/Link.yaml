@@ -2,7 +2,8 @@ title: Link
 description: >-
   One hypermedia link, in the shape of Charter's Link (Charter ADR-0007). `href` is an absolute
   path under /api/v1, or an RFC 6570 template of one when `templated` is true. Every link of this
-  contract is followed with GET.
+  contract is followed with GET, but one: `record-revision` is the address a revision is posted to
+  (the `recordRevision` operation).
 type: object
 additionalProperties: false
 required: [href]

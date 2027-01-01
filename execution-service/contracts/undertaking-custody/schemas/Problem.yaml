@@ -25,8 +25,36 @@ properties:
     description: The stable code.
   reason:
     type: string
-    enum: [dot_segment, symbolic_link, credential_name, events_record, not_a_file, outside_undertaking]
-    description: Why an artefact is not eligible. Present only with `artefact_refused`.
+    enum: [dot_segment, symbolic_link, credential_name, events_record, not_a_file, outside_undertaking, undertaking_record, recorded_definition]
+    description: >-
+      Why an artefact is not eligible (with `artefact_refused`), or why it is not written as an
+      artefact (with `artefact_not_writable`: `undertaking_record` or `recorded_definition`).
+      Present only with those two codes.
+  currentRevision:
+    $ref: RevisionId.yaml
+    description: >-
+      The tip of the branch a write was refused on, read when it was refused. Present only with
+      `revision_conflict`.
+  drafts:
+    type: array
+    description: >-
+      The working places that have the branch checked out and hold a draft of an artefact the
+      refused revision changes, each with those artefacts. Present only with `draft_conflict`.
+    items:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, artefacts]
+      description: One working place and the artefacts it holds a draft of.
+      properties:
+        workspaceId:
+          $ref: WorkspaceId.yaml
+          description: The working place, as the workspaces route names it.
+        artefacts:
+          type: array
+          minItems: 1
+          items:
+            $ref: ArtefactId.yaml
+          description: The artefacts of the request, in its order, whose working file or staged entry there is a draft.
   candidates:
     type: array
     items:

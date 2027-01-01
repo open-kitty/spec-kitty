@@ -8,13 +8,18 @@ import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Content;
 import org.openkitty.custody.domain.Model.ExpectationListing;
 import org.openkitty.custody.domain.Model.RevisionPage;
+import org.openkitty.custody.domain.Model.RevisionReceipt;
+import org.openkitty.custody.domain.Model.RevisionRequest;
+import org.openkitty.custody.domain.Model.WriteTargets;
 import org.openkitty.custody.domain.Model.UndertakingDetail;
 import org.openkitty.custody.domain.Model.UndertakingPage;
 import org.openkitty.custody.domain.Model.WorkspaceListing;
 
 /**
- * Read-only undertaking custody, as its consumers use it: which undertakings the store holds, which artefacts each holds,
- * what an artefact says now or at a revision, and which revisions it has. Every refusal is a {@link CustodyException}.
+ * Undertaking custody, as its consumers use it: which undertakings the store holds, which artefacts each holds, what an
+ * artefact says now or at a revision, and which revisions it has; and, only in a service started with writes,
+ * {@link #record recording a revision}. Every other method reads and changes nothing. Every refusal is a
+ * {@link CustodyException}.
  */
 public interface UndertakingCustody {
 
@@ -49,6 +54,26 @@ public interface UndertakingCustody {
   RevisionPage revisions(String undertakingId, String artefactId, Selector selector, int limit, Optional<String> after);
 
   WorkspaceListing workspaces(String undertakingId);
+
+  /** Whether this instance records revisions at all. When it does not, {@link #record} is refused with {@code writes_disabled}. */
+  boolean writes();
+
+  /**
+   * Where this instance accepts a revision, read with the refs now: nowhere when it was started without writes, or when it
+   * protects the default branch and cannot tell which branch that is; else every local branch that is not protected and is
+   * no other name for a branch. It says where {@link #record} is not refused outright, not that it will succeed.
+   */
+  WriteTargets writeTargets();
+
+  /**
+   * Records one revision of the undertaking on the local branch the request names: a commit whose parent is the revision
+   * the consumer read, by compare-and-swap on the branch's tip. The consumer names the branch; custody does not decide
+   * where material belongs. Refused with {@code writes_disabled} unless the service was started with writes; refused, with
+   * nothing changed, when the branch is protected, is not at the expected revision, does not hold the undertaking exactly
+   * once, or when an artefact is not eligible or not writable. Once it returns the revision exists; what the receipt says
+   * of working places is what became of their files, and never makes the revision less recorded.
+   */
+  RevisionReceipt record(String undertakingId, RevisionRequest request);
 
   /** Which of {@code ref}, {@code revision} and {@code workspace} a request named; at most one. */
   record Selector(Optional<String> ref, Optional<String> revision, Optional<String> workspace) {

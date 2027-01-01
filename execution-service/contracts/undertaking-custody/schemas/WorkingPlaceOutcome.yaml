@@ -1,0 +1,39 @@
+title: WorkingPlaceOutcome
+description: >-
+  A working place that had the written branch checked out, and what became there of each artefact
+  the revision changed. The revision is recorded whatever this says.
+type: object
+additionalProperties: false
+required: [workspaceId, artefacts]
+properties:
+  workspaceId:
+    $ref: WorkspaceId.yaml
+    description: The working place, as the workspaces route names it.
+  artefacts:
+    type: array
+    description: One entry for each artefact the revision added or modified, in the request's order.
+    items:
+      type: object
+      additionalProperties: false
+      required: [artefactId, outcome]
+      description: What became of one artefact's file in the working place.
+      properties:
+        artefactId:
+          $ref: ArtefactId.yaml
+          description: The artefact.
+        outcome:
+          type: string
+          enum: [updated, unchanged, left_as_draft, not_checked_out, not_updated]
+          description: >-
+            `updated`: the file was as the previous revision had it (or absent, for a new artefact)
+            and now holds the new content. A file that is the previous content with every line
+            ending written as CR LF, as a checkout that converts line endings leaves it, counts as
+            such and is given the new content with CR LF line endings. `unchanged`: the file
+            already held the new content, as a draft that was recorded does. `left_as_draft`: the
+            file, or what was staged for it, was a draft and was left untouched; it is a draft
+            against the new revision, and committing it there puts it over what was recorded. Only
+            after `onDraft: leave`, or for a file that changed while the revision was recorded, or
+            for what was staged for an artefact published with `fromWorkspace`.
+            `not_checked_out`: the working place does not have the file checked out.
+            `not_updated`: the working place could not be brought along, because something failed
+            after the branch moved; Git shows the file there as changed against the new revision.

@@ -1,6 +1,9 @@
 .gradle/
 /build/
 /*/build/
+# The repository root ignores every "out" (IDE output); here it is a package name (adapter.out, port.out).
+!**/out/
+# IDE output of this build, which the line above would otherwise let in.
 /out/
 /*/out/
 *.class

@@ -61,6 +61,23 @@ class EligibilityTest {
     assertThat(Eligibility.safeSegment(null)).isFalse();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"\u017fecrets.yaml", "id_r\u017fa", "deploy.\uff50em", "API-TO\u212aEN.txt", "\uff0eenv"})
+  void aCredentialLikeNameIsOneUnderEverySpellingThatFoldsToIt(String name) {
+    assertThat(Eligibility.refusalByName(name)).hasValue(Eligibility.CREDENTIAL_NAME);
+  }
+
+  @Test
+  void namesThatAreOneFileWhereCaseIsFoldedOrCharactersComposedFoldToTheSame() {
+    assertThat(Eligibility.folded("Spec.MD")).isEqualTo(Eligibility.folded("spec.md"));
+    assertThat(Eligibility.folded("cafe\u0301.md")).isEqualTo(Eligibility.folded("caf\u00e9.md"));
+    assertThat(Eligibility.folded("STRASSE")).isEqualTo(Eligibility.folded("stra\u00dfe"));
+    assertThat(Eligibility.folded("spec.md")).isNotEqualTo(Eligibility.folded("spec-2.md"));
+    // A compatibility spelling is another file to a file system, and the same name to a rule.
+    assertThat(Eligibility.folded("\uff4deta.json")).isNotEqualTo("meta.json");
+    assertThat(Eligibility.foldedForRules("\uff2deta.j\u017fon")).isEqualTo("meta.json");
+  }
+
   @Test
   void theMediaTypeComesFromTheExtension() {
     assertThat(Eligibility.mediaType("spec.md")).isEqualTo("text/markdown");

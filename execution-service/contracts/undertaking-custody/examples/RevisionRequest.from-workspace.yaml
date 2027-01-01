@@ -1,0 +1,14 @@
+summary: "The request the service was sent on a scratch repository, 1 January 2027: one working draft recorded as the working place holds it, beside one artefact given inline."
+value:
+  ref: refs/heads/kitty/mission-demo
+  expectedRevision: b77bf9033c9809ee44e5267fade1534a89ad78df
+  message: "tasks: record the first work package"
+  author:
+    name: "A Performer"
+    email: "performer@example.invalid"
+  workspace: "19548527692e8d00"
+  changes:
+    - artefact: tasks/WP01.md
+      fromWorkspace: true
+    - artefact: plan.md
+      content: "# Plan\n\nRecorded while a draft exists.\n"

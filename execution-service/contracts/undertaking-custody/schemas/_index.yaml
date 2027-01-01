@@ -1,6 +1,7 @@
 files:
   - ApiRoot.yaml
   - Artefact.yaml
+  - ArtefactChange.yaml
   - ArtefactId.yaml
   - ArtefactListing.yaml
   - Build.yaml
@@ -23,15 +24,19 @@ files:
   - MaterialState.yaml
   - Problem.yaml
   - ProblemCode.yaml
+  - RecordedArtefact.yaml
   - Revision.yaml
   - RevisionId.yaml
   - RevisionPage.yaml
+  - RevisionReceipt.yaml
+  - RevisionRequest.yaml
   - Selection.yaml
   - Source.yaml
   - UndertakingDetail.yaml
   - UndertakingId.yaml
   - UndertakingPage.yaml
   - UndertakingSummary.yaml
+  - WorkingPlaceOutcome.yaml
   - Workspace.yaml
   - WorkspaceId.yaml
   - WorkspaceListing.yaml

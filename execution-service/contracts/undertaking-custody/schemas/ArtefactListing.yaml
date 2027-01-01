@@ -3,8 +3,11 @@ description: >-
   The eligible authored artefacts of an undertaking at one source. Relations: `self` (pinned to
   the source: `revision=` for committed material, `workspace=` for working material),
   `undertaking`, `expectations` (what the undertaking's recorded definition expects it to hold,
-  at the source asked for; absent in a working listing), and `workspaces` when the instance serves
-  working drafts.
+  at the source asked for; absent in a working listing), `workspaces` when the instance serves
+  working drafts, and `record-revision` (where a revision is posted to, with `source.ref` as its
+  `ref` and `source.revision` as its `expectedRevision`) only when the instance records revisions
+  and the listing was read from a local branch it may write: the current source or a `ref`, never
+  a `revision` or a `workspace`.
 type: object
 additionalProperties: false
 required: [undertakingId, source, artefacts, _links]
@@ -22,4 +25,4 @@ properties:
     description: The artefacts, by `artefactId`.
   _links:
     $ref: Links.yaml
-    description: '`self`, `undertaking`, `expectations` for committed material, and `workspaces` when working drafts are enabled.'
+    description: '`self`, `undertaking`, `expectations` for committed material, `workspaces` when working drafts are enabled, and `record-revision` when a revision can be recorded at the source.'

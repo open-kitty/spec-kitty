@@ -10,7 +10,12 @@ import java.util.Properties;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.openkitty.custody.adapter.out.git.JGitMaterialWriter;
+import org.openkitty.custody.adapter.out.workingtree.WorkingFileWriter;
 import org.openkitty.custody.adapter.out.workingtree.WorkingPlaces;
+import org.openkitty.custody.application.Custody.Writing;
+import org.openkitty.custody.launch.ServeOptions;
+import java.util.Optional;
 import org.openkitty.custody.application.Custody;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
 import org.openkitty.custody.application.port.out.Arrangement;
@@ -111,7 +116,19 @@ public class CustodyApplication {
     Arrangement arrangement = new MissionLayout(store);
     // Without the launcher's opt-in the working-tree adapter is not constructed: nothing can reach a working file.
     WorkingTrees workingTrees = runtime.launch().options().workingDrafts() ? new WorkingPlaces(store, arrangement) : WorkingTrees.DISABLED;
-    return new Custody(store, arrangement, workingTrees);
+    // Nor is anything that can write, without the launcher's other opt-in: the port is filled by nothing, and refuses.
+    ServeOptions options = runtime.launch().options();
+    Optional<Writing> writing =
+        options.writes()
+            ? Optional.of(
+                new Writing(
+                    new JGitMaterialWriter(runtime.launch().store()),
+                    new WorkingFileWriter(WorkingPlaces.supportedAt(options.root())),
+                    options.writeDefaultBranch(),
+                    options.protectedRefs(),
+                    Launcher.PROGRAM + " " + runtime.build().version()))
+            : Optional.empty();
+    return new Custody(store, arrangement, workingTrees, writing);
   }
 
   /**

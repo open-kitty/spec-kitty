@@ -4,7 +4,7 @@ description: >-
   changes only by starting the service again.
 type: object
 additionalProperties: false
-required: [workingDrafts]
+required: [workingDrafts, writes]
 properties:
   workingDrafts:
     type: boolean
@@ -14,3 +14,11 @@ properties:
       request with `workspace` answer 403 `working_drafts_disabled`, and no answer carries a
       `workspaces` relation or a link with `workspace=`. `true` (started with `--working-drafts`):
       uncommitted drafts are listed and served when a request names the workspace.
+  writes:
+    type: boolean
+    description: >-
+      Whether this instance records revisions. `false` (the default start): it writes nothing to the
+      repository or to any working tree, the `recordRevision` operation answers 403
+      `writes_disabled`, and no answer carries a `record-revision` relation. `true` (started with
+      `--writes`): a revision can be recorded on a local branch that is not protected; the
+      relation `record-revision` is on the answers read from such a branch.

@@ -3,7 +3,8 @@ description: >-
   The links of a resource: a map from a relation name to a Link. `self` is the answered resource.
   The relations each resource carries are named in its own description. A client must tolerate a
   relation it does not know, and must expect a relation to be absent when what it leads to does
-  not exist (no `next` on a last page, no `content` for a deleted artefact).
+  not exist (no `next` on a last page, no `content` for a deleted artefact, no `record-revision` where no revision
+  can be recorded).
 type: object
 x-open: relation-map
 additionalProperties:

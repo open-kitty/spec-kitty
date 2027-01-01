@@ -37,6 +37,13 @@ public interface Arrangement {
   /** Why the arrangement withholds an artefact that is otherwise eligible (another service's record); empty when it does not. */
   Optional<String> withheld(String artefactId);
 
+  /**
+   * Why an artefact that is served may not be written as an artefact; empty when it may. An arrangement keeps some of its
+   * files for another act than an artefact edit: the record that establishes the undertaking's identity, and the
+   * definition it recorded when it was created.
+   */
+  Optional<String> notWritable(String artefactId);
+
   /** What the undertaking's recorded definition calls its artefacts, read from the undertaking's own tree. */
   default Kinds kindsOf(String undertakingTreeId) {
     return definitionOf(undertakingTreeId).map(Definition::kinds).orElse(Kinds.NONE);
@@ -51,12 +58,50 @@ public interface Arrangement {
   /** The undertaking's directory in a working tree, relative to its root, when exactly one directory on disk holds the identity. */
   Optional<String> locateOnDisk(Path workingTreeRoot, String undertakingId);
 
-  /** What a definition calls an artefact; empty when it declares none. */
+  /**
+   * The work one answer may spend on matching artefact ids against a definition's patterns, counted in steps of the
+   * matcher: one per character or segment it compares. Patterns and names are repository content, and many long ones
+   * multiply; an answer stops matching when its budget is spent and says so, instead of never answering. There is no
+   * deadline by the clock: the same material gives the same answer on every machine.
+   */
+  final class Budget {
+    /** The steps one computed answer may spend. Matching a hundred artefacts against a definition's patterns takes thousands. */
+    public static final long STEPS = 50_000_000L;
+
+    private long left;
+
+    public Budget() {
+      this(STEPS);
+    }
+
+    public Budget(long steps) {
+      this.left = steps;
+    }
+
+    /** Spends steps; false when the budget does not cover them, and from then on. */
+    public boolean spend(long steps) {
+      if (left >= 0) {
+        left -= steps;
+      }
+      return left >= 0;
+    }
+
+    public boolean spent() {
+      return left < 0;
+    }
+  }
+
+  /** What a definition calls an artefact; empty when it declares none, or when the budget was spent before a name was found. */
   @FunctionalInterface
   interface Kinds {
-    Kinds NONE = artefactId -> Optional.empty();
+    Kinds NONE = (artefactId, budget) -> Optional.empty();
 
-    Optional<String> kindOf(String artefactId);
+    Optional<String> kindOf(String artefactId, Budget budget);
+
+    /** With a budget of its own: for one name, not for a listing. */
+    default Optional<String> kindOf(String artefactId) {
+      return kindOf(artefactId, new Budget());
+    }
   }
 
   /**
@@ -103,9 +148,9 @@ public interface Arrangement {
     }
   }
 
-  /** Whether an artefact id is one a declaration's pattern names. */
+  /** Whether an artefact id is one a declaration's pattern names; false, too, when the budget was spent before it could be told. */
   @FunctionalInterface
   interface Matcher {
-    boolean matches(String artefactId);
+    boolean matches(String artefactId, Budget budget);
   }
 }

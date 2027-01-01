@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Conflict
+  status: 409
+  detail: a working place that has the branch checked out is being changed (its index is locked, or a merge, cherry-pick, revert, bisect or rebase is under way), or has an index this service cannot read; nothing was written
+  code: working_place_busy

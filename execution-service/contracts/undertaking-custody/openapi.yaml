@@ -1,20 +1,23 @@
 openapi: 3.1.0
 info:
   title: Undertaking Custody API
-  version: 0.5.0
+  version: 0.6.0
   license:
     name: EUPL-1.2-or-later
     identifier: EUPL-1.2+
-  summary: Read-only access to the authored material a repository holds for its undertakings.
+  summary: Custody of the authored material a repository holds for its undertakings. Read-only unless the launcher opts in to writes.
   description: >-
     CANDIDATE contract, for evaluation. It may change before 1.0.0; every change is recorded in
     CHANGELOG.md beside this file.
 
 
     The service answers which undertakings a repository holds, which authored artefacts each holds,
-    what an artefact says now or at an identified revision, and which revisions it has. It is
-    read-only: it writes nothing to the repository, takes no lock in it and executes nothing. It
-    serves no status, no history of work and no governance; those are Events' and Charter's.
+    what an artefact says now or at an identified revision, and which revisions it has. Started as
+    it is by default it is read-only: it writes nothing to the repository or to any working tree,
+    takes no lock in them and executes nothing. Started with `--writes`, one operation,
+    `recordRevision`, records a revision of an undertaking's artefacts as one Git commit on a
+    local branch the consumer names; every other operation reads, as before. It serves no status,
+    no history of work and no governance; those are Events' and Charter's.
 
 
     The API is REST with hypermedia (HATEOAS), in the pattern of Charter's ADR-0007. A client starts
@@ -39,6 +42,16 @@ info:
     says which of the two it is (`state`). The API root says which start this is
     (`capabilities.workingDrafts`); without it, the workspaces route and any request with
     `workspace` answer 403 `working_drafts_disabled` and no answer links to a working place.
+
+
+    Writing is a second opt-in of the launcher, apart from the first. The API root says whether
+    this start records revisions (`capabilities.writes`); without it `recordRevision` answers 403
+    `writes_disabled` and no answer carries the `record-revision` relation. With it, the relation
+    is on an undertaking and on an artefact listing read from a local branch the instance may
+    write: not the repository's default branch unless the launcher opened it, and not a branch the
+    launcher protected. One token covers reads and writes. There is no authorisation per actor:
+    whoever holds the token can record a revision under any author name, as they could with `git`
+    in the repository. The service runs no Git hook, signs no commit and pushes nothing.
 
 
     The service listens on 127.0.0.1 only, on a port the operating system picks, and publishes that
@@ -72,7 +85,7 @@ tags:
   - name: Undertakings
     description: Which undertakings the repository holds, and where each one's current material is.
   - name: Artefacts
-    description: The authored material of one undertaking, and what its recorded definition expects of it.
+    description: The authored material of one undertaking, what its recorded definition expects of it, and recording a revision of it.
 components:
   securitySchemes:
     serviceToken:
@@ -108,5 +121,7 @@ paths:
     $ref: paths/undertakings_undertakingId_artefacts_revisions.yaml
   /undertakings/{undertakingId}/expectations:
     $ref: paths/undertakings_undertakingId_expectations.yaml
+  /undertakings/{undertakingId}/revisions:
+    $ref: paths/undertakings_undertakingId_revisions.yaml
   /undertakings/{undertakingId}/workspaces:
     $ref: paths/undertakings_undertakingId_workspaces.yaml

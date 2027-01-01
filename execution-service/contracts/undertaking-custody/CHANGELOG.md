@@ -189,3 +189,64 @@ member or changed a meaning.
   not know.
 - The examples `ArtefactListing.committed`, `UndertakingDetail.resolved`, `UndertakingPage.first` and
   `UndertakingPage.by-handle` gained the new relation by hand.
+
+## 0.6.0 (candidate, 2027-01-01)
+
+The service records a revision, when its launcher opts in. Every read operation of 0.5.0 answers as it did, but for
+the two required members and the one relation named below.
+
+- New operation `POST /undertakings/{undertakingId}/revisions` (`recordRevision`): one Git commit on the local branch
+  `ref` names, whose parent is `expectedRevision`, by compare-and-swap on the branch's tip. Request `RevisionRequest`
+  (`ref`, `expectedRevision`, `message`, optional `body`, `author`, optional `workspace`, optional `onDraft`
+  (`refuse`, the default, or `leave`), `changes` of `ArtefactChange`: `artefact` with `content` or
+  `fromWorkspace: true`). Answer `201` `RevisionReceipt` (`revision`,
+  `previousRevision`, `committedAt`, `artefacts` of `RecordedArtefact` with `change` `added`, `modified` or
+  `unchanged`, `workingPlaces` of `WorkingPlaceOutcome` with `outcome` `updated`, `unchanged`, `left_as_draft`,
+  `not_checked_out` or `not_updated`) and a `Location` header. The request body is validated strictly: an unknown
+  member, a member given twice and a second document are refused.
+- New problem codes: `request_invalid` (400), `request_too_large` (413), `writes_disabled`, `ref_protected`,
+  `ref_not_writable`, `artefact_not_writable` (403), `revision_conflict`, `nothing_to_record`, `working_place_busy`,
+  `workspace_not_on_ref`, `draft_conflict`, `store_busy` (409), `too_many_writes` (429, a status no other operation
+  answers). **A consumer that validates `Problem.code` against the closed list must accept them.**
+- `Problem` gained the optional `currentRevision` (with `revision_conflict`: the branch's tip when the write was
+  refused) and the optional `drafts` (with `draft_conflict`: each working place with the artefacts it holds a draft
+  of), and `reason` gained `undertaking_record` and `recorded_definition` (with `artefact_not_writable`).
+- New required `Capabilities.writes` in the API root, and new required `writes` in the endpoint file, after
+  `working_drafts`. **A consumer that validates either strictly must accept the new member.**
+- New relation `record-revision` on an undertaking and on an artefact listing, only when the instance records
+  revisions and the answer was read from a local branch it may write. It is the one link of the contract that is
+  posted to, not followed with GET; `Link` says so.
+- LAUNCH.md: `--writes`, `--write-default-branch`, `--protected-ref <ref>` (repeatable), and a section "Writes": what
+  is written, who may write (one token, no authorisation per actor, an asserted author), that no Git hook is run,
+  what a crash leaves, and the platforms on which working files are brought along.
+- Changed after the review of the candidate (1 January 2027), before any release:
+  - **A working place's draft refuses the write.** A working file or staged entry of a changed artefact that is
+    neither the previous content nor the new one is answered 409 `draft_conflict` before the branch moves, unless the
+    request says `onDraft: leave`. Before, such a file was always left (`left_as_draft`), and committing in that
+    working place afterwards silently put it over the recorded revision.
+  - **A checkout that converts line endings is clean.** A working file that is the previous content with CR LF line
+    endings is `updated` and written with CR LF, not left as a draft.
+  - **Protection fails closed.** An instance that protects the default branch and cannot tell which branch that is
+    (no remote, a remote without `HEAD`) refuses every write with 403 `ref_protected` and offers no `record-revision`
+    relation. `--write-default-branch` now means that the launcher names everything that is protected. No
+    `record-revision` relation is offered from a branch that is another name for a branch.
+  - `store_busy` instead of `revision_conflict` (with `currentRevision` equal to `expectedRevision`) or
+    `content_inaccessible` when the branch could not be locked or written. `working_place_busy` also while a merge,
+    cherry-pick, revert, bisect or rebase is under way, and, on a platform that writes no working file, for a branch a
+    working place has checked out (before: a 201 with every file `not_updated`).
+  - `artefact_invalid` for a new name longer than 255 bytes of UTF-8 or that is an existing name of its folder but for
+    case or Unicode composition. Names a rule protects are protected under every spelling that folds to them (NFKC and
+    case): on writes, and for credential-like names and Events' records on reads too, where a file under such a
+    spelling is no longer listed or served.
+  - `message`, `author.name` and `author.email` hold no formatting or line-separating character (U+2028, U+2029, the
+    zero-width and direction controls); a parameter in the path of the address is refused as a query is
+    (`parameter_invalid`).
+  - `Expectation.heldTruncated` and a null `Artefact.kind` also say that the answer's matching budget (50 000 000
+    comparison steps) was spent. Before, a definition with hundreds of costly patterns made these two answers never
+    arrive.
+- Not in this version: deleting or renaming an artefact, an idempotency key, a compare-and-swap narrower than the
+  branch's tip.
+- The examples `RevisionRequest.inline`, `RevisionRequest.from-workspace`, `RevisionReceipt.recorded`,
+  `Problem.revision-conflict`, `Problem.draft-conflict` and `Problem.store-busy` are the service's requests and
+  answers on a scratch repository; `ApiRoot.root` gained `writes` by hand, and `Problem.too-many-writes` is written by
+  hand from the service's text.

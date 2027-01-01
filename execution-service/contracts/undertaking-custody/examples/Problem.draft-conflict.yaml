@@ -1,0 +1,11 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Conflict
+  status: 409
+  detail: "a working place that has the branch checked out holds a draft of an artefact this revision changes (a working file or a staged entry that is neither the previous content nor the new); nothing was written. Publish the draft (fromWorkspace), or send the request again with onDraft: leave, knowing that committing in that working place afterwards can put the draft over what was recorded"
+  code: draft_conflict
+  drafts:
+    - workspaceId: 0f1e2d3c4b5a6978
+      artefacts:
+        - spec.md

@@ -1,0 +1,158 @@
+package org.openkitty.custody.application.port.out;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.openkitty.custody.domain.CustodyException;
+import org.openkitty.custody.domain.CustodyException.Code;
+
+/**
+ * The one way material is written to the store: one new commit on a local branch, by compare-and-swap on the branch's tip.
+ * The store stays the only store (D4) and the revision is the commit (D8). A service started without writes fills this port
+ * with {@link #DISABLED}: no adapter that can write is constructed.
+ */
+public interface MaterialWriter {
+
+  /** The port of a service started without writes: it refuses, and touches nothing. */
+  MaterialWriter DISABLED =
+      new MaterialWriter() {
+        @Override
+        public boolean enabled() {
+          return false;
+        }
+
+        @Override
+        public Written record(Write write, Gate gate) {
+          throw disabled();
+        }
+      };
+
+  /** The refusal of a service that was not started with writes. */
+  static CustodyException disabled() {
+    return CustodyException.of(Code.WRITES_DISABLED, "this service was started without writes; it records nothing");
+  }
+
+  /** Whether anything can be written at all. */
+  default boolean enabled() {
+    return true;
+  }
+
+  /**
+   * Records the commit and moves the branch to it, or refuses with {@link Refused} and changes nothing a reader can see.
+   * In this order: the branch's tip is read again and must be {@code expectedTip}; the objects are written; the index of
+   * every working place that has the branch checked out is locked; the branch is moved by compare-and-swap; those indexes
+   * are brought to the new commit for the written paths. Once the branch has moved the commit exists, and a failure after
+   * that is told in {@link Written}, never thrown.
+   *
+   * <p>{@code gate} is asked once, with those indexes locked and before the branch moves, and is told each such working
+   * place with what its index would hold for each written path. What it throws refuses the write: the locks are released,
+   * the branch has not moved, and the exception is passed on as it is.
+   */
+  Written record(Write write, Gate gate);
+
+  /** The last say before the branch moves, with every index that will be written held. */
+  @FunctionalInterface
+  interface Gate {
+    void beforeMove(List<Place> places);
+  }
+
+  /**
+   * @param ref the full name of a local branch
+   * @param expectedTip the commit the branch must be at; it becomes the new commit's only parent
+   * @param message the whole commit message
+   * @param paths the files to set, each by its path from the root of the tree; at least one, and together they change the tree
+   */
+  record Write(String ref, String expectedTip, String message, String authorName, String authorEmail, List<PathWrite> paths) {
+    public Write {
+      Objects.requireNonNull(ref, "ref");
+      Objects.requireNonNull(expectedTip, "expectedTip");
+      Objects.requireNonNull(message, "message");
+      Objects.requireNonNull(authorName, "authorName");
+      Objects.requireNonNull(authorEmail, "authorEmail");
+      paths = List.copyOf(paths);
+    }
+  }
+
+  /** One file's whole new content. */
+  record PathWrite(String path, byte[] bytes) {
+    public PathWrite {
+      Objects.requireNonNull(path, "path");
+      Objects.requireNonNull(bytes, "bytes");
+    }
+  }
+
+  /** The commit that now is the branch's tip, and the working places that have the branch checked out. */
+  record Written(String commit, long committedAtEpochSecond, List<Place> places) {
+    public Written {
+      Objects.requireNonNull(commit, "commit");
+      places = List.copyOf(places);
+    }
+  }
+
+  /** A working place that has the written branch checked out, and for each written path what its index holds now. */
+  record Place(Path root, Map<String, Staged> paths) {
+    public Place {
+      Objects.requireNonNull(root, "root");
+      paths = Map.copyOf(paths);
+    }
+  }
+
+  /** What a working place's index holds for a written path after the write. */
+  enum Staged {
+    /** The new content: the entry was as the previous commit had it, or already held it. The working file may follow. */
+    NEW_CONTENT,
+    /** The new content, and the place does not have the file checked out (skip-worktree). */
+    NEW_CONTENT_NOT_CHECKED_OUT,
+    /** Something else, staged before the write, and left as it was: it is a staged change against the new commit. */
+    OTHER_LEFT,
+    /** The place has no index: nothing is checked out there. */
+    NO_INDEX,
+    /** The branch moved and this index could not be written; it still holds what it held. */
+    NOT_WRITTEN
+  }
+
+  /** Why nothing was written. */
+  enum Why {
+    /** The branch is not at the expected commit; {@link Refused#currentTip()} says where it is. */
+    TIP_MOVED,
+    /** The branch is at the expected commit and could not be locked or written, or the store took no object: nothing moved. */
+    STORE_BUSY,
+    /** The name is no branch that can be moved: it is gone, or it is another name for a branch. */
+    NOT_A_BRANCH,
+    /**
+     * A working place that has the branch checked out is being changed by someone else (its index is locked, or a merge, a
+     * cherry-pick, a revert or a bisect is under way there), a rebase of the branch is under way in some working place, or
+     * an index cannot be read.
+     */
+    PLACE_BUSY,
+    /** A new name is one a file system or Git would confuse with something else. */
+    NAME_UNSAFE,
+    /** A path leads through, or onto, something that is no regular file of the tree. */
+    NOT_A_FILE
+  }
+
+  /** The write was refused and nothing a reader can see has changed. */
+  final class Refused extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    private final Why why;
+    private final String currentTip;
+
+    public Refused(Why why, String currentTip) {
+      super(why.name());
+      this.why = Objects.requireNonNull(why, "why");
+      this.currentTip = currentTip;
+    }
+
+    public Why why() {
+      return why;
+    }
+
+    /** Where the branch is now, for {@link Why#TIP_MOVED}; empty when it is gone. */
+    public Optional<String> currentTip() {
+      return Optional.ofNullable(currentTip);
+    }
+  }
+}

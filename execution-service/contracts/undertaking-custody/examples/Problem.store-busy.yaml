@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Conflict
+  status: 409
+  detail: the branch could not be locked or written, or the repository took no new object; nothing was recorded. Try again
+  code: store_busy

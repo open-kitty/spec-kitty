@@ -6,17 +6,31 @@ files:
   - ExpectationListing.recorded.yaml
   - Handshake.handshake.yaml
   - Health.ready.yaml
+  - Problem.artefact-not-writable.yaml
   - Problem.artefact-refused.yaml
+  - Problem.draft-conflict.yaml
   - Problem.draining.yaml
   - Problem.internal-error.yaml
   - Problem.not-text.yaml
+  - Problem.nothing-to-record.yaml
+  - Problem.ref-protected.yaml
+  - Problem.request-invalid.yaml
+  - Problem.request-too-large.yaml
+  - Problem.revision-conflict.yaml
   - Problem.selector-conflict.yaml
   - Problem.source-ambiguous.yaml
+  - Problem.store-busy.yaml
   - Problem.token-invalid.yaml
   - Problem.too-large.yaml
+  - Problem.too-many-writes.yaml
   - Problem.undertaking-not-found.yaml
   - Problem.working-drafts-disabled.yaml
+  - Problem.working-place-busy.yaml
+  - Problem.writes-disabled.yaml
   - RevisionPage.history.yaml
+  - RevisionReceipt.recorded.yaml
+  - RevisionRequest.from-workspace.yaml
+  - RevisionRequest.inline.yaml
   - UndertakingDetail.resolved.yaml
   - UndertakingPage.by-handle.yaml
   - UndertakingPage.first.yaml

@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # custody: start, query and stop the undertaking-custody-api of one repository.
 #
-#   custody start [repo] [--working-drafts]   start it for the repository (default: the one you are in)
+#   custody start [repo] [--working-drafts] [--writes [--write-default-branch] [--protected-ref=<refs/heads/...>]...]
+#                                             start it for the repository (default: the one you are in)
 #   custody get <href> [repo]                 GET an API path, e.g. /api/v1 ; prints the body
 #   custody head <href> [repo]                the same, printing the response headers too
+#   custody post <href> <file> [repo]         POST a JSON file, e.g. a revision to a record-revision link
 #   custody status [repo]                     whether it runs, and which build
 #   custody stop [repo]                       ask it to stop
+#
+# With --writes the default branch is protected, and where the repository does not say which branch that is (no remote,
+# or no refs/remotes/<remote>/HEAD: git remote set-head origin --auto) every write is refused. --write-default-branch
+# protects nothing by default: name each branch to protect with --protected-ref.
 #
 # The jar is $CUSTODY_JAR, else the newest under ~/.local/share/custody-service/.
 # Java is $CUSTODY_JAVA, else an installed Java 25 (the version the service is built and tested for),
@@ -66,12 +72,21 @@ case "$cmd" in
   java) java_bin; exit 0 ;;
   start)
     extra=(); repo=""
-    for a in "$@"; do case "$a" in --working-drafts) extra+=("$a");; *) repo=$a;; esac; done
+    wants_drafts=0; wants_writes=0
+    for a in "$@"; do case "$a" in
+      --working-drafts) extra+=("$a"); wants_drafts=1;;
+      --writes|--write-default-branch|--protected-ref=*) extra+=("$a"); wants_writes=1;;
+      --*) die "unknown option $a";;
+      *) repo=$a;;
+    esac; done
     locate "$repo"
     if answers; then
       drafts=$(python3 -I -c 'import json, sys; print("on" if json.load(open(sys.argv[1]))["working_drafts"] else "off")' "$STATE/endpoint.json")
-      [ "${#extra[@]}" = 0 ] || [ "$drafts" = on ] || die "already running for $ROOT with working drafts off; custody stop it first"
-      echo "already running for $ROOT (working drafts $drafts)"; exit 0
+      writes=$(python3 -I -c 'import json, sys; print("on" if json.load(open(sys.argv[1])).get("writes") else "off")' "$STATE/endpoint.json")
+      [ "$wants_drafts" = 0 ] || [ "$drafts" = on ] || die "already running for $ROOT with working drafts off; custody stop it first"
+      # Which branches a running instance protects is not published: one asked to write is started anew.
+      [ "$wants_writes" = 0 ] || die "already running for $ROOT (writes $writes); custody stop it first, then start it with the write options"
+      echo "already running for $ROOT (working drafts $drafts, writes $writes)"; exit 0
     fi
     j=$(jar); mkdir -p "$(dirname "$STATE")"
     nohup "$(java_bin)" -Xmx256m -XX:+UseSerialGC -jar "$j" serve --root "$ROOT" --state-dir "$STATE" ${extra[@]+"${extra[@]}"} >>"${STATE%/*}/spec-kitty-custody-service.log" 2>&1 &
@@ -81,7 +96,10 @@ case "$cmd" in
     echo "running for $ROOT"; call /api/v1/build; echo ;;
   get)    href=${1:?href}; locate "${2:-}"; call "$href" ;;
   head)   href=${1:?href}; locate "${2:-}"; call -D - "$href" ;;
+  post)   href=${1:?href}; body=${2:?a JSON file}; locate "${3:-}"
+          [ -f "$body" ] || die "$body is no file"  # standard input carries the token to curl, so the body is a file
+          call -X POST -H "Content-Type: application/json" --data-binary "@$body" "$href" ;;
   status) locate "${1:-}"; if answers; then call /api/v1; echo; else echo "not running for $ROOT"; fi ;;
   stop)   locate "${1:-}"; answers || { echo "not running for $ROOT"; exit 0; }; call -o /dev/null -X POST /api/v1/shutdown; echo "stopping" ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

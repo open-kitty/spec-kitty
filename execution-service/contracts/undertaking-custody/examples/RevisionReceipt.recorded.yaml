@@ -1,0 +1,58 @@
+summary: "Output of the service on a scratch repository, 1 January 2027, for the request of RevisionRequest.inline: the branch was checked out in the main working tree, whose files were clean."
+value:
+  undertakingId: "01KE2E0000000000000000DEMA"
+  ref: refs/heads/kitty/mission-demo
+  revision: b77bf9033c9809ee44e5267fade1534a89ad78df
+  previousRevision: "16d49009e625bef4870c381478e42115c3aea59a"
+  committedAt: "2027-01-01T01:03:17Z"
+  artefacts:
+    - artefactId: plan.md
+      contentHash: "sha256:faa0582c3f9f67228a9e9215367afa44d7a6b8f180e06c2d6a380cc8cadddf2a"
+      size: 28
+      change: added
+      _links:
+        content:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/content?artefact=plan.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+        revisions:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/revisions?artefact=plan.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+    - artefactId: tasks/WP01.md
+      contentHash: "sha256:85577f879e8e2116cb4852a463330bc488e1aed89235315621e9b7720ef8ed63"
+      size: 7
+      change: added
+      _links:
+        content:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/content?artefact=tasks/WP01.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+        revisions:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/revisions?artefact=tasks/WP01.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+    - artefactId: spec.md
+      contentHash: "sha256:717a931f06564affc45069f613f278954a703c4131de9dc0bade7609085b3b98"
+      size: 44
+      change: modified
+      _links:
+        content:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/content?artefact=spec.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+        revisions:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/revisions?artefact=spec.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+    - artefactId: notes.md
+      contentHash: "sha256:2fac51ce23fdc08b7525fbb23a08dcd8b2f0f498d37890f075d4b498fe62e0b6"
+      size: 16
+      change: unchanged
+      _links:
+        content:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/content?artefact=notes.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+        revisions:
+          href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts/revisions?artefact=notes.md&revision=b77bf9033c9809ee44e5267fade1534a89ad78df"
+  workingPlaces:
+    - workspaceId: "19548527692e8d00"
+      artefacts:
+        - artefactId: plan.md
+          outcome: updated
+        - artefactId: tasks/WP01.md
+          outcome: updated
+        - artefactId: spec.md
+          outcome: updated
+  _links:
+    undertaking:
+      href: "/api/v1/undertakings/01KE2E0000000000000000DEMA"
+    artefacts:
+      href: "/api/v1/undertakings/01KE2E0000000000000000DEMA/artefacts?revision=b77bf9033c9809ee44e5267fade1534a89ad78df"

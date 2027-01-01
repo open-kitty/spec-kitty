@@ -33,3 +33,16 @@ enum:
   - artefact_not_text
   - content_inaccessible
   - repository_unavailable
+  - request_invalid
+  - request_too_large
+  - writes_disabled
+  - ref_protected
+  - ref_not_writable
+  - artefact_not_writable
+  - revision_conflict
+  - nothing_to_record
+  - working_place_busy
+  - workspace_not_on_ref
+  - draft_conflict
+  - store_busy
+  - too_many_writes

@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Forbidden
+  status: 403
+  detail: 'the branch is protected: this service was started not to write to it'
+  code: ref_protected

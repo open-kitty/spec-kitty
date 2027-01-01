@@ -1,0 +1,7 @@
+summary: The answer to a request body over the bound, 1 January 2027.
+value:
+  type: about:blank
+  title: Content Too Large
+  status: 413
+  detail: 'the request is over 8 MiB; record the artefacts in more than one revision'
+  code: request_too_large

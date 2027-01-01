@@ -52,7 +52,13 @@ properties:
       may be on another branch, or be named in a way `pathPattern` matches literally here.
   heldTruncated:
     type: boolean
-    description: Whether the undertaking holds more such artefacts than `held` names.
+    description: >-
+      Whether the undertaking may hold more such artefacts than `held` names: it holds more than
+      200, or the answer's matching budget was spent before every artefact was compared with this
+      pattern. The budget is 50 000 000 comparison steps for one answer (a step is one character
+      or path segment compared); a definition and artefact names of ordinary size use thousands.
+      When it is spent, this declaration and every later one are `heldTruncated: true` with what
+      was found until then, which for the later ones is nothing.
   _links:
     $ref: Links.yaml
     description: '`template`, when `template` is not null.'

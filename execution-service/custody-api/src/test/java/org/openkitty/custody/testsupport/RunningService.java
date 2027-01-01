@@ -82,6 +82,19 @@ public final class RunningService implements AutoCloseable {
     return send(request.build());
   }
 
+  /** A POST of a JSON body with the token; {@code headers} are name, value pairs added to it. The answer is checked against the contract. */
+  public HttpResponse<String> post(String path, String json, String... headers) throws Exception {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create(url(path)))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+    for (int i = 0; i < headers.length; i += 2) {
+      request.header(headers[i], headers[i + 1]);
+    }
+    return send(request.build());
+  }
+
   /** Any request; the answer is checked against the contract: an undocumented status, content type, code or field fails. */
   public HttpResponse<String> send(HttpRequest request) throws Exception {
     HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

@@ -1,0 +1,16 @@
+description: >-
+  `request_invalid` (the body is not one JSON object of the contract's form: a member it does not
+  name, a member of another type or given twice, a required member missing, text out of its
+  bounds, an artefact changed twice, `fromWorkspace` without `workspace`), `ref_invalid` (`ref` is
+  not the full name of a local branch), `revision_invalid` (`expectedRevision` is not a full commit
+  id), `artefact_invalid` (an artefact id that is not well formed, or a new name Git or a file
+  system would confuse with another or could not hold), `parameter_invalid` (the address was given
+  a query, or a parameter in its path), or
+  `bad_request` (a request the server could not read).
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      request-invalid:
+        $ref: ../examples/Problem.request-invalid.yaml

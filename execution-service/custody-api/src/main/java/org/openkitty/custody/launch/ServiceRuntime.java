@@ -160,6 +160,7 @@ public final class ServiceRuntime {
     contract.put("version", contractVersion);
     document.put("contract", contract);
     document.put("working_drafts", launch.options().workingDrafts());
+    document.put("writes", launch.options().writes());
     launch.directory().publishEndpoint(document, instanceId);
     // Reads back what was written, and with it loads what removing the file at the end needs.
     if (!launch.directory().endpointNames(instanceId)) {
