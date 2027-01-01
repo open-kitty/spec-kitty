@@ -107,8 +107,7 @@ class CustodyError(StructuredError):
     ``undertaking_source_ambiguous``, ``service_draining``, ...), :attr:`UNAVAILABLE` when no verified
     service answers, :attr:`MALFORMED` when an answer is outside the contract, or :attr:`NOT_SERVED`
     when the service's answers link to no record to read. ``status`` is the HTTP
-    status of a problem; ``candidates`` are the holders a ``409 undertaking_source_ambiguous`` names.
-    No message carries the token.
+    status of a problem. No message carries the token.
     """
 
     #: No verified service: none is addressed or running, it is another repository's, or it does not answer.
@@ -118,11 +117,10 @@ class CustodyError(StructuredError):
     #: The answers are in the contract, and link to no record of this undertaking at this holder.
     NOT_SERVED = "CUSTODY_RECORD_NOT_SERVED"
 
-    def __init__(self, code: str, message: str, *, status: int | None = None, candidates: tuple[Holder, ...] = ()) -> None:
+    def __init__(self, code: str, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.error_code = code
         self.status = status
-        self.candidates = candidates
 
     @property
     def concerns_record(self) -> bool:
@@ -135,8 +133,6 @@ class Holder:
     """A branch whose tip holds the undertaking. ``artefacts`` is absent when the branch holds the identity twice."""
 
     ref: str
-    revision: str
-    current: bool
     artefacts: str | None
 
 
@@ -146,17 +142,15 @@ class UndertakingSummary:
 
     undertaking_id: str
     handle: str
-    resolution: str
     detail: str
 
 
 @dataclass(frozen=True)
 class UndertakingDetail:
-    """One undertaking with every branch that holds it (also when ``resolution`` is ``ambiguous``)."""
+    """One undertaking with every branch that holds it (also when the service cannot choose between them)."""
 
     undertaking_id: str
     handle: str
-    resolution: str
     holders: tuple[Holder, ...]
 
 
@@ -173,10 +167,9 @@ class UndertakingListing:
 
 @dataclass(frozen=True)
 class Artefact:
-    """One authored artefact as a source holds it. ``content`` is absent when it is not readable."""
+    """One authored artefact as a source holds it. ``content`` is absent when the service does not serve it."""
 
     artefact_id: str
-    readable: bool
     content: str | None
 
 
@@ -186,7 +179,7 @@ def _malformed(what: str, why: str) -> CustodyError:
 
 def _member(document: Mapping[str, Any], name: str, kind: type, what: str) -> Any:
     value = document.get(name)
-    if not isinstance(value, kind) or (isinstance(value, bool) and kind is not bool):
+    if not isinstance(value, kind):
         raise _malformed(what, f"member {name!r} is missing or not of the contract's type")
     return value
 
@@ -213,8 +206,6 @@ def _holder(wire: Any, what: str) -> Holder:
         raise _malformed(what, "a holder is not a JSON object")
     return Holder(
         ref=_member(wire, "ref", str, what),
-        revision=_member(wire, "revision", str, what),
-        current=_member(wire, "current", bool, what),
         artefacts=_link(wire, "artefacts"),
     )
 
@@ -230,7 +221,7 @@ def _json(body: bytes, what: str) -> Mapping[str, Any]:
 
 
 def _problem(status: int, body: bytes, what: str) -> CustodyError:
-    """The error of a non-2xx answer: the problem's own code, with the holders a 409 names."""
+    """The error of a non-2xx answer: the problem's own code."""
     try:
         problem = _json(body, what)
     except CustodyError:
@@ -238,13 +229,9 @@ def _problem(status: int, body: bytes, what: str) -> CustodyError:
     code = problem.get("code")
     if not isinstance(code, str) or not code:
         return CustodyError(CustodyError.MALFORMED, f"{what} answered {status} without a problem the custody contract defines", status=status)
-    candidates: list[Holder] = []
-    wire_candidates = problem.get("candidates")
-    for candidate in wire_candidates if isinstance(wire_candidates, list) else []:
-        candidates.append(_holder(candidate, what))
     detail = problem.get("detail")
     said = f": {detail}" if isinstance(detail, str) and detail else ""
-    return CustodyError(code, f"{what} answered {status} {code}{said}", status=status, candidates=tuple(candidates))
+    return CustodyError(code, f"{what} answered {status} {code}{said}", status=status)
 
 
 class CustodyClient:
@@ -290,7 +277,6 @@ class CustodyClient:
                     UndertakingSummary(
                         undertaking_id=_member(wire, "undertakingId", str, what),
                         handle=_member(wire, "handle", str, what),
-                        resolution=_member(wire, "resolution", str, what),
                         detail=_required_link(wire, "self", what),
                     )
                 )
@@ -308,7 +294,6 @@ class CustodyClient:
         return UndertakingDetail(
             undertaking_id=_member(wire, "undertakingId", str, what),
             handle=_member(wire, "handle", str, what),
-            resolution=_member(wire, "resolution", str, what),
             holders=tuple(_holder(holder, what) for holder in _member(wire, "holders", list, what)),
         )
 
@@ -324,7 +309,6 @@ class CustodyClient:
             listed.append(
                 Artefact(
                     artefact_id=_member(wire, "artefactId", str, what),
-                    readable=_member(wire, "readable", bool, what),
                     content=_link(wire, "content"),
                 )
             )
@@ -376,7 +360,7 @@ def _verify(endpoint: ServiceEndpoint, root: Path, *, published_instance: str | 
         raise _unavailable(f"the custody service is not ready (health: {health.status})")
 
 
-def connect(repo_root: Path, env: Mapping[str, str] | None = None, *, timeout: float = DEFAULT_TIMEOUT_S) -> CustodyClient:
+def connect(repo_root: Path, env: Mapping[str, str] | None = None) -> CustodyClient:
     """A client of the verified custody service of the repository holding *repo_root*.
 
     Raises :class:`CustodyError` with :attr:`CustodyError.UNAVAILABLE` and the reason when no service is
@@ -396,4 +380,4 @@ def connect(repo_root: Path, env: Mapping[str, str] | None = None, *, timeout: f
         raise _unavailable(f"the addressed custody service cannot be used: {exc.args[0]}") from None
     endpoint = addressed if addressed is not None else _running_endpoint(layout.git_common_dir)
     _verify(endpoint, layout.root, published_instance=None if addressed is not None else endpoint.instance_id)
-    return CustodyClient(endpoint, timeout=timeout)
+    return CustodyClient(endpoint)
