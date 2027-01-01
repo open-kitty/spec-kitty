@@ -151,7 +151,7 @@
         "base_branch": "feat-x",
         "branch_context": {
           "base_branch": "feat-x",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-no-origin-head-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-no-origin-head-<MID8#1>",
           "matches_target": true,
@@ -160,7 +160,7 @@
           "target_branch": "feat-x"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+        "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -191,7 +191,7 @@
         "runtime_vars": {
           "base_branch": "feat-x",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-no-origin-head-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-no-origin-head-<MID8#1>",
           "merge_target_branch": "feat-x",
           "now_utc_iso": "<TS>",
@@ -246,7 +246,7 @@
         "base_branch": "feat-x",
         "branch_context": {
           "base_branch": "feat-x",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-default-nonprimary-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-default-nonprimary-<MID8#1>",
           "matches_target": true,
@@ -255,7 +255,7 @@
           "target_branch": "feat-x"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+        "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -286,7 +286,7 @@
         "runtime_vars": {
           "base_branch": "feat-x",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-default-nonprimary-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-default-nonprimary-<MID8#1>",
           "merge_target_branch": "feat-x",
           "now_utc_iso": "<TS>",
@@ -437,7 +437,7 @@
         "base_branch": "main",
         "branch_context": {
           "base_branch": "main",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-prbound-primary-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-prbound-primary-<MID8#1>",
           "matches_target": true,
@@ -446,7 +446,7 @@
           "target_branch": "main"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+        "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -477,7 +477,7 @@
         "runtime_vars": {
           "base_branch": "main",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-prbound-primary-<MID8#1>",
           "merge_target_branch": "main",
           "now_utc_iso": "<TS>",
@@ -532,7 +532,7 @@
         "base_branch": "feat-x",
         "branch_context": {
           "base_branch": "feat-x",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-protected-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-prbound-protected-<MID8#1>",
           "matches_target": true,
@@ -541,7 +541,7 @@
           "target_branch": "feat-x"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+        "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -572,7 +572,7 @@
         "runtime_vars": {
           "base_branch": "feat-x",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: feat-x. The checkout is now on: kitty/mission-gold-prbound-protected-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-protected-<MID8#1>",
           "merge_target_branch": "feat-x",
           "now_utc_iso": "<TS>",
@@ -627,7 +627,7 @@
         "base_branch": "feat-x",
         "branch_context": {
           "base_branch": "feat-x",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-default-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-prbound-default-<MID8#1>",
           "matches_target": true,
@@ -636,7 +636,7 @@
           "target_branch": "feat-x"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+        "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -667,7 +667,7 @@
         "runtime_vars": {
           "base_branch": "feat-x",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-default-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-default-<MID8#1>",
           "merge_target_branch": "feat-x",
           "now_utc_iso": "<TS>",
@@ -722,7 +722,7 @@
         "base_branch": "feat-x",
         "branch_context": {
           "base_branch": "feat-x",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-topic-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-prbound-topic-<MID8#1>",
           "matches_target": true,
@@ -731,7 +731,7 @@
           "target_branch": "feat-x"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+        "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -762,7 +762,7 @@
         "runtime_vars": {
           "base_branch": "feat-x",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-prbound-topic-<MID8#1>. Planning/base branch for this mission: feat-x. Completed changes must merge into feat-x.",
           "current_branch": "kitty/mission-gold-prbound-topic-<MID8#1>",
           "merge_target_branch": "feat-x",
           "now_utc_iso": "<TS>",
@@ -816,7 +816,7 @@
         "base_branch": "main",
         "branch_context": {
           "base_branch": "main",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-default-primary-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-default-primary-<MID8#1>",
           "matches_target": true,
@@ -825,7 +825,7 @@
           "target_branch": "main"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+        "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -856,7 +856,7 @@
         "runtime_vars": {
           "base_branch": "main",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-default-primary-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-default-primary-<MID8#1>",
           "merge_target_branch": "main",
           "now_utc_iso": "<TS>",
@@ -1164,7 +1164,7 @@
         "base_branch": "main",
         "branch_context": {
           "base_branch": "main",
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-protected-ok-<MID8#1>",
           "expected_checkout_branch": "kitty/mission-gold-protected-ok-<MID8#1>",
           "matches_target": true,
@@ -1173,7 +1173,7 @@
           "target_branch": "main"
         },
         "branch_matches_target": true,
-        "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+        "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
         "commit_to_target": null,
         "coordination_branch": null,
         "coordination_branch_created": false,
@@ -1204,7 +1204,7 @@
         "runtime_vars": {
           "base_branch": "main",
           "branch_matches_target": true,
-          "branch_strategy_summary": "Current branch at workflow start: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
+          "branch_strategy_summary": "Current branch at workflow start: main. The checkout is now on: kitty/mission-gold-protected-ok-<MID8#1>. Planning/base branch for this mission: main. Completed changes must merge into main.",
           "current_branch": "kitty/mission-gold-protected-ok-<MID8#1>",
           "merge_target_branch": "main",
           "now_utc_iso": "<TS>",

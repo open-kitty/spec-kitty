@@ -104,6 +104,48 @@ def _commit_scaffold(repo_root: Path, payload: dict[str, Any]) -> None:
 
 
 # ---------------------------------------------------------------------------
+# #7909: the summary names the branch the command started on
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("standing_on", "extra", "target"),
+    [
+        (_PROTECTED_TARGET, (), _PROTECTED_TARGET),
+        (_UNPROTECTED_TARGET, (), _UNPROTECTED_TARGET),
+        (_PROTECTED_TARGET, ("--start-branch", "feat/x"), "feat/x"),
+        (_PROTECTED_TARGET, ("--topology", "lanes_with_coord", "--target-branch", "other"), "other"),
+    ],
+)
+def test_branch_strategy_summary_names_the_branch_create_started_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, standing_on: str, extra: tuple[str, ...], target: str
+) -> None:
+    repo_root = _repo(tmp_path, standing_on=standing_on)
+    _git(repo_root, "branch", "other")
+
+    result = _invoke(repo_root, monkeypatch, SLUG, "--branch-strategy", "already-confirmed", *extra)
+
+    assert result.exit_code == 0, result.output
+    payload = _payload(result.output)
+    now_on = _git(repo_root, "branch", "--show-current")
+    assert payload["current_branch"] == now_on != standing_on
+    for summary in (payload["branch_strategy_summary"], payload["branch_context"]["branch_strategy_summary"]):
+        assert f"Current branch at workflow start: {standing_on}. " in summary
+        assert f"The checkout is now on: {now_on}. " in summary
+        assert f"Completed changes must merge into {target}." in summary
+
+
+def test_branch_strategy_summary_says_when_create_started_on_a_detached_head(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo_root = _repo(tmp_path)
+    _git(repo_root, "checkout", "-q", "--detach")
+
+    result = _invoke(repo_root, monkeypatch, SLUG, "--branch-strategy", "already-confirmed", "--start-branch", "feat/x")
+
+    assert result.exit_code == 0, result.output
+    assert "Current branch at workflow start: (detached HEAD). The checkout is now on: kitty/" in _payload(result.output)["branch_strategy_summary"]
+
+
+# ---------------------------------------------------------------------------
 # FR-051: one topic branch, nothing else, on both targets
 # ---------------------------------------------------------------------------
 

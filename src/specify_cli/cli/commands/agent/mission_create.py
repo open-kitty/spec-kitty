@@ -839,6 +839,7 @@ def _emit_create_result_phase(
     resolved_mission_type: str | None,
     json_output: bool,
     implied_switch: _ImpliedSwitch | None = None,
+    workflow_start_branch: str | None = None,
 ) -> None:
     """Emit the create result in JSON or human form (output stays in the CLI layer)."""
     mission_branch = _minted_mission_branch(result)
@@ -864,6 +865,7 @@ def _emit_create_result_phase(
                 # contract describes it, not the protected merge target.
                 current_branch=mission_branch or result.current_branch,
                 expected_checkout_branch=mission_branch,
+                workflow_start_branch=workflow_start_branch,
             )
         )
     else:
@@ -1024,6 +1026,9 @@ def create_mission(
     owned_create_root = _mint_owned_create_root(repo_root, owned_checkout, mission_slug=mission_slug, json_output=json_output)
     command_checkout = owned_create_root.checkout if owned_create_root is not None else repo_root
 
+    # Read before the switches below and the mint move this checkout (#7909).
+    workflow_start_branch = (_mission.get_current_branch(command_checkout) or "(detached HEAD)") if command_checkout is not None else None
+
     implied_switch = _implied_target_switch_phase(
         command_checkout=command_checkout,
         explicit_topology=topology,
@@ -1089,5 +1094,6 @@ def create_mission(
         resolved_mission_type=resolved_mission_type,
         json_output=json_output,
         implied_switch=implied_switch,
+        workflow_start_branch=workflow_start_branch,
     )
     return result
