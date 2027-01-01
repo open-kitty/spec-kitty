@@ -147,7 +147,7 @@ public final class Custody implements UndertakingCustody {
     this.store = Objects.requireNonNull(store, "store");
     this.arrangement = Objects.requireNonNull(arrangement, "arrangement");
     this.workingPlaces = Objects.requireNonNull(workingTrees, "workingTrees");
-    this.writing = Objects.requireNonNull(writing, "writing").filter(given -> given.writer().enabled());
+    this.writing = Objects.requireNonNull(writing, "writing");
   }
 
   // ------------------------------------------------------------------------------------------------------------------

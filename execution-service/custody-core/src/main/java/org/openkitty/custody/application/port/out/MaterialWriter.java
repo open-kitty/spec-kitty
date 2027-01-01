@@ -10,33 +10,14 @@ import org.openkitty.custody.domain.CustodyException.Code;
 
 /**
  * The one way material is written to the store: one new commit on a local branch, by compare-and-swap on the branch's tip.
- * The store stays the only store (D4) and the revision is the commit (D8). A service started without writes fills this port
- * with {@link #DISABLED}: no adapter that can write is constructed.
+ * The store stays the only store (D4) and the revision is the commit (D8). A service started without writes is given no
+ * writer at all: no adapter that can write is constructed.
  */
 public interface MaterialWriter {
-
-  /** The port of a service started without writes: it refuses, and touches nothing. */
-  MaterialWriter DISABLED =
-      new MaterialWriter() {
-        @Override
-        public boolean enabled() {
-          return false;
-        }
-
-        @Override
-        public Written record(Write write, Gate gate) {
-          throw disabled();
-        }
-      };
 
   /** The refusal of a service that was not started with writes. */
   static CustodyException disabled() {
     return CustodyException.of(Code.WRITES_DISABLED, "this service was started without writes; it records nothing");
-  }
-
-  /** Whether anything can be written at all. */
-  default boolean enabled() {
-    return true;
   }
 
   /**
