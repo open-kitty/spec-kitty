@@ -352,9 +352,9 @@ performers use is not decided here.
 advises that custody stay read-only first (R5) and leaves open whether it
 ingests what performers write or they write through it (Q6). No consumer has
 asked for writes yet. This is a candidate, off by default, and it settles
-neither. The question is due before the first custody release that includes
-`--writes`, or the first Core command that writes through it, whichever comes
-first.
+neither. The question was due before the first custody release that includes
+`--writes`. `custody-v0.6.0` includes it, off by default, and the question is
+still open: it is due before the first Core command that writes through custody.
 
 **What custody enforces, and what it leaves.**
 

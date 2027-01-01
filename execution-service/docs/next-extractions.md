@@ -12,7 +12,7 @@ audience: maintainers of Core
 The first increment serves an outside consumer. It is remediation of Core only
 once Core reads through it and the displaced paths are retired
 ([retirement order](https://github.com/open-kitty/wayfinder/blob/main/docs/context/architect-clarifications-2026-12-29-retirement-compatibility-reachability.md)).
-Core uses none of it yet. Where the service has built its side of a step, the
+One Core command uses it so far, `doctor coordination` (step 2). Where the service has built its side of a step, the
 step says so. Source references are to Core `main` at `5c23e14b39`.
 
 ## Steps, in a workable order

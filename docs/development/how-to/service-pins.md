@@ -63,7 +63,8 @@ the same `python` and `python-exe` inputs as `.github/actions/sync-packs`. `test
 
 Nothing, on a platform with a native build (Linux x64 and arm64, Windows x64): the commands that work on a
 Mission download the Events write and read services (spec-kitty-events `v13.0.0`) on first use and start
-them. Every other platform, macOS included, needs Java 25 or later to run the pinned jar. See the
+them. Every other platform, macOS included, needs Java 25 or later to run the pinned jar. The custody
+service is a jar only, so a command that needs it needs Java 25 or later on every platform. See the
 [install guide](../../guides/how-to/installation/install-spec-kitty.md#the-events-services). The CLI never
 launches the Charter service (`pins/charter-service.source.yaml`, spec-kitty-charter `v0.3.0`);
 that pin records and verifies the Charter release Core's Charter journey runs against. These commands help

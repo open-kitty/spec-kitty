@@ -204,7 +204,7 @@ jobs:
           python verify_isolation.py
 
       # The pinned services (#6590, #6904, #6915): fetch and sha256-verify this host's pinned assets
-      # (two native service builds, the Charter jar and the extras, ~230 MB per release), then prove the
+      # (two native service builds, the Charter and custody jars and the extras, ~255 MB per release), then prove the
       # cache equals the pins. A digest mismatch exits 1 here, before anything is built. The CLI wheel
       # ships the pins only, never a service binary (ADR 2026-10-29-1 D-4; asserted in "Verify wheel
       # contents"). Direct script calls, not the sync-services composite action: the "wire it now"

@@ -45,7 +45,7 @@ and `SHA256SUMS` all live in that repository.
   (`docs/guides/how-to/governance/connect-to-a-charter-service.md`).
 - `custody-service.source.yaml`: the custody service (`execution-service/`) from
   `custody-v0.6.0`, a jar only (Java 25 on every host). The CLI downloads and starts
-  it when a command needs it, and no other command looks for it or for Java.
+  it when a command needs it; no other command looks for it, or needs Java because of it.
 
 `make sync-services` fetches, verifies and unpacks the pinned assets for this host;
 `make dev-setup` fetches the extras only. A placeholder pin (tag `service-v0.0.0` or an
