@@ -55,7 +55,7 @@ app = typer.Typer(
 )
 
 DEFAULT_SERVICE = "write-service"
-NO_PIN_MESSAGE = "No service is pinned in this spec-kitty version yet."
+NO_PIN_MESSAGE = "No build is pinned for it in this spec-kitty version yet."
 _DIGEST_PREFIX = 12
 _USAGE_EXIT = 2
 _REFUSAL_EXIT = 1
