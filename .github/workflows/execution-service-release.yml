@@ -197,7 +197,7 @@ jobs:
           {
             echo "Undertaking custody ${VER}: the custody service jar (Java 25), read-only unless started with --writes, and the contract document it serves."
             echo
-            echo "A candidate service, released on its own line. It is not part of the spec-kitty-cli wheel and no CLI command uses it."
+            echo "A candidate service, released on its own line. It is not part of the spec-kitty-cli wheel. A spec-kitty release that pins it downloads it itself."
             echo
             echo "Check a download with: sha256sum --check --ignore-missing SHA256SUMS"
             echo "Check its provenance with: gh attestation verify <asset> --repo ${REPO} --signer-workflow ${REPO}/.github/workflows/execution-service-release.yml"
