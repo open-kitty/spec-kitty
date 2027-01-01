@@ -612,7 +612,19 @@ public final class JGitMaterialStore implements MaterialStore {
     if (refStorage != null && !refStorage.equalsIgnoreCase("files")) {
       return Optional.of("the repository keeps its refs in another form than files (extensions.refStorage), in which the service cannot see which branch a working tree has checked out");
     }
+    String worktree = repository.getConfig().getString("core", null, "worktree");
+    if (worktree != null && !sameDirectory(gitDir.resolve(worktree), mainWorkingTree)) { // a submodule's names the root itself
+      return Optional.of("the repository has its working tree in another place than the root (core.worktree), where the service does not look");
+    }
     return Optional.empty();
+  }
+
+  private static boolean sameDirectory(Path one, Path other) {
+    try {
+      return other != null && Files.isSameFile(one, other);
+    } catch (IOException gone) {
+      return false;
+    }
   }
 
   List<Checkout> checkouts() {
@@ -657,6 +669,9 @@ public final class JGitMaterialStore implements MaterialStore {
       if (head.startsWith("ref:")) {
         String name = head.substring("ref:".length()).trim();
         Ref ref = repository.getRefDatabase().exactRef(name);
+        if (ref != null) {
+          name = ref.getLeaf().getName(); // HEAD may name another name for a branch; a commit there moves the branch itself
+        }
         return new WorkingPlace(root, Optional.of(name), Optional.ofNullable(ref).map(Ref::getObjectId).map(ObjectId::name));
       }
       return new WorkingPlace(root, Optional.empty(), Optional.of(head).filter(ObjectId::isId));

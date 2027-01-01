@@ -81,7 +81,8 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   with exit 1 and a message on a repository whose checkouts the service cannot
   all see, because it would then move a branch under one of them without a
   word: one whose refs are not stored as files (`extensions.refStorage`, such
-  as `reftable`). Without `--writes` such a repository is served.
+  as `reftable`), and one whose working tree is in another place than `--root`
+  (`core.worktree`; a submodule's names the root itself and is served). Without `--writes` such a repository is served.
 - `--write-default-branch`: a switch, only with `--writes` (otherwise exit 2).
   Absent, the repository's default branch is **protected**: a write to it is
   refused 403 `ref_protected`. The default branch is the one the service's
@@ -182,7 +183,10 @@ places are looked at again just before the branch moves. Two instants of a
 switch stay unseen, before it locks the index and after it gives the index
 back. A branch moved in one of them leaves that place with the previous
 revision's files and index, which `git status` shows there as staged changes;
-committing them would undo the revision.
+committing them would undo the revision. Nor is a linked working place seen
+that was moved without `git worktree move`, until `git worktree repair` tells
+the repository where it is, nor a directory used as a working tree through
+`GIT_WORK_TREE` or `--work-tree`, of which the repository knows nothing.
 
 Refused in the same way is a write while a merge, a cherry-pick, a revert or a
 bisect is under way in a working place that has the branch checked out
