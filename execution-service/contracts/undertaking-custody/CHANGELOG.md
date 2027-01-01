@@ -210,7 +210,8 @@ the two required members and the one relation named below.
   answers). **A consumer that validates `Problem.code` against the closed list must accept them.**
 - `Problem` gained the optional `currentRevision` (with `revision_conflict`: the branch's tip when the write was
   refused) and the optional `drafts` (with `draft_conflict`: each working place with the artefacts it holds a draft
-  of), and `reason` gained `undertaking_record` and `recorded_definition` (with `artefact_not_writable`).
+  of), and `reason` gained `undertaking_record`, `recorded_definition`, `lane_record` and `short_name_alias` (with
+  `artefact_not_writable`).
 - New required `Capabilities.writes` in the API root, and new required `writes` in the endpoint file, after
   `working_drafts`. **A consumer that validates either strictly must accept the new member.**
 - New relation `record-revision` on an undertaking and on an artefact listing, only when the instance records

@@ -59,6 +59,13 @@ public final class MissionLayout implements Arrangement {
   static final String UNDERTAKING_RECORD = "undertaking_record";
   /** Why nothing under {@code mission-type/} is: the Mission runs from the definition it recorded at its creation. */
   static final String RECORDED_DEFINITION = "recorded_definition";
+  /** Why {@code lanes.json} is not: Core writes it, and it decides the workspaces of the Mission's lanes. */
+  static final String LANE_RECORD = "lane_record";
+  /** Why a name of the Windows 8.3 alias form is not, at the top of a Mission's directory: it can be a protected name's. */
+  static final String SHORT_NAME_ALIAS = "short_name_alias";
+  static final String LANES = "lanes.json";
+  /** Up to eight characters holding {@code ~} and a digit, and an extension of up to three: what Windows gives a long name. */
+  private static final Pattern SHORT_NAME = Pattern.compile("(?=[^.]{1,8}(\\.|$))[^.~]*~[0-9]+(\\.[^.]{0,3})?");
 
   private static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -225,6 +232,14 @@ public final class MissionLayout implements Arrangement {
     String name = Eligibility.foldedForRules(artefactId);
     if (name.equals(RECORD)) {
       return Optional.of(UNDERTAKING_RECORD);
+    }
+    if (name.equals(LANES)) {
+      return Optional.of(LANE_RECORD);
+    }
+    // Only the first segment can reach a protected name: they are all at the top of the Mission's directory.
+    int slash = name.indexOf('/');
+    if (SHORT_NAME.matcher(slash < 0 ? name : name.substring(0, slash)).matches()) {
+      return Optional.of(SHORT_NAME_ALIAS);
     }
     return name.equals(DEFINITION_DIR) || name.startsWith(DEFINITION_DIR + "/") ? Optional.of(RECORDED_DEFINITION) : Optional.empty();
   }

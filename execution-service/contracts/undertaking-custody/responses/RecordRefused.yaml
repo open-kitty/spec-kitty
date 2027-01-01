@@ -7,8 +7,10 @@ description: >-
   branch, or a name that stands for another branch. `artefact_refused`: the artefact is not
   eligible, or its id leads through or onto something that is no regular file; `reason` says why.
   `artefact_not_writable`: the artefact is served and is not written as an artefact; `reason` is
-  `undertaking_record` (the record that establishes the undertaking's identity) or
-  `recorded_definition` (the definition the undertaking recorded when it was created).
+  `undertaking_record` (the record that establishes the undertaking's identity),
+  `recorded_definition` (the definition the undertaking recorded when it was created),
+  `lane_record` (the record that decides the undertaking's workspaces) or `short_name_alias` (a
+  name Windows could take for a protected one: `~` and a digit in an 8.3 name).
   `working_drafts_disabled`: the request names a `workspace` and the instance serves no working
   drafts.
 content:

@@ -103,6 +103,11 @@ public final class JGitMaterialStore implements MaterialStore {
     }
   }
 
+  /** Whether Git accepts the full name of a ref: JGit's rule, and the one of Git's that it lacks (no part ends in {@code .lock}). */
+  public static boolean isRefName(String name) {
+    return Repository.isValidRefName(name) && !name.contains(".lock/");
+  }
+
   /** Opens the repository a root names: its main working tree, or a bare repository. */
   public static JGitMaterialStore open(Path root) throws RootRefused {
     try {

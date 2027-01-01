@@ -25,10 +25,11 @@ properties:
     description: The stable code.
   reason:
     type: string
-    enum: [dot_segment, symbolic_link, credential_name, events_record, not_a_file, outside_undertaking, undertaking_record, recorded_definition]
+    enum: [dot_segment, symbolic_link, credential_name, events_record, not_a_file, outside_undertaking, undertaking_record, recorded_definition, lane_record, short_name_alias]
     description: >-
       Why an artefact is not eligible (with `artefact_refused`), or why it is not written as an
-      artefact (with `artefact_not_writable`: `undertaking_record` or `recorded_definition`).
+      artefact (with `artefact_not_writable`: `undertaking_record`, `recorded_definition`,
+      `lane_record` or `short_name_alias`).
       Present only with those two codes.
   currentRevision:
     $ref: RevisionId.yaml

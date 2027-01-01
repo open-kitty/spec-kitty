@@ -154,7 +154,7 @@ jq -n --argjson at "$(jq .source <<<"$LISTING")" '{
   written. Read again and decide anew; the service never rebases or retries. A request sent again after a lost answer
   ends here too: there is no idempotency key.
 - **`403`** `writes_disabled`, `ref_protected`, `ref_not_writable` (a remote-tracking branch), `artefact_refused`,
-  `artefact_not_writable` (`meta.json` and everything under `mission-type/`: establishing an undertaking and its
+  `artefact_not_writable` (`meta.json`, `lanes.json`, Windows 8.3 alias names and everything under `mission-type/`: establishing an undertaking and its
   definition is its creator's act, not an artefact edit).
 - A change with `fromWorkspace: true` instead of `content`, in a request that names a `workspace`, records the working
   draft of that working place as it is (on an instance that also has `--working-drafts`); afterwards the file is no draft.
