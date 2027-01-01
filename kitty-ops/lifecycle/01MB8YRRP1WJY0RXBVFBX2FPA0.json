@@ -1,0 +1,1 @@
+{"agent": "codex", "at": "2027-01-01T15:43:24.971626+00:00", "canonical_action_id": "implement::implement", "metadata": {"closed_by": "doctor_sweep", "closes_started_at": "2026-09-22T21:17:25.549625+00:00"}, "mission_id": "01M35EN8HGKWQHE4MAQ43E3J4H", "phase": "abandoned", "reason": "abandoned by doctor ops --close-stale (older than 24h)", "wp_id": "WP01"}

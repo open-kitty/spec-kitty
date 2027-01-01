@@ -1,0 +1,1 @@
+{"agent": "pi", "at": "2027-01-01T15:43:24.971626+00:00", "canonical_action_id": "discovery::research", "metadata": {"closed_by": "doctor_sweep", "closes_started_at": "2026-11-01T19:49:50.267851+00:00"}, "mission_id": "01M6BTTJV4N5J2YFA5Y0ANR6P2", "phase": "abandoned", "reason": "abandoned by doctor ops --close-stale (older than 24h)", "wp_id": null}
