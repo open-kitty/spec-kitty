@@ -5,6 +5,7 @@ import static org.openkitty.custody.testsupport.GitFixture.meta;
 import static org.openkitty.custody.testsupport.GitFixture.ulid;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -248,13 +249,14 @@ class ExpectationJourneysTest {
   @Test
   void aDefinitionThatCannotBeUnderstoodIsNoDefinitionAndNoFailure() throws Exception {
     int number = 510;
-    for (String hostile : List.of("[", "just text\n", "- a\n- list\n", "steps: !!int abc\n", "a: &a [*a]\nb: !!binary '*'\n")) {
+    byte[] notUtf8 = (RECORDED + "# caf\u00e9\n").getBytes(StandardCharsets.ISO_8859_1);
+    for (Object hostile : List.of("[", "just text\n", "- a\n- list\n", "steps: !!int abc\n", "a: &a [*a]\nb: !!binary '*'\n", notUtf8)) {
       String id = ulid(number);
       land(id, "hostile-" + number++, DEFINITION, hostile, "mission-type/provenance.yaml", PROVENANCE, "spec.md", "# Hostile\n");
 
       JsonNode listing = expectationsOf(id);
-      assertThat(listing.get("definition").isNull()).as(hostile).isTrue();
-      assertThat(listing.get("expectations")).as(hostile).isEmpty();
+      assertThat(listing.get("definition").isNull()).as(String.valueOf(hostile)).isTrue();
+      assertThat(listing.get("expectations")).as(String.valueOf(hostile)).isEmpty();
     }
 
     // Two definitions are no single one; and a provenance record that is no mapping is no provenance.
@@ -280,12 +282,13 @@ class ExpectationJourneysTest {
         - {artifact_key: hidden, path_pattern: d.md, template_path: templates/.env}
         - {artifact_key: directory, path_pattern: e.md, template_path: templates}
         - {artifact_key: held, path_pattern: f.md, template_path: templates/f-template.md}
+        - {artifact_key: binary, path_pattern: g.md, template_path: templates/binary.md}
         """;
-    land(id, "templates", DEFINITION, definition, "spec.md", "# Outside the recorded definition\n", "mission-type/templates/.env", "X=1\n", "mission-type/templates/f-template.md", "# F\n");
+    land(id, "templates", DEFINITION, definition, "spec.md", "# Outside the recorded definition\n", "mission-type/templates/.env", "X=1\n", "mission-type/templates/f-template.md", "# F\n", "mission-type/templates/binary.md", new byte[] {0, 1});
 
     JsonNode listing = expectationsOf(id);
-    assertThat(listing.get("expectations")).hasSize(6);
-    for (String key : List.of("escapes", "rooted", "missing", "hidden", "directory")) {
+    assertThat(listing.get("expectations")).hasSize(7);
+    for (String key : List.of("escapes", "rooted", "missing", "hidden", "directory", "binary")) {
       JsonNode expectation = expectation(listing, null, key);
       assertThat(expectation.get("template").isNull()).as(key).isTrue();
       assertThat(expectation.get("_links").has("template")).as(key).isFalse();
