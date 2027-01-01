@@ -1222,7 +1222,8 @@ public final class Custody implements UndertakingCustody {
     if (body.length() > MAX_BODY || body.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n') || !StandardCharsets.UTF_8.newEncoder().canEncode(body)) {
       throw invalid("body is at most " + MAX_BODY + " characters, with no control character but the line feed");
     }
-    if (body.lines().anyMatch(line -> line.regionMatches(true, 0, TRAILER + ":", 0, TRAILER.length() + 1))) {
+    // As the commit message takes it (stripped), and with leading blanks ignored: neither may carry the line in.
+    if (body.strip().lines().anyMatch(line -> line.stripLeading().regionMatches(true, 0, TRAILER + ":", 0, TRAILER.length() + 1))) {
       throw invalid("body holds no " + TRAILER + " line: that trailer is the service's");
     }
   }
@@ -1237,7 +1238,9 @@ public final class Custody implements UndertakingCustody {
     if (text.isEmpty()) {
       return summary + "\n\n" + trailer;
     }
-    String last = text.substring(text.lastIndexOf("\n\n") + 1).strip();
+    // The last block as it stands: an indented line is no trailer, and the service's trailer does not join it.
+    int blank = text.lastIndexOf("\n\n");
+    String last = blank < 0 ? text : text.substring(blank + 2);
     boolean trailers = last.lines().allMatch(line -> TRAILER_LINE.matcher(line).matches());
     return summary + "\n\n" + text + (trailers ? "\n" : "\n\n") + trailer;
   }
