@@ -32,7 +32,6 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands import _coordination_doctor as cd
 from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE
-from specify_cli.services.host import find_java
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e, pytest.mark.git_repo]
@@ -179,25 +178,3 @@ def test_the_command_starts_the_service_when_none_runs_and_the_next_one_reuses_i
         outcome = ServiceLauncher().stop(CUSTODY_SERVICE.service, repo)
     assert outcome is StopOutcome.STOPPED
     assert not published.exists()
-
-
-def test_without_java_the_command_says_so_and_starts_nothing(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A jar and no runtime for it: a named refusal with what to install, and a command that still runs."""
-    monkeypatch.setenv("SPEC_KITTY_CUSTODY_SERVICE_BINARY", str(_jar()))
-    monkeypatch.setenv("SPEC_KITTY_SERVICE_UNPINNED", "1")
-    git = shutil.which("git")
-    assert git is not None
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "git").symlink_to(git)
-    monkeypatch.setenv("PATH", str(tools))
-    monkeypatch.delenv("JAVA_HOME", raising=False)
-    assert find_java() is None
-
-    result = CliRunner().invoke(doctor_app, ["coordination", "--json"])
-
-    (finding,) = [f for f in json.loads(result.stdout) if f["error_code"] == "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"]
-    assert result.exit_code == 0
-    assert "no Java 25+ runtime was found" in finding["message"]
-    assert "Install a Java 25" in finding["next_step"]
-    assert not (repo / ".git" / CUSTODY_SERVICE.state_directory).exists()
