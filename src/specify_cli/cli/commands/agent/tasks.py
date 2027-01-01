@@ -398,7 +398,6 @@ from specify_cli.cli.commands.agent.tasks_move_task import (
     # test_coord_status_commit_2155.py, test_move_task_guard.py,
     # test_tasks_helpers.py).
     _default_move_task_ports as _default_move_task_ports,
-    _detect_reviewer_name as _detect_reviewer_name,
     _do_move_task as _do_move_task,
     # #2335: the for_review deliverable-recovery pair (lane porcelain parser +
     # pre-guard auto-commit) joins the family surface like every other def.
@@ -1299,7 +1298,7 @@ def discontinue(
     task_id: Annotated[str, typer.Argument(help="Work package ID (e.g., WP01)")],
     reason: Annotated[str, typer.Option("--reason", help="Why its work stops, or goes on")],
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
-    actor: Annotated[str, typer.Option("--actor", help="Who decides; defaults to the user")] = "user",
+    actor: Annotated[str | None, typer.Option("--actor", help="Who decides (default: the agent it runs in, else SPEC_KITTY_OPERATOR)")] = None,
     resume: Annotated[bool, typer.Option("--resume", help="Take the work of a discontinued work package up again")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Output JSON format")] = False,
 ) -> None:
@@ -1313,8 +1312,9 @@ def discontinue(
         spec-kitty agent tasks discontinue WP03 --mission 021-my-mission --resume --reason "WP05 was dropped"
     """
     from specify_cli.cli.commands.agent.tasks_discontinue import discontinue_work_package
+    from specify_cli.core.local_operator import local_actor
 
-    discontinue_work_package(task_id, reason=reason, mission=mission, actor=actor, resume=resume, json_output=json_output)
+    discontinue_work_package(task_id, reason=reason, mission=mission, actor=actor or local_actor(), resume=resume, json_output=json_output)
 
 
 # ===========================================================================

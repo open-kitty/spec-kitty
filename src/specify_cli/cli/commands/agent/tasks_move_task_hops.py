@@ -166,7 +166,7 @@ def _mt_hop_actor(st: _MoveTaskState, event: StatusEvent | None, current_event_l
     the emitted ``StatusEvent``): a hop LEAVING ``in_review`` with ``--agent``
     omitted resolves the identity that claimed the review from the event log
     (:func:`_mt_resolve_active_reviewer_identity`) instead of silently
-    defaulting to the git user -- covering both the approval
+    defaulting to ``"user"`` -- covering both the approval
     (``in_review -> approved/done``) and rejection (``in_review -> planned``)
     verdict hops alike, since neither carries ``--to rejected`` (no such
     lane). The ``done`` hop of a walk that has just recorded the approval keeps
@@ -290,8 +290,7 @@ def _mt_approval_policy_metadata(st: _MoveTaskState) -> dict[str, Any]:
     Gate-side decision evidence — closes the brownfield gap where an approval
     event carried no ``policy_metadata`` at all. ``tool`` is the effective
     reviewer identity already resolved onto ``st.request`` by
-    ``_mt_gather_late_facts`` (``_mt_approval_facts``, auto-detected from git
-    when ``--reviewer`` is absent); it falls back through ``st.reviewer`` /
+    ``_mt_gather_late_facts`` (``_mt_approval_facts``); it falls back through ``st.reviewer`` /
     ``st.agent`` / ``st.actor`` for callers that construct ``_MoveTaskState``
     directly without running the full pipeline (unit tests). ``profile``/
     ``model`` come from ``st.resolved_binding`` — re-resolved with

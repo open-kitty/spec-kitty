@@ -101,6 +101,23 @@ def test_mission_create_writes_mission_created_then_specify_started(tmp_path: Pa
     assert (specify.payload.mission_slug, (specify.payload.artifact_path or "").endswith("spec.md")) == (result.mission_slug, True)
 
 
+@pytest.mark.parametrize(("configured", "recorded"), [(None, "operator"), ("Ann Example", "Ann Example")])
+def test_mission_created_names_the_configured_operator_and_never_the_git_identity(
+    tmp_path: Path, predetermined_ledger: PredeterminedLedger, monkeypatch: pytest.MonkeyPatch, configured: str | None, recorded: str
+) -> None:
+    """#7907: the row is permanent, so it holds the name the operator chose to give, else a neutral word."""
+    _init_repo(tmp_path)
+    monkeypatch.delenv("SPEC_KITTY_OPERATOR", raising=False)
+    if configured is not None:
+        monkeypatch.setenv("SPEC_KITTY_OPERATOR", configured)
+
+    create_mission_core(tmp_path, "operator-7907", **{"mission": "software-dev", **_mission_summary("operator-7907")})
+
+    created = _sent(predetermined_ledger)[0]
+    assert created.payload.actor == recorded
+    assert [request.context.actor for _what, _mission, request, _key in predetermined_ledger.writes] == [recorded]
+
+
 def test_a_refused_mission_created_fails_the_create_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``MissionCreated`` is the write that starts the ledger: when it is refused the create fails (no silent Mission)."""
     from specify_cli.core.mission_creation_errors import MissionCreationError

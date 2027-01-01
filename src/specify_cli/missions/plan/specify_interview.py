@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.core.env import is_interactive
+from specify_cli.core.local_operator import local_operator
 from specify_cli.mission_metadata import load_meta_or_empty
 import contextlib
 from pathlib import Path
@@ -27,25 +28,6 @@ __all__ = ["run_specify_interview"]
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _resolve_actor() -> str:
-    """Return the git user email or ``'cli'`` as fallback."""
-    import subprocess
-
-    try:
-        result = subprocess.run(
-            ["git", "config", "user.email"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        email = result.stdout.strip()
-        if email:
-            return email
-    except Exception:  # noqa: BLE001
-        pass
-    return "cli"
 
 
 def _get_mission_id(repo_root: Path, mission_slug: str) -> str | None:
@@ -113,7 +95,7 @@ def run_specify_interview(
     from specify_cli.decisions.service import DecisionError as _DecisionError
 
     if actor is None:
-        actor = _resolve_actor()
+        actor = local_operator()
 
     answers: dict[str, str] = {}
 

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from specify_cli.cli.console import console
-from specify_cli.core.git_ops import run_command
+from specify_cli.core.local_operator import local_operator
 from specify_cli.consolidation._constants import logger
 from specify_cli.consolidation.lost_window_attestation import LostWindowAttestation
 from specify_cli.consolidation.state import ConsolidationState, save_state
@@ -74,28 +74,9 @@ def acceptably_canceled_wp_ids(repo_root: Path, mission_slug: str, *, owned: Own
 #: done-write refusal probe build their actor from that one value.
 
 
-def _resolve_merge_actor(repo_root: Path) -> str:
-    """Resolve the actor identity for merge-time audit records.
-
-    Priority: SPEC_KITTY_AGENT env var -> git config user.name ->
-    GIT_AUTHOR_NAME -> USER/USERNAME. Falls back to ``<unknown>`` only if
-    every source is empty, which should not happen in a properly
-    configured environment. This mirrors the resolver pattern used by
-    _merge_actor in scripts/tasks/tasks_cli.py so override audit records
-    carry a real identity instead of <unknown>.
-    """
-    agent_env = os.environ.get("SPEC_KITTY_AGENT")
-    if agent_env and agent_env.strip():
-        return agent_env.strip()
-    try:
-        ret, out, _err = run_command(["git", "config", "user.name"], capture=True, cwd=repo_root)
-        if ret == 0 and out and out.strip():
-            return str(out).strip()
-    except Exception:  # noqa: BLE001, S110 — actor resolution must never break merge
-        pass
-    # Final-tier fallback: environment username. Comment preserved deliberately
-    # because reviewers ask why this exists — see Fix 2 / FR-008 post-merge follow-up.
-    return os.environ.get("GIT_AUTHOR_NAME") or os.environ.get("USER") or os.environ.get("USERNAME") or "<unknown>"
+def _resolve_merge_actor() -> str:
+    """Who the merge-time audit records name: the agent in ``SPEC_KITTY_AGENT``, else the local operator."""
+    return os.environ.get("SPEC_KITTY_AGENT", "").strip() or local_operator()
 
 
 def _accepting_reviewer(event_stream: EventStream, wp_id: str, accepted_state: str) -> str:

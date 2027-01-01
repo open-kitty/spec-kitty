@@ -305,17 +305,17 @@ def test_run_retarget_pair_prefers_the_persisted_record(tmp_path: Path) -> None:
     assert executor._run_retarget_pair(tmp_path, "M", _retarget_record(to="release")) == ("main", "develop")
 
 
-def test_build_retarget_record(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(executor, "_resolve_merge_actor", lambda *_a: "operator")
+def test_build_retarget_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(executor, "_resolve_merge_actor", lambda: "operator")
 
-    assert executor._build_retarget_record(tmp_path, None, None) is None
-    assert executor._build_retarget_record(tmp_path, ("develop", "develop"), None) is None, "FR-012"
-    record = executor._build_retarget_record(tmp_path, ("main", "develop"), None)
+    assert executor._build_retarget_record(None, None) is None
+    assert executor._build_retarget_record(("develop", "develop"), None) is None, "FR-012"
+    record = executor._build_retarget_record(("main", "develop"), None)
     assert record is not None
     assert {k: record[k] for k in ("from", "to", "actor", "committed")} == {"from": "main", "to": "develop", "actor": "operator", "committed": False}
     assert record["reason"] == "operator retarget via spec-kitty consolidate --target develop --retarget"
     assert record["at"]
-    custom = executor._build_retarget_record(tmp_path, ("main", "develop"), "  release train  ")
+    custom = executor._build_retarget_record(("main", "develop"), "  release train  ")
     assert custom is not None and custom["reason"] == "release train"
 
 

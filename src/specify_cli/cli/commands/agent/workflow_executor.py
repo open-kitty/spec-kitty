@@ -2149,7 +2149,7 @@ def render_review_completion_commands(
     "WHEN YOU'RE DONE" / "REVIEW COMPLETE?" banners plus
     ``_review_print_finalize_summary``'s closing stdout lines) so every
     generated verdict command carries ``--agent <reviewer_identity>`` instead
-    of silently letting the operator's git user become the recorded verdict
+    of silently letting the stand-in ``user`` become the recorded verdict
     actor (FR-004). The targets are the review moves the Mission's step declares from where
     the work package stands (:meth:`MissionWork.verdict_moves`); a verdict without a move says so.
     """

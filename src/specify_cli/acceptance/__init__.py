@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from kernel.clock import now_utc_stamp
@@ -16,6 +15,7 @@ from uuid import uuid4
 from kernel.encoding_recovery import recover as _recover_encoding
 from kernel.paths import to_posix
 from specify_cli.core.agent_config import get_auto_commit_default
+from specify_cli.core.local_operator import local_operator
 from specify_cli.core.paths import read_target_branch_from_meta
 from specify_cli.decisions.models import DecisionStatus
 from specify_cli.decisions.store import load_index
@@ -1685,7 +1685,8 @@ def choose_mode(preference: str | None, repo_root: Path) -> AcceptanceMode:
 
 
 def resolve_acceptance_actor(actor: str | None) -> str:
-    return (actor or os.getenv("USER") or os.getenv("USERNAME") or "system").strip()
+    """Who the acceptance record names: ``--actor``, else the local operator."""
+    return (actor or "").strip() or local_operator()
 
 
 def acceptance_lane_derivations(summary: AcceptanceSummary) -> dict[str, list[str]]:

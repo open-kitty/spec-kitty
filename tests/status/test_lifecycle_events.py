@@ -27,7 +27,6 @@ def _git_init(path: Path) -> None:
     )
 
 
-import specify_cli.status.lifecycle_events as lifecycle
 from specify_cli.status.lifecycle_events import (
     LIFECYCLE_EVENT_TYPES,
     MISSION_CREATED,
@@ -132,37 +131,6 @@ def test_a_mission_without_a_mission_id_is_refused_before_anything_is_sent(missi
         emit_mission_created(mission_dir, mission_dir.parent.parent, _created_payload(), actor="cli")
     assert refused.value.error_code == MissionRowRefused.NO_MISSION_ID
     assert predetermined_ledger.writes == []
-
-
-def test_local_actor_is_the_git_email(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = _fake_git_config(monkeypatch, stdout="robert@example.com\n")
-    assert lifecycle._resolve_local_actor() == "robert@example.com"
-    assert calls and calls[0][:3] == ["git", "config", "user.email"]
-
-
-@pytest.mark.parametrize("error", [False, True])
-def test_local_actor_falls_back_to_cli(monkeypatch: pytest.MonkeyPatch, error: bool) -> None:
-    _fake_git_config(monkeypatch, stdout="", error=error)
-    assert lifecycle._resolve_local_actor() == "cli"
-
-
-def test_local_actor_keeps_a_long_email(monkeypatch: pytest.MonkeyPatch) -> None:
-    long_email = "a" * 200 + "@example.com"
-    _fake_git_config(monkeypatch, stdout=f"{long_email}\n")
-    assert lifecycle._resolve_local_actor() == long_email
-
-
-def _fake_git_config(monkeypatch: pytest.MonkeyPatch, *, stdout: str, error: bool = False) -> list[list[str]]:
-    calls: list[list[str]] = []
-
-    def _run(argv: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append(list(argv))
-        if error:
-            raise OSError("git missing")
-        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _run)
-    return calls
 
 
 def test_artifact_phase_rejects_unknown_event_type() -> None:

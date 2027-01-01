@@ -705,7 +705,7 @@ class TestMergeDryRunMissingBranch:
         preflight_calls: list[dict[str, object]] = []
 
         setattr_executor_family(monkeypatch, "get_main_repo_root", lambda repo_root: repo_root)
-        monkeypatch.setattr("specify_cli.consolidation.executor._resolve_merge_actor", lambda _repo_root: "tester")
+        monkeypatch.setattr("specify_cli.consolidation.executor._resolve_merge_actor", lambda: "tester")
         monkeypatch.setattr("specify_cli.consolidation.executor.require_no_sparse_checkout", lambda *_args, **_kwargs: None)
         monkeypatch.setattr("specify_cli.consolidation.entry_preflight.require_lanes_json", lambda _feature_dir: _manifest())
         setattr_executor_family(monkeypatch, "resolve_mission_identity", lambda _feature_dir: SimpleNamespace(mission_id="01TESTPUSHREQUESTED"))
@@ -757,7 +757,7 @@ class TestMergeDryRunMissingBranch:
         preflight = Mock()
 
         setattr_executor_family(monkeypatch, "get_main_repo_root", lambda repo_root: repo_root)
-        monkeypatch.setattr("specify_cli.consolidation.executor._resolve_merge_actor", lambda _repo_root: "tester")
+        monkeypatch.setattr("specify_cli.consolidation.executor._resolve_merge_actor", lambda: "tester")
         monkeypatch.setattr("specify_cli.consolidation.executor.require_no_sparse_checkout", lambda *_args, **_kwargs: None)
         monkeypatch.setattr("specify_cli.consolidation.entry_preflight.require_lanes_json", lambda _feature_dir: _manifest())
         setattr_executor_family(monkeypatch, "resolve_mission_identity", lambda _feature_dir: SimpleNamespace(mission_id="01TESTNOPUSHREQUEST"))

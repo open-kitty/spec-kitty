@@ -8,7 +8,7 @@ that it stays off it.
 
 RED precondition (squad note — without it the test is green-from-start): the
 project's ``.kittify/config.yaml`` MUST carry **provably-incomplete** identity
-(``build_id`` missing). ``ensure_identity`` returns early WITHOUT writing once
+(``slug`` missing). ``ensure_identity`` returns early WITHOUT writing once
 identity is complete, so a complete fixture never reproduces the bug.
 
 (The sync emitter whose eager init was the original write path retired with the
@@ -56,7 +56,7 @@ def _porcelain_status(repo_root: Path) -> str:
 def _write_incomplete_config(repo_root: Path) -> Path:
     """Write a ``.kittify/config.yaml`` with provably-incomplete project identity.
 
-    ``project.build_id`` (required for ``ProjectIdentity.is_complete``) is omitted so
+    ``project.slug`` (required for ``ProjectIdentity.is_complete``) is omitted so
     ``ensure_identity`` would mint + persist it unless the write has been moved off the
     readiness path.
     """
@@ -65,9 +65,7 @@ def _write_incomplete_config(repo_root: Path) -> Path:
     config_path.write_text(
         "project:\n"
         "  uuid: 11111111-1111-4111-8111-111111111111\n"
-        "  slug: accept-readiness-no-write\n"
-        "  node_id: abcdef012345\n"
-        # build_id intentionally omitted → identity incomplete
+        # slug intentionally omitted → identity incomplete
         "\n"
     )
     return config_path
@@ -80,7 +78,7 @@ def test_incomplete_identity_precondition(tmp_path: Path) -> None:
     config_path = _write_incomplete_config(repo_root)
 
     identity = load_identity(config_path)
-    assert identity.build_id is None, "fixture identity must be incomplete (build_id missing)"
+    assert identity.project_slug is None, "fixture identity must be incomplete (slug missing)"
     assert not identity.is_complete, "fixture identity must be incomplete to reproduce #1916"
 
 
@@ -103,7 +101,7 @@ def test_write_authorized_ensure_identity_still_persists(tmp_path: Path) -> None
 
     persisted = load_identity(config_path)
     assert persisted.is_complete, "ensure_identity must PERSIST the completed identity"
-    assert persisted.build_id is not None
+    assert persisted.project_slug is not None
 
 
 # ── End-to-end CLI convergence (stopgap-retired) ──────────────────────────────

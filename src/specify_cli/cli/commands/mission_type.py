@@ -24,6 +24,7 @@ import json
 from kernel.git import GitCommandError, is_object_id, status_entries
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.errors import StructuredError
+from specify_cli.core.local_operator import local_actor
 from specify_cli.core.paths import MissionMetaReadError, get_main_repo_root, load_meta_fail_closed
 from specify_cli.git.destructive_guard import (
     DISCARD_INTENT,
@@ -1304,21 +1305,6 @@ def _expected_lane_worktree_dir_names(lanes_manifest: Any) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-def _detect_actor() -> str:
-    """Detect caller identity from environment variables.
-
-    Mirrors the ``do``/``advise`` actor-detection chokepoint so re-open and
-    follow-up attribution is consistent across the governed-Op surfaces.
-    """
-    import os  # noqa: PLC0415
-
-    if os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
-        return "claude"
-    if os.environ.get("CODEX_CLI"):
-        return "codex"
-    return "operator"
-
-
 @dataclass(frozen=True, slots=True)
 class _ResolvedMissionHandle:
     """Resolution of an operator ``<handle>`` to a concrete mission (T008)."""
@@ -1507,9 +1493,7 @@ def cancel_cmd(
         )
         raise typer.Exit(1)
     try:
-        event_id, decision = cancel_mission(
-            repo_root=repo_root, feature_dir=resolved.feature_dir, reason=reason, actor=build_system_actor(actor or _detect_actor())
-        )
+        event_id, decision = cancel_mission(repo_root=repo_root, feature_dir=resolved.feature_dir, reason=reason, actor=build_system_actor(actor or local_actor()))
     except StructuredError as exc:
         _refuse_ledger_write(exc, json_output=json_output)
     if json_output:
@@ -1643,13 +1627,13 @@ def reopen_cmd(
     try:
         if cancelled_mission_refusal(resolved.feature_dir) is not None:
             # An operator ended the Mission, so taking it up again is an operator's act too.
-            authorise([f"re-opening cancelled Mission {resolved.mission_slug}"], build_system_actor(_detect_actor()), repo_root)
+            authorise([f"re-opening cancelled Mission {resolved.mission_slug}"], build_system_actor(local_actor()), repo_root)
         event_id = emit_mission_reopened(
             resolved.feature_dir,
             repo_root,
             mission_slug=resolved.mission_slug,
             reason=reason,
-            reopened_by=_detect_actor(),
+            reopened_by=local_actor(),
             cleared_merge=cleared or None,
         )
     except StructuredError as exc:
@@ -1785,7 +1769,7 @@ def follow_up_cmd(
             follow_up_type=follow_up_type,
             commit_sha=commit,
             pr_number=pr,
-            recorded_by=_detect_actor(),
+            recorded_by=local_actor(),
         )
     except StructuredError as exc:
         _refuse_ledger_write(exc, json_output=json_output)
@@ -2032,7 +2016,7 @@ def add_mission_type(
             governed = local_definition_refusal(project_root, "mission-type add")
             if governed is not None:
                 raise governed
-            record = supply_record(trust_assets=trust_assets, actor=_detect_actor())
+            record = supply_record(trust_assets=trust_assets, actor=local_actor())
             placed = supply_definitions(project_root, [source.expanduser()], mission_type=mission_type, record=record)
         except (MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
@@ -2090,7 +2074,7 @@ def grant_execution(
 
     project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
     try:
-        grant = record_project_grant(project_root, pack, revision, actor=_detect_actor(), reason=reason)
+        grant = record_project_grant(project_root, pack, revision, actor=local_actor(), reason=reason)
     except MissionDefinitionError as exc:
         _refuse_show(exc.error_code, str(exc), json_output)
         raise typer.Exit(1) from exc

@@ -30,6 +30,7 @@ __all__ = ["RedactedVar", "redact"]
 _PRINTABLE_VARS: frozenset[str] = frozenset(
     {
         "SPEC_KITTY_HOME",
+        "SPEC_KITTY_OPERATOR",
         "SPEC_KITTY_TEMPLATE_ROOT",
         "SPEC_KITTY_NON_INTERACTIVE",
         "SPEC_KITTY_FORCE_INTERACTIVE",

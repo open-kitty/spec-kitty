@@ -38,6 +38,7 @@ from specify_cli.cli.commands._owned_checkout import (
     stale_copy_payload,
 )
 
+from specify_cli.core.local_operator import local_actor
 from specify_cli.decisions import DecisionIndexReadError
 from specify_cli.decisions.models import (
     DecisionErrorCode,
@@ -62,6 +63,8 @@ decision_app = typer.Typer(
     help="Decision Moment ledger for interview questions.",
     no_args_is_help=True,
 )
+
+_ACTOR_HELP = "Who is recorded (default: the agent it runs in, else SPEC_KITTY_OPERATOR)"
 
 # Safe slug pattern: must start with an alphanumeric character and contain only
 # alphanumeric characters, hyphens, and underscores.  This rejects path traversal
@@ -340,7 +343,7 @@ def cmd_open(  # noqa: PLR0913
     step_id: str | None = typer.Option(None, "--step-id", help="Interview step identifier"),
     slot_key: str | None = typer.Option(None, "--slot-key", help="Slot key (use when step_id unavailable)"),
     options: str | None = typer.Option(None, "--options", help="Candidate answers as a JSON array string"),
-    actor: str = typer.Option("cli", "--actor", help="Identity of the opening actor"),
+    actor: str | None = typer.Option(None, "--actor", help=_ACTOR_HELP),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate without writing"),
     json_out: bool = typer.Option(True, "--json/--no-json", help="Output JSON (default true)"),  # noqa: ARG001
     owned_checkout: OwnedCheckoutOption = None,
@@ -400,7 +403,7 @@ def cmd_open(  # noqa: PLR0913
             options=parsed_options,
             step_id=step_id,
             slot_key=slot_key,
-            actor=actor,
+            actor=actor or local_actor(),
             dry_run=dry_run,
             owned=owned,
         )
@@ -438,7 +441,7 @@ def cmd_resolve(  # noqa: PLR0913
     other_answer: bool = typer.Option(False, "--other-answer", help="True if answer is a write-in"),
     rationale: str | None = typer.Option(None, "--rationale", help="Explanation of the choice"),
     resolved_by: str | None = typer.Option(None, "--resolved-by", help="Identity of resolver"),
-    actor: str = typer.Option("cli", "--actor", help="Identity of the acting agent"),
+    actor: str | None = typer.Option(None, "--actor", help=_ACTOR_HELP),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate without writing"),
     json_out: bool = typer.Option(True, "--json/--no-json", help="Output JSON (default true)"),  # noqa: ARG001
     owned_checkout: OwnedCheckoutOption = None,
@@ -459,7 +462,7 @@ def cmd_resolve(  # noqa: PLR0913
             other_answer=other_answer,
             rationale=rationale,
             resolved_by=resolved_by,
-            actor=actor,
+            actor=actor or local_actor(),
             dry_run=dry_run,
             owned=owned,
         )
@@ -492,7 +495,7 @@ def cmd_defer(
     mission: str = typer.Option(..., "--mission", help="Mission handle"),
     rationale: str = typer.Option(..., "--rationale", help="Explanation of why it's being deferred (required)"),
     resolved_by: str | None = typer.Option(None, "--resolved-by", help="Identity of deferring party"),
-    actor: str = typer.Option("cli", "--actor", help="Identity of the acting agent"),
+    actor: str | None = typer.Option(None, "--actor", help=_ACTOR_HELP),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate without writing"),
     json_out: bool = typer.Option(True, "--json/--no-json", help="Output JSON (default true)"),  # noqa: ARG001
     owned_checkout: OwnedCheckoutOption = None,
@@ -520,7 +523,7 @@ def cmd_defer(
             decision_id,
             rationale=rationale,
             resolved_by=resolved_by,
-            actor=actor,
+            actor=actor or local_actor(),
             dry_run=dry_run,
             owned=owned,
         )
@@ -553,7 +556,7 @@ def cmd_cancel(
     mission: str = typer.Option(..., "--mission", help="Mission handle"),
     rationale: str = typer.Option(..., "--rationale", help="Explanation of why it's being canceled (required)"),
     resolved_by: str | None = typer.Option(None, "--resolved-by", help="Identity of canceling party"),
-    actor: str = typer.Option("cli", "--actor", help="Identity of the acting agent"),
+    actor: str | None = typer.Option(None, "--actor", help=_ACTOR_HELP),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate without writing"),
     json_out: bool = typer.Option(True, "--json/--no-json", help="Output JSON (default true)"),  # noqa: ARG001
     owned_checkout: OwnedCheckoutOption = None,
@@ -581,7 +584,7 @@ def cmd_cancel(
             decision_id,
             rationale=rationale,
             resolved_by=resolved_by,
-            actor=actor,
+            actor=actor or local_actor(),
             dry_run=dry_run,
             owned=owned,
         )
