@@ -90,12 +90,25 @@ _COLLECTS_UNIVERSE = pytest.mark.timeout(_UNIVERSE_TIMEOUT_S)
 
 _PACKS_CORPUS = "packs.yml::built-in-corpus-suite"
 _CONTRACT_TOOLS = "ci-router.yml::tests-contract-tools"
+_CUSTODY_JOURNEY = "execution-service.yml::core-journey"
 
 # Reviewed overlaps, each a (job, other job or family) pair bounded by a marker or file scope. The Packs lane fires on
 # kitty-specs / .kittify DATA diffs (#3008: a data-only PR used to skip every corpus reader), the module rows and
 # the code-scoped battery on CODE diffs, so a PR touching both runs the overlapping readers twice. Folding the overlay
 # concept into the same-tier relation itself is tracked in #3315.
 ALLOWLIST: tuple[lu.OverlapAllowance, ...] = (
+    lu.OverlapAllowance(
+        job_a=_CUSTODY_JOURNEY,
+        job_b_family="ci-modules.yml::test[cli]",
+        scope_marker=None,
+        scope_files=frozenset({"tests/cli/commands/test_doctor_coordination_custody_journey.py"}),
+        reason=(
+            "a composed Core journey against a built custody service jar: the core-journey job builds the jar from the commit under test "
+            "and runs the journey, failing on a skip; the cli row collects the same file but has no jar, so the test only skips there. "
+            "One execution per PR, two selections"
+        ),
+        issue="#8844",
+    ),
     lu.OverlapAllowance(
         job_a=_CONTRACT_TOOLS,
         job_b_family="ci-modules.yml::test[status]",

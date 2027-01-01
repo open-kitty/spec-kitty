@@ -1,17 +1,31 @@
-# Builds and tests execution-service/ (the candidate undertaking custody service: a self-contained
-# Gradle project, Java 25) when a change touches it. `./gradlew build` compiles with -Werror, runs
-# the project's tests and builds the jar; Gradle verifies its own distribution
-# (gradle-wrapper.properties, sha256) and every dependency (gradle/verification-metadata.xml).
+# The custody service (execution-service/: a self-contained Gradle project, Java 25) and what crosses
+# the boundary between it and Core. Two jobs, started by the paths below (not by every input of a
+# journey: see the note at the path list):
+#
+#   build          `./gradlew build`: compiles with -Werror, runs the service's own tests and builds the
+#                  jar, when the service changed. Gradle verifies its own distribution
+#                  (gradle-wrapper.properties, sha256) and every dependency
+#                  (gradle/verification-metadata.xml). On a pull request that changed only Core's side it builds the jar
+#                  alone: the service's tests have no input in such a change.
+#   core-journey   Core's own journey tests against that jar, built from the commit under test: the tests
+#                  that carry the `custody_jar` marker (they take the jar through
+#                  SPEC_KITTY_CUSTODY_JAR). No released or pinned build is needed. It runs when the
+#                  service (its contract included), Core's service clients, its service pins
+#                  (src/kernel/service_pin.py), the consuming command's module
+#                  (_coordination_doctor.py) or a custody test changed. The journeys start the
+#                  candidate jar themselves and need no pinned service.
+#                  A skipped journey fails the job: here the jar and Java 25 are present, so a skip
+#                  means the journey did not run.
+#
+# Python-only changes elsewhere start nothing here; a change confined to execution-service/ runs no
+# Python check of Core (scripts/ci/packaging_scope.py), only these two jobs.
 #
 # Reported, not required: no branch-protection rule and no aggregate gate (`router-gate`,
 # `aggregate-gate`) names this workflow. The trigger is path-filtered, so a required check here
-# would never report on a pull request that does not touch execution-service/.
+# would never report on a pull request that touches none of these paths.
 #
 # ci-router.yml has no filter group for execution-service/**: the path matches no group there, and
 # the router's fail-closed catch-all reads src/** only, so such a change selects no Python shard.
-# A change confined to execution-service/ also builds no wheel and skips the work of the Python-only
-# always-on jobs (scripts/ci/packaging_scope.py names this tree as another component), so this
-# workflow is where such a change is verified.
 name: execution-service
 
 on:
@@ -20,11 +34,25 @@ on:
     paths:
       - 'execution-service/**'
       - '.github/workflows/execution-service.yml'
+      # Core's side of the boundary: its service clients, launch protocol and pins, the command that
+      # consumes custody, and the test files named for it. Other inputs of a journey (another
+      # consumer, uv.lock, shared test support) do not start this workflow.
+      - 'src/specify_cli/services/**'
+      - 'src/specify_cli/cli/commands/_coordination_doctor.py'
+      - 'src/kernel/service_pin.py'
+      - 'tests/**/*custody*'
   push:
     branches: [main]
     paths:
       - 'execution-service/**'
       - '.github/workflows/execution-service.yml'
+      # Core's side of the boundary: its service clients, launch protocol and pins, the command that
+      # consumes custody, and the test files named for it. Other inputs of a journey (another
+      # consumer, uv.lock, shared test support) do not start this workflow.
+      - 'src/specify_cli/services/**'
+      - 'src/specify_cli/cli/commands/_coordination_doctor.py'
+      - 'src/kernel/service_pin.py'
+      - 'tests/**/*custody*'
 
 concurrency:
   group: execution-service-${{ github.ref }}
@@ -42,12 +70,27 @@ jobs:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       LC_ALL: C.UTF-8
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+      # Did the service itself change, or only Core's side of the boundary? Asked for a pull request
+      # only. A push to main always runs the full build: a pending run can be replaced by a newer
+      # push, so a per-push diff could leave a service change untested, and a jar-only run on main
+      # would save a Gradle cache without the test dependencies.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name != 'push'
+        with:
+          filters: |
+            service:
+              - 'execution-service/**'
+              - '.github/workflows/execution-service.yml'
       - name: Set up JDK 25 (Temurin)
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -57,8 +100,21 @@ jobs:
       # (a 429 from Maven Central failed a run). Dependency verification still checks every cached file.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
       - name: Build and test
+        if: github.event_name == 'push' || steps.filter.outputs.service == 'true'
         working-directory: execution-service
         run: ./gradlew --no-daemon build
+      - name: Build the jar only (a pull request that did not change the service)
+        if: github.event_name != 'push' && steps.filter.outputs.service != 'true'
+        working-directory: execution-service
+        run: ./gradlew --no-daemon :custody-api:bootJar
+      # The candidate the journey below runs: built from this commit, named by it.
+      - name: Upload the candidate jar
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: custody-candidate-jar-${{ github.sha }}
+          path: execution-service/custody-api/build/libs/undertaking-custody-api-*.jar
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -69,3 +125,76 @@ jobs:
             execution-service/*/build/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  core-journey:
+    name: Core journeys against the built jar
+    needs: [build]
+    if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      # The journeys are the tests that carry the `custody_jar` marker (pytest.ini). The marker is the
+      # one declaration; no list of files is kept here.
+      - name: Find Core's journey tests
+        id: journeys
+        shell: bash
+        run: |
+          files="$( { git grep -l 'pytest.mark.custody_jar' -- tests || true; } | tr '\n' ' ')"
+          if [ -z "$files" ]; then
+            echo "::error::No test carries the custody_jar marker: nothing would be verified across the boundary."
+            exit 1
+          fi
+          # This workflow starts on the file name, so a journey in a file named otherwise would
+          # change without ever running here.
+          for file in $files; do
+            case "$(basename "$file")" in
+              *custody*) ;;
+              *) echo "::error file=$file::a custody_jar test must live in a file with 'custody' in its name, or a change to it does not start this workflow."; exit 1 ;;
+            esac
+          done
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Journey tests: $files"
+      - name: Download the candidate jar
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: custody-candidate-jar-${{ github.sha }}
+          path: ${{ runner.temp }}/custody
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          python-version: '3.12'
+      - name: Install the locked environment
+        run: uv sync --frozen --all-extras
+      - name: Run Core's journeys against the candidate jar
+        shell: bash
+        env:
+          JOURNEYS: ${{ steps.journeys.outputs.files }}
+        run: |
+          set -euo pipefail
+          jar="$(ls "$RUNNER_TEMP"/custody/undertaking-custody-api-*.jar | grep -v -- '-plain\.jar$' | head -n 1)"
+          echo "Candidate jar: $jar (built from $GITHUB_SHA)"
+          # shellcheck disable=SC2086  # JOURNEYS is a space-separated list of tracked test paths
+          SPEC_KITTY_CUSTODY_JAR="$jar" uv run --frozen --no-sync pytest -m custody_jar $JOURNEYS -q -n0 -rs \
+            -p no:cacheprovider --junitxml=out/reports/xunit-custody-journeys.xml
+          # A skip here means a journey did not run although the jar and Java are present.
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("out/reports/xunit-custody-journeys.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root)
+          tests = sum(int(suite.get("tests", 0)) for suite in suites)
+          skipped = sum(int(suite.get("skipped", 0)) for suite in suites)
+          print(f"journey tests: {tests}, skipped: {skipped}")
+          if tests == 0 or skipped:
+              sys.exit("::error::a Core journey against the custody jar was skipped (or expected to fail), or none ran")
+          PY

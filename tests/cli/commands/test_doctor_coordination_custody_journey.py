@@ -7,7 +7,9 @@ and left running for the next command, and that what it answers is enough for th
 restore a Mission only its Mission branch holds.
 
 It needs a built service and a Java 25 runtime or later, and is skipped with the reason when either is
-missing. The jar is a candidate build, never the pinned one.
+missing. The jar is a candidate build, never the pinned one. In CI they run in the ``core-journey`` job of
+``execution-service.yml``, against a jar built from the commit under test (marker ``custody_jar``); a
+module shard has no jar and skips them.
 
 * the jar: ``SPEC_KITTY_CUSTODY_JAR``, else the newest under ``~/.local/share/custody-service/``
   (where ``execution-service/tools/install-local.sh`` puts it);
@@ -34,7 +36,7 @@ from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome
 
-pytestmark = [pytest.mark.integration, pytest.mark.e2e, pytest.mark.git_repo]
+pytestmark = [pytest.mark.integration, pytest.mark.e2e, pytest.mark.git_repo, pytest.mark.custody_jar]
 
 C_SLUG = "charlie-mission-01J7AAAA"
 C_ID = "01J7AAAAABCDEFGHJKMNPQRSTV"
