@@ -15,6 +15,10 @@
 # guarded by tests/architectural/test_ci_quality_path_filters.py and
 # tests/architectural/test_gate_selection_authority.py.
 #
+# Neither source decides whether a started job does its work: a few always-on jobs
+# ask .github/actions/python-scope whether the change can reach the Python package
+# at all, and report without working when it cannot. That selects no gate.
+#
 # Amended by Mission ci-runtime-stabilisation (FR-007, amendment A1): the non-src
 # `ci_config` group gates the architectural battery on a CI-configuration-only PR
 # -- kitty-specs/ci-runtime-stabilisation-01M3TZH6/contracts/router-two-authority-amendment.md.
@@ -1060,7 +1064,7 @@ jobs:
     # (tests/architectural/test_dual_mode_contract.py), so a separate home
     # would put them straight back on the required check's critical path.
     timeout-minutes: 7
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read
@@ -1095,16 +1099,17 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # FAST always-on architectural gates (FR-008 / NFR-002): terminology + the
-  # layer-rule / import-direction pole. They run UNCONDITIONALLY and carry NO
-  # filter group, so they add nothing to the code-scoped cone — a docs-only PR
-  # still pays for them but pays for NO code shard and NOT the heavy battery.
+  # layer-rule / import-direction pole. Their jobs start on every PR and carry NO
+  # filter group, so they add nothing to the code-scoped cone. Their work steps
+  # follow .github/actions/python-scope: terminology skips them for a change that
+  # lies wholly in another component, layer-rules also for documentation prose.
   # ---------------------------------------------------------------------------
   terminology:
     if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ((github.event.label.name == 'pr:pause-ci' && github.event.pull_request.state == 'open') || (github.event.action != 'labeled' && github.event.action != 'unlabeled')) && !contains(github.event.pull_request.labels.*.name, 'pr:pause-ci')
     name: terminology guard (fast, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read
@@ -1177,7 +1182,7 @@ jobs:
     name: agent skills (skills-ref validate, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read
@@ -1206,7 +1211,7 @@ jobs:
     name: layer rules / import direction (fast, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read
@@ -1272,7 +1277,7 @@ jobs:
     name: architectural fast gates (ratchet/census, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read

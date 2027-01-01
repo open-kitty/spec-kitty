@@ -285,7 +285,7 @@ always-on lanes own (`test_no_legacy_terminology.py`, `test_layer_rules.py`,
 
 | Part | Job (display name) | Selection | When |
 | --- | --- | --- | --- |
-| Fast | `architectural fast gates (ratchet/census, always-on)` | `--battery-part fast`: the registry roster | every PR shape |
+| Fast | `architectural fast gates (ratchet/census, always-on)` | `--battery-part fast`: the registry roster | every PR shape, except a change wholly in another component |
 | Heavy leg 1 | `architectural battery (heavy, code-scoped) 1/2` | `--battery-part 1/2` | code, `ci_config` or `architectural` path changes; for a diff that matches only `arch_scan_scope`, the leg's gates whose declared scan scope the diff touches. A **prose-only** diff (#4842) runs the same scoped selection when it touches a declared scan scope, and skips the battery when it declares none (#6999) |
 | Heavy leg 2 | `architectural battery (heavy, code-scoped) 2/2` | `--battery-part 2/2` | same as leg 1 |
 | Backstop | `Architectural battery backstop (nightly-only, #5510)` | the base, no partition flag | nightly |
