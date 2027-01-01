@@ -7,6 +7,9 @@
   production address variables point at one recording stub per worker (:mod:`tests._support.events_stub`): the
   correct command goes through the real client and is acknowledged, and nothing is folded (Operator ruling,
   28 Dec 2026). The real services are never launched by default.
+* **The custody service** is never downloaded or started by default, in process or in a child: its address is
+  set without a token file, which Core refuses before it contacts anything. A test that is about custody clears or
+  sets ``CUSTODY_ADDRESS_ENV`` itself.
 
 Both sides share the one fact they keep, that a Mission has a ledger: one created in a child process has a ledger
 in process, and the other way round. A Mission nobody created has none on either side, so a child that writes to
@@ -105,9 +108,13 @@ def default_events_stub(items: Sequence[pytest.Item], token_dir: Path, tests_roo
         yield None
         return
     from specify_cli.services.addressed import ADDRESS_ENV
+    from specify_cli.services.custody import CUSTODY_ADDRESS_ENV
     from tests._support.events_stub import running_stubs
 
     with running_stubs() as stubs, pytest.MonkeyPatch.context() as environment:
+        custody_url, custody_token_file = CUSTODY_ADDRESS_ENV
+        environment.setenv(custody_url, "http://127.0.0.1:1")
+        environment.delenv(custody_token_file, raising=False)
         for stub in (stubs.write, stubs.read):
             url_variable, token_variable = ADDRESS_ENV[stub.kind.service]
             token_file = token_dir / f"{stub.kind.service}.token"
