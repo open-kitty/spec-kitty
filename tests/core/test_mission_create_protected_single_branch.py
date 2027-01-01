@@ -122,6 +122,108 @@ def test_protected_target_mints_and_checks_out_mission_branch(tmp_path: Path) ->
     assert main_tip == seed_tip
 
 
+def _assert_origin_without_origin_head(repo: Path) -> None:
+    """Non-vacuous precondition: ``origin`` and ``origin/main`` exist, ``origin/HEAD`` does not."""
+    assert "origin" in _git(repo, "remote").splitlines()
+    origin_head = subprocess.run(
+        ["git", "-C", str(repo), "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+        capture_output=True,
+        check=False,
+    )
+    assert origin_head.returncode != 0
+    origin_main = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"],
+        capture_output=True,
+        check=False,
+    )
+    assert origin_main.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("start_branch", "lift_configured_protection"),
+    [
+        ("main", False),
+        ("main", True),
+        ("topic", True),
+    ],
+    ids=["default-on-main", "primary-only-on-main", "primary-only-from-topic"],
+)
+def test_protected_target_mints_with_origin_remote_and_no_origin_head(
+    tmp_path: Path,
+    start_branch: str,
+    lift_configured_protection: bool,
+) -> None:
+    """Create-time Primary Branch protection still mints a mission branch when
+    ``origin`` exists without ``refs/remotes/origin/HEAD`` (#8647).
+
+    ``lift_configured_protection=True`` sets ``protection.protected_branches: []``
+    so ``ProtectionPolicy.is_protected("main")`` is ``False`` and the mint relies
+    solely on ``resolve_primary_branch(write_root, bias=False)`` — both from
+    ``main`` and from ``topic`` (exercising the common-branch ladder)."""
+    from specify_cli.git.protection_policy import ProtectionPolicy
+
+    repo = build_repo(tmp_path, target="main", origin_head=False)
+    if lift_configured_protection:
+        config = repo / ".kittify" / "config.yaml"
+        existing = config.read_text(encoding="utf-8") if config.exists() else ""
+        config.write_text(existing + "\nprotection:\n  protected_branches: []\n", encoding="utf-8")
+        _git(repo, "add", "-f", str(config))
+        _git(repo, "commit", "-qm", "chore(fixture): lift configured protected_branches")
+        assert ProtectionPolicy.resolve(repo).is_protected("main") is False
+    if start_branch != "main":
+        _git(repo, "checkout", "-b", start_branch)
+
+    _assert_origin_without_origin_head(repo)
+    tips_before = branch_tips(repo)
+
+    result = mission_creation.create_mission_core(
+        repo,
+        f"no-origin-head-{start_branch}",
+        topology=MissionTopology.SINGLE_BRANCH,
+        target_branch="main",
+        allow_worktree_context=True,
+        mission="software-dev",
+    )
+
+    minted = _minted_branch_name(result.mission_slug, str(result.meta.get("mission_id", "")))
+    assert _git(repo, "branch", "--show-current") == minted
+    assert result.meta.get("mission_branch") == minted
+    assert not (repo / ".worktrees").exists()
+    for branch, sha_before in tips_before.items():
+        assert _git(repo, "rev-parse", branch) == sha_before
+
+
+def test_unprotected_topic_skips_mint_when_only_remote_origin_main_exists_without_origin_head(
+    tmp_path: Path,
+) -> None:
+    """When ``origin/HEAD`` and local ``refs/heads/main`` are both absent, the
+    remote leg (``refs/remotes/origin/main``) still identifies ``main`` as the
+    Primary Branch at create time so a ``single_branch`` mission targeting
+    ``topic`` is not falsely treated as protected (#8647)."""
+    repo = build_repo(tmp_path, target="topic", origin_head=False)
+    _git(repo, "branch", "-D", "main")
+    _assert_origin_without_origin_head(repo)
+    local_main = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "refs/heads/main"],
+        capture_output=True,
+        check=False,
+    )
+    assert local_main.returncode != 0
+
+    result = mission_creation.create_mission_core(
+        repo,
+        "remote-only-main-topic-target",
+        topology=MissionTopology.SINGLE_BRANCH,
+        target_branch="topic",
+        allow_worktree_context=True,
+        mission="software-dev",
+    )
+
+    assert result.meta.get("mission_branch") is None
+    assert _git(repo, "branch", "--show-current") == "topic"
+    assert _git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/kitty/mission-*") == ""
+
+
 def test_commit_to_target_flag_skips_mint(tmp_path: Path) -> None:
     repo = _seed_repo(tmp_path, name="commit-to-target")
     result = make_mission(
