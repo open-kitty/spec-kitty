@@ -131,12 +131,8 @@ public final class JGitMaterialWriter implements MaterialWriter {
       // (3) The index of every working place that has this branch checked out, locked before the branch moves.
       List<Held> held = new ArrayList<>();
       try {
-        for (Checkout checkout : store.checkouts()) {
-          boolean onTheBranch = checkout.place().branch().filter(write.ref()::equals).isPresent();
-          if (inProgress(checkout.adminDirectory(), write.ref(), onTheBranch)) {
-            throw new Refused(Why.PLACE_BUSY, null);
-          }
-          if (onTheBranch) {
+        for (Checkout checkout : quiet(write.ref(), List.of())) {
+          if (onTheBranch(checkout, write.ref())) {
             held.add(hold(checkout, blobs, previous, publishedFrom));
           }
         }
@@ -148,6 +144,11 @@ public final class JGitMaterialWriter implements MaterialWriter {
         gate.beforeMove(planned);
         for (Held place : held) {
           place.stage();
+        }
+        // Once more, now that all of that took its time: a working place that came to the branch meanwhile is not held.
+        List<Path> onIt = quiet(write.ref(), held).stream().filter(checkout -> onTheBranch(checkout, write.ref())).map(Checkout::adminDirectory).toList();
+        if (!onIt.equals(held.stream().map(place -> place.checkout.adminDirectory()).toList())) {
+          throw new Refused(Why.PLACE_BUSY, null);
         }
 
         // (4) The branch, by compare-and-swap. The name itself is written, never a branch it might have come to stand for.
@@ -196,6 +197,28 @@ public final class JGitMaterialWriter implements MaterialWriter {
       places.add(new Place(place.checkout.place().root(), place.bring()));
     }
     return new Written(commitId.name(), who.getWhenAsInstant().getEpochSecond(), places);
+  }
+
+  private static boolean onTheBranch(Checkout checkout, String ref) {
+    return checkout.place().branch().filter(ref::equals).isPresent();
+  }
+
+  /**
+   * The working places of the repository, or the refusal when one of them is being changed in a way that moving the branch
+   * would cut across. Whoever switches a working place to the branch reads the branch first, holds that place's index lock
+   * while writing the files, and says which branch it is on last: so a held lock in any place refuses, whatever is checked
+   * out there now. {@code held} are the places whose lock this write holds itself.
+   */
+  private List<Checkout> quiet(String ref, List<Held> held) {
+    List<Checkout> checkouts = store.checkouts();
+    for (Checkout checkout : checkouts) {
+      boolean ours = held.stream().anyMatch(place -> place.locked && place.checkout.adminDirectory().equals(checkout.adminDirectory()));
+      if ((!ours && Files.exists(checkout.adminDirectory().resolve(INDEX + ".lock"), LinkOption.NOFOLLOW_LINKS))
+          || inProgress(checkout.adminDirectory(), ref, onTheBranch(checkout, ref))) {
+        throw new Refused(Why.PLACE_BUSY, null);
+      }
+    }
+    return checkouts;
   }
 
   /** What Git leaves in a working place's own directory while an operation that will move its branch, or write its index, is under way. */
@@ -549,9 +572,6 @@ public final class JGitMaterialWriter implements MaterialWriter {
    */
   private Held hold(Checkout checkout, Map<String, ObjectId> blobs, Map<String, Optional<RawEntry>> previous, Map<String, Path> publishedFrom) {
     Path file = checkout.adminDirectory().resolve(INDEX);
-    if (Files.exists(checkout.adminDirectory().resolve(INDEX + ".lock"))) {
-      throw new Refused(Why.PLACE_BUSY, null);
-    }
     if (!Files.exists(file)) {
       return new Held(checkout, null, blobs);
     }

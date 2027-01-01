@@ -6,9 +6,9 @@ description: >-
   the working places and artefacts. Publish the draft (`fromWorkspace`), or send the request again
   with `onDraft: leave`. `store_busy`: the branch is at `expectedRevision` and could not be locked
   or written (another process holds its lock, or the repository cannot be written); try again.
-  `working_place_busy`: a working place that has the branch checked out is being changed by
-  another process (its index is locked, or a merge, cherry-pick, revert or bisect is under way
-  there), a rebase of the branch is under way in some working place, an index or a working file
+  `working_place_busy`: another process holds the index of a working place locked (of any one: it
+  may be switching to the branch), a merge, cherry-pick, revert or bisect is under way in one that
+  has the branch checked out, a rebase of the branch is under way in some working place, an index or a working file
   there cannot be read, or the platform cannot write working files safely; try again when it is
   not. `workspace_not_on_ref`: the working place the request names does not have `ref`
   checked out. `undertaking_source_ambiguous`: the branch's tip holds the identity in two

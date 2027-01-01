@@ -641,6 +641,15 @@ class RecordRevisionTest {
     assertThat(fingerprint(git.root, false)).isEqualTo(workingTree);
     assertThat(lock).as("the other process's lock is not this service's to remove").exists();
 
+    // Nor while another working place's index is locked, whatever it has checked out now: this may be a switch to the
+    // branch, which has read the branch and says so in HEAD only when it is done.
+    Files.delete(lock);
+    git.linkedWorktree(temp.resolve("lane"), "main");
+    lock = Files.writeString(git.root.resolve(".git/worktrees/lane/index.lock"), "");
+    refused(409, "working_place_busy", request(WORK, before, change("spec.md", "while a commit is under way\n")));
+    assertThat(tip(WORK)).isEqualTo(before);
+    assertThat(git.root.resolve(".git/index.lock")).doesNotExist();
+
     // When the other process is done, the same request is recorded.
     Files.delete(lock);
     recorded(request(WORK, before, change("spec.md", "while a commit is under way\n")));

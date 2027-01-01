@@ -995,8 +995,8 @@ public final class Custody implements UndertakingCustody {
         case PLACE_BUSY ->
             CustodyException.of(
                 Code.WORKING_PLACE_BUSY,
-                "a working place that has the branch checked out is being changed (its index is locked, or a merge, cherry-pick, revert, bisect or rebase is under way),"
-                    + " or has an index this service cannot read; nothing was written");
+                "a working place of the repository is being changed (an index is locked, or a merge, cherry-pick, revert, bisect or rebase of the branch is under way),"
+                    + " or one on the branch has an index this service cannot read; nothing was written");
         case NAME_UNSAFE -> CustodyException.of(Code.ARTEFACT_INVALID, "a new artefact's name is one Git or a file system confuses with another; nothing was written");
         case NOT_A_FILE -> CustodyException.refused(Eligibility.NOT_A_FILE);
       };

@@ -413,7 +413,9 @@ this service's own, because `git commit` has no working files to write:
    reaches are not material: a refusal after this point leaves them, as an
    interrupted `git commit` does.
 3. The index of every working place that has this branch checked out is
-   locked (`index.lock`). A lock that is held, an index JGit cannot read (a
+   locked (`index.lock`). A lock that someone else holds in any working place
+   of the repository (it may be a `git switch` to this branch, which is seen in
+   `HEAD` only when it is done), an index JGit cannot read (a
    sparse index, a split index), or a merge conflict on a written path refuses
    the whole write (`working_place_busy`) with the locks released. So does an
    operation under way: `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` or
@@ -444,6 +446,8 @@ this service's own, because `git commit` has no working files to write:
    <path>` would do. Left there, the older state would undo the publication at
    the next plain `git commit`. A disk that does not take the
    file refuses the whole write (`store_busy`).
+3c. The working places are listed again: one that came to the branch since
+   step 3, or whose index is locked now, refuses the write as step 3 does.
 4. **The branch is moved by compare-and-swap.** This is the one point of
    truth: before it nothing a reader can see has changed, after it the
    revision exists. When the move fails and the branch is somewhere else, it
