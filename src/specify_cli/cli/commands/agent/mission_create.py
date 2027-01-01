@@ -23,6 +23,7 @@ pre-decomposition ``mission.py``; the WP01 golden harness is the regression net.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -508,7 +509,7 @@ def _print_worktree_navigation_hint(mission_slug: str, error_msg: str) -> None:
                 break
     if main_repo is not None:
         console.print("\n[cyan]Run from the main repository instead:[/cyan]")
-        console.print(f"  cd {main_repo}")
+        console.print(f"  cd {escape(shlex.quote(str(main_repo)))}", soft_wrap=True)
         console.print(f"  spec-kitty agent mission create {mission_slug} --mission-type <type>")
 
 

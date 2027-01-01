@@ -143,12 +143,11 @@ around those mutations. Two mission drivers issuing git operations from the
 same primary checkout at the same time can interleave commits onto each
 other's branch tips or strand commits on the wrong branch.
 
-`mission create` also cannot be run from inside a worktree, so a second
-concurrent mission cannot cleanly sidestep the primary checkout that way. If
-you need two missions active at once, use a **separate clone** (its own
-`.git`) for the second mission rather than assuming worktrees provide
-enough isolation — worktree isolation is per-lane-within-a-mission, not
-per-mission.
+`mission create` refuses to run inside a worktree unless you name that
+worktree with `spec-kitty agent mission create --owned-checkout <path>`. The
+Mission then lives in that worktree and leaves the repository root checkout
+alone. For full isolation between two active Missions, use a **separate
+clone** (its own `.git`) for the second one.
 
 ## Worktrees vs. Cloning
 
