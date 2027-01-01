@@ -91,7 +91,7 @@ public final class CustodyException extends RuntimeException {
   /** A write to an artefact the arrangement keeps for another act than an artefact edit; {@code reason} says which. */
   public static CustodyException notWritable(String reason) {
     return new CustodyException(
-        Code.ARTEFACT_NOT_WRITABLE, Objects.requireNonNull(reason, "reason"), "the artefact is not written through custody: establishing it is another act than an artefact edit", null, List.of());
+        Code.ARTEFACT_NOT_WRITABLE, Objects.requireNonNull(reason, "reason"), "the artefact is not written through custody; the reason says what its name belongs to, or could be another name for", null, List.of());
   }
 
   /** The ref is not at the revision the write was based on; {@code currentRevision} is its tip now. */
