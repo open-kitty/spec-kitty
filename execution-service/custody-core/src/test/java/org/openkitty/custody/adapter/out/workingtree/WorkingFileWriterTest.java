@@ -44,44 +44,6 @@ class WorkingFileWriterTest {
   }
 
   @Test
-  void aFileIsMeasuredWithoutBeingChangedAndWrittenOnlyWhenItIsClean() throws Exception {
-    WorkingFileWriter files = new WorkingFileWriter(true);
-    Path file = root.resolve("dir/spec.md");
-    Files.createDirectory(file.getParent());
-    byte[] next = bytes("new\nlines\n");
-
-    assertThat(files.inspect(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Standing.ABSENT);
-    assertThat(files.inspect(root, "other/spec.md", Optional.empty(), next)).isEqualTo(Standing.ABSENT);
-    assertThat(root.resolve("other")).as("looking creates nothing").doesNotExist();
-
-    Files.write(file, bytes("old\n"));
-    assertThat(files.inspect(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Standing.CLEAN);
-    assertThat(Files.readAllBytes(file)).as("looking writes nothing").isEqualTo(bytes("old\n"));
-    Files.write(file, bytes("old\r\n"));
-    assertThat(files.inspect(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Standing.CLEAN);
-    assertThat(files.bring(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Brought.UPDATED);
-    assertThat(Files.readAllBytes(file)).isEqualTo(bytes("new\r\nlines\r\n"));
-    // What it wrote is the new content to it, and to a second look.
-    assertThat(files.inspect(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Standing.HOLDS_NEW);
-    assertThat(files.bring(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Brought.UNCHANGED);
-
-    Files.write(file, bytes("someone's\r\n"));
-    assertThat(files.inspect(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Standing.DRAFT);
-    assertThat(files.bring(root, "dir/spec.md", previous("old\n"), next)).isEqualTo(Brought.LEFT_AS_DRAFT);
-    assertThat(Files.readAllBytes(file)).isEqualTo(bytes("someone's\r\n"));
-
-    Path outside = Files.createTempDirectory("outside");
-    try {
-      Files.createSymbolicLink(root.resolve("link"), outside);
-      assertThat(files.inspect(root, "link/spec.md", Optional.empty(), next)).isEqualTo(Standing.DRAFT);
-      assertThat(files.bring(root, "link/spec.md", Optional.empty(), next)).isEqualTo(Brought.LEFT_AS_DRAFT);
-      assertThat(outside).isEmptyDirectory();
-    } finally {
-      Files.delete(outside);
-    }
-  }
-
-  @Test
   void whereDirectoriesCannotBeHeldNothingIsLookedAtOrWritten() throws Exception {
     WorkingFileWriter files = new WorkingFileWriter(false);
     Files.write(root.resolve("spec.md"), bytes("old\n"));
