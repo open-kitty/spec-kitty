@@ -20,6 +20,7 @@ import org.openkitty.custody.application.Custody;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
 import org.openkitty.custody.application.port.out.Arrangement;
 import org.openkitty.custody.application.port.out.MaterialStore;
+import org.openkitty.custody.application.port.out.MaterialWriter;
 import org.openkitty.custody.application.port.out.WorkingTrees;
 import org.openkitty.custody.launch.BuildIdentity;
 import org.openkitty.custody.adapter.in.http.RequestGuardFilter;
@@ -60,20 +61,15 @@ public class CustodyApplication {
       return;
     }
     ServiceRuntime runtime = runtime(prepared.launch().get(), System::exit, Runtime.getRuntime()::halt);
-    // Registered before anything is published: SIGTERM ends the service as a shutdown request does, and the process
-    // exits 0 (LAUNCH.md). After a shutdown request or the idle timeout the end has already run, and this only confirms
-    // the exit code.
-    Runtime.getRuntime()
-        .addShutdownHook(
-            Thread.ofPlatform()
-                .name(Launcher.PROGRAM + "-signal")
-                .unstarted(() -> Runtime.getRuntime().halt(runtime.end())));
     try {
+      // Before anything is published: SIGTERM ends the service as a shutdown request does, and the process exits 0
+      // (LAUNCH.md). No shutdown hook: those run beside JGit's own, which must not run during a write (StopSignals).
+      runtime.stopOnSignals();
       start(runtime);
     } catch (RuntimeException e) {
       System.err.println(Launcher.PROGRAM + ": the service cannot start (" + rootCause(e) + ")");
       runtime.failed();
-      System.exit(Launcher.EXIT_FAILURE);
+      System.exit(runtime.end());
     }
   }
 
@@ -122,13 +118,19 @@ public class CustodyApplication {
         options.writes()
             ? Optional.of(
                 new Writing(
-                    new JGitMaterialWriter(runtime.launch().store()),
+                    writerThatIsNotCutShort(runtime),
                     new WorkingFileWriter(WorkingPlaces.supportedAt(options.root())),
                     options.writeDefaultBranch(),
                     options.protectedRefs(),
                     Launcher.PROGRAM + " " + runtime.build().version()))
             : Optional.empty();
     return new Custody(store, arrangement, workingTrees, writing);
+  }
+
+  /** The writer, with the end of the process held off while it writes; once the process is ending it writes nothing more. */
+  private static MaterialWriter writerThatIsNotCutShort(ServiceRuntime runtime) {
+    MaterialWriter git = new JGitMaterialWriter(runtime.launch().store());
+    return (write, gate) -> runtime.unlessEnding(() -> git.record(write, gate)).orElseThrow(() -> new MaterialWriter.Refused(MaterialWriter.Why.STORE_BUSY, null));
   }
 
   /**
