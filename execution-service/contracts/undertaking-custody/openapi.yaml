@@ -35,9 +35,11 @@ info:
     listing issued. No request or answer carries a path of the host.
 
 
-    Committed material is all the service reads unless its launcher opts in. Started as it is by
+    Committed material is all the service serves unless its launcher opts in. Started as it is by
     default, it reads committed Git objects only and opens, lists or stats no file of any working
-    tree. Started with `--working-drafts`, it also serves a working draft (a file changed in a
+    tree. Started with `--writes` alone it still serves no draft, and does read and write the files
+    of the changed artefacts in a working place that has the branch of a write checked out.
+    Started with `--working-drafts`, it also serves a working draft (a file changed in a
     working place and not committed), only when the request names the workspace, and every answer
     says which of the two it is (`state`). The API root says which start this is
     (`capabilities.workingDrafts`); without it, the workspaces route and any request with

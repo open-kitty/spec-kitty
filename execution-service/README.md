@@ -13,7 +13,8 @@ It answers, over a published HTTP contract and independently of any checkout or 
 - for every answer, where it came from: the ref, the commit, and whether it is committed material or a working draft.
 
 By default it reads committed Git objects only and opens no file of any working tree. Uncommitted drafts are served
-only by an instance started with `--working-drafts`.
+only by an instance started with `--working-drafts`. An instance started with `--writes` opens files of a working tree
+also without that switch: those of the changed artefacts, where the branch of a write is checked out.
 
 Started as it is by default it writes nothing: no file, no ref, no lock and no object in the repository, and nothing in
 any working tree. Started with `--writes`, it also records a revision of an undertaking's artefacts as one commit on a
@@ -148,8 +149,9 @@ jq -n --argjson at "$(jq .source <<<"$LISTING")" '{
   `drafts` names the working places and artefacts. Publish the draft (`fromWorkspace`), or send the request again with
   `"onDraft": "leave"`. After `leave`, a `git commit -a` in that working place puts the draft over what was recorded.
 - **`409 store_busy`**: the branch is where it was expected and could not be locked or written. Send it again.
-  **`409 working_place_busy`**: a working place on the branch has its index locked or a merge, cherry-pick, revert,
-  bisect or rebase under way.
+  **`409 working_place_busy`**: a working place could not follow. Some working place of the repository has its index
+  locked; or one on the branch has a merge, cherry-pick, revert, bisect or rebase under way, an index the service cannot
+  read, or a folder it cannot write in.
 - **`409 revision_conflict`**: the branch moved since it was read; `currentRevision` says where it is. Nothing was
   written. Read again and decide anew; the service never rebases or retries. A request sent again after a lost answer
   ends here too: there is no idempotency key.

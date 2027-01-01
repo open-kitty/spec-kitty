@@ -55,9 +55,13 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   exits: a whole number from 1 to 31536000 (one year). Default 1800. Any other
   value exits 2, before anything is created.
 - `--working-drafts`: a switch without a value. Absent (the default), the
-  service reads committed Git objects only: it opens, lists and stats no file
-  of any working tree, the workspaces route and every request with `workspace`
-  answer 403 `working_drafts_disabled`, and no answer links to a working place.
+  service answers reads from committed Git objects only and serves no draft:
+  the workspaces route and every request with `workspace` answer 403
+  `working_drafts_disabled`, and no answer links to a working place. Without
+  `--writes` it then opens, lists and stats no file of any working tree. With
+  `--writes` it does, in a working place that has the branch of a write checked
+  out: it reads the files of the changed artefacts, to refuse on a draft, and
+  writes them (see "Writes").
   Present, the service also lists working places and serves uncommitted drafts
   when a request names the workspace. The switch holds for this start only: it
   is not recorded in `binding.json`, and the next start decides again. The
@@ -221,7 +225,8 @@ staged entry, that is neither the previous revision's content nor the new one
 is present although the place does not check it out, `skip-worktree`). By
 default such a write is refused before the branch moves, 409 `draft_conflict`,
 and the answer names the working places and artefacts. The consumer publishes
-the draft (`fromWorkspace`) or sends the request again with `onDraft: "leave"`.
+the draft (`fromWorkspace`, which needs `--working-drafts`) or sends the request
+again with `onDraft: "leave"`.
 A draft published with `fromWorkspace` is the whole state of that file in that
 working place: an earlier state staged there is replaced by what was recorded,
 as `git commit -- <path>` does.
@@ -246,7 +251,10 @@ the eligibility of each artefact, and the compare-and-swap.
 
 **Branch protection is the launcher's policy.** The service knows no hosting
 platform's branch rules. It protects the default branch unless told otherwise
-and the branches `--protected-ref` names, by exact name. Where an
+and the branches `--protected-ref` names, by exact name. This is not Core's
+rule: Core protects `main` and `master` plus the remote's default, or exactly
+the list in `.kittify/config.yaml`, with a per-mission scope. With `develop` as
+the default branch, `main` is writable here unless the launcher names it. Where an
 undertaking's material belongs is not the service's to decide either: the
 request names the branch.
 

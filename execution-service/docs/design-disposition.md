@@ -65,7 +65,7 @@ reserves for the Architect; the build does not wait for it.
 | D14 | **Hexagonal packages under `org.openkitty.custody`** (Operator, 30 December 2026: the root package stays `org.openkitty`): `domain` (the answers, the current-state rule, eligibility), `application` (the use cases, `port/in`, `port/out`), `adapter/out/git` (JGit), `adapter/out/mission` (the only code that knows where a Mission keeps its files), `adapter/out/workingtree`, `adapter/in/http`, `launch`, `config`. One ArchUnit test pins it. | The Events services' structure. The rules pinned are the ones whose breach would cost something: a domain that needs a framework, a second place that knows Core's directory layout, transport shapes in the domain. | Packages are names; the two Gradle modules already keep the domain free of Spring at compile time. |
 | D15 | **The API is REST with hypermedia (HATEOAS)** (Operator, 30 December 2026), in the pattern of Charter's ADR-0007: one `Link`/`Links` component, `_links` on every resource, an API root at `GET /api/v1`, and RFC 8288 `Link` headers on the raw content answers. A consumer follows links and builds no URL. | One pattern across the services. A consumer no longer needs to know which selector pins a listing to its source; the links carry it. | The link relations are contract; removing one is a breaking change. |
 | D16 | **Expectations are passed through from the definition the undertaking recorded, and from no other** (1 January 2027). `GET .../expectations` answers every artefact declaration of that definition with the step that declares it, the recorded template it names and the artefacts its pattern names at the source. See below. | Consumers (a Studio, Core's CLI) need to know what an undertaking is expected to hold and from which template without knowing Core's layout. Wayfinder's ruling of 21 December 2026 (definition continuity): running work continues under the definition recorded when it was established. | The port method `Arrangement.definitionOf` and one parser in the Mission-layout adapter. |
-| D17 | **A write is one commit on a local branch the consumer names, by compare-and-swap on the revision it read; off unless the launcher opts in (`--writes`)** (1 January 2027). `POST .../revisions`. The default branch and the branches the launcher names are protected. See below. | Git stays the only store (D4) and the revision stays the commit (D8), so a written revision is read back by every route there already is. Custody enforces identity, containment, eligibility, the compare-and-swap and a truthful outcome; it does not decide on which branch material belongs, which no definition declares (D16). | One out-port (`MaterialWriter`), one adapter class, one operation of a candidate contract. Nothing read depends on it. |
+| D17 | **A write is one commit on a local branch the consumer names, by compare-and-swap on the revision it read; off unless the launcher opts in (`--writes`)** (1 January 2027). `POST .../revisions`. The default branch and the branches the launcher names are protected. See below. | Git stays the only store (D4) and the revision stays the commit (D8), so a written revision is read back by every route there already is. Custody enforces identity, containment, eligibility, the compare-and-swap and a truthful outcome; it does not decide on which branch material belongs, which no definition declares (D16). | Two out-ports (`MaterialWriter`, `WorkingFiles`), two adapter classes (`JGitMaterialWriter`, `WorkingFileWriter`), the recording part of `Custody`, and one operation of a candidate contract. Nothing read depends on it. |
 
 ### What "current" means (D9)
 
@@ -219,8 +219,9 @@ Every answer says which ref and commit it came from and which rule selected it
 
 A default start reads committed Git objects and nothing else of the repository's
 content. The working-tree adapter is not constructed: the port is filled by an
-object that refuses. The service opens, lists and stats no file of any working
-tree; `GET .../workspaces` and any request with `workspace` answer 403
+object that refuses. Without `--writes` the service opens, lists and stats no
+file of any working tree (with it, D17 reads and writes the changed artefacts'
+files where the branch is checked out); `GET .../workspaces` and any request with `workspace` answer 403
 `working_drafts_disabled`; no answer carries a `workspaces` relation or a link
 with `workspace=`. The API root says which start it is
 (`capabilities.workingDrafts`), and so does the endpoint file
@@ -345,6 +346,15 @@ other. Inline content is the direction in which performers write *through*
 custody. `fromWorkspace` is the direction in which a performer writes in a
 working place and custody *ingests* what it wrote. Which of the two Core's
 performers use is not decided here.
+
+**Ahead of the candidate design.** Wayfinder's
+[candidate design](https://github.com/open-kitty/wayfinder/blob/main/docs/design/execution-domain-and-undertaking-custody.md)
+advises that custody stay read-only first (R5) and leaves open whether it
+ingests what performers write or they write through it (Q6). No consumer has
+asked for writes yet. This is a candidate, off by default, and it settles
+neither. The question is due before the first custody release that includes
+`--writes`, or the first Core command that writes through it, whichever comes
+first.
 
 **What custody enforces, and what it leaves.**
 
@@ -537,6 +547,8 @@ commit with `git` under any name already.
 
 **Considered and not chosen.**
 
+- *Stay read-only for now*, as R5 advises. It leaves Core's commit router the
+  only writer. Still open; see "Ahead of the candidate design" above.
 - *The service chooses the destination from the undertaking's record* (its
   `mission_branch`, or the current source of D9). Rejected: on which branch an
   artefact belongs is not declared by any definition (D16); Core decides it in

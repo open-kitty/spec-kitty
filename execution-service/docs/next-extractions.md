@@ -12,7 +12,8 @@ audience: maintainers of Core
 The first increment serves an outside consumer. It is remediation of Core only
 once Core reads through it and the displaced paths are retired
 ([retirement order](https://github.com/open-kitty/wayfinder/blob/main/docs/context/architect-clarifications-2026-12-29-retirement-compatibility-reachability.md)).
-Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
+Core uses none of it yet. Where the service has built its side of a step, the
+step says so. Source references are to Core `main` at `5c23e14b39`.
 
 ## Steps, in a workable order
 
@@ -58,6 +59,12 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
    content or a working draft (`fromWorkspace`). What the service does not do
    that Core's commit path does today is listed there under "Limits": no
    deletion, no hooks, no status or lifecycle bookkeeping beside the commit.
+   The service never signs, while Core honours `commit.gpgsign`
+   (`git/commit_signing.py`). Branch protection differs too: Core protects
+   `main` and `master` plus the remote's default, or exactly the list in
+   `.kittify/config.yaml`, with a per-mission scope; the service protects the
+   remote's default plus its launch flags, so with `develop` as the default,
+   `main` is writable unless Core names it.
 
 ## Left where it is
 
