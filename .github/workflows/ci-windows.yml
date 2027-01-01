@@ -68,6 +68,12 @@ jobs:
               - 'tests/utils.py'
               - 'tests/mutmut_env.py'
               - 'tests/test_isolation_helpers.py'
+              # Helpers the marked tests' conftest files import: a broken one stops their collection.
+              - 'tests/integration/coord_topology_fixture.py'
+              - 'tests/lanes/landed_mission_support.py'
+              - 'tests/specify_cli/cli/commands/_implement_dispatch.py'
+              - 'tests/specify_cli/cli/commands/_implement_fixtures.py'
+              - 'tests/specify_cli/cli/commands/test_implement_characterization.py'
               # The process a marked launcher test starts.
               - 'tests/specify_cli/services/fake_service.py'
               # Line endings of a Windows checkout.
