@@ -1204,7 +1204,7 @@ def _scan_scoped(repo_root: Path, handle: str) -> _MissionScan:
         resolved = []
     if not resolved:  # no root ``kitty-specs/`` at all also lands here
         return _scan_off_root_handle(repo_root, handle)
-    not_performed = _refuse_mid8_shared_with_off_root(repo_root, handle)
+    branch_warnings = _refuse_mid8_shared_with_off_root(repo_root, handle)
     mission_dir = resolved[0]
     meta = _read_scanned_meta(mission_dir)
     if meta is None:
@@ -1220,19 +1220,49 @@ def _scan_scoped(repo_root: Path, handle: str) -> _MissionScan:
     scanned = _ScannedMission(meta=meta, mission_dir=_root_dir_or_none(repo_root, mission_dir))
     return _MissionScan(
         missions=[scanned],
-        warnings=not_performed,
+        warnings=branch_warnings,
     )
 
 
-def _scan_not_performed(warnings: list[DoctorFinding]) -> list[DoctorFinding]:
-    """The warning that the branch-only scan was not performed, when *warnings* holds it (#8841)."""
-    return [w for w in warnings if w.error_code == _BRANCH_SCAN_NOT_PERFORMED_CODE]
+def _warnings_for_match(handle: str, warnings: list[DoctorFinding]) -> list[DoctorFinding]:
+    """The scan warnings that still matter once a Mission matched *handle* (#8841).
+
+    A branch that could not be read is said. That the scan was not performed matters only for a mid8,
+    where it leaves a namesake on a Mission branch not ruled out; a full slug or id names one Mission.
+    """
+    if _MID8_HANDLE.fullmatch(handle):
+        return warnings
+    return [w for w in warnings if w.error_code != _BRANCH_SCAN_NOT_PERFORMED_CODE]
+
+
+def _could_not_look(handle: str, warnings: list[DoctorFinding]) -> list[DoctorFinding]:
+    """The error for a *handle* nothing matched while the Mission branches were not all looked at (#8841)."""
+    nothing_done = "Nothing was checked or repaired."
+    reason = next((w for w in warnings if w.error_code == _BRANCH_SCAN_NOT_PERFORMED_CODE), None)
+    if reason is not None:
+        return [
+            DoctorFinding(
+                severity="error",
+                message=f"No checkout holds Mission {handle!r}, and it could not be looked for on the Mission branches. {reason.message} {nothing_done}",
+                next_step=reason.next_step,
+                error_code=_BRANCH_SCAN_NOT_PERFORMED_CODE,
+                extra={**reason.extra, "handle": handle},
+            )
+        ]
+    could_not_look = DoctorFinding(
+        severity="error",
+        message=f"No checkout holds Mission {handle!r}, and it could not be looked for on every Mission branch. {nothing_done}",
+        next_step="Resolve the Mission branch warnings of this run, then run the command again.",
+        error_code=_BRANCH_SCAN_INCOMPLETE_CODE,
+        extra={"handle": handle},
+    )
+    return [could_not_look, *warnings]
 
 
 def _refuse_mid8_shared_with_off_root(repo_root: Path, handle: str) -> list[DoctorFinding]:
     """A mid8 that names a root Mission *and* an off-root one is ambiguous, never the root one.
 
-    Returns the warning that the branch-only scan was not performed, when it was not: the root
+    Returns the warnings of the branch-only scan, when it did not cover every Mission branch: the root
     Mission is then checked with that said, because a branch-only namesake could not be ruled out.
     """
     from specify_cli.context.mission_resolver import AmbiguousHandleError, iter_kitty_specs_children
@@ -1243,41 +1273,30 @@ def _refuse_mid8_shared_with_off_root(repo_root: Path, handle: str) -> list[Doct
     off_root, warnings = _off_root_missions(repo_root, root_names)
     if any(_matches_handle(m.meta, handle) for m in off_root):
         raise AmbiguousHandleError(handle, [])
-    return _scan_not_performed(warnings)
+    return warnings
 
 
 def _scan_off_root_handle(repo_root: Path, handle: str) -> _MissionScan:
     """*handle* among the Missions no root-checkout directory carries; none or several fail closed.
 
-    When nothing matches and the branch-only scan was not performed, the Mission is not "not found":
-    the run reports, as an error, that it could not look (#8841).
+    When nothing matches and the branch-only scan did not cover every Mission branch, the Mission is not
+    "not found": the run reports, as an error, that it could not look (#8841).
     """
     from specify_cli.context.mission_resolver import AmbiguousHandleError, MissionNotFoundError, iter_kitty_specs_children
 
     # The resolver already covered the root checkout's directories.
     root_names = frozenset(child.name for child in iter_kitty_specs_children(repo_root))
     off_root, warnings = _off_root_missions(repo_root, root_names)
-    not_performed = _scan_not_performed(warnings)
     matches = [m for m in off_root if _matches_handle(m.meta, handle)]
     if len(matches) > 1:
         raise AmbiguousHandleError(handle, [])
-    if not matches and not_performed:
-        reason = not_performed[0]
-        could_not_look = DoctorFinding(
-            severity="error",
-            message=(
-                f"No checkout holds Mission {handle!r}, and it could not be looked for on the Mission branches. {reason.message} Nothing was checked or repaired."
-            ),
-            next_step=reason.next_step,
-            error_code=_BRANCH_SCAN_NOT_PERFORMED_CODE,
-            extra={**reason.extra, "handle": handle},
-        )
-        return _MissionScan(missions=[], warnings=[could_not_look])
     if not matches:
-        raise MissionNotFoundError(handle)
+        if not warnings:
+            raise MissionNotFoundError(handle)
+        return _MissionScan(missions=[], warnings=_could_not_look(handle, warnings))
     return _MissionScan(
         missions=matches,
-        warnings=not_performed,
+        warnings=_warnings_for_match(handle, warnings),
     )
 
 

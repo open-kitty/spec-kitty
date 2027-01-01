@@ -160,7 +160,7 @@ def test_a_mission_a_checkout_holds_is_not_branch_only_whatever_its_directory_is
 
 
 @pytest.mark.parametrize("handle", [C_ID, C_ID[:8], C_SLUG])
-def test_fix_with_mission_materializes_the_branch_only_missions_worktree(repo: Path, custody: CustodyStub, handle: str) -> None:
+def test_fix_with_mission_materializes_the_branch_only_missions_worktree(repo: Path, custody: CustodyStub, monkeypatch: pytest.MonkeyPatch, handle: str) -> None:
     code, output = _invoke("--fix", "--mission", handle)
 
     assert f"branch refs/heads/{C_BRANCH}" in _held_branches(repo), output
@@ -171,6 +171,12 @@ def test_fix_with_mission_materializes_the_branch_only_missions_worktree(repo: P
     assert "COORDINATION_WORKTREE_MISSING" not in _codes(findings)
     assert any(C_SLUG in f["message"] for f in findings if f["severity"] == "ok")
     assert code == 0
+
+    # Without a service, a checkout's Mission is still named in full; only a mid8 leaves a namesake not ruled out.
+    for variable in CUSTODY_ADDRESS_ENV:
+        monkeypatch.delenv(variable)
+    _code, findings = _findings("--mission", handle)
+    assert (_NOT_PERFORMED in _codes(findings)) == (handle == C_ID[:8])
 
 
 def test_all_missions_fix_does_not_restore_a_branch_only_worktree(repo: Path, custody: CustodyStub) -> None:
@@ -220,6 +226,17 @@ def test_a_mission_branch_the_service_could_not_read_is_a_named_warning(repo: Pa
     assert "COORDINATION_WORKTREE_MISSING" in _codes(findings)  # what could be read is still reported
     assert code == 0
 
+    # A Mission that was not found may be on the unread branch: that is an error, never "not found".
+    code, findings = _findings("--mission", "nope")
+    assert [f["severity"] for f in findings if f["error_code"] == "COORDINATION_BRANCH_SCAN_INCOMPLETE"] == ["error", "warning"]
+    assert code == 1
+
+    # Nor is a namesake of a mid8 ruled out, whether a branch or the root checkout holds the match.
+    _commit_mission(repo, {"mission_slug": A_SLUG, "mission_id": A_ID})
+    for handle in (C_ID[:8], A_ID[:8]):
+        _code, findings = _findings("--mission", handle)
+        assert "COORDINATION_BRANCH_SCAN_INCOMPLETE" in _codes(findings), handle
+
 
 @pytest.mark.parametrize("how", ["undecodable", "not_served", "held_twice"])
 def test_a_record_that_cannot_be_read_on_a_mission_branch_is_a_warning_never_a_repair(repo: Path, custody: CustodyStub, how: str) -> None:
@@ -238,6 +255,13 @@ def test_a_record_that_cannot_be_read_on_a_mission_branch_is_a_warning_never_a_r
     assert "COORDINATION_WORKTREE_MISSING" not in _codes(findings)
     assert f"branch refs/heads/{C_BRANCH}" not in _held_branches(repo)
     assert code == 0
+
+    code, findings = _findings("--fix", "--mission", C_SLUG)
+    assert {(f["severity"], f["error_code"]) for f in findings} >= {
+        ("error", "COORDINATION_BRANCH_SCAN_INCOMPLETE"),
+        ("warning", "COORDINATION_BRANCH_META_UNREADABLE"),
+    }
+    assert code == 1
 
 
 # ---------------------------------------------------------------------------
