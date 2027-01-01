@@ -34,6 +34,7 @@ import pytest
 from kernel.git.read_cache import git_read_cache_scope
 from kernel.git_topology import git_common_dir
 from kernel.service_artifacts import sha256_file
+from specify_cli.cli.commands.service import instance_state
 from specify_cli.services import launcher as launcher_module
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
 from specify_cli.services.launcher import (
@@ -594,14 +595,6 @@ def _pin_is_not_read(service: str) -> str:
     raise AssertionError(f"the pin of {service} was read before a running service was reused")
 
 
-def test_the_custody_policy_follows_its_launch_contract(gcd: Path) -> None:
-    """``serve --root --state-dir`` and nothing about storage: the service exits 2 on ``--storage-dir``."""
-    policy = policy_for("custody-service")
-    layout = _layout(gcd)
-    assert policy.start_args(layout) == ["serve", "--root", str(layout.root), "--state-dir", str(gcd / "spec-kitty-custody-service")]
-    assert is_launchable("custody-service")
-
-
 def test_the_custody_service_is_started_once_and_then_reused(
     make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
@@ -612,6 +605,7 @@ def test_the_custody_service_is_started_once_and_then_reused(
     assert second.instance_id == first.instance_id
     assert len(spawned) == 1
     assert not (gcd / "spec-kitty-ledgers").exists()  # a repository read makes no ledger worktree
+    assert instance_state("custody-service", repo).state == "healthy"  # what `service status` shows
     assert make_launcher().stop("custody-service", repo) is StopOutcome.STOPPED
 
 
@@ -656,12 +650,22 @@ def test_a_custody_state_directory_of_another_root_says_what_to_remove(
     assert "kitty-events" not in str(excinfo.value)  # the ledger advice is about another service
 
 
-def test_jvm_options_go_before_the_jar_and_never_to_a_native_build() -> None:
-    options = policy_for("custody-service").jvm_options
-    argv = launcher_module.with_jvm_options(("/jdk/bin/java", "-jar", "/c/custody.jar"), options)
-    assert argv == ["/jdk/bin/java", *options, "-jar", "/c/custody.jar"]
-    assert launcher_module.spawn_env([*argv, "serve"]) is not None  # still a jar launch: ambient JVM options are dropped
-    assert launcher_module.with_jvm_options(("/c/custody",), options) == ["/c/custody"]
+def test_a_custody_jar_is_started_with_its_heap_bound_and_a_native_build_is_not(repo: Path) -> None:
+    spawned_argv: list[list[str]] = []
+
+    def refuse(argv: Sequence[str], _log: IO[bytes]) -> subprocess.Popen[bytes]:
+        spawned_argv.append(list(argv))
+        raise OSError("not started in this test")
+
+    for prefix in (("/jdk/bin/java", "-jar", "/c/custody.jar"), ("/c/custody",)):
+        build = ResolvedBinary(argv_prefix=prefix, path=Path(prefix[-1]), source="unpinned", sha256="0" * 64, pinned=False)
+        with pytest.raises(ServiceRefusal):
+            ServiceLauncher(resolve=lambda _service, build=build: build, spawn=refuse).ensure("custody-service", repo)
+
+    jar, native = spawned_argv
+    assert jar[:5] == ["/jdk/bin/java", "-Xmx256m", "-jar", "/c/custody.jar", "serve"]
+    assert launcher_module.spawn_env(jar) is not None  # still a jar launch: ambient JVM options are dropped
+    assert native[:2] == ["/c/custody", "serve"]
 
 
 def test_core_holds_no_launch_policy_for_charter(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
