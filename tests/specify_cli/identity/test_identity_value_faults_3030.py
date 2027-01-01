@@ -14,7 +14,7 @@ valid-config positive control that must pass. Measured **before** the fix:
 ``project.``  before                                                after
 ============  ====================================================  ==========================
 ``uuid``      11 of 13 shapes RAISED out of ``load_identity``,       no identity, no raise
-              ``resolve_identity``, ``ensure_identity`` and BOTH     (or the value, where it
+              ``ensure_identity`` and BOTH     (or the value, where it
               routing entry points, in three flavours:               is understandable:
               ``ValueError`` (``not-a-uuid``, ``<<<<<<< HEAD``,      a padded uuid is
               a padded uuid, whitespace-only), ``AttributeError``    accepted, whitespace-

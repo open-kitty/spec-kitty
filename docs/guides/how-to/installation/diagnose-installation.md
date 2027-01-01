@@ -176,16 +176,20 @@ write operation was interrupted mid-file.
    cp .kittify/config.yaml .kittify/config.yaml.bak
    ```
 
-2. Remove the corrupt file and re-initialize:
+2. Take the last good version from git, then run `init`:
 
    ```bash
-   rm .kittify/config.yaml
+   git log --oneline -- .kittify/config.yaml
+   git checkout <commit> -- .kittify/config.yaml
    spec-kitty init . --ai <your-agent>
    ```
 
-3. If you had custom settings (e.g., a non-default agent list), restore them
-   from the backup by comparing `.kittify/config.yaml.bak` with the freshly
-   generated file.
+   If git holds no good version, repair the file by hand.
+
+3. Compare it with `.kittify/config.yaml.bak` and put back settings that are newer.
+
+Keep `project.uuid`: other services know the repository by it. `init` refuses to create a
+new file while the current commit still holds one.
 
 ---
 
@@ -268,7 +272,7 @@ would be affected before executing a sync with orphan removal.
 | Manifest drift | `spec-kitty upgrade` |
 | Runtime not found | `cd "$(git rev-parse --show-toplevel)" && spec-kitty init . --ai <your-agent>` |
 | Stale agent config | `spec-kitty agent config sync` |
-| Corrupted config | `cp .kittify/config.yaml .kittify/config.yaml.bak && rm .kittify/config.yaml && spec-kitty init . --ai <your-agent>` |
+| Corrupted config | Restore a good version from git, or repair the file; keep `project.uuid` (see above) |
 | Broken worktree | `git worktree prune && spec-kitty agent action implement WP01 --agent <name>` |
 
 ## See Also

@@ -312,12 +312,23 @@ def test_init_drops_the_machine_fingerprint_and_ignores_the_local_settings(tmp_p
     assert third.returncode == 0, third.stdout + third.stderr
     assert metadata.read_text(encoding="utf-8") == "# ours\n" + record
 
+    # What cannot be taken out line by line is kept and named: another key uses the values here.
+    shared = "# ours\n" + record + "environment: &e\n  platform: linux\nours: *e\n"
+    metadata.write_text(shared, encoding="utf-8")
+    fourth = _init(project, env)
+    assert fourth.returncode == 0, fourth.stdout + fourth.stderr
+    assert metadata.read_text(encoding="utf-8") == shared
+    assert "Kept the Python version and platform" in " ".join((fourth.stdout + fourth.stderr).split())
 
-@pytest.mark.parametrize("lost", ["deleted", "dangling link"])
+
+@pytest.mark.parametrize("lost", ["deleted", "deleted, and the committed one is damaged", "dangling link"])
 def test_init_never_gives_a_project_a_second_identifier(tmp_path: Path, lost: str) -> None:
     """#7907: ``project.uuid`` is the repository's external identifier; a file missing from one checkout is no new project."""
     project, env = _released_project(tmp_path)
     config = project / ".kittify" / "config.yaml"
+    if "damaged" in lost:  # it may hold the identifier, so it is not read as a project without one
+        config.write_text("<<<<<<< HEAD\n" + config.read_text(encoding="utf-8"), encoding="utf-8")
+        git(project, env, "commit", "-qam", "a bad merge")
     config.unlink()
     if lost == "dangling link":
         config.symlink_to(tmp_path / "not-mounted.yaml")

@@ -150,7 +150,7 @@ Apply deterministic recovery steps for each identified issue.
 | Missing skill root | `spec-kitty doctor skills --fix` |
 | Manifest drift | `spec-kitty doctor skills --fix` |
 | Runtime not found | `spec-kitty init . --ai <agent>` |
-| Corrupted config | Back up and remove `.kittify/config.yaml`, then run `spec-kitty init . --ai <agent>` |
+| Corrupted config | Back up `.kittify/config.yaml`, restore a good version from git or repair it, and keep `project.uuid` |
 
 **Commands:**
 
