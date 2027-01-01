@@ -721,6 +721,15 @@ class RecordRevisionTest {
     refused(400, "request_invalid", service.post(path, valid.replaceFirst("\\{", "{\"ref\":\"refs/heads/other\",")));
     refused(400, "request_invalid", service.post(path, "[" + valid + "]"));
     refused(400, "request_invalid", service.post(path, ""));
+    // Far more changes than a request may hold: refused as it is read, before all of it is built.
+    String empties = "{\"changes\":[" + "{},".repeat(2_700_000) + "{}]}";
+    assertThat(refused(400, "request_invalid", service.post(path, empties)).get("detail").asString()).contains("at most 64");
+    HttpRequest.Builder utf16 =
+        HttpRequest.newBuilder(URI.create(service.url(path)))
+            .header("Authorization", "Bearer " + service.token)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(valid, StandardCharsets.UTF_16LE));
+    refused(400, "request_invalid", service.send(utf16.build()));
     refused(400, "revision_invalid", request(WORK, "main", change("spec.md", "x\n")));
     refused(400, "ref_invalid", request("kitty/mission-work", before, change("spec.md", "x\n")));
     refused(400, "parameter_invalid", service.post(path + "?ref=" + RunningService.q(WORK), valid));

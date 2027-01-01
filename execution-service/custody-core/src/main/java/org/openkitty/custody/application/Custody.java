@@ -858,7 +858,7 @@ public final class Custody implements UndertakingCustody {
   // Recording a revision
   // ------------------------------------------------------------------------------------------------------------------
 
-  static final int MAX_CHANGES = 64;
+  public static final int MAX_CHANGES = 64;
   static final int MAX_SUMMARY = 200;
   static final int MAX_BODY = 4096;
   static final int MAX_AUTHOR_NAME = 128;
