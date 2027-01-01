@@ -1705,7 +1705,8 @@ def _mt_approval_facts(st: _MoveTaskState) -> tuple[str | None, str | None]:
 
     The reviewer is ``--reviewer``, else ``--agent``, else the identity that claimed the review
     this move decides, else the local operator (#7907: never the git name of whoever owns the
-    machine). A claim of an earlier review is not read: who made it did not approve this.
+    machine). A claim of an earlier review is not read: who made it did not approve this. Nor is
+    a claim that names nobody.
 
     #4327: ``--note`` never fills the approval reference — the ref slot is
     pointer-only, so it takes ``--approval-ref`` or the synthetic
@@ -1717,6 +1718,8 @@ def _mt_approval_facts(st: _MoveTaskState) -> tuple[str | None, str | None]:
     if st.target_lane not in st.work.approval_states():
         return None, None
     claimed_by = _mt_resolve_active_reviewer_identity(st) if st.old_lane in st.work.decided_states() else None
+    if is_stand_in(claimed_by):  # a claim as ``user`` names nobody
+        claimed_by = None
     effective_reviewer = st.reviewer or st.agent or claimed_by or local_operator()
     effective_approval_ref = st.approval_ref or synthetic_auto_approval_ref(st.task_id, format_stamp(now_utc(), "%Y%m%d"))
     return effective_reviewer, effective_approval_ref

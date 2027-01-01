@@ -364,9 +364,13 @@ def test_genuine_human_approval_stays_human(tmp_path: Path, monkeypatch: pytest.
     assert "REVIEWER_NOT_NAMED" in refused.output
 
     # Forced, the approval is recorded, and attributed to the human -- never a fabricated agent.
+    monkeypatch.setenv("SPEC_KITTY_OPERATOR", "Ann")
     approved = _move([*approval, "--force"])
     assert approved.exit_code == 0, approved.output
 
+    # The evidence names the person who set a name (#7907); the claim as ``user`` names nobody.
+    evidence = next(event.evidence for event in reversed(read_events(feature_dir)) if event.to_lane == Lane.APPROVED)
+    assert evidence is not None and evidence.review.reviewer == "Ann"
     actor = _latest_actor_for(feature_dir, "WP01", Lane.APPROVED)
     assert actor == "user", f"Expected the genuine human approval to stay attributed to 'user', got {actor!r}."
 

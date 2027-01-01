@@ -48,7 +48,7 @@ your own, a role or a handle. It is not taken from git, the computer or your use
 you do not set it you are recorded as `operator`.
 
 Set it in a [`.kitty.env` file](#the-kittyenv-file) that is your own. The home file covers all
-your projects:
+your projects. Create its folder if it is not there (`mkdir -p ~/.spec-kitty`):
 
 ```bash
 # ${SPEC_KITTY_HOME}/.kitty.env (by default ~/.spec-kitty/.kitty.env)
@@ -61,7 +61,8 @@ SPEC_KITTY_OPERATOR="Robin"
   `mission` commands that cancel or reopen a Mission, `agent decision`, `agent tasks discontinue`
   and the commands that supply a Mission Type record that agent.
 - It is what you say about yourself, not a proof of identity, and it gives no extra rights. It
-  does not replace `--agent`: a review still has to name its reviewer.
+  does not replace `--agent`: a review still has to name its reviewer, and a move without `--agent`
+  is still recorded as made by `user`.
 - A name that holds a `:` or an unprintable character is not used, and `operator` is recorded.
   `spec-kitty doctor env-file` tells you when that is so.
 - A Mission's records are permanent and may be shared, so the name stays in them. Changing the
@@ -230,7 +231,8 @@ env-file` shows what each tier supplies). Tracked as #289.
 own settings. You write the file yourself: no command creates it, and none adds the `env_file`
 pointer, which is only needed when the home file is somewhere else than in the table above. If
 `.kittify/.kitty.env` was committed before, the ignore rule does not remove it: run
-`git rm --cached .kittify/.kitty.env`.
+`git rm --cached .kittify/.kitty.env`. If your project already had a `.claudeignore`, add the line
+`.kittify/.kitty.env` to it yourself; `spec-kitty doctor env-file` reports it until you do.
 
 **Linked worktrees**: git does not copy an ignored file to a linked worktree, and Spec Kitty
 reads the repo tier of the checkout you run it in. Put a setting that must hold in every

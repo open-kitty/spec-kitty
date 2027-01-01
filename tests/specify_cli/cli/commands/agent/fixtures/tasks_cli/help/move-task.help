@@ -38,7 +38,7 @@ Options
 --review-feedback-file <path> Path to review feedback file. Required for review-rejection edges (--to planned, incl. with --force; and in_review->in_progress); the move is refused without it. approved->in_progress records it as the review the move cites. On --to approved/done its content is recorded when the move writes a new approval review-cycle record; otherwise a warning on stderr says it was not recorded (JSON stdout is unchanged). Refused (exit 1) on every other edge: those edges write no review cycle, so the file would be validated and then dropped.
 --reset-subtasks <str> Comma-separated subtask ids (e.g. T002,T003) to reset on a --to planned rollback; the others keep their state. Requires --note/--reason. Without it every non-skipped subtask resets.
 --approval-ref <str> Approval reference for approval/done transitions (e.g., PR#42)
---reviewer <str> Reviewer name (auto-detected from git if omitted)
+--reviewer <str> Reviewer name (default: --agent, else who claimed this review, else SPEC_KITTY_OPERATOR)
 --self-review-fallback Record that approval is a self-review fallback after the intended reviewer failed.
 --as-implementer With --to for_review out of in_review: record this re-submission as the implementer's own act (role implementer), so its --agent identity completes a claim that recorded no profile or model.
 --intended-reviewer <str> Reviewer that should have reviewed this WP before fallback.
