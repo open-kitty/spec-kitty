@@ -18,7 +18,7 @@ import pytest
 
 from mission_runtime import CommitTarget, MissionArtifactKind
 from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
-from specify_cli.coordination.custody_recorder import CustodyRecordRefused, record_documents
+from specify_cli.coordination.custody_recorder import CustodyRecordRefused, mission_records_among, record_documents
 from specify_cli.git.protection_policy import ProtectionPolicy
 from specify_cli.policy.hook_installer import install
 from specify_cli.services.custody import WRITES_ENV, CustodyError, write_options, writes_enabled
@@ -350,3 +350,54 @@ def test_a_checkout_the_service_could_not_bring_along_is_said_to_the_user(
     assert result.status == "committed"
     assert "git restore --staged -- plan.md" in str(result.diagnostic)  # the JSON payload's commit_diagnostic; keeps what the user typed since
     assert ("git restore" in capsys.readouterr().out) is not json_output
+
+
+@pytest.mark.parametrize("json_output", [True, False])
+def test_spec_commit_records_any_document_and_passes_a_warning_on(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], json_output: bool
+) -> None:
+    """A document no Mission Type of Open Packs names, through the command that commits whatever the author declared."""
+    from specify_cli.cli.commands.spec_commit_cmd import _commit_spec_files, _render_spec_commit_result
+
+    monkeypatch.setenv(WRITES_ENV, "1")
+    (scene.root / PLAN).unlink()
+    report = scene.root / "kitty-specs" / SLUG / "dossier" / "condition-report.md"
+    report.parent.mkdir()
+    report.write_text("# Condition\n", encoding="utf-8")
+    receipt = contract_example("RevisionReceipt.recorded")
+    receipt["workingPlaces"][0]["artefacts"][0]["outcome"] = "not_updated"
+    scene.service.answer_record(201, receipt)
+
+    result = _commit_spec_files(scene.root, SLUG, [report], "Examined", "main", None)
+    _render_spec_commit_result(result, json_output=json_output, abs_files=[report], repo_root=scene.root)
+
+    assert scene.service.recorded[0]["changes"] == [{"artefact": "dossier/condition-report.md", "content": "# Condition\n"}]
+    assert "git restore" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "record"),
+    [
+        ("meta.json", True),
+        ("lanes.json", True),
+        ("mission-type/templates/form.md", True),
+        ("papers/meta.json", False),
+        ("spec.md", False),
+        ("mission-type.md", False),
+    ],
+)
+def test_only_cores_own_records_are_told_from_documents(name: str, record: bool) -> None:
+    assert mission_records_among([Path("/repo/kitty-specs") / SLUG / name]) == ((name,) if record else ())
+
+
+def test_a_branch_without_the_missions_record_is_named_as_that_not_as_a_missing_identity(scene: Scene) -> None:
+    """A separate coordination branch holds Mission files and no ``meta.json``."""
+    _git(scene.root, "rm", "-q", f"kitty-specs/{SLUG}/meta.json")
+    _git(scene.root, "commit", "-qm", "a branch without the record")
+
+    with pytest.raises(CustodyRecordRefused) as refused:
+        record_documents(repo_root=scene.root, worktree_root=scene.root, target=CommitTarget(ref=BRANCH), message="m", paths=(scene.root / PLAN,))
+
+    assert refused.value.error_code == CustodyRecordRefused.UNSUPPORTED
+    assert f"{BRANCH} does not hold the record (meta.json)" in str(refused.value)
+    assert scene.service.recorded == []

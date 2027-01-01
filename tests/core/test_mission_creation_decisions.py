@@ -317,3 +317,8 @@ def test_created_file_sets(skipped: bool, created: list[Path], uncommitted: list
         scaffold_commit_skipped=skipped,
     )
     assert result == (created, uncommitted)
+
+
+def test_a_definition_without_a_spec_reports_none() -> None:
+    created, uncommitted = created_file_sets(spec_file=None, meta_file=_META, tasks_readme=_README, tasks_gitkeep=_GITKEEP, scaffold_commit_skipped=False)
+    assert (created, uncommitted) == ([_META, _README], [])

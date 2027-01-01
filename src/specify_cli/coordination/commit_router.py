@@ -894,13 +894,16 @@ def _commit_partition_group(
     # keep apart. ``_try_advance_ref`` is deleted outright; a coordination
     # commit now advances ONLY the coordination branch, never the target.
     committed = tuple(_relpath(repo_root, p) for p in commit_paths)
+    warning = getattr(commit_result, "diagnostic", None)
     return CommitRouterResult(
         status=_STATUS_COMMITTED,
         placement_ref=placement.ref,
         commit_hash=commit_hash,
         commit_hashes=((placement.ref, commit_hash),) if commit_hash else (),
-        diagnostic=getattr(commit_result, "diagnostic", None),
-        surfaces=(SurfaceOutcome(surface=surface_name, branch=placement.ref, status="committed", commit_hash=commit_hash, committed=committed),),
+        diagnostic=warning,
+        surfaces=(
+            SurfaceOutcome(surface=surface_name, branch=placement.ref, status="committed", commit_hash=commit_hash, committed=committed, diagnostic=warning),
+        ),
     )
 
 

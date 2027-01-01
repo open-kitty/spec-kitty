@@ -220,6 +220,7 @@ def _build_create_result(
         current_branch=current_branch,
         created_files=created_files,
         uncommitted_files=uncommitted_files,
+        spec_file=scaffold.spec_file,
         coordination_branch=commit_outcome.meta.get("coordination_branch"),
         coordination_branch_created=coordination_branch_created,
         owned_checkout=owned_create_root,

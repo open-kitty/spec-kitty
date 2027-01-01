@@ -33,8 +33,12 @@ from specify_cli.services.custody import STOP_COMMAND, WRITES_ENV, CustodyError,
 if TYPE_CHECKING:
     from mission_runtime import CommitTarget, OwnedCheckout
 
-__all__ = ["CustodyRecordRefused", "RecordedDocuments", "record_documents"]
+__all__ = ["CustodyRecordRefused", "RecordedDocuments", "mission_records_among", "record_documents"]
 
+#: What Core itself writes in a Mission's directory to run it. The service refuses to write these: they are
+#: records of the undertaking, not documents its performers author (MissionLayout.notWritable).
+_MISSION_RECORDS = ("meta.json", "lanes.json")
+_RECORDED_DEFINITION = "mission-type"
 _COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg")
 #: ``git var GIT_AUTHOR_IDENT``: ``Name <email> <epoch> <zone>``.
 _IDENT = re.compile(r"(?P<name>.+) <(?P<email>[^<>]+)> \d+ [+-]\d{4}")
@@ -143,10 +147,31 @@ def _mission_documents(relatives: Sequence[str]) -> tuple[str, tuple[str, ...]]:
     return directories.pop(), tuple(parts[2] for parts in split)
 
 
-def _undertaking_id(mission_dir: Path) -> str:
+def mission_records_among(files: Sequence[Path]) -> tuple[str, ...]:
+    """Those of *files* that are Core's own records of a Mission, by their path in its directory; the rest are documents.
+
+    Which *documents* a Mission has is its Mission Type's business, so nothing here names one.
+    """
+    from specify_cli.core.constants import KITTY_SPECS_DIR
+
+    records = []
+    for file in files:
+        parts = file.parts
+        if KITTY_SPECS_DIR not in parts:
+            continue
+        within = parts[len(parts) - parts[::-1].index(KITTY_SPECS_DIR) + 1 :]
+        if "/".join(within) in _MISSION_RECORDS or within[:1] == (_RECORDED_DEFINITION,):
+            records.append("/".join(within))
+    return tuple(records)
+
+
+def _undertaking_id(mission_dir: Path, branch: str) -> str:
     from specify_cli.core.paths import load_meta_fail_closed
 
-    mission_id = (load_meta_fail_closed(mission_dir) or {}).get("mission_id")
+    meta = load_meta_fail_closed(mission_dir)
+    if meta is None:  # a separate coordination branch: the service knows a Mission by the record on the branch itself
+        raise _unsupported(f"{branch} does not hold the record (meta.json) of {mission_dir.name}, so the service does not know the Mission there")
+    mission_id = meta.get("mission_id")
     if not isinstance(mission_id, str) or not mission_id:
         raise _unsupported(f"{mission_dir.name} has no mission_id (`spec-kitty migrate backfill-identity` adds one)")
     return mission_id
@@ -239,7 +264,7 @@ def record_documents(
             author=_author(worktree_root),
             changes=tuple(DocumentChange(document, _text_of(worktree_root, relative)) for document, relative in zip(documents, relatives, strict=True)),
         )
-        undertaking = _undertaking_id(worktree_root / Path(relatives[0]).parts[0] / directory)
+        undertaking = _undertaking_id(worktree_root / Path(relatives[0]).parts[0] / directory, target.ref)
     except GitCommandError as exc:
         raise _unsupported(f"git could not be asked about this repository ({exc})") from exc
     try:

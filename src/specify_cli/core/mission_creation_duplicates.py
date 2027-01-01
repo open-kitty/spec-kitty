@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from kernel.git import GitCommandError, tracked_paths
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.mission_creation_decisions import (
     candidate_name_matches,
@@ -25,6 +26,10 @@ from specify_cli.lanes.branch_naming import (
     strip_numeric_prefix,
 )
 from specify_cli.core.mission_creation_errors import MissionAlreadyExistsError
+
+
+#: What a create commits beside the Mission's records.
+_SCAFFOLD_TASK_FILES = frozenset({("tasks", "README.md"), ("tasks", ".gitkeep")})
 
 
 def _list_mission_scaffolds(repo_root: Path) -> frozenset[str]:
@@ -51,6 +56,17 @@ def _minted_mission_branch_is_live(repo_root: Path, meta: dict[str, object]) -> 
     return bool(_mc._local_branch_exists(repo_root, mission_branch))
 
 
+def _has_committed_documents(repo_root: Path, feature_dir: Path) -> bool:
+    """Whether git tracks anything in the Mission's directory beside what the create itself put there."""
+    from specify_cli.coordination.custody_recorder import mission_records_among
+
+    try:
+        tracked = [Path(*name.parts) for name in tracked_paths(repo_root, pathspecs=(str(feature_dir),))]
+    except GitCommandError:
+        return True  # not established: treated as work, so the guard refuses
+    return any(not mission_records_among([path]) and path.parts[-2:] not in _SCAFFOLD_TASK_FILES for path in tracked)
+
+
 def _prior_mission_is_abandoned(
     repo_root: Path,
     feature_dir: Path,
@@ -62,8 +78,8 @@ def _prior_mission_is_abandoned(
     Abandoned = discarded (``meta["discarded_at"]`` stamped by
     ``mission close --discard``), OR cancelled by an operator, OR canceled (every recorded work package sits in the
     ``CANCELED`` lane), OR genesis / no lifecycle progress -- the status
-    event log carries zero work-package transitions AND the spec was never
-    committed to git, i.e. the prior mission was never actually worked, so a
+    event log carries zero work-package transitions AND no document (a spec,
+    or whatever its Mission Type calls its papers) was ever committed to git, i.e. the prior mission was never actually worked, so a
     re-create should just succeed with no flag (FR-003).
 
     The genesis facet requires BOTH signals together, not either alone: a
@@ -84,8 +100,6 @@ def _prior_mission_is_abandoned(
     cannot be established, so this returns ``False`` (treated as LIVE) and
     the guard refuses rather than silently allowing a duplicate.
     """
-    from specify_cli.core import mission_creation as _mc
-
     from specify_cli.status import StoreError, cancelled_mission_refusal, ends_unlanded, materialize_snapshot, recorded_standing
 
     if meta is not None and meta.get("discarded_at"):
@@ -102,8 +116,8 @@ def _prior_mission_is_abandoned(
     all_given_up = bool(standings) and all(standing is not None and ends_unlanded(standing) for standing in standings)
     verdict = is_abandoned(all_given_up=all_given_up, event_count=snapshot.event_count, spec_tracked=None)
     if verdict is None:
-        # genesis candidate: the spec's git tracking decides, probed only now.
-        spec_tracked = _mc._path_is_tracked_by_git(repo_root, feature_dir / "spec.md")
+        # genesis candidate: committed documents decide, probed only now.
+        spec_tracked = _has_committed_documents(repo_root, feature_dir)
         branch_live = (
             meta is not None
             and protected_mint_applies is not None

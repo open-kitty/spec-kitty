@@ -1,0 +1,39 @@
+schema_version: '1.0'
+id: bench-item
+title: Part on the bench
+description: One part of the instrument, from the shelf to its decision. A part left as found is a decision too, and its record is returned with the rest.
+initial: shelved
+states:
+- id: shelved
+  title: Shelved
+- id: on-bench
+  title: On the bench
+- id: curing
+  title: Curing
+- id: sound
+  title: Sound
+- id: left-as-found
+  title: Left as found
+- id: returned
+  title: Returned
+  terminal: true
+transitions:
+- from: shelved
+  to: on-bench
+  event: take-up
+- from: shelved
+  to: left-as-found
+  event: leave
+- from: on-bench
+  to: curing
+  event: glue
+- from: curing
+  to: sound
+  event: set
+- from:
+  - sound
+  - left-as-found
+  to: returned
+  event: return
+  on_transition:
+  - executor_action: land

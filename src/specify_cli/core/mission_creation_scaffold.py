@@ -133,7 +133,8 @@ class _Scaffold:
     feature_dir: Path
     scaffold_paths: tuple[Path, ...]
     tasks_readme: Path
-    spec_file: Path
+    #: ``None`` when the recorded definition declares no ``spec.md``.
+    spec_file: Path | None
     #: The owned create root bound to ``feature_dir`` (``None`` for an unowned
     #: create): every create commit folds the mission-scoped protection hatch
     #: through this fact, never a re-derived repository root.
@@ -216,9 +217,9 @@ def _scaffold_mission_dir(
     # The Mission records the definition it was created from (FR-003); the spec
     # scaffold is the template that definition names for ``spec.md``, if any.
     freeze_definition(definition, feature_dir, provenance or {})
-    spec_file = feature_dir / "spec.md"
+    spec_file = feature_dir / "spec.md" if definition.expects_spec() else None
     spec_template = definition.spec_template()
-    if not spec_file.exists() and spec_template is not None:
+    if spec_file is not None and not spec_file.exists() and spec_template is not None:
         shutil.copy2(spec_template, spec_file)
 
     return _Scaffold(

@@ -367,15 +367,15 @@ def classify_scaffold_commit_failure(kind: CommitFailureKind) -> Literal["skip",
 
 def created_file_sets(
     *,
-    spec_file: Path,
+    spec_file: Path | None,
     meta_file: Path,
     tasks_readme: Path,
     tasks_gitkeep: Path,
     scaffold_commit_skipped: bool,
 ) -> tuple[list[Path], list[Path]]:
     """``(created_files, uncommitted_files)`` of a create result."""
-    created_files = [spec_file, meta_file, tasks_readme]
-    uncommitted_files = [spec_file]
+    uncommitted_files = [spec_file] if spec_file is not None else []
+    created_files = [*uncommitted_files, meta_file, tasks_readme]
     if scaffold_commit_skipped:
         skipped_scaffold = [meta_file, tasks_readme, tasks_gitkeep]
         created_files.extend(path for path in skipped_scaffold if path not in created_files)

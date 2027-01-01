@@ -164,6 +164,8 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The keys of a step's ``transitions`` entry the executor acts on.
 TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event", "guard"})
+#: The document the specify phase writes, in a definition that has one.
+SPEC_DOCUMENT = "spec.md"
 #: A transition's event token, as the packs contract states it.
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 #: The step keys carried as written and not interpreted (FR-013).
@@ -397,9 +399,13 @@ class MissionDefinition:
                     return self.root / artifact.template_path
         return None
 
+    def expects_spec(self) -> bool:
+        """Whether the definition has a ``spec.md`` at all: nothing may scaffold, name or report one when it does not."""
+        return SPEC_DOCUMENT in self.artifact_patterns()
+
     def spec_template(self) -> Path | None:
         """The template the definition names for ``spec.md``, if it names one."""
-        return self.output_template("spec.md")
+        return self.output_template(SPEC_DOCUMENT)
 
     def _prompt_transition(self, transition: StepTransition) -> PromptTransition:
         """A step transition as the run template carries it, each guard resolved against its definition."""

@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from runtime.next.mission_definition import MissionDefinitionNotFoundError
-from tests._support.mission_definition import supply_mission_types
+from tests._support.mission_definition import supply_mission_types, write_definition
 from specify_cli.core.mission_creation import create_mission_core
 from tests._support.ledger_harness import PredeterminedLedger
 
@@ -155,3 +155,14 @@ def test_creation_refusal_emits_no_lifecycle_events(tmp_path: Path, predetermine
     assert event_logs == []
     # Nor on a coordination surface: the failure precedes the coordination mint.
     assert not (tmp_path / ".worktrees").exists()
+
+
+def test_a_mission_whose_definition_has_no_spec_starts_no_specify_phase(tmp_path: Path, predetermined_ledger: PredeterminedLedger) -> None:
+    """A phase the recorded definition does not have is not written into the Mission's history."""
+    _init_repo(tmp_path)
+    write_definition(tmp_path / ".kittify" / "mission-types" / "survey", "survey", ("walk", "map"))
+
+    result = create_mission_core(tmp_path, "no-spec-here", **{"mission": "survey", **_mission_summary("no-spec-here")})
+
+    assert [_event_type(row) for row in _sent(predetermined_ledger)] == ["MissionCreated"]
+    assert result.spec_file is None
