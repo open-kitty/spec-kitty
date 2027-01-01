@@ -36,7 +36,7 @@ jobs:
     name: Build wheel
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    # `actions: read`: on a push the scope step reads the last green run (push_base.py).
     permissions:
       contents: read
       actions: read

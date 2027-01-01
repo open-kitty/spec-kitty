@@ -227,7 +227,7 @@ def test_ci_windows_filter_can_read_pull_request_files() -> None:
     # hardening, S8264): the 'changes' job runs dorny/paths-filter and must be
     # able to read PR files, so the read grants are asserted on that job rather
     # than at the (now absent) workflow level. `actions: read` lets the same job find the last main
-    # commit whose run finished, the base a push is compared with (scripts/ci/push_base.py).
+    # commit whose run was green, the base a push is compared with (scripts/ci/push_base.py).
     assert workflow["jobs"]["changes"]["permissions"] == {
         "contents": "read",
         "pull-requests": "read",

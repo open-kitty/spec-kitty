@@ -152,8 +152,8 @@ def requires_build(paths: list[str], root: Path) -> bool:
 def changed_paths(root: Path) -> list[str] | None:
     """The changed paths of a pull request or a push, or None when no diff can be trusted.
 
-    A push gives its base in ``BASE_SHA`` as well: the last main commit whose run finished
-    (``scripts/ci/push_base.py``), so a cancelled or dropped run's changes are still counted.
+    A push gives its base in ``BASE_SHA`` as well: the last main commit whose run was green
+    (``scripts/ci/push_base.py --success-only``), so a red, cancelled or dropped run's changes are still counted.
     Merge-queue and manual runs always verify.
     """
     base = os.environ.get("BASE_SHA", "")

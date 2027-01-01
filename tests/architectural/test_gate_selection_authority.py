@@ -140,7 +140,7 @@ def test_fast_arch_gates_are_always_on_and_selected_even_for_docs(router: Router
     ["docs/x.md", ".github/workflows/ci-router.yml", "src/specify_cli/consolidation/executor.py"],
 )
 def test_fast_battery_job_is_always_on_and_never_a_code_shard(router: Router, path: str) -> None:
-    """FR-003 (#5510): ``architectural-fast`` carries no filter group, so it runs on every PR shape.
+    """FR-003 (#5510): ``architectural-fast`` carries no filter group, so its job starts on every PR shape.
 
     It must never join the code-scoped cone: that would let a docs-only PR skip it, and the
     ratchet/census gates it holds exist to run on exactly that shape.

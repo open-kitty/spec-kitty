@@ -179,7 +179,7 @@ def test_a_push_is_judged_by_its_changes_since_the_given_base(tmp_path: Path, mo
     monkeypatch.setenv("HEAD_SHA", commit("execution-service/settings.gradle.kts"))
     assert not select_from_environment(tmp_path)
     assert not checks_from_environment(tmp_path)
-    # A dropped run's Python change still counts: the base is the last commit whose run finished.
+    # A dropped run's Python change still counts: the base is the last commit whose run was green.
     commit("src/probe.py")
     monkeypatch.setenv("HEAD_SHA", commit("execution-service/build.gradle.kts"))
     assert select_from_environment(tmp_path)
