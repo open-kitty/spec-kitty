@@ -1,0 +1,1 @@
+- **`spec-kitty service fetch --all` fetches what it can** (#8855). It now includes the custody service, about 25 MB. **Before:** the first service it could not fetch stopped the command, and the others were not fetched. **After:** it fetches the others, names every refusal and still exits 1; with `--json`, `services` lists what was fetched and `errors` every refusal.

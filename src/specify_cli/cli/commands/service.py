@@ -151,6 +151,18 @@ def _print_fetched(entry: dict[str, Any]) -> None:
         typer.echo(f"{entry['service']} {entry['tag']} {asset['target']}: {asset['path']} (sha256 {asset['sha256'][:_DIGEST_PREFIX]})")
 
 
+def _report_fetch(entries: list[dict[str, Any]], refusals: list[ServiceRefusal], *, as_json: bool) -> None:
+    """What was fetched and every refusal; in JSON ``error`` is the first refusal and ``errors`` holds them all."""
+    if as_json:
+        failed = {"error": refusals[0].to_dict(), "errors": [refusal.to_dict() for refusal in refusals]} if refusals else {}
+        _emit_json({"services": entries, **failed})
+        return
+    for entry in entries:
+        _print_fetched(entry)
+    for refusal in refusals:
+        typer.echo(str(refusal), err=True)
+
+
 @app.command()
 def fetch(
     service: ServiceOption = DEFAULT_SERVICE,
@@ -165,15 +177,16 @@ def fetch(
     if not pinned:
         _no_pin(as_json)
         return
-    try:
-        entries = [_fetch_one(path, offline) for _, path in pinned]
-    except ServiceRefusal as refusal:
-        raise _refuse(refusal, as_json=as_json) from None
-    if as_json:
-        _emit_json({"services": entries})
-        return
-    for entry in entries:
-        _print_fetched(entry)
+    entries: list[dict[str, Any]] = []
+    refusals: list[ServiceRefusal] = []
+    for _, path in pinned:  # one service that cannot be fetched does not keep the others from being fetched
+        try:
+            entries.append(_fetch_one(path, offline))
+        except ServiceRefusal as refusal:
+            refusals.append(refusal)
+    _report_fetch(entries, refusals, as_json=as_json)
+    if refusals:
+        raise typer.Exit(_REFUSAL_EXIT)
 
 
 def _no_pin(as_json: bool) -> None:

@@ -787,6 +787,20 @@ def test_fetch_all_fetches_launchable_services_only(repo: Path, write_and_read_p
     assert _cached_services(tmp_path) == {"read-service", "write-service"}
 
 
+def test_fetch_all_fetches_the_others_when_one_is_refused(repo: Path, write_and_read_pins: tuple[ServicePin, ServicePin], tmp_path: Path) -> None:
+    """custody-service comes first in the order; a machine that holds only the Events files still gets those."""
+    custody, _ = build_release(tmp_path / "releases", service="custody-service", tag="custody-v0.6.0", corrupt={"linux-x64"})
+    _pin(repo, custody)
+
+    result = _invoke("fetch", "--all", "--json")
+
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout)
+    assert [entry["service"] for entry in payload["services"]] == ["read-service", "write-service"]
+    assert ["custody-service" in error["message"] for error in payload["errors"]] == [True]
+    assert payload["error"] == payload["errors"][0]
+
+
 def test_fetch_of_the_read_service_still_works_when_named(repo: Path, write_and_read_pins: tuple[ServicePin, ServicePin], tmp_path: Path) -> None:
     result = _invoke("fetch", "--service", "read-service", "--json")
     assert result.exit_code == 0, result.output
