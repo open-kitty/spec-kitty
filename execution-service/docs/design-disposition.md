@@ -428,8 +428,8 @@ this service's own, because `git commit` has no working files to write:
    in its place or on the way to it, and a present file of a `skip-worktree`
    entry). Unless the request says `onDraft: leave`, a draft refuses the
    whole write with `draft_conflict` and the list of working places and
-   artefacts, before the branch moves. A working file that cannot be read, or
-   a platform that cannot write working files at all, refuses it with
+   artefacts, before the branch moves. A working file that cannot be read, a
+   folder that cannot be written, or a platform that cannot write working files at all, refuses it with
    `working_place_busy` whatever `onDraft` says. What is staged for an
    artefact the request publishes from that very working place
    (`fromWorkspace`) is not counted: it is an older state of the file its

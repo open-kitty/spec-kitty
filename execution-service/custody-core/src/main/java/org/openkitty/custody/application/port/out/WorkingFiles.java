@@ -31,7 +31,7 @@ public interface WorkingFiles {
 
   /**
    * What the file at {@code path} is now, measured as {@link #bring} would measure it, and changing nothing. Never throws:
-   * a file that cannot be looked at is {@link Standing#UNREADABLE}.
+   * a file that cannot be looked at, or could not be written although it is clean or new, is {@link Standing#UNREADABLE}.
    */
   Standing inspect(Path root, String path, Optional<Previous> previous, byte[] content);
 
@@ -45,7 +45,7 @@ public interface WorkingFiles {
     HOLDS_NEW,
     /** Anything else: other content, or something that is no regular file where the file or a directory on the way belongs. */
     DRAFT,
-    /** It could not be looked at. */
+    /** It cannot be looked at, or it would be given the new content and its folder cannot be written. */
     UNREADABLE
   }
 

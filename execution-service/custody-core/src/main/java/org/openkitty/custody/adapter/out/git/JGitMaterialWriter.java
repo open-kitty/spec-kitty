@@ -20,6 +20,7 @@ import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.CorruptObjectException;
+import org.eclipse.jgit.errors.LockFailedException;
 import org.eclipse.jgit.lib.CommitBuilder;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -578,8 +579,10 @@ public final class JGitMaterialWriter implements MaterialWriter {
     DirCache index;
     try {
       index = DirCache.lock(file.toFile(), FS.DETECTED);
-    } catch (IOException | RuntimeException busyOrUnreadable) {
+    } catch (LockFailedException busy) {
       throw new Refused(Why.PLACE_BUSY, null);
+    } catch (IOException | RuntimeException unreadable) {
+      throw new Refused(Why.INDEX_UNREADABLE, null);
     }
     Held held = new Held(checkout, index, blobs);
     try {

@@ -995,8 +995,13 @@ public final class Custody implements UndertakingCustody {
         case PLACE_BUSY ->
             CustodyException.of(
                 Code.WORKING_PLACE_BUSY,
-                "a working place of the repository is being changed (an index is locked, or a merge, cherry-pick, revert, bisect or rebase of the branch is under way),"
-                    + " or one on the branch has an index this service cannot read; nothing was written");
+                "a working place of the repository is being changed (an index is locked, or a merge, cherry-pick, revert, bisect or rebase of the branch is under way);"
+                    + " nothing was written. Try again when that is done");
+        case INDEX_UNREADABLE ->
+            CustodyException.of(
+                Code.WORKING_PLACE_BUSY,
+                "a working place that has the branch checked out has an index this service cannot read or lock: a split index, a sparse index, or a damaged one;"
+                    + " nothing was written. Trying again does not help until that index is changed (git update-index --no-split-index, git sparse-checkout reapply --no-sparse-index)");
         case NAME_UNSAFE -> CustodyException.of(Code.ARTEFACT_INVALID, "a new artefact's name is one Git or a file system confuses with another; nothing was written");
         case NOT_A_FILE -> CustodyException.refused(Eligibility.NOT_A_FILE);
       };
@@ -1074,7 +1079,7 @@ public final class Custody implements UndertakingCustody {
               case ABSENT -> staged == Staged.NEW_CONTENT && artefact.previous().isPresent();
               case DRAFT -> true;
               case UNREADABLE ->
-                  throw CustodyException.of(Code.WORKING_PLACE_BUSY, "a working file of a working place that has the branch checked out cannot be read; nothing was written");
+                  throw CustodyException.of(Code.WORKING_PLACE_BUSY, "a working file of a working place that has the branch checked out cannot be read, or its folder cannot be written; nothing was written");
             };
         if (draft) {
           drafts.add(artefact.artefactId());

@@ -995,6 +995,16 @@ class RecordRevisionTest {
         directory.toFile().setWritable(true);
       }
     }
+    // Nor does the branch move when a working file could not follow it.
+    Path notes = git.root.resolve(DIR + "notes");
+    if (notes.toFile().setWritable(false) && !Files.isWritable(notes)) {
+      try {
+        refused(409, "working_place_busy", request(WORK, before, change("spec.md", "revised\n"), change("notes/kept.md", "kept, and revised\n")));
+        assertThat(tip(WORK)).isEqualTo(before);
+      } finally {
+        notes.toFile().setWritable(true);
+      }
+    }
 
     recorded(write);
     assertClean(git.root, git.repository());
