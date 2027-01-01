@@ -710,8 +710,10 @@ class RecordRevisionTest {
     ((ObjectNode) forgedAuthor.get("author")).put("name", "A <b@c> Performer");
     refused(400, "request_invalid", forgedAuthor);
     ObjectNode ownTrailer = request(WORK, before, change("spec.md", "x\n"));
-    ownTrailer.put("body", "Recorded-By: someone else");
-    refused(400, "request_invalid", ownTrailer);
+    for (String forged : List.of("Recorded-By: someone else", " Recorded-By: someone else", "signed off\n\n Recorded-By: someone else")) {
+      ownTrailer.put("body", forged);
+      refused(400, "request_invalid", ownTrailer);
+    }
     refused(400, "request_invalid", request(WORK, before));
     refused(400, "request_invalid", request(WORK, before, change("spec.md", "x\n"), change("SPEC.md", "y\n")));
     refused(400, "request_invalid", request(WORK, before, change("spec.md", "x\n").put("fromWorkspace", true)));
