@@ -143,6 +143,9 @@ def _apply_home_env(home_base: Path) -> None:
         target = home_base / subdir
         target.mkdir(parents=True, exist_ok=True)
         os.environ[var] = str(target)
+    # Newer git (seen with 2.56) prunes worktrees in the background after each commit, and can delete the
+    # directory a following ``git worktree add`` has created and not locked yet: exit 128, at random.
+    (home_base / ".gitconfig").write_text("[maintenance]\n\tauto = false\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
