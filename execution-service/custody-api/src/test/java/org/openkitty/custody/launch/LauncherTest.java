@@ -74,6 +74,8 @@ class LauncherTest {
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "main"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/heads/release/*"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/remotes/origin/main"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/heads/a/.b"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/heads/a.lock/b"},
         }) {
       Prepared prepared = prepare(argv);
       assertThat(prepared.launch()).isEmpty();

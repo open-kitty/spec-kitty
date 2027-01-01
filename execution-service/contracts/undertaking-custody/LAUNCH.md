@@ -306,7 +306,9 @@ and lower case: an approximation of what macOS and Windows fold, not the table
 of either). Names a rule protects (`meta.json`, `mission-type/`, Events'
 records, credential-like names, dot segments) are protected under every
 spelling that folds to them after compatibility normalisation (NFKC) and case
-folding, on reads as on writes.
+folding, on reads as on writes. Not written either: `lanes.json`, which Core
+writes, and at the top of the undertaking's folder a name of the Windows 8.3
+alias form (`META~1.JSO`), which can be a protected file's other name there.
 
 **How many at once.** One revision is recorded at a time, and at most two
 requests are received at a time (each may hold an 8 MiB body). A third waits

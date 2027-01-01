@@ -88,6 +88,14 @@ class MissionLayoutTest {
     assertThat(layout.notWritable("mi\u017f\u017fion-type/templates/x.md")).hasValue(MissionLayout.RECORDED_DEFINITION);
     assertThat(layout.notWritable("\uff2dission-Type")).hasValue(MissionLayout.RECORDED_DEFINITION);
     assertThat(layout.notWritable("mission-types/x.md")).isEmpty();
+    assertThat(layout.notWritable("Lanes.JSON")).hasValue(MissionLayout.LANE_RECORD);
+    // The 8.3 names Windows gives, which would reach meta.json, mission-type/ or lanes.json under another name.
+    for (String alias : List.of("META~1.JSO", "missio~1/x.md", "la1a2b~1.jso")) {
+      assertThat(layout.notWritable(alias)).as(alias).hasValue(MissionLayout.SHORT_NAME_ALIAS);
+    }
+    for (String ordinary : List.of("notes/draft~1.md", "research~2026.md", "draft~.md", "a~1.markdown")) {
+      assertThat(layout.notWritable(ordinary)).as(ordinary).isEmpty();
+    }
   }
 
   @Test

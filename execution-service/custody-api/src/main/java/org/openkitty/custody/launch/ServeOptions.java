@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import org.openkitty.custody.adapter.out.git.JGitMaterialStore;
 
 /**
  * The command line of LAUNCH.md: {@code serve --root <abs dir> --state-dir <abs path> [--idle-timeout <seconds>]
@@ -107,9 +108,7 @@ public record ServeOptions(Path root, Path stateDirectory, Duration idleTimeout,
 
   /** The full name of a local branch, as written: no pattern, no short name. A name Git would not accept protects nothing, so it is refused. */
   private static String localBranch(String value) {
-    boolean plain = value.chars().noneMatch(c -> c <= ' ' || c == 0x7f || "~^:?*[\\".indexOf(c) >= 0);
-    if (!value.startsWith(LOCAL_BRANCHES) || value.length() == LOCAL_BRANCHES.length() || value.length() > MAX_REF_LENGTH || !plain
-        || value.contains("..") || value.contains("//") || value.contains("@{") || value.endsWith("/") || value.endsWith(".") || value.endsWith(".lock")) {
+    if (!value.startsWith(LOCAL_BRANCHES) || value.length() > MAX_REF_LENGTH || !JGitMaterialStore.isRefName(value)) {
       throw new UsageException(PROTECTED_REF + " takes the full name of a local branch: refs/heads/...");
     }
     return value;

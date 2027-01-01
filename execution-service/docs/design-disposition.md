@@ -364,10 +364,12 @@ performers use is not decided here.
   file system. Ids of one request are compared the same way.
 - *Eligibility.* What a listing would not serve is not written (dot segments,
   credential-like names, Events' archived records), nor text over 2 MiB or
-  bytes that are no UTF-8 text. Two more files are served and not written
+  bytes that are no UTF-8 text. Some more files are served and not written
   (`artefact_not_writable`): the record that establishes the undertaking
   (`undertaking_record`) and everything of the definition it recorded
-  (`recorded_definition`). Establishing an undertaking and its definition is
+  (`recorded_definition`); also Core's `lanes.json` (`lane_record`) and a
+  top-level name of the Windows 8.3 alias form (`short_name_alias`).
+  Establishing an undertaking and its definition is
   its creator's act (Wayfinder's ruling on definition continuity), not an
   artefact edit; the arrangement adapter names those files, as it names every
   other (D14). A name that a rule protects is protected under every spelling
