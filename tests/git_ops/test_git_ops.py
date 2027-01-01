@@ -494,6 +494,50 @@ def test_resolve_primary_branch_accepts_explicit_current_branch(tmp_path):
     assert resolve_primary_branch(repo, current_branch="2.x") == "2.x"
 
 
+@pytest.mark.usefixtures("_git_identity")
+def test_resolve_primary_branch_bias_false_with_origin_but_no_origin_head(tmp_path: Path) -> None:
+    """With an ``origin`` remote whose ``origin/HEAD`` is absent, ``bias=False``
+    resolves ``main`` both while standing on ``main`` and while standing on a
+    topic branch where only ``refs/remotes/origin/main`` exists (remote leg of
+    ``_common_branch_exists(..., include_remote=True)``)."""
+    repo, _ = _create_remote_with_branch(tmp_path, "main")
+    run_command(["git", "remote", "set-head", "origin", "--delete"], cwd=repo)
+
+    # Non-vacuous preconditions: origin exists, origin/HEAD does not.
+    assert has_remote(repo) is True
+    origin_head = subprocess.run(
+        ["git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+    assert origin_head.returncode != 0
+
+    # Standing on main: resolves to main without origin/HEAD.
+    assert get_current_branch(repo) == "main"
+    assert resolve_primary_branch(repo, bias=False) == "main"
+
+    # Standing on a topic branch with no local main: exercises the remote leg
+    # (refs/remotes/origin/main) rather than falling back to the topic branch.
+    run_command(["git", "checkout", "-b", "feat/topic"], cwd=repo)
+    run_command(["git", "branch", "-D", "main"], cwd=repo)
+    local_main = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", "refs/heads/main"],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+    remote_main = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+    assert local_main.returncode != 0
+    assert remote_main.returncode == 0
+    assert resolve_primary_branch(repo, bias=False) == "main"
+
+
 # ============================================================================
 # resolve_target_branch with non-"main" primary branch
 # ============================================================================
