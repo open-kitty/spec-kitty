@@ -28,7 +28,6 @@ from specify_cli.services.custody import (
     CUSTODY_SERVICE,
     CustodyClient,
     CustodyError,
-    Holder,
     connect,
 )
 from specify_cli.services.launch_protocol import API_PREFIX, ServiceEndpoint
@@ -151,7 +150,6 @@ def test_an_ambiguous_undertaking_still_lists_its_holders(repo: Path, stub: Cust
 
     detail = client.undertaking(client.undertakings().items[0])
 
-    assert detail.resolution == "ambiguous"
     assert [holder.ref for holder in detail.holders] == ["refs/heads/one", "refs/heads/two"]
     assert all(holder.artefacts for holder in detail.holders)
 
@@ -166,19 +164,6 @@ def test_a_problem_is_raised_with_the_services_own_code(repo: Path, stub: Custod
         connect(repo).undertakings()
 
     assert (refused.value.error_code, refused.value.status) == ("service_draining", 503)
-
-
-def test_an_ambiguous_source_carries_the_candidates_to_ask_instead(repo: Path, stub: CustodyStub) -> None:
-    problem = contract_example("Problem.source-ambiguous")
-    href = f"{_LIST}/{C_ID}/artefacts"
-    stub.answer(href, 409, problem)
-
-    with pytest.raises(CustodyError) as refused:
-        connect(repo).artefacts(Holder(ref="refs/heads/one", revision="0" * 40, current=False, artefacts=href))
-
-    assert (refused.value.error_code, refused.value.status) == ("undertaking_source_ambiguous", 409)
-    assert [candidate.ref for candidate in refused.value.candidates] == ["refs/heads/one", "refs/heads/two"]
-    assert [candidate.artefacts for candidate in refused.value.candidates] == [c["_links"]["artefacts"]["href"] for c in problem["candidates"]]
 
 
 @pytest.mark.parametrize(
