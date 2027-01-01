@@ -230,12 +230,26 @@ afterwards. A new file is written as the bytes given. Other conversions
 file differs from its blob, is a draft to this service, and refuses the write
 unless `onDraft` is `leave`.
 
-**After a crash.** The branch is moved before the indexes are written, as
-`git commit` does it. A service killed between the two leaves the revision
-recorded, and in a working place on that branch an index that still holds the
-previous revision beside a stale `index.lock`, which has to be removed by hand
-as after a killed `git commit`. A failure there that the service survives is
-reported in the 201 answer (`not_updated`), never as a failed write.
+**After a crash.** The order is: lock the index of each working place on the
+branch, move the branch, write the working files, write the indexes. A service
+that is killed, or a machine that fails, leaves one of these:
+
+| Killed | Branch | Working files | Index | To remove by hand |
+|---|---|---|---|---|
+| before the branch moves | previous revision | previous | previous | `index.lock`, if there; `refs/heads/<branch>.lock`, if there |
+| while the branch moves | previous or new revision | previous | previous | both, if there |
+| after that | **new revision** | each is previous or new, none half-written; a `.custody-*.tmp` may be left | **previous** | `index.lock` |
+
+Each lock file is in the Git directory (for a linked working place,
+`index.lock` is in its own directory under `worktrees/`), and is stale only
+when neither the service nor a `git` runs. **When the branch is at the new
+revision and the index at the previous one, commit nothing there yet**: to Git
+the previous content is staged, and the next `git commit` would record it over
+the revision. Remove the lock, then `git restore --staged -- <undertaking's
+directory>` brings the index to the revision, and `git status` shows which
+working files still hold the previous content; `git restore -- <file>` brings
+those along. A failure the service survives is reported in the 201 answer
+(`not_updated`), never as a failed write.
 
 **Platforms.** Working files are written only where the platform can open a
 directory by handle (Linux, macOS). Elsewhere `--writes` is accepted and a

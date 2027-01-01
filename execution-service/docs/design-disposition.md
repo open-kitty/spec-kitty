@@ -399,8 +399,9 @@ performers use is not decided here.
   (`record-revision`, on an undertaking and on a listing read from a writable
   local branch) and nothing about where it belongs.
 
-**The order of a write**, under one lock in the process (one write at a time),
-is the order of `git commit`:
+**The order of a write**, under one lock in the process (one write at a time).
+It is the order of `git commit` up to the move of the branch; what follows is
+this service's own, because `git commit` has no working files to write:
 
 1. The branch is read again (D10). Not at `expectedRevision`: refused.
 2. The blobs, the trees and the commit are written. Each tree on the way is
@@ -431,6 +432,13 @@ is the order of `git commit`:
    artefact the request publishes from that very working place
    (`fromWorkspace`) is not counted: the file is what its author asked to
    record.
+3b. **Each index is written, as it will be, into its `index.lock`.** It takes
+   the new blob for a written path **when its entry was as the previous
+   revision had it** (or absent, for a new path), with no cached facts of the
+   file, so that Git reads the file again. An entry that held something else,
+   a staged deletion included, is someone's staged work and is left staged,
+   against the new revision once that exists. A disk that does not take the
+   file refuses the whole write (`store_busy`).
 4. **The branch is moved by compare-and-swap.** This is the one point of
    truth: before it nothing a reader can see has changed, after it the
    revision exists. When the move fails and the branch is somewhere else, it
@@ -438,22 +446,22 @@ is the order of `git commit`:
    expected revision (its lock is held, its directory cannot be written), or
    the store took no new object, it is `store_busy`: nobody moved it, and
    reading again would show the consumer nothing new.
-5. Each locked index takes the new blob for a written path **when its entry
-   was as the previous revision had it** (or absent, for a new path), with no
-   cached facts of the file, so that Git reads the file again. An entry that
-   held something else, a staged deletion included, is someone's staged work
-   and is left staged, now against the new revision.
-6. Each working file is brought along **only when it is clean**: its bytes are
+5. **With the indexes still locked**, each working file is brought along, and
+   **only when it is clean**: its bytes are
    those of the previous revision (or it is absent and there was none), or
    they are those bytes with every line feed written as CR LF. It then holds
    the new content (`updated`), with CR LF line endings in the second case. A
    file that already holds the new content is left (`unchanged`: the draft
    that was just recorded). A file that holds anything else is not touched and
    is a draft against the new revision (`left_as_draft`), as is a path whose
-   index entry was left in step 5: after step 3a that is a draft the request
+   index entry was left in step 3b: after step 3a that is a draft the request
    knowingly left, or a file that changed between 3a and here. An entry the
    place does not have checked out (skip-worktree), and a place with no index
    at all, is `not_checked_out`.
+6. Each `index.lock` becomes the index. This comes last because an index given
+   back before the files are written says that the old files are changes: a
+   `git commit -a` in that instant recorded the old content over the revision,
+   without a conflict.
 
 **Why a draft refuses by default.** Leaving a differing file and advancing the
 index, which was the first design, turns the draft into a silent revert: the
@@ -476,10 +484,17 @@ are not recognised; such a file is a draft.
 
 A failure in step 5 or 6 is never reported as a failed write: the revision
 exists. It is reported in the `201` as `not_updated` and logged by the class
-of what failed; errors are caught there too, not only exceptions. The residual
-window is `git commit`'s own: a process killed after step 4 and before step 5
-completes leaves the branch at the new revision, an index at the old one and a
-stale `index.lock`.
+of what failed; errors are caught there too, not only exceptions.
+
+**Killed in the middle.** The residual window is wider than `git commit`'s by
+the writing of the working files. Killed after step 4 and before the end of
+step 6, the process leaves the branch at the new revision, each working file
+old or new but never half-written, an index at the old content and a stale
+`index.lock`. The old content in that index is a staged change against the new
+revision, so a plain `git commit` after the lock is removed would record it:
+LAUNCH.md ("After a crash") says what to do first. Killed during step 4 it can
+leave the branch's own lock file (`refs/heads/<branch>.lock`) too. A stop that
+is asked for never does this: it waits for the write (LAUNCH.md, "Stop").
 
 **Working files are written as they are read** (D11): from the working tree's
 root one segment at a time by directory handle, never through a symbolic link,

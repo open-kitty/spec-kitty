@@ -952,6 +952,7 @@ public final class Custody implements UndertakingCustody {
       throw CustodyException.of(Code.NOTHING_TO_RECORD, "the branch already holds exactly this content; no revision was recorded");
     }
 
+    List<BroughtPlace> places = new ArrayList<>();
     Written written;
     try {
       written =
@@ -964,7 +965,25 @@ public final class Custody implements UndertakingCustody {
                       request.author().name(),
                       request.author().email(),
                       changed.stream().map(artefact -> new PathWrite(artefact.path(), artefact.bytes())).toList()),
-                  places -> beforeMove(with.files(), places, changed, request));
+                  new MaterialWriter.Gate() {
+                    @Override
+                    public void beforeMove(List<Place> checkedOut) {
+                      Custody.beforeMove(with.files(), checkedOut, changed, request);
+                    }
+
+                    @Override
+                    public void moved(List<Place> checkedOut) {
+                      // The revision exists. Nothing from here can make it less so: what cannot be brought along is told, not thrown.
+                      for (Place place : checkedOut) {
+                        try {
+                          places.add(bring(with.files(), place, changed));
+                        } catch (Throwable failed) {
+                          LOG.log(System.Logger.Level.ERROR, "a revision was recorded and a working place could not be brought along: {0}", failed.getClass().getName());
+                          places.add(new BroughtPlace(UNNAMED_PLACE, changed.stream().map(artefact -> new BroughtArtefact(artefact.artefactId(), Brought.NOT_UPDATED)).toList()));
+                        }
+                      }
+                    }
+                  });
     } catch (MaterialWriter.Refused refused) {
       throw switch (refused.why()) {
         case STORE_BUSY -> CustodyException.of(Code.STORE_BUSY, "the branch could not be locked or written, or the repository took no new object; nothing was recorded. Try again");
@@ -981,16 +1000,6 @@ public final class Custody implements UndertakingCustody {
       };
     }
 
-    // The revision exists. Nothing below can make it less so: what cannot be brought along is told, not thrown.
-    List<BroughtPlace> places = new ArrayList<>();
-    for (Place checkedOut : written.places()) {
-      try {
-        places.add(bring(with.files(), checkedOut, changed));
-      } catch (Throwable failed) {
-        LOG.log(System.Logger.Level.ERROR, "a revision was recorded and a working place could not be brought along: {0}", failed.getClass().getName());
-        places.add(new BroughtPlace(UNNAMED_PLACE, changed.stream().map(artefact -> new BroughtArtefact(artefact.artefactId(), Brought.NOT_UPDATED)).toList()));
-      }
-    }
     return new RevisionReceipt(
         undertakingId,
         ref,
@@ -998,7 +1007,25 @@ public final class Custody implements UndertakingCustody {
         tip,
         instant(written.committedAtEpochSecond()),
         prepared.stream().map(artefact -> new RecordedArtefact(artefact.artefactId(), Eligibility.sha256(artefact.bytes()), artefact.bytes().length, artefact.change())).toList(),
-        places);
+        indexed(places, written.places(), changed));
+  }
+
+  /** The outcomes, corrected for what came last: a place whose index could not be written was not brought along. */
+  private static List<BroughtPlace> indexed(List<BroughtPlace> places, List<Place> indexes, List<Prepared> changed) {
+    List<BroughtPlace> result = new ArrayList<>();
+    for (int i = 0; i < places.size(); i++) {
+      BroughtPlace place = places.get(i);
+      Map<String, Staged> index = indexes.get(i).paths();
+      List<BroughtArtefact> artefacts = new ArrayList<>(place.artefacts());
+      for (int j = 0; j < artefacts.size(); j++) {
+        if (index.get(changed.get(j).path()) == Staged.NOT_WRITTEN) {
+          LOG.log(System.Logger.Level.WARNING, "a revision was recorded and the index of working place {0} could not be written", place.workspaceId());
+          artefacts.set(j, new BroughtArtefact(artefacts.get(j).artefactId(), Brought.NOT_UPDATED));
+        }
+      }
+      result.add(new BroughtPlace(place.workspaceId(), artefacts));
+    }
+    return result;
   }
 
   private static final String UNNAMED_PLACE = "0000000000000000";

@@ -42,20 +42,23 @@ public interface MaterialWriter {
   /**
    * Records the commit and moves the branch to it, or refuses with {@link Refused} and changes nothing a reader can see.
    * In this order: the branch's tip is read again and must be {@code expectedTip}; the objects are written; the index of
-   * every working place that has the branch checked out is locked; the branch is moved by compare-and-swap; those indexes
-   * are brought to the new commit for the written paths. Once the branch has moved the commit exists, and a failure after
-   * that is told in {@link Written}, never thrown.
+   * every working place that has the branch checked out is locked; the branch is moved by compare-and-swap; the gate brings
+   * the working files along; those indexes are brought to the new commit for the written paths, and with that given back.
+   * Once the branch has moved the commit exists, and a failure after that is told in {@link Written}, never thrown.
    *
-   * <p>{@code gate} is asked once, with those indexes locked and before the branch moves, and is told each such working
+   * <p>{@code gate.beforeMove} is asked once, with those indexes locked and before the branch moves, and is told each such working
    * place with what its index would hold for each written path. What it throws refuses the write: the locks are released,
-   * the branch has not moved, and the exception is passed on as it is.
+   * the branch has not moved, and the exception is passed on as it is. {@code gate.moved} is told the same places once, after
+   * the branch moved and with the indexes still locked: nobody else can commit in those places until it returns. What it
+   * throws changes nothing.
    */
   Written record(Write write, Gate gate);
 
-  /** The last say before the branch moves, with every index that will be written held. */
-  @FunctionalInterface
+  /** The caller's part of a write, done with every index that will be written held: the last say, and the working files. */
   interface Gate {
     void beforeMove(List<Place> places);
+
+    void moved(List<Place> places);
   }
 
   /**
@@ -83,7 +86,7 @@ public interface MaterialWriter {
     }
   }
 
-  /** The commit that now is the branch's tip, and the working places that have the branch checked out. */
+  /** The commit that now is the branch's tip, and the working places that have the branch checked out, with what became of their indexes. */
   record Written(String commit, long committedAtEpochSecond, List<Place> places) {
     public Written {
       Objects.requireNonNull(commit, "commit");
