@@ -650,13 +650,13 @@ public final class Custody implements UndertakingCustody {
       return Expected.NOTHING; // never another definition in its place: running work continues under the one it recorded
     }
     Definition definition = recorded.get();
-    Set<String> files = new HashSet<>();
+    Map<String, String> files = new HashMap<>(); // artefact id to blob id
     for (Entry leaf : store.leaves(undertakingTreeId)) {
       if (leaf.kind() == EntryKind.FILE && eligible(leaf.name())) {
-        files.add(leaf.name());
+        files.put(leaf.name(), leaf.id());
       }
     }
-    List<String> byId = files.stream().sorted().toList();
+    List<String> byId = files.keySet().stream().sorted().toList();
     List<Expectation> expectations = new ArrayList<>();
     for (Declared declared : definition.declared()) {
       List<String> held = byId.stream().filter(declared.matcher()::matches).limit(Expectation.MAX_HELD + 1L).toList();
@@ -669,11 +669,16 @@ public final class Custody implements UndertakingCustody {
               declared.blocking(),
               declared.step(),
               declared.direction(),
-              declared.template().filter(files::contains),
+              declared.template().filter(template -> files.containsKey(template) && servable(files.get(template))),
               truncated ? held.subList(0, Expectation.MAX_HELD) : held,
               truncated));
     }
-    return new Expected(Optional.of(new DefinitionRecord(definition.id(), definition.artefactId(), files.contains(definition.artefactId()), definition.provenance())), expectations);
+    return new Expected(Optional.of(new DefinitionRecord(definition.id(), definition.artefactId(), files.containsKey(definition.artefactId()), definition.provenance())), expectations);
+  }
+
+  /** Whether the content is of a kind the content route serves. One that cannot be read now is no fact about the file. */
+  private boolean servable(String blobId) {
+    return facts(blobId).unreadable().filter(reason -> reason != Unreadable.INACCESSIBLE).isEmpty();
   }
 
   // ------------------------------------------------------------------------------------------------------------------

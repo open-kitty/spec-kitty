@@ -356,8 +356,11 @@ public final class MissionLayout implements Arrangement {
       return declared;
     }
 
-    /** The declarations of a definition; empty when the bytes are no YAML mapping. */
+    /** The declarations of a definition; empty when the bytes are no UTF-8 text holding a YAML mapping. */
     static Optional<DeclaredArtefacts> read(byte[] definitionYaml) {
+      if (!Eligibility.isText(definitionYaml)) {
+        return Optional.empty(); // the content route would refuse it
+      }
       List<Declared> declared = new ArrayList<>();
       try {
         Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(new String(definitionYaml, StandardCharsets.UTF_8));
