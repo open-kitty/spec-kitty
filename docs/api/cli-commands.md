@@ -2926,6 +2926,10 @@ _Inspect mission types for this project._
  the type with them (``mission-type add <pack-root> --mission-type
  software-dev``).
 
+ Without ``--owned-checkout`` the definition goes to the repository root
+ checkout, also when
+ the command runs in a linked worktree; the output names the checkout.
+
  Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
  supplies its definitions.
 
@@ -2936,16 +2940,22 @@ _Inspect mission types for this project._
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type          <str>  Take this Mission Type from the pack root     │
-│                                SOURCE, with the lifecycle and guards it      │
-│                                references from the pack's lifecycles/ and    │
-│                                guards/.                                      │
-│ --trust-assets                 Grant the supplied pack's assets execution in │
-│                                this project, at the revision supplied.       │
-│                                Without it, an asset guard is recorded but    │
-│                                its move is refused as unauthorised.          │
-│ --json                         Output as JSON.                               │
-│ --help          -h             Show this message and exit.                   │
+│ --mission-type            <str>   Take this Mission Type from the pack root  │
+│                                   SOURCE, with the lifecycle and guards it   │
+│                                   references from the pack's lifecycles/ and │
+│                                   guards/.                                   │
+│ --trust-assets                    Grant the supplied pack's assets execution │
+│                                   in this project, at the revision supplied. │
+│                                   Without it, an asset guard is recorded but │
+│                                   its move is refused as unauthorised.       │
+│ --owned-checkout          <path>  Supply the definition to an owned          │
+│                                   checkout, for a Mission created there with │
+│                                   the same flag: a linked checkout of this   │
+│                                   repository. Refuses the repository root    │
+│                                   checkout, coordination worktrees and lane  │
+│                                   worktrees.                                 │
+│ --json                            Output as JSON.                            │
+│ --help            -h              Show this message and exit.                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3348,6 +3358,10 @@ _Inspect mission types for this project._
  the type with them (``mission-type add <pack-root> --mission-type
  software-dev``).
 
+ Without ``--owned-checkout`` the definition goes to the repository root
+ checkout, also when
+ the command runs in a linked worktree; the output names the checkout.
+
  Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
  supplies its definitions.
 
@@ -3358,16 +3372,22 @@ _Inspect mission types for this project._
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type          <str>  Take this Mission Type from the pack root     │
-│                                SOURCE, with the lifecycle and guards it      │
-│                                references from the pack's lifecycles/ and    │
-│                                guards/.                                      │
-│ --trust-assets                 Grant the supplied pack's assets execution in │
-│                                this project, at the revision supplied.       │
-│                                Without it, an asset guard is recorded but    │
-│                                its move is refused as unauthorised.          │
-│ --json                         Output as JSON.                               │
-│ --help          -h             Show this message and exit.                   │
+│ --mission-type            <str>   Take this Mission Type from the pack root  │
+│                                   SOURCE, with the lifecycle and guards it   │
+│                                   references from the pack's lifecycles/ and │
+│                                   guards/.                                   │
+│ --trust-assets                    Grant the supplied pack's assets execution │
+│                                   in this project, at the revision supplied. │
+│                                   Without it, an asset guard is recorded but │
+│                                   its move is refused as unauthorised.       │
+│ --owned-checkout          <path>  Supply the definition to an owned          │
+│                                   checkout, for a Mission created there with │
+│                                   the same flag: a linked checkout of this   │
+│                                   repository. Refuses the repository root    │
+│                                   checkout, coordination worktrees and lane  │
+│                                   worktrees.                                 │
+│ --json                            Output as JSON.                            │
+│ --help            -h              Show this message and exit.                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

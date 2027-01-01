@@ -8,12 +8,14 @@ function another ``mission_creation*`` module owns, goes through a lazy in-funct
 
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
+from mission_runtime import ActionContextError
 from specify_cli.core.git_ops import get_current_branch, has_unborn_head, is_git_repo
-from specify_cli.core.owned_mission import OwnedCreateRoot
-from specify_cli.core.paths import is_worktree_context, locate_project_root
+from specify_cli.core.owned_mission import OwnedCreateRoot, resolve_owned_create_root
+from specify_cli.core.paths import get_main_repo_root, get_status_read_root, is_worktree_context, locate_project_root
 from specify_cli.core.mission_creation_errors import MissionCreationError
 
 
@@ -32,6 +34,37 @@ class _CreateRoots:
     write_root: Path
     owned: OwnedCreateRoot | None
     current_branch: str
+
+
+def worktree_that_can_own_a_mission(cwd: Path) -> Path | None:
+    """The linked worktree holding ``cwd`` when ``--owned-checkout`` would accept it, else ``None``.
+
+    Answered by that flag's own validator, so a lane or coordination worktree is never offered.
+    """
+    if not is_worktree_context(cwd):
+        return None
+    try:
+        worktree = get_status_read_root(cwd)
+        owned = resolve_owned_create_root(get_main_repo_root(worktree).resolve(), worktree)
+    except (ActionContextError, OSError):
+        return None
+    checkout: Path = owned.checkout
+    return checkout
+
+
+def refuse_worktree_context(cwd: Path) -> None:
+    """Refuse an unowned create from a linked worktree; writes nothing and switches no branch.
+
+    The CLI calls it before it switches a branch (#8866), and :func:`_resolve_create_roots`
+    for a direct caller. Names the flag that works from here when it does (#3443).
+    """
+    if not is_worktree_context(cwd):
+        return
+    message = "Cannot create missions from inside a worktree. Run from the project root checkout"
+    checkout = worktree_that_can_own_a_mission(cwd)
+    if checkout is None:
+        raise MissionCreationError(f"{message}.")
+    raise MissionCreationError(f"{message}, or create the Mission in this worktree by adding: --owned-checkout {shlex.quote(str(checkout))}")
 
 
 def _resolve_create_roots(
@@ -60,8 +93,8 @@ def _resolve_create_roots(
     resolved_root = repo_root
 
     if owned_create_root is None:
-        if not allow_worktree_context and is_worktree_context(cwd):
-            raise MissionCreationError("Cannot create missions from inside a worktree. Run from the project root checkout.")
+        if not allow_worktree_context:
+            refuse_worktree_context(cwd)
         if resolved_root is None:
             resolved_root = locate_project_root()
     else:

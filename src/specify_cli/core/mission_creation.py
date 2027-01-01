@@ -48,6 +48,7 @@ from __future__ import annotations
 import contextlib as contextlib
 import logging as logging
 import re as re
+import shlex
 import shutil as shutil
 import subprocess
 from dataclasses import (
@@ -178,6 +179,8 @@ from specify_cli.core.mission_creation_identity import (
 from specify_cli.core.mission_creation_roots import (
     _CreateRoots as _CreateRoots,
     _resolve_create_roots as _resolve_create_roots,
+    refuse_worktree_context as refuse_worktree_context,
+    worktree_that_can_own_a_mission as worktree_that_can_own_a_mission,
 )
 from specify_cli.core.mission_creation_duplicates import (
     _SCAFFOLD_TASK_FILES as _SCAFFOLD_TASK_FILES,
@@ -267,13 +270,14 @@ from specify_cli.core.mission_creation_commit import logger as logger
 # ---------------------------------------------------------------------------
 
 
-def _require_supplied_definition(governance_root: Path, mission_type: str) -> tuple[MissionDefinition, dict[str, str]]:
+def _require_supplied_definition(governance_root: Path, mission_type: str, *, owned: bool = False) -> tuple[MissionDefinition, dict[str, str]]:
     """The definition a Mission of ``mission_type`` is created from and its provenance, or a named refusal.
 
     A governed project obtains the definition from its provider (#8334) and nothing
     local stands in for it; an ungoverned project creates a Mission only from the
     definition it supplies explicitly (``.kittify/mission-types/<id>/``, FR-003).
-    Refused before anything is written.
+    Refused before anything is written. ``owned`` says ``governance_root`` is an owned
+    checkout, which ``mission-type add`` writes to only when told (#8864).
     """
     # The Mission records the type it was asked for; a served definition of another id
     # would make meta.json and the duplicate check disagree (Afterimage R1): the one read
@@ -283,10 +287,11 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
         return served.definition, served.provenance
     definition = supplied_definition(governance_root, mission_type)
     if definition is None:
+        where = f" --owned-checkout {shlex.quote(str(governance_root))}" if owned else ""
         raise MissionDefinitionNotFoundError(
             f"No definition of Mission Type {mission_type!r} is supplied: "
             f"{(SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}/ is absent. "
-            "Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); "
+            f"Supply it with `spec-kitty mission-type add <path>{where}` (a mission-type directory or archive); "
             "no Mission Type is defined by default. Nothing was written."
         )
     return definition, {"source": "project", "location": (SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}
@@ -663,7 +668,7 @@ def _create_mission_core_impl(
     # FR-016 (#5009 1f42f76ea, re-expressed on the decomposed pipeline): the
     # validated write checkout owns the project's configuration.
     governance_root = roots.owned.checkout if roots.owned is not None else resolved_root
-    definition, provenance = _require_supplied_definition(governance_root, mission)
+    definition, provenance = _require_supplied_definition(governance_root, mission, owned=roots.owned is not None)
 
     # Mint the ULID first so we can derive mid8 for the directory name.
     # resolve_mid8 derives the mid8 from the declared mission_id (authoritative,

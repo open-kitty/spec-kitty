@@ -408,6 +408,13 @@ def _new_thing_result(feature_dir: Path) -> MissionCreationResult:
     )
 
 
+@pytest.fixture
+def outside_the_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run from ``tmp_path``: create refuses a linked worktree, and the suite may run in one."""
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.mark.usefixtures("outside_the_checkout")
 def test_agent_mission_create_canonical_succeeds(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "new-thing"
     feature_dir.mkdir(parents=True)
@@ -430,6 +437,7 @@ def test_agent_mission_create_canonical_succeeds(tmp_path: Path) -> None:
     assert "Warning:" not in result.output
 
 
+@pytest.mark.usefixtures("outside_the_checkout")
 def test_agent_mission_create_alias_succeeds_with_warning(
     tmp_path: Path,
     warning_stream: io.StringIO,
@@ -453,6 +461,7 @@ def test_agent_mission_create_alias_succeeds_with_warning(
     assert "--mission is deprecated; use --mission-type" in warning_stream.getvalue()
 
 
+@pytest.mark.usefixtures("outside_the_checkout")
 def test_agent_mission_create_dual_flag_conflict_fails(tmp_path: Path) -> None:
     with patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
         result = runner.invoke(
