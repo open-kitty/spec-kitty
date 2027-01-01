@@ -1008,7 +1008,8 @@ public final class Custody implements UndertakingCustody {
             CustodyException.of(
                 Code.WORKING_PLACE_BUSY,
                 "a working place of the repository is being changed (an index is locked, or a merge, cherry-pick, revert, bisect or rebase of the branch is under way);"
-                    + " nothing was written. Try again when that is done");
+                    + " nothing was written. Try again when that is done. When nothing is under way, a program that died may have left an index.lock in one of the"
+                    + " repository's working places (git worktree list names them)");
         case INDEX_UNREADABLE ->
             CustodyException.of(
                 Code.WORKING_PLACE_BUSY,
