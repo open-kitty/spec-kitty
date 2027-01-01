@@ -3,6 +3,7 @@ package org.openkitty.custody.application.port.out;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.openkitty.custody.domain.RefTip;
 
@@ -75,11 +76,12 @@ public interface MaterialStore extends AutoCloseable {
    *     branch its own {@code HEAD} names. Empty when none is known. A name here need not have a tip.
    * @param unreadable the full names of the refs that are named and have no commit that can be told: a default branch that
    *     is gone, a symbolic ref to nothing, a damaged ref. In order of name.
-   * @param aliases the full names of the local branches that are a symbolic ref: another name for a branch. In order of name.
+   * @param aliases the local branches that are a symbolic ref, another name for a branch: by full name, the full name of the
+   *     branch each stands for in the end.
    * @param historyExtent what bounds the history the store can read, as an opaque token: it changes when a shallow
    *     repository is deepened. Anything derived from walking history belongs to one extent.
    */
-  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, List<String> unreadable, List<String> aliases, String historyExtent) {}
+  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, List<String> unreadable, Map<String, String> aliases, String historyExtent) {}
 
   enum EntryKind {
     FILE,

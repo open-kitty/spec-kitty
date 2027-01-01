@@ -230,11 +230,11 @@ public final class JGitMaterialStore implements MaterialStore {
       Map<String, Path> files = refFiles();
       List<RefTip> tips = new ArrayList<>();
       Set<String> remotes = new LinkedHashSet<>();
-      Set<String> aliases = new TreeSet<>();
+      Map<String, String> aliases = new HashMap<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
         String name = ref.getName();
         if (ref.isSymbolic() && name.startsWith(HEADS)) {
-          aliases.add(name);
+          aliases.put(name, ref.getLeaf().getName());
         }
         int remoteEnd = name.startsWith(REMOTES) ? name.indexOf('/', REMOTES.length()) : -1;
         if (remoteEnd > 0) {
@@ -280,7 +280,7 @@ public final class JGitMaterialStore implements MaterialStore {
         }
       }
       tips.removeIf(tip -> unreadable.contains(tip.ref()));
-      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), List.copyOf(aliases), derived().extent);
+      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), Map.copyOf(aliases), derived().extent);
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
     }

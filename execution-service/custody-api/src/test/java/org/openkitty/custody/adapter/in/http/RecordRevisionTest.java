@@ -795,10 +795,14 @@ class RecordRevisionTest {
     String before = seedWithoutRemote();
     String main = git.commit(MAIN, null, Map.of(DIR + "meta.json", meta(id, "work", null, "main"), DIR + "spec.md", "landed\n"));
     git.symbolicRef("refs/heads/another-name-for-work", WORK);
-    start("--writes", "--write-default-branch", "--protected-ref=refs/heads/main");
+    git.ref("refs/heads/kitty/trunk", before);
+    git.symbolicRef("refs/heads/kitty/release", "refs/heads/kitty/trunk");
+    start("--writes", "--write-default-branch", "--protected-ref=refs/heads/main", "--protected-ref=refs/heads/kitty/release");
 
     refused(403, "ref_protected", request(MAIN, main, change("spec.md", "straight to main\n")));
     assertThat(tip(MAIN)).isEqualTo(main);
+    // The branch behind a protected second name is protected with it: moving it would move what the name stands for.
+    refused(403, "ref_protected", request("refs/heads/kitty/trunk", before, change("spec.md", "behind the name\n")));
     assertThat(service.json("/undertakings/" + id + "/artefacts?ref=" + RunningService.q(MAIN)).get("_links").has("record-revision")).isFalse();
     // Another name for a branch is never written, so no way of recording is offered from it either.
     assertThat(service.json("/undertakings/" + id + "/artefacts?ref=" + RunningService.q("refs/heads/another-name-for-work")).get("_links").has("record-revision")).isFalse();

@@ -105,7 +105,9 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   branch may then be written unless it is named there.
 - `--protected-ref <ref>`: only with `--writes` (otherwise exit 2), any number
   of times. The full name of a local branch (`refs/heads/...`), exact: no short
-  name, no pattern. A write to it is refused 403 `ref_protected`. A name given
+  name, no pattern. A write to it is refused 403 `ref_protected`. A protected
+  name that is another name for a branch (a symbolic ref), the default branch
+  included, protects that branch too. A name given
   twice, or one that is no full local branch name, exits 2.
 
 **Difference from Events:** there is no `--storage-dir`. The repository is the

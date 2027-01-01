@@ -180,7 +180,7 @@ public final class Custody implements UndertakingCustody {
       this.unreadable = unreadable;
       this.contested = contested;
       this.unidentified = unidentified;
-      this.aliases = Set.copyOf(refs.aliases());
+      this.aliases = refs.aliases().keySet();
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
     }
 
@@ -883,7 +883,7 @@ public final class Custody implements UndertakingCustody {
     WriteTargets targets = targets(writing.get(), refs);
     // Another name for a branch is never written: no way of recording is offered from it.
     Set<String> refused = new HashSet<>(targets.protectedRefs());
-    refused.addAll(refs.aliases());
+    refused.addAll(refs.aliases().keySet());
     return new WriteTargets(targets.enabled(), refused);
   }
 
@@ -899,6 +899,8 @@ public final class Custody implements UndertakingCustody {
       }
       refs.defaultBranchRefs().stream().filter(ref -> ref.startsWith(LOCAL_BRANCHES)).forEach(protectedRefs::add);
     }
+    // A protected name that stands for another branch protects that one: a write there moves what the name stands for.
+    protectedRefs.addAll(List.copyOf(protectedRefs).stream().map(refs.aliases()::get).filter(Objects::nonNull).toList());
     return new WriteTargets(true, protectedRefs);
   }
 
