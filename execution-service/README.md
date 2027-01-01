@@ -114,7 +114,7 @@ follow /api/v1/shutdown -X POST              # 202; the service removes endpoint
 The current material of an undertaking is chosen among what the repository's default branch and the target and Mission
 branches its own record names hold: the state that the others are an earlier form of (unchanged since they forked, or
 landed by squash and changed since). When that does not single one out, the service does not guess: the list shows
-`resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous`; each holder of the
+`resolution: ambiguous` and the artefact and expectations routes answer `409 undertaking_source_ambiguous`; each holder of the
 undertaking, and each candidate of the refusal, links to the artefacts as that branch holds them.
 
 ## Routes

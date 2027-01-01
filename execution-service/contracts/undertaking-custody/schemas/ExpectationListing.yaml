@@ -22,7 +22,7 @@ properties:
       - type: 'null'
     description: >-
       The definition the undertaking recorded at the source; null when it records none, more than
-      one, or one that cannot be understood. Never a definition from anywhere else.
+      one, one that cannot be understood, or one over 2 MiB. Never a definition from anywhere else.
   expectations:
     type: array
     items:
@@ -30,7 +30,9 @@ properties:
     description: >-
       Every artefact declaration of the recorded definition, in the order the definition declares
       them. The same `key` can occur more than once: declared by one step as its output and by
-      another as its input. Empty when `definition` is null.
+      another as its input. Empty when `definition` is null. At most the first 512 declarations are
+      listed, and a declaration whose `key` or `pathPattern` is longer than 256 characters is left
+      out; nothing in the answer says that any was.
   _links:
     $ref: Links.yaml
     description: '`self`, `undertaking` and `artefacts`.'
