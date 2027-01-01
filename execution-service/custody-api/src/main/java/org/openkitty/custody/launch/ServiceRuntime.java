@@ -96,8 +96,11 @@ public final class ServiceRuntime {
     try {
       stopping.await();
       if (!stopped.await(STOP_BUDGET.toMillis(), TimeUnit.MILLISECONDS)) {
-        launch.directory().removeEndpoint(instanceId);
-        awaitLastChange();
+        try {
+          launch.directory().removeEndpoint(instanceId);
+        } finally {
+          awaitLastChange(); // whatever became of the endpoint file
+        }
         stopped.await(ANSWER_BUDGET.plus(CLOSE_BUDGET).toMillis(), TimeUnit.MILLISECONDS);
       }
     } catch (InterruptedException interrupted) {
@@ -281,9 +284,12 @@ public final class ServiceRuntime {
   private void endOnce() {
     idleTicker.shutdownNow();
     drain(DRAIN_BUDGET);
-    launch.directory().removeEndpoint(instanceId);
-    if (awaitLastChange()) {
-      drain(ANSWER_BUDGET);
+    try {
+      launch.directory().removeEndpoint(instanceId);
+    } finally {
+      if (awaitLastChange()) { // whatever became of the endpoint file
+        drain(ANSWER_BUDGET);
+      }
     }
     Thread closer = Thread.ofPlatform().name(Launcher.PROGRAM + "-close").daemon(true).start(closeApplication);
     try {

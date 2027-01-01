@@ -542,8 +542,10 @@ public final class JGitMaterialWriter implements MaterialWriter {
       boolean written = true;
       if (writes()) {
         try {
-          written = index.commit();
-          locked = false; // committed, or released by the failed commit
+          // JGit renames by deleting the target when the first rename fails. Without the lock file, which someone took for a
+          // leftover and removed, that would delete the index and put nothing in its place.
+          written = Files.exists(checkout.adminDirectory().resolve(INDEX + ".lock"), LinkOption.NOFOLLOW_LINKS) && index.commit();
+          locked = false; // committed, released by the failed commit, or gone
         } catch (Throwable failed) { // the revision exists: whatever fails here is told, never thrown
           written = false;
         }
