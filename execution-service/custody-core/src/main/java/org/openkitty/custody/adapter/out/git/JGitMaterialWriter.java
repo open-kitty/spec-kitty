@@ -41,15 +41,17 @@ import org.openkitty.custody.application.port.out.MaterialWriter;
 import org.openkitty.custody.domain.Eligibility;
 
 /**
- * Writes one commit to a local branch of the repository, with JGit and in the order {@code git commit} works in: objects,
- * the index lock of every working place that has the branch checked out, the branch by compare-and-swap, then those
- * indexes. It runs no {@code git} program and no hook, signs nothing, and pushes nothing. It is constructed only for a
- * service started with writes.
+ * Writes one commit to a local branch of the repository, with JGit: objects, the index lock of every working place that
+ * has the branch checked out, the new index into that lock file, the branch by compare-and-swap, the working files (the
+ * gate's part), and last the lock file over the index. It runs no {@code git} program and no hook, signs nothing, and
+ * pushes nothing. It is constructed only for a service started with writes.
  *
  * <p>The moved branch is the one point of truth. Before it nothing a reader can see has changed: objects no ref reaches
- * are not material. After it the revision exists, whatever becomes of an index. A process that dies between the two leaves
- * what {@code git commit} leaves when it dies there: a branch at the new commit, an index that still holds the old one, and
- * an {@code index.lock} that has to be removed by hand.
+ * are not material. After it the revision exists, whatever becomes of an index. The index lock is held until the working
+ * files are written, so that no {@code git commit -a} there finds the new index beside an old file, which it would record as
+ * a change. A process that dies after the move leaves the branch at the new commit, working files that were or were not
+ * written, an index that still holds the old content, and an {@code index.lock} that has to be removed by hand (LAUNCH.md,
+ * "After a crash").
  *
  * <p>The tree is rewritten entry by entry along the written paths only. Every other entry of every tree on the way is
  * copied as the bytes it was, so a mode or a name this class would not write itself survives unchanged.
@@ -142,6 +144,9 @@ public final class JGitMaterialWriter implements MaterialWriter {
           planned.add(new Place(place.checkout.place().root(), place.planned()));
         }
         gate.beforeMove(planned);
+        for (Held place : held) {
+          place.stage();
+        }
 
         // (4) The branch, by compare-and-swap. The name itself is written, never a branch it might have come to stand for.
         RefUpdate update = repository.getRefDatabase().newUpdate(write.ref(), true);
@@ -159,7 +164,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
           Ref now = repository.getRefDatabase().exactRef(write.ref());
           if (now != null && commitId.equals(now.getObjectId())) {
             // Told as a failure and done all the same (the reflog, say): the branch is at the new commit, so the revision exists.
-            return written(commitId, who, held);
+            return written(commitId, who, held, planned, gate);
           }
           if (now != null && expected.equals(now.getObjectId())) {
             // Nobody moved it: it could not be locked or written. That is no conflict, and reading again would show nothing new.
@@ -169,7 +174,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
         }
 
         // (5) The revision exists. From here nothing is thrown: what cannot be brought along is told.
-        return written(commitId, who, held);
+        return written(commitId, who, held, planned, gate);
       } finally {
         held.forEach(Held::release);
       }
@@ -178,7 +183,12 @@ public final class JGitMaterialWriter implements MaterialWriter {
     }
   }
 
-  private static Written written(ObjectId commitId, PersonIdent who, List<Held> held) {
+  private static Written written(ObjectId commitId, PersonIdent who, List<Held> held, List<Place> planned, Gate gate) {
+    try {
+      gate.moved(planned);
+    } catch (Throwable broken) {
+      // the revision exists; the gate answers for its own part
+    }
     List<Place> places = new ArrayList<>();
     for (Held place : held) {
       places.add(new Place(place.checkout.place().root(), place.bring()));
@@ -444,7 +454,45 @@ public final class JGitMaterialWriter implements MaterialWriter {
       return result;
     }
 
-    /** After the branch moved: writes the index when a path needs it. Never throws. */
+    private boolean writes() {
+      return index != null && plans.values().stream().anyMatch(Plan::writes);
+    }
+
+    /** Before the branch moves: writes the index as it will be into the lock file, when a path needs it. */
+    void stage() {
+      if (!writes()) {
+        return;
+      }
+      DirCacheEditor editor = index.editor();
+      plans.forEach(
+          (path, plan) -> {
+            if (plan.writes()) {
+              ObjectId blob = blobs.get(path);
+              editor.add(
+                  new DirCacheEditor.PathEdit(path) {
+                    @Override
+                    public void apply(DirCacheEntry entry) {
+                      if (plan == Plan.ADD) {
+                        entry.setFileMode(FileMode.REGULAR_FILE);
+                      }
+                      entry.setObjectId(blob);
+                      // No cached facts of the file: Git reads the file again before it calls the path clean.
+                      entry.setLength(0);
+                      entry.setLastModified(Instant.EPOCH);
+                      entry.setCreationTime(0);
+                    }
+                  });
+            }
+          });
+      editor.finish();
+      try {
+        index.write();
+      } catch (IOException | RuntimeException notTaken) {
+        throw new Refused(Why.STORE_BUSY, null); // a full disk, for one
+      }
+    }
+
+    /** After the branch moved and the working files were written: the lock file becomes the index. Never throws. */
     Map<String, Staged> bring() {
       Map<String, Staged> result = new LinkedHashMap<>();
       if (index == null) {
@@ -452,30 +500,9 @@ public final class JGitMaterialWriter implements MaterialWriter {
         return result;
       }
       boolean written = true;
-      if (plans.values().stream().anyMatch(Plan::writes)) {
+      if (writes()) {
         try {
-          DirCacheEditor editor = index.editor();
-          plans.forEach(
-              (path, plan) -> {
-                if (plan.writes()) {
-                  ObjectId blob = blobs.get(path);
-                  editor.add(
-                      new DirCacheEditor.PathEdit(path) {
-                        @Override
-                        public void apply(DirCacheEntry entry) {
-                          if (plan == Plan.ADD) {
-                            entry.setFileMode(FileMode.REGULAR_FILE);
-                          }
-                          entry.setObjectId(blob);
-                          // No cached facts of the file: Git reads the file again before it calls the path clean.
-                          entry.setLength(0);
-                          entry.setLastModified(Instant.EPOCH);
-                          entry.setCreationTime(0);
-                        }
-                      });
-                }
-              });
-          written = editor.commit();
+          written = index.commit();
           locked = false; // committed, or released by the failed commit
         } catch (Throwable failed) { // the revision exists: whatever fails here is told, never thrown
           written = false;

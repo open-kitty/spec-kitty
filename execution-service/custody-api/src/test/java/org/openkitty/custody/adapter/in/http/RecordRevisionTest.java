@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -353,6 +354,13 @@ class RecordRevisionTest {
       assertThat(left.map(path -> path.getFileName().toString())).as("no temporary file is left").noneMatch(name -> name.startsWith(".custody-"));
     }
     assertClean(git.root, git.repository());
+    // The index is given back last: whoever could take its lock earlier would find the new index beside the old file, and
+    // a commit of everything there would silently revert the revision. A rename is what sets the change time.
+    if (Files.getFileStore(git.root).supportsFileAttributeView("unix")) {
+      FileTime index = (FileTime) Files.getAttribute(git.root.resolve(".git/index"), "unix:ctime");
+      assertThat(index).isGreaterThanOrEqualTo((FileTime) Files.getAttribute(git.root.resolve(DIR + "spec.md"), "unix:ctime"));
+      assertThat(index).isGreaterThanOrEqualTo((FileTime) Files.getAttribute(git.root.resolve(DIR + "tasks/WP01.md"), "unix:ctime"));
+    }
 
     // A second revision on top: the index the first one wrote is one Git and this service read again.
     JsonNode second = recorded(request(WORK, receipt.get("revision").asString(), change("spec.md", "# Specification\n\nRevised twice.\n")));
