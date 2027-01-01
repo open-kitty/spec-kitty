@@ -450,16 +450,25 @@ class RecordRevisionTest {
   void aWorkingDraftIsRecordedAsItIsAndTheWorkingPlaceIsCleanAfterwards() throws Exception {
     String before = seed();
     checkOutWork();
+    // What the index holds of the published files is older than they are: an earlier draft staged, a deletion staged, and a
+    // new file only announced (git add -N). None of it may outlive the publication, or the next commit there undoes it.
+    Files.writeString(git.root.resolve(DIR + "spec.md"), "an earlier draft\n", StandardCharsets.UTF_8);
+    try (Git porcelain = new Git(git.repository())) {
+      porcelain.add().addFilepattern(DIR + "spec.md").call();
+      porcelain.rm().setCached(true).addFilepattern(DIR + "notes/kept.md").call();
+    }
     Files.writeString(git.root.resolve(DIR + "spec.md"), "written in the working place\n", StandardCharsets.UTF_8);
+    Files.writeString(git.root.resolve(DIR + "notes/kept.md"), "kept, and revised\n", StandardCharsets.UTF_8);
     Files.createDirectory(git.root.resolve(DIR + "tasks"));
     Files.writeString(git.root.resolve(DIR + "tasks/WP01.md"), "a new work package\n", StandardCharsets.UTF_8);
+    realGit(git.root, "add", "-N", DIR + "tasks/WP01.md");
     start("--writes", "--working-drafts");
     String workspaceId = service.json("/undertakings/" + id + "/workspaces").get("workspaces").get(0).get("workspaceId").asString();
 
     // Without the working place named, a draft cannot be asked for; with one on another branch, neither.
     refused(400, "request_invalid", request(WORK, before, fromWorkspace("spec.md")));
 
-    ObjectNode body = request(WORK, before, fromWorkspace("spec.md"), fromWorkspace("tasks/WP01.md"));
+    ObjectNode body = request(WORK, before, fromWorkspace("spec.md"), fromWorkspace("tasks/WP01.md"), fromWorkspace("notes/kept.md"));
     body.put("workspace", workspaceId);
     JsonNode receipt = recorded(body);
 
@@ -468,6 +477,7 @@ class RecordRevisionTest {
     assertThat(receipt.get("workingPlaces").get(0).get("workspaceId").asString()).isEqualTo(workspaceId);
     assertThat(outcome(receipt, 0, "spec.md")).isEqualTo("unchanged");
     assertThat(outcome(receipt, 0, "tasks/WP01.md")).isEqualTo("unchanged");
+    assertThat(outcome(receipt, 0, "notes/kept.md")).isEqualTo("unchanged");
     assertThat(service.json("/undertakings/" + id + "/workspaces").get("workspaces").get(0).get("drafts")).isEmpty();
     assertClean(git.root, git.repository());
   }

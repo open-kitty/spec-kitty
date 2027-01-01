@@ -78,11 +78,17 @@ public interface MaterialWriter {
     }
   }
 
-  /** One file's whole new content. */
-  record PathWrite(String path, byte[] bytes) {
+  /**
+   * One file's whole new content.
+   *
+   * @param publishedFrom the root of the working place whose own file this content is, when it is one: what that place's
+   *     index holds for the path is then an older state of the same work and takes the new content, whatever it is
+   */
+  record PathWrite(String path, byte[] bytes, Optional<Path> publishedFrom) {
     public PathWrite {
       Objects.requireNonNull(path, "path");
       Objects.requireNonNull(bytes, "bytes");
+      Objects.requireNonNull(publishedFrom, "publishedFrom");
     }
   }
 
@@ -104,7 +110,10 @@ public interface MaterialWriter {
 
   /** What a working place's index holds for a written path after the write. */
   enum Staged {
-    /** The new content: the entry was as the previous commit had it, or already held it. The working file may follow. */
+    /**
+     * The new content: the entry was as the previous commit had it, or already held it, or the content was published from
+     * this place. The working file may follow.
+     */
     NEW_CONTENT,
     /** The new content, and the place does not have the file checked out (skip-worktree). */
     NEW_CONTENT_NOT_CHECKED_OUT,

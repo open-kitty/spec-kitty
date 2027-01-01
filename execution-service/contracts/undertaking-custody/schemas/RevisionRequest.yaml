@@ -71,7 +71,8 @@ properties:
       draft is left where it is (`left_as_draft`). **After `leave`, a `git commit -a` in that
       working place records the draft's content over what this revision recorded, without any
       conflict**: the draft was written against the previous revision. What is staged for an
-      artefact the request itself publishes from that working place (`fromWorkspace`) is not counted as a draft.
+      artefact the request itself publishes from that working place (`fromWorkspace`) is not counted as a
+      draft: it is replaced by what is recorded.
   changes:
     type: array
     minItems: 1

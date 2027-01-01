@@ -188,6 +188,9 @@ is present although the place does not check it out, `skip-worktree`). By
 default such a write is refused before the branch moves, 409 `draft_conflict`,
 and the answer names the working places and artefacts. The consumer publishes
 the draft (`fromWorkspace`) or sends the request again with `onDraft: "leave"`.
+A draft published with `fromWorkspace` is the whole state of that file in that
+working place: an earlier state staged there is replaced by what was recorded,
+as `git commit -- <path>` does.
 **With `leave` the revision is recorded and the draft stays where it is, and a
 later `git commit -a` in that working place records the draft's content over
 the recorded one, without any conflict**: to Git the draft is simply a change

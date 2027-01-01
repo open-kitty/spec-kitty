@@ -430,14 +430,19 @@ this service's own, because `git commit` has no working files to write:
    a platform that cannot write working files at all, refuses it with
    `working_place_busy` whatever `onDraft` says. What is staged for an
    artefact the request publishes from that very working place
-   (`fromWorkspace`) is not counted: the file is what its author asked to
-   record.
+   (`fromWorkspace`) is not counted: it is an older state of the file its
+   author asked to record, and step 3b replaces it.
 3b. **Each index is written, as it will be, into its `index.lock`.** It takes
    the new blob for a written path **when its entry was as the previous
    revision had it** (or absent, for a new path), with no cached facts of the
    file, so that Git reads the file again. An entry that held something else,
    a staged deletion included, is someone's staged work and is left staged,
-   against the new revision once that exists. A disk that does not take the
+   against the new revision once that exists. The exception is an artefact
+   published from that very working place (`fromWorkspace`): its entry takes
+   the published content whatever it held (an earlier draft, a staged
+   deletion, a file only announced with `git add -N`), as `git commit --
+   <path>` would do. Left there, the older state would undo the publication at
+   the next plain `git commit`. A disk that does not take the
    file refuses the whole write (`store_busy`).
 4. **The branch is moved by compare-and-swap.** This is the one point of
    truth: before it nothing a reader can see has changed, after it the
