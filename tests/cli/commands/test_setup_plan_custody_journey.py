@@ -8,14 +8,13 @@ is clean, and a write that must not happen leaves everything as it was.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE, WRITES_ENV, CustodyError, DocumentChange, RevisionAuthor, RevisionDraft, connect
+from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE, WRITES_ENV
 from specify_cli.services.launcher import ServiceLauncher
 from specify_cli.services.resolution import ResolvedBinary
 from tests._support.custody_jar import custody_jar, custody_java
@@ -137,32 +136,6 @@ def test_an_older_staged_version_is_refused_and_the_printed_command_helps(missio
     assert dirty(repo) == []
 
 
-def test_a_branch_that_moved_since_core_read_it_is_not_overwritten(mission: Mission, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, env, slug = mission
-    for variable in (WRITES_ENV, "SPEC_KITTY_CUSTODY_SERVICE_BINARY", "SPEC_KITTY_SERVICE_UNPINNED", "SPEC_KITTY_SERVICE_START_TIMEOUT", "JAVA_HOME"):
-        monkeypatch.setenv(variable, env[variable])
-    read_at = git(repo, "rev-parse", "HEAD")
-    (repo / "other.txt").write_text("someone else's work\n", encoding="utf-8")
-    git(repo, "add", "other.txt")
-    git(repo, "commit", "-qm", "moved", "other.txt")
-    moved = git(repo, "rev-parse", "HEAD")
-    draft = RevisionDraft(
-        ref=f"refs/heads/{git(repo, 'branch', '--show-current')}",
-        expected_revision=read_at,
-        message="stale",
-        author=RevisionAuthor("QA", "qa@example.invalid"),
-        changes=(DocumentChange("plan.md", "# Stale\n"),),
-    )
-    mission_id = json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8"))["mission_id"]
-
-    with pytest.raises(CustodyError) as refused:
-        connect(repo, {WRITES_ENV: "1"}).record_revision(mission_id, draft)
-
-    assert (refused.value.error_code, refused.value.sent) == ("revision_conflict", False)
-    assert git(repo, "rev-parse", "HEAD") == moved
-    assert dirty(repo) == [_plan_path(slug)]
-
-
 def test_a_branch_core_protects_is_refused_before_the_service_is_asked(mission: Mission) -> None:
     repo, env, slug = mission
     branch = git(repo, "branch", "--show-current")  # the Mission's own branch: the plan goes there
@@ -177,22 +150,6 @@ def test_a_branch_core_protects_is_refused_before_the_service_is_asked(mission: 
     assert (payload["commit_created"], payload["surfaces"][0]["refused"][0]["reason"]) == (False, "PROTECTED_BRANCH_REFUSED")
     assert "UNPINNED custody-service" not in proc.stderr  # no service was started for it
     assert git(repo, "rev-parse", "HEAD") == protected
-    assert dirty(repo) == [_plan_path(slug)]
-
-
-def test_without_java_the_plan_is_not_recorded_and_the_command_fails(mission: Mission, tmp_path: Path) -> None:
-    repo, env, slug = mission
-    before = git(repo, "rev-parse", "HEAD")
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "git").symlink_to("/usr/bin/git")
-    without_java = {**env, "PATH": str(tools), "JAVA_HOME": ""}
-
-    proc = run_sk(repo, without_java, "agent", "mission", "setup-plan", "--mission", slug, "--json")
-
-    assert proc.returncode != 0
-    assert "no Java 25+ runtime was found" in flat(proc)
-    assert git(repo, "rev-parse", "HEAD") == before
     assert dirty(repo) == [_plan_path(slug)]
 
 

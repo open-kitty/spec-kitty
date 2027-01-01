@@ -37,7 +37,7 @@ _Stylized splash — decorative only. Platform install paths and CLI steps are i
 - [Git](https://git-scm.com/downloads)
 - [pipx](https://pipx.pypa.io/stable/installation/) for the recommended CLI install path
 - Optional: [uv](https://docs.astral.sh/uv/) if your team standardizes on uv-managed tools
-- Java 25 or later, in two cases: for the Events services on macOS and on any other platform than Linux (x64, arm64) and Windows (x64); and on every platform for a command that needs the custody service, today only `spec-kitty doctor coordination` in a repository that has Mission branches. It is found through `JAVA_HOME` or your `PATH`.
+- Java 25 or later, in two cases: for the Events services on macOS and on any other platform than Linux (x64, arm64) and Windows (x64); and on every platform for a command that needs the custody service, today `spec-kitty doctor coordination` in a repository that has Mission branches, and `setup-plan` when you set `SPEC_KITTY_CUSTODY_WRITES=1`. It is found through `JAVA_HOME` or your `PATH`.
 
 Governing a project with a Charter service is optional and is set up separately; you install and run that service yourself.
 

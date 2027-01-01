@@ -11,8 +11,9 @@
 #                  that carry the `custody_jar` marker (they take the jar through
 #                  SPEC_KITTY_CUSTODY_JAR). No released or pinned build is needed. It runs when the
 #                  service (its contract included), Core's service clients, its service pins
-#                  (src/kernel/service_pin.py), the consuming command's module
-#                  (_coordination_doctor.py) or a custody test changed. The journeys start the
+#                  (src/kernel/service_pin.py), a consuming command's module
+#                  (_coordination_doctor.py; mission_setup_plan.py with the commit router and
+#                  the custody recorder) or a custody test changed. The journeys start the
 #                  candidate jar themselves and need no pinned service.
 #                  A skipped journey fails the job: here the jar and Java 25 are present, so a skip
 #                  means the journey did not run.
@@ -34,11 +35,14 @@ on:
     paths:
       - 'execution-service/**'
       - '.github/workflows/execution-service.yml'
-      # Core's side of the boundary: its service clients, launch protocol and pins, the command that
-      # consumes custody, and the test files named for it. Other inputs of a journey (another
+      # Core's side of the boundary: its service clients, launch protocol and pins, the commands that
+      # consume custody, and the test files named for it. Other inputs of a journey (another
       # consumer, uv.lock, shared test support) do not start this workflow.
       - 'src/specify_cli/services/**'
       - 'src/specify_cli/cli/commands/_coordination_doctor.py'
+      - 'src/specify_cli/coordination/custody_recorder.py'
+      - 'src/specify_cli/coordination/commit_router.py'
+      - 'src/specify_cli/cli/commands/agent/mission_setup_plan.py'
       - 'src/kernel/service_pin.py'
       - 'tests/**/*custody*'
   push:
@@ -46,11 +50,14 @@ on:
     paths:
       - 'execution-service/**'
       - '.github/workflows/execution-service.yml'
-      # Core's side of the boundary: its service clients, launch protocol and pins, the command that
-      # consumes custody, and the test files named for it. Other inputs of a journey (another
+      # Core's side of the boundary: its service clients, launch protocol and pins, the commands that
+      # consume custody, and the test files named for it. Other inputs of a journey (another
       # consumer, uv.lock, shared test support) do not start this workflow.
       - 'src/specify_cli/services/**'
       - 'src/specify_cli/cli/commands/_coordination_doctor.py'
+      - 'src/specify_cli/coordination/custody_recorder.py'
+      - 'src/specify_cli/coordination/commit_router.py'
+      - 'src/specify_cli/cli/commands/agent/mission_setup_plan.py'
       - 'src/kernel/service_pin.py'
       - 'tests/**/*custody*'
 
@@ -144,11 +151,15 @@ jobs:
         id: journeys
         shell: bash
         run: |
-          files="$( { git grep -l 'pytest.mark.custody_jar' -- tests || true; } | tr '\n' ' ')"
+          files="$( { git grep -l 'pytest.mark.custody_jar' -- 'tests/**/test_*.py' || true; } | tr '\n' ' ')"
           if [ -z "$files" ]; then
             echo "::error::No test carries the custody_jar marker: nothing would be verified across the boundary."
             exit 1
           fi
+          # A file that takes the jar and lost the marker would drop out of this job unseen.
+          for file in $(git grep -l 'from tests._support.custody_jar import' -- 'tests/**/test_*.py'); do
+            grep -q 'pytest.mark.custody_jar' "$file" || { echo "::error file=$file::takes the custody jar but has no custody_jar marker, so this job would not run it."; exit 1; }
+          done
           # This workflow starts on the file name, so a journey in a file named otherwise would
           # change without ever running here.
           for file in $files; do

@@ -317,14 +317,16 @@ def test_a_branch_the_service_protects_is_named(scene: Scene) -> None:
     assert scene.service.recorded == []
 
 
-def test_setup_plan_raises_with_the_code_so_its_json_can_carry_it(scene: Scene, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_setup_plan_raises_with_the_code_and_advises_no_commit_by_hand(scene: Scene, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     from specify_cli.cli.commands.agent.mission_setup_plan import _commit_to_branch
 
     monkeypatch.setenv(WRITES_ENV, "1")
     scene.service.writes = False
     with pytest.raises(RuntimeError, match="recorded nothing") as raised:
-        _commit_to_branch(scene.root / PLAN, SLUG, "plan", scene.root, "main", True)
+        _commit_to_branch(scene.root / PLAN, SLUG, "plan", scene.root, "main", False)
     assert getattr(raised.value, "error_code", None) == "CUSTODY_NOT_WRITABLE"
+    said = capsys.readouterr().out
+    assert "recorded nothing" in said and "commit manually" not in said
 
 
 def test_an_unreachable_service_records_nothing_and_git_is_not_used_instead(scene: Scene) -> None:
@@ -334,17 +336,10 @@ def test_an_unreachable_service_records_nothing_and_git_is_not_used_instead(scen
     assert "recorded nothing" in text
 
 
-def test_a_checkout_the_service_could_not_bring_along_is_said(scene: Scene) -> None:
-    receipt = contract_example("RevisionReceipt.recorded")
-    receipt["workingPlaces"][0]["artefacts"][0]["outcome"] = "not_updated"
-    scene.service.answer_record(201, receipt)
-    result = scene.commit_plan()
-    assert result.status == "committed"
-    assert "plan.md" in str(result.diagnostic) and "could not be brought along" in str(result.diagnostic)
-
-
 @pytest.mark.parametrize("json_output", [True, False])
-def test_setup_plan_passes_that_on_to_the_user(scene: Scene, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], json_output: bool) -> None:
+def test_a_checkout_the_service_could_not_bring_along_is_said_to_the_user(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], json_output: bool
+) -> None:
     from specify_cli.cli.commands.agent.mission_setup_plan import _commit_to_branch
 
     monkeypatch.setenv(WRITES_ENV, "1")
@@ -352,5 +347,6 @@ def test_setup_plan_passes_that_on_to_the_user(scene: Scene, monkeypatch: pytest
     receipt["workingPlaces"][0]["artefacts"][0]["outcome"] = "not_updated"
     scene.service.answer_record(201, receipt)
     result = _commit_to_branch(scene.root / PLAN, SLUG, "plan", scene.root, "main", json_output)
-    assert "git restore" in str(result.diagnostic)  # the JSON payload's commit_diagnostic
+    assert result.status == "committed"
+    assert "git restore --staged -- plan.md" in str(result.diagnostic)  # the JSON payload's commit_diagnostic; keeps what the user typed since
     assert ("git restore" in capsys.readouterr().out) is not json_output

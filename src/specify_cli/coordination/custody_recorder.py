@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from kernel.git.runner import GitCommandError, run_git
 from specify_cli.core.errors import StructuredError
-from specify_cli.services.custody import WRITES_ENV, CustodyError, DocumentChange, RevisionAuthor, RevisionDraft, connect
+from specify_cli.services.custody import STOP_COMMAND, WRITES_ENV, CustodyError, DocumentChange, RevisionAuthor, RevisionDraft, connect
 
 if TYPE_CHECKING:
     from mission_runtime import CommitTarget, OwnedCheckout
@@ -159,7 +159,10 @@ def _tip(worktree: Path) -> str:
 def _unstage(worktree: Path, relatives: Sequence[str]) -> str:
     """How to bring the index to the revision (LAUNCH.md, "After a crash"); the working files are left as they are."""
     command = shlex.join(["git", "-C", str(worktree), "restore", "--staged", "--", *relatives])
-    return f"run `{command}` (when git reports an index.lock and no git runs there, remove that file first)"
+    return (
+        f"run `{command}` (when git reports an index.lock, it may be the custody service's: first stop that service, `{STOP_COMMAND}` or the one you addressed,"
+        " and remove the file only if it is still there and no git runs)"
+    )
 
 
 def _checkout_behind(worktree: Path, relatives: Sequence[str]) -> bool:
@@ -195,7 +198,8 @@ def _staged_otherwise(worktree: Path, relatives: Sequence[str], branch: str) -> 
     return CustodyRecordRefused(
         _DRAFT_CONFLICT,
         f"The custody service recorded nothing on {branch}: another version of {', '.join(relatives)} is staged, or open in another checkout of the branch."
-        f" To record the file as it is now, stage it (`{command}`) and run this command again.",
+        f" To record the file as it is now, stage it (`{command}`) and run this command again. If that gives the same answer, the other version is in"
+        " another checkout of the branch (`git worktree list`): record or undo it there first.",
     )
 
 
@@ -256,8 +260,9 @@ def _left_behind(outcomes: Sequence[tuple[str, str]]) -> str | None:
     behind = sorted({artefact for artefact, outcome in outcomes if outcome == _NOT_UPDATED})
     if not behind:
         return None
-    names = " ".join(behind)
     return (
         f"Recorded, but a checkout of the branch could not be brought along for {', '.join(behind)}: to git it still holds the previous revision. "
-        f"Before you commit there, run `git restore --staged --worktree -- {names}` in the Mission's directory, or you undo what was recorded."
+        f"Before you commit there, run `{shlex.join(['git', 'restore', '--staged', '--', *behind])}` in the Mission's directory of that checkout"
+        " (`git worktree list` shows the checkouts), or you undo what was recorded. Your files are left as they are; `git status` then shows which still"
+        " hold the previous text."
     )
