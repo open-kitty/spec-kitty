@@ -866,6 +866,7 @@ public final class Custody implements UndertakingCustody {
   private static final String LOCAL_BRANCHES = "refs/heads/";
   private static final String REMOTE_BRANCHES = "refs/remotes/";
   private static final String TRAILER = "Recorded-By";
+  private static final Pattern OWN_TRAILER = Pattern.compile("\\s*" + TRAILER + "\\s*:", Pattern.CASE_INSENSITIVE);
   private static final Pattern TRAILER_LINE = Pattern.compile("^[A-Za-z0-9-]+: \\S.*$");
   private static final System.Logger LOG = System.getLogger(Custody.class.getName());
 
@@ -1224,8 +1225,8 @@ public final class Custody implements UndertakingCustody {
     if (body.length() > MAX_BODY || body.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n') || !StandardCharsets.UTF_8.newEncoder().canEncode(body)) {
       throw invalid("body is at most " + MAX_BODY + " characters, with no control character but the line feed");
     }
-    // As the commit message takes it (stripped), and with leading blanks ignored: neither may carry the line in.
-    if (body.strip().lines().anyMatch(line -> line.stripLeading().regionMatches(true, 0, TRAILER + ":", 0, TRAILER.length() + 1))) {
+    // As the commit message takes it (stripped), and with the blanks Git allows before the name and the colon.
+    if (body.strip().lines().anyMatch(line -> OWN_TRAILER.matcher(line).lookingAt())) {
       throw invalid("body holds no " + TRAILER + " line: that trailer is the service's");
     }
   }

@@ -33,7 +33,9 @@ properties:
     maxLength: 4096
     description: >-
       The rest of the commit message, after an empty line. No control character but the line feed,
-      and no `Recorded-By` line: that trailer is the service's.
+      and no `Recorded-By` line: that trailer is the service's, as
+      `git log --format=%(trailers)` reads it. (`git interpret-trailers --parse` also ends a
+      message at a line `---`, which a body may hold.)
   author:
     type: object
     additionalProperties: false
