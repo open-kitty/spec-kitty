@@ -2313,8 +2313,10 @@ _Task workflow commands for AI agents_
 │                                                         transitions (e.g.,   │
 │                                                         PR#42)               │
 │    --reviewer                                   <str>   Reviewer name        │
-│                                                         (auto-detected from  │
-│                                                         git if omitted)      │
+│                                                         (default: --agent,   │
+│                                                         else who claimed     │
+│                                                         this review, else    │
+│                                                         SPEC_KITTY_OPERATOR) │
 │    --self-review-fall…                                  Record that approval │
 │                                                         is a self-review     │
 │                                                         fallback after the   │

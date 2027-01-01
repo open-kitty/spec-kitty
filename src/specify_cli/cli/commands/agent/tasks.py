@@ -795,7 +795,9 @@ def move_task(
         ),
     ] = None,
     approval_ref: Annotated[str | None, typer.Option("--approval-ref", help="Approval reference for approval/done transitions (e.g., PR#42)")] = None,
-    reviewer: Annotated[str | None, typer.Option("--reviewer", help="Reviewer name (auto-detected from git if omitted)")] = None,
+    reviewer: Annotated[
+        str | None, typer.Option("--reviewer", help="Reviewer name (default: --agent, else who claimed this review, else SPEC_KITTY_OPERATOR)")
+    ] = None,
     self_review_fallback: Annotated[
         bool,
         typer.Option(
