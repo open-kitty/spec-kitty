@@ -8,7 +8,8 @@ import org.openkitty.custody.domain.RefTip;
 
 /**
  * The store that holds the authored material (D4). Object ids are lower-case hex. Everything is read from the object
- * database and the refs; nothing depends on what a working tree has checked out, and nothing is written.
+ * database and the refs; nothing depends on what a working tree has checked out, and nothing is written through this
+ * port. Writing is {@link MaterialWriter}'s, a port of its own that a service started without writes fills with a refusal.
  */
 public interface MaterialStore extends AutoCloseable {
 
@@ -74,10 +75,11 @@ public interface MaterialStore extends AutoCloseable {
    *     branch its own {@code HEAD} names. Empty when none is known. A name here need not have a tip.
    * @param unreadable the full names of the refs that are named and have no commit that can be told: a default branch that
    *     is gone, a symbolic ref to nothing, a damaged ref. In order of name.
+   * @param aliases the full names of the local branches that are a symbolic ref: another name for a branch. In order of name.
    * @param historyExtent what bounds the history the store can read, as an opaque token: it changes when a shallow
    *     repository is deepened. Anything derived from walking history belongs to one extent.
    */
-  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, List<String> unreadable, String historyExtent) {}
+  record Refs(List<RefTip> tips, List<String> defaultBranchRefs, Optional<String> defaultRemote, List<String> unreadable, List<String> aliases, String historyExtent) {}
 
   enum EntryKind {
     FILE,

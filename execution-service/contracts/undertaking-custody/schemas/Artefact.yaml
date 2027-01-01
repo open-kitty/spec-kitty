@@ -14,7 +14,9 @@ properties:
     type: [string, 'null']
     description: >-
       What the undertaking's recorded definition calls this artefact, which is the `key` of the
-      first of its expectations whose pattern names it; null when none does.
+      first of its expectations whose pattern names it; null when none does, and null when the
+      listing's matching budget (50 000 000 comparison steps for one listing) was spent before
+      this artefact was reached: then it is null for this artefact and every later one.
   mediaType:
     type: string
     description: The media type the content route serves it with, from its file name.

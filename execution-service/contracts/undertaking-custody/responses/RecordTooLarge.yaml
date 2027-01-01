@@ -1,0 +1,12 @@
+description: >-
+  `artefact_too_large`: the content of one artefact is over 2 MiB. `request_too_large`: the request
+  body is over 8 MiB; record the artefacts in more than one revision.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      too-large:
+        $ref: ../examples/Problem.too-large.yaml
+      request-too-large:
+        $ref: ../examples/Problem.request-too-large.yaml

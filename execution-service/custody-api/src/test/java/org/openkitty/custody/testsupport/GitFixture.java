@@ -97,6 +97,20 @@ public final class GitFixture implements AutoCloseable {
     }
   }
 
+  /**
+   * What another process does that commits with care: a commit on top of {@code expectedTip}, and the ref moved to it only
+   * if it still is at {@code expectedTip}. Empty when it was not: nothing of this commit is reachable then.
+   */
+  public java.util.Optional<String> commitFromOutsideIfAt(String ref, String expectedTip, Map<String, Object> changes) throws IOException {
+    try (Repository other = new FileRepositoryBuilder().setGitDir(root.resolve(".git").toFile()).build()) {
+      String commit = commitWith(other, null, expectedTip, null, changes);
+      RefUpdate update = other.getRefDatabase().newUpdate(ref, true);
+      update.setExpectedOldObjectId(ObjectId.fromString(expectedTip));
+      update.setNewObjectId(ObjectId.fromString(commit));
+      return update.update() == RefUpdate.Result.FAST_FORWARD ? java.util.Optional.of(commit) : java.util.Optional.empty();
+    }
+  }
+
   private String commitWith(Repository repository, String ref, String startPoint, String secondParent, Map<String, Object> changes) throws IOException {
     ObjectId parent = ref == null ? null : repository.resolve(ref);
     if (parent == null && startPoint != null) {

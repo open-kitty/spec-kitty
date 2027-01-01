@@ -3,6 +3,12 @@ files:
   - Failed.yaml
   - NotFound.yaml
   - NotText.yaml
+  - RecordBadRequest.yaml
+  - RecordConflict.yaml
+  - RecordNotText.yaml
+  - RecordRefused.yaml
+  - RecordTooLarge.yaml
+  - RecordTooMany.yaml
   - Refused.yaml
   - SourceAmbiguous.yaml
   - TokenInvalid.yaml

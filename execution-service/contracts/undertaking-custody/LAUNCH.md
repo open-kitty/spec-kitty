@@ -1,6 +1,6 @@
 # Launch contract: undertaking-custody-api
 
-CANDIDATE, version 0.5.0. The process contract around the routes of
+CANDIDATE, version 0.6.0. The process contract around the routes of
 [`openapi.yaml`](./openapi.yaml). It mirrors Events' launcher contract
 (`spec-kitty-events/contracts/service-launch/LAUNCHER.md`) so that a launcher
 that starts the Mission Status service can start this one the same way. Where
@@ -9,7 +9,7 @@ the two differ, this page says so.
 ## Start
 
 ```
-java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>] [--working-drafts]
+java -jar undertaking-custody-api-<version>.jar serve --root <absolute directory> --state-dir <absolute path> [--idle-timeout <seconds>] [--working-drafts] [--writes [--write-default-branch] [--protected-ref <refs/heads/...>]...]
 ```
 
 One other form prints which build this is and exits 0:
@@ -25,8 +25,8 @@ differed, or `unknown`. `GET /api/v1/build` answers the same, with the build dat
 Any other command line exits 2 and publishes nothing. The service takes no
 other configuration: no property file, environment variable, JVM system
 property, `SPRING_APPLICATION_JSON` or `--server.*` key changes what it binds,
-reads, logs or serves. It reads no Git configuration of the user or the system
-and runs no `git` program.
+reads, logs, serves or writes. It reads no Git configuration of the user or
+the system and runs no `git` program.
 
 That sentence is about what the service itself takes as configuration. What
 whoever starts the process gives the JVM is outside the service's control:
@@ -45,7 +45,8 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
 - `--state-dir` is the service's own directory: its single-instance lock,
   `endpoint.json`, `binding.json` and, while it runs, `server-work/` (the
   embedded server's working directory, owner-only, removed at the stop). The
-  service writes nowhere else. A launcher should name
+  service writes nowhere else, unless it is started with `--writes` (below).
+  A launcher should name
   `<git common dir>/spec-kitty-custody-service`, the sibling of Events' state
   directories. The service creates it owner-only when absent (its parent must
   exist) and refuses (exit 1) a symbolic link, a non-directory, or a directory
@@ -66,9 +67,41 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   refused with exit 1 and a message: reading by handle is what keeps a read
   inside a working tree, and the service has no second way.
 
+- `--writes`: a switch without a value. Absent (the default), the service
+  writes nothing to the repository and nothing to any working tree: no file, no
+  ref, no lock, no object. The one operation that records a revision answers
+  403 `writes_disabled`, no answer carries a `record-revision` relation, and
+  nothing that can write is constructed. Present, that operation records a
+  revision as one commit on a local branch (see "Writes" below). Like
+  `--working-drafts` it holds for this start only and is not recorded in
+  `binding.json`; the endpoint file (`writes`) and the API root
+  (`capabilities.writes`) say which it is. Given twice, exit 2. The two
+  switches are independent: `--writes` without `--working-drafts` records
+  revisions from inline content and serves no draft.
+- `--write-default-branch`: a switch, only with `--writes` (otherwise exit 2).
+  Absent, the repository's default branch is **protected**: a write to it is
+  refused 403 `ref_protected`. The default branch is the one the service's
+  current-state rule knows: the local branch named by the default remote's
+  `HEAD` (`refs/remotes/<remote>/HEAD`), or, in a bare repository, by its own
+  `HEAD`. **When nothing says which branch that is, the service writes to no
+  branch at all**: every write is refused 403 `ref_protected`, with a detail
+  that says why, and no answer carries a `record-revision` relation. That is so
+  in a repository with no remote, in one whose remote has no `HEAD` (after
+  `git init`, `git remote add` and `git push -u`), and from the moment that
+  `HEAD` is removed while the service runs: the question is asked again on
+  every request. There are two ways on. Make the default branch known
+  (`git remote set-head origin --auto`), or start the service with this
+  switch. Present, the switch means: **nothing is protected by default; the
+  launcher names every branch that is**, with `--protected-ref`. The default
+  branch may then be written unless it is named there.
+- `--protected-ref <ref>`: only with `--writes` (otherwise exit 2), any number
+  of times. The full name of a local branch (`refs/heads/...`), exact: no short
+  name, no pattern. A write to it is refused 403 `ref_protected`. A name given
+  twice, or one that is no full local branch name, exits 2.
+
 **Difference from Events:** there is no `--storage-dir`. The repository is the
-store, and the service writes nothing to it: no file, no ref, no lock, no
-object.
+store. Started without `--writes` the service writes nothing to it: no file,
+no ref, no lock, no object.
 
 The first start on a state directory records the service name and the root in
 `binding.json`. A later start with another root, or of another service, exits 3
@@ -90,16 +123,17 @@ stops:
   "pid": 12345,
   "protocol_versions": [1],
   "started_at": "2026-12-30T12:00:00+00:00",
-  "contract": { "name": "undertaking-custody", "version": "0.5.0" },
-  "working_drafts": false
+  "contract": { "name": "undertaking-custody", "version": "0.6.0" },
+  "working_drafts": false,
+  "writes": false
 }
 ```
 
 Its form is [`schemas/EndpointFile.yaml`](./schemas/EndpointFile.yaml).
 
-**Difference from Events:** no `storage_dir` key, and `working_drafts` added
-last: whether this instance was started with `--working-drafts`. The other keys
-have Events' names, order and forms.
+**Difference from Events:** no `storage_dir` key, and `working_drafts` and
+`writes` added last: whether this instance was started with `--working-drafts`
+and with `--writes`. The other keys have Events' names, order and forms.
 
 ## Readiness
 
@@ -124,6 +158,105 @@ reading the repository's files itself.
   400 before any of the above, as the problem `bad_request`, or with an empty
   body when not even that can be written. The answer names no server.
 
+## Writes
+
+What a launcher accepts when it starts the service with `--writes`.
+
+**What is written.** One operation, `POST /api/v1/undertakings/{undertakingId}/revisions`,
+writes: Git objects, one local branch (moved by compare-and-swap from the
+revision the request names to the new commit, with a line in that branch's
+reflog), and, in each working place that has that branch checked out, its
+index and the files of the changed artefacts that were as the previous
+revision had them. Nothing else: no other ref, no remote-tracking branch, no
+tag, no configuration, no working place on another branch or with a detached
+head. While it brings a working place along it holds that place's
+`index.lock`, as `git` does; a write that finds the lock held is refused 409
+`working_place_busy` with nothing changed. So is a write while a merge, a
+cherry-pick, a revert or a bisect is under way in a working place that has the
+branch checked out (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
+`BISECT_LOG`), or a rebase of the branch in any working place
+(`rebase-merge/head-name`, `rebase-apply/head-name`). A branch that is at the
+expected revision and cannot be locked or written (another process holds
+`<ref>.lock`, or the directory cannot be written) is answered 409
+`store_busy`: nothing moved, and the same request can be sent again.
+
+**Drafts in a working place.** A working place that has the branch checked out
+may hold a draft of an artefact the revision changes: a working file, or a
+staged entry, that is neither the previous revision's content nor the new one
+(also a file deleted there, or replaced by a link or a folder, and a file that
+is present although the place does not check it out, `skip-worktree`). By
+default such a write is refused before the branch moves, 409 `draft_conflict`,
+and the answer names the working places and artefacts. The consumer publishes
+the draft (`fromWorkspace`) or sends the request again with `onDraft: "leave"`.
+**With `leave` the revision is recorded and the draft stays where it is, and a
+later `git commit -a` in that working place records the draft's content over
+the recorded one, without any conflict**: to Git the draft is simply a change
+against the new tip. The answer reports each such file as `left_as_draft`.
+Two things are not seen: an index entry marked `assume-unchanged` is read like
+any other (the flag hides a changed file from `git status`, not from this
+check), and a file that changes between the check and the move of the branch
+is reported as it is found afterwards (`left_as_draft`), not refused.
+
+**Who may write.** Whoever holds the bearer token of the endpoint file. One
+token covers reading and writing; there is no authorisation per actor and no
+second credential. The `author` of a revision is **asserted by the caller and
+recorded as given**: the service reads no Git identity of the host and
+verifies none. This adds no power a holder of the token's file did not have:
+it is readable only by the operating-system user that runs the service, who
+can commit to the repository with `git` under any name. What the service adds
+are limits a caller cannot lift: the switch itself, the protected branches,
+the eligibility of each artefact, and the compare-and-swap.
+
+**Branch protection is the launcher's policy.** The service knows no hosting
+platform's branch rules. It protects the default branch unless told otherwise
+and the branches `--protected-ref` names, by exact name. Where an
+undertaking's material belongs is not the service's to decide either: the
+request names the branch.
+
+**Not done.** The service runs **no Git hook** (`pre-commit`, `commit-msg`,
+`post-commit`, `reference-transaction` and the others are not run), signs no
+commit and pushes nothing. An artefact is stored as the bytes it was given: no
+line ending is converted on the way into the repository.
+
+**Line endings in a working place.** The service reads no Git configuration
+and no attribute, so it does not know whether a checkout converts line
+endings. It measures instead: a working file that is the previous revision's
+content with every line feed written as CR LF (and no carriage return on its
+own) is clean, as `core.autocrlf=true` leaves it, and is given the new content
+with CR LF line endings, unless the new content holds a carriage return
+itself, which is written as it is (Git does the same). `git status` is clean
+afterwards. A new file is written as the bytes given. Other conversions
+(a `working-tree-encoding`, a `filter`, `ident`) are not recognised: such a
+file differs from its blob, is a draft to this service, and refuses the write
+unless `onDraft` is `leave`.
+
+**After a crash.** The branch is moved before the indexes are written, as
+`git commit` does it. A service killed between the two leaves the revision
+recorded, and in a working place on that branch an index that still holds the
+previous revision beside a stale `index.lock`, which has to be removed by hand
+as after a killed `git commit`. A failure there that the service survives is
+reported in the 201 answer (`not_updated`), never as a failed write.
+
+**Platforms.** Working files are written only where the platform can open a
+directory by handle (Linux, macOS). Elsewhere `--writes` is accepted and a
+branch that no working place has checked out is written as everywhere; a write
+to a branch that a working place has checked out is refused 409
+`working_place_busy`, because its files could only be left stale.
+`not_updated` in a 201 is kept for what fails after the branch moved.
+
+**Names.** A new artefact or folder is refused (400 `artefact_invalid`) when
+its name is longer than 255 bytes of UTF-8, or is the name of an existing
+entry of the same folder but for case or Unicode composition (NFC, then upper
+and lower case: an approximation of what macOS and Windows fold, not the table
+of either). Names a rule protects (`meta.json`, `mission-type/`, Events'
+records, credential-like names, dot segments) are protected under every
+spelling that folds to them after compatibility normalisation (NFKC) and case
+folding, on reads as on writes.
+
+**How many at once.** One revision is recorded at a time, and at most two
+requests are received at a time (each may hold an 8 MiB body). A third waits
+two seconds for its turn and is then answered 429 `too_many_writes`, unread.
+
 ## Stop
 
 `POST /api/v1/shutdown` answers 202; the service finishes the reads it holds,
@@ -143,4 +276,6 @@ endpoint file is removed and the process ends with exit 0.
 ## Requirements
 
 A Java 25 runtime, or later. No `git` binary. Linux, macOS and Windows;
-`--working-drafts` on Linux and macOS only.
+`--working-drafts` on Linux and macOS only; with `--writes`, working files are
+brought along on Linux and macOS only (elsewhere a branch that a working
+place has checked out is not written).

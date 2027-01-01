@@ -1,0 +1,11 @@
+description: >-
+  `artefact_not_text`: the content of an artefact is not UTF-8 text (a working draft with other
+  bytes, or inline content that holds a NUL). `bad_request`: the request's `Content-Type` is not
+  `application/json`, or names another character set than UTF-8.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      not-text:
+        $ref: ../examples/Problem.not-text.yaml

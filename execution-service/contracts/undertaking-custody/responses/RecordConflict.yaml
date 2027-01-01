@@ -1,0 +1,30 @@
+description: >-
+  Nothing was written. `revision_conflict`: the branch is not at `expectedRevision`;
+  `currentRevision` is its tip now. Read the material there and decide anew. `nothing_to_record`:
+  the branch already holds exactly the content of every change. `draft_conflict`: a working place
+  that has the branch checked out holds a draft of an artefact the revision changes; `drafts` names
+  the working places and artefacts. Publish the draft (`fromWorkspace`), or send the request again
+  with `onDraft: leave`. `store_busy`: the branch is at `expectedRevision` and could not be locked
+  or written (another process holds its lock, or the repository cannot be written); try again.
+  `working_place_busy`: a working place that has the branch checked out is being changed by
+  another process (its index is locked, or a merge, cherry-pick, revert or bisect is under way
+  there), a rebase of the branch is under way in some working place, an index or a working file
+  there cannot be read, or the platform cannot write working files safely; try again when it is
+  not. `workspace_not_on_ref`: the working place the request names does not have `ref`
+  checked out. `undertaking_source_ambiguous`: the branch's tip holds the identity in two
+  directories; `candidates` is empty.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      revision-conflict:
+        $ref: ../examples/Problem.revision-conflict.yaml
+      nothing-to-record:
+        $ref: ../examples/Problem.nothing-to-record.yaml
+      working-place-busy:
+        $ref: ../examples/Problem.working-place-busy.yaml
+      draft-conflict:
+        $ref: ../examples/Problem.draft-conflict.yaml
+      store-busy:
+        $ref: ../examples/Problem.store-busy.yaml

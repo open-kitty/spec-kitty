@@ -63,6 +63,14 @@ class LauncherTest {
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--storage-dir", state.toString()},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "--working-drafts"},
           {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--working-drafts", "true"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--writes"},
+          // The switches that shape writing mean nothing without it, and a launcher that gives them is told so.
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--write-default-branch"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--protected-ref", "refs/heads/main"},
+          // A protected ref is a full local branch name: a short name or a pattern would protect nothing.
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "main"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/heads/release/*"},
+          {"serve", "--root", root.toString(), "--state-dir", state.toString(), "--writes", "--protected-ref", "refs/remotes/origin/main"},
         }) {
       Prepared prepared = prepare(argv);
       assertThat(prepared.launch()).isEmpty();
@@ -129,8 +137,9 @@ class LauncherTest {
     // The file's form is the contract's (schemas/EndpointFile.yaml); its key order is Events', which a schema cannot say.
     ContractValidator contract = ContractValidator.packaged();
     assertThat(contract.errors(ContractValidator.moduleFile("schemas/EndpointFile.yaml"), Files.readString(endpointFile, StandardCharsets.UTF_8))).isEmpty();
-    assertThat(endpoint.propertyNames()).containsExactly("schema_version", "host", "port", "token", "instance_id", "pid", "protocol_versions", "started_at", "contract", "working_drafts");
+    assertThat(endpoint.propertyNames()).containsExactly("schema_version", "host", "port", "token", "instance_id", "pid", "protocol_versions", "started_at", "contract", "working_drafts", "writes");
     assertThat(endpoint.get("working_drafts").asBoolean()).as("drafts are off unless the launcher asks").isFalse();
+    assertThat(endpoint.get("writes").asBoolean()).as("writes are off unless the launcher asks").isFalse();
     assertThat(endpoint.get("port").asInt()).isNotEqualTo(18999);
     assertThat(endpoint.get("contract").get("version").asString()).isEqualTo(contract.document().get("info").get("version").asString());
 

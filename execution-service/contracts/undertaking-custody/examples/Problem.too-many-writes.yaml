@@ -1,0 +1,7 @@
+summary: The answer to a revision that arrives while two others are being received.
+value:
+  type: about:blank
+  title: Too Many Requests
+  status: 429
+  detail: too many revisions are being received at once; this one was not read and nothing was written. Try again
+  code: too_many_writes

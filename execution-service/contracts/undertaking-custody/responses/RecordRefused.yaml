@@ -1,0 +1,24 @@
+description: >-
+  `request_refused` (the Host, Origin or Sec-Fetch-Site guard, before the bearer check).
+  `writes_disabled`: this instance was started without `--writes` and records nothing.
+  `ref_protected`: the branch is the repository's default branch, which the instance was not
+  started to write, or one its launcher protected; or the instance protects the default branch and
+  cannot tell which branch that is, and then refuses every branch (`detail` says how to go on). `ref_not_writable`: `ref` is a remote-tracking
+  branch, or a name that stands for another branch. `artefact_refused`: the artefact is not
+  eligible, or its id leads through or onto something that is no regular file; `reason` says why.
+  `artefact_not_writable`: the artefact is served and is not written as an artefact; `reason` is
+  `undertaking_record` (the record that establishes the undertaking's identity) or
+  `recorded_definition` (the definition the undertaking recorded when it was created).
+  `working_drafts_disabled`: the request names a `workspace` and the instance serves no working
+  drafts.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      writes-disabled:
+        $ref: ../examples/Problem.writes-disabled.yaml
+      ref-protected:
+        $ref: ../examples/Problem.ref-protected.yaml
+      artefact-not-writable:
+        $ref: ../examples/Problem.artefact-not-writable.yaml

@@ -1,0 +1,8 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Forbidden
+  status: 403
+  detail: 'the artefact is not written through custody: establishing it is another act than an artefact edit'
+  code: artefact_not_writable
+  reason: undertaking_record

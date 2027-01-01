@@ -1,0 +1,18 @@
+summary: "The request the service was sent on a scratch repository, 1 January 2027: two artefacts created, one revised, and one given as the branch already held it."
+value:
+  ref: refs/heads/kitty/mission-demo
+  expectedRevision: "16d49009e625bef4870c381478e42115c3aea59a"
+  message: "plan: record the first plan and tighten the specification"
+  body: "The plan follows the specification's second section.\n\nSigned-off-by: A Performer <performer@example.invalid>"
+  author:
+    name: "A Performer"
+    email: "performer@example.invalid"
+  changes:
+    - artefact: plan.md
+      content: "# Plan\n\nOne step at a time.\n"
+    - artefact: tasks/WP01.md
+      content: "# WP01\n"
+    - artefact: spec.md
+      content: "# Specification\n\nWhat is wanted, said once.\n"
+    - artefact: notes.md
+      content: "extra on branch\n"

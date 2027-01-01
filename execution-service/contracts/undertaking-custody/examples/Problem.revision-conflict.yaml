@@ -1,0 +1,8 @@
+summary: "Output of the service on a scratch repository, 1 January 2027: the request of RevisionRequest.inline, sent a second time."
+value:
+  type: "about:blank"
+  title: Conflict
+  status: 409
+  detail: "the ref is not at the expected revision; nothing was written. Read the material at the current revision and decide anew"
+  code: revision_conflict
+  currentRevision: b77bf9033c9809ee44e5267fade1534a89ad78df

@@ -1,0 +1,95 @@
+post:
+  operationId: recordRevision
+  tags: [Artefacts]
+  summary: Record one revision of an undertaking's artefacts on a local branch.
+  description: >-
+    Only on an instance started with `--writes` (`capabilities.writes` of the API root); any other
+    answers 403 `writes_disabled`. The address is the `record-revision` relation of an undertaking or
+    of an artefact listing, which is there only when the instance accepts a revision on the branch
+    the answer was read from. An instance that protects the default branch and cannot tell which
+    branch that is accepts a revision nowhere: every write is 403 `ref_protected`.
+
+
+    The revision is one Git commit on the branch `ref` names, whose only parent is
+    `expectedRevision`: the tip the consumer read. The consumer names the branch, normally the
+    `source.ref` of the listing it read; the service does not decide on which branch material
+    belongs. It checks that the branch is a local branch this instance may write, that its tip holds
+    the undertaking exactly once, that the tip still is `expectedRevision`, and that each artefact
+    is eligible and writable. Then it writes the commit and moves the branch by compare-and-swap. A
+    branch that moved in the meantime is answered 409 `revision_conflict` with the tip it is at
+    (`currentRevision`); the service never rebases, merges or retries. Every refusal leaves the
+    branch, every working place and everything a reader can see as it was.
+
+
+    A change gives an artefact's whole new content: inline (`content`), or as the working draft of
+    the working place the request names (`fromWorkspace`, on an instance that also serves working
+    drafts). An artefact that does not exist is created, with the folders its id names. Deleting and
+    renaming an artefact are not part of this contract yet. A change whose content the branch
+    already holds is allowed beside one that differs and is reported `unchanged`; a request that
+    changes nothing is answered 409 `nothing_to_record`, and no commit is made.
+
+
+    `author` is asserted by the caller and recorded as given, as the commit's author and committer;
+    the service verifies no identity. It adds the trailer `Recorded-By: undertaking-custody-api
+    <version>` to the message. It runs no Git hook, signs nothing and pushes nothing.
+
+
+    A working place that has the branch checked out and holds a draft of an artefact the revision
+    changes refuses the write before the branch moves (409 `draft_conflict`, with the working places
+    and artefacts), unless the request says `onDraft: leave`. After the branch moved, each working
+    place that has the branch checked out is brought along, artefact by artefact, and the answer
+    says how (`workingPlaces`): a file that was as the previous revision had it now holds the new
+    content; a draft that was knowingly left is untouched and is a draft against the new revision.
+    A 201 means the revision exists whatever `workingPlaces` says.
+
+
+    The request is not idempotent and carries no idempotency key: a consumer that lost the answer
+    and sends the request again is answered 409 `revision_conflict`, reads the branch and finds its
+    revision there.
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+  requestBody:
+    required: true
+    description: The revision to record. `application/json`, UTF-8, at most 8 MiB.
+    content:
+      application/json:
+        schema:
+          $ref: ../schemas/RevisionRequest.yaml
+        examples:
+          inline:
+            $ref: ../examples/RevisionRequest.inline.yaml
+          from-workspace:
+            $ref: ../examples/RevisionRequest.from-workspace.yaml
+  responses:
+    '201':
+      description: The revision is recorded and the branch is at it.
+      headers:
+        Location:
+          $ref: ../headers/Location.yaml
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/RevisionReceipt.yaml
+          examples:
+            recorded:
+              $ref: ../examples/RevisionReceipt.recorded.yaml
+    '400':
+      $ref: ../responses/RecordBadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/RecordRefused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '409':
+      $ref: ../responses/RecordConflict.yaml
+    '413':
+      $ref: ../responses/RecordTooLarge.yaml
+    '415':
+      $ref: ../responses/RecordNotText.yaml
+    '429':
+      $ref: ../responses/RecordTooMany.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

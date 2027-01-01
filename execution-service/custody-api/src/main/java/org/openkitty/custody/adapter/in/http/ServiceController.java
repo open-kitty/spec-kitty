@@ -50,7 +50,7 @@ class ServiceController {
   /** The root is served with and without the trailing slash, so a client that drops it still starts here. */
   @GetMapping({Hrefs.ROOT, Hrefs.ROOT + "/"})
   Map<String, Object> root() {
-    return Bodies.root(runtime.build(), runtime.launch().options().workingDrafts());
+    return Bodies.root(runtime.build(), runtime.launch().options().workingDrafts(), runtime.launch().options().writes());
   }
 
   @GetMapping(Hrefs.ROOT + "/build")

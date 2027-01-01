@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -56,6 +57,23 @@ public final class Eligibility {
     return true;
   }
 
+  /**
+   * A name as a file system that folds case and normalises Unicode sees it: NFC, then upper and lower case. Two names with
+   * the same folding are one file on such a file system (macOS, Windows). This approximates Unicode's full case folding;
+   * it is not the table of any one file system.
+   */
+  public static String folded(String name) {
+    return Normalizer.normalize(Normalizer.normalize(name, Normalizer.Form.NFC).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+  }
+
+  /**
+   * A name with its compatibility spellings undone as well (NFKC, then case): a long s is an s, a full-width letter the
+   * plain one. What a rule protects by name it protects under every spelling that folds to that name.
+   */
+  public static String foldedForRules(String name) {
+    return Normalizer.normalize(Normalizer.normalize(name, Normalizer.Form.NFKC).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFKC);
+  }
+
   /** Why a well-formed id is refused by its name alone; empty when the name is eligible. */
   public static Optional<String> refusalByName(String id) {
     String[] segments = id.split("/");
@@ -72,7 +90,7 @@ public final class Eligibility {
    * prose about them (a work package titled "token refresh"), not a store, and stays eligible.
    */
   static boolean credentialLike(String fileName) {
-    String name = fileName.toLowerCase(Locale.ROOT);
+    String name = foldedForRules(fileName);
     if (CREDENTIAL_SUFFIXES.stream().anyMatch(name::endsWith) || CREDENTIAL_PREFIXES.stream().anyMatch(name::startsWith)) {
       return true;
     }

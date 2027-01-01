@@ -1,0 +1,83 @@
+title: RevisionRequest
+description: >-
+  One revision to record: the branch, the revision the consumer read there, who it is recorded for,
+  the message, and the artefacts with their whole new content. A member this schema does not name
+  is refused, as is one given twice.
+type: object
+additionalProperties: false
+required: [ref, expectedRevision, message, author, changes]
+properties:
+  ref:
+    type: string
+    minLength: 12
+    maxLength: 255
+    pattern: '^refs/heads/.'
+    description: >-
+      The full name of the local branch to record on, normally the `source.ref` of the listing the
+      consumer read. It must exist and its tip must hold the undertaking exactly once. The service
+      does not choose a branch.
+  expectedRevision:
+    $ref: RevisionId.yaml
+    description: >-
+      The tip of `ref` as the consumer read it. It becomes the parent of the new revision; when the
+      branch is not at it, nothing is written (409 `revision_conflict`).
+  message:
+    type: string
+    minLength: 1
+    maxLength: 200
+    description: >-
+      The summary line of the commit message: one line, no control, formatting or line-separating
+      character (U+2028 and U+2029 included), no blank at either end.
+  body:
+    type: string
+    maxLength: 4096
+    description: >-
+      The rest of the commit message, after an empty line. No control character but the line feed,
+      and no `Recorded-By` line: that trailer is the service's.
+  author:
+    type: object
+    additionalProperties: false
+    required: [name, email]
+    description: >-
+      Who the revision is recorded for: the author and the committer of the commit. Asserted by
+      the caller and recorded as given. The service verifies no identity; whoever holds the token
+      can name anyone.
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 128
+        description: The name. One line, no `<` or `>`, no control, formatting or line-separating character, no blank at either end.
+      email:
+        type: string
+        minLength: 1
+        maxLength: 254
+        description: The address. No blank, no `<` or `>`, no control, formatting or line-separating character.
+  workspace:
+    $ref: WorkspaceId.yaml
+    description: >-
+      The working place whose drafts the changes with `fromWorkspace` are taken from. It must have
+      `ref` checked out. Only on an instance that serves working drafts.
+  onDraft:
+    type: string
+    enum: [refuse, leave]
+    default: refuse
+    description: >-
+      What to do when a working place that has `ref` checked out holds a draft of an artefact the
+      revision changes: a working file, or a staged entry, that is neither the previous revision's
+      content nor the new one (a file deleted there, or replaced by something that is no file,
+      counts). `refuse` (the default): nothing is written and the answer is 409 `draft_conflict`
+      with the working places and artefacts (`drafts`). `leave`: the revision is recorded and the
+      draft is left where it is (`left_as_draft`). **After `leave`, a `git commit -a` in that
+      working place records the draft's content over what this revision recorded, without any
+      conflict**: the draft was written against the previous revision. What is staged for an
+      artefact the request itself publishes from that working place (`fromWorkspace`) is not counted as a draft.
+  changes:
+    type: array
+    minItems: 1
+    maxItems: 64
+    items:
+      $ref: ArtefactChange.yaml
+    description: >-
+      The artefacts of the revision, each once; ids that differ only in case, or in how Unicode
+      composes their characters, count as one. At least one must differ from what the branch holds.

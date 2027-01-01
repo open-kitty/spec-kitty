@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.openkitty.custody.domain.CustodyException;
+import org.openkitty.custody.domain.Model.DraftConflict;
 import org.openkitty.custody.domain.Model.Holder;
 import org.openkitty.custody.application.port.out.MaterialStore.MaterialMissing;
 import org.openkitty.custody.application.port.out.MaterialStore.StoreUnavailable;
@@ -29,6 +30,7 @@ public final class Problems {
   public static final String TOKEN_INVALID = "token_invalid";
   public static final String SERVICE_DRAINING = "service_draining";
   public static final String PARAMETER_INVALID = "parameter_invalid";
+  public static final String TOO_MANY_WRITES = "too_many_writes";
 
   private Problems() {}
 
@@ -57,13 +59,22 @@ public final class Problems {
     }
   }
 
+  /** More revisions are being received at once than the service takes; this one was not read. */
+  static final class TooManyWrites extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    TooManyWrites() {
+      super("too many revisions are being received at once; this one was not read and nothing was written. Try again");
+    }
+  }
+
   static HttpStatus statusOf(CustodyException.Code code) {
     return switch (code) {
-      case REVISION_INVALID, REF_INVALID, ARTEFACT_INVALID, PAGE_CURSOR_INVALID, SELECTOR_CONFLICT -> HttpStatus.BAD_REQUEST;
-      case ARTEFACT_REFUSED, WORKING_DRAFTS_DISABLED -> HttpStatus.FORBIDDEN;
+      case REVISION_INVALID, REF_INVALID, ARTEFACT_INVALID, PAGE_CURSOR_INVALID, SELECTOR_CONFLICT, REQUEST_INVALID -> HttpStatus.BAD_REQUEST;
+      case ARTEFACT_REFUSED, WORKING_DRAFTS_DISABLED, WRITES_DISABLED, REF_PROTECTED, REF_NOT_WRITABLE, ARTEFACT_NOT_WRITABLE -> HttpStatus.FORBIDDEN;
       case UNDERTAKING_NOT_FOUND, ARTEFACT_NOT_FOUND, REVISION_UNAVAILABLE, REF_NOT_FOUND, WORKSPACE_NOT_FOUND -> HttpStatus.NOT_FOUND;
-      case UNDERTAKING_SOURCE_AMBIGUOUS -> HttpStatus.CONFLICT;
-      case ARTEFACT_TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
+      case UNDERTAKING_SOURCE_AMBIGUOUS, REVISION_CONFLICT, NOTHING_TO_RECORD, WORKING_PLACE_BUSY, WORKSPACE_NOT_ON_REF, DRAFT_CONFLICT, STORE_BUSY -> HttpStatus.CONFLICT;
+      case ARTEFACT_TOO_LARGE, REQUEST_TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
       case ARTEFACT_NOT_TEXT -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
       case CONTENT_INACCESSIBLE, REPOSITORY_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
     };
@@ -77,9 +88,27 @@ public final class Problems {
       HttpStatus status = statusOf(refusal.code());
       Map<String, Object> body = body(status, refusal.code().wire(), refusal.getMessage());
       refusal.reason().ifPresent(reason -> body.put("reason", reason));
+      // Where the branch is now: what a refused write reads again before it decides anew.
+      refusal.currentRevision().ifPresent(tip -> body.put("currentRevision", tip));
+      // Which working places hold a draft of which artefacts: what the consumer publishes, or knowingly leaves.
+      if (refusal.code() == CustodyException.Code.DRAFT_CONFLICT) {
+        body.put("drafts", refusal.drafts().stream().map(Advice::draft).toList());
+      }
       // Each candidate links to the artefacts as that branch holds them: the way on from an ambiguous source.
       refusal.undertakingId().ifPresent(id -> body.put("candidates", refusal.candidates().stream().map(candidate -> Bodies.holder(id, candidate)).toList()));
       return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+    }
+
+    private static Map<String, Object> draft(DraftConflict conflict) {
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("workspaceId", conflict.workspaceId());
+      body.put("artefacts", conflict.artefacts());
+      return body;
+    }
+
+    @ExceptionHandler(TooManyWrites.class)
+    ResponseEntity<Map<String, Object>> tooMany(TooManyWrites busy) {
+      return problem(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_WRITES, busy.getMessage());
     }
 
     @ExceptionHandler(ParameterInvalid.class)

@@ -1,7 +1,7 @@
 # spec-kitty-execution
 
-The execution domain's service(s) for Spec Kitty. The first increment is one capability: **read-only undertaking
-custody**, served by `undertaking-custody-api`.
+The execution domain's service(s) for Spec Kitty. It holds one capability: **undertaking custody**, served by
+`undertaking-custody-api`. It is read-only unless its launcher opts in to writes.
 
 It answers, over a published HTTP contract and independently of any checkout or working directory:
 
@@ -15,10 +15,13 @@ It answers, over a published HTTP contract and independently of any checkout or 
 By default it reads committed Git objects only and opens no file of any working tree. Uncommitted drafts are served
 only by an instance started with `--working-drafts`.
 
-It writes nothing to the repository, executes nothing, and serves no status and no governance: those are Events' and
-Charter's.
+Started as it is by default it writes nothing: no file, no ref, no lock and no object in the repository, and nothing in
+any working tree. Started with `--writes`, it also records a revision of an undertaking's artefacts as one commit on a
+local branch the consumer names, by compare-and-swap on the revision the consumer read (see "Recording a revision").
 
-**Status: candidate.** The contract is version 0.5.0 and may change before 1.0.0. Nothing here is released.
+It executes nothing, and serves no status and no governance: those are Events' and Charter's.
+
+**Status: candidate.** The contract is version 0.6.0 and may change before 1.0.0. Nothing here is released.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
 - The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
@@ -73,6 +76,14 @@ Add `--working-drafts` to also list working places and serve uncommitted drafts.
 `403 working_drafts_disabled` to any request for them and links to none; the API root says which it is
 (`capabilities.workingDrafts`).
 
+Add `--writes` to also record revisions. Without it the service answers `403 writes_disabled` to the one operation that
+writes and links to it nowhere; the API root says which it is (`capabilities.writes`). With it, the repository's default
+branch is protected and `--protected-ref refs/heads/<name>` protects more branches. The default branch is the one the
+remote's `HEAD` names; **where nothing says which it is (no remote, or a remote without `refs/remotes/<remote>/HEAD`)
+every write is refused `403 ref_protected`**, until `git remote set-head origin --auto` makes it known or the service is
+started with `--write-default-branch`, which protects nothing by default and leaves it to `--protected-ref` to name
+what is.
+
 ## A walkthrough
 
 A client knows one address, the API root, and follows the links of each answer. It never builds a URL.
@@ -111,6 +122,47 @@ follow "$WORKSPACES" | jq '.workspaces[] | {workspaceId, drafts, artefacts: ._li
 follow /api/v1/shutdown -X POST              # 202; the service removes endpoint.json and exits 0
 ```
 
+## Recording a revision
+
+Only on an instance started with `--writes`. The consumer reads a listing, and posts to its `record-revision` link,
+which is there only when the listing was read from a local branch the instance may write.
+
+```bash
+LISTING=$(follow "$ARTEFACTS")                                   # the current source, or a branch: ?ref=refs/heads/...
+RECORD=$(jq -r '._links["record-revision"].href' <<<"$LISTING")  # null: no revision can be recorded there
+jq -n --argjson at "$(jq .source <<<"$LISTING")" '{
+  ref: $at.ref, expectedRevision: $at.revision,
+  message: "plan: record the first plan",
+  author: {name: "A Performer", email: "performer@example.invalid"},
+  changes: [{artefact: "plan.md", content: "# Plan\n"}]
+}' | follow "$RECORD" -X POST -H "Content-Type: application/json" --data-binary @- \
+   | jq '{revision, artefacts: [.artefacts[] | {artefactId, change}], workingPlaces}'
+```
+
+- **`201`**: the branch is at `revision`, one commit on top of `expectedRevision`. Each working place that has the branch
+  checked out is listed with what became of each file: `updated` (it was clean and holds the new content; a file whose
+  line endings a checkout converted to CR LF is clean and gets CR LF), `unchanged` (it already held it),
+  `left_as_draft` (a draft that was knowingly left, see below), `not_checked_out`, `not_updated`.
+- **`409 draft_conflict`**: a working place that has the branch checked out holds a draft of an artefact the revision
+  changes (a working file or a staged entry that is neither the previous content nor the new). Nothing was written;
+  `drafts` names the working places and artefacts. Publish the draft (`fromWorkspace`), or send the request again with
+  `"onDraft": "leave"`. After `leave`, a `git commit -a` in that working place puts the draft over what was recorded.
+- **`409 store_busy`**: the branch is where it was expected and could not be locked or written. Send it again.
+  **`409 working_place_busy`**: a working place on the branch has its index locked or a merge, cherry-pick, revert,
+  bisect or rebase under way.
+- **`409 revision_conflict`**: the branch moved since it was read; `currentRevision` says where it is. Nothing was
+  written. Read again and decide anew; the service never rebases or retries. A request sent again after a lost answer
+  ends here too: there is no idempotency key.
+- **`403`** `writes_disabled`, `ref_protected`, `ref_not_writable` (a remote-tracking branch), `artefact_refused`,
+  `artefact_not_writable` (`meta.json` and everything under `mission-type/`: establishing an undertaking and its
+  definition is its creator's act, not an artefact edit).
+- A change with `fromWorkspace: true` instead of `content`, in a request that names a `workspace`, records the working
+  draft of that working place as it is (on an instance that also has `--working-drafts`); afterwards the file is no draft.
+
+Who may write: whoever holds the token. There is no authorisation per actor, and the `author` is asserted by the caller
+and recorded as given, with a `Recorded-By: undertaking-custody-api <version>` trailer. See
+[`LAUNCH.md`](contracts/undertaking-custody/LAUNCH.md), "Writes".
+
 The current material of an undertaking is chosen among what the repository's default branch and the target and Mission
 branches its own record names hold: the state that the others are an earlier form of (unchanged since they forked, or
 landed by squash and changed since). When that does not single one out, the service does not guess: the list shows
@@ -120,7 +172,7 @@ undertaking, and each candidate of the refusal, links to the artefacts as that b
 ## Routes
 
 Listed so that a link can be recognised; a client follows links and builds none. All are `GET` under `/api/v1`, but
-the stop.
+the stop and the one that records a revision.
 
 | Route | Answers |
 |---|---|
@@ -132,6 +184,7 @@ the stop.
 | `/undertakings/{undertakingId}/artefacts/revisions` | The commits that changed one artefact. |
 | `/undertakings/{undertakingId}/expectations` | What its recorded definition expects it to hold, at the current source, a `ref` or a `revision`. |
 | `/undertakings/{undertakingId}/workspaces` | Its working places and drafts (`--working-drafts` only). |
+| `POST /undertakings/{undertakingId}/revisions` | Records one revision of its artefacts on a local branch (`--writes` only). |
 | `/handshake`, `/health`, `/build`, `/openapi.yaml`, `POST /shutdown` | The service itself. |
 
 ## Limits of this increment
@@ -143,6 +196,15 @@ and partial clones are not supported. A revision is retrievable while a branch o
 the service keeps nothing of its own. With `--working-drafts`: a draft is compared with the checked-out commit byte
 for byte (no line-ending conversion, no sparse-checkout awareness), a hard link in a working tree is served as the
 regular file it is, and a read may meet a file mid-write.
+With `--writes`: an artefact is written whole (no deletion, no rename, no patch), as UTF-8 text up to 2 MiB, at most 64 in
+a request of at most 8 MiB; the compare-and-swap is on the branch's tip, so any commit on the branch in between is a
+conflict, also one that touched other files; no Git hook is run, nothing is signed and nothing is pushed; no line ending
+is converted on the way into the repository, and in a working place only the CR LF of `core.autocrlf` is recognised;
+branch protection is what the launcher said at start, by exact name, and where the default branch cannot be told nothing
+is written unless the launcher opened it; a new name is refused when it is another spelling (case, Unicode composition)
+of an existing one or longer than 255 bytes; at most two requests are received at once; the author is asserted, not
+verified. Matching artefacts against a definition's patterns stops at a budget of 50 000 000 steps for one answer and
+then says so (`heldTruncated`, a null `kind`).
 Titles, handles, author names, commit summaries and artefact bytes are repository content: treat them as untrusted. See the design disposition for what is open.
 
 ## Licence

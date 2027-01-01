@@ -14,7 +14,18 @@ import org.openkitty.custody.domain.Model.Content;
 import org.openkitty.custody.domain.Model.MaterialState;
 import org.openkitty.custody.domain.Model.Source;
 import org.openkitty.custody.adapter.in.http.Problems.ParameterInvalid;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import org.openkitty.custody.adapter.in.http.Problems.TooManyWrites;
+import org.openkitty.custody.application.port.out.MaterialWriter;
+import org.openkitty.custody.domain.Model.RevisionReceipt;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,7 +36,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The undertaking and artefact routes of the contract. Parameters arrive as text, so each is refused with the contract's own code. */
+/**
+ * The undertaking and artefact routes of the contract. Parameters arrive as text, so each is refused with the contract's own
+ * code. Every route reads, but the one that records a revision, which an instance started without writes refuses.
+ */
 @RestController
 @RequestMapping("/api/v1/undertakings")
 class UndertakingController {
@@ -35,7 +49,14 @@ class UndertakingController {
   private static final int MAX_CURSOR = 128;
   private static final int MAX_HANDLE = 128;
 
+  /** How many revisions are received and recorded at once. Each holds its body (up to 8 MiB) and what is parsed from it. */
+  static final int WRITES_AT_ONCE = 2;
+
+  /** How long a further one waits for its turn before it is answered {@code too_many_writes}, unread. */
+  static final Duration ADMISSION_WAIT = Duration.ofSeconds(2);
+
   private final UndertakingCustody custody;
+  private final Semaphore receiving = new Semaphore(WRITES_AT_ONCE, true);
 
   UndertakingController(UndertakingCustody custody) {
     this.custody = Objects.requireNonNull(custody, "custody");
@@ -62,12 +83,12 @@ class UndertakingController {
     }
     int size = bounded("pageSize", pageSize);
     Optional<String> cursor = Optional.ofNullable(pageCursor);
-    return Bodies.page(custody.undertakings(size, cursor, Optional.ofNullable(handle)), size, cursor, custody.workingDrafts());
+    return Bodies.page(custody.undertakings(size, cursor, Optional.ofNullable(handle)), size, cursor, custody.workingDrafts(), custody.writeTargets());
   }
 
   @GetMapping("/{undertakingId}")
   Map<String, Object> get(@PathVariable String undertakingId) {
-    return Bodies.detail(custody.undertaking(undertakingId), custody.workingDrafts());
+    return Bodies.detail(custody.undertaking(undertakingId), custody.workingDrafts(), custody.writeTargets());
   }
 
   @GetMapping("/{undertakingId}/artefacts")
@@ -77,7 +98,7 @@ class UndertakingController {
       @RequestParam(required = false) String revision,
       @RequestParam(required = false) String workspace) {
     Selector selector = selector(ref, revision, workspace);
-    return Bodies.listing(custody.artefacts(undertakingId, selector), selector, custody.workingDrafts());
+    return Bodies.listing(custody.artefacts(undertakingId, selector), selector, custody.workingDrafts(), custody.writeTargets());
   }
 
   @GetMapping("/{undertakingId}/expectations")
@@ -151,6 +172,55 @@ class UndertakingController {
   @GetMapping("/{undertakingId}/workspaces")
   Map<String, Object> workspaces(@PathVariable String undertakingId) {
     return Bodies.workspaces(custody.workspaces(undertakingId));
+  }
+
+  /**
+   * Records a revision. The body is read here, whole and bounded, and taken apart strictly: a member the contract does not
+   * name, a member of another type and a second document are refused, so that nothing a consumer wrote is passed over.
+   */
+  @PostMapping("/{undertakingId}/revisions")
+  ResponseEntity<Map<String, Object>> record(@PathVariable String undertakingId, HttpServletRequest request) throws IOException, HttpMediaTypeNotSupportedException {
+    if (!custody.writes()) {
+      throw MaterialWriter.disabled(); // whatever else the request is: this instance records nothing
+    }
+    // A query, and a parameter written into the path (;name=value), which the routing passes over without a word.
+    if (request.getQueryString() != null || (request.getRequestURI() != null && request.getRequestURI().indexOf(';') >= 0)) {
+      throw new ParameterInvalid("a revision is recorded from the body of the request; the address takes no parameter");
+    }
+    String contentType = request.getContentType();
+    if (contentType == null || !isJson(contentType)) {
+      throw new HttpMediaTypeNotSupportedException("the body is application/json");
+    }
+    // A body is held whole, and so is what is made of it, until its revision is recorded: only so many at once.
+    boolean admitted;
+    try {
+      admitted = receiving.tryAcquire(ADMISSION_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (InterruptedException stopping) {
+      Thread.currentThread().interrupt();
+      admitted = false;
+    }
+    if (!admitted) {
+      throw new TooManyWrites();
+    }
+    RevisionReceipt receipt;
+    try {
+      receipt = custody.record(undertakingId, RevisionBodies.parse(RevisionBodies.read(request.getInputStream(), request.getContentLengthLong())));
+    } finally {
+      receiving.release();
+    }
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, Hrefs.artefacts(receipt.undertakingId(), Pin.revision(receipt.revision())))
+        .cacheControl(CacheControl.noStore())
+        .body(Bodies.receipt(receipt));
+  }
+
+  private static boolean isJson(String contentType) {
+    try {
+      MediaType given = MediaType.parseMediaType(contentType);
+      return given.equalsTypeAndSubtype(MediaType.APPLICATION_JSON) && (given.getCharset() == null || StandardCharsets.UTF_8.equals(given.getCharset()));
+    } catch (RuntimeException unreadable) {
+      return false;
+    }
   }
 
   private static String required(String artefact) {

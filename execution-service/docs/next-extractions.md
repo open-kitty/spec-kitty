@@ -64,7 +64,19 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
    replacement) read by identity and revision instead of resolving a surface
    and opening a file.
 4. **Then, and only with a write design, publication.** Core's commit router
-   stays the custodian of writes (Wayfinder R5, Q6). Not in scope here.
+   stays the custodian of writes (Wayfinder R5, Q6) until a caller moves.
+
+   *1 January 2027:* the write design exists (design disposition, D17) and
+   the service implements it behind `--writes`: one commit on a local branch
+   the caller names, by compare-and-swap on the revision it read (contract
+   candidate 0.6.0). It deliberately does not decide placement: the caller
+   names the branch, which for Core is what its placement seam resolves. No
+   Core command writes through it yet. Before one does: Core passes its
+   protected branches at launch (`--protected-ref`, and whether the default
+   branch is open), and decides which direction its performers use, inline
+   content or a working draft (`fromWorkspace`). What the service does not do
+   that Core's commit path does today is listed there under "Limits": no
+   deletion, no hooks, no status or lifecycle bookkeeping beside the commit.
 
 ## What pinning and starting needs (step 1)
 
@@ -130,7 +142,8 @@ the CLI does on a host without Java (ES-8).
 - The placement seam (`mission_runtime`): it decides where a write goes. The
   service's rule for which state is current (design disposition, D9) reads
   history and does not replace it; where the two disagree is a finding to
-  record, not to paper over.
+  record, not to paper over. The service's write operation takes the branch
+  from its caller for the same reason.
 
 ## Questions this raises for Core
 

@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.openkitty.custody.application.port.out.Arrangement;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
+import org.openkitty.custody.application.port.out.MaterialStore;
 import org.openkitty.custody.adapter.out.mission.MissionLayout.DeclaredArtefacts;
 
 /** What the Mission layout reads from repository content it does not control. */
@@ -49,6 +51,43 @@ class MissionLayoutTest {
     assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf(name)).isEmpty());
     assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(kinds.kindOf("a/".repeat(200) + "y")).isEmpty());
     assertThat(kinds("long", "x".repeat(300)).kindOf("x".repeat(300))).isEmpty();
+  }
+
+  @Test
+  void matchingStopsWhenItsBudgetIsSpentAndSaysNoKindRatherThanGoOn() {
+    String pattern = "*" + "a".repeat(100) + "b";
+    Kinds kinds = kinds("slow", pattern, "plain", "spec.md");
+    Arrangement.Budget small = new Arrangement.Budget(1_000);
+    assertThat(kinds.kindOf("a".repeat(250), small)).isEmpty();
+    assertThat(small.spent()).isTrue();
+    // What would be named with a budget is not named without one: not known, which the caller reports as such.
+    assertThat(kinds.kindOf("spec.md", small)).isEmpty();
+    assertThat(kinds.kindOf("spec.md", new Arrangement.Budget())).contains("plain");
+    Arrangement.Budget ample = new Arrangement.Budget();
+    assertThat(kinds.kindOf("a".repeat(250), ample)).isEmpty();
+    assertThat(ample.spent()).isFalse();
+  }
+
+  @Test
+  void aProtectedNameIsProtectedUnderEverySpellingThatFoldsToIt() {
+    // Neither rule reads the store: a name is judged as a name.
+    MaterialStore none =
+        (MaterialStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                MaterialStore.class.getClassLoader(),
+                new Class<?>[] {MaterialStore.class},
+                (proxy, method, arguments) -> {
+                  throw new UnsupportedOperationException(method.getName());
+                });
+    MissionLayout layout = new MissionLayout(none);
+    assertThat(layout.withheld("\u017ftatus.json")).hasValue(MissionLayout.EVENTS_RECORD);
+    assertThat(layout.withheld("STATUS.events.JSONL")).hasValue(MissionLayout.EVENTS_RECORD);
+    assertThat(layout.withheld("status-report.json")).isEmpty();
+    assertThat(layout.notWritable("META.JSON")).hasValue(MissionLayout.UNDERTAKING_RECORD);
+    assertThat(layout.notWritable("meta.j\u017fon")).hasValue(MissionLayout.UNDERTAKING_RECORD);
+    assertThat(layout.notWritable("mi\u017f\u017fion-type/templates/x.md")).hasValue(MissionLayout.RECORDED_DEFINITION);
+    assertThat(layout.notWritable("\uff2dission-Type")).hasValue(MissionLayout.RECORDED_DEFINITION);
+    assertThat(layout.notWritable("mission-types/x.md")).isEmpty();
   }
 
   @Test

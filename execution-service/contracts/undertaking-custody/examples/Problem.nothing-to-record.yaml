@@ -1,0 +1,7 @@
+summary: Output of the service on a scratch repository, 1 January 2027.
+value:
+  type: about:blank
+  title: Conflict
+  status: 409
+  detail: the branch already holds exactly this content; no revision was recorded
+  code: nothing_to_record

@@ -3,10 +3,10 @@ description: >-
   The content of <state-dir>/endpoint.json, which the service publishes when it is ready and
   removes when it stops (LAUNCH.md). It is not a response of any route, so the bundle does not carry
   it. The keys have the names, order and forms of Events' endpoint file, without `storage_dir` (the
-  repository is the store) and with `working_drafts` added last.
+  repository is the store) and with `working_drafts` and `writes` added last.
 type: object
 additionalProperties: false
-required: [schema_version, host, port, token, instance_id, pid, protocol_versions, started_at, contract, working_drafts]
+required: [schema_version, host, port, token, instance_id, pid, protocol_versions, started_at, contract, working_drafts, writes]
 properties:
   schema_version:
     const: 1
@@ -60,3 +60,8 @@ properties:
     description: >-
       Whether this instance was started with `--working-drafts`, so that a launcher can see what it
       started. The API root answers the same as `capabilities.workingDrafts`.
+  writes:
+    type: boolean
+    description: >-
+      Whether this instance was started with `--writes`, so that a launcher can see what it
+      started. The API root answers the same as `capabilities.writes`.

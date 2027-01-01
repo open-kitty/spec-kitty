@@ -52,7 +52,8 @@ import org.openkitty.custody.domain.RefTip;
 
 /**
  * Git as the material store, read with JGit from the repository's common git directory. It needs no checkout and no
- * {@code git} binary, works on a bare repository, and writes nothing: no file, no ref, no lock, no object.
+ * {@code git} binary, works on a bare repository, and writes nothing: no file, no ref, no lock, no object. The one class
+ * that writes is {@link JGitMaterialWriter}, which exists only in a service started with writes.
  */
 public final class JGitMaterialStore implements MaterialStore {
 
@@ -144,7 +145,8 @@ public final class JGitMaterialStore implements MaterialStore {
    * Cuts JGit off from the host's Git configuration. JGit's own reader runs {@code git} to find the system configuration,
    * reads the user's {@code ~/.gitconfig}, and measures a file system's timestamp resolution by creating a probe file in
    * the directory it reads (here: the repository), saving the result under the user's XDG configuration directory. This
-   * service executes nothing and writes nothing outside its state directory, so JGit is given empty in-memory
+   * service executes nothing and, unless it is started with writes, writes nothing outside its state directory; in either
+   * case it takes no identity and no setting from the host. So JGit is given empty in-memory
    * configurations that answer the timestamp question up front, and sees no environment variable. The reader is
    * process-wide, as JGit's is.
    */
@@ -228,8 +230,12 @@ public final class JGitMaterialStore implements MaterialStore {
       Map<String, Path> files = refFiles();
       List<RefTip> tips = new ArrayList<>();
       Set<String> remotes = new LinkedHashSet<>();
+      Set<String> aliases = new TreeSet<>();
       for (Ref ref : repository.getRefDatabase().getRefsByPrefix(HEADS, REMOTES)) {
         String name = ref.getName();
+        if (ref.isSymbolic() && name.startsWith(HEADS)) {
+          aliases.add(name);
+        }
         int remoteEnd = name.startsWith(REMOTES) ? name.indexOf('/', REMOTES.length()) : -1;
         if (remoteEnd > 0) {
           remotes.add(name.substring(REMOTES.length(), remoteEnd));
@@ -274,7 +280,7 @@ public final class JGitMaterialStore implements MaterialStore {
         }
       }
       tips.removeIf(tip -> unreadable.contains(tip.ref()));
-      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), derived().extent);
+      return new Refs(tips, List.copyOf(defaults), defaultRemote, List.copyOf(unreadable), List.copyOf(aliases), derived().extent);
     } catch (IOException e) {
       throw new StoreUnavailable("the refs cannot be read", e);
     }
@@ -587,9 +593,20 @@ public final class JGitMaterialStore implements MaterialStore {
 
   @Override
   public List<WorkingPlace> workingPlaces() {
-    List<WorkingPlace> places = new ArrayList<>();
+    return checkouts().stream().map(Checkout::place).toList();
+  }
+
+  /** A working place with the directory that holds its own {@code HEAD} and index: the git directory, or its entry under {@code worktrees/}. */
+  record Checkout(WorkingPlace place, Path adminDirectory) {}
+
+  Repository repository() {
+    return repository;
+  }
+
+  List<Checkout> checkouts() {
+    List<Checkout> places = new ArrayList<>();
     if (mainWorkingTree != null) {
-      places.add(place(mainWorkingTree, gitDir.resolve(Constants.HEAD)));
+      places.add(new Checkout(place(mainWorkingTree, gitDir.resolve(Constants.HEAD)), gitDir));
     }
     Path linked = gitDir.resolve("worktrees");
     if (Files.isDirectory(linked)) {
@@ -604,7 +621,7 @@ public final class JGitMaterialStore implements MaterialStore {
           Path root = dotGit.getParent();
           // Only a working tree whose own .git file points back at this entry is one of the repository's.
           if (root != null && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) && pointsBack(dotGit, root, entry)) {
-            places.add(place(root, entry.resolve(Constants.HEAD)));
+            places.add(new Checkout(place(root, entry.resolve(Constants.HEAD)), entry));
           }
         }
       } catch (IOException e) {

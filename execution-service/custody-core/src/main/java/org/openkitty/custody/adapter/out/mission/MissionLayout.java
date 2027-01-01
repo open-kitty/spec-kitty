@@ -55,6 +55,10 @@ public final class MissionLayout implements Arrangement {
   static final Set<String> EVENTS_RECORDS = Set.of("status.events.jsonl", "status.json", "mission-events.jsonl");
 
   static final String EVENTS_RECORD = "events_record";
+  /** Why {@code meta.json} is not written as an artefact: it establishes which Mission the directory is. */
+  static final String UNDERTAKING_RECORD = "undertaking_record";
+  /** Why nothing under {@code mission-type/} is: the Mission runs from the definition it recorded at its creation. */
+  static final String RECORDED_DEFINITION = "recorded_definition";
 
   private static final Pattern ULID = Pattern.compile("^[0-9A-HJKMNP-TV-Z]{26}$");
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -211,8 +215,18 @@ public final class MissionLayout implements Arrangement {
 
   @Override
   public Optional<String> withheld(String artefactId) {
-    // Case-insensitively: on a case-insensitive file system STATUS.JSON names the same file.
-    return EVENTS_RECORDS.contains(artefactId.toLowerCase(java.util.Locale.ROOT)) ? Optional.of(EVENTS_RECORD) : Optional.empty();
+    // Under every spelling that folds to the name: on a case-insensitive file system STATUS.JSON names the same file.
+    return EVENTS_RECORDS.contains(Eligibility.foldedForRules(artefactId)) ? Optional.of(EVENTS_RECORD) : Optional.empty();
+  }
+
+  @Override
+  public Optional<String> notWritable(String artefactId) {
+    // Under every spelling that folds to the name, as withheld: META.JSON names the record on a file system that folds case.
+    String name = Eligibility.foldedForRules(artefactId);
+    if (name.equals(RECORD)) {
+      return Optional.of(UNDERTAKING_RECORD);
+    }
+    return name.equals(DEFINITION_DIR) || name.startsWith(DEFINITION_DIR + "/") ? Optional.of(RECORDED_DEFINITION) : Optional.empty();
   }
 
   @Override
@@ -341,8 +355,8 @@ public final class MissionLayout implements Arrangement {
     /** A glob over an artefact id, in segments. */
     private record Glob(String[] pattern) implements Matcher {
       @Override
-      public boolean matches(String artefactId) {
-        return DeclaredArtefacts.matches(pattern, artefactId.split("/", -1));
+      public boolean matches(String artefactId, Budget budget) {
+        return budget.spend(artefactId.length() + 1L) && DeclaredArtefacts.matches(pattern, artefactId.split("/", -1), budget);
       }
     }
 
@@ -426,25 +440,37 @@ public final class MissionLayout implements Arrangement {
     }
 
     @Override
-    public Optional<String> kindOf(String artefactId) {
-      return declared.stream().filter(entry -> entry.matcher().matches(artefactId)).map(Declared::key).findFirst();
+    public Optional<String> kindOf(String artefactId, Budget budget) {
+      for (Declared entry : declared) {
+        if (entry.matcher().matches(artefactId, budget)) {
+          return Optional.of(entry.key());
+        }
+        if (budget.spent()) {
+          break; // not known, which is not "no kind": the answer says null for this artefact and those after it
+        }
+      }
+      return Optional.empty();
     }
 
     /**
      * A glob over path segments: a {@code **} segment matches any number of segments, a {@code *} within a segment any
      * run of characters. The pattern is repository content, so it is matched with the two-pointer algorithm (one
-     * remembered star, no recursion, no regular expression): time is bounded by pattern length times path length.
+     * remembered star, no recursion, no regular expression): time is bounded by pattern length times path length. Every
+     * step is charged to the budget of the answer that asks; when it is spent the answer is false.
      */
-    static boolean matches(String[] pattern, String[] path) {
+    static boolean matches(String[] pattern, String[] path, Budget budget) {
       int p = 0;
       int s = 0;
       int star = -1;
       int resume = 0;
       while (s < path.length) {
+        if (!budget.spend(1)) {
+          return false;
+        }
         if (p < pattern.length && pattern[p].equals("**")) {
           star = p++;
           resume = s;
-        } else if (p < pattern.length && segmentMatches(pattern[p], path[s])) {
+        } else if (p < pattern.length && segmentMatches(pattern[p], path[s], budget)) {
           p++;
           s++;
         } else if (star >= 0) {
@@ -457,15 +483,18 @@ public final class MissionLayout implements Arrangement {
       while (p < pattern.length && pattern[p].equals("**")) {
         p++;
       }
-      return p == pattern.length;
+      return p == pattern.length && !budget.spent();
     }
 
-    private static boolean segmentMatches(String pattern, String text) {
+    private static boolean segmentMatches(String pattern, String text, Budget budget) {
       int p = 0;
       int t = 0;
       int star = -1;
       int resume = 0;
       while (t < text.length()) {
+        if (!budget.spend(1)) {
+          return false;
+        }
         if (p < pattern.length() && pattern.charAt(p) == '*') {
           star = p++;
           resume = t;

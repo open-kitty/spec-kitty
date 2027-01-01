@@ -1,0 +1,40 @@
+title: RevisionReceipt
+description: >-
+  A revision that was recorded: the branch is at `revision`, whose parent is `previousRevision`.
+  Relations: `undertaking`, and `artefacts` (the undertaking's artefacts at the new revision).
+type: object
+additionalProperties: false
+required: [undertakingId, ref, revision, previousRevision, committedAt, artefacts, workingPlaces, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking the revision is of.
+  ref:
+    type: string
+    description: The branch the revision was recorded on, as the request named it.
+  revision:
+    $ref: RevisionId.yaml
+    description: The new commit, now the tip of `ref`.
+  previousRevision:
+    $ref: RevisionId.yaml
+    description: The commit the branch was at, the request's `expectedRevision`; the parent of `revision`.
+  committedAt:
+    type: string
+    format: date-time
+    description: When the commit was made, by the service's clock.
+  artefacts:
+    type: array
+    items:
+      $ref: RecordedArtefact.yaml
+    description: The artefacts of the request, in its order.
+  workingPlaces:
+    type: array
+    items:
+      $ref: WorkingPlaceOutcome.yaml
+    description: >-
+      Each working place that had `ref` checked out, with what became of the files of the artefacts
+      the revision changed. Empty when no working place has the branch checked out. A working place
+      on another branch, or with a detached head, is never touched and not listed.
+  _links:
+    $ref: Links.yaml
+    description: '`undertaking` and `artefacts`, the latter pinned to the new revision.'

@@ -1,0 +1,10 @@
+description: >-
+  `too_many_writes`: more revisions are being received at once than the service takes (two). This
+  one was not read and nothing was written; try again.
+content:
+  application/problem+json:
+    schema:
+      $ref: ../schemas/Problem.yaml
+    examples:
+      too-many-writes:
+        $ref: ../examples/Problem.too-many-writes.yaml

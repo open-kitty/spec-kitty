@@ -343,4 +343,178 @@ public final class Model {
       expectations = List.copyOf(expectations);
     }
   }
+
+  // ------------------------------------------------------------------------------------------------------------------
+  // Recording a revision (a service started with writes)
+  // ------------------------------------------------------------------------------------------------------------------
+
+  /** Who a revision is recorded for. Asserted by the caller and recorded as given; the service verifies neither. */
+  public record Author(String name, String email) {
+    public Author {
+      Objects.requireNonNull(name, "name");
+      Objects.requireNonNull(email, "email");
+    }
+  }
+
+  /**
+   * One artefact of a revision to record: its whole new content, given inline, or taken from the working draft of the
+   * request's working place ({@code fromWorkspace}); exactly one of the two.
+   */
+  public record ArtefactWrite(String artefactId, Optional<String> content, boolean fromWorkspace) {
+    public ArtefactWrite {
+      Objects.requireNonNull(artefactId, "artefactId");
+      Objects.requireNonNull(content, "content");
+    }
+  }
+
+  /**
+   * A revision to record on a local branch: one commit whose parent is {@code expectedRevision}, the tip the consumer read.
+   * The consumer names the branch; the service does not decide where an undertaking's material belongs.
+   */
+  public record RevisionRequest(
+      String ref, String expectedRevision, String message, Optional<String> body, Author author, Optional<String> workspace, OnDraft onDraft, List<ArtefactWrite> changes) {
+    public RevisionRequest {
+      Objects.requireNonNull(onDraft, "onDraft");
+      Objects.requireNonNull(ref, "ref");
+      Objects.requireNonNull(expectedRevision, "expectedRevision");
+      Objects.requireNonNull(message, "message");
+      Objects.requireNonNull(body, "body");
+      Objects.requireNonNull(author, "author");
+      Objects.requireNonNull(workspace, "workspace");
+      changes = List.copyOf(changes);
+    }
+  }
+
+  /** What a recorded revision did to one artefact of the request. */
+  public enum Recorded implements Wire {
+    ADDED("added"),
+    MODIFIED("modified"),
+    /** The branch already held exactly this content; the revision did not touch it. */
+    UNCHANGED("unchanged");
+
+    private final String wire;
+
+    Recorded(String wire) {
+      this.wire = wire;
+    }
+
+    @Override
+    public String wire() {
+      return wire;
+    }
+  }
+
+  /** What became of an artefact's file in a working place that has the written branch checked out. */
+  public enum Brought implements Wire {
+    /** The file was as the previous revision had it and now holds the new content. */
+    UPDATED("updated"),
+    /** The file already held the new content (a draft that was published). */
+    UNCHANGED("unchanged"),
+    /** The file, or what is staged for it, differed from the previous revision and was left alone: it is a draft against the new one. */
+    LEFT_AS_DRAFT("left_as_draft"),
+    /** The working place does not have the file checked out (a sparse checkout, or nothing checked out at all). */
+    NOT_CHECKED_OUT("not_checked_out"),
+    /** The revision is recorded and the working place could not be brought along. */
+    NOT_UPDATED("not_updated");
+
+    private final String wire;
+
+    Brought(String wire) {
+      this.wire = wire;
+    }
+
+    @Override
+    public String wire() {
+      return wire;
+    }
+  }
+
+  public record RecordedArtefact(String artefactId, String contentHash, long size, Recorded change) {
+    public RecordedArtefact {
+      Objects.requireNonNull(artefactId, "artefactId");
+      Objects.requireNonNull(contentHash, "contentHash");
+      Objects.requireNonNull(change, "change");
+    }
+  }
+
+  public record BroughtArtefact(String artefactId, Brought outcome) {
+    public BroughtArtefact {
+      Objects.requireNonNull(artefactId, "artefactId");
+      Objects.requireNonNull(outcome, "outcome");
+    }
+  }
+
+  /** A working place that has the written branch checked out, and what became of each artefact the revision changed. */
+  public record BroughtPlace(String workspaceId, List<BroughtArtefact> artefacts) {
+    public BroughtPlace {
+      Objects.requireNonNull(workspaceId, "workspaceId");
+      artefacts = List.copyOf(artefacts);
+    }
+  }
+
+  /**
+   * What a write does when a working place that has the branch checked out holds, for an artefact the write changes, a
+   * working file or a staged entry that is neither the previous revision's content nor the new one.
+   */
+  public enum OnDraft implements Wire {
+    /** Nothing is written; the answer names the working places and the artefacts. */
+    REFUSE("refuse"),
+    /** The revision is recorded and the draft is left where it is, knowingly. */
+    LEAVE("leave");
+
+    private final String wire;
+
+    OnDraft(String wire) {
+      this.wire = wire;
+    }
+
+    @Override
+    public String wire() {
+      return wire;
+    }
+  }
+
+  /** The artefacts of a refused write that one working place holds a draft of. */
+  public record DraftConflict(String workspaceId, List<String> artefacts) {
+    public DraftConflict {
+      Objects.requireNonNull(workspaceId, "workspaceId");
+      artefacts = List.copyOf(artefacts);
+    }
+  }
+
+  /** A revision that was recorded. It exists whatever {@code workingPlaces} says. */
+  public record RevisionReceipt(
+      String undertakingId, String ref, String revision, String previousRevision, String committedAt, List<RecordedArtefact> artefacts, List<BroughtPlace> workingPlaces) {
+    public RevisionReceipt {
+      Objects.requireNonNull(undertakingId, "undertakingId");
+      Objects.requireNonNull(ref, "ref");
+      Objects.requireNonNull(revision, "revision");
+      Objects.requireNonNull(previousRevision, "previousRevision");
+      Objects.requireNonNull(committedAt, "committedAt");
+      artefacts = List.copyOf(artefacts);
+      workingPlaces = List.copyOf(workingPlaces);
+    }
+  }
+
+  /**
+   * Where this instance accepts a revision: nowhere when it was started without writes, else on every local branch that is
+   * not protected. Read with the refs, so it holds for one answer.
+   */
+  public record WriteTargets(boolean enabled, java.util.Set<String> protectedRefs) {
+
+    public static final WriteTargets NONE = new WriteTargets(false, java.util.Set.of());
+
+    public WriteTargets {
+      protectedRefs = java.util.Set.copyOf(protectedRefs);
+    }
+
+    public boolean accepts(String ref) {
+      return enabled && ref.startsWith("refs/heads/") && !protectedRefs.contains(ref);
+    }
+
+    /** Committed material read from a local branch that is not protected; a revision or a working place names no branch to write. */
+    public boolean accepts(Source source) {
+      return source.state() == MaterialState.COMMITTED && source.ref().filter(this::accepts).isPresent();
+    }
+  }
 }

@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.openkitty.custody.application.port.out.Arrangement.Budget;
 import org.openkitty.custody.application.port.out.Arrangement.Declared;
 import org.openkitty.custody.application.port.out.Arrangement.Definition;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
@@ -67,11 +68,40 @@ import org.openkitty.custody.application.port.out.MaterialStore.Entry;
 import org.openkitty.custody.application.port.out.MaterialStore.EntryKind;
 import org.openkitty.custody.application.port.out.MaterialStore.MaterialMissing;
 import org.openkitty.custody.application.port.out.MaterialStore.Refs;
+import org.openkitty.custody.application.port.out.MaterialWriter;
+import org.openkitty.custody.application.port.out.MaterialWriter.PathWrite;
+import org.openkitty.custody.application.port.out.MaterialWriter.Place;
+import org.openkitty.custody.application.port.out.MaterialWriter.Staged;
+import org.openkitty.custody.application.port.out.MaterialWriter.Write;
+import org.openkitty.custody.application.port.out.MaterialWriter.Written;
+import org.openkitty.custody.application.port.out.WorkingFiles;
+import org.openkitty.custody.application.port.out.WorkingFiles.Previous;
+import org.openkitty.custody.domain.Model.ArtefactWrite;
+import org.openkitty.custody.domain.Model.Author;
+import org.openkitty.custody.domain.Model.Brought;
+import org.openkitty.custody.domain.Model.DraftConflict;
+import org.openkitty.custody.domain.Model.OnDraft;
+import org.openkitty.custody.domain.Model.BroughtArtefact;
+import org.openkitty.custody.domain.Model.BroughtPlace;
+import org.openkitty.custody.domain.Model.Recorded;
+import org.openkitty.custody.domain.Model.RecordedArtefact;
+import org.openkitty.custody.domain.Model.RevisionReceipt;
+import org.openkitty.custody.domain.Model.RevisionRequest;
+import org.openkitty.custody.domain.Model.WriteTargets;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Collection;
+import java.util.HexFormat;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Read-only undertaking custody: which undertakings the store holds, which artefacts each holds, what an artefact says now
- * or at a revision, and which revisions it has. Refs are read again on every request; only data keyed by an object id is
- * kept between requests (D10).
+ * Undertaking custody: which undertakings the store holds, which artefacts each holds, what an artefact says now or at a
+ * revision, and which revisions it has. Refs are read again on every request; only data keyed by an object id is kept
+ * between requests (D10).
+ *
+ * <p>Everything here reads, but {@link #record}. Constructed without a writer, as a service started without writes is,
+ * that method refuses and nothing in this class can change the store or a working place.
  */
 public final class Custody implements UndertakingCustody {
 
@@ -87,11 +117,37 @@ public final class Custody implements UndertakingCustody {
   private final Lru<String, BlobFacts> blobFacts = new Lru<>(50_000);
   private final Lru<String, List<Artefact>> listings = new Lru<>(2_000);
   private final Lru<String, Expected> expected = new Lru<>(2_000);
+  private final Optional<Writing> writing;
+  /** One write at a time: the tip that is compared is the tip that is replaced. */
+  private final ReentrantLock oneWrite = new ReentrantLock();
 
+  /**
+   * What a service started with writes writes with, and the launcher's policy for it.
+   *
+   * @param defaultBranchWritable whether the launcher opened the default branch: nothing is then protected but what it names.
+   *     When not, the default branch is protected, and where it cannot be told which branch that is, every branch is
+   * @param protectedRefs the full names of the local branches the launcher protects besides
+   * @param recordedBy how the service names itself in the trailer of every commit it records
+   */
+  public record Writing(MaterialWriter writer, WorkingFiles files, boolean defaultBranchWritable, Set<String> protectedRefs, String recordedBy) {
+    public Writing {
+      Objects.requireNonNull(writer, "writer");
+      Objects.requireNonNull(files, "files");
+      protectedRefs = Set.copyOf(protectedRefs);
+      Objects.requireNonNull(recordedBy, "recordedBy");
+    }
+  }
+
+  /** Custody that reads only: every write is refused with {@code writes_disabled}. */
   public Custody(MaterialStore store, Arrangement arrangement, WorkingTrees workingTrees) {
+    this(store, arrangement, workingTrees, Optional.empty());
+  }
+
+  public Custody(MaterialStore store, Arrangement arrangement, WorkingTrees workingTrees, Optional<Writing> writing) {
     this.store = Objects.requireNonNull(store, "store");
     this.arrangement = Objects.requireNonNull(arrangement, "arrangement");
     this.workingPlaces = Objects.requireNonNull(workingTrees, "workingTrees");
+    this.writing = Objects.requireNonNull(writing, "writing").filter(given -> given.writer().enabled());
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -110,6 +166,8 @@ public final class Custody implements UndertakingCustody {
     final Map<String, Set<String>> contested;
     /** By ref, the directories whose record is there and cannot be understood. */
     final Map<String, Set<String>> unidentified;
+    /** The local branches that are another name for a branch. */
+    final Set<String> aliases;
     final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     final Map<String, Boolean> reachable = new ConcurrentHashMap<>();
 
@@ -120,6 +178,7 @@ public final class Custody implements UndertakingCustody {
       this.unreadable = unreadable;
       this.contested = contested;
       this.unidentified = unidentified;
+      this.aliases = Set.copyOf(refs.aliases());
       this.newestFirst = states.keySet().stream().sorted(Comparator.reverseOrder()).toList();
     }
 
@@ -185,7 +244,7 @@ public final class Custody implements UndertakingCustody {
 
   private Snapshot snapshot() {
     Refs read = store.refs();
-    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.unreadable(), read.historyExtent());
+    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.unreadable(), read.aliases(), read.historyExtent());
     return snapshots
         .peek(refs)
         .orElseGet(
@@ -517,11 +576,9 @@ public final class Custody implements UndertakingCustody {
     }
     Origin origin = origin(undertakingId, selector);
     String treeId = origin.located().treeId();
-    // A listing that could not read one of its blobs is not kept: the object may be supplied later.
-    List<Artefact> artefacts = listings.peek(treeId).orElseGet(() -> committedArtefacts(treeId));
-    if (allAccessible(artefacts)) {
-      listings.put(treeId, artefacts);
-    }
+    // A listing that could not read one of its blobs is not kept: the object may be supplied later. Asked for many times at
+    // once it is computed once: what it costs is decided by repository content.
+    List<Artefact> artefacts = listings.once(treeId, this::committedArtefacts, Custody::allAccessible);
     return new ArtefactListing(undertakingId, origin.source(), artefacts);
   }
 
@@ -531,6 +588,7 @@ public final class Custody implements UndertakingCustody {
 
   private List<Artefact> committedArtefacts(String undertakingTreeId) {
     Kinds kinds = arrangement.kindsOf(undertakingTreeId);
+    Budget matching = new Budget();
     List<Artefact> artefacts = new ArrayList<>();
     for (Entry leaf : store.leaves(undertakingTreeId)) {
       if (leaf.kind() != EntryKind.FILE || !eligible(leaf.name())) {
@@ -539,7 +597,7 @@ public final class Custody implements UndertakingCustody {
       BlobFacts facts = facts(leaf.id());
       artefacts.add(
           new Artefact(
-              leaf.name(), kinds.kindOf(leaf.name()), Eligibility.mediaType(leaf.name()), facts.size(), facts.contentHash(), facts.unreadable(), Optional.empty()));
+              leaf.name(), kinds.kindOf(leaf.name(), matching), Eligibility.mediaType(leaf.name()), facts.size(), facts.contentHash(), facts.unreadable(), Optional.empty()));
     }
     return List.copyOf(artefacts);
   }
@@ -570,6 +628,7 @@ public final class Custody implements UndertakingCustody {
   private List<Artefact> workingArtefacts(Held held) {
     Kinds kinds = held.committed().map(located -> arrangement.kindsOf(located.treeId())).orElse(Kinds.NONE);
     Map<String, Entry> committed = committedLeaves(held);
+    Budget matching = new Budget();
     List<Artefact> artefacts = new ArrayList<>();
     for (DiskFile file : workingPlaces.files(held)) {
       if (!eligible(file.artefactId())) {
@@ -578,7 +637,7 @@ public final class Custody implements UndertakingCustody {
       artefacts.add(
           new Artefact(
               file.artefactId(),
-              kinds.kindOf(file.artefactId()),
+              kinds.kindOf(file.artefactId(), matching),
               Eligibility.mediaType(file.artefactId()),
               file.size(),
               file.contentHash(),
@@ -640,7 +699,7 @@ public final class Custody implements UndertakingCustody {
       throw workingPlaces.enabled() ? CustodyException.of(Code.SELECTOR_CONFLICT, "expectations are read from committed material; a workspace has none") : WorkingTrees.disabled();
     }
     Origin origin = origin(undertakingId, selector);
-    Expected answer = expected.get(origin.located().treeId(), this::expectedOf);
+    Expected answer = expected.once(origin.located().treeId(), this::expectedOf, any -> true);
     return new ExpectationListing(undertakingId, arrangement.name(), origin.source(), answer.definition(), answer.expectations());
   }
 
@@ -658,9 +717,20 @@ public final class Custody implements UndertakingCustody {
     }
     List<String> byId = files.keySet().stream().sorted().toList();
     List<Expectation> expectations = new ArrayList<>();
+    // One budget for the whole answer. When it is spent, what a declaration holds beyond what was found is not known: it is
+    // reported as truncated, for that declaration and every one after it, never as "holds nothing more".
+    Budget matching = new Budget();
     for (Declared declared : definition.declared()) {
-      List<String> held = byId.stream().filter(declared.matcher()::matches).limit(Expectation.MAX_HELD + 1L).toList();
-      boolean truncated = held.size() > Expectation.MAX_HELD;
+      List<String> held = new ArrayList<>();
+      boolean truncated = matching.spent();
+      for (int i = 0; i < byId.size() && !truncated; i++) {
+        boolean named = declared.matcher().matches(byId.get(i), matching);
+        if (matching.spent() || (named && held.size() == Expectation.MAX_HELD)) {
+          truncated = true;
+        } else if (named) {
+          held.add(byId.get(i));
+        }
+      }
       expectations.add(
           new Expectation(
               declared.key(),
@@ -670,7 +740,7 @@ public final class Custody implements UndertakingCustody {
               declared.step(),
               declared.direction(),
               declared.template().filter(template -> files.containsKey(template) && servable(files.get(template))),
-              truncated ? held.subList(0, Expectation.MAX_HELD) : held,
+              held,
               truncated));
     }
     return new Expected(Optional.of(new DefinitionRecord(definition.id(), definition.artefactId(), files.containsKey(definition.artefactId()), definition.provenance())), expectations);
@@ -779,6 +849,403 @@ public final class Custody implements UndertakingCustody {
     Snapshot snapshot = snapshot();
     if (!UNDERTAKING_ID.matcher(undertakingId).matches() || (!snapshot.states.containsKey(undertakingId) && workingPlaces.holding(undertakingId).isEmpty())) {
       throw notHeld(snapshot, undertakingId);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------
+  // Recording a revision
+  // ------------------------------------------------------------------------------------------------------------------
+
+  static final int MAX_CHANGES = 64;
+  static final int MAX_SUMMARY = 200;
+  static final int MAX_BODY = 4096;
+  static final int MAX_AUTHOR_NAME = 128;
+  static final int MAX_AUTHOR_EMAIL = 254;
+  private static final String LOCAL_BRANCHES = "refs/heads/";
+  private static final String REMOTE_BRANCHES = "refs/remotes/";
+  private static final String TRAILER = "Recorded-By";
+  private static final Pattern TRAILER_LINE = Pattern.compile("^[A-Za-z0-9-]+: \\S.*$");
+  private static final System.Logger LOG = System.getLogger(Custody.class.getName());
+
+  @Override
+  public boolean writes() {
+    return writing.isPresent();
+  }
+
+  @Override
+  public WriteTargets writeTargets() {
+    if (writing.isEmpty()) {
+      return WriteTargets.NONE;
+    }
+    Refs refs = store.refs();
+    WriteTargets targets = targets(writing.get(), refs.defaultBranchRefs());
+    // Another name for a branch is never written: no way of recording is offered from it.
+    Set<String> refused = new HashSet<>(targets.protectedRefs());
+    refused.addAll(refs.aliases());
+    return new WriteTargets(targets.enabled(), refused);
+  }
+
+  /**
+   * The default branch is the launching consumer's to open; until it does, its local name is protected. A service that was
+   * not told to open it and cannot tell which branch it is protects every branch: it accepts a revision nowhere.
+   */
+  private static WriteTargets targets(Writing writing, Collection<String> defaultBranchRefs) {
+    Set<String> protectedRefs = new HashSet<>(writing.protectedRefs());
+    if (!writing.defaultBranchWritable()) {
+      if (!defaultBranchKnown(defaultBranchRefs)) {
+        return WriteTargets.NONE;
+      }
+      defaultBranchRefs.stream().filter(ref -> ref.startsWith(LOCAL_BRANCHES)).forEach(protectedRefs::add);
+    }
+    return new WriteTargets(true, protectedRefs);
+  }
+
+  private static boolean defaultBranchKnown(Collection<String> defaultBranchRefs) {
+    return defaultBranchRefs.stream().anyMatch(ref -> ref.startsWith(LOCAL_BRANCHES));
+  }
+
+  /** One artefact of a request, with everything the write and its receipt need, established before anything is written. */
+  private record Prepared(String artefactId, String path, byte[] bytes, Recorded change, Optional<Previous> previous, boolean fromWorkspace) {}
+
+  @Override
+  public RevisionReceipt record(String undertakingId, RevisionRequest request) {
+    Writing with = writing.orElseThrow(MaterialWriter::disabled);
+    wellFormed(request);
+    oneWrite.lock();
+    try {
+      return record(with, undertakingId, request);
+    } finally {
+      oneWrite.unlock();
+    }
+  }
+
+  private RevisionReceipt record(Writing with, String undertakingId, RevisionRequest request) {
+    String ref = request.ref();
+    Snapshot snapshot = snapshot();
+    if (!with.defaultBranchWritable() && !defaultBranchKnown(snapshot.standing.defaultBranchRefs())) {
+      // Asked now, not when the service started: what says which branch is the default can be removed while it runs.
+      throw CustodyException.of(
+          Code.REF_PROTECTED,
+          "this service protects the repository's default branch and cannot tell which branch that is (no remote says so), so it writes to no branch."
+              + " Make the default branch known (for example: git remote set-head origin --auto), or start the service with --write-default-branch and name"
+              + " each branch to protect with --protected-ref");
+    }
+    if (!targets(with, snapshot.standing.defaultBranchRefs()).accepts(ref)) {
+      throw CustodyException.of(Code.REF_PROTECTED, "the branch is protected: this service was started not to write to it");
+    }
+    Origin origin = atRef(snapshot, undertakingId, ref);
+    String tip = origin.source().revision();
+    if (!tip.equals(request.expectedRevision())) {
+      throw CustodyException.conflict(tip);
+    }
+    Optional<Held> place = request.workspace().map(workspaceId -> workspace(undertakingId, workspaceId));
+    if (place.filter(held -> !(held.place().branch().filter(ref::equals).isPresent() && held.place().head().filter(tip::equals).isPresent())).isPresent()) {
+      throw CustodyException.of(Code.WORKSPACE_NOT_ON_REF, "the working place does not have that branch checked out");
+    }
+
+    List<Prepared> prepared = new ArrayList<>();
+    for (ArtefactWrite change : request.changes()) {
+      prepared.add(prepare(origin.located(), change, place));
+    }
+    List<Prepared> changed = prepared.stream().filter(artefact -> artefact.change() != Recorded.UNCHANGED).toList();
+    if (changed.isEmpty()) {
+      throw CustodyException.of(Code.NOTHING_TO_RECORD, "the branch already holds exactly this content; no revision was recorded");
+    }
+
+    Written written;
+    try {
+      written =
+          with.writer()
+              .record(
+                  new Write(
+                      ref,
+                      tip,
+                      message(request.message(), request.body(), with.recordedBy()),
+                      request.author().name(),
+                      request.author().email(),
+                      changed.stream().map(artefact -> new PathWrite(artefact.path(), artefact.bytes())).toList()),
+                  places -> beforeMove(with.files(), places, changed, request));
+    } catch (MaterialWriter.Refused refused) {
+      throw switch (refused.why()) {
+        case STORE_BUSY -> CustodyException.of(Code.STORE_BUSY, "the branch could not be locked or written, or the repository took no new object; nothing was recorded. Try again");
+        case TIP_MOVED ->
+            refused.currentTip().map(CustodyException::conflict).orElseGet(() -> CustodyException.of(Code.REF_NOT_FOUND, "the branch is gone; nothing was written"));
+        case NOT_A_BRANCH -> CustodyException.of(Code.REF_NOT_WRITABLE, "the name is another name for a branch, or the branch is gone; nothing was written");
+        case PLACE_BUSY ->
+            CustodyException.of(
+                Code.WORKING_PLACE_BUSY,
+                "a working place that has the branch checked out is being changed (its index is locked, or a merge, cherry-pick, revert, bisect or rebase is under way),"
+                    + " or has an index this service cannot read; nothing was written");
+        case NAME_UNSAFE -> CustodyException.of(Code.ARTEFACT_INVALID, "a new artefact's name is one Git or a file system confuses with another; nothing was written");
+        case NOT_A_FILE -> CustodyException.refused(Eligibility.NOT_A_FILE);
+      };
+    }
+
+    // The revision exists. Nothing below can make it less so: what cannot be brought along is told, not thrown.
+    List<BroughtPlace> places = new ArrayList<>();
+    for (Place checkedOut : written.places()) {
+      try {
+        places.add(bring(with.files(), checkedOut, changed));
+      } catch (Throwable failed) {
+        LOG.log(System.Logger.Level.ERROR, "a revision was recorded and a working place could not be brought along: {0}", failed.getClass().getName());
+        places.add(new BroughtPlace(UNNAMED_PLACE, changed.stream().map(artefact -> new BroughtArtefact(artefact.artefactId(), Brought.NOT_UPDATED)).toList()));
+      }
+    }
+    return new RevisionReceipt(
+        undertakingId,
+        ref,
+        written.commit(),
+        tip,
+        instant(written.committedAtEpochSecond()),
+        prepared.stream().map(artefact -> new RecordedArtefact(artefact.artefactId(), Eligibility.sha256(artefact.bytes()), artefact.bytes().length, artefact.change())).toList(),
+        places);
+  }
+
+  private static final String UNNAMED_PLACE = "0000000000000000";
+
+  private static String workspaceIdOf(WorkingFiles files, Place place) {
+    try {
+      return files.workspaceId(place.root());
+    } catch (RuntimeException unnamed) {
+      return UNNAMED_PLACE;
+    }
+  }
+
+  /**
+   * The last look before the branch moves, with the index of every working place on the branch held. A working place that
+   * holds a draft of a changed artefact would, after the move, show that draft as a change against the new revision, and
+   * committing there would put it over what was recorded. So unless the request says {@code onDraft: leave} the write is
+   * refused and names the drafts. A place whose files cannot be looked at, or cannot be written on this platform at all,
+   * refuses the write either way: its files could only be left stale.
+   */
+  private static void beforeMove(WorkingFiles files, List<Place> places, List<Prepared> changed, RevisionRequest request) {
+    List<DraftConflict> conflicts = new ArrayList<>();
+    for (Place place : places) {
+      if (place.paths().values().stream().allMatch(Staged.NO_INDEX::equals)) {
+        continue; // nothing is checked out there
+      }
+      if (!files.supported()) {
+        throw CustodyException.of(
+            Code.WORKING_PLACE_BUSY,
+            "a working place has the branch checked out and this platform cannot write working files safely, so its files would be left stale; nothing was written."
+                + " Record on a branch no working place has checked out");
+      }
+      String workspaceId = workspaceIdOf(files, place);
+      boolean publishedFromHere = request.workspace().filter(workspaceId::equals).isPresent();
+      List<String> drafts = new ArrayList<>();
+      for (Prepared artefact : changed) {
+        Staged staged = place.paths().getOrDefault(artefact.path(), Staged.NO_INDEX);
+        if (staged == Staged.OTHER_LEFT) {
+          // Something else is staged. When the request publishes this place's own working file, that is its author's doing.
+          if (!(publishedFromHere && artefact.fromWorkspace())) {
+            drafts.add(artefact.artefactId());
+          }
+          continue;
+        }
+        boolean draft =
+            switch (files.inspect(place.root(), artefact.path(), artefact.previous(), artefact.bytes())) {
+              case CLEAN, HOLDS_NEW -> false;
+              // Gone where the previous revision had it is a deletion someone made; not so where the place does not check it out.
+              case ABSENT -> staged == Staged.NEW_CONTENT && artefact.previous().isPresent();
+              case DRAFT -> true;
+              case UNREADABLE ->
+                  throw CustodyException.of(Code.WORKING_PLACE_BUSY, "a working file of a working place that has the branch checked out cannot be read; nothing was written");
+            };
+        if (draft) {
+          drafts.add(artefact.artefactId());
+        }
+      }
+      if (!drafts.isEmpty()) {
+        conflicts.add(new DraftConflict(workspaceId, drafts));
+      }
+    }
+    if (!conflicts.isEmpty() && request.onDraft() == OnDraft.REFUSE) {
+      throw CustodyException.draftConflict(conflicts);
+    }
+  }
+
+  private static BroughtPlace bring(WorkingFiles files, Place checkedOut, List<Prepared> changed) {
+    String workspaceId = workspaceIdOf(files, checkedOut);
+    List<BroughtArtefact> artefacts = new ArrayList<>();
+    for (Prepared artefact : changed) {
+      Brought outcome;
+      try {
+        outcome =
+            switch (checkedOut.paths().getOrDefault(artefact.path(), Staged.NOT_WRITTEN)) {
+              case NEW_CONTENT -> files.bring(checkedOut.root(), artefact.path(), artefact.previous(), artefact.bytes());
+              // Not checked out, and a file is there all the same that is neither content: it is told as the draft it is.
+              case NEW_CONTENT_NOT_CHECKED_OUT ->
+                  files.inspect(checkedOut.root(), artefact.path(), artefact.previous(), artefact.bytes()) == WorkingFiles.Standing.DRAFT
+                      ? Brought.LEFT_AS_DRAFT
+                      : Brought.NOT_CHECKED_OUT;
+              case NO_INDEX -> Brought.NOT_CHECKED_OUT;
+              case OTHER_LEFT -> Brought.LEFT_AS_DRAFT;
+              case NOT_WRITTEN -> Brought.NOT_UPDATED;
+            };
+      } catch (Throwable failed) {
+        LOG.log(System.Logger.Level.ERROR, "a revision was recorded and a working file could not be brought along: {0}", failed.getClass().getName());
+        outcome = Brought.NOT_UPDATED;
+      }
+      if (outcome == Brought.NOT_UPDATED) {
+        // No path and no name: they are the host's and the repository's.
+        LOG.log(System.Logger.Level.WARNING, "a revision was recorded and working place {0} could not be brought along for one artefact", workspaceId);
+      }
+      artefacts.add(new BroughtArtefact(artefact.artefactId(), outcome));
+    }
+    return new BroughtPlace(workspaceId, artefacts);
+  }
+
+  /** The request's form and bounds, before anything of the repository is read. */
+  private void wellFormed(RevisionRequest request) {
+    String ref = request.ref();
+    if (ref.startsWith(REMOTE_BRANCHES) && ref.length() <= MAX_REF_LENGTH) {
+      throw CustodyException.of(Code.REF_NOT_WRITABLE, "a remote-tracking branch says what a remote holds; this service writes local branches only");
+    }
+    if (ref.length() > MAX_REF_LENGTH || !ref.startsWith(LOCAL_BRANCHES)) {
+      throw CustodyException.of(Code.REF_INVALID, "a ref to write is the full name of a local branch: refs/heads/...");
+    }
+    if (!REVISION_ID.matcher(request.expectedRevision()).matches()) {
+      throw CustodyException.of(Code.REVISION_INVALID, "expectedRevision is a full 40-character commit id");
+    }
+    line("message", request.message(), MAX_SUMMARY);
+    request.body().ifPresent(Custody::body);
+    Author author = request.author();
+    line("author.name", author.name(), MAX_AUTHOR_NAME);
+    line("author.email", author.email(), MAX_AUTHOR_EMAIL);
+    if ((author.name() + author.email()).chars().anyMatch(c -> c == '<' || c == '>') || author.email().chars().anyMatch(Character::isWhitespace)) {
+      throw invalid("author.name and author.email hold no < or >, and the address no blank");
+    }
+    if (request.workspace().isPresent()) {
+      requireWorkingDrafts();
+    }
+    List<ArtefactWrite> changes = request.changes();
+    if (changes.isEmpty() || changes.size() > MAX_CHANGES) {
+      throw invalid("changes holds 1 to " + MAX_CHANGES + " artefacts");
+    }
+    Set<String> named = new HashSet<>();
+    for (ArtefactWrite change : changes) {
+      if (change.content().isPresent() == change.fromWorkspace()) {
+        throw invalid("a change gives its content or says fromWorkspace: true, and not both");
+      }
+      if (change.fromWorkspace() && request.workspace().isEmpty()) {
+        throw invalid("fromWorkspace needs the request to name a workspace");
+      }
+      String id = change.artefactId();
+      requireEligible(id);
+      if (id.chars().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT)) {
+        throw CustodyException.of(Code.ARTEFACT_INVALID, "an artefact id to write holds no control or formatting character");
+      }
+      // What a rule protects by name it protects under every spelling that folds to the name (a long s, a full-width
+      // letter, another case): such an id is judged as the plain one would be, and one that folds to no id at all is refused.
+      String plain = Eligibility.foldedForRules(id);
+      if (!plain.equals(id)) {
+        requireEligible(plain);
+      }
+      arrangement
+          .notWritable(id)
+          .ifPresent(
+              reason -> {
+                throw CustodyException.notWritable(reason);
+              });
+      // Names that differ only by case or by how Unicode composes them are one file on some file systems.
+      if (!named.add(Eligibility.folded(id))) {
+        throw invalid("an artefact is changed once in a request");
+      }
+      change.content().filter(text -> !StandardCharsets.UTF_8.newEncoder().canEncode(text)).ifPresent(text -> {
+        throw invalid("content is well-formed Unicode text");
+      });
+    }
+    for (String id : named) {
+      if (named.stream().anyMatch(other -> other.startsWith(id + "/"))) {
+        throw invalid("an artefact cannot be a file and a folder of another artefact of the same request");
+      }
+    }
+  }
+
+  private static CustodyException invalid(String detail) {
+    return CustodyException.of(Code.REQUEST_INVALID, detail);
+  }
+
+  /** One line of text that is recorded in a commit: not blank, bounded, no control character. */
+  private static void line(String name, String value, int max) {
+    if (value.isBlank() || value.length() > max || !value.strip().equals(value) || value.codePoints().anyMatch(Custody::breaksALine) || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+      throw invalid(name + " is one line of 1 to " + max + " characters, with no control, formatting or line-separating character and no blank at either end");
+    }
+  }
+
+  /** A character that ends a line somewhere, or changes how the text around it is shown without being seen itself. */
+  private static boolean breaksALine(int codePoint) {
+    int type = Character.getType(codePoint);
+    return Character.isISOControl(codePoint) || type == Character.FORMAT || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR;
+  }
+
+  private static void body(String body) {
+    if (body.length() > MAX_BODY || body.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n') || !StandardCharsets.UTF_8.newEncoder().canEncode(body)) {
+      throw invalid("body is at most " + MAX_BODY + " characters, with no control character but the line feed");
+    }
+    if (body.lines().anyMatch(line -> line.regionMatches(true, 0, TRAILER + ":", 0, TRAILER.length() + 1))) {
+      throw invalid("body holds no " + TRAILER + " line: that trailer is the service's");
+    }
+  }
+
+  /**
+   * The commit message: the summary, the body, and the service's trailer. When the body ends in trailers of its own (a
+   * sign-off), the service's joins them, so that they stay trailers.
+   */
+  static String message(String summary, Optional<String> body, String recordedBy) {
+    String trailer = TRAILER + ": " + recordedBy + "\n";
+    String text = body.map(String::strip).orElse("");
+    if (text.isEmpty()) {
+      return summary + "\n\n" + trailer;
+    }
+    String last = text.substring(text.lastIndexOf("\n\n") + 1).strip();
+    boolean trailers = last.lines().allMatch(line -> TRAILER_LINE.matcher(line).matches());
+    return summary + "\n\n" + text + (trailers ? "\n" : "\n\n") + trailer;
+  }
+
+  private Prepared prepare(Located located, ArtefactWrite change, Optional<Held> place) {
+    String id = change.artefactId();
+    String treeId = located.treeId();
+    // Every segment on the way that exists must be a directory; one that does not is made.
+    for (int slash = id.indexOf('/'); slash > 0; slash = id.indexOf('/', slash + 1)) {
+      Optional<Entry> onTheWay = store.entry(treeId, id.substring(0, slash));
+      if (onTheWay.isEmpty()) {
+        break;
+      }
+      if (onTheWay.get().kind() != EntryKind.TREE) {
+        throw CustodyException.refused(onTheWay.get().kind() == EntryKind.SYMLINK ? Eligibility.SYMBOLIC_LINK : Eligibility.NOT_A_FILE);
+      }
+    }
+    Optional<Entry> existing = store.entry(treeId, id);
+    if (existing.isPresent() && existing.get().kind() != EntryKind.FILE) {
+      throw CustodyException.refused(existing.get().kind() == EntryKind.SYMLINK ? Eligibility.SYMBOLIC_LINK : Eligibility.NOT_A_FILE);
+    }
+    byte[] bytes =
+        change.fromWorkspace()
+            ? workingPlaces.read(place.orElseThrow(), id).orElseThrow(Custody::tooLarge)
+            : change.content().orElseThrow().getBytes(StandardCharsets.UTF_8);
+    if (bytes.length > Eligibility.MAX_BYTES) {
+      throw tooLarge();
+    }
+    if (!Eligibility.isText(bytes)) {
+      throw CustodyException.of(Code.ARTEFACT_NOT_TEXT, "the artefact is not UTF-8 text");
+    }
+    Recorded recorded = existing.isEmpty() ? Recorded.ADDED : existing.get().id().equals(gitBlobId(bytes)) ? Recorded.UNCHANGED : Recorded.MODIFIED;
+    return new Prepared(id, located.path() + "/" + id, bytes, recorded, existing.map(entry -> new Previous(entry.id(), store.blobSize(entry.id()))), change.fromWorkspace());
+  }
+
+  private static CustodyException tooLarge() {
+    return CustodyException.of(Code.ARTEFACT_TOO_LARGE, "the artefact is over the cap of 2 MiB");
+  }
+
+  /** The id Git gives these bytes as a blob: how the store names content, so equal content is told without writing it. */
+  private static String gitBlobId(byte[] bytes) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-1");
+      digest.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+      return HexFormat.of().formatHex(digest.digest(bytes));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-1 is a required JDK algorithm", e);
     }
   }
 }

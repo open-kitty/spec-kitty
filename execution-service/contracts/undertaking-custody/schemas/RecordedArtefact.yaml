@@ -1,0 +1,27 @@
+title: RecordedArtefact
+description: >-
+  One artefact of a recorded revision. Relations: `content` and `revisions`, both pinned to the new
+  revision.
+type: object
+additionalProperties: false
+required: [artefactId, contentHash, size, change, _links]
+properties:
+  artefactId:
+    $ref: ArtefactId.yaml
+    description: The artefact's name within the undertaking.
+  contentHash:
+    $ref: ContentHash.yaml
+    description: The identity of the bytes the branch now holds for it.
+  size:
+    type: integer
+    minimum: 0
+    description: Their size in bytes.
+  change:
+    type: string
+    enum: [added, modified, unchanged]
+    description: >-
+      What the revision did to the artefact. `unchanged`: the branch already held exactly this
+      content and the revision did not touch it.
+  _links:
+    $ref: Links.yaml
+    description: '`content` and `revisions` at the new revision.'

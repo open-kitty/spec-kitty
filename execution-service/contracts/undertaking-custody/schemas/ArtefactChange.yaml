@@ -1,0 +1,28 @@
+title: ArtefactChange
+description: >-
+  One artefact of a revision to record, with its whole new content: `content`, or
+  `fromWorkspace: true`, and not both. An artefact that does not exist is created. It must be
+  eligible as a listed artefact is (no dot segment, no credential-like name, not another service's
+  record), must not be the undertaking's record or part of its recorded definition, and every
+  existing segment of its id must be a folder, the artefact itself a regular file.
+type: object
+additionalProperties: false
+required: [artefact]
+properties:
+  artefact:
+    $ref: ArtefactId.yaml
+    description: >-
+      The artefact's id within the undertaking. It holds no control or formatting character. A name
+      a rule protects is protected under every spelling that folds to it (another case, a
+      compatibility character such as the long s or a full-width letter). An artefact or folder
+      that does not exist yet is refused (`artefact_invalid`) when its name is longer than 255
+      bytes of UTF-8, or is the name of an existing entry of the same folder but for case or
+      Unicode composition: on some file systems the two would be one file.
+  content:
+    type: string
+    description: The whole new content, as text. At most 2 MiB as UTF-8, without a NUL.
+  fromWorkspace:
+    type: boolean
+    description: >-
+      `true`: the content is the working draft of this artefact in the request's `workspace`, as
+      the service reads it when it records the revision. Needs `workspace`.

@@ -92,6 +92,11 @@ final class Hrefs {
     return undertaking(undertakingId) + "/workspaces";
   }
 
+  /** Where a revision of the undertaking is recorded: the one address of this contract that is posted to. */
+  static String recordRevision(String undertakingId) {
+    return undertaking(undertakingId) + "/revisions";
+  }
+
   static String artefacts(String undertakingId, Pin pin) {
     return undertaking(undertakingId) + "/artefacts" + query(Optional.empty(), pin, "");
   }
