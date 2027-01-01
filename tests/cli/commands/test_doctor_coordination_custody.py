@@ -320,14 +320,23 @@ def test_without_a_service_a_mission_the_root_checkout_holds_is_still_checked(re
     assert [f["severity"] for f in by_mid8 if f["error_code"] == _NOT_PERFORMED] == ["warning"]  # a branch-only namesake was not ruled out
 
 
-def test_a_service_that_stops_answering_mid_scan_leaves_the_scan_not_performed(repo: Path, custody: CustodyStub) -> None:
+@pytest.mark.parametrize(
+    ("asked", "status", "problem"),
+    [("detail", 503, "draining"), ("content", 503, "draining"), ("content", 401, "token-invalid")],
+)
+def test_a_service_that_stops_answering_mid_scan_leaves_the_scan_not_performed(repo: Path, custody: CustodyStub, asked: str, status: int, problem: str) -> None:
     """Half an answer is not an answer: nothing is reported as branch-only from a scan that did not finish."""
-    custody.answer(f"{_LIST}/{C_ID}", 503, contract_example("Problem.draining"))
+    path = f"{_LIST}/{C_ID}"
+    if asked == "content":
+        path = f"{path}/artefacts/content?artefact=meta.json&revision={custody.revision_of(C_REF)}"
+    answer = contract_example(f"Problem.{problem}")
+    custody.answer(path, status, answer)
 
     code, findings = _findings("--fix", "--all-missions")
 
     (not_performed,) = [f for f in findings if f["error_code"] == _NOT_PERFORMED]
-    assert not_performed["extra"]["custody_code"] == "service_draining"
+    assert not_performed["extra"]["custody_code"] == answer["code"]
+    assert "COORDINATION_BRANCH_META_UNREADABLE" not in _codes(findings)  # the record is not at fault
     assert "COORDINATION_WORKTREE_MISSING" not in _codes(findings)
     assert f"branch refs/heads/{C_BRANCH}" not in _held_branches(repo)
     assert code == 0

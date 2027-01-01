@@ -1097,8 +1097,8 @@ def _branch_only_mission(client: CustodyClient, summary: UndertakingSummary) -> 
         try:
             meta = _owned_branch_meta(client, holder, branch)
         except (CustodyError, MetaDecodeError) as exc:
-            if isinstance(exc, CustodyError) and exc.error_code == CustodyError.UNAVAILABLE:
-                raise  # the service went away: the whole scan is incomplete, not this one record
+            if isinstance(exc, CustodyError) and not exc.concerns_record:
+                raise  # the service failed: the whole scan was not performed, this record is not at fault
             warnings.append(_branch_only_warning(branch, summary.handle, str(exc.args[0]) if exc.args else type(exc).__name__))
             continue
         if meta is not None:
