@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -185,22 +186,29 @@ def test_a_blocked_put_back_is_reported_truthfully(tmp_path: Path, monkeypatch: 
 
 
 @pytest.fixture
-def branch_only_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A coordination Mission only its own Mission branch carries (no checkout holds it), as in #7552."""
+def branch_only_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A coordination Mission only its own Mission branch carries (no checkout holds it), as in #7552.
+
+    The custody service is stubbed at its contract and answers what the branch holds (#8841).
+    """
     from specify_cli.cli.commands import _coordination_doctor as cd
+    from tests._support.custody_stub import addressed_custody_stub
     from tests.specify_cli.cli.commands.test_doctor_coordination_scope_7552 import C_BRANCH, C_ID, C_SLUG, _git, _init_repo, _write_mission
 
     repo = _init_repo(tmp_path)
     _git(repo, "checkout", "-q", "-b", C_BRANCH)
-    _write_mission(
+    meta_path = _write_mission(
         repo, C_SLUG, C_ID, mission_branch=C_BRANCH, coordination_branch=C_BRANCH, target_branch="main", topology="lanes_with_coord", topology_source="default"
     )
+    meta = meta_path.read_bytes()
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "mission C")
     _git(repo, "checkout", "-q", "main")
     monkeypatch.setattr(cd, "locate_project_root", lambda: repo)
     monkeypatch.chdir(repo)
-    return repo
+    with addressed_custody_stub(repo, tmp_path, monkeypatch) as custody:
+        custody.hold(C_ID, C_SLUG, f"refs/heads/{C_BRANCH}", meta)
+        yield repo
 
 
 def _branch_only_husk(repo: Path) -> Path:

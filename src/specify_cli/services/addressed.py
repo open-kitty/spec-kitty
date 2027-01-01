@@ -66,7 +66,7 @@ def _host_port(url: str, variable: str) -> tuple[str, int]:
     if parts.scheme != "http" or parts.path not in ("", "/") or parts.query or parts.fragment or parts.username or parts.password:
         raise _invalid(variable, _NOT_A_ROOT)
     if parts.hostname not in _LOOPBACK:
-        raise _invalid(variable, f"{parts.hostname!r} is not a loopback host; a remote Events service is not supported (spec-kitty-events #417)")
+        raise _invalid(variable, f"{parts.hostname!r} is not a loopback host; a remote service is not supported (spec-kitty-events #417)")
     try:
         port = parts.port
     except ValueError:
@@ -88,10 +88,14 @@ def _token(path: str, variable: str) -> str:
     return token
 
 
-def addressed_endpoint(kind: ServiceKind, env: Mapping[str, str] | None = None) -> ServiceEndpoint | None:
-    """The endpoint of the addressed *kind* service, checked by handshake; ``None`` when no address is set."""
+def addressed_endpoint(kind: ServiceKind, env: Mapping[str, str] | None = None, *, variables: tuple[str, str] | None = None) -> ServiceEndpoint | None:
+    """The endpoint of the addressed *kind* service, checked by handshake; ``None`` when no address is set.
+
+    *variables* names the URL and token-file variables of a service that is not an Events service
+    (:mod:`specify_cli.services.custody`); by default they are the :data:`ADDRESS_ENV` pair of *kind*.
+    """
     environment = os.environ if env is None else env
-    url_variable, token_variable = ADDRESS_ENV[kind.service]
+    url_variable, token_variable = variables or ADDRESS_ENV[kind.service]
     url = environment.get(url_variable)
     if not url:
         return None

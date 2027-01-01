@@ -2,7 +2,7 @@
 title: "After the first increment: Core as a consumer, and what to extract next"
 description: "Which of Core's reads the custody service can displace, in what order, and what is deliberately left."
 doc_status: draft
-updated: 2026-12-31
+updated: 2027-01-01
 type: Explanation
 audience: maintainers of Core
 ---
@@ -19,7 +19,8 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
 1. **Core pins and starts the service.** A `pins/custody-service.source.yaml`
    beside the Events pins, and one more entry in Core's launcher
    (`specify_cli/services/launcher.py`), which already speaks this launch
-   contract. Needs a release of this repository first.
+   contract. Needs a release of this repository first. It is more than one
+   entry: see [what pinning and starting needs](#what-pinning-and-starting-needs-step-1).
 2. **Lookup by identity moves first.** Core finds Missions by walking
    `kitty-specs/*/meta.json` in a checkout, and patches the gap with
    `branch_only_mission_metas` (`missions/_read_path_resolver.py`), which reads
@@ -40,12 +41,86 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
    Core would refuse) should be settled before a caller moves. Still open, and
    not decided here: a release of this service that Core can pin (step 1), who
    starts it (Wayfinder ES-3), and what the CLI does without it (ES-8).
+
+   *1 January 2027:* the first caller moved (#8841). `spec-kitty doctor
+   coordination` reads the Missions only a Mission branch holds through the
+   contract: the undertakings list, each undertaking's holders, and a
+   holder's `meta.json` by its artefacts link. `branch_only_mission_metas`
+   and its helpers are deleted from `missions/_read_path_resolver.py`, with
+   the tests of that ref walk. Core's side is
+   `specify_cli/services/custody.py`: it uses a service addressed with
+   `SPEC_KITTY_CUSTODY_URL` and `SPEC_KITTY_CUSTODY_TOKEN_FILE`, else one
+   running for the repository (this launch contract's endpoint file), after
+   the handshake names the repository and the health is `ready`. It starts
+   nothing. Without a service the command reports that the scan was not
+   performed; it does not read the branches itself. What the command still
+   owns is the rule for which holder counts: a local `kitty/mission-*`
+   branch, not a lane branch, that the Mission's own record names. Two other
+   Python walks of `kitty/mission-*` refs remain in Core
+   (`missions/unfinished.py`, `missions/planning_branch_holder.py`); they
+   have not moved.
 3. **Read-only document reads.** Commands that only read a Mission's documents
    (the review context, `agent tasks status`' document parts, the dashboard
    replacement) read by identity and revision instead of resolving a surface
    and opening a file.
 4. **Then, and only with a write design, publication.** Core's commit router
    stays the custodian of writes (Wayfinder R5, Q6). Not in scope here.
+
+## What pinning and starting needs (step 1)
+
+Written when the first caller moved (1 January 2027), from Core `main` at
+`9210addf70`. Core's launcher was built for the two Events services; these are
+the places that assume them. None is changed yet.
+
+A release first: the `custody-v*` workflow
+(`.github/workflows/execution-service-release.yml`) has never run.
+
+The pin (`kernel/service_pin.py`, `services/vendor.py`, `services/attestation.py`):
+
+- `KNOWN_SERVICES` and `DEFAULT_ASSET_PREFIXES` need a `custody-service` entry
+  (prefix `undertaking-custody-api`), and `vendor.py`'s repository table one
+  for `open-kitty/spec-kitty` itself.
+- `_TAG_RE` accepts `vX.Y.Z` and `service-vX.Y.Z`; the release tag is
+  `custody-vX.Y.Z`. `tag_version` and the asset names derive from it.
+- `vendor` checks each asset against a `<asset>.sha256` file beside it
+  (`PER_ASSET_SUMS_SUFFIX`). This release publishes `SHA256SUMS` only: add the
+  per-asset files to the workflow, or make that check a property of the service.
+- `attestation.SIGNER_WORKFLOW` is `.github/workflows/service-release.yml` for
+  every repository; this one is `execution-service-release.yml`.
+- `KNOWN_EXTRAS` (`contracts`, `contract_tools`) are Events archives. This
+  release carries `undertaking-custody-openapi-<ver>.yaml`; decide whether the
+  pin records it.
+- The release has a jar and no native build, so every host needs Java 25
+  (`pins/*.source.yaml` with only `assets.jvm`; the launcher's jar path
+  already exists).
+- `scripts/sync_services.py`, the `sync-services` action and `release.yml`'s
+  pin check take their service list from `KNOWN_SERVICES`; check each once the
+  entry exists. `resolution._check_protocol` reads
+  `launch_protocol.SERVICE_KINDS`.
+
+The start (`services/launch_protocol.py`, `services/policies.py`, `services/launcher.py`):
+
+- `SERVICE_KINDS` and `policies._POLICIES` hold the two Events services.
+  `services/custody.py` already defines the kind (`CUSTODY_SERVICE`: state
+  directory `spec-kitty-custody-service`, contract `undertaking-custody`,
+  protocol major 1, no shutdown header); it moves into the table.
+- `ServicePolicy.start_args` always passes `--storage-dir`; this service has
+  none and exits 2 on it.
+- `ServiceLayout` carries the ledger worktree and storage directory, and
+  `ServiceLauncher` calls `ensure_ledger_worktree` before a start and compares
+  the endpoint's `storage_dir` with the layout's (`STORAGE_MISMATCH`). Both
+  are Events' and must be skipped for a service without storage.
+  `read_endpoint_file(..., stores=False)` already reads this service's
+  endpoint file.
+- The exit codes and `STATE_DIR_ROOT_MISMATCH` are the same as Events'.
+- `spec-kitty service status|stop` list the launchable services from the
+  policies; they follow once the policy exists.
+- `services/custody.connect` then asks the launcher instead of reading the
+  endpoint file itself, and the `doctor coordination` remedy text
+  (`custody start`) becomes `spec-kitty service status`.
+
+Not decided by this list: who starts the service (Wayfinder ES-3) and what
+the CLI does on a host without Java (ES-8).
 
 ## Left where it is
 

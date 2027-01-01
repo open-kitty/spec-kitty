@@ -46,7 +46,7 @@ from specify_cli.services.launch_protocol import (
     negotiate_protocol_version,
 )
 
-__all__ = ["ServiceClient", "ServiceUnreachable"]
+__all__ = ["ServiceClient", "ServiceUnreachable", "exchange"]
 
 DEFAULT_TIMEOUT_S = 2.0
 _MAX_BODY_BYTES = 64 * 1024
@@ -68,6 +68,41 @@ def _decode(body: bytes, what: str) -> Mapping[str, Any]:
     return document
 
 
+def exchange(
+    endpoint: ServiceEndpoint,
+    method: str,
+    path: str,
+    headers: Mapping[str, str] | None = None,
+    *,
+    timeout: float,
+    max_body_bytes: int,
+) -> tuple[int, bytes]:
+    """One bodiless request to the loopback service *endpoint* names, with its bearer token: the status and the body.
+
+    The one place Core sends to a launched or addressed service outside the generated clients. At most
+    ``max_body_bytes + 1`` bytes are read, so the caller can tell a body that is too large. A refused
+    connection, a timeout or a broken answer is a :class:`ServiceUnreachable` that names the request and
+    the kind of failure, never the token, and chains no exception; a non-2xx status is the caller's to judge.
+    """
+    what = f"{method} {path}"
+    connection = http.client.HTTPConnection(endpoint.host, endpoint.port, timeout=timeout)
+    sent = {"Authorization": f"Bearer {endpoint.token}", **(headers or {})}
+    failure: str | None = None
+    status, body = 0, b""
+    try:
+        connection.request(method, path, headers=sent)
+        response = connection.getresponse()
+        status, body = response.status, response.read(max_body_bytes + 1)
+    except (OSError, http.client.HTTPException) as exc:
+        failure = type(exc).__name__
+    finally:
+        connection.close()
+    # Raised outside the handler, so no exception (and no request state) is chained.
+    if failure is not None:
+        raise ServiceUnreachable(f"{what} failed ({failure})")
+    return status, body
+
+
 class ServiceClient:
     """One running service, reached through the endpoint its file names."""
 
@@ -79,21 +114,7 @@ class ServiceClient:
 
     def _request(self, method: str, path: str, headers: Mapping[str, str] | None = None) -> tuple[int, bytes]:
         what = f"{method} {path}"
-        connection = http.client.HTTPConnection(self._endpoint.host, self._endpoint.port, timeout=self._timeout)
-        sent = {"Authorization": f"Bearer {self._endpoint.token}", **(headers or {})}
-        failure: str | None = None
-        status, body = 0, b""
-        try:
-            connection.request(method, path, headers=sent)
-            response = connection.getresponse()
-            status, body = response.status, response.read(_MAX_BODY_BYTES + 1)
-        except (OSError, http.client.HTTPException) as exc:
-            failure = type(exc).__name__
-        finally:
-            connection.close()
-        # Raised outside the handler, so no exception (and no request state) is chained.
-        if failure is not None:
-            raise ServiceUnreachable(f"{what} failed ({failure})")
+        status, body = exchange(self._endpoint, method, path, headers, timeout=self._timeout, max_body_bytes=_MAX_BODY_BYTES)
         if not 200 <= status < 300:
             raise ServiceUnreachable(f"{what} answered {status}")
         if len(body) > _MAX_BODY_BYTES:
