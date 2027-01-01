@@ -122,8 +122,77 @@ def test_wheel_and_clean_install_wiring_only_omits_proven_non_inputs(required: s
     for step in clean["steps"]:
         if step.get("name") == "Refuse while CI is paused by label":
             continue
-        expected = required == "false" if step.get("name") == "Report proven package-irrelevant prose change" else required != "false"
+        expected = required == "false" if step.get("name") == "Report that no package input changed" else required != "false"
         assert evaluate(step["if"], {"needs.build-wheel.outputs.build-required": required}) is expected
+
+
+_PACKAGE_FACT_JOBS = ("uv-lock", "layer-rules", "agent-skills")
+_REPOSITORY_CHECK_JOBS = ("terminology", "architectural-fast")
+_ALWAYS_REPORTED = ("Commit subjects (informational, not a lint verdict)", "Markdown style (informational, consolidated from its own job)")
+
+
+def _scoped_steps(job: dict) -> list[dict]:
+    steps = job["steps"]
+    scope = next(index for index, step in enumerate(steps) if step.get("id") == "scope")
+    assert steps[scope]["uses"] == "./.github/actions/python-scope" and "if" not in steps[scope]
+    assert all(step.get("uses", "").startswith("actions/checkout@") for step in steps[:scope])
+    return steps[scope + 1 :]
+
+
+@pytest.mark.parametrize("verdict", ["true", "false", "", None])
+@pytest.mark.parametrize(
+    ("job_key", "output"),
+    [(job, "build-required") for job in _PACKAGE_FACT_JOBS] + [(job, "checks-required") for job in _REPOSITORY_CHECK_JOBS],
+)
+def test_python_only_router_jobs_do_their_work_unless_the_change_is_proven_elsewhere(job_key: str, output: str, verdict: str | None) -> None:
+    """The job always runs and reports; only a proven "false" skips its work, a missing verdict never does."""
+    job = _workflow("ci-router.yml")["jobs"][job_key]
+    assert "needs" not in job, "the always-on front stays free of a needs edge"
+    context = {f"steps.scope.outputs.{output}": verdict}
+    conditional = [step for step in _scoped_steps(job) if "if" in step]
+    assert any(
+        "run" in step and "pytest" in step["run"] or "uv lock" in step.get("run", "") or "validate_agent_skills" in step.get("run", "") for step in conditional
+    )
+    for step in conditional:
+        assert evaluate(step["if"].replace("always() && ", ""), context) is (verdict != "false"), step
+    # What stays unconditional is preparation or informational output, never the job's verdict.
+    for step in _scoped_steps(job):
+        if "if" not in step:
+            assert step.get("name") in _ALWAYS_REPORTED or "pytest" not in step.get("run", "") and "uv lock" not in step.get("run", ""), step
+
+
+def test_every_fast_gate_whose_scope_reaches_another_component_is_answered_for() -> None:
+    """The battery is skipped for another component's change, so each gate that reads its files needs an answer.
+
+    Today one does: the tracked-filename gate, whose verdict on such a change the scope script
+    takes over (``tests/ci/test_packaging_scope.py``). A new one fails here until it has an answer too.
+    """
+    import fnmatch
+
+    from scripts.ci.gate_selection import battery_scan_scopes
+    from scripts.ci.packaging_scope import OTHER_COMPONENT_ROOTS
+
+    registry = yaml.safe_load((ROOT / ".github/ci-module-registry.yml").read_text(encoding="utf-8"))
+    roster = {row["path"] for row in registry["special_tiers"]["architectural"]["fast_gate"]["roster"]}
+    reaching = {
+        gate
+        for gate, globs in battery_scan_scopes().items()
+        if gate in roster and any(fnmatch.fnmatchcase(f"{root}probe/file.txt", glob) for root in OTHER_COMPONENT_ROOTS for glob in globs)
+    }
+    assert reaching == {"tests/architectural/test_no_invalid_windows_filenames.py"}
+
+
+@pytest.mark.parametrize("path", [".github/actions/python-scope/action.yml", ".github/workflows/ci-windows.yml"])
+def test_work_is_skipped_on_a_push_only_on_the_strength_of_a_green_run(path: str) -> None:
+    calls = [line for line in (ROOT / path).read_text(encoding="utf-8").splitlines() if "push_base.py" in line and "run:" in line]
+    assert calls and all("--success-only" in line for line in calls)
+
+
+def test_docs_lint_and_repository_wide_scans_are_never_scoped_away() -> None:
+    """Ruff and the conflict-marker scan read another component's files too; docs lint has no skip at all."""
+    jobs = _workflow("ci-router.yml")["jobs"]
+    for job_key in ("ruff", "archive-freeze", "docs-lint"):
+        assert all(step.get("id") != "scope" and "if" not in step for step in jobs[job_key]["steps"]), job_key
 
 
 def test_windows_cancels_only_superseded_pr_evidence() -> None:

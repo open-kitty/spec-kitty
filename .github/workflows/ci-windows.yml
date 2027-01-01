@@ -33,20 +33,45 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      # The push base reads this workflow's finished runs (scripts/ci/push_base.py).
+      actions: read
     if: ${{ (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request') && !contains(github.event.pull_request.labels.*.name, 'pr:deferred') && !contains(github.event.pull_request.labels.*.name, 'pr:skip-ci') && !contains(github.event.pull_request.labels.*.name, 'pr:pause-ci') }}
     outputs:
-      windows_critical: ${{ steps.filter.outputs.windows_critical }}
+      windows_critical: ${{ (steps.push-base.outputs.full == 'true' || steps.marked.outputs.changed == 'true') && 'true' || steps.filter.outputs.windows_critical }}
     steps:
       - uses: actions/checkout@v6
+      # A push to main is judged by its changed paths, like a pull request. The base is the last
+      # main commit whose run of this workflow was green, so the changes of a dropped pending run
+      # and of a red run (which stops at its first failure) are still counted; with no such commit
+      # (full=true) the suite runs.
+      - name: Resolve the push base (last main commit whose run was green)
+        id: push-base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python3 scripts/ci/push_base.py --success-only --workflow ci-windows.yml --head "$HEAD_SHA"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
+          # Empty except on push, where it is the push base above (dorny's own default otherwise).
+          base: ${{ steps.push-base.outputs.base }}
           filters: |
             windows_critical:
               - '.github/workflows/ci-windows.yml'
               - 'pyproject.toml'
               - 'pytest.ini'
               - 'tests/conftest.py'
+              # Shared test support: a change there can alter a `windows_ci` test without touching its file.
+              - 'tests/**/conftest.py'
+              - 'tests/_support/**'
+              - 'tests/utils.py'
+              - 'tests/mutmut_env.py'
+              - 'tests/test_isolation_helpers.py'
+              # The process a marked launcher test starts.
+              - 'tests/specify_cli/services/fake_service.py'
+              # Line endings of a Windows checkout.
+              - '.gitattributes'
               - 'tests/test_test_venv_bootstrap.py'
               - 'tests/cli/test_agent_status_messaging.py'
               - 'tests/cli/test_migrate_cmd_messaging.py'
@@ -70,20 +95,51 @@ jobs:
               # path, which can pull in modules across the full source tree,
               # so no per-package exclusions are carved out.
               - 'src/**'
+      # The suite below runs the test files that carry the `windows_ci` marker. The filter above
+      # names some of them by hand; this step reads the marker itself, so a changed test file is
+      # noticed whether or not it is listed. It reads both sides: a file that lost the marker, or
+      # was deleted, counts. Any doubt (no base, no diff) runs the suite.
+      - name: Changed test files that carry the windows_ci marker
+        id: marked
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'push' && steps.push-base.outputs.base || github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          changed=true
+          if [ -n "$BASE_SHA" ]; then
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags --quiet --depth=1 origin "$BASE_SHA" || true
+            # -z: a path is taken as it is, whatever its characters. `git grep <commit> -- <path>`
+            # reads one side without a pipe (a pipe into `grep -q` fails under pipefail once the
+            # file outgrows the pipe buffer).
+            if git diff --no-renames --name-only -z "$BASE_SHA" "$HEAD_SHA" -- tests > "$RUNNER_TEMP/windows-scope-paths"; then
+              changed=false
+              while IFS= read -r -d '' file; do
+                for side in "$BASE_SHA" "$HEAD_SHA"; do
+                  if git grep -q -F '@pytest.mark.windows_ci' "$side" -- ":(literal)$file" 2>/dev/null; then
+                    echo "windows_ci test changed: $file"
+                    changed=true
+                  fi
+                done
+              done < "$RUNNER_TEMP/windows-scope-paths"
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
   windows-critical:
     name: Windows critical (skips when unaffected; pipx, pytest -m windows_ci)
     needs: [changes]
     permissions:
       contents: read
-    # `|| github.event_name == 'push'` keeps the 30 `windows_ci` tests
-    # collectable on a push to main: no Linux job selects them (every Linux gate
-    # carries `not windows_ci`), so without this disjunct a main push whose diff
-    # misses the `windows_critical` globs runs them nowhere. The
-    # `needs.changes.outputs.windows_critical` reference is deliberately kept —
-    # dropping it would orphan the group and red the src-filter invariant.
+    # A push to main runs the suite when its changes (since the last main commit whose run was
+    # green) touch a Windows-critical path, exactly like a pull request. No Linux job selects the
+    # `windows_ci` tests (every Linux gate carries `not windows_ci`), so this job is their only
+    # home. The `changes` job names the paths known to change their outcome (`src/**`, the marked
+    # test files, shared test support, pyproject.toml, pytest.ini, this workflow); the list is by
+    # hand, so a helper it does not name can still slip past. A push that touches none of them,
+    # such as a documentation or custody-service change, starts no Windows runner.
     if: >-
-      ${{ (needs.changes.outputs.windows_critical == 'true' || github.event_name == 'push')
+      ${{ needs.changes.outputs.windows_critical == 'true'
       && !contains(github.event.pull_request.labels.*.name, 'pr:deferred')
       && !contains(github.event.pull_request.labels.*.name, 'pr:skip-ci') && !contains(github.event.pull_request.labels.*.name, 'pr:pause-ci') }}
     runs-on: windows-latest

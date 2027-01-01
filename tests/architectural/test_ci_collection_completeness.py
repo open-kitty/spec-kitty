@@ -1,7 +1,7 @@
 """Activation-model checks for the CI-selection evaluator.
 
-One live check (a push to ``main`` runs the Windows suite when no filter group
-matches) and pure-unit coverage of
+One live check (a push to ``main`` runs the Windows suite when its changes are
+Windows-critical, and only then) and pure-unit coverage of
 :func:`tests.architectural._gate_coverage.job_runs_under`, ``split_top_level``
 and ``normalize_condition`` against literal ``if:`` strings. Those helpers are
 what ``test_no_duplicate_suite_execution.py`` evaluates the live workflows with.
@@ -16,15 +16,18 @@ from tests.architectural import _gate_coverage as gc
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 
-def test_restored_windows_suite_runs_on_push_without_filter_match_live() -> None:
-    """A push to main runs the Windows suite even when no filter group matches."""
-    active = gc.active_job_keys(
-        gc.load_workflow_models(),
-        event_name=gc.PUSH_EVENT,
-        active_groups=frozenset(),
-    )
+def test_windows_suite_runs_on_a_push_whose_changes_are_windows_critical_live() -> None:
+    """A push to main is judged like a pull request: Windows-critical changes run the suite.
 
-    assert ("ci-windows.yml", "windows-critical") in active
+    The suite is the only home of the ``windows_ci`` tests, so the ``changes`` job must be able to
+    say "critical" for every change that can alter them (``tests/ci/test_windows_scope.py`` runs
+    its marker step). A push that touches none of those paths starts no Windows runner.
+    """
+    models = gc.load_workflow_models()
+    job = ("ci-windows.yml", "windows-critical")
+
+    assert job in gc.active_job_keys(models, event_name=gc.PUSH_EVENT, active_groups=frozenset({"windows_critical"}))
+    assert job not in gc.active_job_keys(models, event_name=gc.PUSH_EVENT, active_groups=frozenset())
 
 
 # ---------------------------------------------------------------------------

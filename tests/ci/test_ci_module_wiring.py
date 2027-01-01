@@ -562,8 +562,11 @@ def test_battery_jobs_sample_memory_and_upload_junit(router_workflow: dict[str, 
 
     assert start < pytest_step < stop, "the sampler starts before and stops after the suite"
     assert start < setup_uv and start < uv_sync, "the sampler must start before setup-uv / uv sync so the peak includes the install footprint"
-    assert job["steps"][stop].get("if") == "always()", "the peak-memory report must run on a red suite too"
-    assert job["steps"][upload].get("if") == "always()", "the junit must upload on a red suite too"
+    # The fast job does no work for a change that lies wholly in another component (its scope step);
+    # whenever the suite ran, red or green, the report and the junit follow.
+    on_red = "always() && steps.scope.outputs.checks-required != 'false'" if job_key == _FAST_JOB else "always()"
+    assert job["steps"][stop].get("if") == on_red, "the peak-memory report must run on a red suite too"
+    assert job["steps"][upload].get("if") == on_red, "the junit must upload on a red suite too"
     assert "--junitxml=out/reports/" in job["steps"][pytest_step]["run"]
     assert "out/reports" in str(job["steps"][upload]["with"]["path"])
     if job_key == _HEAVY_JOB:

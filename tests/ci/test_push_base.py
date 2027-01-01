@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.ci.push_base import resolve_base
+from scripts.ci.push_base import VERIFIED_CONCLUSIONS, resolve_base
 
 pytestmark = pytest.mark.fast
 
@@ -35,3 +35,11 @@ def test_no_finished_ancestor_run_means_no_base() -> None:
     """The caller then selects everything (fail-closed)."""
     assert resolve_base([_run("c" * 40, "cancelled")], HEAD, lambda sha: True) is None
     assert resolve_base([], HEAD, lambda sha: True) is None
+
+
+def test_a_caller_that_skips_work_builds_only_on_a_green_run() -> None:
+    """A red run proves nothing about its commit: with success-only it is passed over, so its changes stay in the diff."""
+    runs = [_run("r" * 40, "failure"), _run("g" * 40, "success")]
+    assert resolve_base(runs, HEAD, lambda sha: True) == "r" * 40
+    assert resolve_base(runs, HEAD, lambda sha: True, VERIFIED_CONCLUSIONS) == "g" * 40
+    assert resolve_base([_run("r" * 40, "failure")], HEAD, lambda sha: True, VERIFIED_CONCLUSIONS) is None

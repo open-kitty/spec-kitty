@@ -36,6 +36,10 @@ jobs:
     name: Build wheel
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       build-required: ${{ steps.package-scope.outputs.build-required }}
     steps:
@@ -43,13 +47,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Pull requests and pushes to main are judged by their changed paths; a merge-queue or manual
+      # run, and any diff that cannot be computed, builds. Documentation prose and another
+      # component's files (the custody service, execution-service/**) are not inputs of the wheel.
       - name: Determine whether package inputs changed (fail closed)
         id: package-scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
-        run: python3 scripts/ci/packaging_scope.py
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-quality.yml
+          token: ${{ github.token }}
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         if: steps.package-scope.outputs.build-required != 'false'
         with:
@@ -85,7 +91,7 @@ jobs:
         run: |
           echo "::error::CI is paused on this PR by the pr:pause-ci label; remove the label to run CI."
           exit 1
-      - name: Report proven package-irrelevant prose change
+      - name: Report that no package input changed
         if: needs.build-wheel.outputs.build-required == 'false'
         run: echo 'No package inputs changed; wheel and clean-install execution not needed.'
       - uses: actions/checkout@v4

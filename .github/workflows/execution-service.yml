@@ -9,6 +9,9 @@
 #
 # ci-router.yml has no filter group for execution-service/**: the path matches no group there, and
 # the router's fail-closed catch-all reads src/** only, so such a change selects no Python shard.
+# A change confined to execution-service/ also builds no wheel and skips the work of the Python-only
+# always-on jobs (scripts/ci/packaging_scope.py names this tree as another component), so this
+# workflow is where such a change is verified.
 name: execution-service
 
 on:
