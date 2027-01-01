@@ -252,15 +252,6 @@ def test_a_service_of_another_repository_is_not_used(repo: Path, stub: CustodySt
     assert stub.data_requests() == []
 
 
-def test_a_draining_service_is_not_used(repo: Path, stub: CustodyStub) -> None:
-    stub.health = "draining"
-
-    with pytest.raises(CustodyError, match="not ready") as refused:
-        connect(repo)
-
-    assert refused.value.error_code == CustodyError.UNAVAILABLE
-
-
 def test_an_address_that_is_not_loopback_is_refused_by_name(repo: Path, stub: CustodyStub, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(CUSTODY_ADDRESS_ENV[0], "http://custody.example:8080")
 
@@ -298,14 +289,15 @@ def test_when_none_runs_one_is_started_and_why_it_could_not_is_said(repo: Path) 
     assert starts.attempts == 1
 
 
-def test_an_addressed_service_that_cannot_be_used_is_not_replaced_by_a_started_one(repo: Path, stub: CustodyStub) -> None:
+def test_an_addressed_service_that_is_not_ready_is_not_used_nor_replaced_by_a_started_one(repo: Path, stub: CustodyStub) -> None:
     """The operator named a service: starting another would answer from one they did not choose."""
     stub.health = "draining"
     starts = _Starts(_NO_JAVA)
 
-    with pytest.raises(CustodyError, match="not ready"):
+    with pytest.raises(CustodyError, match="not ready") as refused:
         connect(repo, launcher=ServiceLauncher(resolve=starts.resolve))
 
+    assert refused.value.error_code == CustodyError.UNAVAILABLE
     assert starts.attempts == 0
 
 
@@ -357,3 +349,17 @@ def test_an_endpoint_file_of_an_instance_that_is_gone_is_not_trusted(repo: Path,
     assert refused.value.error_code == CustodyError.UNAVAILABLE
     assert starts.attempts == 1  # a stale file: a service of this repository is started instead
     assert stub.data_requests() == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_an_endpoint_file_others_can_read_is_refused_with_what_to_repair(repo: Path, stub: CustodyStub) -> None:
+    """`service status` and `service stop` cannot help here, so the error names the folder itself."""
+    _publish_endpoint(repo, stub, instance_id=stub.instance_id)
+    state_dir = repo / ".git" / CUSTODY_SERVICE.state_directory
+    (state_dir / "endpoint.json").chmod(0o644)
+
+    with pytest.raises(CustodyError, match="SERVICE_ENDPOINT_EXPOSED") as refused:
+        connect(repo, env={})
+
+    assert refused.value.remedy is not None and str(state_dir) in refused.value.remedy
+    assert stub.requests == []

@@ -133,7 +133,9 @@ _BRANCH_SCAN_NOT_PERFORMED_CODE = "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"
 _BRANCH_SCAN_INCOMPLETE_CODE = "COORDINATION_BRANCH_SCAN_INCOMPLETE"
 #: What to do about each cause that names no remedy of its own (:func:`_branch_scan_remedy`).
 _ADDRESSED_SERVICE_REMEDY = "Correct SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, or unset them to use this repository's own service."
-_NO_SERVICE_REMEDY = "See `spec-kitty service status --service custody-service`."
+_NO_SERVICE_REMEDY = (
+    "Stop a service that runs and no longer answers with `spec-kitty service stop --service custody-service`, so that the next run starts a new one."
+)
 _BAD_ANSWER_REMEDY = (
     "The custody service answered with an error or outside its contract: stop it with `spec-kitty service stop --service custody-service`, "
     "so that the next run starts a new one."
@@ -1084,14 +1086,15 @@ def _mission_branch_of(ref: str) -> str | None:
 
 def _has_mission_branch(repo_root: Path) -> bool:
     """Whether any local Mission or coordination branch exists; ``True`` when git cannot say, so the service is asked."""
-    from kernel.git.runner import GitCommandError, run_git
+    from kernel.git import GitCommandError
+    from kernel.git.listing import ref_names
     from specify_cli.lanes.branch_naming import mission_branch_ref_glob
 
     try:
-        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", mission_branch_ref_glob())
+        refs = ref_names(repo_root, mission_branch_ref_glob())
     except GitCommandError:
         return True
-    return any(_mission_branch_of(ref) is not None for ref in listing.stdout.decode("utf-8", "replace").split())
+    return any(_mission_branch_of(ref) is not None for ref in refs)
 
 
 def _incomplete_branches_warning(incomplete_refs: tuple[str, ...]) -> DoctorFinding | None:

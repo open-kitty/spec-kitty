@@ -335,7 +335,7 @@ def _unavailable(why: str, *, remedy: str | None = None) -> CustodyError:
     return CustodyError(CustodyError.UNAVAILABLE, why, remedy=remedy)
 
 
-def _launched_endpoint(repo_root: Path, launcher: ServiceLauncher | None) -> ServiceEndpoint:
+def _launched_endpoint(repo_root: Path, git_common_dir: Path, launcher: ServiceLauncher | None) -> ServiceEndpoint:
     """The verified endpoint of this repository's service, started when none runs, or the named reason there is none."""
     from specify_cli.services.errors import ServiceRefusal
     from specify_cli.services.launcher import ServiceLauncher
@@ -345,7 +345,9 @@ def _launched_endpoint(repo_root: Path, launcher: ServiceLauncher | None) -> Ser
     except ServiceRefusal as refusal:
         raise _unavailable(f"no custody service could be used or started for this repository: {refusal.message} ({refusal.code})", remedy=refusal.remedy) from None
     except EndpointFileError as exc:
-        raise _unavailable(f"the endpoint file of this repository's custody service cannot be used: {exc} ({exc.error_code})") from None
+        directory = git_common_dir / CUSTODY_SERVICE.state_directory
+        remedy = f"make {directory} and the files in it readable by you only, or end the service that wrote them and remove that folder (it holds no history)"
+        raise _unavailable(f"the endpoint file of this repository's custody service cannot be used: {exc} ({exc.error_code})", remedy=remedy) from None
 
 
 def _verify_addressed(endpoint: ServiceEndpoint, root: Path) -> None:
@@ -382,6 +384,6 @@ def connect(repo_root: Path, env: Mapping[str, str] | None = None, *, launcher: 
     except AddressedServiceRefused as exc:
         raise _unavailable(f"the addressed custody service cannot be used: {exc.args[0]}") from None
     if addressed is None:
-        return CustodyClient(_launched_endpoint(repo_root, launcher))
+        return CustodyClient(_launched_endpoint(repo_root, layout.git_common_dir, launcher))
     _verify_addressed(addressed, layout.root)
     return CustodyClient(addressed)
