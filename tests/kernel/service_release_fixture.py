@@ -41,7 +41,7 @@ _ELF_MACHINE: Mapping[ServiceTarget, int] = {ServiceTarget.LINUX_X64: 62, Servic
 
 
 def _version(tag: str) -> str:
-    return tag.removeprefix("service-").removeprefix("v")
+    return tag.removeprefix("service-").removeprefix("custody-").removeprefix("v")
 
 
 #: Deployable asset prefix per service: the kernel's own table, never a copy.
@@ -218,6 +218,7 @@ def build_release(
     extras: Mapping[str, bytes] | None = None,
     corrupt: frozenset[str] | set[str] = frozenset(),
     prefix: str | None = None,
+    per_asset_sums: bool = True,
 ) -> tuple[ServicePin, Path]:
     """Write a release under ``root/<tag>/`` and return ``(pin, release_dir)``.
 
@@ -227,6 +228,7 @@ def build_release(
     ``<name>.sha256`` beside it, as a release publishes. An entry of
     *corrupt* (an asset name, a target value or an extras key) gets a pinned
     digest that does not match its bytes. *prefix* overrides the service's asset prefix.
+    ``per_asset_sums=False`` writes ``SHA256SUMS`` alone, as the custody service's release does.
     A second service can be added to the same release by calling again with the same *root* and *tag*
     (its lines are appended to ``SHA256SUMS``).
     """
@@ -237,7 +239,8 @@ def build_release(
     def _write(key: str, name: str, data: bytes) -> ServiceAsset:
         (release_dir / name).write_bytes(data)
         sums.append(f"{_sha256(data)}  {name}")
-        (release_dir / f"{name}.sha256").write_text(f"{_sha256(data)}  {name}\n", encoding="utf-8")
+        if per_asset_sums:
+            (release_dir / f"{name}.sha256").write_text(f"{_sha256(data)}  {name}\n", encoding="utf-8")
         return ServiceAsset(name=name, sha256=_digest(data, key in corrupt or name in corrupt))
 
     pinned_assets = {

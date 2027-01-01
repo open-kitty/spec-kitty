@@ -1245,9 +1245,12 @@ _Project health diagnostics; a bare invocation runs the default check set_
  nothing.
 
  Missions that only a Mission branch holds are read through the custody
- service (#8841): one running for this repository, or one addressed with
- ``SPEC_KITTY_CUSTODY_URL`` and ``SPEC_KITTY_CUSTODY_TOKEN_FILE``. Without
- one the run reports ``COORDINATION_BRANCH_SCAN_NOT_PERFORMED``: such a
+ service (#8841): the one ``SPEC_KITTY_CUSTODY_URL`` and
+ ``SPEC_KITTY_CUSTODY_TOKEN_FILE`` address, else one running for this
+ repository, else one this command starts (it runs on Java 25 or later and
+ stays up for the next command). A repository without a Mission branch needs
+ none. When none can be used
+ the run reports ``COORDINATION_BRANCH_SCAN_NOT_PERFORMED``: such a
  Mission is then not reported and not repaired, and ``--mission`` naming one
  exits 1.
 
@@ -1774,15 +1777,16 @@ _Event log tailing commands_
 │                                                      feature-alias flag,     │
 │                                                      C-003).                 │
 │                                                      [required]              │
-│    --log                     <status|decisions|miss  Which canonical ledger  │
-│                              ion|run|glossary|ops>   to tail: status         │
-│                                                      (default, the ledger    │
-│                                                      the Events read service │
-│                                                      serves), decisions,     │
-│                                                      mission, run (the       │
-│                                                      mission's latest run    │
-│                                                      journal), glossary, or  │
-│                                                      ops.                    │
+│    --log                     <status|decisions|miss  Which log to tail:      │
+│                              ion|run|glossary|ops>   status (default, the    │
+│                                                      work-package rows the   │
+│                                                      Events read service     │
+│                                                      serves), mission (the   │
+│                                                      Mission-level rows it   │
+│                                                      serves), decisions, run │
+│                                                      (the mission's latest   │
+│                                                      run journal), glossary, │
+│                                                      or ops.                 │
 │                                                      [default: status]       │
 │    --json                                            Emit one JSON line per  │
 │                                                      event (its event_id or  │
@@ -1797,14 +1801,14 @@ _Event log tailing commands_
 │    --max-events              <int>                   Stop the stream after   │
 │                                                      emitting this many      │
 │                                                      events/signals.         │
-│    --from-event              <str>                   Resume the status       │
-│                                                      ledger after this       │
+│    --from-event              <str>                   Resume --log status or  │
+│                                                      mission after this      │
 │                                                      event_id (the last one  │
 │                                                      consumed).              │
 │    --from-offset             <int>                   Resume from this byte   │
 │                                                      offset in the selected  │
 │                                                      log file (not for --log │
-│                                                      status)                 │
+│                                                      status or mission)      │
 │                                                      (FR-004/FR-013).        │
 │    --from-invariant          <str>                   Content invariant       │
 │                                                      (SHA-256 hex digest)    │
@@ -4158,11 +4162,10 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
  Fetch and verify the pinned build of a service for this host into the cache.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --service          <str>  The service: one of charter-service, read-service, │
-│                           write-service.                                     │
+│ --service          <str>  The service: one of charter-service,               │
+│                           custody-service, read-service, write-service.      │
 │                           [default: write-service]                           │
-│ --all                     Every pinned service this CLI launches (the write  │
-│                           and the read service).                             │
+│ --all                     Every pinned service this CLI launches.            │
 │ --offline                 Never download: use the cache or                   │
 │                           SPEC_KITTY_SERVICE_ASSET_DIR only.                 │
 │ --json                    Print JSON.                                        │
@@ -4179,8 +4182,8 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
  not committed or published yet (reads only).
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --service          <str>  The service: one of charter-service, read-service, │
-│                           write-service.                                     │
+│ --service          <str>  The service: one of charter-service,               │
+│                           custody-service, read-service, write-service.      │
 │                           [default: write-service]                           │
 │ --json                    Print JSON.                                        │
 │ --help     -h             Show this message and exit.                        │
@@ -4195,8 +4198,8 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
  Stop this repository's running instance of a service.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --service          <str>  The service: one of charter-service, read-service, │
-│                           write-service.                                     │
+│ --service          <str>  The service: one of charter-service,               │
+│                           custody-service, read-service, write-service.      │
 │                           [default: write-service]                           │
 │ --help     -h             Show this message and exit.                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -4212,13 +4215,16 @@ _The services Spec Kitty downloads and starts: fetch them ahead of time, inspect
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --service                    <str>  The service: one of charter-service,     │
-│                                     read-service, write-service.             │
+│                                     custody-service, read-service,           │
+│                                     write-service.                           │
 │                                     [default: write-service]                 │
-│ --tag                        <str>  The release tag to pin (vX.Y.Z).         │
+│ --tag                        <str>  The release tag to pin (vX.Y.Z;          │
+│                                     custody-vX.Y.Z for custody-service).     │
 │ --repository                 <str>  The service's release repository         │
 │                                     (https:// or file://); default: the      │
 │                                     current pin's, else the service's own    │
 │                                     (spec-kitty-charter for charter-service, │
+│                                     spec-kitty for custody-service,          │
 │                                     spec-kitty-events for the events         │
 │                                     services).                               │
 │ --commit                     <str>  The commit the tag names. Required for a │

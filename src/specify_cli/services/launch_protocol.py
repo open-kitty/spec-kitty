@@ -1,4 +1,4 @@
-"""The launch shapes of the Events services: what the launcher and its stdlib client read (T092).
+"""The launch shapes of the services Core starts: what the launcher and its stdlib client read (T092).
 
 Both Events services, the write service (``command-cli``, contract ``mission-write``) and the read
 service (``mission-status-api``, contract ``mission-status``), share one launch contract:
@@ -15,6 +15,11 @@ spec-kitty-events ``contracts/service-launch`` (``openapi.yaml`` for ``/handshak
 * :func:`read_endpoint_file` and :class:`ServiceEndpoint`, the ``endpoint.json`` a service publishes
   in its state directory, with every key of ``EndpointFile`` (``contract`` and ``storage_dir`` included);
 * :func:`repository_id`, the identity a service reports for the root it serves.
+
+The undertaking custody service (``execution-service/``, contract ``undertaking-custody``) mirrors that
+launch contract (``execution-service/contracts/undertaking-custody/LAUNCH.md``) with one difference the
+launcher sees: the repository is its store, so it has no storage directory
+(:attr:`ServiceKind.ledger` is false).
 
 Core keeps this hand-written stdlib shape instead of the generated service-launch client
 (Core-owner decision on the interface proposal's item 16, 26 Dec 2026). It is tested against the
@@ -46,6 +51,7 @@ from specify_cli.core.errors import StructuredError
 
 __all__ = [
     "API_PREFIX",
+    "CUSTODY_SERVICE",
     "HANDSHAKE_PATH",
     "HEALTH_PATH",
     "READ_SERVICE",
@@ -94,7 +100,7 @@ class LaunchShapeError(ValueError):
 
 @dataclass(frozen=True)
 class ServiceKind:
-    """One Events service as the launcher knows it."""
+    """One service as the launcher knows it."""
 
     service: str
     state_directory: str
@@ -102,13 +108,19 @@ class ServiceKind:
     protocol_versions: tuple[int, ...]
     #: ``POST /shutdown`` carries ``Spec-Kitty-Write-Protocol`` (the write service only).
     shutdown_carries_protocol: bool
+    #: An Events service: it works on the shared ledger storage directory (``--storage-dir``), and its
+    #: contract moves in lockstep with the release the pin names, so a running one must serve exactly that.
+    #: False for the custody service: it has no storage, and any build that speaks the protocol major is used.
+    ledger: bool = True
 
 
 #: The write service speaks major 2 (Events 13, #436); a request with major 1 is refused.
 WRITE_SERVICE = ServiceKind("write-service", "spec-kitty-write-service", "mission-write", (2,), shutdown_carries_protocol=True)
 #: The read service speaks major 1 and takes no protocol header.
 READ_SERVICE = ServiceKind("read-service", "spec-kitty-read-service", "mission-status", (1,), shutdown_carries_protocol=False)
-SERVICE_KINDS: Mapping[str, ServiceKind] = MappingProxyType({kind.service: kind for kind in (WRITE_SERVICE, READ_SERVICE)})
+#: The custody service speaks major 1 and takes no protocol header.
+CUSTODY_SERVICE = ServiceKind("custody-service", "spec-kitty-custody-service", "undertaking-custody", (1,), shutdown_carries_protocol=False, ledger=False)
+SERVICE_KINDS: Mapping[str, ServiceKind] = MappingProxyType({kind.service: kind for kind in (WRITE_SERVICE, READ_SERVICE, CUSTODY_SERVICE)})
 
 
 def kind_for(service: str) -> ServiceKind:
@@ -116,7 +128,7 @@ def kind_for(service: str) -> ServiceKind:
     try:
         return SERVICE_KINDS[service]
     except KeyError:
-        raise ValueError(f"no Events service named {service!r}; known: {sorted(SERVICE_KINDS)}") from None
+        raise ValueError(f"no service named {service!r}; known: {sorted(SERVICE_KINDS)}") from None
 
 
 def _mapping(wire: Any) -> Mapping[str, Any]:

@@ -93,19 +93,19 @@ directory.
 (`execution-service/`), which answers which Missions the repository's branches
 hold. Core does not read the branches itself.
 
-The command uses a custody service that runs for this repository, or one you
-address. Core does not start it yet. Start one from a checkout of
-`open-kitty/spec-kitty`. It needs the built jar and Java 25 or later:
-`execution-service/tools/install-local.sh` builds the jar (with JDK 25) and
-installs it, and `CUSTODY_JAR` names one built elsewhere. Then:
+The command uses, in this order:
 
-```bash
-execution-service/tools/custody start <repo-root>
-```
+1. the service you address: set `SPEC_KITTY_CUSTODY_URL` to its root
+   (`http://127.0.0.1:<port>`) and `SPEC_KITTY_CUSTODY_TOKEN_FILE` to a file that
+   holds its bearer token. A service of another repository is refused;
+2. one that already runs for this repository;
+3. one it starts. The service runs on Java 25 or later (`JAVA_HOME`, or `java` on
+   `PATH`) on every platform. It stays up for the next command and stops itself
+   after 30 idle minutes; `spec-kitty service stop --service custody-service`
+   stops it now.
 
-Or address a running one: set `SPEC_KITTY_CUSTODY_URL` to its root
-(`http://127.0.0.1:<port>`) and `SPEC_KITTY_CUSTODY_TOKEN_FILE` to a file that
-holds its bearer token. A service of another repository is refused.
+In a repository without a local `kitty/mission-*` branch there is nothing to look
+for: the command starts nothing and needs no Java.
 
 Without a service, restore one Mission's worktree by hand from the repository
 root, where `<slug>` is the Mission's directory name:
@@ -116,7 +116,7 @@ git worktree add .worktrees/<slug>-coord <mission-branch>
 
 | Finding | Meaning |
 |---|---|
-| `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (warning) | No custody service could be used, or it stopped answering. Missions only a Mission branch holds were not looked for: none is reported, and `--fix` restores none. Every other check ran. |
+| `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (warning) | No custody service could be used or started, or it stopped answering; the next step names the cause's remedy. Missions only a Mission branch holds were not looked for: none is reported, and `--fix` restores none. Every other check ran. |
 | `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (error, exit 1) | `--mission` named a Mission no checkout holds, and the branches could not be looked at. The Mission is not reported as not found, and nothing was repaired. |
 | `COORDINATION_BRANCH_SCAN_INCOMPLETE` (warning) | The service could not read the named Mission branches in full (a damaged ref, or a `meta.json` it cannot understand). A Mission only such a branch holds is not reported. One unreadable record that every branch inherited can be the cause. |
 | `COORDINATION_BRANCH_SCAN_INCOMPLETE` (error, exit 1) | `--mission` named a Mission no checkout holds, and a Mission branch could not be read or its record was unreadable. The warnings of the run name the branches. Nothing was checked or repaired. |

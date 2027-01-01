@@ -137,6 +137,7 @@ def test_the_default_repository_names_each_services_own_release_home() -> None:
         "write-service": "https://github.com/open-kitty/spec-kitty-events",
         "read-service": "https://github.com/open-kitty/spec-kitty-events",
         "charter-service": "https://github.com/open-kitty/spec-kitty-charter",
+        "custody-service": "https://github.com/open-kitty/spec-kitty",
     }
     assert vendor_module.default_repository("charter-service") == "https://github.com/open-kitty/spec-kitty-charter"
 
@@ -497,6 +498,23 @@ def test_check_pin_online_compares_the_https_tag_commit(repo: Path, release: tup
     problems = check_pin(pins_dir=repo / "pins", service="write-service", online=True)
 
     assert any("commit" in problem for problem in problems)
+
+
+def test_the_custody_service_is_pinned_from_a_jar_only_release_with_sha256sums_alone(repo: Path, tmp_path: Path) -> None:
+    """Its release (execution-service-release.yml) has one jar, a contract document and ``SHA256SUMS``."""
+    tag = "custody-v0.6.0"
+    source, release_dir = build_release(tmp_path / "custody", service="custody-service", tag=tag, assets={ServiceTarget.JVM: b"custody jar"}, per_asset_sums=False)
+    document = release_dir / "undertaking-custody-openapi-0.6.0.yaml"
+    document.write_bytes(b"openapi: 3.1.0\n")
+    with (release_dir / "SHA256SUMS").open("a", encoding="utf-8") as sums:
+        sums.write(f"{sha256_file(document)}  {document.name}\n")
+
+    result = _vendor(repo, source, service="custody-service", tag=tag)
+
+    pinned = load_service_pin(pin_path(repo, "custody-service"))
+    assert result.pin == pinned
+    assert dict(pinned.assets) == dict(source.assets) and set(pinned.assets) == {ServiceTarget.JVM}
+    assert result.ignored == (document.name,)
 
 
 def test_check_pin_reports_a_missing_lockfile(repo: Path) -> None:

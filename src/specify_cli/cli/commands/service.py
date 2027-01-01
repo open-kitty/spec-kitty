@@ -4,7 +4,7 @@ The operator surface of ``kitty-specs/pinned-service-binaries-01M64N66/contracts
 
 * ``fetch`` -- fetch and verify the host build of each pinned service in scope (the jar when
   the host has no native build) into the cache (FR-010). ``--all`` means every pinned service
-  the CLI launches (both Events services, the write and the read service). Exit 0, or 1 on a refusal.
+  the CLI launches (the two Events services and the custody service). Exit 0, or 1 on a refusal.
 * ``vendor`` -- the only path that rewrites ``pins/<service>.source.yaml`` (FR-013), from
   the service's own release, through :mod:`specify_cli.services.vendor`; ``--check`` verifies
   the lockfile instead. Exit 0, 1 on a refusal, 2 on a usage error. A bump writes only the
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -154,7 +154,7 @@ def _print_fetched(entry: dict[str, Any]) -> None:
 @app.command()
 def fetch(
     service: ServiceOption = DEFAULT_SERVICE,
-    all_services: Annotated[bool, typer.Option("--all", help="Every pinned service this CLI launches (the write and the read service).")] = False,
+    all_services: Annotated[bool, typer.Option("--all", help="Every pinned service this CLI launches.")] = False,
     offline: Annotated[bool, typer.Option("--offline", help="Never download: use the cache or SPEC_KITTY_SERVICE_ASSET_DIR only.")] = False,
     as_json: JsonOption = False,
 ) -> None:
@@ -225,7 +225,7 @@ def instance_state(service: str, repo_root: Path) -> InstanceState:
     policy = policy_for(service)
     try:
         layout = service_layout(repo_root)
-        endpoint = read_endpoint_file(endpoint_file_path(policy.state_dir(layout)))
+        endpoint = read_endpoint_file(endpoint_file_path(policy.state_dir(layout)), stores=policy.kind.ledger)
     except (GitTopologyError, GitCommandError):
         return InstanceState(_ABSENT)
     except EndpointFileError as exc:
@@ -253,9 +253,25 @@ def _print_status(entry: dict[str, Any]) -> None:
     typer.echo(f"{entry['service']}: {entry['tag']} ({entry['commit'][:_DIGEST_PREFIX]})")
     for asset in entry["assets"]:
         typer.echo(f"  {asset['target']}: {asset['state']} ({asset['name']})")
-    instance = entry["instance"]
+    typer.echo(_instance_line(entry["instance"]))
+
+
+def _instance_line(instance: Mapping[str, object]) -> str:
     detail = f" (instance {instance['instance_id']}, port {instance['port']})" if instance["instance_id"] else ""
-    typer.echo(f"  instance: {instance['state']}{detail}")
+    return f"  instance: {instance['state']}{detail}"
+
+
+def _status_without_pin(service: str, repo_root: Path, *, as_json: bool) -> None:
+    """No build is pinned; an instance can run all the same (a local build), and is reported."""
+    instance = instance_state(service, repo_root)
+    if instance.state == _ABSENT:
+        _no_pin(as_json)
+    elif as_json:
+        entry: dict[str, object] = {"service": service, "tag": None, "commit": None, "assets": [], "instance": instance.to_dict()}
+        _emit_json({"services": [entry], "ledgers": None, "message": NO_PIN_MESSAGE})
+    else:
+        typer.echo(f"{service}: {NO_PIN_MESSAGE}")
+        typer.echo(_instance_line(instance.to_dict()))
 
 
 def _ledgers(repo_root: Path) -> CustodyState | None:
@@ -286,7 +302,7 @@ def status(service: ServiceOption = DEFAULT_SERVICE, as_json: JsonOption = False
     repo_root = _repo_root()
     pinned = _pinned([service])
     if not pinned:
-        _no_pin(as_json)
+        _status_without_pin(service, repo_root, as_json=as_json)
         return
     try:
         entries = [_status_entry(path, repo_root) for _, path in pinned]
@@ -394,14 +410,14 @@ def _check_vendor_usage(check: bool, offline: bool, bump_options: Sequence[objec
 @app.command()
 def vendor(
     service: ServiceOption = DEFAULT_SERVICE,
-    tag: Annotated[str | None, typer.Option("--tag", help="The release tag to pin (vX.Y.Z).")] = None,
+    tag: Annotated[str | None, typer.Option("--tag", help="The release tag to pin (vX.Y.Z; custody-vX.Y.Z for custody-service).")] = None,
     repository: Annotated[
         str | None,
         typer.Option(
             "--repository",
             help=(
                 "The service's release repository (https:// or file://); default: the current pin's, else the service's own "
-                "(spec-kitty-charter for charter-service, spec-kitty-events for the events services)."
+                "(spec-kitty-charter for charter-service, spec-kitty for custody-service, spec-kitty-events for the events services)."
             ),
         ),
     ] = None,
@@ -446,7 +462,7 @@ def vendor(
         _vendor_check(service, offline)
         return
     if tag is None:
-        raise _usage("pass --tag <vX.Y.Z> (or service-vX.Y.Z) to bump the pin, or --check to verify it.")
+        raise _usage("pass --tag <vX.Y.Z> (or service-vX.Y.Z, custody-vX.Y.Z) to bump the pin, or --check to verify it.")
     versions = _protocol_versions(protocol_versions or "1")
     pins_dir = _vendor_pins_dir()
     try:

@@ -587,6 +587,83 @@ def test_both_policies_follow_the_launch_contract(gcd: Path) -> None:
     assert is_launchable("write-service") and is_launchable("read-service")
 
 
+# -- the custody service: no storage, and any build that speaks the protocol (LAUNCH.md) ----------
+
+
+def _pin_is_not_read(service: str) -> str:
+    raise AssertionError(f"the pin of {service} was read before a running service was reused")
+
+
+def test_the_custody_policy_follows_its_launch_contract(gcd: Path) -> None:
+    """``serve --root --state-dir`` and nothing about storage: the service exits 2 on ``--storage-dir``."""
+    policy = policy_for("custody-service")
+    layout = _layout(gcd)
+    assert policy.start_args(layout) == ["serve", "--root", str(layout.root), "--state-dir", str(gcd / "spec-kitty-custody-service")]
+    assert is_launchable("custody-service")
+
+
+def test_the_custody_service_is_started_once_and_then_reused(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    first = make_launcher().ensure("custody-service", repo)
+    second = make_launcher().ensure("custody-service", repo)  # a new launcher: the next command
+
+    assert (first.contract_name, first.storage_dir) == ("undertaking-custody", "")
+    assert second.instance_id == first.instance_id
+    assert len(spawned) == 1
+    assert not (gcd / "spec-kitty-ledgers").exists()  # a repository read makes no ledger worktree
+    assert make_launcher().stop("custody-service", repo) is StopOutcome.STOPPED
+
+
+def test_a_running_custody_service_is_reused_whatever_release_it_is_and_without_a_pin(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(_MODE_ENV, "contract:0.9.9")
+    running = make_launcher().ensure("custody-service", repo)
+    launcher = ServiceLauncher(resolve=lambda service: pytest.fail("nothing is resolved for a running service"), pin_version=_pin_is_not_read)
+
+    assert launcher.ensure("custody-service", repo).instance_id == running.instance_id
+    assert running.contract_version == "0.9.9"
+
+
+def test_another_contract_at_the_custody_endpoint_is_refused(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    make_launcher().ensure("custody-service", repo)
+    published = endpoint_file_path(gcd, "spec-kitty-custody-service")
+    document = json.loads(published.read_text(encoding="utf-8"))
+    document["contract"]["name"] = "mission-status"
+    published.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ServiceRefusal) as excinfo:
+        make_launcher().ensure("custody-service", repo)
+
+    assert excinfo.value.code is ServiceRefusalCode.CONTRACT_MISMATCH
+
+
+def test_a_custody_state_directory_of_another_root_says_what_to_remove(
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, gcd: Path, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    state_dir = gcd / "spec-kitty-custody-service"
+    state_dir.mkdir(mode=0o700)
+    (state_dir / "binding.json").write_text(json.dumps({"service": "undertaking-custody-api", "root": "/elsewhere"}), encoding="utf-8")
+
+    with pytest.raises(ServiceRefusal) as excinfo:
+        make_launcher().ensure("custody-service", repo)
+
+    assert excinfo.value.code is ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH
+    assert str(state_dir) in excinfo.value.remedy and "--service custody-service" in excinfo.value.remedy
+    assert "kitty-events" not in str(excinfo.value)  # the ledger advice is about another service
+
+
+def test_jvm_options_go_before_the_jar_and_never_to_a_native_build() -> None:
+    options = policy_for("custody-service").jvm_options
+    argv = launcher_module.with_jvm_options(("/jdk/bin/java", "-jar", "/c/custody.jar"), options)
+    assert argv == ["/jdk/bin/java", *options, "-jar", "/c/custody.jar"]
+    assert launcher_module.spawn_env([*argv, "serve"]) is not None  # still a jar launch: ambient JVM options are dropped
+    assert launcher_module.with_jvm_options(("/c/custody",), options) == ["/c/custody"]
+
+
 def test_core_holds_no_launch_policy_for_charter(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
     """Charter is reached through the project's pointer; Core neither starts nor stops it (WP08 T046)."""
     assert not is_launchable("charter-service")
@@ -866,19 +943,20 @@ def test_a_live_instance_holding_the_lock_is_named_when_the_start_times_out(
 def test_a_lock_loser_with_no_live_holder_says_so(make_launcher: Callable[..., ServiceLauncher], gcd: Path) -> None:
     """The child exited 0 (lock held) but no live process is published: the reason still says why it exited."""
     launcher = make_launcher(start_timeout=0.1)
-    state_dir = gcd / ENDPOINT_DIRECTORY
-    assert "another instance holds the lock" in launcher._timeout_reason(0, state_dir)
-    assert launcher._timeout_reason(None, state_dir) == "did not become ready within 0.1 s"
+    target = launcher_module._Target(WRITE_SERVICE, _layout(gcd))
+    assert "another instance holds the lock" in launcher._timeout_reason(0, target)
+    assert launcher._timeout_reason(None, target) == "did not become ready within 0.1 s"
 
 
 def test_lock_holder_reads_the_endpoint(gcd: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     directory = gcd / ENDPOINT_DIRECTORY
-    assert launcher_module._lock_holder(directory) is None  # no endpoint
+    target = launcher_module._Target(WRITE_SERVICE, _layout(gcd))
+    assert launcher_module._lock_holder(target) is None  # no endpoint
     directory.mkdir(mode=0o700)
     path = endpoint_file_path(gcd)
     path.write_text("not json", encoding="utf-8")
     path.chmod(0o600)
-    assert launcher_module._lock_holder(directory) is None  # an untrusted file names no holder
+    assert launcher_module._lock_holder(target) is None  # an untrusted file names no holder
 
 
 @pytest.mark.parametrize(("windows", "key"), [(True, "creationflags"), (False, "start_new_session")])
@@ -1089,8 +1167,8 @@ def test_a_malformed_endpoint_read_during_start_is_retried(make_launcher: Callab
     real_read = launcher_module.read_endpoint_file
     failures: list[Path] = []
 
-    def flaky_read(path: Path) -> ServiceEndpoint:
-        endpoint = real_read(path)  # MISSING before the service publishes: passes through unchanged
+    def flaky_read(path: Path, **how: bool) -> ServiceEndpoint:
+        endpoint = real_read(path, **how)  # MISSING before the service publishes: passes through unchanged
         if not failures:
             failures.append(path)
             raise _malformed()
@@ -1109,8 +1187,8 @@ def test_a_persistently_malformed_endpoint_refuses_at_the_deadline(
 ) -> None:
     real_read = launcher_module.read_endpoint_file
 
-    def always_malformed(path: Path) -> ServiceEndpoint:
-        real_read(path)
+    def always_malformed(path: Path, **how: bool) -> ServiceEndpoint:
+        real_read(path, **how)
         raise _malformed()
 
     monkeypatch.setattr(launcher_module, "read_endpoint_file", always_malformed)
@@ -1129,8 +1207,8 @@ def test_an_untrusted_endpoint_during_start_stays_fatal(
     real_read = launcher_module.read_endpoint_file
     calls: list[int] = []
 
-    def untrusted(path: Path) -> ServiceEndpoint:
-        real_read(path)
+    def untrusted(path: Path, **how: bool) -> ServiceEndpoint:
+        real_read(path, **how)
         calls.append(1)
         raise EndpointFileError(code, "untrusted")
 

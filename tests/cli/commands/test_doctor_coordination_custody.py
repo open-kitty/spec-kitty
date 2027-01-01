@@ -27,6 +27,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands import _coordination_doctor as cd
 from specify_cli.cli.commands.doctor import app as doctor_app
+from specify_cli.services import resolution
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV
 from tests._support.custody_stub import CustodyStub, addressed_custody_stub, contract_example
 
@@ -88,6 +89,8 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(root)
     for variable in CUSTODY_ADDRESS_ENV:
         monkeypatch.delenv(variable, raising=False)
+    # A CLI that pins no custody build: without the stub no service can be started, whatever this checkout pins.
+    monkeypatch.setattr(resolution, "pins_dir", lambda: None)
     return root
 
 
@@ -275,7 +278,8 @@ def test_without_a_service_the_report_says_the_scan_was_not_performed(repo: Path
     flat = " ".join(output.split())
     assert "was NOT performed" in flat
     assert "CUSTODY_SERVICE_UNAVAILABLE" in flat
-    assert "custody start" in flat and "SPEC_KITTY_CUSTODY_URL" in flat and "SPEC_KITTY_CUSTODY_TOKEN_FILE" in flat
+    assert "no pin lockfile for custody-service was found" in flat  # the cause, from the launcher that tried to start one
+    assert "SPEC_KITTY_CUSTODY_URL" in flat and "SPEC_KITTY_CUSTODY_TOKEN_FILE" in flat
     assert "git worktree add .worktrees/<slug>-coord <branch>" in flat  # restoring by hand needs no service
     assert C_SLUG not in flat  # the branch is there, and Core does not read it itself
     assert code == 0
@@ -284,6 +288,17 @@ def test_without_a_service_the_report_says_the_scan_was_not_performed(repo: Path
     (not_performed,) = [f for f in findings if f["error_code"] == _NOT_PERFORMED]
     assert not_performed["severity"] == "warning"
     assert not_performed["extra"]["custody_code"] == "CUSTODY_SERVICE_UNAVAILABLE"
+
+
+def test_a_repository_without_a_mission_branch_needs_no_service(repo: Path) -> None:
+    """Nothing to look for: the command starts nothing and needs no Java (a lane branch is not a Mission branch)."""
+    _git(repo, "branch", "-m", C_BRANCH, f"{C_BRANCH}-lane-a")
+
+    code, findings = _findings()
+
+    assert _NOT_PERFORMED not in _codes(findings)
+    assert not (repo / ".git" / "spec-kitty-custody-service").exists()
+    assert code == 0
 
 
 def test_without_a_service_an_unscoped_fix_restores_nothing_and_says_why(repo: Path) -> None:
@@ -337,6 +352,8 @@ def test_a_service_that_stops_answering_mid_scan_leaves_the_scan_not_performed(r
 
     (not_performed,) = [f for f in findings if f["error_code"] == _NOT_PERFORMED]
     assert not_performed["extra"]["custody_code"] == answer["code"]
+    assert "unset SPEC_KITTY_CUSTODY_URL" in not_performed["next_step"]  # an addressed service: Core did not start it
+    assert "service stop" not in not_performed["next_step"]  # so it cannot stop it
     assert "COORDINATION_BRANCH_META_UNREADABLE" not in _codes(findings)  # the record is not at fault
     assert "COORDINATION_WORKTREE_MISSING" not in _codes(findings)
     assert f"branch refs/heads/{C_BRANCH}" not in _held_branches(repo)

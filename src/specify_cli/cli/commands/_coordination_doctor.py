@@ -131,20 +131,20 @@ _BRANCH_META_UNREADABLE_CODE = "COORDINATION_BRANCH_META_UNREADABLE"
 _BRANCH_SCAN_NOT_PERFORMED_CODE = "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"
 #: #8841: the service could not read a local Mission branch in full; a Mission only it holds is not reported.
 _BRANCH_SCAN_INCOMPLETE_CODE = "COORDINATION_BRANCH_SCAN_INCOMPLETE"
-#: One remedy per cause (:func:`_branch_scan_remedy`), each followed by the manual route.
-_ADDRESSED_SERVICE_REMEDY = (
-    "Correct SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, or unset them to use a service that "
-    "runs for this repository, then run `spec-kitty doctor coordination` again."
-)
-_NO_SERVICE_REMEDY = (
-    "Start a custody service for this repository with `execution-service/tools/custody start <repo-root>` from a "
-    "checkout of open-kitty/spec-kitty (it needs a built jar, see `execution-service/tools/install-local.sh`, and "
-    "Java 25), or address a running one with SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, then run "
-    "`spec-kitty doctor coordination` again."
-)
+#: What to do about each cause that names no remedy of its own (:func:`_branch_scan_remedy`).
+_ADDRESSED_SERVICE_REMEDY = "Correct SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, or unset them to use this repository's own service."
+_NO_SERVICE_REMEDY = "See `spec-kitty service status --service custody-service`."
 _BAD_ANSWER_REMEDY = (
-    "The custody service answered with an error or outside its contract: check its log or restart it, then run `spec-kitty doctor coordination` again."
+    "The custody service answered with an error or outside its contract: stop it with `spec-kitty service stop --service custody-service`, "
+    "so that the next run starts a new one."
 )
+#: Core did not start an addressed service and cannot stop it.
+_ADDRESSED_BAD_ANSWER_REMEDY = (
+    "The service SPEC_KITTY_CUSTODY_URL names answered with an error or outside its contract: check or restart it where it was started, "
+    "or unset SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE to use this repository's own service."
+)
+_ADDRESS_ROUTE = " Or address a running custody service with SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE."
+_RUN_AGAIN = " Then run `spec-kitty doctor coordination` again."
 _MANUAL_WORKTREE_ROUTE = (
     " To restore one Mission by hand, run from the repository root: `git worktree add .worktrees/<slug>-coord <branch>` "
     "(<slug> is the Mission's directory name, <branch> its Mission branch)."
@@ -1041,17 +1041,22 @@ def _branch_only_warning(branch: str, handle: str, error: str) -> DoctorFinding:
     )
 
 
+def _as_sentence(remedy: str) -> str:
+    return f"{remedy[:1].upper()}{remedy[1:].rstrip('.')}."
+
+
 def _branch_scan_remedy(error: CustodyError) -> str:
-    """What to do about a scan that was not performed, by what stopped it (#8841)."""
+    """What to do about a scan that was not performed, by what stopped it (#8841), then the route by hand."""
     from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CustodyError
 
-    if error.error_code != CustodyError.UNAVAILABLE:
+    bad_answer = error.error_code != CustodyError.UNAVAILABLE
+    if os.environ.get(CUSTODY_ADDRESS_ENV[0]):
+        remedy = _ADDRESSED_BAD_ANSWER_REMEDY if bad_answer else _ADDRESSED_SERVICE_REMEDY
+    elif bad_answer:
         remedy = _BAD_ANSWER_REMEDY
-    elif os.environ.get(CUSTODY_ADDRESS_ENV[0]):
-        remedy = _ADDRESSED_SERVICE_REMEDY
     else:
-        remedy = _NO_SERVICE_REMEDY
-    return remedy + _MANUAL_WORKTREE_ROUTE
+        remedy = _as_sentence(error.remedy or _NO_SERVICE_REMEDY) + _ADDRESS_ROUTE
+    return remedy + _RUN_AGAIN + _MANUAL_WORKTREE_ROUTE
 
 
 def _branch_scan_not_performed(error: CustodyError) -> DoctorFinding:
@@ -1075,6 +1080,18 @@ def _mission_branch_of(ref: str) -> str | None:
 
     branch = ref.removeprefix(LOCAL_REFS_PREFIX)
     return branch if branch != ref and mission_dir_of_branch(branch) is not None else None
+
+
+def _has_mission_branch(repo_root: Path) -> bool:
+    """Whether any local Mission or coordination branch exists; ``True`` when git cannot say, so the service is asked."""
+    from kernel.git.runner import GitCommandError, run_git
+    from specify_cli.lanes.branch_naming import mission_branch_ref_glob
+
+    try:
+        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", mission_branch_ref_glob())
+    except GitCommandError:
+        return True
+    return any(_mission_branch_of(ref) is not None for ref in listing.stdout.decode("utf-8", "replace").split())
 
 
 def _incomplete_branches_warning(incomplete_refs: tuple[str, ...]) -> DoctorFinding | None:
@@ -1154,9 +1171,13 @@ def _branch_only_missions(repo_root: Path, held: list[_ScannedMission]) -> tuple
 
     With no verified service, or when it stops answering, nothing is reported as branch-only and
     one warning says the scan was not performed. Core never reads the branches itself instead.
+    In a repository without a local Mission branch there is nothing to ask, so no service is started
+    and none is needed.
     """
     from specify_cli.services.custody import CustodyError, connect
 
+    if not _has_mission_branch(repo_root):
+        return [], []
     missions: list[_ScannedMission] = []
     warnings: list[DoctorFinding] = []
     try:

@@ -3,9 +3,11 @@
 A pin records **which released build of a service core runs**: the release tag of the
 service's own release repository, the commit it resolves to, the protocol versions the build
 speaks, the core range it needs and, per target, the release asset's file name and SHA-256
-digest (ADR 2026-10-29-1, D-3). Two release tag lines are accepted: spec-kitty-events' single
+digest (ADR 2026-10-29-1, D-3). Three release tag lines are accepted: spec-kitty-events' single
 ``v*`` line (``v13.0.0-rc.1``, ``v13.0.0``; its ``service-v*`` line ended at 13.0.0) and the
-``v*`` line spec-kitty-charter releases on since 0.2.0 (``service-v*`` before it). The schema is
+``v*`` line spec-kitty-charter releases on since 0.2.0 (``service-v*`` before it), and
+``custody-v*``, the custody service's own line in this repository, whose ``v*`` tags are
+Core's releases: that service is pinned on no other line, and no other service on it. The schema is
 ``kitty-specs/pinned-service-binaries-01M64N66/contracts/service-pin.schema.md``.
 
 Everything is validated once, at load or construction time, into frozen value
@@ -59,7 +61,7 @@ __all__ = [
 SERVICE_PIN_INVALID = "SERVICE_PIN_INVALID"
 PINS_DIR = "pins"
 PIN_SUFFIX = ".source.yaml"
-KNOWN_SERVICES: frozenset[str] = frozenset({"write-service", "read-service", "charter-service"})
+KNOWN_SERVICES: frozenset[str] = frozenset({"write-service", "read-service", "charter-service", "custody-service"})
 KNOWN_EXTRAS: frozenset[str] = frozenset({"contracts", "contract_tools"})
 #: The deployable asset prefix of each service's builds in a release
 #: (``<prefix>-<ver><target suffix>``); ``spec-kitty service vendor --asset-prefix`` overrides it.
@@ -71,6 +73,8 @@ DEFAULT_ASSET_PREFIXES: Mapping[str, str] = types.MappingProxyType(
         "write-service": "command-cli",
         # Recorded by spec-kitty-charter ADR-0046 decision 4 and kept by its ADR-0103.
         "charter-service": "spec-kitty-charter-service",
+        # execution-service/ of this repository (.github/workflows/execution-service-release.yml).
+        "custody-service": "undertaking-custody-api",
     }
 )
 
@@ -91,9 +95,13 @@ _ASSET_KEYS: frozenset[str] = frozenset({"name", "sha256"})
 _ALLOWED_REPOSITORY_SCHEMES = ("https", "file")
 #: The agreed release tag rule, the only one (``tag_version``): ``v<semver>`` (the one release
 #: line of spec-kitty-events since 13.0.0 and of spec-kitty-charter since 0.2.0) or
-#: ``service-v<semver>`` (their earlier service lines), with an optional ``-<pre-release>`` suffix and no ``+build`` metadata.
-_TAG_RE = re.compile(r"(?:service-)?v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)")
-_PLACEHOLDER_TAGS: frozenset[str] = frozenset({"service-v0.0.0", "v0.0.0"})
+#: ``service-v<semver>`` (their earlier service lines), or ``custody-v<semver>`` (the custody
+#: service), with an optional ``-<pre-release>`` suffix and no ``+build`` metadata.
+_TAG_RE = re.compile(r"(?:service-|custody-)?v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)")
+_PLACEHOLDER_TAGS: frozenset[str] = frozenset({"service-v0.0.0", "v0.0.0", "custody-v0.0.0"})
+#: The custody service releases from Core's own repository, so its tags carry their own prefix.
+_CUSTODY_SERVICE = "custody-service"
+_CUSTODY_TAG_PREFIX = "custody-v"
 _COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 _PLACEHOLDER_COMMIT = "0" * 40
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
@@ -196,9 +204,17 @@ def tag_version(tag: str) -> str | None:
 
 def _check_tag(tag: str) -> None:
     if tag_version(tag) is None:
-        raise ServicePinError(f"tag: must look like v<semver> or service-v<semver> (<major>.<minor>.<patch>[-<pre-release>]); got {_preview(tag)}")
+        raise ServicePinError(
+            f"tag: must look like v<semver>, service-v<semver> or custody-v<semver> (<major>.<minor>.<patch>[-<pre-release>]); got {_preview(tag)}"
+        )
     if tag in _PLACEHOLDER_TAGS:
         raise ServicePinError(f"tag: {tag} is a placeholder, not a released build")
+
+
+def _check_tag_line(service: str, tag: str) -> None:
+    """The custody service is pinned on ``custody-v*`` and nothing else is: a ``v*`` tag of its repository is a Core release."""
+    if tag.startswith(_CUSTODY_TAG_PREFIX) != (service == _CUSTODY_SERVICE):
+        raise ServicePinError(f"tag: {_preview(tag)} is not a release tag of {service} (only {_CUSTODY_SERVICE} releases as {_CUSTODY_TAG_PREFIX}<semver>)")
 
 
 def _check_commit(commit: str) -> None:
@@ -241,6 +257,7 @@ class ServicePin:
         _check_service(self.service)
         check_repository(self.repository)
         _check_tag(self.tag)
+        _check_tag_line(self.service, self.tag)
         _check_commit(self.commit)
         object.__setattr__(self, "protocol_versions", tuple(self.protocol_versions))
         _check_protocol_versions(self.protocol_versions)

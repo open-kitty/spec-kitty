@@ -1,4 +1,4 @@
-"""How each Events service is launched (#6590, #434, T024).
+"""How each service Core starts is launched (#6590, #434, T024).
 
 One :class:`ServicePolicy` per launchable service: its launch shape (state directory, contract,
 protocol majors; :class:`~specify_cli.services.launch_protocol.ServiceKind`) and the arguments of
@@ -6,6 +6,10 @@ its start command, exactly as spec-kitty-events ``contracts/service-launch/LAUNC
 
 ``<binary> serve --root <main working tree> --state-dir <git common dir>/<state directory>
 --storage-dir <git common dir>/spec-kitty-ledgers/kitty-events [--idle-timeout <seconds>]``
+
+The custody service's command is the same without ``--storage-dir``, which it does not have
+(``execution-service/contracts/undertaking-custody/LAUNCH.md``), and with the heap bound that contract
+recommends when it runs as a jar.
 
 Both Events services are launchable, bounded by the repository's main working tree (ADR
 2026-10-29-1 Amendment 2026-12-25 superseded D-6, which kept the read service unlaunched). Each has
@@ -23,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-from specify_cli.services.launch_protocol import READ_SERVICE, STORAGE_DIRECTORY, WRITE_SERVICE, ServiceKind
+from specify_cli.services.launch_protocol import CUSTODY_SERVICE, READ_SERVICE, STORAGE_DIRECTORY, WRITE_SERVICE, ServiceKind
 from specify_cli.services.ledger_worktree import LEDGER_WORKTREE
 
 __all__ = ["ServiceLayout", "ServicePolicy", "is_launchable", "policy_for"]
@@ -54,6 +58,8 @@ class ServicePolicy:
     """The launch shape of one service and its start arguments."""
 
     kind: ServiceKind
+    #: Options for the Java runtime when the service runs as a jar, before ``-jar``.
+    jvm_options: tuple[str, ...] = ()
 
     @property
     def service(self) -> str:
@@ -64,19 +70,19 @@ class ServicePolicy:
         return layout.git_common_dir / self.kind.state_directory
 
     def start_args(self, layout: ServiceLayout) -> list[str]:
-        """``serve --root --state-dir --storage-dir`` (LAUNCHER.md, "Start"); the launcher appends ``--idle-timeout``."""
-        return [
-            _SERVE,
-            "--root",
-            str(layout.root),
-            "--state-dir",
-            str(self.state_dir(layout)),
-            "--storage-dir",
-            str(layout.storage_dir),
-        ]
+        """``serve --root --state-dir`` and, for a ledger service, ``--storage-dir`` (LAUNCHER.md, "Start"); the launcher appends ``--idle-timeout``."""
+        args = [_SERVE, "--root", str(layout.root), "--state-dir", str(self.state_dir(layout))]
+        return [*args, "--storage-dir", str(layout.storage_dir)] if self.kind.ledger else args
 
 
-_POLICIES: Mapping[str, ServicePolicy] = MappingProxyType({kind.service: ServicePolicy(kind) for kind in (WRITE_SERVICE, READ_SERVICE)})
+#: LAUNCH.md, "Start": measured to serve a repository of about 970 undertakings and 590 branches.
+_CUSTODY_JVM_OPTIONS = ("-Xmx256m",)
+_POLICIES: Mapping[str, ServicePolicy] = MappingProxyType(
+    {
+        policy.service: policy
+        for policy in (ServicePolicy(WRITE_SERVICE), ServicePolicy(READ_SERVICE), ServicePolicy(CUSTODY_SERVICE, jvm_options=_CUSTODY_JVM_OPTIONS))
+    }
+)
 
 
 def policy_for(service: str) -> ServicePolicy:
@@ -88,5 +94,5 @@ def policy_for(service: str) -> ServicePolicy:
 
 
 def is_launchable(service: str) -> bool:
-    """Whether the CLI starts *service* (the two Events services); a known service with no launch policy (Charter) is never started."""
+    """Whether the CLI starts *service* (the two Events services and the custody service); a known service with no launch policy (Charter) is never started."""
     return service in _POLICIES

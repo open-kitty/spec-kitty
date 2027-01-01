@@ -130,6 +130,16 @@ def test_no_pin_prints_the_message_and_exits_0(repo: Path, monkeypatch: pytest.M
     assert as_json == {"services": [], "message": service_module.NO_PIN_MESSAGE}
 
 
+def test_status_reports_an_instance_that_runs_although_nothing_is_pinned(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A local build of a service this release pins no build of: ``stop`` acts on it, so ``status`` shows it."""
+    monkeypatch.setattr(service_module, "find_pin", lambda service: None)
+    monkeypatch.setattr(service_module, "instance_state", lambda service, root: service_module.InstanceState("healthy", "01INSTANCE", 4242))
+    shown = _invoke("status", "--service", "custody-service").output
+    assert service_module.NO_PIN_MESSAGE in shown and "instance: healthy (instance 01INSTANCE, port 4242)" in shown
+    entry = json.loads(_invoke("status", "--service", "custody-service", "--json").stdout)["services"][0]
+    assert (entry["service"], entry["tag"], entry["instance"]["state"]) == ("custody-service", None, "healthy")
+
+
 def test_fetch_all_with_no_pin_is_quiet(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service_module, "find_pin", lambda service: None)
     result = _invoke("fetch", "--all")
@@ -396,7 +406,7 @@ def test_instance_state_outside_a_repository_or_without_an_endpoint_is_absent(tm
 
 
 def test_instance_state_of_an_untrusted_endpoint_file_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def exposed(path: Path) -> ServiceEndpoint:
+    def exposed(path: Path, **how: bool) -> ServiceEndpoint:
         raise EndpointFileError(EndpointRefusalCode.EXPOSED, "readable by others")
 
     monkeypatch.setattr(service_module, "read_endpoint_file", exposed)
@@ -419,7 +429,7 @@ class _Client:
 def test_instance_state_asks_one_handshake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, instance_id: str, same_clone: bool, expected: str) -> None:
     repo = _git_repo(tmp_path / "repo")
     clone_id = repository_id(repo.resolve()) if same_clone else "0" * 64
-    monkeypatch.setattr(service_module, "read_endpoint_file", lambda path: _endpoint())
+    monkeypatch.setattr(service_module, "read_endpoint_file", lambda path, **how: _endpoint())
     monkeypatch.setattr(_Client, "answer", Handshake((2,), "0.1.0", instance_id, clone_id))
     monkeypatch.setattr(service_module, "ServiceClient", _Client)
 
@@ -430,7 +440,7 @@ def test_instance_state_asks_one_handshake(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_instance_state_with_nothing_answering_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(service_module, "read_endpoint_file", lambda path: _endpoint())
+    monkeypatch.setattr(service_module, "read_endpoint_file", lambda path, **how: _endpoint())
     monkeypatch.setattr(_Client, "answer", None)
     monkeypatch.setattr(service_module, "ServiceClient", _Client)
     assert service_module.instance_state("write-service", _git_repo(tmp_path / "repo")).state == "stale"

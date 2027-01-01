@@ -8,7 +8,10 @@ tests run this file. It is a launch double only: it serves no ledger route and f
 * ``serve --root <abs> --state-dir <abs> [--storage-dir <abs>] [--idle-timeout <seconds>]``;
   the state directory's name says which service it plays: ``spec-kitty-write-service`` is
   the write service (protocol major 2, contract ``mission-write``, ``/shutdown`` needs the
-  protocol header), anything else the read service (major 1, ``mission-status``);
+  protocol header), ``spec-kitty-custody-service`` the custody service
+  (``execution-service/contracts/undertaking-custody/LAUNCH.md``: major 1, contract
+  ``undertaking-custody``, no storage: ``--storage-dir`` exits 2 and ``endpoint.json`` has no
+  ``storage_dir``), anything else the read service (major 1, ``mission-status``);
 * ``binding.json`` in the state directory: a later start with another root, storage
   directory or service exits 3 (``STATE_DIR_ROOT_MISMATCH`` on stderr);
 * an exclusive OS lock on ``<state dir>/service.lock`` for the whole life of the process;
@@ -51,6 +54,7 @@ from pathlib import Path
 from typing import Any
 
 WRITE_STATE_DIRECTORY = "spec-kitty-write-service"
+CUSTODY_STATE_DIRECTORY = "spec-kitty-custody-service"
 CONTRACT_VERSION_ENV = "FAKE_SERVICE_CONTRACT_VERSION"
 DEFAULT_CONTRACT_VERSION = "13.0.0"
 BINDING_FILE = "binding.json"
@@ -102,6 +106,7 @@ class _State:
     def __init__(self, root: Path, state_dir: Path, mode: str) -> None:
         self.root = root
         self.write = state_dir.name == WRITE_STATE_DIRECTORY
+        self.custody = state_dir.name == CUSTODY_STATE_DIRECTORY
         self.mode = mode
         self.token = secrets.token_urlsafe(32)
         self.instance_id = _instance_id()
@@ -115,6 +120,11 @@ class _State:
             repository = _repository_id(self.root / "another-clone")
         versions = [99] if self.mode == "wrong_protocol" else self.versions()
         return {"protocolVersions": versions, "serviceVersion": "fake", "instanceId": self.instance_id, "repositoryId": repository}
+
+    def contract(self) -> str:
+        if self.custody:
+            return "undertaking-custody"
+        return "mission-write" if self.write else "mission-status"
 
     def versions(self) -> list[int]:
         return [2] if self.write else [1]
@@ -190,9 +200,10 @@ def _publish(directory: Path, state: _State, port: int, storage_dir: Path) -> Pa
         "pid": os.getpid(),
         "protocol_versions": state.versions(),
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "contract": {"name": "mission-write" if state.write else "mission-status", "version": _contract_version(state.mode)},
-        "storage_dir": _storage_published(state.mode, storage_dir),
+        "contract": {"name": state.contract(), "version": _contract_version(state.mode)},
     }
+    if not state.custody:
+        document["storage_dir"] = _storage_published(state.mode, storage_dir)
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         json.dump(document, handle)
@@ -239,7 +250,7 @@ def serve(root: Path, state_dir: Path, storage_dir: Path, idle_timeout: float | 
         return _EXIT_IMMEDIATELY_CODE
     with contextlib.suppress(FileExistsError):
         state_dir.mkdir(mode=0o700)
-    service = "command-cli" if state_dir.name == WRITE_STATE_DIRECTORY else "mission-status-api"
+    service = {WRITE_STATE_DIRECTORY: "command-cli", CUSTODY_STATE_DIRECTORY: "undertaking-custody-api"}.get(state_dir.name, "mission-status-api")
     if not _bind(state_dir, {"service": service, "root": root.resolve().as_posix(), "storage_dir": storage_dir.resolve().as_posix()}):
         print("STATE_DIR_ROOT_MISMATCH: the state directory is bound to another service, root or storage directory", file=sys.stderr, flush=True)
         return _EXIT_STATE_DIR_ROOT_MISMATCH
@@ -276,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.root.is_absolute() or not args.state_dir.is_absolute() or (args.storage_dir is not None and not args.storage_dir.is_absolute()):
         parser.error("--root, --state-dir and --storage-dir must be absolute")
+    if args.state_dir.name == CUSTODY_STATE_DIRECTORY and args.storage_dir is not None:
+        parser.error("the custody service has no --storage-dir")
     storage = args.storage_dir if args.storage_dir is not None else args.root / "kitty-events"
     return serve(args.root, args.state_dir, storage, args.idle_timeout)
 

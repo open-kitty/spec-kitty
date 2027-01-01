@@ -157,11 +157,11 @@ def test_cache_remedies_name_the_platform_cache_lever(monkeypatch: pytest.Monkey
     """#6488: ``XDG_CACHE_HOME`` never moves the cache on Windows, so the remedy must not claim it does."""
     monkeypatch.setattr("kernel.paths.is_windows", lambda: True)
     for variant, extra in (("cache", {"cache": "c"}), ("spawn", {"program": "p"})):
-        remedy = remedy_for(ServiceRefusalCode.BINARY_MISSING, variant=variant, **extra)
+        remedy = remedy_for(ServiceRefusalCode.BINARY_MISSING, variant=variant, service=SERVICE, **extra)
         assert "XDG_CACHE_HOME" not in remedy
         assert "%LOCALAPPDATA%" in remedy
     monkeypatch.setattr("kernel.paths.is_windows", lambda: False)
-    assert "XDG_CACHE_HOME" in remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="cache", cache="c")
+    assert "XDG_CACHE_HOME" in remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="cache", service=SERVICE, cache="c")
 
 
 def test_binary_env_var_names() -> None:
@@ -263,6 +263,7 @@ def test_missing_pin_refuses_with_no_pin_yet(tmp_path: Path, monkeypatch: pytest
     refusal = _refusal(lambda: resolve_binary(SERVICE, env={}, cache_root=tmp_path / "cache"))
     assert refusal.code is ServiceRefusalCode.PIN_INVALID
     assert "has no pin for write-service yet" in refusal.remedy
+    assert EXPLICIT_ENV in refusal.remedy and "SPEC_KITTY_SERVICE_UNPINNED=1" in refusal.remedy  # what does work without a pin
 
 
 def test_malformed_pin_refuses_with_vendor_remedy(tmp_path: Path) -> None:
@@ -301,7 +302,7 @@ def test_explicit_tier_with_native_digest(tmp_path: Path) -> None:
     assert resolved.argv_prefix == (str(cached),)
     assert resolved.sha256 == release.pin.assets[ServiceTarget.LINUX_X64].sha256
     release.native().write_bytes(b"swapped after verify")
-    verify_before_exec(resolved)  # the cached copy is untouched
+    verify_before_exec(SERVICE, resolved)  # the cached copy is untouched
 
 
 def test_explicit_tier_follows_a_symlink_to_the_real_file(tmp_path: Path) -> None:
@@ -403,7 +404,7 @@ def test_us2_offline_empty_cache_refuses_binary_missing(tmp_path: Path, monkeypa
     release = _release(tmp_path)
     refusal = _refusal(lambda: _resolve(release, offline=True))
     assert refusal.code is ServiceRefusalCode.BINARY_MISSING
-    assert "spec-kitty service fetch" in refusal.remedy
+    assert f"spec-kitty service fetch --service {SERVICE}" in refusal.remedy
     assert "SPEC_KITTY_SERVICE_ASSET_DIR" in refusal.remedy
     assert release.native().name in refusal.remedy
 
@@ -491,6 +492,46 @@ def test_us5_opt_in_with_an_unreadable_path_refuses_as_missing(tmp_path: Path, m
     assert EXPLICIT_ENV in refusal.remedy
 
 
+def _custody(env: dict[str, str], tmp_path: Path) -> ResolvedBinary:
+    """Resolve a service this CLI has no pin for (the stand-in checkout's ``pins/`` is empty)."""
+    return resolve_binary("custody-service", env=env, cache_root=tmp_path / "cache")
+
+
+def test_the_opt_in_runs_a_build_of_a_service_that_is_not_pinned_yet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    jar = tmp_path / "custody.jar"
+    jar.write_bytes(b"PK candidate")
+    env = {"SPEC_KITTY_CUSTODY_SERVICE_BINARY": str(jar)}
+    monkeypatch.setattr(resolution, "find_java", lambda **_: JAVA)
+
+    resolved = _custody({**env, UNPINNED_ENV: "1"}, tmp_path)
+
+    assert resolved.argv_prefix == (str(JAVA), "-jar", str(jar.resolve()))  # a jar runs under Java, as the pinned one does
+    assert resolved.pinned is False and resolved.warning is not None and "UNPINNED custody-service" in resolved.warning
+    # Without the opt-in the path alone is not enough, and without a path there is no build at all.
+    for refused in (env, {UNPINNED_ENV: "1"}):
+        refusal = _refusal(lambda refused=refused: _custody(refused, tmp_path))  # type: ignore[misc]
+        assert refusal.code is ServiceRefusalCode.PIN_INVALID
+
+
+def test_an_unpinned_jar_without_java_says_what_to_install(tmp_path: Path) -> None:
+    jar = tmp_path / "custody.jar"
+    jar.write_bytes(b"PK candidate")
+
+    refusal = _refusal(lambda: _custody({"SPEC_KITTY_CUSTODY_SERVICE_BINARY": str(jar), UNPINNED_ENV: "1"}, tmp_path))
+
+    assert refusal.code is ServiceRefusalCode.UNSUPPORTED_PLATFORM
+    assert "Java 25" in refusal.remedy and "JAVA_HOME" in refusal.remedy
+
+
+def test_a_jar_only_pin_without_java_does_not_send_the_user_to_another_host(tmp_path: Path) -> None:
+    release = _release(tmp_path, assets={ServiceTarget.JVM: b"jar"})
+
+    refusal = _refusal(lambda: _resolve(release))
+
+    assert refusal.code is ServiceRefusalCode.UNSUPPORTED_PLATFORM
+    assert "Java 25" in refusal.remedy and "run on one of" not in refusal.remedy
+
+
 def test_us5_opt_in_with_a_matching_path_stays_pinned(tmp_path: Path) -> None:
     release = _release(tmp_path)
     resolved = _resolve(release, {EXPLICIT_ENV: str(release.native()), UNPINNED_ENV: "1"})
@@ -527,7 +568,7 @@ def test_resolve_reads_the_process_environment_by_default(tmp_path: Path, monkey
 
 def test_verify_before_exec_passes_an_untouched_binary(tmp_path: Path) -> None:
     release = _release(tmp_path)
-    verify_before_exec(_resolve(release))
+    verify_before_exec(SERVICE, _resolve(release))
 
 
 def test_verify_before_exec_catches_a_swap_after_resolve(tmp_path: Path) -> None:
@@ -535,7 +576,7 @@ def test_verify_before_exec_catches_a_swap_after_resolve(tmp_path: Path) -> None
     resolved = _resolve(release)
     resolved.path.chmod(0o644)
     resolved.path.write_bytes(b"#!/bin/sh\necho swapped\n")
-    refusal = _refusal(lambda: verify_before_exec(resolved))
+    refusal = _refusal(lambda: verify_before_exec(SERVICE, resolved))
     assert refusal.code is ServiceRefusalCode.DIGEST_MISMATCH
     assert str(resolved.path) in refusal.remedy
 
@@ -544,7 +585,7 @@ def test_verify_before_exec_catches_a_deleted_binary(tmp_path: Path) -> None:
     release = _release(tmp_path)
     resolved = _resolve(release)
     resolved.path.unlink()
-    assert _refusal(lambda: verify_before_exec(resolved)).code is ServiceRefusalCode.DIGEST_MISMATCH
+    assert _refusal(lambda: verify_before_exec(SERVICE, resolved)).code is ServiceRefusalCode.DIGEST_MISMATCH
 
 
 def test_verify_before_exec_skips_an_unpinned_binary(tmp_path: Path) -> None:
@@ -552,7 +593,7 @@ def test_verify_before_exec_skips_an_unpinned_binary(tmp_path: Path) -> None:
     build = _foreign_build(tmp_path)
     resolved = _resolve(release, {EXPLICIT_ENV: str(build), UNPINNED_ENV: "1"})
     build.write_bytes(b"rebuilt")
-    verify_before_exec(resolved)
+    verify_before_exec(SERVICE, resolved)
 
 
 def test_digest_remedy_names_the_default_cache_when_no_cache_root_is_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
