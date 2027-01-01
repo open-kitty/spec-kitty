@@ -180,7 +180,7 @@ def test_fix_with_mission_materializes_the_branch_only_missions_worktree(repo: P
 
 
 def test_all_missions_fix_does_not_restore_a_branch_only_worktree(repo: Path, custody: CustodyStub) -> None:
-    """``consolidate --abort`` removes a coordination worktree on purpose and keeps the branch."""
+    """The worktree may have been removed on purpose, with the branch kept."""
     code, output = _invoke("--fix", "--all-missions", "--json")
 
     assert f"branch refs/heads/{C_BRANCH}" not in _held_branches(repo)

@@ -1011,8 +1011,8 @@ class _MissionScan:
 
 #: #7552: marks a ``COORDINATION_WORKTREE_MISSING`` finding for a Mission only its
 #: Mission branch carries. ``--fix`` materializes it only under ``--mission``:
-#: ``consolidate --abort`` removes a coordination worktree on purpose and keeps the
-#: branch, so ``--all-missions`` must not bring such worktrees back unasked.
+#: an operator may have removed the worktree on purpose and kept the branch, so
+#: ``--all-missions`` must not bring such worktrees back unasked.
 _BRANCH_ONLY_EXTRA = "branch_only"
 _META_UNREADABLE_CODE = "COORDINATION_META_UNREADABLE"
 #: The skip notice an unscoped ``--fix`` emits for such a Mission (distinct from the
@@ -1146,7 +1146,7 @@ def _branch_only_missions(repo_root: Path, held: list[_ScannedMission]) -> tuple
     """Missions only their own local Mission branch holds, read through the custody service (#7552 FR-006, #8841).
 
     A default Mission settled to ``lanes_with_coord`` keeps its PRIMARY partition on its topic
-    branch; once the coordination worktree is gone (``consolidate --abort``, a pruned worktree), no
+    branch; once the coordination worktree is gone (a removed worktree, a fresh clone), no
     checkout carries its directory. The custody service answers which undertakings the refs hold
     and which refs hold each; this takes those whose ``mission_id`` no checkout holds (*held* are
     the coordination-worktree copies already scanned) and that a local ``kitty/mission-*`` branch
@@ -1506,8 +1506,7 @@ def _branch_only_skip_warning(mission_slug: str) -> DoctorFinding:
         severity="warning",
         message=(
             f"Mission {mission_slug!r} exists only on its Mission branch; its coordination worktree was not "
-            "restored, because `--all-missions` does not bring back worktrees removed on purpose "
-            "(for example by `consolidate --abort`)."
+            "restored, because `--all-missions` does not bring back worktrees that may have been removed on purpose."
         ),
         next_step=f"Run `spec-kitty doctor coordination --fix --mission {mission_slug}` to restore it.",
         error_code=_BRANCH_ONLY_NOT_RESTORED_CODE,
