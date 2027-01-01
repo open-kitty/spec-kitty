@@ -74,6 +74,7 @@ def test_the_stub_answers_in_the_contracts_form(stub: CustodyStub) -> None:
     stub.hold(C_ID, "charlie-01J7AAAA", "refs/remotes/origin/two-directories", C_META, twice=True)
     stub.hold(A_ID, "alpha-01J6XW9K", "refs/heads/one", {"mission_id": A_ID}, resolution="ambiguous")
     stub.incomplete_refs.append("refs/heads/damaged")
+    stub.writes = True
     revision = stub.revision_of(C_REF)
     answers = {
         "Handshake": f"{API_PREFIX}/handshake",
@@ -89,6 +90,8 @@ def test_the_stub_answers_in_the_contracts_form(stub: CustodyStub) -> None:
         errors = [error.message for error in _schema_validator(schema).iter_errors(json.loads(body))]
         assert errors == [], f"{schema} at {path}: {errors}"
     assert stub.respond(f"{_LIST}/{C_ID}/artefacts/content?artefact=meta.json&revision={revision}")[1] == json.dumps(C_META).encode()
+    receipt = stub.record(f"{_LIST}/{C_ID}/revisions", json.dumps(contract_example("RevisionRequest.inline")).encode())
+    assert receipt is not None and list(_schema_validator("RevisionReceipt").iter_errors(json.loads(receipt[1]))) == []
     for problem in ("Problem.token-invalid", "Problem.source-ambiguous", "Problem.draining"):
         assert list(_schema_validator("Problem").iter_errors(contract_example(problem))) == []
 

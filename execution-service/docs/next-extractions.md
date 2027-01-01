@@ -70,8 +70,10 @@ step says so. Source references are to Core `main` at `5c23e14b39`.
    the service implements it behind `--writes`: one commit on a local branch
    the caller names, by compare-and-swap on the revision it read (contract
    candidate 0.6.0). It deliberately does not decide placement: the caller
-   names the branch, which for Core is what its placement seam resolves. No
-   Core command writes through it yet. Before one does: Core passes its
+   names the branch, which for Core is what its placement seam resolves.
+   The first caller is `setup-plan`, opt-in: see
+   [the first write consumer](#the-first-write-consumer-step-4). The two
+   conditions named here before it were: Core passes its
    protected branches at launch (`--protected-ref`, and whether the default
    branch is open), and decides which direction its performers use, inline
    content or a working draft (`fromWorkspace`). What the service does not do
@@ -83,6 +85,51 @@ step says so. Source references are to Core `main` at `5c23e14b39`.
    `.kittify/config.yaml`, with a per-mission scope; the service protects the
    remote's default plus its launch flags, so with `develop` as the default,
    `main` is writable unless Core names it.
+
+## The first write consumer (step 4)
+
+*1 January 2027:* with `SPEC_KITTY_CUSTODY_WRITES=1`, `agent mission setup-plan`
+records `plan.md` through the service instead of `git commit`
+(`specify_cli/coordination/custody_recorder.py`). Its commit holds
+exactly one authored document and nothing beside it, which is why it is first.
+
+- **Core keeps** placement, its protected branches, the check that the checkout
+  holds the branch, and who the author is. The router and `preflight_commit` decide
+  these first, unchanged.
+- **Custody does** the revision check, the commit, the compare-and-swap of the branch
+  and the checkouts that hold it. It uses inline content, not a working draft.
+- **Nothing falls back to git.** A refusal leaves the branch and the file as they were
+  and carries the service's code. When the answer is lost, Core says the outcome is
+  unknown, and when the checkout was left behind, how to bring it along first.
+- **Refused before the service is asked**, because the service would silently drop it:
+  commit signing, the user's own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook,
+  a clean filter or line-ending conversion of the file, an executable file, and text that
+  is not UTF-8. Also a protected branch Core makes an exception for (`commit_to_target`, the
+  operator's override): the service is told one list for the whole repository.
+  A `post-commit` hook does not run and is not refused.
+
+The Python path for `plan.md` is displaced, not retired. It goes when the service
+can be the default: when Linux and Windows users get it without a new Java
+requirement (below), when Windows can write to a branch a checkout holds, and
+when signing and hooks have an answer.
+
+### What Core's commit calls are for
+
+`commit_for_mission` and `safe_commit` are one mechanism with several purposes. This
+sorts their callers by what the commit is for; only the first row is custody.
+
+| Purpose | Callers | What it means for custody |
+|---|---|---|
+| Artefact custody and revision recording | `setup-plan` (`plan.md`); the analysis report (`record-analysis`, `report_transaction`); the retrospective record (`retrospect`, `_end_of_run_commit`); `write_seam` for documents | Candidates. `plan.md` moved first; the report is next, it is one document |
+| Undertaking placement and branch selection | the routing inside `commit_for_mission`; `topology_settlement`; the scaffold commit of `mission create` | Stays in Core; custody takes the branch from its caller |
+| Workspace preparation | `move-task` committing a lane's deliverables; the baseline test capture before a review | Code and run output, not documents; stays |
+| Operational progression | the claim commit of `implement`; `next` in an owned checkout; the verdict revert; `decision`; acceptance records in `meta.json`; the lane pin; `kitty-ops/` records | Belongs with Events and coordination. Not to be moved to custody as it is |
+| Contribution incorporation | consolidation bookkeeping (`bookkeeping_commit`, the post-consolidation write) | Stays with consolidation |
+| Mixed | `spec-commit` (`spec.md` with `meta.json`); `finalize-tasks` (documents with lanes and `meta.json`); the residual commit of `accept`; `BookkeepingTransaction`; `safe-commit` (files the user names); the `upgrade` baseline | Has to be split before its document part can move |
+
+`spec.md` is the obvious next document for a reader, but not the next step: its
+commit also carries `meta.json`, which the service refuses by design because it is
+a Mission's record, not an authored document.
 
 ## Pinning and starting (step 1)
 

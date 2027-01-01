@@ -132,6 +132,36 @@ spec-kitty consolidate
 
 ---
 
+### SPEC_KITTY_CUSTODY_WRITES
+
+Record `plan.md` through the undertaking custody service instead of with `git commit`.
+
+**Purpose**: Opt in with exactly `1`; any other value leaves it off, which is the default. It
+covers one command, `spec-kitty agent mission setup-plan`. Spec Kitty uses the custody service
+you address or the one running for the repository, and otherwise starts one that may write (Java 25
+or later). Your protected branches stay protected.
+
+When it is on, nothing falls back to git. If the service refuses, the command fails, says why, and
+the branch and your file stay as they were. If the service dies before it answers, the command
+reports `CUSTODY_OUTCOME_UNKNOWN` and says what the branch shows and what to do before you commit.
+
+It also refuses what the service would not record as git does: in a repository that signs commits or
+has its own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook, a file that git converts or that
+is executable, and a Mission that may write to a protected branch by exception. A `post-commit` hook
+does not run. On Windows the service cannot write to a branch that is checked out, so every use is
+refused there.
+
+A service that already runs without writing is not restarted for you. Stop it with
+`spec-kitty service stop --service custody-service` and run the command again.
+
+**Example**:
+```bash
+export SPEC_KITTY_CUSTODY_WRITES=1
+spec-kitty agent mission setup-plan --mission my-mission
+```
+
+---
+
 ## Review Gate
 
 ### SPEC_KITTY_SKIP_PRE_REVIEW_GATE
@@ -435,6 +465,7 @@ The codebase also contains test and harness overrides such as `SPEC_KITTY_TEST_M
 | `SPECIFY_TEMPLATE_REPO` | Use a custom remote template repo | `org/templates` |
 | `SPEC_KITTY_NON_INTERACTIVE` | Disable prompts | `1` |
 | `SPEC_KITTY_WORKTREE_REMOVAL_DELAY` | Delay worktree cleanup | `10` |
+| `SPEC_KITTY_CUSTODY_WRITES` | Record `plan.md` through the custody service | `1` to opt in |
 | `SPEC_KITTY_SKIP_PRE_REVIEW_GATE` | Skip the pre-review regression gate | `1` |
 | `SPEC_KITTY_PRERELEASE` | Opt in to the pre-release (rc) consumer channel | `1` |
 | `SPEC_KITTY_NO_NAG` | Disable upgrade notices | `1` |

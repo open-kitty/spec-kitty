@@ -76,8 +76,9 @@ def exchange(
     *,
     timeout: float,
     max_body_bytes: int,
+    body: bytes | None = None,
 ) -> tuple[int, bytes]:
-    """One bodiless request to the loopback service *endpoint* names, with its bearer token: the status and the body.
+    """One request (with *body*, when given) to the loopback service *endpoint* names, with its bearer token: the status and the body.
 
     The one place Core sends to a launched or addressed service outside the generated clients. At most
     ``max_body_bytes + 1`` bytes are read, so the caller can tell a body that is too large. A refused
@@ -88,11 +89,11 @@ def exchange(
     connection = http.client.HTTPConnection(endpoint.host, endpoint.port, timeout=timeout)
     sent = {"Authorization": f"Bearer {endpoint.token}", **(headers or {})}
     failure: str | None = None
-    status, body = 0, b""
+    status, answer = 0, b""
     try:
-        connection.request(method, path, headers=sent)
+        connection.request(method, path, body=body, headers=sent)
         response = connection.getresponse()
-        status, body = response.status, response.read(max_body_bytes + 1)
+        status, answer = response.status, response.read(max_body_bytes + 1)
     except (OSError, http.client.HTTPException) as exc:
         failure = type(exc).__name__
     finally:
@@ -100,7 +101,7 @@ def exchange(
     # Raised outside the handler, so no exception (and no request state) is chained.
     if failure is not None:
         raise ServiceUnreachable(f"{what} failed ({failure})")
-    return status, body
+    return status, answer
 
 
 class ServiceClient:

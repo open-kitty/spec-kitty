@@ -159,3 +159,40 @@ def create_mission(repo: Path, env: dict[str, str], name: str, *, topology: str,
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", f"fixture residue {name}")
     return mission
+
+
+SUBSTANTIVE_PLAN = """# Implementation Plan
+
+## Technical Context
+
+**Language/Version**: Python 3.11
+**Primary Dependencies**: none
+**Storage**: N/A
+**Testing**: pytest
+**Target Platform**: Linux
+**Project Type**: single
+"""
+
+
+def mission_with_written_plan(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
+    """A Mission whose substantive plan is written but not committed."""
+    repo, env = init_repo(tmp_path)
+    created = run_sk(
+        repo,
+        env,
+        *("agent", "mission", "create", "gamma", "--mission-type", "software-dev", "--topology", "single_branch"),
+        *("--target-branch", "dev", "--friendly-name", "gamma", "--purpose-tldr", "g", "--purpose-context", "Fixture.", "--json"),
+        check=True,
+    )
+    slug = str(json_of(created)["mission_slug"])
+    feature_dir = repo / "kitty-specs" / slug
+    (feature_dir / "spec.md").write_text(
+        "# Spec\n\n## Requirements\n\n| ID | Title | User Story | Priority | Status |\n|---|---|---|---|---|\n"
+        "| FR-001 | things work | As a user I want things so that ok. | High | Open |\n",
+        encoding="utf-8",
+    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "spec")
+    run_sk(repo, env, "agent", "mission", "setup-plan", "--mission", slug, "--json", check=True)  # scaffold
+    (feature_dir / "plan.md").write_text(SUBSTANTIVE_PLAN, encoding="utf-8")
+    return repo, env, slug

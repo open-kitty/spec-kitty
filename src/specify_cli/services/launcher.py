@@ -470,7 +470,8 @@ class ServiceLauncher:
     release, :func:`pinned_contract_version`), ``clock`` and ``sleep``, and ``warn``, which receives
     the resolver's warning (the unpinned developer opt-in) on every start. ``start_timeout`` defaults
     to ``SPEC_KITTY_SERVICE_START_TIMEOUT`` or 15 s (NFR-002); ``idle_timeout``, when given, is passed
-    to the service as ``--idle-timeout``.
+    to the service as ``--idle-timeout``. ``serve_options`` gives further options of the one service
+    this launcher is made for; it is asked only when a service is started, never for one that is reused.
     """
 
     def __init__(
@@ -485,6 +486,7 @@ class ServiceLauncher:
         poll_interval: float = POLL_INTERVAL_S,
         stop_timeout: float = STOP_TIMEOUT_S,
         idle_timeout: int | None = None,
+        serve_options: Callable[[], Sequence[str]] | None = None,
         client_timeout: float = DEFAULT_TIMEOUT_S,
         warn: Callable[[str], None] | None = None,
     ) -> None:
@@ -499,6 +501,7 @@ class ServiceLauncher:
         self._poll_interval = poll_interval
         self._stop_timeout = stop_timeout
         self._idle_timeout = idle_timeout
+        self._serve_options = serve_options
         self._client_timeout = client_timeout
         self._warn = _warn_stderr if warn is None else warn
 
@@ -584,7 +587,12 @@ class ServiceLauncher:
         resolved = self._resolve(target.service)
         if target.policy.kind.ledger:
             ensure_ledger_worktree(target.layout.root, target.layout.git_common_dir)
-        argv = [*with_jvm_options(resolved.argv_prefix, target.policy.jvm_options), *target.policy.start_args(target.layout), *self._idle_args()]
+        argv = [
+            *with_jvm_options(resolved.argv_prefix, target.policy.jvm_options),
+            *target.policy.start_args(target.layout),
+            *(self._serve_options() if self._serve_options is not None else ()),
+            *self._idle_args(),
+        ]
         with self._prepared_log(target, resolved) as log:
             if resolved.warning:
                 self._warn(resolved.warning)
