@@ -105,7 +105,8 @@ public final class WorkingFileWriter implements WorkingFiles {
 
   /**
    * What the file is; with {@code write}, a file that is clean, or absent where the previous revision had none, is also
-   * given the new content. Without it nothing is created, written or moved.
+   * given the new content. Without it nothing is created, written or moved, and a file that would be given it in a folder
+   * that cannot be written is {@code UNREADABLE}.
    */
   private static Standing walk(Path realRoot, String[] segments, Optional<Previous> previous, byte[] content, boolean write) throws IOException {
     SecureDirectoryStream<Path> directory = open(realRoot);
@@ -115,6 +116,9 @@ public final class WorkingFileWriter implements WorkingFiles {
         Path name = Path.of(segments[i]);
         BasicFileAttributes attributes = attributes(directory, name);
         if (attributes == null) {
+          if (previous.isEmpty() && !write && !Files.isWritable(walked)) {
+            return Standing.UNREADABLE; // the folder could not be made here
+          }
           if (previous.isPresent() || !write) {
             return Standing.ABSENT; // with a previous revision: the directory was removed here, a deletion that is someone's draft
           }
@@ -131,7 +135,10 @@ public final class WorkingFileWriter implements WorkingFiles {
         directory = below;
         walked = walked.resolve(segments[i]);
       }
-      return file(directory, Path.of(segments[segments.length - 1]), previous, content, write);
+      Standing standing = file(directory, Path.of(segments[segments.length - 1]), previous, content, write);
+      boolean replaced = standing == Standing.CLEAN || (standing == Standing.ABSENT && previous.isEmpty());
+      // By path, which only answers a question: the writing itself is by handle. What changes after it is told as NOT_UPDATED.
+      return !write && replaced && !Files.isWritable(walked) ? Standing.UNREADABLE : standing;
     } finally {
       directory.close();
     }

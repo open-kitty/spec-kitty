@@ -192,10 +192,21 @@ Refused in the same way is a write while a merge, a cherry-pick, a revert or a
 bisect is under way in a working place that has the branch checked out
 (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`), or a rebase of
 the branch in any working place (`rebase-merge/head-name`,
-`rebase-apply/head-name`). A branch that is at the
-expected revision and cannot be locked or written (another process holds
-`<ref>.lock`, or the directory cannot be written) is answered 409
-`store_busy`: nothing moved, and the same request can be sent again.
+`rebase-apply/head-name`). Two such operations are **not noticed**: a `git am`
+that stopped, which then puts its next patches on top of the revision, and a
+`git rebase --update-refs` of another branch that means to move this one too,
+which then says that it could not and leaves the revision where it is.
+
+An index the service cannot read is answered `working_place_busy`
+as well, and stays so until it is changed: a split index
+(`git update-index --no-split-index` ends it), a sparse index
+(`git sparse-checkout reapply --no-sparse-index`), a damaged one. So does a
+working file that cannot be read, or whose folder cannot be written.
+
+A branch that is at the expected revision and cannot be locked or written
+(another process holds `<ref>.lock`, or the directory cannot be written) is
+answered 409 `store_busy`: nothing moved, and the same request can be sent
+again.
 
 **Drafts in a working place.** A working place that has the branch checked out
 may hold a draft of an artefact the revision changes: a working file, or a
@@ -269,7 +280,11 @@ the revision. Remove the lock, then `git restore --staged -- <undertaking's
 directory>` brings the index to the revision, and `git status` shows which
 working files still hold the previous content; `git restore -- <file>` brings
 those along. A failure the service survives is reported in the 201 answer
-(`not_updated`), never as a failed write.
+(`not_updated`), never as a failed write. **`not_updated` asks for the same
+care**: the file there still holds the previous content, which Git takes for a
+change against the revision, and a `git commit -a` in that working place
+records it over the revision. `git restore --staged --worktree -- <file>` puts
+the file at the revision.
 
 **Platforms.** Working files are written only where the platform can open a
 directory by handle (Linux, macOS). Elsewhere `--writes` is accepted and a

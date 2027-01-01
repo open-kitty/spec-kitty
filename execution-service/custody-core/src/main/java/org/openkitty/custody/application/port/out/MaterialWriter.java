@@ -136,9 +136,11 @@ public interface MaterialWriter {
     /**
      * Someone else holds the index lock of a working place, of any one: it may be a switch to the branch. Or a merge, a
      * cherry-pick, a revert or a bisect is under way in one that has the branch checked out, or a rebase of the branch in
-     * any, or an index cannot be read.
+     * any.
      */
     PLACE_BUSY,
+    /** A working place that has the branch checked out has an index that cannot be read or locked at all; waiting does not change that. */
+    INDEX_UNREADABLE,
     /** A new name is one a file system or Git would confuse with something else. */
     NAME_UNSAFE,
     /** A path leads through, or onto, something that is no regular file of the tree. */
