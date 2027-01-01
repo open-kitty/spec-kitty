@@ -513,7 +513,7 @@ def record_command(project_root: Path, mission: str = "<mission>", *, untyped: b
 def _situation(guidance: Unavailable) -> str:
     """Why the governance is missing, in words that keep incompatibility apart from unreachability."""
     if guidance.code is UnavailableCode.CONTRACT_MISMATCH:
-        return "it answers on a contract this Core cannot read"
+        return "it gave an answer this Core cannot read"
     return "it could not be asked"
 
 

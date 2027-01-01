@@ -85,7 +85,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.3.0"
+    contract: str | Exception = "0.3.0"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -123,7 +123,7 @@ class _Service:
 
 def _answer(service: _Service, read: str, data: Any) -> Any:
     source = "sha256:moved" if service.moved_source_at == read else service.source
-    return types.SimpleNamespace(headers={"charter-source-fingerprint": source}, data=data)
+    return types.SimpleNamespace(headers={"charter-source-fingerprint": source}, data=data, raw_data=b'{"missionType": {}}')
 
 
 class _EffectiveMissionTypesApi:
@@ -214,7 +214,7 @@ def _client_module(service: _Service, version: str = "0.3.0") -> types.ModuleTyp
 
         def get_service_info(self, _request_timeout: object) -> Any:
             assert _request_timeout == cp.REQUEST_TIMEOUT
-            return types.SimpleNamespace(contract_version=service.contract)
+            return types.SimpleNamespace(contract_version=answer(service.contract))
 
     class ActivationApi:
         def __init__(self, client: ApiClient) -> None:
@@ -226,7 +226,7 @@ def _client_module(service: _Service, version: str = "0.3.0") -> types.ModuleTyp
         def get_effective_consultation_context(self, activation: str, _request_timeout: object) -> Any:
             return answer(service.context)
 
-        def get_activation(self, activation: str, _request_timeout: object) -> Any:
+        def get_activation_with_http_info(self, activation: str, _request_timeout: object) -> Any:
             answer(service.authority_source)
             document: dict[str, Any] = {
                 "activationId": activation, "revision": "sha256:" + "a" * 64,
@@ -236,7 +236,7 @@ def _client_module(service: _Service, version: str = "0.3.0") -> types.ModuleTyp
                 document["config"]["authoritySource"] = {"uri": service.authority_source}
             from openkitty_charter_client.models.activation import Activation
 
-            return Activation.from_dict(document)
+            return types.SimpleNamespace(data=Activation.from_dict(document), raw_data=json.dumps(document).encode("utf-8"))
 
         def list_effective_artifacts_with_http_info(
             self, activation: str, *, kind: str, state: str, page_size: int, _request_timeout: object, page_cursor: str | None = None
@@ -372,46 +372,50 @@ def test_a_defect_in_the_caller_is_neither_an_answer_nor_unavailability(establis
         cp.consult(established, mission_type="software-dev", action="implement")
 
 
-def test_a_service_on_another_contract_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.2.0", context=AssertionError("read after a failed handshake")))
-
-    guidance = cp.consult(established, mission_type="software-dev", action="implement")
-
-    assert isinstance(guidance, gp.Unavailable)
-    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
-
-
-@pytest.mark.parametrize("served", ["0.3.0-rc.1", "0.3.1-rc.1"])
-def test_a_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
-    # A prerelease is outside Charter's promise that a patch release never breaks the contract
-    # (0.2.0 added a lifecycle state's incorporation after 0.2.0-rc.13).
-    _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
-
-    guidance = cp.consult(established, mission_type="software-dev", action="implement")
-
-    assert isinstance(guidance, gp.Unavailable)
-    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
-    assert served in guidance.detail
-    assert "reads contract 0.3.0 " in guidance.detail
-
-
-@pytest.mark.parametrize("served", ["0.3.0", "0.3.7"])
-def test_every_final_release_of_the_clients_minor_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+@pytest.mark.parametrize("served", ["0.2.0", "0.3.1-rc.1", "0.4.0-SNAPSHOT", "0.4.0", "1.0.0", "not-a-version", _ApiException(503)])
+def test_no_contract_version_decides_whether_a_service_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str | Exception) -> None:
+    # Operator ruling 2027-01-01: Core works with whatever service answers; an unreleased build of Charter's main included.
     _install(monkeypatch, _Service(contract=served))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
-    assert not isinstance(guidance, gp.Unavailable)
+    assert isinstance(guidance, gp.Answered)
 
 
-@pytest.mark.parametrize("served", ["0.2.0", "0.4.0", "1.0.0", "not-a-version"])
-def test_another_minor_or_major_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
-    _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
+@pytest.mark.parametrize(
+    ("served", "named"),
+    [("0.4.0-SNAPSHOT", "the service is on contract 0.4.0-SNAPSHOT, the client on 0.3.0"), (_ApiException(503), "the service does not say which contract")],
+    ids=["named", "not-named"],
+)
+def test_an_answer_core_cannot_use_names_both_contracts(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str | Exception, named: str) -> None:
+    _install(monkeypatch, _Service(contract=served, context=_malformed_answer()))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+    assert named in guidance.detail
+
+
+def test_an_item_of_a_kind_the_client_does_not_know_stays_listed(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    later = models.ArtifactKindToken("a-later-kind")
+    _install(monkeypatch, _Service(context=_Context([_Item("NEW_THING", kind=later), _Item("tdd", kind="tactic")])))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Answered)
+    assert guidance.text.startswith("2 item(s) in force") and "NEW_THING" in guidance.text
+    assert later.value not in guidance.text
+
+
+def test_an_item_in_a_state_the_client_does_not_know_is_not_taken_as_out_of_force(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=_Context([_Item("DIRECTIVE_010", state=models.EffectiveArtifactState("a-later-state"))])))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+    assert "DIRECTIVE_010" in guidance.detail
 
 
 def test_no_endpoint_is_unavailability_not_absence(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -608,22 +612,6 @@ def test_a_states_declared_exclusion_from_incorporation_is_recorded(established:
     assert {state.id for state in lifecycle.states if state.excludes_incorporation} == {"canceled"}
 
 
-def test_a_state_field_core_does_not_know_is_refused_not_dropped(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    class Later(models.MissionLifecycleState):
-        """The state of a later contract, with a field this Core was not written for."""
-
-        retention: str = "keep"
-
-    _install(monkeypatch, _Service(**_served_foundation_state("canceled", lambda state: Later(**dict(state)))))
-
-    refused = cp.obtain_definition(established, "checks", tmp_path / "def")
-
-    assert isinstance(refused, cp.Unrecordable)
-    assert refused.code == cp.DEFINITION_UNRECORDABLE
-    assert "'canceled'" in refused.detail and "retention" in refused.detail
-    assert not (tmp_path / "def").exists()
-
-
 def test_a_served_lifecycle_and_its_guards_are_recorded_and_reload_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # FR-001: the record is self-contained. Charter's resolved lifecycle and guards are written as authored
     # files, and the one reader loads them exactly as it loads the pack's own copy.
@@ -729,7 +717,7 @@ class _AssetsApi:
         if isinstance(value, Exception):
             raise value
         fingerprint = self.answers.get(f"{read}_fingerprint", "sha256:source")
-        return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": fingerprint}, data=value)
+        return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": fingerprint}, data=value, raw_data=b'{"asset": {}}')
 
     def get_pack_asset_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
         return self._answer("asset", types.SimpleNamespace(asset=_served_asset(asset_id, entry=asset_id)))
@@ -977,7 +965,7 @@ def _with_profiles(module: types.ModuleType, read: Any) -> types.ModuleType:
         def __init__(self, client: object) -> None:
             pass
 
-        def get_effective_agent_profile(self, activation: str, profile_id: str, _request_timeout: object) -> Any:
+        def get_effective_agent_profile_with_http_info(self, activation: str, profile_id: str, _request_timeout: object) -> Any:
             assert _request_timeout == cp.REQUEST_TIMEOUT
             if isinstance(read, Exception):
                 raise read
@@ -988,15 +976,9 @@ def _with_profiles(module: types.ModuleType, read: Any) -> types.ModuleType:
 
 
 def _profile_read(state: _State) -> Any:
-    profile = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer"}
-    return types.SimpleNamespace(
-        activation_id="proj",
-        revision="sha256:rev",
-        governance_fingerprint="fp1",
-        artifact_id="python-pedro",
-        state=state,
-        agent_profile=types.SimpleNamespace(to_dict=lambda: dict(profile)),
-    )
+    profile = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer", "aLaterField": "kept"}
+    read = types.SimpleNamespace(activation_id="proj", revision="sha256:rev", governance_fingerprint="fp1", artifact_id="python-pedro", state=state)
+    return types.SimpleNamespace(data=read, raw_data=json.dumps({"agentProfile": profile}).encode("utf-8"))
 
 
 def test_a_profile_in_force_is_passed_through_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1007,6 +989,7 @@ def test_a_profile_in_force_is_passed_through_as_served(established: gp.Establis
     assert isinstance(read, gp.ProfileAnswered)
     assert (read.activation, read.revision, read.profile_id) == ("proj", "sha256:rev", "python-pedro")
     assert read.profile["role"] == "implementer"
+    assert read.profile["aLaterField"] == "kept"
 
 
 def test_a_profile_not_in_force_is_a_refusal(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:

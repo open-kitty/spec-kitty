@@ -3,7 +3,7 @@ title: 'Context: Charter'
 description: 'Glossary context for the Charter provider terms Core uses: the charter-service.json pointer, the three provider situations, the CHARTER_* codes and the provider seam.'
 doc_status: active
 kind: Explanation
-updated: '2026-12-25T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Use these definitions when you connect a project to Charter or read a CHARTER_* code.
@@ -90,7 +90,7 @@ those repositories, not here. To connect a project, see
 
 | | |
 |---|---|
-| **Definition** | A stable code naming why Core could not use the provider's answer. Unavailability: `CHARTER_POINTER_UNREADABLE` (the pointer cannot be read), `CHARTER_CLIENT_MISSING` (the Charter client is not installed), `CHARTER_NOT_CONFIGURED` (no endpoint, or an unreadable token file), `CHARTER_NO_ANSWER` (the service did not answer, or its answer changed while it was read) and `CHARTER_CONTRACT_MISMATCH` (the service serves a contract other than the client's). `CHARTER_PROVIDER_NOT_ESTABLISHED` names the first situation where an operation exists only to read the provider. Every other `CHARTER_<CODE>` is Charter's own refusal, passed on unchanged (for example `CHARTER_MISSION_TYPE_NOT_IN_FORCE`, `CHARTER_MISSION_TYPE_NOT_FOUND`); `CHARTER_DEFINITION_UNRECORDABLE` means a definition Charter supplied cannot be recorded safely in the Mission. |
+| **Definition** | A stable code naming why Core could not use the provider's answer. Unavailability: `CHARTER_POINTER_UNREADABLE` (the pointer cannot be read), `CHARTER_CLIENT_MISSING` (the Charter client is not installed), `CHARTER_NOT_CONFIGURED` (no endpoint, or an unreadable token file), `CHARTER_NO_ANSWER` (the service did not answer, or its answer changed while it was read) and `CHARTER_CONTRACT_MISMATCH` (the service gave an answer the client cannot read; a difference of version alone is none). `CHARTER_PROVIDER_NOT_ESTABLISHED` names the first situation where an operation exists only to read the provider. Every other `CHARTER_<CODE>` is Charter's own refusal, passed on unchanged (for example `CHARTER_MISSION_TYPE_NOT_IN_FORCE`, `CHARTER_MISSION_TYPE_NOT_FOUND`); `CHARTER_DEFINITION_UNRECORDABLE` means a definition Charter supplied cannot be recorded safely in the Mission. |
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |

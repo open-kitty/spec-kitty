@@ -3,7 +3,7 @@ title: Local Overrides for Cross-Package Development
 description: Dev-only patterns for editable installs of a sibling package, and why committing [tool.uv.sources] path overrides in pyproject.toml is prohibited.
 doc_status: active
 kind: How-To
-updated: '2026-09-30T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -57,6 +57,38 @@ openkitty-events-mission-write-client = { path = "<path to the client>", editabl
 
 `.gitignore` already excludes `pyproject.local.toml`, so the file itself can
 never be committed.
+
+## Work against an unreleased Charter
+
+Core compares no Charter version, so a change on Charter's `main` or on a branch can be tried with Core before Charter
+releases it. Do not ask for a release only to try the two together.
+
+**The service.** In a `spec-kitty-charter` checkout, build the jar and start it on a port and a configuration root of
+your own (Charter's guide *Run the service* gives the details; Java 25, and a token of at least 32 characters):
+
+```bash
+./gradlew :deployable:bootJar
+CHARTER_TOKEN="$(cat <token file>)" java -jar service/deployable/build/libs/deployable-<version>-SNAPSHOT.jar \
+  --configRootLocation=<scratch directory> --server.port=<free port>
+```
+
+Point Core at it with `SPEC_KITTY_CHARTER_URL` and `SPEC_KITTY_CHARTER_TOKEN_FILE`. The released client is enough for
+everything the two contracts share.
+
+**The client**, when you need an operation or a field the released client does not have. Charter builds its snapshot as a
+development release (`0.4.0-SNAPSHOT` becomes `0.4.0.dev0`):
+
+```bash
+# in the spec-kitty-charter checkout
+./gradlew :client-java:generatePythonClientPackage
+python3 -I scripts/release/python-client-wheel.py client-java/build/generated/client-python-package \
+  openkitty_charter_client openkitty-charter-client <existing directory>
+# in the Core checkout
+uv pip install <existing directory>/openkitty_charter_client-*.whl
+```
+
+Then run `.venv/bin/spec-kitty` or `uv run --no-sync`: a plain `uv run` puts the locked client back. Nothing is
+committed. `pyproject.toml` and `uv.lock` keep naming a released client, which is what users install.
 
 ## CI guard
 

@@ -3,7 +3,7 @@ title: Upgrade a project to Spec Kitty 4.0
 description: Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads.
 doc_status: active
 kind: How-To
-updated: '2026-12-31T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - guides/how-to/installation/upgrade-project
 - guides/how-to/installation/install-and-upgrade
@@ -50,11 +50,11 @@ Three words are used precisely here:
   [How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md).
   A project without that file is ungoverned, which is an ordinary, supported arrangement: Missions run, and
   `spec-kitty charter context` says that no provider is established.
-- **This release reads Charter `v0.3.0`** (contract `0.3.0`; the governed journey is not yet qualified, see #8410), with
+- **This release is tested against Charter `v0.3.0`** (contract `0.3.0`; the governed journey is not yet qualified, see #8410), with
   the client `openkitty-charter-client` 0.3.0 that the `charter` extra installs (see the
-  [connect guide](../governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client)). It reads
-  every final `0.3.x` release of the contract; a release candidate, and any other minor version, is refused with
-  `CHARTER_CONTRACT_MISMATCH`. A project running Charter `v0.2.0` or a release candidate upgrades the service to `v0.3.0`. Charter refuses a stored pack
+  [connect guide](../governance/connect-to-a-charter-service.md#1-install-spec-kitty-with-the-charter-client)). Release 4.0.0
+  reads only a final `0.3.x` contract and refuses any other with `CHARTER_CONTRACT_MISMATCH`; later releases read whatever
+  version of the service answers and refuse only an answer they cannot use. Charter refuses a stored pack
   whose `pack.yaml` predates `schema_version` `"2.0"` (`pack_unreadable`), which includes every pack of Open Packs v0.3.0:
   register its packs again from Open Packs v0.4.0 or later.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.

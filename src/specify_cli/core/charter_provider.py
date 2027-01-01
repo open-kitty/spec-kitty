@@ -7,10 +7,15 @@ imported lazily, so a Core without it reports the provider as unavailable
 
 Every read here is bounded: an explicit timeout per request and no transport
 retries, so an unreachable provider becomes a named unavailability quickly
-instead of a hang. Before the first read of a session, the service's contract is
-checked against the one the client was generated from: a final release of the same
-major.minor is read (:func:`_contract_compatible`); a mismatch is unavailability with its own code, never
-an attempt to read anyway.
+instead of a hang.
+
+Core reads whatever service answers, released or not: no version is compared. What
+decides is the answer. One the client cannot read, or one that says it is not
+complete, is a contract mismatch (:func:`_reading_client`), and a
+definition that carries a member Core does not record is refused by that member's
+name (:data:`_MISSION_TYPE_MEMBERS`), because the client drops such a member without
+an error and the Mission would then run on something else than Charter served. The
+versions of both sides are named in those messages, for diagnosis only.
 
 The provider's answers are mapped to Core's three situations without
 interpretation: guidance it gives is delivered complete, with its provenance; an
@@ -27,17 +32,16 @@ import base64
 import ipaddress
 import json
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from packaging.version import InvalidVersion, Version
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
-from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME, STATE_FIELDS
+from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME
 from runtime.next.mission_definition import ASSET_SIDECAR_SUFFIX, ASSETS_DIRNAME, DEFINITION_SUFFIX, asset_reference
 from runtime.next.transition_actions import action_problem
 from specify_cli.core.governance_provider import (
@@ -57,6 +61,8 @@ CREDENTIAL_PATH_ENV = "SPEC_KITTY_CHARTER_TOKEN_FILE"
 #: (connect, read) seconds for every request.
 REQUEST_TIMEOUT = (3.05, 30.0)
 
+CONNECT_GUIDE = "docs/guides/how-to/governance/connect-to-a-charter-service.md"
+
 MISSION_TYPE_NOT_IN_FORCE = "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
 #: An agent profile the activation does not put in force (FR-020): its read answers, but it does not govern.
 AGENT_PROFILE_NOT_IN_FORCE = "CHARTER_AGENT_PROFILE_NOT_IN_FORCE"
@@ -72,6 +78,107 @@ _PAGE_SIZE = 200
 #: without their document's version; schema 1 is the one ``lifecycle.schema.json`` and ``guard.schema.json``
 #: publish, and the one the reader accepts.
 _SERVED_DOCUMENT_SCHEMA = "1.0"
+
+#: What the client answers for an enumeration value it does not know (``enumUnknownDefaultCase``).
+_UNKNOWN_VALUE = "unknown_default_open_api"
+
+#: The members of a served definition this Core reads, by their wire names, each with the members below it.
+#: ``{}`` is a member read whole; ``None`` is where an entry came from, which is not recorded. The ``pack`` of a
+#: guard, and a lifecycle's ``ref``, are read and not recorded either: the record names both by bare id.
+#: Anything else served is refused by name, never dropped.
+_Members = Mapping[str, Any]
+_PLAIN: _Members = {}
+_ARTIFACT_MEMBERS: _Members = {"artifactKey": _PLAIN, "artifactClass": _PLAIN, "pathPattern": _PLAIN, "blocking": _PLAIN, "templatePath": _PLAIN}
+_INPUT_MEMBERS: _Members = {"artifactKey": _PLAIN, "pathPattern": _PLAIN, "blocking": _PLAIN}
+_GUARD_ENTRY_MEMBERS: _Members = {"guard": _PLAIN, "pack": _PLAIN, "config": _PLAIN, "blocking": _PLAIN, "source": None}
+_STEP_MEMBERS: _Members = {
+    "id": _PLAIN,
+    "title": _PLAIN,
+    "description": _PLAIN,
+    "role": _PLAIN,
+    "modelTier": _PLAIN,
+    "onDemand": _PLAIN,
+    "prompt": _PLAIN,
+    "guidelines": _PLAIN,
+    "expectedInputArtifacts": _INPUT_MEMBERS,
+    "expectedOutputArtifacts": _ARTIFACT_MEMBERS,
+    "substeps": {
+        "id": _PLAIN,
+        "description": _PLAIN,
+        "command": _PLAIN,
+        "inputs": {"flag": _PLAIN, "source": _PLAIN, "optional": _PLAIN},
+        "delegatesTo": {"kind": _PLAIN, "candidates": {"id": _PLAIN}},
+        "guidance": _PLAIN,
+    },
+    "transitions": {"to": _PLAIN, "event": _PLAIN, "guards": _GUARD_ENTRY_MEMBERS, "implicit": _PLAIN},
+    "workPackageMoves": {"from": _PLAIN, "to": _PLAIN},
+    "completesWhen": {"workPackagesIn": _PLAIN},
+}
+_LIFECYCLE_MEMBERS: _Members = {
+    "ref": _PLAIN,
+    "pack": _PLAIN,
+    "id": _PLAIN,
+    "title": _PLAIN,
+    "description": _PLAIN,
+    "initial": _PLAIN,
+    "states": {"id": _PLAIN, "title": _PLAIN, "description": _PLAIN, "terminal": _PLAIN, "outcome": _PLAIN, "incorporation": _PLAIN},
+    "transitions": {
+        "from": _PLAIN,
+        "to": _PLAIN,
+        "event": _PLAIN,
+        "guards": _GUARD_ENTRY_MEMBERS,
+        "actions": {
+            "kind": _PLAIN,
+            "executorAction": _PLAIN,
+            "asset": {"pack": _PLAIN, "id": _PLAIN},
+            "event": {"namespace": _PLAIN, "type": _PLAIN},
+            "config": _PLAIN,
+            "source": None,
+        },
+        "authority": _PLAIN,
+    },
+}
+_SKELETON_MEMBERS: _Members = {
+    "name": _PLAIN,
+    "path": _PLAIN,
+    "missionTypeId": _PLAIN,
+    "encoding": _PLAIN,
+    "content": _PLAIN,
+    "sha256": _PLAIN,
+    "size": _PLAIN,
+}
+_MISSION_TYPE_MEMBERS: _Members = {
+    "id": _PLAIN,
+    "schemaVersion": _PLAIN,
+    "title": _PLAIN,
+    "description": _PLAIN,
+    "content": _PLAIN,
+    "requiresSubstantiveSpec": _PLAIN,
+    "pathConventions": {"workspace": _PLAIN, "tests": _PLAIN, "deliverables": _PLAIN, "documentation": _PLAIN, "data": _PLAIN},
+    "expectedOutputArtifacts": _ARTIFACT_MEMBERS,
+    "requirementKinds": {"prefix": _PLAIN, "term": _PLAIN, "coverage": _PLAIN},
+    "workPackageLifecycle": _LIFECYCLE_MEMBERS,
+    "guards": {
+        "id": _PLAIN,
+        "pack": _PLAIN,
+        "title": _PLAIN,
+        "description": _PLAIN,
+        "interface": _PLAIN,
+        "implementedBy": _PLAIN,
+        "configSchema": _PLAIN,
+        "limits": {"timeoutSeconds": _PLAIN, "network": _PLAIN},
+        "onIndeterminate": _PLAIN,
+    },
+    "steps": _STEP_MEMBERS,
+    "skeletons": _SKELETON_MEMBERS,
+}
+_ASSET_MEMBERS: _Members = {
+    "id": _PLAIN,
+    "mime": _PLAIN,
+    "path": _PLAIN,
+    "title": _PLAIN,
+    "executable": {"runtime": _PLAIN, "minVersion": _PLAIN, "entry": _PLAIN, "args": _PLAIN},
+}
 
 
 # 408 and 429 say the provider cannot answer now; they are not its answer.
@@ -139,7 +246,7 @@ def consult(state: Established, *, mission_type: str | None, action: str | None)
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
-        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+        return _unavailable(state, activation, missing)
 
 
 def read_profile(state: Established, profile_id: str) -> ProfileAnswered | ProviderRefused | Unavailable:
@@ -155,14 +262,18 @@ def read_profile(state: Established, profile_id: str) -> ProfileAnswered | Provi
     try:
         session = _Session.open()
         api = session.module.EffectiveAgentProfilesApi(session.api_client)
-        read = session.call(api.get_effective_agent_profile, activation, profile_id)
+        response = session.call(api.get_effective_agent_profile_with_http_info, activation, profile_id)
+        read = response.data
+        in_force = _value(read.state, f"the state of agent profile {profile_id!r}") == "active"
+        profile = _member(response, "agentProfile")
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
-        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
-    if str(getattr(read.state, "value", read.state)) != "active":
+        return _unavailable(state, activation, missing)
+    if not in_force:
         return ProviderRefused(activation, AGENT_PROFILE_NOT_IN_FORCE, f"agent profile {profile_id!r} is not in force under activation {activation}")
-    return ProfileAnswered(read.activation_id, read.revision, read.governance_fingerprint, read.artifact_id, read.agent_profile.to_dict())
+    # From the answer itself: the client's own model leaves out a field it does not know.
+    return ProfileAnswered(read.activation_id, read.revision, read.governance_fingerprint, read.artifact_id, profile)
 
 
 def obtain_definition(state: Established, mission_type: str, destination: Path) -> RecordedDefinition | ProviderRefused | Unavailable | Unrecordable:
@@ -183,7 +294,7 @@ def obtain_definition(state: Established, mission_type: str, destination: Path) 
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
-        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+        return _unavailable(state, activation, missing)
 
 
 @dataclass(frozen=True)
@@ -217,7 +328,7 @@ def list_mission_types(state: Established) -> OfferedMissionTypes | ProviderRefu
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
-        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+        return _unavailable(state, activation, missing)
     return OfferedMissionTypes(activation, snapshot.revision, snapshot.governance_fingerprint, tuple(offered))
 
 
@@ -233,17 +344,22 @@ def read_authority_source(state: Established) -> AuthoritySourceAnswered | Provi
     try:
         session = _Session.open()
         api = session.module.ActivationApi(session.api_client)
-        read = session.call(api.get_activation, activation)
+        response = session.call(api.get_activation_with_http_info, activation)
+        read = response.data
+        named = json.loads(response.raw_data).get("config", {}).get("authoritySource")
+        unread = _unread_members(named, {"uri": _PLAIN})
+        if unread:
+            raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the activation's authority source declares {', '.join(unread)}, which this Core does not read")
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
-        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+        return _unavailable(state, activation, missing)
     source = read.config.authority_source
     return AuthoritySourceAnswered(read.activation_id, read.revision, source.uri if source is not None else None)
 
 
 class _Session:
-    """A client bound to the configured endpoint, after the contract handshake."""
+    """A client bound to the configured endpoint."""
 
     def __init__(self, api_client: Any, module: Any) -> None:
         self.api_client = api_client
@@ -261,20 +377,7 @@ class _Session:
         # The client takes its proxy from the environment (``None``) and exempts no host by itself; "" is no proxy.
         proxy = "" if _on_this_machine(url) else None
         configuration = module.Configuration(host=url.rstrip("/") + "/api/v1", access_token=_token(), retries=False, proxy=proxy)
-        session = cls(module.ApiClient(configuration), module)
-        session.handshake()
-        return session
-
-    def handshake(self) -> None:
-        info = self.call(self.module.ServiceApi(self.api_client).get_service_info)
-        client_contract = self.module.__version__
-        if not _contract_compatible(client_contract, info.contract_version):
-            raise _NoAnswer(
-                UnavailableCode.CONTRACT_MISMATCH,
-                f"the service answers contract {info.contract_version}; this Core reads contract {client_contract} "
-                "(client openkitty-charter-client) and the final releases of the same major.minor; run a Charter service release "
-                "that serves one of them (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
-            )
+        return cls(_reading_client(module)(configuration), module)
 
     def call(self, operation: Any, *args: Any, **kwargs: Any) -> Any:
         """One bounded read: a refusal or unavailability is raised as its own kind, with its code.
@@ -302,6 +405,31 @@ class _Session:
             raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered outside its contract: {exc}") from exc
 
 
+def _reading_client(module: Any) -> Any:
+    """Charter's client, reporting an answer it cannot read, or an incomplete one, as a contract mismatch.
+
+    The generated models raise whatever the unexpected shape leads them to, so each of those is
+    caught here, where only the reading of an answer can raise it: the same exception from Core's
+    own call stays a defect. Every answer that says how complete it is must say ``complete``;
+    Charter serves no other today, and a part read as the whole would drop governance unnoticed.
+    """
+
+    class ReadingClient(module.ApiClient):  # type: ignore[misc]  # the client is imported lazily, so its class is not known here
+        def response_deserialize(self, *args: Any, **kwargs: Any) -> Any:
+            try:
+                response = super().response_deserialize(*args, **kwargs)
+            except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered outside its contract: {exc}") from exc
+            if response.data is None:
+                raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, "the service answered without content")
+            completeness = getattr(response.data, "completeness", None)
+            if completeness is not None and getattr(completeness, "value", completeness) != "complete":
+                raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, "the service did not say that its answer is complete, and this Core uses no part of one")
+            return response
+
+    return ReadingClient
+
+
 def _on_this_machine(url: str) -> bool:
     """Whether *url* names a loopback host: a proxy could not reach it and would only receive the bearer token."""
     try:
@@ -321,25 +449,23 @@ def _token() -> str | None:
         raise _NoAnswer(UnavailableCode.NOT_CONFIGURED, f"{CREDENTIAL_PATH_ENV} names {path}, which cannot be read: {exc}") from exc
 
 
-def _contract_compatible(client_contract: str, served_contract: str) -> bool:
-    """Whether this Core reads a service on ``served_contract``.
+def _unavailable(state: Established, activation: str, missing: _NoAnswer) -> Unavailable:
+    """The unavailability, with both contracts named when the answer is outside the one this Core reads."""
+    detail = f"{missing.detail} ({_contracts()})" if missing.code is UnavailableCode.CONTRACT_MISMATCH else missing.detail
+    return Unavailable(activation, missing.code, detail, state.on_unavailable)
 
-    The client is generated from one contract document and versioned after it, so its
-    ``__version__`` names the contract this build knows. A final release of the same
-    major.minor is read: Charter promises that a patch release never breaks the contract and
-    that a breaking change needs a new minor (Operator ruling 2026-12-30), as ``0.3.0`` was. A prerelease is
-    outside that promise, so it is read only by the client of that very version: ``0.2.0``
-    added a lifecycle state's ``incorporation`` after ``0.2.0-rc.13``, for example, and a
-    client of the other version loses it without an error. An unreadable version is never
-    compatible.
+
+def _contracts() -> str:
+    """The contract each side says it is on, to diagnose an answer Core cannot use; it never decides one.
+
+    Asked only once such an answer was given. A service that does not say is named so.
     """
     try:
-        client, served = Version(client_contract), Version(served_contract)
-    except InvalidVersion:
-        return False
-    if client.is_prerelease or served.is_prerelease:
-        return client == served
-    return client.release[:2] == served.release[:2]
+        session = _Session.open()
+        served = str(session.call(session.module.ServiceApi(session.api_client).get_service_info).contract_version)
+    except (_NoAnswer, _Refused):
+        return f"the service does not say which contract it is on; see {CONNECT_GUIDE}"
+    return f"the service is on contract {served}, the client on {session.module.__version__}; see {CONNECT_GUIDE}"
 
 
 def _problem(exc: Any) -> tuple[str | None, str]:
@@ -373,7 +499,7 @@ def _project_guidance(session: _Session, activation: str) -> Guidance:
 
 
 def _guidance(context: Any, *, heading: str) -> Guidance:
-    in_force = [item for item in context.artifacts if str(getattr(item.state, "value", item.state)) == "active"]
+    in_force = [item for item in context.artifacts if _value(item.state, f"the state of {item.artifact_id!r}") == "active"]
     if not in_force:
         return NothingApplies(context.activation_id, context.revision, context.governance_fingerprint)
     return Answered(
@@ -389,11 +515,11 @@ def render_complete(items: Iterable[Any], *, heading: str, inapplicable: Iterabl
     the list, marked.
     """
     listed = list(items)
-    marked = {(_value(ref.kind), ref.artifact_id) for ref in inapplicable}
+    marked = {(_kind(ref.kind), ref.artifact_id) for ref in inapplicable}
     lines = []
     count = 0
     for item in listed:
-        kind = _value(item.kind)
+        kind = _kind(item.kind)
         force = f" [{item.enforcement}]" if getattr(item, "enforcement", None) else ""
         through = f", through {item.applies_through}" if getattr(item, "applies_through", None) else ""
         note = ""
@@ -405,8 +531,18 @@ def render_complete(items: Iterable[Any], *, heading: str, inapplicable: Iterabl
     return "\n".join([f"{len(listed)} item(s) in force for {heading}{of_them}:", *lines])
 
 
-def _value(kind: Any) -> str:
-    return str(getattr(kind, "value", kind))
+def _value(served: Any, what: str) -> str:
+    """A served enumeration value; one the client does not know decides nothing here, so it is a mismatch."""
+    value = str(getattr(served, "value", served))
+    if value == _UNKNOWN_VALUE:
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered {what} with a value this client does not know")
+    return value
+
+
+def _kind(served: Any) -> str:
+    """An item's kind as it is listed; an item of a kind the client does not know is still in force and stays listed."""
+    value = str(getattr(served, "value", served))
+    return "(a kind this client does not know)" if value == _UNKNOWN_VALUE else value
 
 
 def _write_definition(session: _Session, activation: str, mission_type: str, destination: Path) -> RecordedDefinition:
@@ -425,11 +561,17 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
     if not in_force:
         raise _Refused(MISSION_TYPE_NOT_IN_FORCE, f"mission type {mission_type!r} is not in force under activation {activation}")
     types = session.module.EffectiveMissionTypesApi(session.api_client)
-    envelope = snapshot.read(session, types.get_effective_mission_type_with_http_info, activation, mission_type)
+    envelope = snapshot.read(
+        session, types.get_effective_mission_type_with_http_info, activation, mission_type, members=_MISSION_TYPE_MEMBERS, within="missionType"
+    )
     definition = envelope.mission_type
-    steps = [snapshot.read(session, types.get_effective_mission_step_with_http_info, activation, mission_type, summary.id) for summary in definition.steps]
+    steps = [
+        snapshot.read(session, types.get_effective_mission_step_with_http_info, activation, mission_type, summary.id, members=_STEP_MEMBERS)
+        for summary in definition.steps
+    ]
     skeletons = [
-        snapshot.read(session, types.get_effective_mission_skeleton_with_http_info, activation, mission_type, _skeleton_name(s.path)) for s in definition.skeletons
+        snapshot.read(session, types.get_effective_mission_skeleton_with_http_info, activation, mission_type, _skeleton_name(s.path), members=_SKELETON_MEMBERS)
+        for s in definition.skeletons
     ]
     closing, _ = _page(session, api, activation, page_size=1)
     if closing != snapshot:
@@ -487,12 +629,47 @@ class _Snapshot:
     governance_fingerprint: str
     source_fingerprint: str
 
-    def read(self, session: _Session, operation: Any, *args: Any) -> Any:
-        """One definition read, accepted only at this snapshot's source fingerprint."""
+    def read(self, session: _Session, operation: Any, *args: Any, members: _Members | None = None, within: str | None = None) -> Any:
+        """One definition read, accepted only at this snapshot's source fingerprint and with no member Core would drop.
+
+        ``members`` are the ones Core records, judged on the answer itself (below its member
+        ``within``, when given): the client's model has already left out what it does not know.
+        """
         response = session.call(operation, *args)
         if _source_fingerprint(response) != self.source_fingerprint:
             raise _NoAnswer(UnavailableCode.NO_ANSWER, "Charter's packs changed while the definition was read; nothing was recorded, ask again")
+        if members is not None:
+            unread = _unread_members(_member(response, within) if within else json.loads(response.raw_data), members)
+            if unread:
+                raise _Unrecordable(f"{'/'.join(args)} declares {', '.join(unread)}, which this Core does not record ({_contracts()})")
         return response.data
+
+
+def _member(response: Any, name: str) -> dict[str, Any]:
+    """The object an answer carries under ``name``, as served; an answer without it is a mismatch."""
+    found = json.loads(response.raw_data).get(name)
+    if not isinstance(found, dict):
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered without {name!r}")
+    return found
+
+
+def _unread_members(served: Any, known: _Members | None, where: str = "") -> list[str]:
+    """The path of every member of ``served`` that ``known`` does not hold.
+
+    A null or an empty value says nothing, and a name starting with ``_`` is the answer's own (its links),
+    so neither counts. ``False`` and ``0`` are statements: what they switch off is not known here.
+    """
+    if isinstance(served, list):
+        return list(dict.fromkeys(path for item in served for path in _unread_members(item, known, where)))
+    if not known or not isinstance(served, dict):
+        return []
+    unread: list[str] = []
+    for name, value in served.items():
+        if value in (None, "", [], {}) or name.startswith("_"):
+            continue
+        at = f"{where}.{name}" if where else name
+        unread.extend(_unread_members(value, known[name], at) if name in known else [at])
+    return unread
 
 
 def _in_force(session: _Session, api: Any, activation: str, mission_type: str) -> tuple[_Snapshot, bool]:
@@ -578,7 +755,7 @@ def _skeleton_name(path: str) -> str:
 
 
 def _requirement_kind(kind: Any) -> dict[str, str]:
-    return {"prefix": kind.prefix, "term": kind.term, "coverage": str(getattr(kind.coverage, "value", kind.coverage))}
+    return {"prefix": kind.prefix, "term": kind.term, "coverage": _value(kind.coverage, f"the coverage of the requirement kind {kind.prefix!r}")}
 
 
 def _artifact(artifact: Any) -> dict[str, Any]:
@@ -695,7 +872,7 @@ def _served_asset(session: _Session, snapshot: _Snapshot, pack: str, asset_id: s
     recorded; a refusal or no answer propagates as raised by the read.
     """
     api = session.module.AssetsApi(session.api_client)
-    data = snapshot.read(session, api.get_pack_asset_with_http_info, pack, asset_id)
+    data = snapshot.read(session, api.get_pack_asset_with_http_info, pack, asset_id, members=_ASSET_MEMBERS, within="asset")
     asset = getattr(data, "asset", None)
     executable = getattr(asset, "executable", None)
     if asset is None:
@@ -747,7 +924,7 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
     The served transitions are already expanded (one ``from`` each) and carry every
     guard entry that applies, the type's added guards included.
     """
-    states = [_state(state, lifecycle.id) for state in lifecycle.states]
+    states = [_state(state) for state in lifecycle.states]
     transitions: list[dict[str, Any]] = []
     for transition in lifecycle.transitions:
         edge: dict[str, Any] = {"from": transition.var_from, "to": transition.to}
@@ -774,11 +951,8 @@ def _lifecycle(lifecycle: Any, files: _Files, guards: _ServedGuards) -> str:
     return str(lifecycle.id)
 
 
-def _state(state: Any, lifecycle_id: str) -> dict[str, Any]:
-    """A served lifecycle state in its authored form; one with a field this Core does not know is refused, never recorded without it (#8702)."""
-    unknown = sorted(state.to_dict().keys() - STATE_FIELDS)
-    if unknown:
-        raise _Unrecordable(f"state {state.id!r} of lifecycle {lifecycle_id!r} declares {', '.join(unknown)}, which this Core does not know")
+def _state(state: Any) -> dict[str, Any]:
+    """A served lifecycle state in its authored form."""
     authored: dict[str, Any] = {"id": state.id, "title": state.title}
     if state.description:
         authored["description"] = state.description
@@ -787,7 +961,7 @@ def _state(state: Any, lifecycle_id: str) -> dict[str, Any]:
     if state.outcome is not None:
         authored["outcome"] = state.outcome
     if state.incorporation is not None:
-        authored["incorporation"] = _value(state.incorporation)
+        authored["incorporation"] = _value(state.incorporation, f"the incorporation of state {state.id!r}")
     return authored
 
 
@@ -850,7 +1024,7 @@ def _step(step: Any, files: _Files, guards: _ServedGuards) -> dict[str, Any]:
         entry["role"] = step.role
     if step.model_tier is not None:
         # Advisory (Charter ADR-0080 decision 12): carried as served, not interpreted, as the reader carries it locally.
-        entry["model_tier"] = _value(step.model_tier)
+        entry["model_tier"] = _value(step.model_tier, f"the model tier of step {step.id!r}")
     entry["prompt_path"] = f"steps/{step.id}.prompt.md"
     files.add(entry["prompt_path"], (step.prompt or "").encode("utf-8"), f"step {step.id!r}'s prompt")
     if step.guidelines is not None:

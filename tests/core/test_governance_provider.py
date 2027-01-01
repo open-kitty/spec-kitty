@@ -158,7 +158,7 @@ def test_incompatibility_is_named_apart_from_unreachability(tmp_path: Path) -> N
     incompatible = gp.Unavailable("proj", gp.UnavailableCode.CONTRACT_MISMATCH, "contract 0.3.0", "report")
     unreachable = gp.Unavailable("proj", gp.UnavailableCode.NO_ANSWER, "connection refused", "report")
 
-    for guidance, words in ((incompatible, "answers on a contract this Core cannot read"), (unreachable, "could not be asked")):
+    for guidance, words in ((incompatible, "gave an answer this Core cannot read"), (unreachable, "could not be asked")):
         assert words in (gp.render(guidance) or "")
         assert words in (gp.gap_notice(guidance, "op") or "")
     assert "could not be asked" not in (gp.render(incompatible) or "")
