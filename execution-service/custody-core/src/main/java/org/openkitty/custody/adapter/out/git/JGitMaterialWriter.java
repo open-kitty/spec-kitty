@@ -91,7 +91,8 @@ public final class JGitMaterialWriter implements MaterialWriter {
 
       // (2) The objects. Until a ref reaches them they are not material, so a refusal below leaves nothing to undo.
       Map<String, ObjectId> blobs = new LinkedHashMap<>();
-      Map<String, Optional<ObjectId>> previous = new HashMap<>();
+      Map<String, Path> publishedFrom = new HashMap<>();
+      Map<String, Optional<RawEntry>> previous = new HashMap<>();
       PersonIdent who = new PersonIdent(write.authorName(), write.authorEmail(), Instant.now(), ZoneOffset.UTC);
       ObjectId commitId;
       try (ObjectInserter inserter = repository.newObjectInserter();
@@ -105,6 +106,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
             if (blobs.put(path.path(), blob) != null) {
               throw new IllegalArgumentException("a path is written once");
             }
+            path.publishedFrom().ifPresent(place -> publishedFrom.put(path.path(), place));
             root.put(path.path().split("/", -1), blob);
           }
           ObjectId tree = rewrite(reader, inserter, tip.getTree(), root, "", previous);
@@ -135,7 +137,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
             throw new Refused(Why.PLACE_BUSY, null);
           }
           if (onTheBranch) {
-            held.add(hold(checkout, blobs, previous));
+            held.add(hold(checkout, blobs, previous, publishedFrom));
           }
         }
         // The last say of the custody rules, with what each index would hold: a refusal here leaves everything as it was.
@@ -315,7 +317,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
    * The tree with the node's files set, written to the inserter. {@code treeId} is null for a directory that does not exist
    * yet. Every existing segment on the way must be a tree, and an existing entry at a written path a regular file.
    */
-  private ObjectId rewrite(ObjectReader reader, ObjectInserter inserter, ObjectId treeId, Node node, String prefix, Map<String, Optional<ObjectId>> previous)
+  private ObjectId rewrite(ObjectReader reader, ObjectInserter inserter, ObjectId treeId, Node node, String prefix, Map<String, Optional<RawEntry>> previous)
       throws IOException {
     List<RawEntry> entries = treeId == null ? new ArrayList<>() : entries(reader, treeId);
     for (Map.Entry<String, Node> child : node.children.entrySet()) {
@@ -337,7 +339,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
         if (existing != null && !existing.isRegularFile()) {
           throw new Refused(Why.NOT_A_FILE, null);
         }
-        previous.put(path, Optional.ofNullable(existing).map(RawEntry::id));
+        previous.put(path, Optional.ofNullable(existing));
         written = existing == null ? RawEntry.fresh(FileMode.REGULAR_FILE, safe(name, child.getKey(), entries), below.blob) : existing.naming(below.blob);
       } else {
         if (existing != null && !existing.isTree()) {
@@ -411,6 +413,8 @@ public final class JGitMaterialWriter implements MaterialWriter {
     SET_NOT_CHECKED_OUT(Staged.NEW_CONTENT_NOT_CHECKED_OUT),
     /** The path is new and the index has nothing there: an entry is added. */
     ADD(Staged.NEW_CONTENT),
+    /** The file was published from this very place: whatever older thing is staged for it makes way, as for {@code git commit -- <path>}. */
+    REPLACE(Staged.NEW_CONTENT),
     /** The entry already holds the new blob. */
     HOLDS(Staged.NEW_CONTENT),
     HOLDS_NOT_CHECKED_OUT(Staged.NEW_CONTENT_NOT_CHECKED_OUT),
@@ -424,7 +428,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
     }
 
     boolean writes() {
-      return this == SET || this == SET_NOT_CHECKED_OUT || this == ADD;
+      return this == SET || this == SET_NOT_CHECKED_OUT || this == REPLACE || this == ADD;
     }
   }
 
@@ -434,6 +438,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
     final DirCache index;
     final Map<String, Plan> plans = new LinkedHashMap<>();
     final Map<String, ObjectId> blobs;
+    final Map<String, FileMode> modes = new HashMap<>();
     private boolean locked;
 
     Held(Checkout checkout, DirCache index, Map<String, ObjectId> blobs) {
@@ -463,6 +468,17 @@ public final class JGitMaterialWriter implements MaterialWriter {
       if (!writes()) {
         return;
       }
+      if (plans.containsValue(Plan.REPLACE)) {
+        // Taken out and added anew: an entry keeps its marks (intent-to-add, which is no content), and a new one has none.
+        DirCacheEditor out = index.editor();
+        plans.forEach(
+            (path, plan) -> {
+              if (plan == Plan.REPLACE) {
+                out.add(new DirCacheEditor.DeletePath(path));
+              }
+            });
+        out.finish();
+      }
       DirCacheEditor editor = index.editor();
       plans.forEach(
           (path, plan) -> {
@@ -472,8 +488,8 @@ public final class JGitMaterialWriter implements MaterialWriter {
                   new DirCacheEditor.PathEdit(path) {
                     @Override
                     public void apply(DirCacheEntry entry) {
-                      if (plan == Plan.ADD) {
-                        entry.setFileMode(FileMode.REGULAR_FILE);
+                      if (plan == Plan.ADD || plan == Plan.REPLACE) {
+                        entry.setFileMode(modes.getOrDefault(path, FileMode.REGULAR_FILE));
                       }
                       entry.setObjectId(blob);
                       // No cached facts of the file: Git reads the file again before it calls the path clean.
@@ -531,7 +547,7 @@ public final class JGitMaterialWriter implements MaterialWriter {
    * when another process holds the lock, when JGit cannot read the index (a sparse or split index, a damaged one), or when
    * a written path is in a merge conflict there.
    */
-  private Held hold(Checkout checkout, Map<String, ObjectId> blobs, Map<String, Optional<ObjectId>> previous) {
+  private Held hold(Checkout checkout, Map<String, ObjectId> blobs, Map<String, Optional<RawEntry>> previous, Map<String, Path> publishedFrom) {
     Path file = checkout.adminDirectory().resolve(INDEX);
     if (Files.exists(checkout.adminDirectory().resolve(INDEX + ".lock"))) {
       throw new Refused(Why.PLACE_BUSY, null);
@@ -548,7 +564,14 @@ public final class JGitMaterialWriter implements MaterialWriter {
     Held held = new Held(checkout, index, blobs);
     try {
       for (Map.Entry<String, ObjectId> written : blobs.entrySet()) {
-        held.plans.put(written.getKey(), plan(index, written.getKey(), written.getValue(), previous.get(written.getKey())));
+        String path = written.getKey();
+        Optional<RawEntry> was = previous.get(path);
+        Plan plan = plan(index, path, written.getValue(), was.map(RawEntry::id));
+        if (plan == Plan.LEAVE && checkout.place().root().equals(publishedFrom.get(path))) {
+          plan = Plan.REPLACE;
+          was.ifPresent(entry -> held.modes.put(path, FileMode.fromBits(entry.mode())));
+        }
+        held.plans.put(path, plan);
       }
       return held;
     } catch (RuntimeException refused) {
@@ -566,6 +589,9 @@ public final class JGitMaterialWriter implements MaterialWriter {
     boolean more = at + 1 < index.getEntryCount() && index.getEntry(at + 1).getPathString().equals(path);
     if (entry.getStage() != DirCacheEntry.STAGE_0 || more) {
       throw new Refused(Why.PLACE_BUSY, null); // a merge is under way on this path
+    }
+    if (entry.isIntentToAdd()) {
+      return Plan.LEAVE; // announced, with no content: it is not the empty file its object id says
     }
     boolean file = (entry.getRawMode() & FileMode.TYPE_MASK) == FileMode.TYPE_FILE;
     boolean checkedOut = !entry.isSkipWorkTree();

@@ -32,8 +32,7 @@ properties:
             already held the new content, as a draft that was recorded does. `left_as_draft`: the
             file, or what was staged for it, was a draft and was left untouched; it is a draft
             against the new revision, and committing it there puts it over what was recorded. Only
-            after `onDraft: leave`, or for a file that changed while the revision was recorded, or
-            for what was staged for an artefact published with `fromWorkspace`.
+            after `onDraft: leave`, or for a file that changed while the revision was recorded.
             `not_checked_out`: the working place does not have the file checked out.
             `not_updated`: the working place could not be brought along, because something failed
             after the branch moved; Git shows the file there as changed against the new revision.

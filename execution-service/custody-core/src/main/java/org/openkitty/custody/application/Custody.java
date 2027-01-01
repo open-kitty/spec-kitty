@@ -964,7 +964,9 @@ public final class Custody implements UndertakingCustody {
                       message(request.message(), request.body(), with.recordedBy()),
                       request.author().name(),
                       request.author().email(),
-                      changed.stream().map(artefact -> new PathWrite(artefact.path(), artefact.bytes())).toList()),
+                      changed.stream()
+                          .map(artefact -> new PathWrite(artefact.path(), artefact.bytes(), place.filter(held -> artefact.fromWorkspace()).map(held -> held.place().root())))
+                          .toList()),
                   new MaterialWriter.Gate() {
                     @Override
                     public void beforeMove(List<Place> checkedOut) {
@@ -1058,15 +1060,11 @@ public final class Custody implements UndertakingCustody {
                 + " Record on a branch no working place has checked out");
       }
       String workspaceId = workspaceIdOf(files, place);
-      boolean publishedFromHere = request.workspace().filter(workspaceId::equals).isPresent();
       List<String> drafts = new ArrayList<>();
       for (Prepared artefact : changed) {
         Staged staged = place.paths().getOrDefault(artefact.path(), Staged.NO_INDEX);
         if (staged == Staged.OTHER_LEFT) {
-          // Something else is staged. When the request publishes this place's own working file, that is its author's doing.
-          if (!(publishedFromHere && artefact.fromWorkspace())) {
-            drafts.add(artefact.artefactId());
-          }
+          drafts.add(artefact.artefactId()); // something else is staged
           continue;
         }
         boolean draft =
