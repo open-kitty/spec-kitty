@@ -158,6 +158,7 @@ public final class Custody implements UndertakingCustody {
   private static final class Snapshot {
     final List<RefTip> tips;
     final Standing standing;
+    final Refs refs;
     final Map<String, List<State>> states;
     final List<String> newestFirst;
     /** The refs whose tip cannot be read: what they hold is not known, which is not that they hold nothing. */
@@ -172,6 +173,7 @@ public final class Custody implements UndertakingCustody {
     final Map<String, Boolean> reachable = new ConcurrentHashMap<>();
 
     Snapshot(Refs refs, Map<String, List<State>> states, Set<String> unreadable, Map<String, Set<String>> contested, Map<String, Set<String>> unidentified) {
+      this.refs = refs;
       this.tips = refs.tips();
       this.standing = new Standing(refs.defaultBranchRefs(), refs.defaultRemote());
       this.states = states;
@@ -878,7 +880,7 @@ public final class Custody implements UndertakingCustody {
       return WriteTargets.NONE;
     }
     Refs refs = store.refs();
-    WriteTargets targets = targets(writing.get(), refs.defaultBranchRefs());
+    WriteTargets targets = targets(writing.get(), refs);
     // Another name for a branch is never written: no way of recording is offered from it.
     Set<String> refused = new HashSet<>(targets.protectedRefs());
     refused.addAll(refs.aliases());
@@ -889,19 +891,24 @@ public final class Custody implements UndertakingCustody {
    * The default branch is the launching consumer's to open; until it does, its local name is protected. A service that was
    * not told to open it and cannot tell which branch it is protects every branch: it accepts a revision nowhere.
    */
-  private static WriteTargets targets(Writing writing, Collection<String> defaultBranchRefs) {
+  private static WriteTargets targets(Writing writing, Refs refs) {
     Set<String> protectedRefs = new HashSet<>(writing.protectedRefs());
     if (!writing.defaultBranchWritable()) {
-      if (!defaultBranchKnown(defaultBranchRefs)) {
+      if (!defaultBranchKnown(refs)) {
         return WriteTargets.NONE;
       }
-      defaultBranchRefs.stream().filter(ref -> ref.startsWith(LOCAL_BRANCHES)).forEach(protectedRefs::add);
+      refs.defaultBranchRefs().stream().filter(ref -> ref.startsWith(LOCAL_BRANCHES)).forEach(protectedRefs::add);
     }
     return new WriteTargets(true, protectedRefs);
   }
 
-  private static boolean defaultBranchKnown(Collection<String> defaultBranchRefs) {
-    return defaultBranchRefs.stream().anyMatch(ref -> ref.startsWith(LOCAL_BRANCHES));
+  /**
+   * Whether what says which branch is the default can be relied on to protect it. A {@code HEAD} that names a branch that
+   * is gone, as after the remote renamed its default and a pruning fetch, says nothing about which branch is the default now.
+   */
+  private static boolean defaultBranchKnown(Refs refs) {
+    return refs.defaultBranchRefs().stream().anyMatch(ref -> ref.startsWith(LOCAL_BRANCHES))
+        && refs.defaultBranchRefs().stream().noneMatch(refs.unreadable()::contains);
   }
 
   /** One artefact of a request, with everything the write and its receipt need, established before anything is written. */
@@ -922,15 +929,15 @@ public final class Custody implements UndertakingCustody {
   private RevisionReceipt record(Writing with, String undertakingId, RevisionRequest request) {
     String ref = request.ref();
     Snapshot snapshot = snapshot();
-    if (!with.defaultBranchWritable() && !defaultBranchKnown(snapshot.standing.defaultBranchRefs())) {
+    if (!with.defaultBranchWritable() && !defaultBranchKnown(snapshot.refs)) {
       // Asked now, not when the service started: what says which branch is the default can be removed while it runs.
       throw CustodyException.of(
           Code.REF_PROTECTED,
-          "this service protects the repository's default branch and cannot tell which branch that is (no remote says so), so it writes to no branch."
+          "this service protects the repository's default branch and cannot tell which branch that is (no remote names a default branch that is there), so it writes to no branch."
               + " Make the default branch known (for example: git remote set-head origin --auto), or start the service with --write-default-branch and name"
               + " each branch to protect with --protected-ref");
     }
-    if (!targets(with, snapshot.standing.defaultBranchRefs()).accepts(ref)) {
+    if (!targets(with, snapshot.refs).accepts(ref)) {
       throw CustodyException.of(Code.REF_PROTECTED, "the branch is protected: this service was started not to write to it");
     }
     Origin origin = atRef(snapshot, undertakingId, ref);
