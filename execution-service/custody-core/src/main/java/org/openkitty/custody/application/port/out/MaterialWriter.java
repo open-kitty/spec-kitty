@@ -134,9 +134,9 @@ public interface MaterialWriter {
     /** The name is no branch that can be moved: it is gone, or it is another name for a branch. */
     NOT_A_BRANCH,
     /**
-     * A working place that has the branch checked out is being changed by someone else (its index is locked, or a merge, a
-     * cherry-pick, a revert or a bisect is under way there), a rebase of the branch is under way in some working place, or
-     * an index cannot be read.
+     * Someone else holds the index lock of a working place, of any one: it may be a switch to the branch. Or a merge, a
+     * cherry-pick, a revert or a bisect is under way in one that has the branch checked out, or a rebase of the branch in
+     * any, or an index cannot be read.
      */
     PLACE_BUSY,
     /** A new name is one a file system or Git would confuse with something else. */

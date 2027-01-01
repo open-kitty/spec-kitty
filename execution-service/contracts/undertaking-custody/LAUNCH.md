@@ -174,12 +174,21 @@ index and the files of the changed artefacts that were as the previous
 revision had them. Nothing else: no other ref, no remote-tracking branch, no
 tag, no configuration, no working place on another branch or with a detached
 head. While it brings a working place along it holds that place's
-`index.lock`, as `git` does; a write that finds the lock held is refused 409
-`working_place_busy` with nothing changed. So is a write while a merge, a
-cherry-pick, a revert or a bisect is under way in a working place that has the
-branch checked out (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`,
-`BISECT_LOG`), or a rebase of the branch in any working place
-(`rebase-merge/head-name`, `rebase-apply/head-name`). A branch that is at the
+`index.lock`, as `git` does. A write that finds the index of **any** working
+place of the repository locked is refused 409 `working_place_busy` with nothing
+changed, whatever that place has checked out, because a `git switch` to the
+branch reads the branch first and says which branch it is on last. The working
+places are looked at again just before the branch moves. Two instants of a
+switch stay unseen, before it locks the index and after it gives the index
+back. A branch moved in one of them leaves that place with the previous
+revision's files and index, which `git status` shows there as staged changes;
+committing them would undo the revision.
+
+Refused in the same way is a write while a merge, a cherry-pick, a revert or a
+bisect is under way in a working place that has the branch checked out
+(`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `BISECT_LOG`), or a rebase of
+the branch in any working place (`rebase-merge/head-name`,
+`rebase-apply/head-name`). A branch that is at the
 expected revision and cannot be locked or written (another process holds
 `<ref>.lock`, or the directory cannot be written) is answered 409
 `store_busy`: nothing moved, and the same request can be sent again.
