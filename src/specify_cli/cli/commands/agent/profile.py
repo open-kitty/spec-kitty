@@ -22,6 +22,7 @@ from specify_cli.core.governance_provider import (
     ProfileRead,
     ProviderRefused,
     Unavailable,
+    situation,
     read_profile,
 )
 from specify_cli.task_utils import find_repo_root
@@ -49,7 +50,7 @@ def _failure(read: ProfileRead) -> tuple[str, str] | None:
         return NOT_ESTABLISHED_CODE, _NOT_ESTABLISHED_MESSAGE
     if isinstance(read, Unavailable):
         return read.code.value, (
-            f"This project is governed through Charter activation {read.activation}, which could not be asked ({read.code.value}: {read.detail}). "
+            f"This project is governed through Charter activation {read.activation}, and {situation(read)} ({read.code.value}: {read.detail}). "
             "No local profile is shown in its place."
         )
     if isinstance(read, ProviderRefused):

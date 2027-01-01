@@ -346,7 +346,7 @@ def read_authority_source(state: Established) -> AuthoritySourceAnswered | Provi
         api = session.module.ActivationApi(session.api_client)
         response = session.call(api.get_activation_with_http_info, activation)
         read = response.data
-        named = json.loads(response.raw_data).get("config", {}).get("authoritySource")
+        named = _member(response, "config").get("authoritySource")
         unread = _unread_members(named, {"uri": _PLAIN})
         if unread:
             raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the activation's authority source declares {', '.join(unread)}, which this Core does not read")
@@ -415,11 +415,12 @@ def _reading_client(module: Any) -> Any:
     """
 
     class ReadingClient(module.ApiClient):  # type: ignore[misc]  # the client is imported lazily, so its class is not known here
-        def response_deserialize(self, *args: Any, **kwargs: Any) -> Any:
+        def response_deserialize(self, response_data: Any, response_types_map: Any = None) -> Any:
             try:
-                response = super().response_deserialize(*args, **kwargs)
-            except (ValueError, TypeError, AttributeError, KeyError) as exc:
-                raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered outside its contract: {exc}") from exc
+                response = super().response_deserialize(response_data, response_types_map)
+            except (ValueError, TypeError, AttributeError, LookupError) as exc:
+                expected = (response_types_map or {}).get(str(response_data.status), "")
+                raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service's {expected} answer is outside its contract: {exc}") from exc
             if response.data is None:
                 raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, "the service answered without content")
             completeness = getattr(response.data, "completeness", None)
@@ -607,7 +608,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
     if lifecycle is not None:
         record["work_package_lifecycle"] = {"lifecycle": _lifecycle(lifecycle, files, guards)}
     for skeleton in skeletons:
-        files.add(skeleton.path, skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content), "a skeleton")
+        files.add(skeleton.path, _skeleton_bytes(skeleton), "a skeleton")
     files.add(f"{definition.id}{DEFINITION_SUFFIX}", yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8"), "the definition")
     _write_within(destination, files.planned)
     return RecordedDefinition(
@@ -619,6 +620,15 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         envelope.pack_id,
         lifecycle_pack=lifecycle.pack if lifecycle is not None else None,
     )
+
+
+def _skeleton_bytes(skeleton: Any) -> bytes:
+    if skeleton.encoding == "text":
+        return bytes(skeleton.content.encode("utf-8"))
+    try:
+        return base64.b64decode(skeleton.content, validate=True)
+    except ValueError as exc:
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered skeleton {skeleton.path!r} in base64 that cannot be read: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -639,15 +649,26 @@ class _Snapshot:
         if _source_fingerprint(response) != self.source_fingerprint:
             raise _NoAnswer(UnavailableCode.NO_ANSWER, "Charter's packs changed while the definition was read; nothing was recorded, ask again")
         if members is not None:
-            unread = _unread_members(_member(response, within) if within else json.loads(response.raw_data), members)
+            unread = _unread_members(_member(response, within) if within else _as_served(response), members)
             if unread:
                 raise _Unrecordable(f"{'/'.join(args)} declares {', '.join(unread)}, which this Core does not record ({_contracts()})")
         return response.data
 
 
+def _as_served(response: Any) -> dict[str, Any]:
+    """The answer's own JSON object, with the members the client's model leaves out."""
+    try:
+        served = json.loads(response.raw_data)
+    except ValueError as exc:  # the client decodes by the declared charset; JSON is UTF-8
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered JSON that is not UTF-8: {exc}") from exc
+    if not isinstance(served, dict):
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, "the service answered something other than a JSON object")
+    return served
+
+
 def _member(response: Any, name: str) -> dict[str, Any]:
     """The object an answer carries under ``name``, as served; an answer without it is a mismatch."""
-    found = json.loads(response.raw_data).get(name)
+    found = _as_served(response).get(name)
     if not isinstance(found, dict):
         raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered without {name!r}")
     return found
@@ -694,6 +715,8 @@ def _effective_pages(session: _Session, api: Any, activation: str) -> Iterator[t
     snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
     yield snapshot, page
     while page.page_info is not None and page.page_info.has_next_page:
+        if not page.page_info.next_page_cursor:  # asking without one would answer the first page again, without end
+            raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, "the service announced a further page of mission types without its cursor")
         following, page = _page(session, api, activation, page_size=_PAGE_SIZE, page_cursor=page.page_info.next_page_cursor)
         if following != snapshot:
             raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its mission types were listed; ask again")

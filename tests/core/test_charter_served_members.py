@@ -109,6 +109,14 @@ def _step(answers: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
+def _spoil_skeleton(answers: dict[str, Any]) -> None:
+    skeleton = {"name": "logo.png", "path": "templates/logo.png", "_links": {}}
+    _type(answers)["skeletons"] = [skeleton]
+    answers[f"{_TYPE_PATH}/skeletons/logo.png"] = {
+        **skeleton, "missionTypeId": "checks", "encoding": "base64", "content": "iVBOR", "sha256": _DIGEST, "size": 4,
+    }  # fmt: skip
+
+
 def test_a_definition_from_an_unreleased_service_is_recorded(served: dict[str, Any], tmp_path: Path) -> None:
     # What is new but says nothing for this definition is no obstacle: an unset or empty member, a link, a field of the envelope.
     served[_TYPE_PATH]["aLaterEnvelopeField"] = "x"
@@ -178,8 +186,10 @@ _GOVERNED = gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1
         lambda a: a.update({_TYPE_PATH: b"\xff\xfe", "/info": b"{not json"}),
         lambda a: a[_TYPE_PATH].update(completeness="partial"),
         lambda a: a["/activations/proj/artifacts"].update(completeness="a-later-value"),
+        lambda a: a["/activations/proj/artifacts"].update(items=[], pageInfo={"hasNextPage": True, "nextPageCursor": None, "pageSize": 200}),
+        _spoil_skeleton,
     ],
-    ids=["number-for-list", "null-for-list", "no-type", "null", "not-json", "not-text-nor-info", "partial", "unknown-completeness"],
+    ids=["number-for-list", "null-for-list", "no-type", "null", "not-json", "not-text-nor-info", "partial", "later-completeness", "no-cursor", "bad-base64"],
 )
 def test_an_answer_that_cannot_be_read_whole_is_a_named_mismatch(served: dict[str, Any], tmp_path: Path, spoil: Callable[[dict[str, Any]], Any]) -> None:
     spoil(served)
