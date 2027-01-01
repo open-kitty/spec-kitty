@@ -68,6 +68,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CUSTODY_ADDRESS_ENV",
     "CUSTODY_SERVICE",
+    "STOP_COMMAND",
     "WRITES_ENV",
     "Artefact",
     "CustodyClient",
@@ -119,7 +120,7 @@ _RECORD_PROBLEM_CODES = frozenset(
 _BY_HANDLE = "undertakings-by-handle"
 _HANDLE_VARIABLE = "{?handle}"
 _RECORD_REVISION = "record-revision"
-_STOP = "spec-kitty service stop --service custody-service"
+STOP_COMMAND = "spec-kitty service stop --service custody-service"
 
 
 class CustodyError(StructuredError):
@@ -461,7 +462,7 @@ class CustodyClient:
             raise CustodyError(
                 CustodyError.NOT_WRITABLE,
                 "the custody service was started without writing",
-                remedy=self._restart_remedy(f"stop it with `{_STOP}` and run this command again with {WRITES_ENV}=1, so it is started with writing"),
+                remedy=self._restart_remedy(f"stop it with `{STOP_COMMAND}` and run this command again with {WRITES_ENV}=1, so it is started with writing"),
             )
         holder = next((holder for holder in self.undertaking(self._by_identity(root, undertaking_id)).holders if holder.ref == ref), None)
         if holder is None:
@@ -473,7 +474,7 @@ class CustodyClient:
             raise CustodyError(
                 CustodyError.NOT_WRITABLE,
                 f"the running custody service protects {ref}",
-                remedy=self._restart_remedy(f"if {ref} is no longer protected for Spec Kitty, stop the service with `{_STOP}` and run this command again"),
+                remedy=self._restart_remedy(f"if {ref} is no longer protected for Spec Kitty, stop the service with `{STOP_COMMAND}` and run this command again"),
             )
         return href
 

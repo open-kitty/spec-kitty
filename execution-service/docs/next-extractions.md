@@ -97,7 +97,9 @@ exactly one authored document and nothing beside it, which is why it is first.
   holds the branch, and who the author is. The router and `preflight_commit` decide
   these first, unchanged.
 - **Custody does** the revision check, the commit, the compare-and-swap of the branch
-  and the checkouts that hold it. It uses inline content, not a working draft.
+  and the checkouts that hold it. Core hands the text over inline.
+  The performer still writes the file in its checkout, so this settles Wayfinder Q6 for
+  no other document.
 - **Nothing falls back to git.** A refusal leaves the branch and the file as they were
   and carries the service's code. When the answer is lost, Core says the outcome is
   unknown, and when the checkout was left behind, how to bring it along first.
@@ -108,7 +110,7 @@ exactly one authored document and nothing beside it, which is why it is first.
   operator's override): the service is told one list for the whole repository.
   A `post-commit` hook does not run and is not refused.
 
-The Python path for `plan.md` is displaced, not retired. It goes when the service
+The Python path for `plan.md` is still the default. It goes when the service
 can be the default: when Linux and Windows users get it without a new Java
 requirement (below), when Windows can write to a branch a checkout holds, and
 when signing and hooks have an answer.

@@ -147,12 +147,20 @@ reports `CUSTODY_OUTCOME_UNKNOWN` and says what the branch shows and what to do 
 
 It also refuses what the service would not record as git does: in a repository that signs commits or
 has its own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook, a file that git converts or that
-is executable, and a Mission that may write to a protected branch by exception. A `post-commit` hook
-does not run. On Windows the service cannot write to a branch that is checked out, so every use is
+is executable, and a Mission that may write to a protected branch by exception. Other
+hooks, such as `post-commit` and `reference-transaction`, do not run and are not refused. The
+committer is the author, whatever `GIT_COMMITTER_*` says. On Windows the service cannot write to a branch that is checked out, so every use is
 refused there.
 
 A service that already runs without writing is not restarted for you. Stop it with
-`spec-kitty service stop --service custody-service` and run the command again.
+`spec-kitty service stop --service custody-service` and run the command again. Any command that
+starts the service while this is set starts one that may write, and unsetting it does not change a
+service that runs.
+
+**While the service runs, do not remove `index.lock` or a branch's `.lock` file**: at the wrong
+moment that can cost the branch's ref file or the whole index
+([#8848](https://github.com/open-kitty/spec-kitty/issues/8848)). Stop the service first. The commits
+themselves stay in the reflog. Tested on Linux only.
 
 **Example**:
 ```bash

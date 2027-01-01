@@ -350,11 +350,13 @@ performers use is not decided here.
 **Ahead of the candidate design.** Wayfinder's
 [candidate design](https://github.com/open-kitty/wayfinder/blob/main/docs/design/execution-domain-and-undertaking-custody.md)
 advises that custody stay read-only first (R5) and leaves open whether it
-ingests what performers write or they write through it (Q6). No consumer has
-asked for writes yet. This is a candidate, off by default, and it settles
-neither. The question was due before the first custody release that includes
-`--writes`. `custody-v0.6.0` includes it, off by default, and the question is
-still open: it is due before the first Core command that writes through custody.
+ingests what performers write or they write through it (Q6). Since 1 January
+2027 one Core command writes through it: `setup-plan`, for `plan.md`, opt-in and
+landed at the Operator's direction. There the performer still writes the file in
+its checkout; Core reads it and hands the text over, so it is neither direction
+in full. That settles this one document while the setting is on. R5 and Q6 stay
+open for everything else, and are due before writes become a default or a second
+document moves.
 
 **What custody enforces, and what it leaves.**
 
@@ -551,7 +553,8 @@ commit with `git` under any name already.
 **Considered and not chosen.**
 
 - *Stay read-only for now*, as R5 advises. It leaves Core's commit router the
-  only writer. Still open; see "Ahead of the candidate design" above.
+  only writer. Not followed for `plan.md` when the user opts in, and open
+  otherwise; see "Ahead of the candidate design" above.
 - *The service chooses the destination from the undertaking's record* (its
   `mission_branch`, or the current source of D9). Rejected: on which branch an
   artefact belongs is not declared by any definition (D16); Core decides it in
@@ -649,8 +652,8 @@ actor, deletion of an artefact, Governed Operation records (Wayfinder Q9).
   history at the next request. An earlier version of this page said they could
   stay stale until a restart; that was true of the first implementation and is
   not of this one. **Partial clones** are not supported (above).
-- **Writes are not yet used by Core.** The operation of D17 exists and is
-  tested against real repositories; no Core command records through it, and
-  Core's own policy for protected branches is not yet passed at launch.
+- **Writes are used by one Core command**, `setup-plan`, and only when the user
+  opts in (`SPEC_KITTY_CUSTODY_WRITES=1`). Core passes its protected branches at
+  launch.
 - **Core as a consumer.** Not migrated in this increment. See
   [next extractions](./next-extractions.md).

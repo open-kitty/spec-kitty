@@ -128,9 +128,13 @@ def _warn_commit_failed(
     *,
     commit_message: str,
     to_branch: str,
+    by_hand: bool = True,
 ) -> None:
+    """``by_hand=False`` when the refusal carries its own way out, which a commit by hand would contradict."""
     if not json_output:
         console.print(f"[yellow]Warning:[/yellow] Failed to commit {artifact_type}: {exc}")
+        if not by_hand:
+            return
         recipe = safe_commit_recipe([str(file_path)], commit_message, to_branch)
         console.print(f"[yellow]You may need to commit manually:[/yellow] {recipe}")
 
@@ -253,6 +257,7 @@ def _commit_to_branch(
     from specify_cli.services.custody import writes_enabled
 
     commit_msg = f"Add {artifact_type} for mission {mission_slug}"
+    through_custody = writes_enabled()
     protection_root = owned.repository_root if owned is not None else repo_root
     policy = ProtectionPolicy.resolve(protection_root)
     router_result = commit_for_mission(
@@ -264,7 +269,7 @@ def _commit_to_branch(
         kind=_kind_for_artifact(artifact_type),
         target_branch=_target_branch,
         owned=owned,
-        through_custody=writes_enabled(),
+        through_custody=through_custody,
     )
 
     # WP14 review correction (round 2, binding -- the WP13 precedent this
@@ -314,6 +319,7 @@ def _commit_to_branch(
             json_output,
             commit_message=commit_msg,
             to_branch=_target_branch,
+            by_hand=not through_custody,
         )
         raise ArtifactNotCommitted(router_result, artifact_type)
 
