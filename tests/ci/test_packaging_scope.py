@@ -1,11 +1,11 @@
-"""Prose optimizations cannot hide package inputs or uncertain changes."""
+"""Prose and other-component optimizations cannot hide package inputs or uncertain changes."""
 
 from pathlib import Path
 import subprocess
 
 import pytest
 
-from scripts.ci.packaging_scope import requires_build, select_from_environment
+from scripts.ci.packaging_scope import checks_from_environment, requires_build, requires_checks, select_from_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,3 +102,101 @@ def test_real_diff_positive_and_negative_controls(tmp_path: Path, monkeypatch: p
     git("commit", "-qm", "move a package input into documentation")
     monkeypatch.setenv("HEAD_SHA", git("rev-parse", "HEAD"))
     assert select_from_environment(tmp_path)
+
+
+# --- Another component's files (the custody service under execution-service/) -----------------------
+
+_CUSTODY = "execution-service/custody-core/src/main/java/org/openkitty/custody/Custody.java"
+
+
+def test_a_change_inside_another_component_needs_no_python_work() -> None:
+    assert not requires_build([_CUSTODY, "execution-service/README.md"], ROOT)
+    assert not requires_checks([_CUSTODY, "execution-service/tools/custody"], ROOT)
+
+
+def test_another_component_with_its_changelog_entry_builds_no_wheel_but_keeps_the_checks() -> None:
+    paths = [_CUSTODY, "docs/changelog/unreleased/example.added.md"]
+    assert not requires_build(paths, ROOT)
+    assert requires_checks(paths, ROOT)  # the terminology guard and the fast gates read docs/
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        [_CUSTODY, "src/specify_cli/services/client.py"],
+        [_CUSTODY, ".github/workflows/execution-service.yml"],
+        ["execution-service/../pyproject.toml"],
+        ["execution-service-other/file.txt"],
+        ["docs/development/example.md"],
+        [],
+    ],
+)
+def test_anything_outside_the_other_component_keeps_the_python_checks(paths: list[str]) -> None:
+    assert requires_checks(paths, ROOT)
+
+
+_EXCLUDED = '[tool.hatch.build.targets.sdist]\nexclude = ["execution-service/**"]\n'
+
+
+@pytest.mark.parametrize(
+    ("extra", "another_component"),
+    [
+        (_EXCLUDED, True),
+        ("", False),  # not declared out of the distribution
+        ('[tool.hatch.build.targets.sdist]\nexclude = ["execution-service/docs/**"]\n', False),
+        (_EXCLUDED + '[tool.hatch.build.targets.wheel.force-include]\n"execution-service/contracts" = "pkg/contracts"\n', False),
+        (_EXCLUDED + '[tool.hatch.build.targets.wheel.force-include]\n"./execution-service/contracts" = "pkg/contracts"\n', False),
+        (_EXCLUDED + '[tool.hatch.build.targets.wheel]\ninclude = ["execution-*/contracts/**"]\n', False),
+        (_EXCLUDED + '[tool.uv.sources]\nclient = { path = "execution-service/client" }\n', False),
+        (_EXCLUDED + '[tool.hatch.build.targets.wheel]\nexclude = ["*.png", "docs/**"]\n', True),  # unrelated patterns do not count
+    ],
+)
+def test_a_tree_is_another_component_only_while_the_build_keeps_it_out(tmp_path: Path, extra: str, another_component: bool) -> None:
+    _config(tmp_path, extra)
+    assert requires_checks(["execution-service/build.gradle.kts"], tmp_path) is not another_component
+    assert requires_build(["execution-service/build.gradle.kts"], tmp_path) is not another_component
+
+
+def test_a_push_is_judged_by_its_changes_since_the_given_base(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _config(tmp_path, _EXCLUDED)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", "-c", "user.name=CI", "-c", "user.email=ci@example.test", *args], cwd=tmp_path, text=True).strip()
+
+    def commit(path: str) -> str:
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text("changed", encoding="utf-8")
+        git("add", path)
+        git("commit", "-qm", path)
+        return git("rev-parse", "HEAD")
+
+    git("add", "pyproject.toml")
+    git("commit", "-qm", "initial")
+    base = git("rev-parse", "HEAD")
+    monkeypatch.setenv("EVENT_NAME", "push")
+    monkeypatch.setenv("BASE_SHA", base)
+    monkeypatch.setenv("HEAD_SHA", commit("execution-service/settings.gradle.kts"))
+    assert not select_from_environment(tmp_path)
+    assert not checks_from_environment(tmp_path)
+    # A dropped run's Python change still counts: the base is the last commit whose run finished.
+    commit("src/probe.py")
+    monkeypatch.setenv("HEAD_SHA", commit("execution-service/build.gradle.kts"))
+    assert select_from_environment(tmp_path)
+    assert checks_from_environment(tmp_path)
+    # No base (no finished run found) and a merge-queue run both verify.
+    monkeypatch.setenv("BASE_SHA", "")
+    assert checks_from_environment(tmp_path)
+    monkeypatch.setenv("BASE_SHA", base)
+    monkeypatch.setenv("EVENT_NAME", "merge_group")
+    assert select_from_environment(tmp_path)
+    assert checks_from_environment(tmp_path)
+
+
+def test_an_unusually_named_path_in_another_component_is_left_to_the_filename_gate() -> None:
+    """That gate judges every tracked path's name; the scope must not skip it for a name it would refuse."""
+    from tests.architectural.test_no_invalid_windows_filenames import SHELL_EXPANSION_TELLTALE_CHARS, WINDOWS_ILLEGAL_CHARS
+
+    for char in (*WINDOWS_ILLEGAL_CHARS, *SHELL_EXPANSION_TELLTALE_CHARS):
+        assert requires_checks([f"execution-service/docs/odd{char}name.md"], ROOT), char
+    assert not requires_checks(["execution-service/docs/plain name-1.2_x+y@z.md", "execution-service/docs/caf\u00e9.md"], ROOT)

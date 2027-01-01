@@ -1060,14 +1060,27 @@ jobs:
     # (tests/architectural/test_dual_mode_contract.py), so a separate home
     # would put them straight back on the required check's critical path.
     timeout-minutes: 7
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 0
+      # For a change that lies wholly in another component the job reports and skips the work that has no input there.
+      - name: Scope (does the change have Python inputs?)
+        id: scope
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-router.yml
+          token: ${{ github.token }}
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        if: steps.scope.outputs.build-required != 'false'
         with:
           python-version: '3.12'
       - run: uv lock --check
+        if: steps.scope.outputs.build-required != 'false'
       # Reporting only: keep these out of the strictly blocking docs-lint job.
       - name: Commit subjects (informational, not a lint verdict)
         timeout-minutes: 1
@@ -1091,14 +1104,28 @@ jobs:
     name: terminology guard (fast, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      # For a change that lies wholly in another component the job reports and skips the work that has no input there.
+      - name: Scope (does the change have Python inputs?)
+        id: scope
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-router.yml
+          token: ${{ github.token }}
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        if: steps.scope.outputs.checks-required != 'false'
         with:
           python-version: '3.12'
       - name: Install the locked environment
+        if: steps.scope.outputs.checks-required != 'false'
         run: uv sync --frozen --all-extras
       - name: Run terminology guards
+        if: steps.scope.outputs.checks-required != 'false'
         run: uv run --frozen --no-sync pytest tests/architectural/test_no_legacy_terminology.py -q
 
   # Docs prose lint (#5426): codespell (typos + scoped US spelling) and the
@@ -1150,14 +1177,28 @@ jobs:
     name: agent skills (skills-ref validate, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      # For a change that lies wholly in another component the job reports and skips the work that has no input there.
+      - name: Scope (does the change have Python inputs?)
+        id: scope
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-router.yml
+          token: ${{ github.token }}
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        if: steps.scope.outputs.build-required != 'false'
         with:
           python-version: '3.12'
       - name: Install the locked environment
+        if: steps.scope.outputs.build-required != 'false'
         run: uv sync --frozen
       - name: Validate shipped skills
+        if: steps.scope.outputs.build-required != 'false'
         run: uv run --frozen --no-sync python scripts/ci/validate_agent_skills.py
 
   layer-rules:
@@ -1165,14 +1206,28 @@ jobs:
     name: layer rules / import direction (fast, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      # For a change that lies wholly in another component the job reports and skips the work that has no input there.
+      - name: Scope (does the change have Python inputs?)
+        id: scope
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-router.yml
+          token: ${{ github.token }}
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        if: steps.scope.outputs.build-required != 'false'
         with:
           python-version: '3.12'
       - name: Install the locked environment
+        if: steps.scope.outputs.build-required != 'false'
         run: uv sync --frozen --all-extras
       - name: Run layer and package guards
+        if: steps.scope.outputs.build-required != 'false'
         run: uv run --frozen --no-sync pytest tests/architectural/test_layer_rules.py tests/architectural/test_pyproject_shape.py -q
 
   # FAST always-on archive freeze (NFR-002 / #4365): the heavy battery below is
@@ -1217,21 +1272,37 @@ jobs:
     name: architectural fast gates (ratchet/census, always-on)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # `actions: read`: on a push the scope step reads the last finished run (push_base.py).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 0
+      # For a change that lies wholly in another component the job reports and skips the work that has no input there.
+      - name: Scope (does the change have Python inputs?)
+        id: scope
+        uses: ./.github/actions/python-scope
+        with:
+          workflow: ci-router.yml
+          token: ${{ github.token }}
       - name: Start memory sampler (NFR-005)
+        if: steps.scope.outputs.checks-required != 'false'
         run: python3 -m scripts.ci.memory_sampler start --out "$RUNNER_TEMP/memory-sampler.json"
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        if: steps.scope.outputs.checks-required != 'false'
         with:
           python-version: '3.12'
       - name: Install the locked environment
+        if: steps.scope.outputs.checks-required != 'false'
         run: uv sync --frozen --all-extras
       # The pinned contract tools remain verified; no implicit install in this step.
       - name: Sync the pinned services and their extras
+        if: steps.scope.outputs.checks-required != 'false'
         uses: ./.github/actions/sync-services
       - name: Run architectural fast gates
+        if: steps.scope.outputs.checks-required != 'false'
         run: |
           uv run --frozen --no-sync python -m pytest tests/architectural \
             -m "not performance and not stress and not timing" \
@@ -1246,16 +1317,17 @@ jobs:
       # is selected only for scripts/ci/**, .github/workflows/** and the status-api, so
       # a PR adding a tests/** consumer would otherwise leave the census stale and green.
       - name: Consumer census is fresh (#6173)
+        if: steps.scope.outputs.checks-required != 'false'
         run: |
           uv run --frozen python scripts/ci/consumer_census.py --check || {
             echo "::error::.github/ci-consumer-census.json is stale. Regenerate it with: python scripts/ci/consumer_census.py --write (then commit the result)."
             exit 1
           }
       - name: Report peak memory (NFR-005)
-        if: always()
+        if: always() && steps.scope.outputs.checks-required != 'false'
         run: python3 -m scripts.ci.memory_sampler stop --out "$RUNNER_TEMP/memory-sampler.json"
       - name: Upload battery junit report
-        if: always()
+        if: always() && steps.scope.outputs.checks-required != 'false'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ci-router-architectural-fast-junit

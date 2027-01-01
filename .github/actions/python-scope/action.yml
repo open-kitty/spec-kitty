@@ -1,0 +1,58 @@
+name: "Python scope of a change"
+description: >-
+  Says whether a change can affect this repository's Python package at all, so a job whose only
+  inputs are Python ones can report its check without doing its work. It runs
+  scripts/ci/packaging_scope.py, the one place that knows which trees are another component (the
+  custody service under execution-service/, built and tested by execution-service.yml). Every
+  doubt answers "required": a merge-queue or manual run, a diff that cannot be computed, a path
+  outside another component. The calling job owns the checkout; a shallow one is enough, the base
+  commit is fetched here. On a push the base is the last main commit whose run of the calling
+  workflow was green (scripts/ci/push_base.py --success-only), which needs `actions: read` and the
+  token: a red run proves nothing, so its changes stay in the diff.
+
+inputs:
+  workflow:
+    description: The calling workflow's file name, for the push base (for example ci-router.yml).
+    required: true
+  token:
+    description: A token that can read workflow runs. Used on a push only.
+    required: false
+    default: ''
+
+outputs:
+  build-required:
+    description: >-
+      "false" only when no path is a build input of the wheel: another component's files and
+      documentation prose no build input names. Anything else, "true".
+    value: ${{ steps.scope.outputs.build-required }}
+  checks-required:
+    description: >-
+      "false" only when every path belongs to another component. Anything else, "true".
+    value: ${{ steps.scope.outputs.checks-required }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the push base (last main commit whose run was green)
+      id: push-base
+      if: github.event_name == 'push'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        HEAD_SHA: ${{ github.sha }}
+      run: python3 scripts/ci/push_base.py --success-only --workflow "$WORKFLOW" --head "$HEAD_SHA"
+    - name: Decide whether the change has Python inputs (fail closed)
+      id: scope
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_SHA: ${{ github.event_name == 'push' && steps.push-base.outputs.base || github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.sha }}
+      run: |
+        # A shallow checkout does not hold the base commit. A failed fetch leaves the diff
+        # impossible, which the script answers with "required".
+        if [ -n "$BASE_SHA" ] && ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          git fetch --no-tags --quiet --depth=1 origin "$BASE_SHA" || true
+        fi
+        python3 scripts/ci/packaging_scope.py

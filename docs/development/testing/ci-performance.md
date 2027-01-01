@@ -3,7 +3,7 @@ title: CI performance and evidence boundaries
 description: Explain how CI reuses immutable inputs without weakening test and coverage evidence.
 doc_status: active
 kind: Explanation
-updated: '2026-12-28T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 ---
 
 # CI performance and evidence boundaries
@@ -14,7 +14,26 @@ For maintainers changing the CI pipeline, a faster green is useful only when it 
 
 CI Router owns Ruff lint/format (including import-boundary rules) and lock validation. Its stable `router gate` waits for both. CI Quality owns wheel construction and the stable `Clean install verification` check. Commit-subject output and advisory Markdown style run as steps rather than separate jobs; they are not represented as enforced commit-message validation.
 
-The wheel optimization is deliberately conservative: only nonempty documentation prose outside declared packaging inputs can omit construction and clean installation. Source, metadata, build hooks, pins, root readme/license, tests, CI configuration, uncertain diffs and non-PR events still verify a real wheel. The selector considers declared metadata/build paths and symlinked input targets. If packaging starts reading another documentation input, declare that input and extend its regression controls in the same change. The stable check still reports on a proven irrelevant change, and a paused PR still refuses.
+The wheel optimization is deliberately conservative: only two kinds of change can omit construction and clean installation, documentation prose outside declared packaging inputs and files of another component (see below). Source, metadata, build hooks, pins, root readme/license, tests, CI configuration, uncertain diffs, merge-queue runs and manual runs still verify a real wheel. A push to `main` is judged like a pull request, by the paths changed since the last `main` commit whose CI Quality run was green (`scripts/ci/push_base.py --success-only`); with no such commit it builds. A red run is never the base: its changes stay in the diff, so a broken `main` does not read green after an unrelated push. The selector considers declared metadata/build paths and symlinked input targets. If packaging starts reading another documentation input, declare that input and extend its regression controls in the same change. The stable check still reports on a proven irrelevant change, and a paused PR still refuses.
+
+## Checks follow component boundaries
+
+This repository hosts more than one component. The custody service under `execution-service/` is a Gradle project (Java 25) that is built, tested and released on its own line; it is not part of the Python distribution. A change is verified by the component whose inputs it touches:
+
+| Change | Runs | Does not run |
+|---|---|---|
+| Only `execution-service/**`, plainly named paths | `execution-service.yml` (Gradle build and tests); Ruff and the conflict-marker scan, which read every tracked file; docs lint | wheel build and clean install; `uv lock --check`; layer rules; agent skills; the terminology guard; the fast architectural gates; every module shard; the Windows suite |
+| `execution-service/**` plus its changelog fragment | as above, plus the checks that read `docs/**` (terminology guard, fast architectural gates, docs tests, docs site) | wheel build and clean install; `uv lock --check`; layer rules; agent skills; module shards; the Windows suite |
+| Documentation prose only | Ruff, the conflict-marker scan, docs lint, the terminology guard, the fast architectural gates, docs tests, docs site | wheel build and clean install; `uv lock --check`; layer rules; agent skills; module shards; Gradle; the Windows suite |
+| Python source or tests | the router's selection, as before | Gradle |
+
+`scripts/ci/packaging_scope.py` is the one place that names another component (`OTHER_COMPONENT_ROOTS`). A tree counts only while `pyproject.toml` keeps it out of the source distribution and no other string in that file can reach it; otherwise it is treated as Python input. One fast architectural gate judges the name of every tracked path (`test_no_invalid_windows_filenames.py`), so a path with a character outside letters, digits and `._/+@ -` is not treated as another component's: the whole battery then runs. The script answers two questions, and every doubt answers yes: `build-required` (can the change alter the wheel?) and `checks-required` (can it alter any Python check?). The composite action `.github/actions/python-scope` runs it as the first step of a job.
+
+A job that is scoped this way still starts and still reports its check: its work steps are skipped, the job is not. A required check therefore reports on every pull request, and the always-on front of CI Router keeps no `needs` edge. Three always-on jobs are deliberately not scoped: Ruff and the archive freeze read files of every component, and docs lint carries no conditional step by rule (`tests/ci/test_docs_lint_job.py`).
+
+The Windows suite (`ci-windows.yml`) runs on a push to `main` under the same rule as on a pull request: when the changes touch a Windows-critical path. Besides its path filter, the job reads the `windows_ci` marker in the changed test files, so a marked test that no filter row lists still starts the suite. The base of a push is the last `main` commit whose Windows run was green. The filter is written by hand: a helper that a marked test uses and that no row names can change a result without starting the suite, on a pull request as on a push.
+
+What this leaves to the nightly: the `architectural-backstop` job runs the battery whatever changed (all of it except the four files that have their own always-on jobs: terminology, layer rules, `pyproject` shape and the archive freeze). A battery gate that starts reading another component's files without declaring it is therefore still caught there, a day late. `tests/ci/test_ci_speed_hardening.py` fails when a fast gate declares a scope that reaches another component and has no answer for it.
 
 ## Cache candidates are not verdicts
 

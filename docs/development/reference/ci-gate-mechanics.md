@@ -3,7 +3,7 @@ title: 'CI and Architectural Gate Mechanics'
 description: 'What trips each spec-kitty CI gate — marker gates, the architectural battery, docs-freshness registration, and accept-to-consolidate close-out — with symptom and repro.'
 doc_status: active
 kind: Reference
-updated: '2026-12-28T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -55,7 +55,9 @@ Since mission `ci-runtime-stabilisation` ([#5510](https://github.com/open-kitty/
 these things about that pipeline are worth knowing before you read a red check:
 
 - **The battery has three parts.** `architectural-fast` is always on (docs-only PRs
-  included). Its roster of deterministic ratchet and census gates is held in
+  included); for a change that lies wholly in another component, such as the custody
+  service under `execution-service/`, the job reports without running its gates
+  ([Checks follow component boundaries](../testing/ci-performance.md#checks-follow-component-boundaries)). Its roster of deterministic ratchet and census gates is held in
   `.github/ci-module-registry.yml` under `special_tiers.architectural.fast_gate`,
   with a per-file budget. `architectural-heavy` is one job key with a two-leg
   matrix (`--battery-part 1/2` and `2/2`). The three parts are file-disjoint and

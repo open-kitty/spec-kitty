@@ -8,6 +8,11 @@ This resolves the base instead to the newest main commit whose run of the same w
 is an ancestor of the commit under test. The newest run then covers every change since main was
 last verified (Operator ruling 2026-12-28).
 
+``--success-only`` counts a green run alone. The selection workflows above re-run what a red run
+selected because its changes are still in the diff of their own jobs' inputs; a caller that skips
+work which used to run on every push (the wheel build, the Windows suite) must not take a red
+run as proof, or a broken main would read green after the next unrelated push.
+
 Fail-closed: when no such commit is found, or GitHub cannot be read, it reports ``full=true`` and
 the caller selects everything. Standard library only; it calls the ``gh`` CLI the runner provides.
 
@@ -27,6 +32,9 @@ from typing import Any
 
 #: Run conclusions that mean the run tested its commit, whatever the verdict.
 FINISHED_CONCLUSIONS = frozenset({"success", "failure"})
+#: The only conclusion a caller may build on when it uses the base to skip work that always ran
+#: before: a failed run has not verified its commit (and may have stopped at its first failure).
+VERIFIED_CONCLUSIONS = frozenset({"success"})
 #: How many recent completed push runs are considered before giving up (fail-closed to full).
 RUN_WINDOW = 50
 
@@ -34,15 +42,20 @@ Runs = Callable[[], Iterable[Mapping[str, Any]]]
 IsAncestor = Callable[[str], bool]
 
 
-def resolve_base(runs: Iterable[Mapping[str, Any]], head: str, is_ancestor: IsAncestor) -> str | None:
+def resolve_base(
+    runs: Iterable[Mapping[str, Any]],
+    head: str,
+    is_ancestor: IsAncestor,
+    conclusions: frozenset[str] = FINISHED_CONCLUSIONS,
+) -> str | None:
     """The head SHA of the newest finished run that is an ancestor of *head*, or ``None``.
 
     *runs* are newest first. A run on *head* itself is skipped (a re-run would otherwise diff
-    against itself and select nothing).
+    against itself and select nothing). *conclusions* are the verdicts that count as finished.
     """
     for run in runs:
         sha = str(run.get("head_sha") or "")
-        if not sha or sha == head or run.get("conclusion") not in FINISHED_CONCLUSIONS:
+        if not sha or sha == head or run.get("conclusion") not in conclusions:
             continue
         if is_ancestor(sha):
             return sha
@@ -83,10 +96,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--head", required=True, help="the commit under test (github.sha)")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     parser.add_argument("--branch", default="main")
+    parser.add_argument(
+        "--success-only",
+        action="store_true",
+        help="count only a green run as the base: for callers that skip work on the strength of it",
+    )
     args = parser.parse_args(argv)
+    conclusions = VERIFIED_CONCLUSIONS if args.success_only else FINISHED_CONCLUSIONS
     base: str | None = None
     try:
-        base = resolve_base(_github_runs(args.repo, args.workflow, args.branch), args.head, _github_is_ancestor(args.repo, args.head))
+        base = resolve_base(_github_runs(args.repo, args.workflow, args.branch), args.head, _github_is_ancestor(args.repo, args.head), conclusions)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         print(f"::warning title=push base::could not read the last finished run of {args.workflow} ({exc}); selecting everything")
     if base is None:
