@@ -19,10 +19,6 @@ module shard has no jar and skips them.
 from __future__ import annotations
 
 import json
-import os
-import pwd
-import re
-import shutil
 import subprocess
 import time
 from collections.abc import Iterator
@@ -35,6 +31,7 @@ from specify_cli.cli.commands import _coordination_doctor as cd
 from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome
+from tests._support.custody_jar import custody_jar, custody_java
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e, pytest.mark.git_repo, pytest.mark.custody_jar]
 
@@ -42,29 +39,6 @@ C_SLUG = "charlie-mission-01J7AAAA"
 C_ID = "01J7AAAAABCDEFGHJKMNPQRSTV"
 C_BRANCH = f"kitty/mission-{C_SLUG}"
 _START_BUDGET_S = 60.0
-
-
-def _jar() -> Path:
-    named = os.environ.get("SPEC_KITTY_CUSTODY_JAR")
-    if named:
-        return Path(named)
-    # The account's own home: the test session's HOME is an isolated directory.
-    installed = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "custody-service"
-    jars = sorted(installed.glob("*/undertaking-custody-api-*.jar"), key=lambda jar: jar.stat().st_mtime)
-    if not jars:
-        pytest.skip(f"no custody service jar: set SPEC_KITTY_CUSTODY_JAR, or install one under {installed} (execution-service/tools/install-local.sh)")
-    return jars[-1]
-
-
-def _java() -> str:
-    java = os.environ.get("SPEC_KITTY_CUSTODY_JAVA") or shutil.which("java")
-    if not java:
-        pytest.skip("no Java runtime: set SPEC_KITTY_CUSTODY_JAVA to a Java 25 (or later) `java`")
-    said = subprocess.run([java, "-version"], capture_output=True, text=True, check=False).stderr
-    major = re.search(r'version "(\d+)', said)
-    if major is None or int(major.group(1)) < 25:
-        pytest.skip(f"the custody service needs Java 25 or later; {java} is not (set SPEC_KITTY_CUSTODY_JAVA)")
-    return java
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -109,7 +83,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def endpoint_file(repo: Path) -> Iterator[Path]:
     """The real service, started for *repo* as LAUNCH.md says; stopped (SIGTERM) at the end."""
-    java, jar = _java(), _jar()
+    java, jar = custody_java(), custody_jar()
     state_dir = repo.resolve() / ".git" / CUSTODY_SERVICE.state_directory
     argv = [java, "-Xmx256m", "-jar", str(jar), "serve", "--root", str(repo.resolve()), "--state-dir", str(state_dir), "--idle-timeout", "120"]
     process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -162,7 +136,7 @@ def test_the_real_service_tells_the_command_which_mission_only_its_branch_holds(
 
 
 def test_the_command_starts_the_service_when_none_runs_and_the_next_one_reuses_it(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    jar, java = _jar(), Path(_java()).resolve()
+    jar, java = custody_jar(), Path(custody_java()).resolve()
     monkeypatch.setenv("SPEC_KITTY_CUSTODY_SERVICE_BINARY", str(jar))
     monkeypatch.setenv("SPEC_KITTY_SERVICE_UNPINNED", "1")
     monkeypatch.setenv("JAVA_HOME", str(java.parent.parent))

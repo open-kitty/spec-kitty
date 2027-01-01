@@ -110,7 +110,7 @@ class HookInstallRecord:
     backup_path: Path | None = None
 
 
-def _is_spec_kitty_hook(hook_path: Path) -> bool:
+def is_spec_kitty_hook(hook_path: Path) -> bool:
     """Return ``True`` when ``hook_path``'s content bears the spec-kitty signature.
 
     A read failure (broken symlink, permission denial, undecodable bytes
@@ -136,7 +136,7 @@ def _backup_foreign_hook_if_present(hook_path: Path) -> Path | None:
     """
     if not (hook_path.exists() or hook_path.is_symlink()):
         return None
-    if _is_spec_kitty_hook(hook_path):
+    if is_spec_kitty_hook(hook_path):
         return None
     return backup_before_overwrite(hook_path)
 
@@ -151,7 +151,7 @@ def _refuse_foreign_hook_outside_repository_hooks_dir(repo_root: Path, hooks_dir
     alone too.
     """
     hook_path = hooks_dir / "pre-commit"
-    if not (hook_path.exists() or hook_path.is_symlink()) or _is_spec_kitty_hook(hook_path):
+    if not (hook_path.exists() or hook_path.is_symlink()) or is_spec_kitty_hook(hook_path):
         return
     try:
         own = is_repository_hooks_dir(repo_root, hooks_dir)

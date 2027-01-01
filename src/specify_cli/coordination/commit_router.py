@@ -267,6 +267,7 @@ def commit_for_mission(
     primary_ref: str | None = None,
     expected_parent_sha: str | None = None,
     expected_path_bytes: Mapping[Path, bytes] | None = None,
+    through_custody: bool = False,
 ) -> CommitRouterResult:
     """Commit a mission artifact to its kind-aware resolved placement.
 
@@ -315,6 +316,11 @@ def commit_for_mission(
         expected_parent_sha: Optional captured parent for a conditional ref update.
         expected_path_bytes: Optional exact raw bytes for selected paths in that
                      expected-parent commit; clean-filter rewrites are refused.
+        through_custody: Let the custody service record the resolved documents
+                     instead of ``git commit``
+                     (:mod:`specify_cli.coordination.custody_recorder`). Placement,
+                     protection and the checkout are still decided here. Never a
+                     preference: what the service refuses is an ``error``.
 
     Returns:
         :class:`CommitRouterResult` with the typed outcome.
@@ -358,6 +364,7 @@ def commit_for_mission(
             expected_parent_sha=expected_parent_sha,
             expected_path_bytes=expected_path_bytes,
             primary_ref_override=primary_ref,
+            through_custody=through_custody,
         )
 
     # Split-and-commit (contract (a), pinned by T004): a mixed-partition batch
@@ -374,6 +381,7 @@ def commit_for_mission(
             kind=group_kind,
             primary_paths_created_this_invocation=primary_paths_created_this_invocation,
             primary_ref_override=primary_ref,
+            through_custody=through_custody,
         )
         for group_kind, group_files in groups
     ]
@@ -739,6 +747,7 @@ def _commit_partition_group(
     expected_parent_sha: str | None = None,
     expected_path_bytes: Mapping[Path, bytes] | None = None,
     primary_ref_override: str | None = None,
+    through_custody: bool = False,
 ) -> CommitRouterResult:
     """Commit ONE single-partition file group to its resolved placement.
 
@@ -866,6 +875,7 @@ def _commit_partition_group(
         owned=owned,
         expected_parent_sha=expected_parent_sha,
         expected_path_bytes=expected_path_bytes,
+        through_custody=through_custody,
     )
     if isinstance(commit_result, CommitRouterResult):
         return _refine_unchanged_for_root_checkout_dirt(commit_result, repo_root, files, use_coord=routes_coord, surface_name=surface_name, placement=placement)
@@ -965,9 +975,14 @@ def _safe_commit_group(
     owned: OwnedCheckout | None,
     expected_parent_sha: str | None,
     expected_path_bytes: Mapping[Path, bytes] | None,
+    through_custody: bool,
 ) -> object:
     """Run ``safe_commit`` for one group; a failure or no-op comes back as a :class:`CommitRouterResult`."""
     surface_name: Literal["primary", "coordination"] = "coordination" if use_coord else "primary"
+    if through_custody:
+        if expected_parent_sha is not None or expected_path_bytes is not None:
+            raise ValueError("through_custody takes no expected_parent_sha or expected_path_bytes: the custody service does its own revision check")
+        return _custody_commit_group(repo_root, worktree_root, placement, message, commit_paths, surface_name=surface_name, owned=owned)
     try:
         return safe_commit(
             repo_root=repo_root,
@@ -988,6 +1003,27 @@ def _safe_commit_group(
         if _is_empty_changeset_error(exc):
             return _safe_commit_unchanged_result(repo_root, placement, surface_name, commit_paths)
         return _safe_commit_error_result(repo_root, placement, surface_name, commit_paths, reason=_STATUS_ERROR, diagnostic=str(exc))
+
+
+def _custody_commit_group(
+    repo_root: Path,
+    worktree_root: Path,
+    placement: CommitTarget,
+    message: str,
+    commit_paths: tuple[Path, ...],
+    *,
+    surface_name: Literal["primary", "coordination"],
+    owned: OwnedCheckout | None,
+) -> object:
+    """Let the custody service record one group; a refusal or no-op comes back as a :class:`CommitRouterResult`."""
+    from specify_cli.coordination.custody_recorder import CustodyRecordRefused, record_documents
+
+    try:
+        recorded = record_documents(repo_root=repo_root, worktree_root=worktree_root, target=placement, message=message, paths=commit_paths, owned=owned)
+    except (CustodyRecordRefused, RuntimeError) as exc:  # a RuntimeError is a refusal of the commit preflight
+        reason = exc.error_code if isinstance(exc, CustodyRecordRefused) else _STATUS_ERROR
+        return _safe_commit_error_result(repo_root, placement, surface_name, commit_paths, reason=reason, diagnostic=str(exc))
+    return _safe_commit_unchanged_result(repo_root, placement, surface_name, commit_paths) if recorded is None else recorded
 
 
 # ---------------------------------------------------------------------------

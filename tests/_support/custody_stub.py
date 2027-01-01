@@ -14,7 +14,10 @@ mock only at the responsibility boundary). So the stub:
 * refuses a request without its bearer token as the contract does (``401 token_invalid``) and anything
   it was not told about with ``404``;
 * answers a path the test preset (:meth:`CustodyStub.answer`) with exactly that status and body;
-* records every request path, query included, in the order received.
+* records every request path, query included, in the order received;
+* told ``writes = True``, says so at the root, links ``record-revision`` on a branch's listing (not for a
+  ref in :attr:`CustodyStub.protected_refs`), keeps each posted body in :attr:`CustodyStub.recorded` and
+  answers with the receipt example, or with what :meth:`CustodyStub.answer_record` set. It moves no branch.
 
 :func:`addressed_custody_stub` starts one and points Core at it through the production address variables.
 """
@@ -26,7 +29,7 @@ import json
 import secrets
 import threading
 import zlib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cache
@@ -81,6 +84,12 @@ class CustodyStub:
     health: str = "ready"
     incomplete_refs: list[str] = field(default_factory=list)
     requests: list[str] = field(default_factory=list)
+    writes: bool = False
+    protected_refs: set[str] = field(default_factory=set)
+    #: Every body posted to ``record-revision``, decoded, in the order received.
+    recorded: list[dict[str, Any]] = field(default_factory=list)
+    _record_answer: tuple[int, bytes, str] | None = None
+    _drop_record: Callable[[], None] | None = None
     _held: dict[str, _Held] = field(default_factory=dict)
     _preset: dict[str, tuple[int, bytes, str]] = field(default_factory=dict)
     _server: ThreadingHTTPServer | None = None
@@ -99,6 +108,14 @@ class CustodyStub:
         """Answer every request for exactly *path* (query included) with *status* and *body* (bytes, or JSON to encode)."""
         payload = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
         self._preset[path] = (status, payload, content_type or (_PROBLEM if status >= 400 else _JSON))
+
+    def answer_record(self, status: int, body: Any) -> None:
+        """Answer every ``record-revision`` request with *status* and *body*."""
+        self._record_answer = (status, json.dumps(body).encode("utf-8"), _PROBLEM if status >= 400 else _JSON)
+
+    def drop_record(self, first: Callable[[], None] = lambda: None) -> None:
+        """Take a ``record-revision`` request, do *first*, and close the connection without an answer."""
+        self._drop_record = first
 
     # -- the answers -----------------------------------------------------------
 
@@ -166,7 +183,25 @@ class CustodyStub:
         meta["_links"] = {"content": {"href": f"{own}/artefacts/content?{pinned}"}, "revisions": {"href": f"{own}/artefacts/revisions?{pinned}"}}
         listing.update(undertakingId=held.mission_id, source=self._source(ref, "requested"), artefacts=[meta])
         listing["_links"] = {"self": {"href": f"{own}/artefacts?revision={self.revision_of(ref)}"}, "undertaking": {"href": own}}
+        if self.writes and ref not in self.protected_refs:
+            listing["_links"]["record-revision"] = {"href": f"{own}/revisions"}
         return listing
+
+    def record(self, path: str, body: bytes) -> tuple[int, bytes, str] | None:
+        """Keep a posted revision and answer it; ``None`` closes the connection unanswered."""
+        mission_id = path.removeprefix(f"{_UNDERTAKINGS}/").removesuffix("/revisions")
+        if not self.writes or mission_id not in self._held:
+            return self._not_found()
+        request: dict[str, Any] = json.loads(body)
+        self.recorded.append(request)
+        if self._drop_record is not None:
+            self._drop_record()
+            return None
+        if self._record_answer is not None:
+            return self._record_answer
+        receipt: dict[str, Any] = contract_example("RevisionReceipt.recorded")
+        receipt.update(undertakingId=mission_id, ref=request["ref"], previousRevision=request["expectedRevision"])
+        return 201, json.dumps(receipt).encode("utf-8"), _JSON
 
     def _not_found(self) -> tuple[int, bytes, str]:
         return 404, json.dumps(contract_example("Problem.undertaking-not-found")).encode("utf-8"), _PROBLEM
@@ -201,7 +236,9 @@ class CustodyStub:
         if parts.path == f"{API_PREFIX}/health":
             return 200, json.dumps({"status": self.health, "instanceId": self.instance_id}).encode("utf-8"), _JSON
         if parts.path == API_PREFIX:
-            return 200, json.dumps(contract_example("ApiRoot.root")).encode("utf-8"), _JSON
+            root = contract_example("ApiRoot.root")
+            root["capabilities"]["writes"] = self.writes
+            return 200, json.dumps(root).encode("utf-8"), _JSON
         if parts.path == _UNDERTAKINGS:
             return 200, json.dumps(self._page(query)).encode("utf-8"), _JSON
         if parts.path.startswith(f"{_UNDERTAKINGS}/"):
@@ -235,17 +272,32 @@ def _handler(stub: CustodyStub) -> type[BaseHTTPRequestHandler]:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 -- the stdlib's signature
             """Quiet."""
 
-        def do_GET(self) -> None:  # noqa: N802 -- the stdlib's name
-            if self.headers.get("Authorization") != f"Bearer {stub.token}":
-                status, payload, media = 401, json.dumps(contract_example("Problem.token-invalid")).encode("utf-8"), _PROBLEM
-            else:
-                stub.requests.append(self.path)
-                status, payload, media = stub.respond(self.path)
+        def _reply(self, answer: tuple[int, bytes, str] | None) -> None:
+            if answer is None:
+                self.close_connection = True
+                return
+            status, payload, media = answer
             self.send_response(status)
             self.send_header("Content-Type", media)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
+
+        def _admitted(self) -> bool:
+            if self.headers.get("Authorization") == f"Bearer {stub.token}":
+                stub.requests.append(self.path)
+                return True
+            self._reply((401, json.dumps(contract_example("Problem.token-invalid")).encode("utf-8"), _PROBLEM))
+            return False
+
+        def do_GET(self) -> None:  # noqa: N802 -- the stdlib's name
+            if self._admitted():
+                self._reply(stub.respond(self.path))
+
+        def do_POST(self) -> None:  # noqa: N802 -- the stdlib's name
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            if self._admitted():
+                self._reply(stub.record(self.path, body))
 
     return Handler
 

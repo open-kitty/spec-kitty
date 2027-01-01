@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import IO
+from typing import IO, cast
 
 import psutil
 from unittest import mock
@@ -142,6 +142,7 @@ def make_launcher(resolved: ResolvedBinary, spawned: list[subprocess.Popen[bytes
         stop_timeout: float = 10.0,
         idle_timeout: int | None = _TEST_IDLE_TIMEOUT_S,
         client_timeout: float = 2.0,
+        serve_options: Callable[[], Sequence[str]] | None = None,
     ) -> ServiceLauncher:
         chosen = resolved if binary is None else binary
         return ServiceLauncher(
@@ -152,6 +153,7 @@ def make_launcher(resolved: ResolvedBinary, spawned: list[subprocess.Popen[bytes
             stop_timeout=stop_timeout,
             idle_timeout=idle_timeout,
             client_timeout=client_timeout,
+            serve_options=serve_options,
             warn=warnings_seen.append,
         )
 
@@ -700,6 +702,12 @@ def test_the_idle_timeout_is_passed_to_the_service(
     make_launcher(idle_timeout=1).ensure("write-service", repo)
     assert _wait_until(lambda: not _alive(spawned[0]), budget=15.0)  # the fake exits after one idle second
     assert not endpoint_file_path(gcd).exists()
+
+
+def test_serve_options_reach_the_service_that_is_started(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
+    """How Core starts a custody service that may write. The fake refuses an option it does not know, so this gives one it does."""
+    make_launcher(idle_timeout=None, serve_options=lambda: ("--idle-timeout", "7")).ensure("write-service", repo)
+    assert cast("list[str]", spawned[0].args)[-2:] == ["--idle-timeout", "7"]
 
 
 # -- NFR-006: the Windows lane -------------------------------------------------------------------

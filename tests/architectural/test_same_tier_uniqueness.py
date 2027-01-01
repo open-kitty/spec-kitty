@@ -100,11 +100,11 @@ ALLOWLIST: tuple[lu.OverlapAllowance, ...] = (
     lu.OverlapAllowance(
         job_a=_CUSTODY_JOURNEY,
         job_b_family="ci-modules.yml::test[cli]",
-        scope_marker=None,
-        scope_files=frozenset({"tests/cli/commands/test_doctor_coordination_custody_journey.py"}),
+        scope_marker="custody_jar",
+        scope_files=frozenset(),
         reason=(
-            "a composed Core journey against a built custody service jar: the core-journey job builds the jar from the commit under test "
-            "and runs the journey, failing on a skip; the cli row collects the same file but has no jar, so the test only skips there. "
+            "composed Core journeys against a built custody service jar: the core-journey job builds the jar from the commit under test and "
+            "runs every test with this marker, failing on a skip; the cli row collects the same files but has no jar, so they only skip there. "
             "One execution per PR, two selections"
         ),
         issue="#8844",

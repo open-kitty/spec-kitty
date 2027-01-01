@@ -185,6 +185,15 @@ class SetupPlanLocalOutcome:
 # ``mission`` shim, and the unit tests — unchanged.
 
 
+class ArtifactNotCommitted(RuntimeError):
+    """The commit router refused the artifact. ``error_code`` is the named reason, when it gave one."""
+
+    def __init__(self, result: CommitRouterResult, artifact_type: str) -> None:
+        super().__init__(result.diagnostic or f"commit_for_mission failed for {artifact_type}")
+        reasons = [fate.reason for surface in result.surfaces for fate in surface.refused]
+        self.error_code = next((reason for reason in reasons if reason != result.status), None)
+
+
 def _commit_to_branch(
     file_path: Path,
     mission_slug: str,
@@ -241,6 +250,7 @@ def _commit_to_branch(
 
     from specify_cli.coordination.commit_router import commit_for_mission
     from specify_cli.git.protection_policy import ProtectionPolicy
+    from specify_cli.services.custody import writes_enabled
 
     commit_msg = f"Add {artifact_type} for mission {mission_slug}"
     protection_root = owned.repository_root if owned is not None else repo_root
@@ -254,6 +264,7 @@ def _commit_to_branch(
         kind=_kind_for_artifact(artifact_type),
         target_branch=_target_branch,
         owned=owned,
+        through_custody=writes_enabled(),
     )
 
     # WP14 review correction (round 2, binding -- the WP13 precedent this
@@ -272,10 +283,13 @@ def _commit_to_branch(
             console.print(f"[green]✓[/green] {artifact_type.capitalize()} committed to {router_result.placement_ref}")
             if router_result.commit_hash:
                 console.print(f"[dim]Commit: {router_result.commit_hash[:7]}[/dim]")
+            if router_result.diagnostic:
+                console.print(f"Warning: {router_result.diagnostic}", markup=False)
         return CommitToBranchResult(
             status="committed",
             placement_ref=router_result.placement_ref,
             commit_hash=router_result.commit_hash,
+            diagnostic=router_result.diagnostic,
             surfaces=router_result.surfaces,
         )
     elif router_result.status == "unchanged":
@@ -301,7 +315,7 @@ def _commit_to_branch(
             commit_message=commit_msg,
             to_branch=_target_branch,
         )
-        raise RuntimeError(router_result.diagnostic or f"commit_for_mission failed for {artifact_type}")
+        raise ArtifactNotCommitted(router_result, artifact_type)
 
 
 # ---------------------------------------------------------------------------
