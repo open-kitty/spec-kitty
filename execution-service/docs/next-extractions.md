@@ -17,10 +17,9 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
 ## Steps, in a workable order
 
 1. **Core pins and starts the service.** A `pins/custody-service.source.yaml`
-   beside the Events pins, and one more entry in Core's launcher
-   (`specify_cli/services/launcher.py`), which already speaks this launch
-   contract. Needs a release of this repository first. It is more than one
-   entry: see [what pinning and starting needs](#what-pinning-and-starting-needs-step-1).
+   beside the Events pins, and the service in Core's launcher
+   (`specify_cli/services/launcher.py`). Built except for the pin, which needs a
+   release first: see [pinning and starting](#pinning-and-starting-step-1).
 2. **Lookup by identity moves first.** Core finds Missions by walking
    `kitty-specs/*/meta.json` in a checkout, and patches the gap with
    `branch_only_mission_metas` (`missions/_read_path_resolver.py`), which reads
@@ -51,8 +50,8 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
    `specify_cli/services/custody.py`: it uses a service addressed with
    `SPEC_KITTY_CUSTODY_URL` and `SPEC_KITTY_CUSTODY_TOKEN_FILE`, else one
    running for the repository (this launch contract's endpoint file), after
-   the handshake names the repository and the health is `ready`. It starts
-   nothing. Without a service the command reports that the scan was not
+   the handshake names the repository and the health is `ready`. (It started
+   nothing then; since step 1 it starts one when none runs.) Without a service the command reports that the scan was not
    performed; it does not read the branches itself. What the command still
    owns is the rule for which holder counts: a local `kitty/mission-*`
    branch, not a lane branch, that the Mission's own record names. Two other
@@ -66,61 +65,51 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
 4. **Then, and only with a write design, publication.** Core's commit router
    stays the custodian of writes (Wayfinder R5, Q6). Not in scope here.
 
-## What pinning and starting needs (step 1)
+## Pinning and starting (step 1)
 
-Written when the first caller moved (1 January 2027), from Core `main` at
-`9210addf70`. Core's launcher was built for the two Events services; these are
-the places that assume them. None is changed yet.
+*1 January 2027:* built on Core's side, on the Operator's disposition of that day
+(reuse an addressed or running service, else start one on demand, refuse
+truthfully otherwise, no Python alternative). `services/custody.connect` asks
+Core's launcher, which now treats the custody service as the third service it
+starts: no storage directory, no ledger worktree, and any running build that
+speaks protocol major 1 is used whatever its release. A command that needs no
+custody looks for nothing and needs no Java. The pin machinery knows the
+`custody-v*` tag line, this repository, the jar-only release and its signer
+workflow. The pin itself (`pins/custody-service.source.yaml`) follows the first
+release.
 
-A release first: the `custody-v*` workflow
-(`.github/workflows/execution-service-release.yml`) has never run.
+Two things stay as they are on purpose: the pin does not record
+`undertaking-custody-openapi-<ver>.yaml` (Core reads the contract from this
+directory), and the version a running service reports is not compared with the
+pin.
 
-The pin (`kernel/service_pin.py`, `services/vendor.py`, `services/attestation.py`):
+### Which runtime (ES-8, the distribution part)
 
-- `KNOWN_SERVICES` and `DEFAULT_ASSET_PREFIXES` need a `custody-service` entry
-  (prefix `undertaking-custody-api`), and `vendor.py`'s repository table one
-  for `open-kitty/spec-kitty` itself.
-- `_TAG_RE` accepts `vX.Y.Z` and `service-vX.Y.Z`; the release tag is
-  `custody-vX.Y.Z`. `tag_version` and the asset names derive from it.
-- `vendor` checks each asset against a `<asset>.sha256` file beside it
-  (`PER_ASSET_SUMS_SUFFIX`). This release publishes `SHA256SUMS` only: add the
-  per-asset files to the workflow, or make that check a property of the service.
-- `attestation.SIGNER_WORKFLOW` is `.github/workflows/service-release.yml` for
-  every repository; this one is `execution-service-release.yml`.
-- `KNOWN_EXTRAS` (`contracts`, `contract_tools`) are Events archives. This
-  release carries `undertaking-custody-openapi-<ver>.yaml`; decide whether the
-  pin records it.
-- The release has a jar and no native build, so every host needs Java 25
-  (`pins/*.source.yaml` with only `assets.jvm`; the launcher's jar path
-  already exists).
-- `scripts/sync_services.py`, the `sync-services` action and `release.yml`'s
-  pin check take their service list from `KNOWN_SERVICES`; check each once the
-  entry exists. `resolution._check_protocol` reads
-  `launch_protocol.SERVICE_KINDS`.
+Measured on Linux x64 with the build of #8840's head `7a9ac4f936`, one run each:
 
-The start (`services/launch_protocol.py`, `services/policies.py`, `services/launcher.py`):
+| | Jar on Java 27 | Native image (GraalVM 25) |
+|---|---|---|
+| Size | 25 MB and a Java runtime | 86 MB, nothing else |
+| Start to published endpoint | 1.27 s | 0.04 s |
+| Every route, a write, a stale write, `git fsck` after | as the contract says | the same status codes |
 
-- `SERVICE_KINDS` and `policies._POLICIES` hold the two Events services.
-  `services/custody.py` already defines the kind (`CUSTODY_SERVICE`: state
-  directory `spec-kitty-custody-service`, contract `undertaking-custody`,
-  protocol major 1, no shutdown header); it moves into the table.
-- `ServicePolicy.start_args` always passes `--storage-dir`; this service has
-  none and exits 2 on it.
-- `ServiceLayout` carries the ledger worktree and storage directory, and
-  `ServiceLauncher` calls `ensure_ledger_worktree` before a start and compares
-  the endpoint's `storage_dir` with the layout's (`STORAGE_MISMATCH`). Both
-  are Events' and must be skipped for a service without storage.
-  `read_endpoint_file(..., stores=False)` already reads this service's
-  endpoint file.
-- The exit codes and `STATE_DIR_ROOT_MISMATCH` are the same as Events'.
-- `spec-kitty service status|stop` list the launchable services from the
-  policies; they follow once the policy exists.
-- `services/custody.connect` then asks the launcher instead of reading the
-  endpoint file itself, and the `doctor coordination` remedy text
-  (`custody start`) becomes `spec-kitty service status`.
+The native build is a feasibility trial, not a deliverable. It needed the GraalVM
+Gradle plugin, reachability metadata recorded with the tracing agent over one
+exercise run (a path that run does not take can still fail in the image), a
+guard so that Spring's ahead-of-time step can start the application class, and
+about 7 GB of memory for 52 s. Nothing of it is in this repository.
 
-Not decided by this list: who starts the service (Wayfinder ES-3) and what
-the CLI does on a host without Java (ES-8).
+What it means for who uses Core today:
+
+- **Linux (x64, arm64) and Windows x64** run the Events services natively, without Java. A
+  jar-only custody service would be their first Java requirement.
+- **macOS** already needs Java 25 for the Events services; custody adds nothing.
+
+So a jar-only release is enough while custody is asked for only by commands that
+can do without an answer or that someone opted into. Before a command every
+Mission runs needs custody, Linux and Windows need a native build, or a Java
+requirement someone decided on. A bundled runtime (`jlink`) is ruled out by
+Wayfinder ADR-0010.
 
 ## Left where it is
 
@@ -134,9 +123,10 @@ the CLI does on a host without Java (ES-8).
 
 ## Questions this raises for Core
 
-- **Offline and no-service work (ES-8).** A CLI read that needs a resident JVM
-  is a cost. Whether step 3 is worth it for the CLI's own reads, or only step 2,
-  is undecided.
+- **Offline and no-service work (ES-8).** Decided on 1 January 2027: no
+  alternative implementation in Python; a command that needs custody refuses
+  truthfully without it. A CLI read that needs a resident JVM stays a cost:
+  whether step 3 is worth it for the CLI's own reads, or only step 2, is open.
 - **One launcher library.** This repository re-implements Events' launcher
   contract (D6). Three JVM services now share it; publishing it once is the
   cheaper end state (wayfinder#165).

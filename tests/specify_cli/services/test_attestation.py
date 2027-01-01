@@ -73,6 +73,10 @@ def test_github_slug_accepts_only_a_github_repository_url(repository: str, expec
 
 def test_signer_workflow_is_the_release_workflow_of_the_repository() -> None:
     assert signer_workflow(CHARTER_SLUG) == f"{CHARTER_SLUG}/.github/workflows/service-release.yml"
+    # The custody service is released by this repository's own workflow, which must exist under that name.
+    custody = signer_workflow("open-kitty/spec-kitty")
+    assert custody == "open-kitty/spec-kitty/.github/workflows/execution-service-release.yml"
+    assert (Path(__file__).resolve().parents[3] / custody.removeprefix("open-kitty/spec-kitty/")).is_file()
 
 
 def test_the_attestation_arguments_pin_the_signer_and_the_tag_ref() -> None:

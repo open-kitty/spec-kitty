@@ -4,7 +4,8 @@
 ``SHA256SUMS``, maps its entries onto pin fields by exact name (``<prefix>-<ver>-<target>``,
 ``<prefix>-<ver>.jar`` and the shared ``contract-bundles``/``contract-tools`` archives, so another
 service's build in the same release is never taken), downloads every mapped asset and checks it against
-its line and against the ``<asset>.sha256`` file the release publishes beside it, enforces ``requires_core`` and only then writes the
+its line and against the ``<asset>.sha256`` file the release publishes beside it (the custody
+service's release publishes none, :data:`_NO_PER_ASSET_SUMS`), enforces ``requires_core`` and only then writes the
 lockfile, through :func:`kernel.service_pin.write_service_pin`. Any refusal is a
 :class:`VendorError` and leaves the lockfile byte-identical. Nothing else is written.
 
@@ -22,7 +23,7 @@ so ``commit`` is required there.
 
 Each service's release comes from its own repository (:data:`DEFAULT_REPOSITORIES`):
 spec-kitty-events for the events write and read services, spec-kitty-charter for the charter
-service (its ADR-0046). On a GitHub ``https://`` release, every downloaded asset's build
+service (its ADR-0046), this repository for the custody service. On a GitHub ``https://`` release, every downloaded asset's build
 attestation is verified (signer workflow and source ref, #6909) after the digest check and
 before the lockfile is written; ``--no-attestation`` is the explicit escape and a ``file://``
 mirror is skipped.
@@ -78,6 +79,7 @@ VENDOR_REQUIRES_CORE = "SERVICE_VENDOR_REQUIRES_CORE"
 
 EVENTS_REPOSITORY = "https://github.com/open-kitty/spec-kitty-events"
 CHARTER_REPOSITORY = "https://github.com/open-kitty/spec-kitty-charter"
+CORE_REPOSITORY = "https://github.com/open-kitty/spec-kitty"
 #: The repository each service releases from, used for a **new** pin
 #: (an existing pin's repository wins, and ``--repository`` overrides both).
 DEFAULT_REPOSITORIES: Mapping[str, str] = types.MappingProxyType(
@@ -86,6 +88,8 @@ DEFAULT_REPOSITORIES: Mapping[str, str] = types.MappingProxyType(
         "write-service": EVENTS_REPOSITORY,
         # spec-kitty-charter ADR-0046: the charter service releases from its own repository.
         "charter-service": CHARTER_REPOSITORY,
+        # execution-service/, released by .github/workflows/execution-service-release.yml.
+        "custody-service": CORE_REPOSITORY,
     }
 )
 SUMS_FILE = "SHA256SUMS"
@@ -101,6 +105,8 @@ _EXTRA_STEMS: tuple[tuple[str, str], ...] = (
 )
 #: The checksum file a release publishes beside each asset (``<asset>.sha256``, ``sha256sum`` output).
 PER_ASSET_SUMS_SUFFIX = ".sha256"
+#: Services whose release publishes ``SHA256SUMS`` alone: its digests and the attestation are what is checked.
+_NO_PER_ASSET_SUMS: frozenset[str] = frozenset({"custody-service"})
 
 
 class VendorError(RuntimeError):
@@ -235,9 +241,7 @@ def tag_version(tag: str) -> str:
     """The release version of *tag* (the kernel's one tag rule); any other tag is a usage error."""
     version = _release_version(tag)
     if version is None:
-        raise VendorError(
-            VENDOR_USAGE, f"--tag must look like v<major>.<minor>.<patch>[-<pre-release>] or service-v<major>.<minor>.<patch>[-<pre-release>]; got {tag!r}"
-        )
+        raise VendorError(VENDOR_USAGE, f"--tag must be v, service-v or custody-v followed by <major>.<minor>.<patch>[-<pre-release>]; got {tag!r}")
     return version
 
 
@@ -303,7 +307,7 @@ def _check_per_asset_sums(repository: str, tag: str, name: str, digest: str, scr
         raise VendorError(VENDOR_DIGEST_MISMATCH, f"{sums_name} of {tag} disagrees with the line of {name} in {SUMS_FILE}")
 
 
-def _verified_asset(repository: str, tag: str, name: str, digest: str, scratch: Path, *, check_provenance: bool) -> ServiceAsset:
+def _verified_asset(repository: str, tag: str, name: str, digest: str, scratch: Path, *, check_provenance: bool, per_asset_sums: bool) -> ServiceAsset:
     """Download *name*, check it against its ``SHA256SUMS`` digest and, on GitHub, its build attestation.
 
     The digest is never echoed. A ``file://`` repository is skipped: a local mirror has no
@@ -314,7 +318,8 @@ def _verified_asset(repository: str, tag: str, name: str, digest: str, scratch: 
     _fetch(repository, tag, name, dest)
     if not hmac.compare_digest(sha256_file(dest), digest):
         raise VendorError(VENDOR_DIGEST_MISMATCH, f"the downloaded {name} does not match its line in {SUMS_FILE} of {tag}")
-    _check_per_asset_sums(repository, tag, name, digest, scratch)
+    if per_asset_sums:
+        _check_per_asset_sums(repository, tag, name, digest, scratch)
     if check_provenance and _scheme(repository) == _HTTPS:
         try:
             verify_release_attestation(dest, repository=repository, tag=tag)
@@ -368,8 +373,9 @@ def _download_release(request: _Request, scratch: Path, *, check_provenance: boo
     _announce_skipped_provenance(repository, check_provenance=check_provenance)
     assets: dict[ServiceTarget, ServiceAsset] = {}
     extras: dict[str, ServiceAsset] = {}
+    per_asset_sums = request.service not in _NO_PER_ASSET_SUMS
     for field, name in mapped.items():
-        asset = _verified_asset(repository, tag, name, sums[name], scratch, check_provenance=check_provenance)
+        asset = _verified_asset(repository, tag, name, sums[name], scratch, check_provenance=check_provenance, per_asset_sums=per_asset_sums)
         if isinstance(field, ServiceTarget):
             assets[field] = asset
         else:
@@ -396,7 +402,7 @@ def vendor_pin(
     services). A new pin keeps the current ``requires_core`` (or ``>=<core>,<<major+1>``), and
     *core_version* must satisfy it. Builds are matched by exact name,
     ``<prefix>-<ver>-<target>`` and ``<prefix>-<ver>.jar``, where ``<ver>`` is *tag* without
-    its ``v`` / ``service-v`` prefix and the prefix is *asset_prefix_override* or the service's entry in
+    its ``v`` / ``service-v`` / ``custody-v`` prefix and the prefix is *asset_prefix_override* or the service's entry in
     :data:`DEFAULT_ASSET_PREFIXES`.
 
     With *verify_attestation* (the default), every downloaded asset of an ``https://`` release

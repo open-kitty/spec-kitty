@@ -120,7 +120,7 @@ def test_pre_release_tag_and_file_repository_are_accepted(tmp_path: Path) -> Non
 
 def test_target_enum_values_match_the_contract() -> None:
     assert [target.value for target in ServiceTarget] == ["linux-x64", "linux-arm64", "windows-x64", "jvm"]
-    assert {"write-service", "read-service", "charter-service"} == set(KNOWN_SERVICES)
+    assert {"write-service", "read-service", "charter-service", "custody-service"} == set(KNOWN_SERVICES)
 
 
 def test_pin_file_names_the_lockfile() -> None:
@@ -453,7 +453,18 @@ def test_the_asset_prefixes_are_the_names_each_repository_records() -> None:
         "write-service": "command-cli",
         "read-service": "mission-status-api",
         "charter-service": "spec-kitty-charter-service",
+        "custody-service": "undertaking-custody-api",
     }
+
+
+@pytest.mark.parametrize(("service", "tag"), [("custody-service", "v4.0.0"), ("custody-service", "service-v0.6.0"), ("write-service", "custody-v0.6.0")])
+def test_the_custody_service_alone_is_pinned_on_its_own_tag_line(tmp_path: Path, service: str, tag: str) -> None:
+    """It releases from Core's repository, where ``v4.0.0`` is a release of Core."""
+    with pytest.raises(ServicePinError, match="tag: .* is not a release tag of"):
+        load_service_pin(_write_document(tmp_path, {**_valid_document(), "service": service, "tag": tag}, name=f"{service}.source.yaml"))
+
+    own = {**_valid_document(), "service": "custody-service", "tag": "custody-v0.6.0"}
+    assert tag_version(load_service_pin(_write_document(tmp_path, own, name="custody-service.source.yaml")).tag) == "0.6.0"
 
 
 def test_the_charter_prefix_carries_no_provisional_marker() -> None:

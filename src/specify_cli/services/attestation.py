@@ -20,7 +20,9 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import types
 import urllib.parse
+from collections.abc import Mapping
 from pathlib import Path
 
 __all__ = [
@@ -32,8 +34,10 @@ SERVICE_ATTESTATION_UNSUPPORTED = "SERVICE_ATTESTATION_UNSUPPORTED"
 SERVICE_ATTESTATION_UNAVAILABLE = "SERVICE_ATTESTATION_UNAVAILABLE"
 SERVICE_ATTESTATION_FAILED = "SERVICE_ATTESTATION_FAILED"
 
-#: The release workflow that attests a service release in both service repositories.
+#: The release workflow that attests a service release in the Events and Charter repositories.
 SIGNER_WORKFLOW = ".github/workflows/service-release.yml"
+#: The repositories whose service releases another workflow attests: this one releases the custody service.
+_SIGNER_WORKFLOWS: Mapping[str, str] = types.MappingProxyType({"open-kitty/spec-kitty": ".github/workflows/execution-service-release.yml"})
 GH_EXECUTABLE = "gh"
 _TAG_REF_PREFIX = "refs/tags/"
 _GITHUB_HOSTS = frozenset({"github.com", "www.github.com"})
@@ -71,7 +75,7 @@ def github_slug(repository: str) -> str | None:
 
 def signer_workflow(slug: str) -> str:
     """The ``--signer-workflow`` value of *slug*: the release workflow in that repository."""
-    return f"{slug}/{SIGNER_WORKFLOW}"
+    return f"{slug}/{_SIGNER_WORKFLOWS.get(slug, SIGNER_WORKFLOW)}"
 
 
 def _preview(repository: str) -> str:

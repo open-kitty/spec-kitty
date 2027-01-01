@@ -19,8 +19,9 @@ There is no Python fallback writer: resolution yields verified bytes or refuses.
 
 Developer opt-in (FR-011): ``SPEC_KITTY_SERVICE_UNPINNED=1`` -- exactly ``"1"`` --
 is honoured only together with an explicit path whose bytes match no pinned
-asset. The result is ``pinned=False`` with a warning the launcher prints on every
-start. The CLI's own tests and CI never set it outside the tests of the opt-in
+asset, or when this CLI pins no build of the service yet. The result is ``pinned=False``
+with a warning the launcher prints on every start; a ``.jar`` runs under the same Java 25+
+runtime the pinned jar would. The CLI's own tests and CI never set it outside the tests of the opt-in
 itself.
 
 The pin is the CLI's own, read through :func:`find_pin` from :func:`pins_dir`: the
@@ -70,6 +71,7 @@ __all__ = [
     "find_pin",
     "load_pin",
     "no_build_refusal",
+    "no_pin_refusal",
     "pins_dir",
     "resolve_binary",
     "source_checkout_root",
@@ -85,8 +87,12 @@ _SRC_DIR = "src"
 #: The developer opt-in; honoured only as exactly ``"1"`` and only with an explicit path.
 UNPINNED_ENV = "SPEC_KITTY_SERVICE_UNPINNED"
 _JAR_FLAG = "-jar"
+_JAR_SUFFIX = ".jar"
 #: Never created: stands for "no asset directory" so ``fetch_asset`` does not read the process env.
 _NO_ASSET_DIR = ".no-asset-dir"
+
+#: The ``SERVICE_UNSUPPORTED_PLATFORM`` remedy of a service whose only build is the jar.
+_JAR_ONLY = "jar_only"
 
 Source = Literal["explicit", "cache", "jar", "unpinned"]
 
@@ -167,12 +173,16 @@ def load_pin(path: Path) -> ServicePin:
         ) from exc
 
 
+def no_pin_refusal(service: str) -> ServiceRefusal:
+    """This CLI pins no build of *service*."""
+    remedy = remedy_for(ServiceRefusalCode.PIN_INVALID, service=service, env_var=binary_env_var(service))
+    return ServiceRefusal(ServiceRefusalCode.PIN_INVALID, f"no pin lockfile for {service} was found", remedy)
+
+
 def _load_pin(service: str) -> ServicePin:
     path = find_pin(service)
     if path is None:
-        raise ServiceRefusal(
-            ServiceRefusalCode.PIN_INVALID, f"no pin lockfile for {service} was found", remedy_for(ServiceRefusalCode.PIN_INVALID, service=service)
-        )
+        raise no_pin_refusal(service)
     return load_pin(path)
 
 
@@ -189,15 +199,14 @@ def _check_protocol(pin: ServicePin) -> None:
 
 
 def _native_targets(pin: ServicePin) -> str:
-    return ", ".join(sorted(target.value for target in pin.assets if target is not ServiceTarget.JVM)) or "none"
+    return ", ".join(sorted(target.value for target in pin.assets if target is not ServiceTarget.JVM))
 
 
 def _unsupported(pin: ServicePin, why: str) -> ServiceRefusal:
-    """``SERVICE_UNSUPPORTED_PLATFORM``; the remedy offers Java only when the pin has a jar to run under it."""
-    variant = None if pin.asset_for(ServiceTarget.JVM) is not None else "no_jar"
-    return ServiceRefusal(
-        ServiceRefusalCode.UNSUPPORTED_PLATFORM, why, remedy_for(ServiceRefusalCode.UNSUPPORTED_PLATFORM, variant=variant, targets=_native_targets(pin))
-    )
+    """``SERVICE_UNSUPPORTED_PLATFORM``; the remedy offers Java only when the pin has a jar, and another host only when the pin has a native build."""
+    targets = _native_targets(pin)
+    variant = "no_jar" if pin.asset_for(ServiceTarget.JVM) is None else (None if targets else _JAR_ONLY)
+    return ServiceRefusal(ServiceRefusalCode.UNSUPPORTED_PLATFORM, why, remedy_for(ServiceRefusalCode.UNSUPPORTED_PLATFORM, variant=variant, targets=targets))
 
 
 def no_build_refusal(pin: ServicePin) -> ServiceRefusal:
@@ -255,8 +264,22 @@ def _match_supplied(ctx: _Context, path: Path) -> tuple[tuple[str, ...], Service
     return None
 
 
-def _unpinned(service: str, path: Path) -> ResolvedBinary:
-    """The opt-in result. It runs *path* directly, so an unpinned ``.jar`` must be wrapped by the developer.
+def _unpinned_argv(service: str, path: Path, env: Mapping[str, str]) -> tuple[str, ...]:
+    """How the opt-in's *path* is run: a ``.jar`` under a Java 25+ runtime, anything else directly."""
+    if path.suffix != _JAR_SUFFIX:
+        return (str(path),)
+    java = find_java(env=env)
+    if java is None:
+        raise ServiceRefusal(
+            ServiceRefusalCode.UNSUPPORTED_PLATFORM,
+            f"{path} is a {service} jar, but no Java 25+ runtime was found",
+            remedy_for(ServiceRefusalCode.UNSUPPORTED_PLATFORM, variant=_JAR_ONLY),
+        )
+    return (str(java), _JAR_FLAG, str(path))
+
+
+def _unpinned(service: str, path: Path, env: Mapping[str, str]) -> ResolvedBinary:
+    """The opt-in result: *path* as it is, not verified against any pin.
 
     A file that cannot be read (to record its digest) is the ``SERVICE_BINARY_MISSING`` refusal.
     """
@@ -270,12 +293,13 @@ def _unpinned(service: str, path: Path) -> ResolvedBinary:
             remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="explicit", env_var=env_var),
         ) from exc
     warning = f"Running an UNPINNED {service} binary at {path} ({UNPINNED_ENV}=1). This build is not verified against the pin."
-    return ResolvedBinary(argv_prefix=(str(path),), path=path, source="unpinned", sha256=digest, pinned=False, warning=warning)
+    return ResolvedBinary(argv_prefix=_unpinned_argv(service, path, env), path=path, source="unpinned", sha256=digest, pinned=False, warning=warning)
 
 
-def _explicit(ctx: _Context) -> ResolvedBinary | None:
-    env_var = binary_env_var(ctx.pin.service)
-    raw = ctx.env.get(env_var)
+def _explicit_path(service: str, env: Mapping[str, str]) -> Path | None:
+    """The file ``SPEC_KITTY_<SERVICE>_BINARY`` names, ``None`` when it is unset; a path that is no file refuses."""
+    env_var = binary_env_var(service)
+    raw = env.get(env_var)
     if not raw:
         return None
     path = Path(raw).expanduser().resolve()
@@ -285,12 +309,20 @@ def _explicit(ctx: _Context) -> ResolvedBinary | None:
             f"{env_var} names {path}, which is not a file",
             remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="explicit", env_var=env_var),
         )
+    return path
+
+
+def _explicit(ctx: _Context) -> ResolvedBinary | None:
+    path = _explicit_path(ctx.pin.service, ctx.env)
+    if path is None:
+        return None
+    env_var = binary_env_var(ctx.pin.service)
     matched = _match_supplied(ctx, path)
     if matched is not None:
         argv, asset, cached = matched
         return ResolvedBinary(argv_prefix=argv, path=cached, source="explicit", sha256=asset.sha256, pinned=True)
     if ctx.env.get(UNPINNED_ENV) == "1":
-        return _unpinned(ctx.pin.service, path)
+        return _unpinned(ctx.pin.service, path, ctx.env)
     raise ServiceRefusal(
         ServiceRefusalCode.DIGEST_MISMATCH,
         f"{path} (from {env_var}) is not the pinned {ctx.pin.service} {ctx.pin.tag} build for this host",
@@ -325,13 +357,15 @@ def artifact_refusal(pin: ServicePin, asset: ServiceAsset, exc: ServiceArtifactE
     reason = _kernel_reason(exc)
     if exc.code == SERVICE_BINARY_MISSING:
         if isinstance(exc.__cause__, OSError):
-            return ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, reason, remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="cache", cache=cache_root))
-        return ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, reason, remedy_for(ServiceRefusalCode.BINARY_MISSING, asset=asset.name))
+            return ServiceRefusal(
+                ServiceRefusalCode.BINARY_MISSING, reason, remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="cache", service=pin.service, cache=cache_root)
+            )
+        return ServiceRefusal(ServiceRefusalCode.BINARY_MISSING, reason, remedy_for(ServiceRefusalCode.BINARY_MISSING, service=pin.service, asset=asset.name))
     candidate = _asset_dir_candidate(asset_dir, pin, asset)
     if candidate is not None:
-        remedy = remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, variant="asset_dir", path=candidate)
+        remedy = remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, variant="asset_dir", service=pin.service, path=candidate)
     else:
-        remedy = remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, path=cached_path(pin, asset, cache_root))
+        remedy = remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, service=pin.service, path=cached_path(pin, asset, cache_root))
     return ServiceRefusal(ServiceRefusalCode.DIGEST_MISMATCH, reason, remedy)
 
 
@@ -388,11 +422,17 @@ def resolve_binary(
     *env* (default: the process environment) is the only environment resolution reads:
     the explicit path, the opt-in, the asset directory and ``JAVA_HOME``/``PATH``.
     """
+    environ = os.environ if env is None else env
+    if find_pin(service) is None and environ.get(UNPINNED_ENV) == "1":
+        # A service this CLI pins no build of yet: the opt-in is the only build there can be.
+        path = _explicit_path(service, environ)
+        if path is not None:
+            return _unpinned(service, path, environ)
     pin = _load_pin(service)
     _check_protocol(pin)
     ctx = _Context(
         pin=pin,
-        env=os.environ if env is None else env,
+        env=environ,
         host=host_target(),
         offline=offline,
         cache_root=default_cache_root() if cache_root is None else Path(cache_root),
@@ -418,7 +458,7 @@ def resolve_binary(
     raise cached
 
 
-def verify_before_exec(resolved: ResolvedBinary) -> None:
+def verify_before_exec(service: str, resolved: ResolvedBinary) -> None:
     """Re-hash the file about to run; raise ``SERVICE_BINARY_DIGEST_MISMATCH`` when it changed since resolve.
 
     An unpinned binary (the developer opt-in) is not checked.
@@ -433,5 +473,5 @@ def verify_before_exec(resolved: ResolvedBinary) -> None:
         raise ServiceRefusal(
             ServiceRefusalCode.DIGEST_MISMATCH,
             f"{resolved.path} changed after it was verified and was not run",
-            remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, path=resolved.path),
+            remedy_for(ServiceRefusalCode.DIGEST_MISMATCH, service=service, path=resolved.path),
         )

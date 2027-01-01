@@ -1,12 +1,13 @@
-"""One composed journey: ``doctor coordination`` against the real custody service (#8841).
+"""Composed journeys: ``doctor coordination`` against the real custody service (#8841).
 
 The stubbed tests beside this file assure Core's side, and the service's own tests assure how refs are
-read. This one checks what crosses the boundary: that a real service, started for a real repository as
-its launch contract says, is found and accepted by Core, and that what it answers is enough for the
-command to report and restore a Mission only its Mission branch holds.
+read. These check what crosses the boundary: that a real service, started for a real repository as
+its launch contract says, by someone else or by Core's own launcher when none runs, is found, accepted
+and left running for the next command, and that what it answers is enough for the command to report and
+restore a Mission only its Mission branch holds.
 
 It needs a built service and a Java 25 runtime or later, and is skipped with the reason when either is
-missing. No build is released or pinned yet, so CI has none.
+missing. The jar is a candidate build, never the pinned one.
 
 * the jar: ``SPEC_KITTY_CUSTODY_JAR``, else the newest under ``~/.local/share/custody-service/``
   (where ``execution-service/tools/install-local.sh`` puts it);
@@ -31,6 +32,8 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands import _coordination_doctor as cd
 from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE
+from specify_cli.services.host import find_java
+from specify_cli.services.launcher import ServiceLauncher, StopOutcome
 
 pytestmark = [pytest.mark.integration, pytest.mark.e2e, pytest.mark.git_repo]
 
@@ -128,7 +131,7 @@ def endpoint_file(repo: Path) -> Iterator[Path]:
 
 def _missing_worktrees(*args: str) -> list[dict[str, object]]:
     result = CliRunner().invoke(doctor_app, ["coordination", *args, "--json"])
-    findings = json.loads(result.output)
+    findings = json.loads(result.stdout)  # the unpinned-build warning goes to stderr
     assert "COORDINATION_BRANCH_SCAN_NOT_PERFORMED" not in result.output, result.output
     return [f["extra"] for f in findings if f["error_code"] == "COORDINATION_WORKTREE_MISSING"]
 
@@ -155,3 +158,46 @@ def test_the_real_service_tells_the_command_which_mission_only_its_branch_holds(
     assert fixed.exit_code == 0, fixed.output
     assert f"branch refs/heads/{C_BRANCH}" in _git(repo, "worktree", "list", "--porcelain")
     assert _missing_worktrees() == []  # a checkout holds it now; the service still lists it, and it is known by its id
+
+
+def test_the_command_starts_the_service_when_none_runs_and_the_next_one_reuses_it(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    jar, java = _jar(), Path(_java()).resolve()
+    monkeypatch.setenv("SPEC_KITTY_CUSTODY_SERVICE_BINARY", str(jar))
+    monkeypatch.setenv("SPEC_KITTY_SERVICE_UNPINNED", "1")
+    monkeypatch.setenv("JAVA_HOME", str(java.parent.parent))
+    monkeypatch.setenv("SPEC_KITTY_SERVICE_START_TIMEOUT", str(_START_BUDGET_S))
+    published = repo / ".git" / CUSTODY_SERVICE.state_directory / "endpoint.json"
+    try:
+        (started,) = _missing_worktrees()
+        first = json.loads(published.read_text(encoding="utf-8"))
+        (again,) = _missing_worktrees()
+
+        assert started["mission_slug"] == again["mission_slug"] == C_SLUG
+        assert json.loads(published.read_text(encoding="utf-8"))["instance_id"] == first["instance_id"]
+        assert _git(repo, "status", "--porcelain") == ""
+    finally:
+        outcome = ServiceLauncher().stop(CUSTODY_SERVICE.service, repo)
+    assert outcome is StopOutcome.STOPPED
+    assert not published.exists()
+
+
+def test_without_java_the_command_says_so_and_starts_nothing(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A jar and no runtime for it: a named refusal with what to install, and a command that still runs."""
+    monkeypatch.setenv("SPEC_KITTY_CUSTODY_SERVICE_BINARY", str(_jar()))
+    monkeypatch.setenv("SPEC_KITTY_SERVICE_UNPINNED", "1")
+    git = shutil.which("git")
+    assert git is not None
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "git").symlink_to(git)
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    assert find_java() is None
+
+    result = CliRunner().invoke(doctor_app, ["coordination", "--json"])
+
+    (finding,) = [f for f in json.loads(result.stdout) if f["error_code"] == "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"]
+    assert result.exit_code == 0
+    assert "no Java 25+ runtime was found" in finding["message"]
+    assert "Install a Java 25" in finding["next_step"]
+    assert not (repo / ".git" / CUSTODY_SERVICE.state_directory).exists()

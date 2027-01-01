@@ -26,8 +26,8 @@ from specify_cli.core.errors import StructuredError
 
 __all__ = ["ServiceRefusal", "ServiceRefusalCode", "remedy_for"]
 
-_FETCH_COMMAND = "`spec-kitty service fetch`"
-#: Names the service: without ``--service`` the command stops the write service only.
+#: Both name the service: without ``--service`` the commands act on the write service only.
+_FETCH_COMMAND = "`spec-kitty service fetch --service {service}`"
 _STOP_COMMAND = "`spec-kitty service stop --service {service}`"
 
 
@@ -73,6 +73,9 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
         ),
         (ServiceRefusalCode.DIGEST_MISMATCH, "explicit"): "point {env_var} at the pinned build for this host, or unset it to use the pinned download",
         (ServiceRefusalCode.UNSUPPORTED_PLATFORM, None): "install a Java 25 runtime (JAVA_HOME) to use the pinned jar, or run on one of: {targets}",
+        (ServiceRefusalCode.UNSUPPORTED_PLATFORM, "jar_only"): (
+            "install a Java 25 (or later) runtime and name it with JAVA_HOME, or put its `java` on PATH: this service runs on Java on every host"
+        ),
         (ServiceRefusalCode.UNSUPPORTED_PLATFORM, "no_jar"): "run on one of: {targets}; this spec-kitty pins no build for any other host",
         (ServiceRefusalCode.UNHEALTHY, None): f"see {{state_dir}}/service.log; then {_STOP_COMMAND} and retry",
         (ServiceRefusalCode.UNHEALTHY, "state_dir"): (
@@ -85,6 +88,9 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
             f" {_STOP_COMMAND}), then retry. Ledgers of an earlier build, in kitty-events/ of the repository root, are not moved:"
             " to keep them, stop both services and move that folder's contents into {storage_dir} first"
         ),
+        (ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, "no_ledger"): (
+            f"stop the service that directory names with {_STOP_COMMAND}, remove {{state_dir}} (it holds no history) and retry"
+        ),
         (ServiceRefusalCode.STORAGE_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so it is started on {{storage_dir}}",
         (ServiceRefusalCode.LEDGER_WORKTREE_UNAVAILABLE, None): (
             "check that no other worktree has {branch} checked out (`git worktree list`) and that {worktree} can be written and is not"
@@ -96,7 +102,9 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
             " when history is missing then, copy the moved folder's kitty-events/ over {storage}"
         ),
         (ServiceRefusalCode.CONTRACT_MISMATCH, None): f"stop the running service with {_STOP_COMMAND} and retry, so the pinned build is started",
-        (ServiceRefusalCode.PIN_INVALID, None): "this spec-kitty version has no pin for {service} yet",
+        (ServiceRefusalCode.PIN_INVALID, None): (
+            "this spec-kitty version has no pin for {service} yet; to run a build of your own, name it with {env_var} and set SPEC_KITTY_SERVICE_UNPINNED=1"
+        ),
         (ServiceRefusalCode.PIN_INVALID, "malformed"): "re-run `spec-kitty service vendor`",
     }
 )

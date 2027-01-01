@@ -3,7 +3,7 @@ title: How to fetch, verify and bump the pinned service binaries
 description: Fetch and verify the pinned service builds in a checkout or in CI, work offline, run an unpinned local build, and bump a pin with spec-kitty service vendor.
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -12,11 +12,13 @@ related:
 ---
 # How to fetch, verify and bump the pinned service binaries
 
-Core runs services it does not build: the write service, the Mission Status read service and the
-charter service. Each service releases under the `vX.Y.Z` tags of its own repository: the
+Core runs services that are built and released apart from it: the write service, the Mission Status
+read service, the charter service and the custody service. Each service of another repository releases under the `vX.Y.Z` tags of its own repository: the
 events services (write and read) in `spec-kitty-events`
 ([ADR 2026-10-29-1](../../adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md)),
-the charter service in `spec-kitty-charter` (its ADR-0103). A release carries a portable jar,
+the charter service in `spec-kitty-charter` (its ADR-0103). The custody service
+(`execution-service/`) releases from Core's own repository on its own tag line, `custody-vX.Y.Z`, as
+a jar only. A release carries a portable jar,
 native binaries for the targets the service's owner chooses to build, and - for the events
 services - the contract bundles and conformance fixtures, each with a SHA-256 digest. Native builds
 are optional ([ADR 2026-10-22-1](https://github.com/open-kitty/spec-kitty/blob/e1ff192fa07e67ff972a08590b149716cbac3e97/docs/adr/4.x/2026-10-22-1-the-java-write-service-is-the-canonical-event-writer.md),
@@ -68,7 +70,7 @@ that pin records and verifies the Charter release Core's Charter journey runs ag
 when the default is not enough:
 
 - `spec-kitty service fetch [--service <name> | --all] [--offline]` fetches and verifies ahead of time.
-  `--all` covers the services the CLI can launch: the write and the read service.
+  `--all` covers the services the CLI can launch: the write, the read and the custody service.
 - `spec-kitty service status [--service <name>] [--json]` shows the pin, the cache state and the
   running instance. It only reads, like `make sync-services ARGS=--check`: it starts nothing, writes
   nothing and evicts nothing. A cached copy that does not verify is reported `corrupt` and left in
@@ -96,12 +98,14 @@ git add pins/write-service.source.yaml && git commit
 lockfile. It prints the native targets the release has no build for. `--check` verifies the lockfile
 offline against the shape rules and, online, against the release. Tags follow
 `v<major>.<minor>.<patch>[-<pre-release>]`, or `service-v...` for a release made before a repository moved to
-one tag line; build metadata (`+...`) is refused. The
+one tag line, or `custody-v...` for the custody service (a `v...` tag of its repository is a Core release, so
+it is refused there); build metadata (`+...`) is refused. The
 repository must be an `https://` or `file://` URL without credentials.
 
 The release repository defaults per service: `charter-service` to
 `https://github.com/open-kitty/spec-kitty-charter`, `write-service` and `read-service` to
-`https://github.com/open-kitty/spec-kitty-events`. An explicit `--repository` wins, and so does the
+`https://github.com/open-kitty/spec-kitty-events`, `custody-service` to
+`https://github.com/open-kitty/spec-kitty`. An explicit `--repository` wins, and so does the
 repository already recorded in the pin you are bumping.
 
 On a GitHub `https://` release, every downloaded asset is also checked against the release's build
@@ -112,6 +116,9 @@ gh attestation verify <asset> --repo <owner/repo> \
   --signer-workflow <owner/repo>/.github/workflows/service-release.yml \
   --source-ref refs/tags/<tag>
 ```
+
+The custody service's signer workflow is `.github/workflows/execution-service-release.yml`, and its
+release publishes `SHA256SUMS` without a `.sha256` file per asset.
 
 A release whose attestation is missing, signed by another workflow, or from another ref is refused
 and the lockfile is left byte-identical. `--no-attestation` skips the check for an offline mirror or
@@ -145,7 +152,8 @@ export SPEC_KITTY_SERVICE_UNPINNED=1   # prints a warning on every start
 ```
 
 Without `SPEC_KITTY_SERVICE_UNPINNED=1` an explicit path must still match the pinned digest. The
-opt-in is honoured only together with an explicit path (`SPEC_KITTY_<SERVICE>_BINARY`). The start
+opt-in is honoured only together with an explicit path (`SPEC_KITTY_<SERVICE>_BINARY`); it also works for
+a service this checkout pins no build of yet. A `.jar` runs under Java 25 or later. The start
 timeout is `SPEC_KITTY_SERVICE_START_TIMEOUT` (seconds, default 15).
 
 ## Point the CLI at a running Events service

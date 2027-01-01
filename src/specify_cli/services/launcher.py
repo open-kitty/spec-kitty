@@ -1,4 +1,4 @@
-"""Start, reuse, health-check, recover and stop the Events services of a repository (#6590, #434, T024).
+"""Start, reuse, health-check, recover and stop the services of a repository (#6590, #434, T024).
 
 The binding contract is spec-kitty-events ``contracts/service-launch/LAUNCHER.md`` (#434, #442), for
 both services, the write service (``mission-write``) and the read service (``mission-status``):
@@ -80,7 +80,7 @@ from specify_cli.services.launch_protocol import (
 )
 from specify_cli.services.ledger_worktree import ensure_ledger_worktree
 from specify_cli.services.policies import ServiceLayout, ServicePolicy, policy_for
-from specify_cli.services.resolution import ResolvedBinary, find_pin, load_pin, resolve_binary, verify_before_exec
+from specify_cli.services.resolution import ResolvedBinary, find_pin, load_pin, no_pin_refusal, resolve_binary, verify_before_exec
 
 __all__ = ["ServiceLauncher", "StopOutcome", "read_endpoint_for", "service_layout", "write_endpoint_for"]
 
@@ -143,9 +143,16 @@ JVM_OPTION_ENV_VARS = ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
 _JAR_FLAG = "-jar"
 
 
+def with_jvm_options(argv_prefix: Sequence[str], options: Sequence[str]) -> list[str]:
+    """*argv_prefix* with *options* before ``-jar``; unchanged for a native build, which takes none."""
+    if _JAR_FLAG not in argv_prefix[1:2]:
+        return list(argv_prefix)
+    return [argv_prefix[0], *options, *argv_prefix[1:]]
+
+
 def spawn_env(argv: Sequence[str]) -> dict[str, str] | None:
     """The child environment: ``None`` (inherit) for a native build, the process env minus the JVM option variables for ``java -jar``."""
-    if _JAR_FLAG not in argv[1:3]:
+    if _JAR_FLAG not in argv[1:]:
         return None
     return {name: value for name, value in os.environ.items() if name not in JVM_OPTION_ENV_VARS}
 
@@ -270,9 +277,7 @@ def pinned_contract_version(service: str) -> str:
     """
     path = find_pin(service)
     if path is None:
-        raise ServiceRefusal(
-            ServiceRefusalCode.PIN_INVALID, f"no pin lockfile for {service} was found", remedy_for(ServiceRefusalCode.PIN_INVALID, service=service)
-        )
+        raise no_pin_refusal(service)
     pin = load_pin(path)
     version = tag_version(pin.tag)
     if version is None:  # load_pin validated the tag; kept for the type checker
@@ -332,7 +337,7 @@ def _spawn_refusal(service: str, argv: Sequence[str], resolved: ResolvedBinary, 
     return ServiceRefusal(
         ServiceRefusalCode.BINARY_MISSING,
         f"cannot run {resolved.path}{via} for the {service} ({_os_cause(exc)})",
-        remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="spawn", program=program),
+        remedy_for(ServiceRefusalCode.BINARY_MISSING, variant="spawn", service=service, program=program),
     )
 
 
@@ -360,8 +365,25 @@ def _check_identity(handshake: Handshake, policy: ServicePolicy, layout: Service
         raise _mismatch(policy.service, str(exc)) from None
 
 
-def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: ServiceLayout, contract_version: str) -> None:
-    """The verified instance serves the contract the pin names and the one storage directory both services share."""
+def _check_contract_name(endpoint: ServiceEndpoint, policy: ServicePolicy) -> None:
+    """A service without a ledger: its contract by name; the handshake already settled the protocol major."""
+    if endpoint.contract_name != policy.kind.contract:
+        raise ServiceRefusal(
+            ServiceRefusalCode.CONTRACT_MISMATCH,
+            f"the endpoint file of the {policy.service} names the contract {endpoint.contract_name!r}, not {policy.kind.contract!r}",
+            remedy_for(ServiceRefusalCode.CONTRACT_MISMATCH, service=policy.service),
+        )
+
+
+def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: ServiceLayout, contract_version: str | None) -> None:
+    """The verified instance serves the contract the pin names and the one storage directory both Events services share.
+
+    *contract_version* is ``None`` for a service that keeps no ledger: a running build of any release
+    that speaks the protocol major is used, and there is no storage directory to compare.
+    """
+    if contract_version is None:
+        _check_contract_name(endpoint, policy)
+        return
     expected = (policy.kind.contract, contract_version)
     if (endpoint.contract_name, endpoint.contract_version) != expected:
         raise ServiceRefusal(
@@ -378,10 +400,10 @@ def _check_served(endpoint: ServiceEndpoint, policy: ServicePolicy, layout: Serv
         )
 
 
-def _read_endpoint(state_dir: Path) -> ServiceEndpoint | None:
+def _read_endpoint(target: _Target) -> ServiceEndpoint | None:
     """The published endpoint, ``None`` when there is none; every other endpoint refusal propagates unchanged."""
     try:
-        return read_endpoint_file(endpoint_file_path(state_dir))
+        return read_endpoint_file(endpoint_file_path(target.state_dir), stores=target.policy.kind.ledger)
     except EndpointFileError as exc:
         if exc.error_code == EndpointRefusalCode.MISSING.value:
             return None
@@ -400,10 +422,10 @@ class _Child(Protocol):
     def wait(self, timeout: float | None = None) -> int: ...
 
 
-def _lock_holder(state_dir: Path) -> int | None:
+def _lock_holder(target: _Target) -> int | None:
     """The live pid the published endpoint names, or ``None`` (no readable endpoint, or its process is gone)."""
     try:
-        endpoint = _read_endpoint(state_dir)
+        endpoint = _read_endpoint(target)
     except EndpointFileError:
         return None  # an untrusted file names no holder; the refusal itself stays UNHEALTHY
     if endpoint is None or not pid_alive(endpoint.pid):
@@ -441,7 +463,7 @@ class _Target:
 
 
 class ServiceLauncher:
-    """Hands out a verified, healthy endpoint of an Events service, starting it when needed.
+    """Hands out a verified, healthy endpoint of a service, starting it when needed.
 
     Every collaborator is injectable for tests: ``resolve`` (default: :func:`resolve_binary`),
     ``spawn`` (default: :func:`spawn_detached`), ``pin_version`` (default: the pinned contract
@@ -485,7 +507,8 @@ class ServiceLauncher:
     def ensure(self, service: str, repo_root: Path) -> ServiceEndpoint:
         """A healthy, identity-checked endpoint of *service* for the repository of *repo_root*, or a refusal."""
         target = _Target(policy_for(service), service_layout(repo_root))
-        contract_version = self._pin_version(service)
+        # Only a ledger service must match its pin, so only there is the pin read before a running one is reused.
+        contract_version = self._pin_version(service) if target.policy.kind.ledger else None
         endpoint = self._reusable(target)
         if endpoint is not None:
             _check_served(endpoint, target.policy, target.layout, contract_version)
@@ -495,7 +518,7 @@ class ServiceLauncher:
     def stop(self, service: str, repo_root: Path) -> StopOutcome:
         """Stop the running instance of *service* for the repository of *repo_root* (FR-009)."""
         target = _Target(policy_for(service), service_layout(repo_root))
-        endpoint = _read_endpoint(target.state_dir)
+        endpoint = _read_endpoint(target)
         if endpoint is None:
             return StopOutcome.NOT_RUNNING
         client = self._client(endpoint, target.policy)
@@ -537,7 +560,7 @@ class ServiceLauncher:
 
     def _reusable(self, target: _Target) -> ServiceEndpoint | None:
         """The published endpoint when it passes the ready check; ``None`` when absent or stale."""
-        endpoint = _read_endpoint(target.state_dir)
+        endpoint = _read_endpoint(target)
         if endpoint is None:
             return None
         return self._verified(endpoint, target)
@@ -557,14 +580,15 @@ class ServiceLauncher:
             return None
         return endpoint
 
-    def _start(self, target: _Target, contract_version: str) -> ServiceEndpoint:
+    def _start(self, target: _Target, contract_version: str | None) -> ServiceEndpoint:
         resolved = self._resolve(target.service)
-        ensure_ledger_worktree(target.layout.root, target.layout.git_common_dir)
-        argv = [*resolved.argv_prefix, *target.policy.start_args(target.layout), *self._idle_args()]
+        if target.policy.kind.ledger:
+            ensure_ledger_worktree(target.layout.root, target.layout.git_common_dir)
+        argv = [*with_jvm_options(resolved.argv_prefix, target.policy.jvm_options), *target.policy.start_args(target.layout), *self._idle_args()]
         with self._prepared_log(target, resolved) as log:
             if resolved.warning:
                 self._warn(resolved.warning)
-            verify_before_exec(resolved)
+            verify_before_exec(target.service, resolved)
             try:
                 process = self._spawn(argv, log)
             except OSError as exc:  # no exec bit, a noexec mount, a vanished file, a foreign binary format
@@ -590,7 +614,7 @@ class ServiceLauncher:
     def _idle_args(self) -> list[str]:
         return [] if self._idle_timeout is None else ["--idle-timeout", str(self._idle_timeout)]
 
-    def _await_ready(self, target: _Target, process: subprocess.Popen[bytes], contract_version: str) -> ServiceEndpoint:
+    def _await_ready(self, target: _Target, process: subprocess.Popen[bytes], contract_version: str | None) -> ServiceEndpoint:
         """Poll until a verified endpoint that serves the pinned contract and storage is published, or stop *process* and refuse.
 
         A contract or storage mismatch of the endpoint found also stops the child this launcher just spawned.
@@ -610,7 +634,7 @@ class ServiceLauncher:
                 if self._clock() >= deadline:
                     if malformed is not None:
                         raise malformed
-                    raise self._unhealthy(target, self._timeout_reason(process.poll(), target.state_dir))
+                    raise self._unhealthy(target, self._timeout_reason(process.poll(), target))
                 self._sleep(self._poll_interval)
         except (ServiceRefusal, EndpointFileError):
             _discard(process)
@@ -629,21 +653,29 @@ class ServiceLauncher:
         """Refuse at once when the child failed; exit code 0 means another instance holds the lock."""
         code = process.poll()
         if code == _EXIT_STATE_DIR_ROOT_MISMATCH:
+            ledger = target.policy.kind.ledger
+            bound_to = "the other service, another root or storage directory, or by an older build" if ledger else "another service or another root"
             raise ServiceRefusal(
                 ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH,
-                f"the {target.service} refused its state directory {target.state_dir}: it is bound to the other service,"
-                f" another root or storage directory, or by an older build (exit {code}; its log is {_log_path(target.state_dir)})",
-                remedy_for(ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH, service=target.service, state_dir=target.state_dir, storage_dir=target.layout.storage_dir),
+                f"the {target.service} refused its state directory {target.state_dir}: it is bound to {bound_to}"
+                f" (exit {code}; its log is {_log_path(target.state_dir)})",
+                remedy_for(
+                    ServiceRefusalCode.STATE_DIR_ROOT_MISMATCH,
+                    variant=None if ledger else "no_ledger",
+                    service=target.service,
+                    state_dir=target.state_dir,
+                    storage_dir=target.layout.storage_dir,
+                ),
             )
         if code not in (None, 0):
             raise self._unhealthy(target, f"exited with code {code} before it was ready")
 
-    def _timeout_reason(self, exit_code: int | None, state_dir: Path) -> str:
+    def _timeout_reason(self, exit_code: int | None, target: _Target) -> str:
         """Why the start budget ran out, naming a live instance that holds the lock when there is one."""
         reason = f"did not become ready within {self._start_timeout:g} s"
         if exit_code != 0:
             return reason
-        holder = _lock_holder(state_dir)
+        holder = _lock_holder(target)
         if holder is None:
             return f"{reason}: the started process exited because another instance holds the lock"
         return f"{reason}: another instance (pid {holder}) holds the lock and is draining or not ready"

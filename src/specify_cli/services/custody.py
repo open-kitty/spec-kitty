@@ -16,14 +16,17 @@ artefact says as a ref holds it. This module is Core's whole view of that contra
    services (:mod:`specify_cli.services.addressed`): a loopback root and a file holding the bearer token.
 2. *Running for this repository*: the endpoint file of the state directory the launch contract names,
    ``<git common dir>/spec-kitty-custody-service/endpoint.json``
-   (``execution-service/contracts/undertaking-custody/LAUNCH.md``).
+   (``execution-service/contracts/undertaking-custody/LAUNCH.md``), whoever started it.
+3. *Started now*: the launcher (:mod:`specify_cli.services.launcher`) starts the pinned build and leaves
+   it running, so the next command reuses it; it stops itself after its idle time.
 
-Either is used only when its handshake names this repository (``repositoryId`` is the digest of the
+Any of them is used only when its handshake names this repository (``repositoryId`` is the digest of the
 repository's main working tree, so a service of another repository is never read as this one's), speaks
-a launch protocol major Core speaks, and its health is ``ready``. Core does not start the service: no
-build of it is released and pinned yet. With no verified service the outcome is
-:attr:`CustodyError.UNAVAILABLE` and the reason. There is no fallback: Core never reads the refs itself
-instead (LAUNCH.md, "Readiness").
+a launch protocol major Core speaks, and its health is ``ready``. When none can be had (no pinned build,
+no Java 25 runtime for the jar, a start that failed) the outcome is :attr:`CustodyError.UNAVAILABLE` with
+the reason and a remedy. There is no fallback: Core never reads the refs itself instead (LAUNCH.md,
+"Readiness"). Nothing is looked up or started until a caller asks, so a command that needs no custody
+needs neither the service nor Java.
 
 The transport is the loopback sender of :mod:`specify_cli.services.client`; requests carry the bearer
 token and no body. The token is never logged, printed or put in a message. Answers are read as a
@@ -38,22 +41,23 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.core.errors import StructuredError
 from specify_cli.services.addressed import AddressedServiceRefused, addressed_endpoint
 from specify_cli.services.client import ServiceClient, ServiceUnreachable, exchange
 from specify_cli.services.launch_protocol import (
     API_PREFIX,
+    CUSTODY_SERVICE,
     EndpointFileError,
     LaunchShapeError,
     ServiceEndpoint,
-    ServiceKind,
-    endpoint_file_path,
     negotiate_protocol_version,
-    read_endpoint_file,
     repository_id,
 )
+
+if TYPE_CHECKING:
+    from specify_cli.services.launcher import ServiceLauncher
 
 __all__ = [
     "CUSTODY_ADDRESS_ENV",
@@ -68,9 +72,6 @@ __all__ = [
     "connect",
 ]
 
-#: The custody service as the launch contract names it. Core does not launch it, so it is no entry of
-#: ``launch_protocol.SERVICE_KINDS``; its state directory is the sibling of the Events services'.
-CUSTODY_SERVICE = ServiceKind("custody-service", "spec-kitty-custody-service", "undertaking-custody", (1,), shutdown_carries_protocol=False)
 #: The URL and token-file variables of an addressed custody service.
 CUSTODY_ADDRESS_ENV = ("SPEC_KITTY_CUSTODY_URL", "SPEC_KITTY_CUSTODY_TOKEN_FILE")
 
@@ -107,20 +108,22 @@ class CustodyError(StructuredError):
     ``undertaking_source_ambiguous``, ``service_draining``, ...), :attr:`UNAVAILABLE` when no verified
     service answers, :attr:`MALFORMED` when an answer is outside the contract, or :attr:`NOT_SERVED`
     when the service's answers link to no record to read. ``status`` is the HTTP
-    status of a problem. No message carries the token.
+    status of a problem; ``remedy`` says what to do about a service that is unavailable, when its
+    cause has one. No message carries the token.
     """
 
-    #: No verified service: none is addressed or running, it is another repository's, or it does not answer.
+    #: No verified service: none could be reached or started, it is another repository's, or it does not answer.
     UNAVAILABLE = "CUSTODY_SERVICE_UNAVAILABLE"
     #: The service answered outside its contract.
     MALFORMED = "CUSTODY_ANSWER_MALFORMED"
     #: The answers are in the contract, and link to no record of this undertaking at this holder.
     NOT_SERVED = "CUSTODY_RECORD_NOT_SERVED"
 
-    def __init__(self, code: str, message: str, *, status: int | None = None) -> None:
+    def __init__(self, code: str, message: str, *, status: int | None = None, remedy: str | None = None) -> None:
         super().__init__(message)
         self.error_code = code
         self.status = status
+        self.remedy = remedy
 
     @property
     def concerns_record(self) -> bool:
@@ -328,23 +331,25 @@ class CustodyClient:
         raise CustodyError(CustodyError.NOT_SERVED, f"{holder.ref} lists no {_META_ARTEFACT} for the undertaking it holds")
 
 
-def _unavailable(why: str) -> CustodyError:
-    return CustodyError(CustodyError.UNAVAILABLE, why)
+def _unavailable(why: str, *, remedy: str | None = None) -> CustodyError:
+    return CustodyError(CustodyError.UNAVAILABLE, why, remedy=remedy)
 
 
-def _running_endpoint(git_common_dir: Path) -> ServiceEndpoint:
-    """The endpoint a service running for this repository published, or the named reason there is none."""
+def _launched_endpoint(repo_root: Path, launcher: ServiceLauncher | None) -> ServiceEndpoint:
+    """The verified endpoint of this repository's service, started when none runs, or the named reason there is none."""
+    from specify_cli.services.errors import ServiceRefusal
+    from specify_cli.services.launcher import ServiceLauncher
+
     try:
-        endpoint = read_endpoint_file(endpoint_file_path(git_common_dir / CUSTODY_SERVICE.state_directory), stores=False)
+        return (launcher or ServiceLauncher()).ensure(CUSTODY_SERVICE.service, repo_root)
+    except ServiceRefusal as refusal:
+        raise _unavailable(f"no custody service could be used or started for this repository: {refusal.message} ({refusal.code})", remedy=refusal.remedy) from None
     except EndpointFileError as exc:
-        raise _unavailable(f"no custody service is addressed, and none runs for this repository: {exc} ({exc.error_code})") from None
-    if endpoint.contract_name != CUSTODY_SERVICE.contract:
-        raise _unavailable(f"the endpoint file of the custody state directory names the contract {endpoint.contract_name!r}, not {CUSTODY_SERVICE.contract!r}")
-    return endpoint
+        raise _unavailable(f"the endpoint file of this repository's custody service cannot be used: {exc} ({exc.error_code})") from None
 
 
-def _verify(endpoint: ServiceEndpoint, root: Path, *, published_instance: str | None) -> None:
-    """Handshake and health: this repository's service, a protocol major Core speaks, and ready."""
+def _verify_addressed(endpoint: ServiceEndpoint, root: Path) -> None:
+    """Handshake and health of an addressed service: this repository's service, a protocol major Core speaks, and ready."""
     launch = ServiceClient(endpoint, CUSTODY_SERVICE)
     try:
         handshake = launch.handshake()
@@ -352,19 +357,17 @@ def _verify(endpoint: ServiceEndpoint, root: Path, *, published_instance: str | 
         health = launch.health()
     except (ServiceUnreachable, LaunchShapeError) as exc:
         raise _unavailable(f"the custody service cannot be used: {exc}") from None
-    if published_instance is not None and handshake.instance_id != published_instance:
-        raise _unavailable("the custody service that answers is not the instance its endpoint file names")
     if handshake.repository_id != repository_id(root):
         raise _unavailable("the custody service that answers serves another repository, not this one")
     if health.status != "ready" or health.instance_id != handshake.instance_id:
         raise _unavailable(f"the custody service is not ready (health: {health.status})")
 
 
-def connect(repo_root: Path, env: Mapping[str, str] | None = None) -> CustodyClient:
-    """A client of the verified custody service of the repository holding *repo_root*.
+def connect(repo_root: Path, env: Mapping[str, str] | None = None, *, launcher: ServiceLauncher | None = None) -> CustodyClient:
+    """A client of the verified custody service of the repository holding *repo_root*, started when none runs.
 
-    Raises :class:`CustodyError` with :attr:`CustodyError.UNAVAILABLE` and the reason when no service is
-    addressed or running, or the one found is not this repository's ready service. Starts nothing.
+    An addressed service is used as it is and never launched. Raises :class:`CustodyError` with
+    :attr:`CustodyError.UNAVAILABLE`, the reason and, where there is one, the remedy.
     """
     from kernel.git import GitCommandError
     from kernel.git_topology import GitTopologyError
@@ -378,6 +381,7 @@ def connect(repo_root: Path, env: Mapping[str, str] | None = None) -> CustodyCli
         addressed = addressed_endpoint(CUSTODY_SERVICE, os.environ if env is None else env, variables=CUSTODY_ADDRESS_ENV)
     except AddressedServiceRefused as exc:
         raise _unavailable(f"the addressed custody service cannot be used: {exc.args[0]}") from None
-    endpoint = addressed if addressed is not None else _running_endpoint(layout.git_common_dir)
-    _verify(endpoint, layout.root, published_instance=None if addressed is not None else endpoint.instance_id)
-    return CustodyClient(endpoint)
+    if addressed is None:
+        return CustodyClient(_launched_endpoint(repo_root, launcher))
+    _verify_addressed(addressed, layout.root)
+    return CustodyClient(addressed)

@@ -30,7 +30,10 @@ from specify_cli.services.custody import (
     CustodyError,
     connect,
 )
+from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode
 from specify_cli.services.launch_protocol import API_PREFIX, ServiceEndpoint
+from specify_cli.services.launcher import ServiceLauncher
+from specify_cli.services.resolution import ResolvedBinary
 from tests._support.custody_stub import CONTRACT_DIR, CustodyStub, addressed_custody_stub, contract_example
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -268,11 +271,42 @@ def test_an_address_that_is_not_loopback_is_refused_by_name(repo: Path, stub: Cu
     assert stub.requests == []
 
 
-def test_with_no_address_and_no_running_service_custody_is_unavailable(repo: Path) -> None:
-    with pytest.raises(CustodyError, match="none runs for this repository") as refused:
-        connect(repo, env={})
+class _Starts:
+    """The launcher's collaborators: a resolver that refuses for a named cause, counting the attempts to start."""
+
+    def __init__(self, refusal: ServiceRefusal) -> None:
+        self.refusal = refusal
+        self.attempts = 0
+
+    def resolve(self, service: str) -> ResolvedBinary:
+        assert service == CUSTODY_SERVICE.service
+        self.attempts += 1
+        raise self.refusal
+
+
+_NO_JAVA = ServiceRefusal(ServiceRefusalCode.UNSUPPORTED_PLATFORM, "no usable Java 25+ runtime", "install Java")
+
+
+def test_when_none_runs_one_is_started_and_why_it_could_not_is_said(repo: Path) -> None:
+    starts = _Starts(_NO_JAVA)
+
+    with pytest.raises(CustodyError, match="no usable Java 25") as refused:
+        connect(repo, env={}, launcher=ServiceLauncher(resolve=starts.resolve))
 
     assert refused.value.error_code == CustodyError.UNAVAILABLE
+    assert refused.value.remedy == "install Java"
+    assert starts.attempts == 1
+
+
+def test_an_addressed_service_that_cannot_be_used_is_not_replaced_by_a_started_one(repo: Path, stub: CustodyStub) -> None:
+    """The operator named a service: starting another would answer from one they did not choose."""
+    stub.health = "draining"
+    starts = _Starts(_NO_JAVA)
+
+    with pytest.raises(CustodyError, match="not ready"):
+        connect(repo, launcher=ServiceLauncher(resolve=starts.resolve))
+
+    assert starts.attempts == 0
 
 
 def test_outside_a_repository_custody_is_unavailable(tmp_path: Path) -> None:
@@ -316,8 +350,10 @@ def test_an_endpoint_file_of_an_instance_that_is_gone_is_not_trusted(repo: Path,
     """Another process may answer on the port a crashed service left in its file."""
     _publish_endpoint(repo, stub, instance_id="01MB3BV7PYZ59XQNMA401XY3ZZ")
 
-    with pytest.raises(CustodyError, match="not the instance") as refused:
-        connect(repo, env={})
+    starts = _Starts(_NO_JAVA)
+    with pytest.raises(CustodyError) as refused:
+        connect(repo, env={}, launcher=ServiceLauncher(resolve=starts.resolve))
 
     assert refused.value.error_code == CustodyError.UNAVAILABLE
+    assert starts.attempts == 1  # a stale file: a service of this repository is started instead
     assert stub.data_requests() == []
