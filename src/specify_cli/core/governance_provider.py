@@ -510,7 +510,7 @@ def record_command(project_root: Path, mission: str = "<mission>", *, untyped: b
     return f"spec-kitty mission-type record {mission}" + (" --mission-type <id>" if untyped else "")
 
 
-def _situation(guidance: Unavailable) -> str:
+def situation(guidance: Unavailable) -> str:
     """Why the governance is missing, in words that keep incompatibility apart from unreachability."""
     if guidance.code is UnavailableCode.CONTRACT_MISMATCH:
         return "it gave an answer this Core cannot read"
@@ -520,7 +520,7 @@ def _situation(guidance: Unavailable) -> str:
 def _unavailable_refusal(guidance: Unavailable, operation: str, outcome: str) -> str:
     return (
         f"{operation} refused: this project is governed through Charter activation {guidance.activation}, "
-        f"and {_situation(guidance)} ({guidance.code.value}: {guidance.detail}). {outcome} "
+        f"and {situation(guidance)} ({guidance.code.value}: {guidance.detail}). {outcome} "
         f'To continue with the gap stated instead, set "on_unavailable": "report" in {POINTER_PATH.as_posix()}.'
     )
 
@@ -543,7 +543,7 @@ def gap_notice(guidance: Guidance, operation: str) -> str | None:
         return None
     return (
         f"Warning: {guidance.code.value}: {operation} continues WITHOUT the governance of Charter activation "
-        f"{guidance.activation}: {_situation(guidance)} ({guidance.detail}). The performer's prompt states the gap. "
+        f"{guidance.activation}: {situation(guidance)} ({guidance.detail}). The performer's prompt states the gap. "
         f'To refuse instead, set "on_unavailable": "refuse" in {POINTER_PATH.as_posix()}.'
     )
 
@@ -584,6 +584,6 @@ def render(guidance: Guidance) -> str | None:
         )
     return (
         f"Governance: UNAVAILABLE. This project is governed through Charter activation {guidance.activation}, "
-        f"and {_situation(guidance)} ({guidance.code.value}: {guidance.detail}). "
+        f"and {situation(guidance)} ({guidance.code.value}: {guidance.detail}). "
         "Obligations may apply to this step that this prompt does not show."
     )

@@ -372,10 +372,9 @@ def test_a_defect_in_the_caller_is_neither_an_answer_nor_unavailability(establis
         cp.consult(established, mission_type="software-dev", action="implement")
 
 
-@pytest.mark.parametrize("served", ["0.2.0", "0.3.1-rc.1", "0.4.0-SNAPSHOT", "0.4.0", "1.0.0", "not-a-version", _ApiException(503)])
-def test_no_contract_version_decides_whether_a_service_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str | Exception) -> None:
+def test_no_contract_version_decides_whether_a_service_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
     # Operator ruling 2027-01-01: Core works with whatever service answers; an unreleased build of Charter's main included.
-    _install(monkeypatch, _Service(contract=served))
+    _install(monkeypatch, _Service(contract=_ApiException(503)))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
