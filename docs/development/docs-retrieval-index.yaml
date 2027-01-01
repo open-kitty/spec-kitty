@@ -6630,6 +6630,7 @@ pages:
     anchors:
     - {slug: "pattern-a-ad-hoc-editable-installs", text: "Pattern A — ad-hoc editable installs", level: 2}
     - {slug: "pattern-b-a-personal-pyproject-local-toml", text: "Pattern B — a personal `pyproject.local.toml`", level: 2}
+    - {slug: "work-against-an-unreleased-charter", text: "Work against an unreleased Charter", level: 2}
     - {slug: "ci-guard", text: "CI guard", level: 2}
     - {slug: "verification-before-pushing", text: "Verification before pushing", level: 2}
   - path: "docs/development/how-to/manage-issue-tracker.md"
