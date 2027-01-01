@@ -117,7 +117,7 @@ git worktree add .worktrees/<slug>-coord <mission-branch>
 |---|---|
 | `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (warning) | No custody service could be used, or it stopped answering. Missions only a Mission branch holds were not looked for: none is reported, and `--fix` restores none. Every other check ran. |
 | `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (error, exit 1) | `--mission` named a Mission no checkout holds, and the branches could not be looked at. The Mission is not reported as not found, and nothing was repaired. |
-| `COORDINATION_BRANCH_SCAN_INCOMPLETE` (warning) | The service could not read the named Mission branches in full (a damaged ref, or a `meta.json` it cannot understand). A Mission only such a branch holds is not reported. |
+| `COORDINATION_BRANCH_SCAN_INCOMPLETE` (warning) | The service could not read the named Mission branches in full (a damaged ref, or a `meta.json` it cannot understand). A Mission only such a branch holds is not reported. One unreadable record that every branch inherited can be the cause. |
 | `COORDINATION_BRANCH_META_UNREADABLE` (warning) | The service lists the Mission on its Mission branch, but its `meta.json` there could not be served or decoded. It is reported, never repaired. |
 
 The service knows a Mission by its `mission_id`. A directory on a Mission
