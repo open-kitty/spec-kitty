@@ -89,11 +89,17 @@ def test_add_from_a_linked_worktree_says_it_wrote_to_the_root_checkout(root_and_
 
 def test_the_printed_supply_command_runs_as_printed(root_and_worktree: tuple[Path, Path]) -> None:
     """The pack-root form keeps the options without which it does not find the type or grant its assets."""
-    _root, worktree = root_and_worktree
+    root, worktree = root_and_worktree
 
     exit_code, output = _run("mission-type", "add", str(_PACK_ROOT), "--mission-type", "software-dev", "--trust-assets")
     assert exit_code == 0, output
     printed = next(line.strip() for line in output.splitlines() if line.strip().startswith("spec-kitty mission-type add"))
+
+    # Once the root checkout holds the type, the refusal names that copy and prints the same command.
+    exit_code, output = _run("mission-type", "add", str(_PACK_ROOT), "--mission-type", "software-dev", "--trust-assets")
+    assert exit_code == 1, output
+    assert f"Already in the repository root checkout: {root}" in output
+    assert printed in output
 
     exit_code, output = _run(*shlex.split(printed)[1:], "--json")
     assert exit_code == 0, output
@@ -141,6 +147,10 @@ def test_add_json_names_the_checkout(root_and_worktree: tuple[Path, Path]) -> No
 
     exit_code, output = _run("mission-type", "add", str(_DEFINITION), "--json")
     assert exit_code == 0, output
+    assert _payload(output)["checkout"] == str(root)
+
+    exit_code, output = _run("mission-type", "add", str(_DEFINITION), "--json")
+    assert exit_code == 1, output
     assert _payload(output)["checkout"] == str(root)
 
     exit_code, output = _run("mission-type", "add", str(_DEFINITION), "--owned-checkout", ".", "--json")

@@ -64,7 +64,9 @@ def refuse_worktree_context(cwd: Path) -> None:
     checkout = worktree_that_can_own_a_mission(cwd)
     if checkout is None:
         raise MissionCreationError(f"{message}.")
-    raise MissionCreationError(f"{message}, or create the Mission in this worktree by adding: --owned-checkout {shlex.quote(str(checkout))}")
+    raise MissionCreationError(
+        f"{message}, or create the Mission in this worktree with `spec-kitty agent mission create` and --owned-checkout {shlex.quote(str(checkout))}"
+    )
 
 
 def _resolve_create_roots(

@@ -53,7 +53,7 @@ During discovery, answer follow-up questions (roles, constraints, success criter
 ## Troubleshooting
 
 - **Stuck on discovery**: Answer the remaining interview questions. The spec will not be created until the interview is complete.
-- **Wrong directory**: Run from the repository root checkout, not from a worktree.
+- **Wrong directory**: Run from the repository root checkout, not from a worktree. To keep a Mission in a linked worktree, create it with `spec-kitty agent mission create --owned-checkout <path>`.
 - **Wrong landing branch**: Check `spec-kitty agent mission branch-context --json` before creating the mission, or pass `--target-branch <branch>` explicitly.
 - **Need to revise the spec**: Re-run `/spec-kitty.specify` with the updated description and follow the interview again.
 

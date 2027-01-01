@@ -176,14 +176,19 @@ def test_owned_non_pr_and_commit_to_target_controls(checkouts, monkeypatch, prot
         assert json.loads((mission / "lanes.json").read_text(encoding="utf-8"))["target_branch"] == "codex/owned"
 
 
+@pytest.mark.parametrize("planning_only", [False, True])
 @pytest.mark.parametrize("explicit", [False, True])
-def test_owned_mission_on_its_own_branch_keeps_its_declared_landing_without_pr_bound(pr_bound_checkouts, monkeypatch, explicit):
+def test_owned_mission_on_its_own_branch_keeps_its_declared_landing_without_pr_bound(pr_bound_checkouts, monkeypatch, explicit, planning_only):
     """#8865: an owned create never records ``pr_bound``; its lanes and work packages must still name the real target."""
     primary, owned, sibling = pr_bound_checkouts
     mission = owned / "kitty-specs" / SLUG
     meta = json.loads((mission / "meta.json").read_text(encoding="utf-8"))
     del meta["pr_bound"]
     (mission / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    if planning_only:
+        task = mission / "tasks" / "WP01-test.md"
+        text = task.read_text(encoding="utf-8").replace("code_change", "planning_artifact").replace("app.py", f"kitty-specs/{SLUG}/spec.md")
+        task.write_text(text, encoding="utf-8")
     git(owned, "commit", "-qam", "fixture: a Mission create did not mark PR-bound")
     monkeypatch.chdir(sibling if explicit else owned)
 
@@ -196,7 +201,7 @@ def test_owned_mission_on_its_own_branch_keeps_its_declared_landing_without_pr_b
     assert f"planning_base_branch: {PLANNING}\n" in work_package
     assert "merge_target_branch: main\n" in work_package
     accepted = invoke("accept", owned)
-    assert "target branch mismatch" not in accepted.output
+    assert not [check for check in json.loads(accepted.output)["blocked_checks"] if check["check"] == "mission_branch"], accepted.output
 
 
 def test_validated_owned_path_never_calls_legacy_recovery(pr_bound_checkouts, monkeypatch):

@@ -225,14 +225,18 @@ def _wp_kinds_for_manifest(repo_root: Path, mission_slug: str, *, owned: OwnedCh
     return {wp_id: WorkProductKind(entry.metadata.execution_mode) for wp_id, entry in index.items() if entry.mode_source == "frontmatter"}
 
 
-def _is_planning_write_branch(repo_root: Path, lanes_manifest: Any) -> bool:
+def _is_planning_write_branch(repo_root: Path, lanes_manifest: Any, *, owned: OwnedCheckout | None = None) -> bool:
     """Whether the Mission branch is where this Mission's planning lane writes (#8260).
 
     Reads the one write-branch rule (``mission_runtime.planning_write_ref``, #7860, looked up at
     call time): before a default Mission lands, its planning lane writes to its Mission branch,
     so a planning-only Mission is accepted there. A write branch that cannot be decided reads
-    ``False``, which keeps the branch refusal (fail closed).
+    ``False``, which keeps the branch refusal (fail closed). An ``owned`` Mission is not in the
+    repository root checkout; its validated checkout already names its write branch (#8865).
     """
+    if owned is not None:
+        return bool(lanes_manifest.mission_branch) and owned.write_branch == lanes_manifest.mission_branch
+
     import mission_runtime
 
     try:
@@ -286,7 +290,7 @@ def _evaluate_branch_gate(
     # flip this to "no code" the way the bare kind check alone did.
     mission_has_code = _mission_has_code_fn(lanes_manifest, _wp_kinds_for_manifest(repo_root, feature_dir.name, owned=owned))
     allowed_branches = {lanes_manifest.target_branch}
-    if mission_has_code or (branch is not None and branch == lanes_manifest.mission_branch and _is_planning_write_branch(repo_root, lanes_manifest)):
+    if mission_has_code or (branch is not None and branch == lanes_manifest.mission_branch and _is_planning_write_branch(repo_root, lanes_manifest, owned=owned)):
         allowed_branches.add(lanes_manifest.mission_branch)
 
     if branch is None or branch not in allowed_branches:

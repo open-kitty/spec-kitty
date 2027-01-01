@@ -58,6 +58,7 @@ from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
     MissionDefinitionAlteredError,
+    MissionDefinitionDuplicateError,
     MissionDefinitionError,
     MissionDefinitionIdMismatchError,
     altered_message,
@@ -2025,6 +2026,7 @@ def add_mission_type(
     primary_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
     owned_root = resolve_owned_op_record_root(primary_root, owned_checkout, cwd=Path.cwd(), json_output=json_output)
     project_root = owned_root or primary_root
+    options = (["--mission-type", mission_type] if mission_type else []) + (["--trust-assets"] if trust_assets else [])
     with json_output_guard(json_output):
         try:
             governed = local_definition_refusal(project_root, "mission-type add")
@@ -2034,9 +2036,11 @@ def add_mission_type(
             placed = supply_definitions(project_root, [source.expanduser()], mission_type=mission_type, record=record)
         except (MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
-                console.emit_json(json_error(exc.error_code, str(exc)))
+                console.emit_json({**json_error(exc.error_code, str(exc)), "checkout": str(project_root)})
             else:
-                console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}")
+                console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}", soft_wrap=True)
+                if owned_root is None and isinstance(exc, MissionDefinitionDuplicateError):
+                    _print_root_checkout_notice("Already in", project_root, [str(source), *options])
             raise typer.Exit(1) from exc
     if json_output:
         rows = [
@@ -2059,17 +2063,16 @@ def add_mission_type(
         for line in notice_lines(item):
             console.print(f"[yellow]{escape(line)}[/yellow]")
     if owned_root is None:
-        options = (["--mission-type", mission_type] if mission_type else []) + (["--trust-assets"] if trust_assets else [])
-        _print_written_to_root_checkout(project_root, [str(source), *options])
+        _print_root_checkout_notice("Written to", project_root, [str(source), *options])
 
 
-def _print_written_to_root_checkout(project_root: Path, arguments: list[str]) -> None:
-    """Say so when ``add`` ran in a linked worktree and wrote to the repository root checkout (#8864)."""
+def _print_root_checkout_notice(lead: str, project_root: Path, arguments: list[str]) -> None:
+    """Say so when ``add`` ran in a linked worktree and acted on the repository root checkout (#8864)."""
     from specify_cli.core.mission_creation_roots import worktree_that_can_own_a_mission
 
     if not is_worktree_context(Path.cwd()) or get_status_read_root(Path.cwd()).resolve() == project_root:
         return  # the root checkout itself, or a worktree that is the only initialised checkout
-    console.print(f"Written to the repository root checkout: {escape(str(project_root))}", soft_wrap=True)
+    console.print(f"{lead} the repository root checkout: {escape(str(project_root))}", soft_wrap=True)
     here = worktree_that_can_own_a_mission(Path.cwd())
     if here is None:
         return
