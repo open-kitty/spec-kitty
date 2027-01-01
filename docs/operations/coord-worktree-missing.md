@@ -86,8 +86,9 @@ husk is repaired only under `--mission`, as for a missing worktree.
 ## A Mission only its Mission branch holds
 
 A Mission settled to `lanes_with_coord` keeps its planning documents on its
-Mission branch. Once its coordination worktree is gone (for example after
-`consolidate --abort`), no checkout holds the Mission's directory.
+Mission branch. Once its coordination worktree is gone (for example a removed
+worktree, or a fresh clone that has the branch), no checkout holds the Mission's
+directory.
 `doctor coordination` finds such a Mission through the custody service
 (`execution-service/`), which answers which Missions the repository's branches
 hold. Core does not read the branches itself.
@@ -118,6 +119,7 @@ git worktree add .worktrees/<slug>-coord <mission-branch>
 | `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (warning) | No custody service could be used, or it stopped answering. Missions only a Mission branch holds were not looked for: none is reported, and `--fix` restores none. Every other check ran. |
 | `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (error, exit 1) | `--mission` named a Mission no checkout holds, and the branches could not be looked at. The Mission is not reported as not found, and nothing was repaired. |
 | `COORDINATION_BRANCH_SCAN_INCOMPLETE` (warning) | The service could not read the named Mission branches in full (a damaged ref, or a `meta.json` it cannot understand). A Mission only such a branch holds is not reported. One unreadable record that every branch inherited can be the cause. |
+| `COORDINATION_BRANCH_SCAN_INCOMPLETE` (error, exit 1) | `--mission` named a Mission no checkout holds, and a Mission branch could not be read or its record was unreadable. The warnings of the run name the branches. Nothing was checked or repaired. |
 | `COORDINATION_BRANCH_META_UNREADABLE` (warning) | The service lists the Mission on its Mission branch, but its `meta.json` there could not be served or decoded. It is reported, never repaired. |
 
 The service knows a Mission by its `mission_id`. A directory on a Mission
