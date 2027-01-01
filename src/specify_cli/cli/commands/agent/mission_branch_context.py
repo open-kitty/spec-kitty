@@ -170,6 +170,7 @@ def _inject_branch_contract(
     current_branch: str | None = None,
     primary_branch: str | None = None,
     expected_checkout_branch: str | None = None,
+    workflow_start_branch: str | None = None,
 ) -> dict[str, object]:
     """Attach deterministic branch/runtime aliases for templates and agents.
 
@@ -189,6 +190,10 @@ def _inject_branch_contract(
     ``branch_matches_target`` verdict, so the contract never describes the
     landing target as the checkout. ``setup-plan`` and ``check-prerequisites``
     take all three operands from :func:`resolve_planning_checkout_verdict`.
+
+    ``workflow_start_branch`` is the branch the checkout was on when the command began,
+    for a command that switches it (``mission create``, #7909); the summary then names
+    both. Omitted, the command did not switch and ``current_branch`` is that branch.
     """
     enriched = dict(payload)
     raw_runtime_vars = enriched.get("runtime_vars", {})
@@ -199,8 +204,11 @@ def _inject_branch_contract(
     merge_target_branch = target_branch
     expected_checkout = expected_checkout_branch or target_branch
     branch_matches_target = resolved_current_branch == expected_checkout
+    started_on = workflow_start_branch or resolved_current_branch
+    moved = f"The checkout is now on: {resolved_current_branch}. " if started_on != resolved_current_branch else ""
     branch_strategy_summary = (
-        f"Current branch at workflow start: {resolved_current_branch}. "
+        f"Current branch at workflow start: {started_on}. "
+        f"{moved}"
         f"Planning/base branch for this mission: {planning_base_branch}. "
         f"Completed changes must merge into {merge_target_branch}."
     )
