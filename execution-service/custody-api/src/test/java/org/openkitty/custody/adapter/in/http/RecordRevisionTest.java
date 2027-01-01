@@ -760,37 +760,34 @@ class RecordRevisionTest {
     String main = git.commit(MAIN, null, Map.of(DIR + "meta.json", meta(id, "work", null, "main"), DIR + "spec.md", "landed\n"));
     start("--writes");
 
-    for (ObjectNode write : List.of(request(MAIN, main, change("spec.md", "straight to main\n")), request(WORK, before, change("spec.md", "on its own branch\n")))) {
+    // No remote at all.
+    assertNothingIsWritten(main, before);
+    // As after `git remote add` and `git push -u`: a remote, and no refs/remotes/origin/HEAD.
+    git.remote("origin");
+    git.ref("refs/remotes/origin/main", main);
+    assertNothingIsWritten(main, before);
+    // As after the remote renamed its default and `git fetch --prune`: HEAD names a branch that is gone.
+    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/master");
+    assertNothingIsWritten(main, before);
+
+    // Made known while the service runs, it is known to the next request; taken away again, so is that.
+    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    assertThat(service.json("/undertakings/" + id + "/artefacts?ref=" + RunningService.q(WORK)).get("_links").has("record-revision")).isTrue();
+    String recorded = recorded(request(WORK, before, change("spec.md", "on its own branch\n"))).get("revision").asString();
+    git.deleteRef("refs/remotes/origin/HEAD");
+    assertNothingIsWritten(main, recorded);
+  }
+
+  private void assertNothingIsWritten(String main, String work) throws Exception {
+    for (ObjectNode write : List.of(request(MAIN, main, change("spec.md", "straight to main\n")), request(WORK, work, change("spec.md", "once more\n")))) {
       JsonNode problem = refused(403, "ref_protected", write);
       assertThat(problem.get("detail").asString()).contains("--write-default-branch").contains("--protected-ref").contains("set-head");
     }
     assertThat(tip(MAIN)).isEqualTo(main);
-    assertThat(tip(WORK)).isEqualTo(before);
+    assertThat(tip(WORK)).isEqualTo(work);
     for (String answer : List.of("/undertakings", "/undertakings/" + id, "/undertakings/" + id + "/artefacts?ref=" + RunningService.q(MAIN), "/undertakings/" + id + "/artefacts?ref=" + RunningService.q(WORK))) {
       assertThat(service.get(answer).body()).as(answer).doesNotContain("record-revision");
     }
-  }
-
-  @Test
-  void aRemoteThatDoesNotSayWhichBranchIsItsDefaultProtectsNothingByItselfSoNothingIsWritten() throws Exception {
-    String before = seedWithoutRemote();
-    git.remote("origin");
-    git.ref("refs/remotes/origin/main", tip(MAIN)); // as after `git remote add` and `git push -u`: no refs/remotes/origin/HEAD
-    start("--writes");
-
-    refused(403, "ref_protected", request(MAIN, tip(MAIN), change("spec.md", "straight to main\n")));
-    refused(403, "ref_protected", request(WORK, before, change("spec.md", "on its own branch\n")));
-    assertThat(service.json("/undertakings/" + id + "/artefacts").get("_links").has("record-revision")).isFalse();
-
-    // Made known while the service runs, it is known to the next request; taken away again, so is that.
-    git.symbolicRef("refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-    assertThat(service.json("/undertakings/" + id + "/artefacts").get("_links").has("record-revision")).isTrue();
-    String recorded = recorded(request(WORK, before, change("spec.md", "on its own branch\n"))).get("revision").asString();
-    git.deleteRef("refs/remotes/origin/HEAD");
-    refused(403, "ref_protected", request(WORK, recorded, change("spec.md", "once more\n")));
-    refused(403, "ref_protected", request(MAIN, tip(MAIN), change("README.md", "x\n")));
-    assertThat(service.json("/undertakings/" + id + "/artefacts").get("_links").has("record-revision")).isFalse();
-    assertThat(tip(WORK)).isEqualTo(recorded);
   }
 
   @Test
