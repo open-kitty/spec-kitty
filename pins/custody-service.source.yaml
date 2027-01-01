@@ -1,0 +1,13 @@
+# Pin lockfile: which released build of this service core runs.
+# Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
+service: custody-service
+repository: https://github.com/open-kitty/spec-kitty
+tag: custody-v0.6.0
+commit: 24b6b7c8be797cab6a0c4da12966281120ba75fb
+protocol_versions:
+- 1
+requires_core: '>=4.0.1rc1,<5'
+assets:
+  jvm:
+    name: undertaking-custody-api-0.6.0.jar
+    sha256: fd738a0de4477b03038ce91c04ad4a8bab186863a3e1833aebb1ca2b157603a8

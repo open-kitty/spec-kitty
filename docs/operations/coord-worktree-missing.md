@@ -99,13 +99,13 @@ The command uses, in this order:
    (`http://127.0.0.1:<port>`) and `SPEC_KITTY_CUSTODY_TOKEN_FILE` to a file that
    holds its bearer token. A service of another repository is refused;
 2. one that already runs for this repository;
-3. one it starts. The service runs on Java 25 or later (`JAVA_HOME`, or `java` on
+3. one it starts: the released build this spec-kitty pins, downloaded and checked
+   on first use (about 25 MB). The service runs on Java 25 or later (`JAVA_HOME`, or `java` on
    `PATH`), also on Linux and Windows, where the Events services need none. It
    stays up for the next command and stops itself after 30 idle minutes;
    `spec-kitty service stop --service custody-service` stops it now.
 
-**No build of the service is released yet.** Until one is, the command starts
-only a build you made. With a Java 25 JDK, in a checkout of
+To start a build of your own instead, with a Java 25 JDK in a checkout of
 open-kitty/spec-kitty:
 
 ```bash

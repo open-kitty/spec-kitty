@@ -61,7 +61,7 @@ from kernel.service_hosts import host_target, select_build
 from kernel.service_pin import PIN_SUFFIX, PINS_DIR, ServiceAsset, ServicePin, ServicePinError, ServiceTarget, load_service_pin
 from specify_cli.services.errors import ServiceRefusal, ServiceRefusalCode, remedy_for
 from specify_cli.services.host import find_java
-from specify_cli.services.launch_protocol import CUSTODY_SERVICE, SERVICE_KINDS
+from specify_cli.services.launch_protocol import SERVICE_KINDS
 
 # The constants and ``binary_env_var`` stay public (tests, the launcher and packaging name them) but are
 # not exported: only the resolution entry points are the package's cross-module surface.
@@ -175,8 +175,7 @@ def load_pin(path: Path) -> ServicePin:
 
 def no_pin_refusal(service: str) -> ServiceRefusal:
     """This CLI pins no build of *service*."""
-    variant = "built_here" if service == CUSTODY_SERVICE.service else None  # its source is in this repository
-    remedy = remedy_for(ServiceRefusalCode.PIN_INVALID, variant=variant, service=service, env_var=binary_env_var(service))
+    remedy = remedy_for(ServiceRefusalCode.PIN_INVALID, service=service, env_var=binary_env_var(service))
     return ServiceRefusal(ServiceRefusalCode.PIN_INVALID, f"no pin lockfile for {service} was found", remedy)
 
 

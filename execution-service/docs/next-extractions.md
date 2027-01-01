@@ -19,8 +19,8 @@ step says so. Source references are to Core `main` at `5c23e14b39`.
 
 1. **Core pins and starts the service.** A `pins/custody-service.source.yaml`
    beside the Events pins, and the service in Core's launcher
-   (`specify_cli/services/launcher.py`). Built except for the pin, which needs a
-   release first: see [pinning and starting](#pinning-and-starting-step-1).
+   (`specify_cli/services/launcher.py`). Built, and pinned at the first release,
+   `custody-v0.6.0`: see [pinning and starting](#pinning-and-starting-step-1).
 2. **Lookup by identity moves first.** Core finds Missions by walking
    `kitty-specs/*/meta.json` in a checkout, and patches the gap with
    `branch_only_mission_metas` (`missions/_read_path_resolver.py`), which reads
@@ -95,8 +95,7 @@ starts: no storage directory, no ledger worktree, and any running build that
 speaks protocol major 1 is used whatever its release. A command that needs no
 custody looks for nothing and needs no Java. The pin machinery knows the
 `custody-v*` tag line, this repository, the jar-only release and its signer
-workflow. The pin itself (`pins/custody-service.source.yaml`) follows the first
-release.
+workflow. The pin (`pins/custody-service.source.yaml`) names `custody-v0.6.0`.
 
 Two things stay as they are on purpose: the pin does not record
 `undertaking-custody-openapi-<ver>.yaml` (Core reads the contract from this
@@ -131,7 +130,8 @@ Mission runs needs custody, Linux and Windows need a native build, or a Java
 requirement someone decided on. The disposition also names a supplied Java
 runtime. Wayfinder ADR-0010 (decision 3) excludes a bundled one today, so that
 choice would reopen that decision. The service has run on Linux only: macOS and
-Windows need a qualified journey before the first release claims them.
+Windows need a qualified journey before a release claims them; `custody-v0.6.0`
+does not.
 
 ## Left where it is
 

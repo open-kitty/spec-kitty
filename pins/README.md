@@ -2,7 +2,7 @@
 
 This directory holds one pin lockfile for each service that core runs:
 `pins/<service>.source.yaml`, where `<service>` is `write-service`,
-`read-service` or `charter-service`.
+`read-service`, `charter-service` or `custody-service`.
 
 A pin records which released build of the service core runs: the
 release tag of the service's own release repository, the commit it
@@ -18,10 +18,11 @@ digests.
 | `write-service` | `open-kitty/spec-kitty-events` | `command-cli` |
 | `read-service` | `open-kitty/spec-kitty-events` | `mission-status-api` |
 | `charter-service` | `open-kitty/spec-kitty-charter` | `spec-kitty-charter-service` |
+| `custody-service` | `open-kitty/spec-kitty` (this repository, `custody-v*` tags) | `undertaking-custody-api` |
 
 The repositories moved from the `spec-kitty` organization to `open-kitty` on 2026-12-15. A pin
 keeps the repository it was attested under, because an existing pin's repository wins over the
-default; both current pins name the `open-kitty` repositories. A pin written before the move
+default; the current pins name the `open-kitty` repositories. A pin written before the move
 named the old organization; bump it with
 `--repository https://github.com/open-kitty/<repository>`.
 
@@ -42,6 +43,9 @@ and `SHA256SUMS` all live in that repository.
   launches, fetches or requires it (`charter-service` is not launchable, so
   `spec-kitty service fetch --all` skips it); a governed project runs its own Charter service
   (`docs/guides/how-to/governance/connect-to-a-charter-service.md`).
+- `custody-service.source.yaml`: the custody service (`execution-service/`) from
+  `custody-v0.6.0`, a jar only (Java 25 on every host). The CLI downloads and starts
+  it when a command needs it, and no other command looks for it or for Java.
 
 `make sync-services` fetches, verifies and unpacks the pinned assets for this host;
 `make dev-setup` fetches the extras only. A placeholder pin (tag `service-v0.0.0` or an
@@ -64,6 +68,8 @@ gh attestation verify <asset> --repo <owner/repo> \
   --signer-workflow <owner/repo>/.github/workflows/service-release.yml \
   --source-ref refs/tags/<tag>
 ```
+
+The custody service's signer workflow is `execution-service-release.yml`.
 
 A release whose attestation is missing, signed by another workflow, or from
 another ref is refused, and the lockfile is left byte-identical. `--no-attestation`
