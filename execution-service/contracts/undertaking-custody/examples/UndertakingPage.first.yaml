@@ -1,4 +1,4 @@
-summary: Output of the service on the spec-kitty repository, 30 December 2026, pageSize 2.
+summary: Output of the service on the spec-kitty repository, 30 December 2026, pageSize 2; the expectations links of 0.5.0 were added by hand.
 value:
   items:
   - undertakingId: 53HGHCH08AQG8ZWH46Z6F65VGX
@@ -19,6 +19,8 @@ value:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX
       artefacts:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/artefacts
+      expectations:
+        href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/expectations
       workspaces:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/workspaces
   - undertakingId: 4BQC4TQHETMTYD9938G4ZQ878K
@@ -39,6 +41,8 @@ value:
         href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K
       artefacts:
         href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/artefacts
+      expectations:
+        href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/expectations
       workspaces:
         href: /api/v1/undertakings/4BQC4TQHETMTYD9938G4ZQ878K/workspaces
   incompleteRefs: []

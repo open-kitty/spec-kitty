@@ -1,8 +1,10 @@
 title: UndertakingSummary
 description: >-
-  One undertaking and where its current material is. Relations: `self`, `artefacts` when the
-  source is resolved, and `workspaces` when the instance serves working drafts. An ambiguous undertaking has no `artefacts` relation:
-  its detail lists the holders, each with its own.
+  One undertaking and where its current material is. Relations: `self`, `artefacts` and
+  `expectations` (what its recorded definition expects it to hold) when the source is resolved,
+  and `workspaces` when the instance serves working drafts. An ambiguous undertaking has no
+  `artefacts` and no `expectations` relation: its detail lists the holders, each with its own
+  `artefacts`, and each artefact listing links to the expectations at its source.
 type: object
 additionalProperties: false
 required: [undertakingId, arrangement, handle, title, type, createdAt, resolution, source, _links]
@@ -41,4 +43,4 @@ properties:
     description: The current source; null exactly when `resolution` is `ambiguous`.
   _links:
     $ref: Links.yaml
-    description: '`self`, `artefacts` when resolved, `workspaces` when working drafts are enabled.'
+    description: '`self`, `artefacts` and `expectations` when resolved, `workspaces` when working drafts are enabled.'

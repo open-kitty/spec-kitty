@@ -12,7 +12,9 @@ properties:
     description: The artefact's name within the undertaking.
   kind:
     type: [string, 'null']
-    description: What the undertaking's recorded definition calls this artefact; null when it declares none.
+    description: >-
+      What the undertaking's recorded definition calls this artefact, which is the `key` of the
+      first of its expectations whose pattern names it; null when none does.
   mediaType:
     type: string
     description: The media type the content route serves it with, from its file name.

@@ -96,6 +96,10 @@ final class Hrefs {
     return undertaking(undertakingId) + "/artefacts" + query(Optional.empty(), pin, "");
   }
 
+  static String expectations(String undertakingId, Pin pin) {
+    return undertaking(undertakingId) + "/expectations" + query(Optional.empty(), pin, "");
+  }
+
   static String content(String undertakingId, String artefactId, Pin pin) {
     return undertaking(undertakingId) + "/artefacts/content" + query(Optional.of(artefactId), pin, "");
   }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Undertaking Custody API
-  version: 0.4.0
+  version: 0.5.0
   license:
     name: EUPL-1.2-or-later
     identifier: EUPL-1.2+
@@ -20,7 +20,7 @@ info:
     The API is REST with hypermedia (HATEOAS), in the pattern of Charter's ADR-0007. A client starts
     at the API root, `GET /api/v1`, and follows the `_links` of each answer: to the undertakings,
     to one undertaking, to its artefacts, to an artefact's content and revisions, to the material
-    at an earlier revision, and, when the instance serves them, to the working places and their
+    at an earlier revision, to what the undertaking's recorded definition expects it to hold, and, when the instance serves them, to the working places and their
     drafts. A client never builds a
     URL from parts; the query parameters are documented so that a link can be understood, not so
     that it is assembled. Content answers are raw bytes and carry their links in an RFC 8288 `Link`
@@ -72,7 +72,7 @@ tags:
   - name: Undertakings
     description: Which undertakings the repository holds, and where each one's current material is.
   - name: Artefacts
-    description: The authored material of one undertaking.
+    description: The authored material of one undertaking, and what its recorded definition expects of it.
 components:
   securitySchemes:
     serviceToken:
@@ -106,5 +106,7 @@ paths:
     $ref: paths/undertakings_undertakingId_artefacts_content.yaml
   /undertakings/{undertakingId}/artefacts/revisions:
     $ref: paths/undertakings_undertakingId_artefacts_revisions.yaml
+  /undertakings/{undertakingId}/expectations:
+    $ref: paths/undertakings_undertakingId_expectations.yaml
   /undertakings/{undertakingId}/workspaces:
     $ref: paths/undertakings_undertakingId_workspaces.yaml

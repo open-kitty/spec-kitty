@@ -2,7 +2,9 @@ title: ArtefactListing
 description: >-
   The eligible authored artefacts of an undertaking at one source. Relations: `self` (pinned to
   the source: `revision=` for committed material, `workspace=` for working material),
-  `undertaking`, and `workspaces` when the instance serves working drafts.
+  `undertaking`, `expectations` (what the undertaking's recorded definition expects it to hold,
+  at the source asked for; absent in a working listing), and `workspaces` when the instance serves
+  working drafts.
 type: object
 additionalProperties: false
 required: [undertakingId, source, artefacts, _links]
@@ -20,4 +22,4 @@ properties:
     description: The artefacts, by `artefactId`.
   _links:
     $ref: Links.yaml
-    description: '`self`, `undertaking`, and `workspaces` when working drafts are enabled.'
+    description: '`self`, `undertaking`, `expectations` for committed material, and `workspaces` when working drafts are enabled.'

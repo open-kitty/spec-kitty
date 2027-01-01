@@ -1,0 +1,19 @@
+summary: Output of the service on a scratch repository, 1 January 2027, for an undertaking that recorded no definition.
+value:
+  undertakingId: 01JZZZZZZZZZZZZZZZZZ000903
+  arrangement: mission
+  source:
+    state: committed
+    revision: 50a420a8fa60680643727714c77a486f5fb8390a
+    committedAt: '2027-01-01T00:34:14Z'
+    ref: refs/heads/main
+    selection: only
+  definition: null
+  expectations: []
+  _links:
+    self:
+      href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000903/expectations
+    undertaking:
+      href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000903
+    artefacts:
+      href: /api/v1/undertakings/01JZZZZZZZZZZZZZZZZZ000903/artefacts

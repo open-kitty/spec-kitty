@@ -1,0 +1,90 @@
+summary: Output of the service on a scratch repository that holds one Mission of the spec-kitty repository as it is committed there (custody-answers-by-handle-01MB62AX, recorded from Open Packs 0.8.1), 1 January 2027; expectations shortened to five of 28.
+value:
+  undertakingId: 01MB62AXGZH4BZFV6J1YMB1MFN
+  arrangement: mission
+  source:
+    state: committed
+    revision: 50a420a8fa60680643727714c77a486f5fb8390a
+    committedAt: '2027-01-01T00:34:14Z'
+    ref: refs/heads/main
+    selection: only
+  definition:
+    id: software-dev
+    artefactId: mission-type/software-dev.mission-type.yaml
+    provenance:
+      source: charter
+      activation: spec-kitty
+      revision: sha256:eeabed839a7016cc10dccb3db45888206863f8433c93fd203e54f3be40e4152d
+      governanceFingerprint: sha256:1bec63db3888387f641f2e796c9160806d38963b14be25d0cb9033d940392402
+      sourceFingerprint: sha256:a0fa0619b6a8a72d510a6bcdcd18e274bfbc0d81a3130af0120bceaf0385d1f4
+      pack: foundation
+      lifecyclePack: foundation
+      sha256: e9d443f3e6507e8aaddf17e71c0ff9e386a7406dc893af674c83ae394cfa0626
+    _links:
+      content:
+        href: /api/v1/undertakings/01MB62AXGZH4BZFV6J1YMB1MFN/artefacts/content?artefact=mission-type/software-dev.mission-type.yaml&revision=50a420a8fa60680643727714c77a486f5fb8390a
+  expectations:
+  - key: evidence.research
+    class: evidence
+    pathPattern: research.md
+    blocking: false
+    step: null
+    direction: output
+    template: null
+    held:
+    - research.md
+    heldTruncated: false
+    _links: {}
+  - key: evidence.contracts
+    class: evidence
+    pathPattern: contracts/
+    blocking: false
+    step: null
+    direction: output
+    template: null
+    held: []
+    heldTruncated: false
+    _links: {}
+  - key: input.spec.main
+    class: input
+    pathPattern: spec.md
+    blocking: true
+    step: specify
+    direction: output
+    template: mission-type/templates/spec-template.md
+    held:
+    - spec.md
+    heldTruncated: false
+    _links:
+      template:
+        href: /api/v1/undertakings/01MB62AXGZH4BZFV6J1YMB1MFN/artefacts/content?artefact=mission-type/templates/spec-template.md&revision=50a420a8fa60680643727714c77a486f5fb8390a
+  - key: input.spec.main
+    class: null
+    pathPattern: spec.md
+    blocking: true
+    step: plan
+    direction: input
+    template: null
+    held:
+    - spec.md
+    heldTruncated: false
+    _links: {}
+  - key: output.tasks.per_wp
+    class: output
+    pathPattern: tasks/WP*.md
+    blocking: true
+    step: tasks
+    direction: output
+    template: null
+    held:
+    - tasks/WP01-service-answers-by-handle.md
+    - tasks/WP02-agreement-with-core-recorded.md
+    heldTruncated: false
+    _links: {}
+  _links:
+    self:
+      href: /api/v1/undertakings/01MB62AXGZH4BZFV6J1YMB1MFN/expectations
+    undertaking:
+      href: /api/v1/undertakings/01MB62AXGZH4BZFV6J1YMB1MFN
+    artefacts:
+      href: /api/v1/undertakings/01MB62AXGZH4BZFV6J1YMB1MFN/artefacts

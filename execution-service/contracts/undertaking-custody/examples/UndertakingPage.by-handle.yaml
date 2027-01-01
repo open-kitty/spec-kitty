@@ -19,6 +19,8 @@ value:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX
       artefacts:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/artefacts
+      expectations:
+        href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/expectations
       workspaces:
         href: /api/v1/undertakings/53HGHCH08AQG8ZWH46Z6F65VGX/workspaces
   incompleteRefs: []

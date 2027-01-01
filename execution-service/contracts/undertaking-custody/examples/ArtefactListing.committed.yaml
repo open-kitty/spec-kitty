@@ -1,4 +1,4 @@
-summary: Output of the service on the spec-kitty repository, 30 December 2026; artefacts shortened to three of 135.
+summary: Output of the service on the spec-kitty repository, 30 December 2026; artefacts shortened to three of 135; the expectations link of 0.5.0 was added by hand.
 value:
   undertakingId: 01MAPJKZB214Z9QNQND5MAZMGB
   source:
@@ -49,5 +49,7 @@ value:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts
     undertaking:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB
+    expectations:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/expectations
     workspaces:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/workspaces

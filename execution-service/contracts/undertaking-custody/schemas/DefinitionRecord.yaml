@@ -1,0 +1,25 @@
+title: DefinitionRecord
+description: >-
+  The definition an undertaking recorded when it was established (for a Mission, its Mission Type
+  definition), which the undertaking runs under from then on. Relation: `content`, the definition
+  file's bytes at the listing's source; absent when the file is not one the service serves.
+type: object
+additionalProperties: false
+required: [id, artefactId, provenance, _links]
+properties:
+  id:
+    type: string
+    description: The definition's name, from the name of the file that holds it. Repository content.
+  artefactId:
+    $ref: ArtefactId.yaml
+    description: The artefact of the undertaking that holds the definition.
+  provenance:
+    oneOf:
+      - $ref: DefinitionProvenance.yaml
+      - type: 'null'
+    description: >-
+      What the undertaking recorded about where the definition came from; null when it recorded
+      nothing that can be read.
+  _links:
+    $ref: Links.yaml
+    description: '`content`, unless the definition file is not one the service serves.'

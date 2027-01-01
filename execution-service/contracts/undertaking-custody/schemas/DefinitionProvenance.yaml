@@ -1,0 +1,33 @@
+title: DefinitionProvenance
+description: >-
+  Where a recorded definition came from, as the undertaking recorded it beside the definition.
+  Every value is as recorded, not verified by this service: the service compares no hash and asks
+  no other service. Each is null when the record does not carry it. Repository content.
+type: object
+additionalProperties: false
+required: [source, activation, revision, governanceFingerprint, sourceFingerprint, pack, lifecyclePack, sha256]
+properties:
+  source:
+    type: [string, 'null']
+    description: What supplied the definition, as recorded (for a Mission, such as `charter`, `project` or `supplied`).
+  activation:
+    type: [string, 'null']
+    description: The governance activation the definition was taken from, as recorded.
+  revision:
+    type: [string, 'null']
+    description: The revision of that activation, as recorded. Not a commit of this repository.
+  governanceFingerprint:
+    type: [string, 'null']
+    description: The fingerprint of the governance the definition was taken under, as recorded.
+  sourceFingerprint:
+    type: [string, 'null']
+    description: The fingerprint of the definition's source, as recorded.
+  pack:
+    type: [string, 'null']
+    description: The pack that supplied the definition, as recorded.
+  lifecyclePack:
+    type: [string, 'null']
+    description: The pack that supplied the definition's lifecycle, as recorded.
+  sha256:
+    type: [string, 'null']
+    description: The hash recorded for the definition. Not computed and not compared by this service.

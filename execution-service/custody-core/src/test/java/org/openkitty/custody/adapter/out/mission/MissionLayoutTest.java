@@ -18,7 +18,11 @@ class MissionLayoutTest {
     for (int i = 0; i < keysAndPatterns.length; i += 2) {
       yaml.append("- artifact_key: ").append(keysAndPatterns[i]).append("\n  path_pattern: '").append(keysAndPatterns[i + 1]).append("'\n");
     }
-    return DeclaredArtefacts.read(yaml.toString().getBytes(StandardCharsets.UTF_8));
+    return read(yaml.toString());
+  }
+
+  private static Kinds read(String yaml) {
+    return DeclaredArtefacts.read(yaml.getBytes(StandardCharsets.UTF_8)).map(Kinds.class::cast).orElse(Kinds.NONE);
   }
 
   @Test
@@ -50,9 +54,9 @@ class MissionLayoutTest {
   @Test
   void aMalformedDefinitionDeclaresNothingAndFailsNothing() {
     String declared = "expected_output_artifacts:\n- artifact_key: spec\n  path_pattern: spec.md\n";
-    assertThat(DeclaredArtefacts.read((declared + "steps: &loop\n- *loop\n").getBytes(StandardCharsets.UTF_8)).kindOf("spec.md")).contains("spec");
+    assertThat(read(declared + "steps: &loop\n- *loop\n").kindOf("spec.md")).contains("spec");
     for (String value : List.of("!!int abc", "!!float abc", "!!timestamp abc", "!!binary '*'", "!!set [a]", "[")) {
-      assertThat(DeclaredArtefacts.read((declared + "order: " + value + "\n").getBytes(StandardCharsets.UTF_8)).kindOf("spec.md")).as(value).isEmpty();
+      assertThat(read(declared + "order: " + value + "\n").kindOf("spec.md")).as(value).isEmpty();
     }
   }
 
