@@ -156,7 +156,7 @@ def _read_tier(path: Path) -> dict[str, str]:
 
     Absent -> continue (empty dict, C-LDR-3) -- logged at DEBUG, not warned:
     having no ``.kitty.env`` yet is the default state for almost every
-    existing project (before the WP04 provision migration creates one), so a
+    project (no command creates one), so a
     user-visible ``UserWarning`` on every single CLI invocation would be pure
     noise, and -- concretely -- breaks the clean-stderr-on-import contract
     ``tests/specify_cli/bootstrap/test_env_file_loader.py``'s

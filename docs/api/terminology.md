@@ -3,7 +3,7 @@ title: Terminology Reference
 description: Terminology reference for Spec Kitty. Clear vocabulary definitions for missions, work packages, lanes, charters, and status event logs.
 doc_status: active
 kind: Reference
-updated: '2026-06-13T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - migrations/mission-id-canonical-identity
 ---
@@ -23,7 +23,7 @@ This document defines the **target-state** canonical terminology for Spec Kitty'
 |------|-----------|----------------|---------------|
 | **Project** | External collaboration grouping of one or more repositories under a shared identity. A project may span multiple repositories and exists independent of any single Git checkout. Nothing in open-core assigns one (the hosted service that did was removed in #6164). | `project_uuid` (optional, externally assigned) | "Bind this repository to a project" |
 | **Repository** | Local Git resource (one `.git` directory) that holds mission artifacts, source code, and `.kittify/` configuration. Multiple checkouts (worktrees) of the same repository share one repository identity. | `repository_uuid` (stable, locally minted) | "Initialize a new repository" |
-| **Build** | One checkout or worktree of one repository. Each build has its own working tree, `.kittify/` state snapshot, and execution context. Builds are ephemeral relative to the repository they belong to. | `build_id` (per worktree) | "This build is running lane-a" |
+| **Build** | One checkout or worktree of one repository. Each build has its own working tree, `.kittify/` state snapshot, and execution context. Builds are ephemeral relative to the repository they belong to. | None (`build_id` is retired, #7907) | "This build is running lane-a" |
 
 ---
 
@@ -39,8 +39,7 @@ This document defines the **target-state** canonical terminology for Spec Kitty'
 | `mid8` | Mission | First 8 characters of `mission_id`. Short disambiguator used in branch and worktree names. | Derived from `mission_id` | New in mission 083 |
 | `mission_slug` | Mission | Human-readable kebab slug (e.g. `auth-system`). Used in directory names and as a convenience selector. | Mutable in principle; stable in practice | Pre-083 slugs embedded a `NNN-` numeric prefix; that prefix is display-only as of mission 083 |
 | `mission_number` | Mission | **Display-only** numeric prefix (`int \| None`). `null` pre-merge, assigned at merge time via `max(existing)+1` inside the merge-state lock. Never used for identity, routing, or locking. | Assigned once at merge time | Was canonical identity pre-mission-083 |
-| `build_id` | Build | Per-checkout/worktree identity, unique per working tree. | Stable per worktree | No change -- already correctly scoped |
-| `node_id` | Machine | Stable machine fingerprint (12-char hex). | Stable per host | No change -- already correctly scoped |
+| `build_id`, `node_id` | Build, machine | Retired (#7907): nothing read them, and they were derived from one person's machine. `spec-kitty upgrade` removes them from `.kittify/config.yaml`. | No longer made | Retired after mission 081 |
 
 See the [mission identity migration runbook](../migrations/mission-id-canonical-identity.md) for the operator upgrade path and ADR 2026-04-09-1 for the design rationale.
 
@@ -136,7 +135,7 @@ Is the thing you're naming...
 +-- The local .git directory?
 |   +-- Use "repository" / repo_root / repository_uuid
 +-- A specific checkout or worktree?
-|   +-- Use "build" / build_id
+|   +-- Use "build" (it has no identity field)
 +-- An external collaboration group?
 |   +-- Use "project" / project_uuid
 +-- A Jira/Linear/GitHub workspace?
@@ -165,4 +164,4 @@ Mission 081 established canonical definitions and identified naming drift. The r
 | `ProjectIdentity` | `RepositoryIdentity` | The identity class represents a repository |
 | "project" (meaning local Git resource) | "repository" | Reserved "project" for an external collaboration grouping |
 
-Fields that are **unchanged**: `repo_slug`, `build_id`, `node_id`, `project_uuid` (when used for an actual external binding).
+Fields that are **unchanged**: `repo_slug`, `project_uuid` (when used for an actual external binding).

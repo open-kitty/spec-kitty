@@ -601,8 +601,9 @@ _Decision Moment ledger for interview questions._
 │                                               canceled (required)            │
 │                                               [required]                     │
 │    --resolved-by                      <str>   Identity of canceling party    │
-│    --actor                            <str>   Identity of the acting agent   │
-│                                               [default: cli]                 │
+│    --actor                            <str>   Who is recorded (default: the  │
+│                                               agent it runs in, else         │
+│                                               SPEC_KITTY_OPERATOR)           │
 │    --dry-run                                  Validate without writing       │
 │    --json                --no-json            Output JSON (default true)     │
 │                                               [default: json]                │
@@ -633,8 +634,9 @@ _Decision Moment ledger for interview questions._
 │                                               deferred (required)            │
 │                                               [required]                     │
 │    --resolved-by                      <str>   Identity of deferring party    │
-│    --actor                            <str>   Identity of the acting agent   │
-│                                               [default: cli]                 │
+│    --actor                            <str>   Who is recorded (default: the  │
+│                                               agent it runs in, else         │
+│                                               SPEC_KITTY_OPERATOR)           │
 │    --dry-run                                  Validate without writing       │
 │    --json                --no-json            Output JSON (default true)     │
 │                                               [default: json]                │
@@ -697,8 +699,9 @@ _Decision Moment ledger for interview questions._
 │                                               unavailable)                   │
 │    --options                          <str>   Candidate answers as a JSON    │
 │                                               array string                   │
-│    --actor                            <str>   Identity of the opening actor  │
-│                                               [default: cli]                 │
+│    --actor                            <str>   Who is recorded (default: the  │
+│                                               agent it runs in, else         │
+│                                               SPEC_KITTY_OPERATOR)           │
 │    --dry-run                                  Validate without writing       │
 │    --json                --no-json            Output JSON (default true)     │
 │                                               [default: json]                │
@@ -755,8 +758,9 @@ _Decision Moment ledger for interview questions._
 │    --other-answer                             True if answer is a write-in   │
 │    --rationale                        <str>   Explanation of the choice      │
 │    --resolved-by                      <str>   Identity of resolver           │
-│    --actor                            <str>   Identity of the acting agent   │
-│                                               [default: cli]                 │
+│    --actor                            <str>   Who is recorded (default: the  │
+│                                               agent it runs in, else         │
+│                                               SPEC_KITTY_OPERATOR)           │
 │    --dry-run                                  Validate without writing       │
 │    --json                --no-json            Output JSON (default true)     │
 │                                               [default: json]                │
@@ -1985,8 +1989,8 @@ _Task workflow commands for AI agents_
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ *  --reason           <str>  Why its work stops, or goes on [required]       │
 │    --mission          <str>  Mission slug                                    │
-│    --actor            <str>  Who decides; defaults to the user               │
-│                              [default: user]                                 │
+│    --actor            <str>  Who decides (default: the agent it runs in,     │
+│                              else SPEC_KITTY_OPERATOR)                       │
 │    --resume                  Take the work of a discontinued work package up │
 │                              again                                           │
 │    --json                    Output JSON format                              │
@@ -2124,8 +2128,10 @@ _Task workflow commands for AI agents_
      # When IDs repeat across work packages:
      spec-kitty agent tasks mark-status T001 --wp WP02 --status skipped
 
-     # Naming the agent that did the work, profile included (default tool: user):
-     spec-kitty agent tasks mark-status T001 --status done --agent claude::java-jenny
+     # Naming the agent that did the work, profile included (default tool:
+ user):
+     spec-kitty agent tasks mark-status T001 --status done --agent
+ claude::java-jenny
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    task_ids      <str>  Task ID(s) - space-separated (e.g., T001 T002      │
@@ -2204,8 +2210,13 @@ _Task workflow commands for AI agents_
 │ *    task_id      <str>  Task ID (e.g., WP01) [required]                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --to                                         <str>   Target lane          │
-│                                                         (planned/claimed/in… │
+│ *  --to                                         <str>   Target state, one    │
+│                                                         the Mission's        │
+│                                                         recorded work        │
+│                                                         package lifecycle    │
+│                                                         declares (an unknown │
+│                                                         name is refused with │
+│                                                         the list)            │
 │                                                         [required]           │
 │    --mission                                    <str>   Mission slug         │
 │    --agent,--actor                              <str>   Agent name (alias:   │
@@ -2264,7 +2275,11 @@ _Task workflow commands for AI agents_
 │                                                         and                  │
 │                                                         in_review->in_progr… │
 │                                                         the move is refused  │
-│                                                         without it. On --to  │
+│                                                         without it.          │
+│                                                         approved->in_progre… │
+│                                                         records it as the    │
+│                                                         review the move      │
+│                                                         cites. On --to       │
 │                                                         approved/done its    │
 │                                                         content is recorded  │
 │                                                         when the move writes │

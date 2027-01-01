@@ -6,6 +6,9 @@
 .kittify/missions/
 .kittify/scripts/
 
+# One person's own settings; may hold secrets
+.kittify/.kitty.env
+
 # Agent command directories (generated from templates, not source)
 .claude/
 .codex/

@@ -3,7 +3,7 @@ title: Upgrade an existing Spec Kitty project
 description: Bring an existing project to the installed Spec Kitty release with one command, and review what it changed.
 doc_status: active
 kind: How-To
-updated: '2026-12-31T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - guides/how-to/installation/install-and-upgrade
 - guides/how-to/installation/uninstall
@@ -60,6 +60,7 @@ The step:
 2. Brings `.gitignore` and `.gitattributes` to what a new project gets. Whole-folder ignore lines an earlier Spec Kitty wrote (`.claude/`, `.agents/skills/`, ...) are replaced by lines for Spec Kitty's generated files only; every line Spec Kitty cannot recognize as its own is kept. The command lists files that git now shows.
 3. Removes files earlier releases generated and this one does not (agent profile copies, the `charter` command skill), where a manifest proves Spec Kitty wrote the bytes on disk. Generated `spec-kitty.*` command files inside the project are moved to `.kittify/backups/project-command-files/`.
 4. Refreshes the generated skills and agent files (`AGENTS.md`, `.claude/CLAUDE.md`) of the configured agents, in the project and in your home agent folders.
+   It also removes values about one person's computer that an earlier release put in shared files: `node_id` and `build_id` in `.kittify/config.yaml`, and the Python version and platform in `.kittify/metadata.yaml`. The project's `uuid` in `.kittify/config.yaml` is never changed.
 5. Records the release (and, where it is missing, the project schema) in `.kittify/metadata.yaml`. This is the last write: a run that could not finish does not record the release.
 6. Installs this clone's merge-driver settings.
 7. On the run that brings the project across from an earlier release, says once how many Missions that release created: this release keeps them as an archive, and any still open must be finished with 3.2.7 or started again. It names none of them. It also names files this release no longer reads. Nothing is changed in either.

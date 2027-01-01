@@ -198,7 +198,7 @@ def load_project_path_conventions(repo_root: Path, *, mission_type: str | None =
     """Return the validated project ``path_conventions`` override (empty when absent).
 
     Reads ONLY the ``project.path_conventions`` subkey — never the whole ``project:`` block, which
-    carries identity fields (``uuid``/``slug``/``node_id``/``build_id``) that must not be rejected (C-011).
+    carries identity fields (``uuid``/``slug``, and ``node_id``/``build_id`` from an earlier release) that must not be rejected (C-011).
     Remap-only: an artifact-routed key (``deliverables``) is warned-and-ignored (C-010), flat or per-type;
     filtering to keys a given mission actually declares happens at the merge site in
     ``validate_mission_paths``.
