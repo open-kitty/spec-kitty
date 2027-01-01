@@ -130,10 +130,23 @@ _BRANCH_META_UNREADABLE_CODE = "COORDINATION_BRANCH_META_UNREADABLE"
 _BRANCH_SCAN_NOT_PERFORMED_CODE = "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"
 #: #8841: the service could not read a local Mission branch in full; a Mission only it holds is not reported.
 _BRANCH_SCAN_INCOMPLETE_CODE = "COORDINATION_BRANCH_SCAN_INCOMPLETE"
-_BRANCH_SCAN_REMEDY = (
-    "Start a custody service for this repository (`custody start`, from `execution-service/tools`), or "
-    "address a running one with SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, then run "
+#: One remedy per cause (:func:`_branch_scan_remedy`), each followed by the manual route.
+_ADDRESSED_SERVICE_REMEDY = (
+    "Correct SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, or unset them to use a service that "
+    "runs for this repository, then run `spec-kitty doctor coordination` again."
+)
+_NO_SERVICE_REMEDY = (
+    "Start a custody service for this repository with `execution-service/tools/custody start <repo-root>` from a "
+    "checkout of open-kitty/spec-kitty (it needs a built jar, see `execution-service/tools/install-local.sh`, and "
+    "Java 25), or address a running one with SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, then run "
     "`spec-kitty doctor coordination` again."
+)
+_BAD_ANSWER_REMEDY = (
+    "The custody service answered with an error or outside its contract: check its log or restart it, then run `spec-kitty doctor coordination` again."
+)
+_MANUAL_WORKTREE_ROUTE = (
+    " To restore one Mission by hand, run from the repository root: `git worktree add .worktrees/<slug>-coord <branch>` "
+    "(<slug> is the Mission's directory name, <branch> its Mission branch)."
 )
 
 
@@ -1027,6 +1040,19 @@ def _branch_only_warning(branch: str, handle: str, error: str) -> DoctorFinding:
     )
 
 
+def _branch_scan_remedy(error: CustodyError) -> str:
+    """What to do about a scan that was not performed, by what stopped it (#8841)."""
+    from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CustodyError
+
+    if error.error_code != CustodyError.UNAVAILABLE:
+        remedy = _BAD_ANSWER_REMEDY
+    elif os.environ.get(CUSTODY_ADDRESS_ENV[0]):
+        remedy = _ADDRESSED_SERVICE_REMEDY
+    else:
+        remedy = _NO_SERVICE_REMEDY
+    return remedy + _MANUAL_WORKTREE_ROUTE
+
+
 def _branch_scan_not_performed(error: CustodyError) -> DoctorFinding:
     """The custody service did not answer: the Missions only a Mission branch holds were not looked for."""
     return DoctorFinding(
@@ -1035,7 +1061,7 @@ def _branch_scan_not_performed(error: CustodyError) -> DoctorFinding:
             "The scan for Missions that only a Mission branch holds was NOT performed: "
             f"{error.args[0]} ({error.error_code}). Such a Mission is not reported and not repaired by this run."
         ),
-        next_step=_BRANCH_SCAN_REMEDY,
+        next_step=_branch_scan_remedy(error),
         error_code=_BRANCH_SCAN_NOT_PERFORMED_CODE,
         extra={"custody_code": error.error_code},
     )
