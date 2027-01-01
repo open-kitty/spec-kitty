@@ -14,7 +14,8 @@
 #                  (src/kernel/service_pin.py), a consuming command's module
 #                  (_coordination_doctor.py; mission_setup_plan.py and spec_commit_cmd.py with the
 #                  commit router and the custody recorder) or a custody test changed. The journeys start the
-#                  candidate jar themselves and need no pinned service.
+#                  candidate jar themselves; one that runs a whole Mission
+#                  also uses the pinned Events services, which the job fetches.
 #                  A skipped journey fails the job: here the jar and Java 25 are present, so a skip
 #                  means the journey did not run.
 #
@@ -187,6 +188,9 @@ jobs:
           python-version: '3.12'
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
+      # A journey that runs a whole Mission records its work in the real Events services.
+      - name: Sync the pinned services and their extras
+        uses: ./.github/actions/sync-services
       - name: Run Core's journeys against the candidate jar
         shell: bash
         env:
