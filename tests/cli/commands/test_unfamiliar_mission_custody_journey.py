@@ -159,19 +159,22 @@ def test_an_unfamiliar_mission_type_runs_from_supply_to_landing(workshop: _Works
     assert [path for path in dirty(workshop.repo) if not path.startswith("kitty-ops/")] == []
 
 
-def test_a_batch_with_one_of_cores_own_records_is_not_sent_to_custody(workshop: _Workshop, request: pytest.FixtureRequest) -> None:
-    """``meta.json`` beside a document is one commit with two purposes: git makes it, and the user is told."""
+@pytest.mark.parametrize("workshop", ["git"], indirect=True)
+def test_a_batch_that_holds_more_than_documents_is_not_sent_to_custody(workshop: _Workshop) -> None:
+    """``meta.json`` or an ordinary project file beside a document: git makes the commit, and the user is told. No service is asked."""
     _create(workshop)
+    workshop.env[WRITES_ENV] = "1"
     meta = workshop.repo / "kitty-specs" / workshop.slug / "meta.json"
     meta.write_text(meta.read_text(encoding="utf-8").replace('"viola"', '"viola d\'amore"'), encoding="utf-8")
     agreement = workshop.write("agreement.adoc", "= Treatment agreement\n")
+    (workshop.repo / "opening-hours.md").write_text("# Opening hours\n", encoding="utf-8")
+    batch = (agreement, str(meta.relative_to(workshop.repo)), "opening-hours.md")
 
-    proc = run_sk(workshop.repo, workshop.env, "spec-commit", agreement, str(meta.relative_to(workshop.repo)), "--mission", workshop.slug, "-m", "Both", "--json")
+    proc = run_sk(workshop.repo, workshop.env, "spec-commit", *batch, "--mission", workshop.slug, "-m", "All", "--json")
 
-    assert proc.returncode == 0, flat(proc)[-2000:]
     assert json_of(proc)["committed"] is True
     assert "Recorded-By" not in git(workshop.repo, "show", "-s", "--format=%B", "HEAD")
-    assert ("committed with git, not through the custody service: meta.json" in flat(proc)) is ("custody" in request.node.callspec.id)
+    assert "goes through git, not the custody service" in flat(proc) and "meta.json, opening-hours.md" in flat(proc)
 
 
 @pytest.mark.parametrize("workshop", ["git"], indirect=True)

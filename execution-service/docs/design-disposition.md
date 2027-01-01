@@ -344,19 +344,25 @@ branch checked out.
 **Both directions of Wayfinder Q6 are served**, and neither is chosen over the
 other. Inline content is the direction in which performers write *through*
 custody. `fromWorkspace` is the direction in which a performer writes in a
-working place and custody *ingests* what it wrote. Which of the two Core's
-performers use is not decided here.
+working place and custody *ingests* what it wrote. Core hands the text over
+inline.
 
 **Ahead of the candidate design.** Wayfinder's
 [candidate design](https://github.com/open-kitty/wayfinder/blob/main/docs/design/execution-domain-and-undertaking-custody.md)
 advises that custody stay read-only first (R5) and leaves open whether it
-ingests what performers write or they write through it (Q6). Since 1 January
-2027 one Core command writes through it: `setup-plan`, for `plan.md`, opt-in and
-landed at the Operator's direction. There the performer still writes the file in
-its checkout; Core reads it and hands the text over, so it is neither direction
-in full. That settles this one document while the setting is on. R5 and Q6 stay
-open for everything else, and are due before writes become a default or a second
-document moves.
+ingests what performers write or they write through it (Q6). On 1 January 2027
+the Operator, who holds the Architect role, ruled for Core:
+
+> For documents/artefacts pertaining to undertaking governance ( spec.md /
+> plan.md / workpackage descriptions , .... ) -> route through custody. Regular
+> FS commands should stay regular FS commands for now, unless there is a good
+> reason not to do this.
+
+Two Core commands write through custody so far, both opt-in: `setup-plan`
+(`plan.md`) and `spec-commit` (the Mission documents it is given). The performer
+still writes the file in its checkout, and Core hands the text over. Whether
+this becomes the default is not decided. Wayfinder does not record the ruling
+yet.
 
 **What custody enforces, and what it leaves.**
 
@@ -553,8 +559,8 @@ commit with `git` under any name already.
 **Considered and not chosen.**
 
 - *Stay read-only for now*, as R5 advises. It leaves Core's commit router the
-  only writer. Not followed for `plan.md` when the user opts in, and open
-  otherwise; see "Ahead of the candidate design" above.
+  only writer. Not followed for governance documents, by the ruling above, and
+  today only when the user opts in; see "Ahead of the candidate design" above.
 - *The service chooses the destination from the undertaking's record* (its
   `mission_branch`, or the current source of D9). Rejected: on which branch an
   artefact belongs is not declared by any definition (D16); Core decides it in
@@ -652,8 +658,8 @@ actor, deletion of an artefact, Governed Operation records (Wayfinder Q9).
   history at the next request. An earlier version of this page said they could
   stay stale until a restart; that was true of the first implementation and is
   not of this one. **Partial clones** are not supported (above).
-- **Writes are used by one Core command**, `setup-plan`, and only when the user
-  opts in (`SPEC_KITTY_CUSTODY_WRITES=1`). Core passes its protected branches at
+- **Writes are used by two Core commands**, `setup-plan` and `spec-commit`, and
+  only when the user opts in (`SPEC_KITTY_CUSTODY_WRITES=1`). Core passes its protected branches at
   launch.
 - **Core as a consumer.** Not migrated in this increment. See
   [next extractions](./next-extractions.md).

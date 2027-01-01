@@ -33,12 +33,10 @@ from specify_cli.services.custody import STOP_COMMAND, WRITES_ENV, CustodyError,
 if TYPE_CHECKING:
     from mission_runtime import CommitTarget, OwnedCheckout
 
-__all__ = ["CustodyRecordRefused", "RecordedDocuments", "mission_records_among", "record_documents"]
+__all__ = ["CustodyRecordRefused", "RecordedDocuments", "files_outside_missions", "mission_records_among", "record_documents"]
 
-#: What Core itself writes in a Mission's directory to run it. The service refuses to write these: they are
-#: records of the undertaking, not documents its performers author (MissionLayout.notWritable).
-_MISSION_RECORDS = ("meta.json", "lanes.json")
-_RECORDED_DEFINITION = "mission-type"
+#: The service takes a message of one line, up to this many characters (RevisionRequest).
+_MESSAGE_LIMIT = 200
 _COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg")
 #: ``git var GIT_AUTHOR_IDENT``: ``Name <email> <epoch> <zone>``.
 _IDENT = re.compile(r"(?P<name>.+) <(?P<email>[^<>]+)> \d+ [+-]\d{4}")
@@ -147,22 +145,34 @@ def _mission_documents(relatives: Sequence[str]) -> tuple[str, tuple[str, ...]]:
     return directories.pop(), tuple(parts[2] for parts in split)
 
 
+def _within_mission(file: Path) -> tuple[str, ...] | None:
+    """The path of *file* inside its Mission's directory; ``None`` for a file that is in none."""
+    from specify_cli.core.constants import KITTY_SPECS_DIR
+
+    parts = file.parts
+    if KITTY_SPECS_DIR not in parts:
+        return None
+    return parts[len(parts) - parts[::-1].index(KITTY_SPECS_DIR) + 1 :] or None
+
+
+def files_outside_missions(files: Sequence[Path]) -> tuple[str, ...]:
+    """The names of those *files* that are in no Mission's directory: ordinary files, which custody does not keep."""
+    return tuple(file.name for file in files if _within_mission(file) is None)
+
+
 def mission_records_among(files: Sequence[Path]) -> tuple[str, ...]:
     """Those of *files* that are Core's own records of a Mission, by their path in its directory; the rest are documents.
 
-    Which *documents* a Mission has is its Mission Type's business, so nothing here names one.
+    What Core itself writes in a Mission's directory to run it. The service refuses to write these: they are
+    records of the undertaking, not documents its performers author (MissionLayout.notWritable). Which
+    *documents* a Mission has is its Mission Type's business, so nothing here names one.
     """
-    from specify_cli.core.constants import KITTY_SPECS_DIR
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+    from specify_cli.lanes.persistence import LANES_FILENAME
+    from specify_cli.mission_metadata import META_FILENAME
 
-    records = []
-    for file in files:
-        parts = file.parts
-        if KITTY_SPECS_DIR not in parts:
-            continue
-        within = parts[len(parts) - parts[::-1].index(KITTY_SPECS_DIR) + 1 :]
-        if "/".join(within) in _MISSION_RECORDS or within[:1] == (_RECORDED_DEFINITION,):
-            records.append("/".join(within))
-    return tuple(records)
+    inside = [within for file in files if (within := _within_mission(file)) is not None]
+    return tuple("/".join(within) for within in inside if within in ((META_FILENAME,), (LANES_FILENAME,)) or within[0] == FROZEN_DEFINITION_DIRNAME)
 
 
 def _undertaking_id(mission_dir: Path, branch: str) -> str:
@@ -253,6 +263,8 @@ def record_documents(
     relatives = preflight_commit(repo_root=repo_root, worktree_root=worktree_root, target=target, message=message, paths=paths, owned=owned)
     try:
         directory, documents = _mission_documents(relatives)
+        if len(message.splitlines()) != 1 or len(message) > _MESSAGE_LIMIT:
+            raise _unsupported(f"the service takes a commit message of one line and at most {_MESSAGE_LIMIT} characters")
         _refuse_excepted_branch(owned.repository_root if owned is not None else repo_root, target.ref)
         _refuse_signing(worktree_root)
         _refuse_commit_hooks(worktree_root)

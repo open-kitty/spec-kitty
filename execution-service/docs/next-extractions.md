@@ -12,7 +12,8 @@ audience: maintainers of Core
 The first increment serves an outside consumer. It is remediation of Core only
 once Core reads through it and the displaced paths are retired
 ([retirement order](https://github.com/open-kitty/wayfinder/blob/main/docs/context/architect-clarifications-2026-12-29-retirement-compatibility-reachability.md)).
-One Core command uses it so far, `doctor coordination` (step 2). Where the service has built its side of a step, the
+Three Core commands use it so far: `doctor coordination` reads (step 2); `setup-plan` and
+`spec-commit` can write, opt-in (step 4). Where the service has built its side of a step, the
 step says so. Source references are to Core `main` at `5c23e14b39`.
 
 ## Steps, in a workable order
@@ -64,7 +65,7 @@ step says so. Source references are to Core `main` at `5c23e14b39`.
    replacement) read by identity and revision instead of resolving a surface
    and opening a file.
 4. **Then, and only with a write design, publication.** Core's commit router
-   stays the custodian of writes (Wayfinder R5, Q6) until a caller moves.
+   stays the custodian of writes unless the user opts in.
 
    *1 January 2027:* the write design exists (design disposition, D17) and
    the service implements it behind `--writes`: one commit on a local branch
@@ -98,8 +99,7 @@ exactly one authored document and nothing beside it, which is why it is first.
   these first, unchanged.
 - **Custody does** the revision check, the commit, the compare-and-swap of the branch
   and the checkouts that hold it. Core hands the text over inline.
-  The performer still writes the file in its checkout, so this settles Wayfinder Q6 for
-  no other document.
+  The performer still writes the file in its checkout.
 - **Nothing falls back to git.** A refusal leaves the branch and the file as they were
   and carries the service's code. When the answer is lost, Core says the outcome is
   unknown, and when the checkout was left behind, how to bring it along first.
@@ -121,8 +121,23 @@ when signing and hooks have an answer.
 the author's definition asks for, so this is the route that knows no methodology;
 `setup-plan` stays tied to `plan.md` because that command is. Core tells its own records
 from documents (`mission_records_among`: `meta.json`, `lanes.json`, `mission-type/`) and
-names no document. A batch that holds a record stays one git commit, and the command
-says so. The software-dev specify step is such a batch.
+names no document. A batch that holds a record, or a file outside the Mission's directory,
+stays one git commit, and the command says so. The software-dev specify step is such a batch.
+
+### Which documents, and what is next
+
+The Operator's ruling of 1 January 2027 ([design disposition](./design-disposition.md), D17):
+documents that belong to an undertaking's governance go through custody, such as `spec.md`,
+`plan.md` and the work package descriptions; ordinary file commands stay ordinary unless there
+is a good reason. So next are:
+
+1. `spec.md` of the software-dev type, which needs a commit of its own (below);
+2. `tasks.md` and the work package files, which `finalize-tasks` commits with `lanes.json` and
+   `meta.json` in one batch.
+
+Not settled by it: whether a Mission file that is no governance document, such as
+`decisions/index.json` or a report, belongs in custody. `spec-commit` sends such a file today
+when it is asked to commit it.
 
 ### What Core's commit calls are for
 
@@ -131,7 +146,7 @@ sorts their callers by what the commit is for; only the first row is custody.
 
 | Purpose | Callers | What it means for custody |
 |---|---|---|
-| Artefact custody and revision recording | `setup-plan` (`plan.md`); the analysis report (`record-analysis`, `report_transaction`); the retrospective record (`retrospect`, `_end_of_run_commit`); `write_seam` for documents | Candidates. `plan.md` moved first; the report is next, it is one document |
+| Artefact custody and revision recording | `setup-plan` (`plan.md`); the analysis report (`record-analysis`, `report_transaction`); the retrospective record (`retrospect`, `_end_of_run_commit`); `write_seam` for documents | `plan.md` moved first. Reports and retrospectives are not settled by the ruling |
 | Undertaking placement and branch selection | the routing inside `commit_for_mission`; `topology_settlement`; the scaffold commit of `mission create` | Stays in Core; custody takes the branch from its caller |
 | Workspace preparation | `move-task` committing a lane's deliverables; the baseline test capture before a review | Code and run output, not documents; stays |
 | Operational progression | the claim commit of `implement`; `next` in an owned checkout; the verdict revert; `decision`; acceptance records in `meta.json`; the lane pin; `kitty-ops/` records | Belongs with Events and coordination. Not to be moved to custody as it is |
@@ -157,7 +172,9 @@ read from the definition the Mission recorded, at the revision asked for.
 
 **Core needed this much**, all of it a claim that was untrue for such a type: `mission create`
 reported a `spec.md` that was not there, advised `/spec-kitty.specify`, and wrote a
-`SpecifyStarted` row into the Mission's history.
+`SpecifyStarted` row into the Mission's history. The duplicate check looked only for a
+committed `spec.md`; it now looks for any committed document. In the custody run
+`finalize-tasks` still commits the work files with git.
 
 **Which revision applies.** The Mission keeps the definition, prompts and templates it
 recorded at its creation; a later pack release does not change them, and the service

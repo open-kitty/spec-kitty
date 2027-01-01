@@ -12,8 +12,8 @@
 #                  SPEC_KITTY_CUSTODY_JAR). No released or pinned build is needed. It runs when the
 #                  service (its contract included), Core's service clients, its service pins
 #                  (src/kernel/service_pin.py), a consuming command's module
-#                  (_coordination_doctor.py; mission_setup_plan.py with the commit router and
-#                  the custody recorder) or a custody test changed. The journeys start the
+#                  (_coordination_doctor.py; mission_setup_plan.py and spec_commit_cmd.py with the
+#                  commit router and the custody recorder) or a custody test changed. The journeys start the
 #                  candidate jar themselves and need no pinned service.
 #                  A skipped journey fails the job: here the jar and Java 25 are present, so a skip
 #                  means the journey did not run.
@@ -43,6 +43,7 @@ on:
       - 'src/specify_cli/coordination/custody_recorder.py'
       - 'src/specify_cli/coordination/commit_router.py'
       - 'src/specify_cli/cli/commands/agent/mission_setup_plan.py'
+      - 'src/specify_cli/cli/commands/spec_commit_cmd.py'
       - 'src/kernel/service_pin.py'
       - 'tests/**/*custody*'
   push:
@@ -58,6 +59,7 @@ on:
       - 'src/specify_cli/coordination/custody_recorder.py'
       - 'src/specify_cli/coordination/commit_router.py'
       - 'src/specify_cli/cli/commands/agent/mission_setup_plan.py'
+      - 'src/specify_cli/cli/commands/spec_commit_cmd.py'
       - 'src/kernel/service_pin.py'
       - 'tests/**/*custody*'
 

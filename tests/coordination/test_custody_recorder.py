@@ -390,6 +390,14 @@ def test_only_cores_own_records_are_told_from_documents(name: str, record: bool)
     assert mission_records_among([Path("/repo/kitty-specs") / SLUG / name]) == ((name,) if record else ())
 
 
+@pytest.mark.parametrize("message", ["Subject\n\nBody.", "x" * 201])
+def test_a_message_the_service_does_not_take_is_refused_with_the_way_out(scene: Scene, message: str) -> None:
+    with pytest.raises(CustodyRecordRefused, match="one line and at most 200 characters; unset") as refused:
+        record_documents(repo_root=scene.root, worktree_root=scene.root, target=CommitTarget(ref=BRANCH), message=message, paths=(scene.root / PLAN,))
+    assert refused.value.error_code == CustodyRecordRefused.UNSUPPORTED
+    assert scene.service.requests == []
+
+
 def test_a_branch_without_the_missions_record_is_named_as_that_not_as_a_missing_identity(scene: Scene) -> None:
     """A separate coordination branch holds Mission files and no ``meta.json``."""
     _git(scene.root, "rm", "-q", f"kitty-specs/{SLUG}/meta.json")
