@@ -1086,7 +1086,8 @@ def _incomplete_branches_warning(incomplete_refs: tuple[str, ...]) -> DoctorFind
         severity="warning",
         message=(
             "The custody service could not read these Mission branches in full (a damaged ref, an unreadable tip, "
-            f"or a meta.json it cannot understand): {', '.join(branches)}. A Mission only such a branch holds is not reported."
+            f"or a meta.json it cannot understand): {', '.join(branches)}. A Mission only such a branch holds is not reported. "
+            "One unreadable record that every branch inherited can be the cause."
         ),
         next_step=(
             "Inspect a branch with `git ls-tree -r <branch> -- kitty-specs`, and a record with `git show <branch>:kitty-specs/<mission directory>/meta.json`."
