@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
@@ -32,6 +33,7 @@ class ProcessTest {
   @TempDir Path temp;
 
   @Test
+  @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // a pipe nobody writes to would hang it
   void theEnvironmentConfiguresNothingAndSigtermEndsTheProcessWithExit0OnceTheRevisionBeingRecordedIs() throws Exception {
     Path root = Files.createDirectory(temp.resolve("repo"));
     String id = GitFixture.ulid(1);
