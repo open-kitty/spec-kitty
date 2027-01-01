@@ -111,7 +111,7 @@ public final class CustodyException extends RuntimeException {
         Code.DRAFT_CONFLICT,
         null,
         "a working place that has the branch checked out holds a draft of an artefact this revision changes (a working file or a staged entry that is neither the"
-            + " previous content nor the new); nothing was written. Publish the draft (fromWorkspace), or send the request again with onDraft: leave, knowing that"
+            + " previous content nor the new); nothing was written. Publish the draft (fromWorkspace, which needs --working-drafts), or send the request again with onDraft: leave, knowing that"
             + " committing in that working place afterwards can put the draft over what was recorded",
         null,
         List.of(),
