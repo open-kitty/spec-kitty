@@ -231,8 +231,9 @@ def test_run_coordination_health_clean_exit(monkeypatch: pytest.MonkeyPatch, tmp
 def test_collect_findings_no_specs_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cd, "_check_git_version", lambda: [])
     monkeypatch.setattr(cd, "_check_tracked_worktrees_content", lambda _r: [])
-    # No kitty-specs dir → only the (stubbed-empty) repo-level checks.
-    assert cd._collect_coordination_findings(tmp_path) == []
+    # No kitty-specs dir → only the (stubbed-empty) repo-level checks, and the statement that the
+    # Missions only a Mission branch holds were not looked for (no custody service here, #8841).
+    assert [f.error_code for f in cd._collect_coordination_findings(tmp_path)] == ["COORDINATION_BRANCH_SCAN_NOT_PERFORMED"]
 
 
 # --- coord worktree head/dirty helpers ---------------------------------------
@@ -545,9 +546,15 @@ def test_run_coordination_health_mission_not_found_exits_1(monkeypatch: pytest.M
 
 
 def test_run_coordination_health_mission_not_found_json_envelope(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """`--json` unresolvable-handle emits a JSON error envelope (mission-state parity)."""
+    """`--json` unresolvable-handle emits a JSON error envelope (mission-state parity).
+
+    "Not found" needs the Missions only a Mission branch holds to have been looked for (#8841); the
+    scan is stood in for here, and ``tests/cli/commands/test_doctor_coordination_custody.py`` covers
+    the run that could not look.
+    """
     (tmp_path / "kitty-specs").mkdir()
     monkeypatch.setattr(cd, "locate_project_root", lambda: tmp_path)
+    monkeypatch.setattr(cd, "_branch_only_missions", lambda _root, _held: ([], []))
     with pytest.raises(typer.Exit) as exc:
         cd.run_coordination_health(json_output=True, mission="nope")
     assert exc.value.exit_code == 1

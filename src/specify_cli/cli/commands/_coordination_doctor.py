@@ -51,7 +51,7 @@ from . import _doctor_shared
 from ._doctor_shared import console
 
 if TYPE_CHECKING:
-    from specify_cli.missions._read_path_resolver import BranchOnlyMission
+    from specify_cli.services.custody import CustodyClient, CustodyError, Holder, UndertakingSummary
 
 # ``__all__`` lists this sibling's cross-module contract: the entrypoint +
 # ``DoctorFinding`` + the health-check helpers ``doctor.py`` re-exports, plus
@@ -125,6 +125,16 @@ _FIX_SCOPE_CONFLICT_CODE = "COORDINATION_FIX_SCOPE_CONFLICT"
 _FIX_SCOPE_CONFLICT_MESSAGE = "`--mission` and `--all-missions` cannot be combined: name one Mission, or all of them. Nothing was changed."
 #: #7552 (FR-006): a Mission branch whose ``meta.json`` could not be read.
 _BRANCH_META_UNREADABLE_CODE = "COORDINATION_BRANCH_META_UNREADABLE"
+#: #8841: the Missions only a Mission branch holds are read through the custody service. With no
+#: verified service the scan is not performed, and the run says so; nothing reads the branches instead.
+_BRANCH_SCAN_NOT_PERFORMED_CODE = "COORDINATION_BRANCH_SCAN_NOT_PERFORMED"
+#: #8841: the service could not read a local Mission branch in full; a Mission only it holds is not reported.
+_BRANCH_SCAN_INCOMPLETE_CODE = "COORDINATION_BRANCH_SCAN_INCOMPLETE"
+_BRANCH_SCAN_REMEDY = (
+    "Start a custody service for this repository (`custody start`, from `execution-service/tools`), or "
+    "address a running one with SPEC_KITTY_CUSTODY_URL and SPEC_KITTY_CUSTODY_TOKEN_FILE, then run "
+    "`spec-kitty doctor coordination` again."
+)
 
 
 def _detect_git_version() -> tuple[int, int] | None:
@@ -1006,30 +1016,148 @@ def _read_scanned_meta(mission_dir: Path) -> dict[str, object] | None:
     return meta if isinstance(meta, dict) else None
 
 
-def _branch_only_warning(found: BranchOnlyMission) -> DoctorFinding:
+def _branch_only_warning(branch: str, handle: str, error: str) -> DoctorFinding:
     """A Mission branch whose ``meta.json`` could not be read: reported, never repaired."""
     return DoctorFinding(
         severity="warning",
-        message=(
-            f"Could not read kitty-specs/{found.dir_name}/meta.json found on Mission branch "
-            f"{found.branch!r} (the branch may only have inherited this directory): {found.error}"
-        ),
-        next_step=f"Inspect it with `git show {found.branch}:kitty-specs/{found.dir_name}/meta.json`.",
+        message=f"Could not read the meta.json of Mission {handle!r} as its Mission branch {branch!r} holds it: {error}",
+        next_step=f"Inspect it with `git show {branch}:kitty-specs/<mission directory>/meta.json`.",
         error_code=_BRANCH_META_UNREADABLE_CODE,
-        extra={"branch": found.branch, "mission_dir_name": found.dir_name},
+        extra={"branch": branch, "mission_slug": handle},
     )
+
+
+def _branch_scan_not_performed(error: CustodyError) -> DoctorFinding:
+    """The custody service did not answer: the Missions only a Mission branch holds were not looked for."""
+    return DoctorFinding(
+        severity="warning",
+        message=(
+            "The scan for Missions that only a Mission branch holds was NOT performed: "
+            f"{error.args[0]} ({error.error_code}). Such a Mission is not reported and not repaired by this run."
+        ),
+        next_step=_BRANCH_SCAN_REMEDY,
+        error_code=_BRANCH_SCAN_NOT_PERFORMED_CODE,
+        extra={"custody_code": error.error_code},
+    )
+
+
+def _mission_branch_of(ref: str) -> str | None:
+    """The local Mission or coordination branch *ref* names, or ``None`` (a lane, remote-tracking or other branch)."""
+    from kernel.git import LOCAL_REFS_PREFIX
+    from specify_cli.lanes.branch_naming import mission_dir_of_branch
+
+    branch = ref.removeprefix(LOCAL_REFS_PREFIX)
+    return branch if branch != ref and mission_dir_of_branch(branch) is not None else None
+
+
+def _incomplete_branches_warning(incomplete_refs: tuple[str, ...]) -> DoctorFinding | None:
+    """The local Mission branches the custody service could not read in full, as one warning."""
+    branches = sorted(branch for branch in map(_mission_branch_of, incomplete_refs) if branch is not None)
+    if not branches:
+        return None
+    return DoctorFinding(
+        severity="warning",
+        message=(
+            "The custody service could not read these Mission branches in full (a damaged ref, an unreadable tip, "
+            f"or a meta.json it cannot understand): {', '.join(branches)}. A Mission only such a branch holds is not reported."
+        ),
+        next_step=(
+            "Inspect a branch with `git ls-tree -r <branch> -- kitty-specs`, and a record with `git show <branch>:kitty-specs/<mission directory>/meta.json`."
+        ),
+        error_code=_BRANCH_SCAN_INCOMPLETE_CODE,
+        extra={"branches": branches},
+    )
+
+
+def _owned_branch_meta(client: CustodyClient, holder: Holder, branch: str) -> dict[str, object] | None:
+    """The Mission's ``meta.json`` as *branch* holds it, when that record names *branch* as its own (FR-007).
+
+    A Mission branch contributes only the Mission whose meta names it as ``mission_branch`` or
+    ``coordination_branch``; a directory the branch merely inherited answers ``None``. An unreadable
+    record raises (:class:`CustodyError`, ``MetaDecodeError``) so the caller can report it.
+    """
+    from kernel.meta_decode import decode_meta
+
+    meta = decode_meta(client.record(holder))
+    if meta is None or branch not in (meta.get("mission_branch"), meta.get("coordination_branch")):
+        return None
+    return dict(meta)
+
+
+def _branch_only_mission(client: CustodyClient, summary: UndertakingSummary) -> tuple[_ScannedMission | None, list[DoctorFinding]]:
+    """The Mission *summary* names, read from the first local Mission branch that owns it; ``None`` when none does."""
+    from kernel.meta_decode import MetaDecodeError
+    from specify_cli.services.custody import CustodyError
+
+    warnings: list[DoctorFinding] = []
+    for holder in client.undertaking(summary).holders:
+        branch = _mission_branch_of(holder.ref)
+        if branch is None:
+            continue
+        try:
+            meta = _owned_branch_meta(client, holder, branch)
+        except (CustodyError, MetaDecodeError) as exc:
+            if isinstance(exc, CustodyError) and exc.error_code == CustodyError.UNAVAILABLE:
+                raise  # the service went away: the whole scan is incomplete, not this one record
+            warnings.append(_branch_only_warning(branch, summary.handle, str(exc.args[0]) if exc.args else type(exc).__name__))
+            continue
+        if meta is not None:
+            return _ScannedMission(meta=meta, mission_dir=None, branch_only=True), warnings
+    return None, warnings
+
+
+def _checkout_mission_ids(repo_root: Path, off_root: list[_ScannedMission]) -> frozenset[str]:
+    """The ``mission_id`` of every Mission a checkout holds: the root checkout's directories and *off_root*'s."""
+    from specify_cli.context.mission_resolver import iter_kitty_specs_children
+
+    metas = [_read_scanned_meta(child) for child in iter_kitty_specs_children(repo_root)] + [dict(m.meta) for m in off_root]
+    return frozenset(mission_id for meta in metas if meta is not None and isinstance(mission_id := meta.get("mission_id"), str))
+
+
+def _branch_only_missions(repo_root: Path, held: list[_ScannedMission]) -> tuple[list[_ScannedMission], list[DoctorFinding]]:
+    """Missions only their own local Mission branch holds, read through the custody service (#7552 FR-006, #8841).
+
+    A default Mission settled to ``lanes_with_coord`` keeps its PRIMARY partition on its topic
+    branch; once the coordination worktree is gone (``consolidate --abort``, a pruned worktree), no
+    checkout carries its directory. The custody service answers which undertakings the refs hold
+    and which refs hold each; this takes those whose ``mission_id`` no checkout holds (*held* are
+    the coordination-worktree copies already scanned) and that a local ``kitty/mission-*`` branch
+    (lane branches skipped) both holds and is named by.
+
+    With no verified service, or when it stops answering, nothing is reported as branch-only and
+    one warning says the scan was not performed. Core never reads the branches itself instead.
+    """
+    from specify_cli.services.custody import CustodyError, connect
+
+    missions: list[_ScannedMission] = []
+    warnings: list[DoctorFinding] = []
+    try:
+        client = connect(repo_root)
+        listing = client.undertakings()
+        known = _checkout_mission_ids(repo_root, held)
+        for summary in listing.items:
+            if summary.undertaking_id in known:
+                continue
+            found, unreadable = _branch_only_mission(client, summary)
+            warnings.extend(unreadable)
+            if found is not None:
+                missions.append(found)
+    except CustodyError as exc:
+        return [], [_branch_scan_not_performed(exc)]
+    incomplete = _incomplete_branches_warning(listing.incomplete_refs)
+    missions.sort(key=lambda m: str(m.meta.get("mission_slug") or ""))
+    return missions, warnings + ([incomplete] if incomplete is not None else [])
 
 
 def _off_root_missions(repo_root: Path, root_names: frozenset[str]) -> tuple[list[_ScannedMission], list[DoctorFinding]]:
     """Missions no root-checkout directory carries: coordination-worktree copies, then branch-only ones.
 
-    Both come from the placement seam (``missions._read_path_resolver``): a settled
-    default Mission's PRIMARY partition lives in its coordination worktree (FR-061),
-    and once that worktree is gone only its Mission branch carries it (FR-006).
+    A settled default Mission's PRIMARY partition lives in its coordination worktree (FR-061; read
+    through the placement seam, ``missions._read_path_resolver``), and once that worktree is gone
+    only its Mission branch carries it (FR-006; read through the custody service).
     """
     from specify_cli.missions._read_path_resolver import (
         _coord_worktree_mission_dir,
-        branch_only_mission_metas,
         coord_worktree_mission_names,
     )
 
@@ -1041,13 +1169,8 @@ def _off_root_missions(repo_root: Path, root_names: frozenset[str]) -> tuple[lis
         if meta is not None:
             missions.append(_ScannedMission(meta=meta, mission_dir=None))
             seen.add(name)
-    warnings: list[DoctorFinding] = []
-    for found in branch_only_mission_metas(repo_root, known_dir_names=frozenset(seen)):
-        if found.meta is None:
-            warnings.append(_branch_only_warning(found))
-        else:
-            missions.append(_ScannedMission(meta=dict(found.meta), mission_dir=None, branch_only=True))
-    return missions, warnings
+    branch_only, warnings = _branch_only_missions(repo_root, missions)
+    return missions + branch_only, warnings
 
 
 def _matches_handle(meta: dict[str, object], handle: str) -> bool:
@@ -1081,7 +1204,7 @@ def _scan_scoped(repo_root: Path, handle: str) -> _MissionScan:
         resolved = []
     if not resolved:  # no root ``kitty-specs/`` at all also lands here
         return _scan_off_root_handle(repo_root, handle)
-    _refuse_mid8_shared_with_off_root(repo_root, handle)
+    not_performed = _refuse_mid8_shared_with_off_root(repo_root, handle)
     mission_dir = resolved[0]
     meta = _read_scanned_meta(mission_dir)
     if meta is None:
@@ -1097,38 +1220,64 @@ def _scan_scoped(repo_root: Path, handle: str) -> _MissionScan:
     scanned = _ScannedMission(meta=meta, mission_dir=_root_dir_or_none(repo_root, mission_dir))
     return _MissionScan(
         missions=[scanned],
-        warnings=[],
+        warnings=not_performed,
     )
 
 
-def _refuse_mid8_shared_with_off_root(repo_root: Path, handle: str) -> None:
-    """A mid8 that names a root Mission *and* an off-root one is ambiguous, never the root one."""
+def _scan_not_performed(warnings: list[DoctorFinding]) -> list[DoctorFinding]:
+    """The warning that the branch-only scan was not performed, when *warnings* holds it (#8841)."""
+    return [w for w in warnings if w.error_code == _BRANCH_SCAN_NOT_PERFORMED_CODE]
+
+
+def _refuse_mid8_shared_with_off_root(repo_root: Path, handle: str) -> list[DoctorFinding]:
+    """A mid8 that names a root Mission *and* an off-root one is ambiguous, never the root one.
+
+    Returns the warning that the branch-only scan was not performed, when it was not: the root
+    Mission is then checked with that said, because a branch-only namesake could not be ruled out.
+    """
     from specify_cli.context.mission_resolver import AmbiguousHandleError, iter_kitty_specs_children
 
     if not _MID8_HANDLE.fullmatch(handle):
-        return
+        return []
     root_names = frozenset(child.name for child in iter_kitty_specs_children(repo_root))
-    off_root, _warnings = _off_root_missions(repo_root, root_names)
+    off_root, warnings = _off_root_missions(repo_root, root_names)
     if any(_matches_handle(m.meta, handle) for m in off_root):
         raise AmbiguousHandleError(handle, [])
+    return _scan_not_performed(warnings)
 
 
 def _scan_off_root_handle(repo_root: Path, handle: str) -> _MissionScan:
-    """*handle* among the Missions no root-checkout directory carries; none or several fail closed."""
+    """*handle* among the Missions no root-checkout directory carries; none or several fail closed.
+
+    When nothing matches and the branch-only scan was not performed, the Mission is not "not found":
+    the run reports, as an error, that it could not look (#8841).
+    """
     from specify_cli.context.mission_resolver import AmbiguousHandleError, MissionNotFoundError, iter_kitty_specs_children
 
-    # The resolver already covered the root checkout's directories: skip re-reading them on
-    # every Mission branch (a branch cut from the target inherits all of them).
+    # The resolver already covered the root checkout's directories.
     root_names = frozenset(child.name for child in iter_kitty_specs_children(repo_root))
-    off_root, _warnings = _off_root_missions(repo_root, root_names)
+    off_root, warnings = _off_root_missions(repo_root, root_names)
+    not_performed = _scan_not_performed(warnings)
     matches = [m for m in off_root if _matches_handle(m.meta, handle)]
     if len(matches) > 1:
         raise AmbiguousHandleError(handle, [])
+    if not matches and not_performed:
+        reason = not_performed[0]
+        could_not_look = DoctorFinding(
+            severity="error",
+            message=(
+                f"No checkout holds Mission {handle!r}, and it could not be looked for on the Mission branches. {reason.message} Nothing was checked or repaired."
+            ),
+            next_step=reason.next_step,
+            error_code=_BRANCH_SCAN_NOT_PERFORMED_CODE,
+            extra={**reason.extra, "handle": handle},
+        )
+        return _MissionScan(missions=[], warnings=[could_not_look])
     if not matches:
         raise MissionNotFoundError(handle)
     return _MissionScan(
         missions=matches,
-        warnings=[],
+        warnings=not_performed,
     )
 
 

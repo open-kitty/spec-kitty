@@ -3,7 +3,7 @@ title: 'Recovery: Coordination Branch Declared but Worktree Missing'
 description: "Recovery when a mission's meta.json declares coordination_branch but the -coord worktree was never created, using spec-kitty doctor coordination --fix."
 doc_status: active
 kind: How-To
-updated: '2026-12-22T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - operations/recovery-index
 - operations/stale-lane-seed
@@ -82,6 +82,45 @@ husk stays at the kept path and the output names it. A husk whose coordination
 branch no longer exists is left in place, and the finding names the
 missing-branch recovery instead. For a Mission only its own branch carries, the
 husk is repaired only under `--mission`, as for a missing worktree.
+
+## A Mission only its Mission branch holds
+
+A Mission settled to `lanes_with_coord` keeps its planning documents on its
+Mission branch. Once its coordination worktree is gone (for example after
+`consolidate --abort`), no checkout holds the Mission's directory.
+`doctor coordination` finds such a Mission through the custody service
+(`execution-service/`), which answers which Missions the repository's branches
+hold. Core does not read the branches itself.
+
+The command uses a custody service that runs for this repository, or one you
+address. Core does not start it yet. Start one from a checkout of
+`open-kitty/spec-kitty` (a built service and Java 25 or later are needed; see
+`execution-service/README.md`):
+
+```bash
+execution-service/tools/custody start <repo-root>
+```
+
+Or address a running one: set `SPEC_KITTY_CUSTODY_URL` to its root
+(`http://127.0.0.1:<port>`) and `SPEC_KITTY_CUSTODY_TOKEN_FILE` to a file that
+holds its bearer token. A service of another repository is refused.
+
+| Finding | Meaning |
+|---|---|
+| `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (warning) | No custody service could be used, or it stopped answering. Missions only a Mission branch holds were not looked for: none is reported, and `--fix` restores none. Every other check ran. |
+| `COORDINATION_BRANCH_SCAN_NOT_PERFORMED` (error, exit 1) | `--mission` named a Mission no checkout holds, and the branches could not be looked at. The Mission is not reported as not found, and nothing was repaired. |
+| `COORDINATION_BRANCH_SCAN_INCOMPLETE` (warning) | The service could not read the named Mission branches in full (a damaged ref, or a `meta.json` it cannot understand). A Mission only such a branch holds is not reported. |
+| `COORDINATION_BRANCH_META_UNREADABLE` (warning) | The service lists the Mission on its Mission branch, but its `meta.json` there could not be served or decoded. It is reported, never repaired. |
+
+The service knows a Mission by its `mission_id`. A directory on a Mission
+branch whose `meta.json` has no `mission_id` is not a Mission to it, and
+`doctor coordination` does not report it; `spec-kitty doctor identity` reports
+such a directory once a checkout holds it.
+
+A branch-only Mission counts when a local `kitty/mission-*` branch (not a lane
+branch) holds it and the Mission's own `meta.json` names that branch as its
+`mission_branch` or `coordination_branch`. `--fix --all-missions` reports it
+and leaves its worktree alone; `--fix --mission <handle>` restores it.
 
 `spec-kitty upgrade` reports each husk and names the
 `doctor coordination --mission <slug> --fix` command; it does not repair it.

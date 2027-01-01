@@ -328,7 +328,7 @@ def _contract(document: Mapping[str, Any]) -> tuple[str, str]:
     return name, version
 
 
-def _endpoint_from(document: Mapping[str, Any]) -> ServiceEndpoint:
+def _endpoint_from(document: Mapping[str, Any], *, stores: bool = True) -> ServiceEndpoint:
     if type(document.get("schema_version")) is not int or document["schema_version"] != ENDPOINT_SCHEMA_VERSION:
         raise _malformed("schema_version")
     host = document.get("host")
@@ -355,14 +355,18 @@ def _endpoint_from(document: Mapping[str, Any]) -> ServiceEndpoint:
         started_at=_text(document, "started_at"),
         contract_name=contract_name,
         contract_version=contract_version,
-        storage_dir=_text(document, "storage_dir"),
+        storage_dir=_text(document, "storage_dir") if stores else "",
     )
 
 
-def read_endpoint_file(path: Path) -> ServiceEndpoint:
+def read_endpoint_file(path: Path, *, stores: bool = True) -> ServiceEndpoint:
     """Read an endpoint file, refusing anything that could send a request to the wrong process.
 
     Every refusal is an :class:`EndpointFileError` with a code; no OS error escapes and no
     refusal chains an exception that could hold the file text.
+
+    ``stores=False`` reads the file of a service that has no storage directory (the custody service:
+    the repository is its store, so its launch contract has no ``storage_dir`` key); the endpoint's
+    ``storage_dir`` is then empty. Every other key is required as for the Events services.
     """
-    return _endpoint_from(_load(Path(path)))
+    return _endpoint_from(_load(Path(path)), stores=stores)

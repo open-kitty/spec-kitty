@@ -477,7 +477,10 @@ _EGRESS_ALLOWLIST: dict[str, Allowance] = {
             "Handshake, health and shutdown calls to the pinned write service this "
             "CLI launched. The endpoint comes only from read_endpoint_file, which "
             "refuses any host but 127.0.0.1 (WRITE_SERVICE_ENDPOINT_NOT_LOOPBACK); "
-            "requests carry no body, only the per-launch bearer token."
+            "requests carry no body, only the per-launch bearer token. Since #8841 "
+            "the same sender (exchange) carries Core's bodiless GETs to the custody "
+            "service (services/custody.py), whose endpoint comes from read_endpoint_file "
+            "or from addressed_endpoint, which also refuses any host but loopback."
         ),
     ),
 }

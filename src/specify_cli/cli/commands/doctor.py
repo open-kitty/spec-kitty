@@ -1032,6 +1032,13 @@ def coordination_health(
     ``--all-missions`` for every Mission. Without either it refuses and changes
     nothing.
 
+    Missions that only a Mission branch holds are read through the custody
+    service (#8841): one running for this repository, or one addressed with
+    ``SPEC_KITTY_CUSTODY_URL`` and ``SPEC_KITTY_CUSTODY_TOKEN_FILE``. Without
+    one the run reports ``COORDINATION_BRANCH_SCAN_NOT_PERFORMED``: such a
+    Mission is then not reported and not repaired, and ``--mission`` naming one
+    exits 1.
+
     Examples:
         spec-kitty doctor coordination
         spec-kitty doctor coordination --fix --mission 083-my-mission
