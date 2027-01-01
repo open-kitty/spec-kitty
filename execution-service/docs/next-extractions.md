@@ -68,6 +68,7 @@ Nothing below is built. Source references are to Core `main` at `5c23e14b39`.
 ## Pinning and starting (step 1)
 
 *1 January 2027:* built on Core's side, on the Operator's disposition of that day
+as relayed (wayfinder#204, a draft when this was written)
 (reuse an addressed or running service, else start one on demand, refuse
 truthfully otherwise, no Python alternative). `services/custody.connect` asks
 Core's launcher, which now treats the custody service as the third service it
@@ -108,8 +109,10 @@ What it means for who uses Core today:
 So a jar-only release is enough while custody is asked for only by commands that
 can do without an answer or that someone opted into. Before a command every
 Mission runs needs custody, Linux and Windows need a native build, or a Java
-requirement someone decided on. A bundled runtime (`jlink`) is ruled out by
-Wayfinder ADR-0010.
+requirement someone decided on. The disposition also names a supplied Java
+runtime. Wayfinder ADR-0010 (decision 3) excludes a bundled one today, so that
+choice would reopen that decision. The service has run on Linux only: macOS and
+Windows need a qualified journey before the first release claims them.
 
 ## Left where it is
 
@@ -123,7 +126,7 @@ Wayfinder ADR-0010.
 
 ## Questions this raises for Core
 
-- **Offline and no-service work (ES-8).** Decided on 1 January 2027: no
+- **Offline and no-service work (ES-8).** Answered in direction on 1 January 2027: no
   alternative implementation in Python; a command that needs custody refuses
   truthfully without it. A CLI read that needs a resident JVM stays a cost:
   whether step 3 is worth it for the CLI's own reads, or only step 2, is open.
