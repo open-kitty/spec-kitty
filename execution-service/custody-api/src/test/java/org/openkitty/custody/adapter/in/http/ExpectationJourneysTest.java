@@ -52,6 +52,9 @@ class ExpectationJourneysTest {
           template_path: templates/spec-template.md
         substeps:
         - id: bootstrap
+          expected_output_artifacts:
+          - artifact_key: output.substep.unread
+            path_pattern: substep.md
       - id: plan
         expected_input_artifacts:
         - *spec
