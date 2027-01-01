@@ -26,6 +26,7 @@ a retired merge-driver line, generated project-local command files, a Codex home
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -268,6 +269,83 @@ def test_init_converges_a_released_3_2_7_project_and_a_second_run_changes_nothin
     third_output = " ".join(third.stdout.split())
     assert f"Regenerated a generated command skill that differed from the current version: {_CODEX_SKILL_NOW}" in third_output
     assert "exception is a command skill" in third_output
+
+
+#: The operator's own settings file of one checkout (``bootstrap.env_file``).
+_LOCAL_SETTINGS = ".kittify/.kitty.env"
+
+
+def test_init_drops_the_machine_fingerprint_and_ignores_the_local_settings(tmp_path: Path) -> None:
+    """#7907: 3.2.7 committed a hash of host and account name; the local settings file is one person's own."""
+    project, env = _released_project(tmp_path)
+    config = project / ".kittify" / "config.yaml"
+    # The team's own comment and setting right after the two lines, where a YAML rewrite would lose the comment.
+    config.write_text(
+        re.sub(r"(?m)^(  build_id: .*\n)", r"\1# Our own note\n  path_conventions:\n    workspace: app\n", config.read_text(encoding="utf-8")), encoding="utf-8"
+    )
+    metadata = project / ".kittify" / "metadata.yaml"
+    assert "platform_version:" in metadata.read_text(encoding="utf-8")
+    before = _lines(config)
+    retired = [line for line in before if line.startswith(("  node_id:", "  build_id:"))]
+    assert len(retired) == 2
+    assert not _ignored(project, env, _LOCAL_SETTINGS)
+
+    first = _init(project, env)
+
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert _lines(config) == [line for line in before if line not in retired]
+    assert "Removed project.node_id, project.build_id from .kittify/config.yaml" in " ".join(first.stdout.split())
+    assert "environment" not in yaml.safe_load(metadata.read_text(encoding="utf-8"))
+    assert "from .kittify/metadata.yaml" in " ".join(first.stdout.split())
+    assert _ignored(project, env, _LOCAL_SETTINGS)
+    after = config.read_bytes()
+    second = _init(project, env)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert config.read_bytes() == after
+    assert "project.node_id" not in second.stdout
+    assert "from .kittify/metadata.yaml" not in " ".join(second.stdout.split())
+
+    # A project that already records this release still loses the details, and keeps the rest of the record.
+    record = metadata.read_text(encoding="utf-8")
+    metadata.write_text("# ours\n" + record + "environment:\n  platform: linux\n", encoding="utf-8")
+    third = _init(project, env)
+    assert third.returncode == 0, third.stdout + third.stderr
+    assert metadata.read_text(encoding="utf-8") == "# ours\n" + record
+
+
+@pytest.mark.parametrize("lost", ["deleted", "dangling link"])
+def test_init_never_gives_a_project_a_second_identifier(tmp_path: Path, lost: str) -> None:
+    """#7907: ``project.uuid`` is the repository's external identifier; a file missing from one checkout is no new project."""
+    project, env = _released_project(tmp_path)
+    config = project / ".kittify" / "config.yaml"
+    config.unlink()
+    if lost == "dangling link":
+        config.symlink_to(tmp_path / "not-mounted.yaml")
+    before = git(project, env, "status", "--porcelain").stdout
+
+    result = _init(project, env)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "Nothing was changed" in result.stdout
+    assert git(project, env, "status", "--porcelain").stdout == before
+
+
+def test_init_does_not_drop_the_fingerprint_through_a_linked_project_folder(tmp_path: Path) -> None:
+    """#7907: the values behind a linked ``.kittify`` stay and are named; the file may lie outside the project."""
+    project, env = _released_project(tmp_path)
+    shared = tmp_path / "shared-kittify"
+    (project / ".kittify").rename(shared)
+    (project / ".kittify").symlink_to(shared, target_is_directory=True)
+    config = shared / "config.yaml"
+    settings = yaml.safe_load(config.read_text(encoding="utf-8"))
+    settings["agents"]["available"] = []
+    config.write_text(yaml.safe_dump(settings, sort_keys=False), encoding="utf-8")
+
+    result = _init(project, env, ai=None)
+
+    said = " ".join((result.stdout + result.stderr).split())
+    assert "Kept project.node_id, project.build_id in .kittify/config.yaml, which is behind a link" in said
+    assert yaml.safe_load(config.read_text(encoding="utf-8"))["project"]["node_id"] == settings["project"]["node_id"]
 
 
 def test_init_changes_nothing_through_a_linked_agent_folder(tmp_path: Path) -> None:

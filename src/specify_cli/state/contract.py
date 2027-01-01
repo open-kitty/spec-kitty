@@ -211,6 +211,18 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         cleanup_policy=CleanupPolicy(RetentionRule.NEVER),
     ),
     StateSurface(
+        name="local_operator_settings",
+        path_pattern=".kittify/.kitty.env",
+        root=StateRoot.PROJECT,
+        format=StateFormat.TEXT,
+        authority=AuthorityClass.LOCAL_RUNTIME,
+        git_class=GitClass.IGNORED,
+        owner_module="bootstrap/env_file",
+        creation_trigger="written by hand",
+        notes="One person's own settings for this checkout (SPEC_KITTY_OPERATOR, ...); may hold secrets, so it is never committed (#7907).",
+        cleanup_policy=CleanupPolicy(RetentionRule.NEVER),
+    ),
+    StateSurface(
         name="workspace_context",
         path_pattern=".kittify/workspaces/<feature>-<WP>.json",
         root=StateRoot.PROJECT,

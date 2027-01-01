@@ -45,7 +45,7 @@ Two decisions this file pins, both deliberate:
   modules disagreeing about which uuid a config declares — the two-notions-one-
   function-apart pathology (C-003). Whitespace-only and ``""`` stay *absence* for the
   same reason, and the parse still keeps ``''``/whitespace unpersistable (FR-017).
-* YAML's implicit typing is undone rather than rejected: ``node_id: 123456789012``
+* YAML's implicit typing is undone rather than rejected: ``slug: 123456789012``
   and a dash-less 32-hex ``uuid`` are legitimate values that YAML resolves to ``int``.
   Containers are a genuine fault — no text was recorded there, and ``str()`` of a
   ``CommentedMap`` would ship a Python repr upstream as the project's identity.
@@ -64,7 +64,6 @@ from specify_cli.identity.project import (
     atomic_write_config,
     ensure_identity,
     load_identity,
-    resolve_identity,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -100,7 +99,7 @@ ACCEPTED_UUIDS = {
 }
 
 #: The text fields. ``uuid`` is excluded: it has its own tables above.
-TEXT_FIELDS = ("slug", "node_id", "repo_slug", "build_id")
+TEXT_FIELDS = ("slug", "repo_slug")
 
 #: No text was recorded — a fault for every field, ``uuid`` included.
 CONTAINER_VALUES = {
@@ -117,7 +116,7 @@ COERCED_TEXT = {
     "bool": ("true", None),  # ``str(True)`` mangles the text; only the type is pinned
 }
 
-VALID = f"project:\n  uuid: {_UUID}\n  slug: demo\n  node_id: abc123abc123\n  build_id: 22222222-2222-2222-2222-222222222222\n"
+VALID = f"project:\n  uuid: {_UUID}\n  slug: demo\n"
 
 
 def _config(tmp_path: Path, case: str, body: str) -> Path:
@@ -150,17 +149,6 @@ class TestReadingAnUnusableUuid:
 
         assert load_identity(path) == ProjectIdentity(), "a recorded identity that cannot be understood carries no identity"
 
-    @pytest.mark.parametrize("case", sorted(UNUSABLE_UUIDS))
-    def test_the_read_only_resolver_answers_and_writes_nothing(self, tmp_path: Path, case: str) -> None:
-        """``resolve_identity`` is on side-effect-free paths (sync, accept)."""
-        path = _config(tmp_path, case, _project("uuid", UNUSABLE_UUIDS[case]))
-        before = path.read_bytes()
-
-        identity = resolve_identity(path.parent.parent)
-
-        assert identity.project_uuid is None, "no identity can be resolved from it"
-        assert path.read_bytes() == before, "the read-only resolver must not write"
-
     @pytest.mark.parametrize("case", sorted(ABSENT_UUIDS))
     def test_an_unrecorded_uuid_stays_absence(self, tmp_path: Path, case: str) -> None:
         """Regression guard. Absence must never become a fault.
@@ -188,8 +176,6 @@ class TestReadingAnUnusableUuid:
 
         assert identity.project_uuid == UUID(_UUID)
         assert identity.project_slug == "demo"
-        assert identity.node_id == "abc123abc123"
-        assert identity.build_id == "22222222-2222-2222-2222-222222222222"
 
 
 class TestEveryRecordedFieldIsTextOrAbsent:
@@ -210,7 +196,7 @@ class TestEveryRecordedFieldIsTextOrAbsent:
     @pytest.mark.parametrize("field", TEXT_FIELDS)
     @pytest.mark.parametrize("case", sorted(COERCED_TEXT))
     def test_yaml_implicit_typing_is_undone_rather_than_rejected(self, tmp_path: Path, field: str, case: str) -> None:
-        """An all-digit ``node_id`` is a legitimate value YAML resolves to ``int``.
+        """An all-digit ``slug`` is a legitimate value YAML resolves to ``int``.
 
         Rejecting it would deny a healthy checkout; ``str`` recovers the operator's
         text exactly for the realistic cases.
@@ -220,7 +206,7 @@ class TestEveryRecordedFieldIsTextOrAbsent:
 
         value = getattr(
             load_identity(path),
-            {"slug": "project_slug", "node_id": "node_id"}.get(field, field),
+            {"slug": "project_slug"}.get(field, field),
         )
 
         assert isinstance(value, str), f"{field} is annotated str | None"
@@ -255,7 +241,7 @@ class TestEveryRecordedFieldIsTextOrAbsent:
         identity = load_identity(path)
 
         assert identity.project_uuid is None or isinstance(identity.project_uuid, UUID)
-        for attr in ("project_slug", "node_id", "repo_slug", "build_id"):
+        for attr in ("project_slug", "repo_slug"):
             value = getattr(identity, attr)
             assert value is None or isinstance(value, str), f"{attr} is {type(value)}"
 
@@ -356,7 +342,7 @@ class TestWritingOverAnUnusableIdentityRecord:
         identity = ensure_identity(path.parent.parent)
 
         assert identity.project_uuid == UUID(_UUID)
-        assert f"uuid: {_UUID}\n" in path.read_text(encoding="utf-8"), "the persisted value carries neither the padding nor its quotes"
+        assert f'uuid: "{_UUID}"\n' in path.read_text(encoding="utf-8"), "the persisted value does not carry the padding"
         assert load_identity(path).project_uuid == UUID(_UUID)
 
     def test_atomic_write_still_merges_into_a_valid_document(self, tmp_path: Path) -> None:

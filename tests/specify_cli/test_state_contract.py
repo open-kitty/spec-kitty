@@ -235,6 +235,7 @@ def test_runtime_gitignore_entries_exact() -> None:
     """
     entries = get_runtime_gitignore_entries()
     expected = [
+        ".kittify/.kitty.env",
         ".kittify/.migration-backup/",
         ".kittify/derived/",
         ".kittify/dossiers/",

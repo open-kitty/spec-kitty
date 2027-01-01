@@ -12,7 +12,3 @@ spec_kitty:
     event_log_authority: true
     ownership_manifest: true
     thin_shims: true
-environment:
-  python_version: 3.14.0
-  platform: darwin
-  platform_version: macOS-15.7.3-arm64-arm-64bit-Mach-O
