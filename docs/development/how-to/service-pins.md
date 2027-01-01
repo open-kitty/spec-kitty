@@ -153,7 +153,7 @@ export SPEC_KITTY_SERVICE_UNPINNED=1   # prints a warning on every start
 
 Without `SPEC_KITTY_SERVICE_UNPINNED=1` an explicit path must still match the pinned digest. The
 opt-in is honoured only together with an explicit path (`SPEC_KITTY_<SERVICE>_BINARY`); it also works for
-a service this checkout pins no build of yet. The custody service is one, and is built from this
+a service this checkout pins no build of. The custody service is built from this
 repository: [build and name it](../../operations/coord-worktree-missing.md#a-mission-only-its-mission-branch-holds). A `.jar` runs under Java 25 or later. The start
 timeout is `SPEC_KITTY_SERVICE_START_TIMEOUT` (seconds, default 15).
 

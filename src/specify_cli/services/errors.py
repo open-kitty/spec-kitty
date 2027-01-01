@@ -105,10 +105,6 @@ _REMEDIES: Mapping[tuple[ServiceRefusalCode, str | None], str] = MappingProxyTyp
         (ServiceRefusalCode.PIN_INVALID, None): (
             "this spec-kitty version has no pin for {service} yet; to run a build of your own, name it with {env_var} and set SPEC_KITTY_SERVICE_UNPINNED=1"
         ),
-        (ServiceRefusalCode.PIN_INVALID, "built_here"): (
-            "no build of {service} is released yet: in a checkout of open-kitty/spec-kitty, with a Java 25 JDK, run"
-            " `execution-service/tools/install-local.sh`, set {env_var} to the jar it names after `installed:` and set SPEC_KITTY_SERVICE_UNPINNED=1"
-        ),
         (ServiceRefusalCode.PIN_INVALID, "malformed"): "re-run `spec-kitty service vendor`",
     }
 )

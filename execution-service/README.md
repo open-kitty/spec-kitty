@@ -22,7 +22,7 @@ local branch the consumer names, by compare-and-swap on the revision the consume
 
 It executes nothing, and serves no status and no governance: those are Events' and Charter's.
 
-**Status: candidate.** The contract is version 0.6.0 and may change before 1.0.0. Nothing here is released.
+**Status: candidate.** The contract is version 0.6.0 and may change before 1.0.0. Releases are on the `custody-v*` tags; the first is `custody-v0.6.0`.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
 - The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
