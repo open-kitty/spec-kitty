@@ -8,7 +8,7 @@ artefact says as a ref holds it. This module is Core's whole view of that contra
 * :class:`CustodyClient` reads through the contract: it starts at the API root and follows the ``_links``
   of each answer, never building a path from parts;
 * :class:`CustodyError` is the one error, carrying a stable code: the problem ``code`` the service
-  answered, or one of the two codes of this module.
+  answered, or one of the codes of this module.
 
 **How a service is reached**, in this order:
 
@@ -86,6 +86,18 @@ _GET = "GET"
 _HREF = re.compile(rf"{re.escape(API_PREFIX)}(?:[/?][!-~]*)?")
 _LINKS = "_links"
 _META_ARTEFACT = "meta.json"
+#: The problem codes that are about the one record asked for, not about the service.
+_RECORD_PROBLEM_CODES = frozenset(
+    {
+        "artefact_not_text",
+        "artefact_too_large",
+        "content_inaccessible",
+        "artefact_not_found",
+        "undertaking_not_found",
+        "ref_not_found",
+        "revision_unavailable",
+    }
+)
 
 
 class CustodyError(StructuredError):
@@ -93,7 +105,8 @@ class CustodyError(StructuredError):
 
     ``error_code`` is stable: the problem ``code`` the service answered (``token_invalid``,
     ``undertaking_source_ambiguous``, ``service_draining``, ...), :attr:`UNAVAILABLE` when no verified
-    service answers, or :attr:`MALFORMED` when an answer is outside the contract. ``status`` is the HTTP
+    service answers, :attr:`MALFORMED` when an answer is outside the contract, or :attr:`NOT_SERVED`
+    when the service's answers link to no record to read. ``status`` is the HTTP
     status of a problem; ``candidates`` are the holders a ``409 undertaking_source_ambiguous`` names.
     No message carries the token.
     """
@@ -102,12 +115,19 @@ class CustodyError(StructuredError):
     UNAVAILABLE = "CUSTODY_SERVICE_UNAVAILABLE"
     #: The service answered outside its contract.
     MALFORMED = "CUSTODY_ANSWER_MALFORMED"
+    #: The answers are in the contract, and link to no record of this undertaking at this holder.
+    NOT_SERVED = "CUSTODY_RECORD_NOT_SERVED"
 
     def __init__(self, code: str, message: str, *, status: int | None = None, candidates: tuple[Holder, ...] = ()) -> None:
         super().__init__(message)
         self.error_code = code
         self.status = status
         self.candidates = candidates
+
+    @property
+    def concerns_record(self) -> bool:
+        """Whether only the record asked for could not be read; ``False`` when the service itself failed."""
+        return self.error_code == self.NOT_SERVED or self.error_code in _RECORD_PROBLEM_CODES
 
 
 @dataclass(frozen=True)
@@ -296,7 +316,7 @@ class CustodyClient:
         """The undertaking's artefacts as *holder* holds them: its ``artefacts`` link."""
         what = "an artefact listing"
         if holder.artefacts is None:
-            raise CustodyError(CustodyError.MALFORMED, f"{holder.ref} links to no artefacts: it holds the undertaking in more than one directory")
+            raise CustodyError(CustodyError.NOT_SERVED, f"{holder.ref} links to no artefacts: it holds the undertaking in more than one directory")
         listed: list[Artefact] = []
         for wire in _member(self._document(holder.artefacts), "artefacts", list, what):
             if not isinstance(wire, Mapping):
@@ -313,7 +333,7 @@ class CustodyClient:
     def content(self, artefact: Artefact) -> bytes:
         """The bytes of *artefact* at the source its listing was read at: its ``content`` link."""
         if artefact.content is None:
-            raise CustodyError(CustodyError.MALFORMED, f"{artefact.artefact_id} links to no content: the service does not serve it")
+            raise CustodyError(CustodyError.NOT_SERVED, f"{artefact.artefact_id} links to no content: the service does not serve it")
         return self._get(artefact.content)
 
     def record(self, holder: Holder) -> bytes:
@@ -321,7 +341,7 @@ class CustodyClient:
         for artefact in self.artefacts(holder):
             if artefact.artefact_id == _META_ARTEFACT:
                 return self.content(artefact)
-        raise CustodyError(CustodyError.MALFORMED, f"{holder.ref} lists no {_META_ARTEFACT} for the undertaking it holds")
+        raise CustodyError(CustodyError.NOT_SERVED, f"{holder.ref} lists no {_META_ARTEFACT} for the undertaking it holds")
 
 
 def _unavailable(why: str) -> CustodyError:
