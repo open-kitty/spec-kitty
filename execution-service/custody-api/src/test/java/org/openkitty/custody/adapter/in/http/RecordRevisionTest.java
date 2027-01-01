@@ -391,6 +391,14 @@ class RecordRevisionTest {
       assertClean(linked, lane);
       assertThat(fingerprint(git.root, false)).as("the main working tree, on another branch").isEqualTo(mainTree);
       assertThat(Files.getLastModifiedTime(git.root.resolve(".git/index")).toString()).isEqualTo(mainIndex);
+
+      // The same place, its HEAD naming the branch by another name for it.
+      git.symbolicRef("refs/heads/another-name-for-work", WORK);
+      Files.writeString(admin.resolve("HEAD"), "ref: refs/heads/another-name-for-work\n");
+      JsonNode second = recorded(request(WORK, receipt.get("revision").asString(), change("spec.md", "revised once more\n")));
+      assertThat(second.get("workingPlaces")).hasSize(1);
+      assertThat(outcome(second, 0, "spec.md")).isEqualTo("updated");
+      assertClean(linked, lane);
     }
   }
 
