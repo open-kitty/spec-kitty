@@ -509,6 +509,9 @@ def test_init_mints_identity_without_a_project_event_log(
     kittify = tmp_path / "no-project-log" / ".kittify"
     assert not (kittify / "canonical-events.jsonl").exists()
     assert load_identity(kittify / "config.yaml").project_uuid is not None
+    # #7907: nothing derived from this machine or account is written into a file the team shares.
+    project = yaml.safe_load((kittify / "config.yaml").read_text(encoding="utf-8"))["project"]
+    assert set(project) == {"uuid", "slug"}
 
 
 # ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from ruamel.yaml import YAML
 
 from specify_cli.core.atomic import atomic_write
 from specify_cli.migration.schema_version import METADATA_READ_ERRORS
@@ -47,9 +48,6 @@ class ProjectMetadata:
     version: str
     initialized_at: datetime
     last_upgraded_at: datetime | None = None
-    python_version: str = ""
-    platform: str = ""
-    platform_version: str = ""
     # schema_version round-trips spec_kitty.schema_version (#3334): load()
     # populates it from disk and save() writes it back unconditionally, so no
     # save() caller (success path, failed-migration recording, doctor,
@@ -86,7 +84,6 @@ class ProjectMetadata:
         spec_kitty = data.get("spec_kitty", {})
         if not isinstance(spec_kitty, dict):
             return None
-        env = data.get("environment", {})
         initialized_at_str = spec_kitty.get("initialized_at")
         try:
             initialized_at = parse_iso(initialized_at_str) if initialized_at_str else now_utc()
@@ -112,9 +109,6 @@ class ProjectMetadata:
             version=spec_kitty.get("version", "unknown"),
             initialized_at=initialized_at,
             last_upgraded_at=last_upgraded_at,
-            python_version=env.get("python_version", ""),
-            platform=env.get("platform", ""),
-            platform_version=env.get("platform_version", ""),
             schema_version=schema_version,
         )
 
@@ -130,7 +124,8 @@ class ProjectMetadata:
         The write is **merge-preserving** (#5229): the file on disk is the base and
         only the keys this model owns are overwritten -- ``spec_kitty.version``,
         ``initialized_at``, ``last_upgraded_at`` and (when not ``None``)
-        ``schema_version``; and the ``environment`` triple. Every other key --
+        ``schema_version``. The Python and platform details an earlier release recorded
+        under ``environment`` are removed (#7907). Every other key --
         ``project_uuid``, ``schema_capabilities``, a ``migrations:`` block an earlier
         release wrote, operator keys at any level -- is kept in place, so a save
         can no longer erase what another writer stamped. An unreadable or non-mapping file falls back to the model alone; a file that is not valid
@@ -160,7 +155,7 @@ class ProjectMetadata:
             except OSError:
                 existing_text = None
 
-        merged = _merge_onto_disk(_parse_mapping_text(existing_text, metadata_path), self._model_owned_mapping())
+        merged = _without_machine_details(_merge_onto_disk(_parse_mapping_text(existing_text, metadata_path), self._model_owned_mapping()))
         buf = io.StringIO()
         buf.write(_METADATA_HEADER)
         yaml.dump(merged, buf, default_flow_style=False, sort_keys=False)
@@ -185,14 +180,45 @@ class ProjectMetadata:
         }
         if self.schema_version is not None:
             spec_kitty_block["schema_version"] = self.schema_version
-        return {
-            "spec_kitty": spec_kitty_block,
-            "environment": {
-                "python_version": self.python_version,
-                "platform": self.platform,
-                "platform_version": self.platform_version,
-            },
-        }
+        return {"spec_kitty": spec_kitty_block}
+
+
+#: What earlier releases recorded under ``environment`` about the computer ``init`` ran on, committed
+#: for everybody. Nothing read it (#7907).
+_MACHINE_DETAILS = ("python_version", "platform", "platform_version")
+
+
+def records_machine_details(kittify_dir: Path) -> bool:
+    """Whether ``metadata.yaml`` still holds details of one person's computer; a save, or :func:`drop_machine_details`, removes them."""
+    try:
+        data = yaml.safe_load((kittify_dir / "metadata.yaml").read_text(encoding="utf-8-sig"))
+    except METADATA_READ_ERRORS:
+        return False
+    return isinstance(data, dict) and _without_machine_details(data) != data
+
+
+def drop_machine_details(kittify_dir: Path) -> None:
+    """Take the machine details out of ``metadata.yaml`` and leave the rest of the record, comments included."""
+    path = kittify_dir / "metadata.yaml"
+    round_trip = YAML()
+    round_trip.preserve_quotes = True
+    data = round_trip.load(path.read_text(encoding="utf-8-sig"))
+    for key in _MACHINE_DETAILS:
+        data["environment"].pop(key, None)
+    if not data["environment"]:
+        del data["environment"]
+    buf = io.StringIO()
+    round_trip.dump(data, buf)
+    atomic_write(path, buf.getvalue())
+
+
+def _without_machine_details(data: dict[str, Any]) -> dict[str, Any]:
+    """*data* without the machine details, and without an ``environment`` block that held nothing else."""
+    environment = data.get("environment")
+    if not isinstance(environment, dict) or not any(key in environment for key in _MACHINE_DETAILS):
+        return data
+    rest = {key: value for key, value in environment.items() if key not in _MACHINE_DETAILS}
+    return {key: rest if key == "environment" else value for key, value in data.items() if key != "environment" or rest}
 
 
 _METADATA_HEADER = "# Spec Kitty Project Metadata\n# Auto-generated by spec-kitty init/upgrade\n# DO NOT EDIT MANUALLY\n\n"

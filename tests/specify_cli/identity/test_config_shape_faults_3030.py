@@ -45,7 +45,6 @@ from specify_cli.identity.project import (
     atomic_write_config,
     ensure_identity,
     load_identity,
-    resolve_identity,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -65,7 +64,7 @@ ALREADY_ABSENCE_SHAPES = {
     "comments_only": "# nothing but a comment\n",
 }
 
-_VALID = "project:\n  uuid: 11111111-1111-1111-1111-111111111111\n  slug: s\n  node_id: n\n"
+_VALID = "project:\n  uuid: 11111111-1111-1111-1111-111111111111\n  slug: s\n"
 
 
 def _config(tmp_path: Path, case: str, body: str) -> Path:
@@ -103,21 +102,6 @@ class TestReadingAStructurallyInvalidConfig:
         path = _config(tmp_path, "valid", _VALID)
 
         assert str(load_identity(path).project_uuid) == ("11111111-1111-1111-1111-111111111111")
-
-    @pytest.mark.parametrize("case", sorted(NON_MAPPING_SHAPES))
-    def test_the_read_only_resolver_answers_instead_of_crashing(self, tmp_path: Path, case: str) -> None:
-        """``resolve_identity`` is on side-effect-free policy paths (sync, accept).
-
-        This is the shape that reached ``sync/routing.py``: a policy read that must
-        answer must not raise. It also must not have written anything on the way.
-        """
-        path = _config(tmp_path, case, NON_MAPPING_SHAPES[case])
-        before = path.read_bytes()
-
-        identity = resolve_identity(path.parent.parent)
-
-        assert identity.project_uuid is None, "no identity can be resolved from it"
-        assert path.read_bytes() == before, "the read-only resolver must not write"
 
 
 class TestWritingOverAConfigThatCouldNotBeRead:

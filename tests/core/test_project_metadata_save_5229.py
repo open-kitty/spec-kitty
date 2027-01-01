@@ -68,7 +68,8 @@ def test_save_keeps_keys_the_model_does_not_own(tmp_path: Path) -> None:
     assert block["project_uuid"] == _UUID
     assert block["custom_flag"] is True
     assert block["schema_capabilities"] == caps
-    assert data["environment"]["editor"] == "vim"  # type: ignore[index]
+    # #7907: the details of one person's computer go; what somebody else put beside them stays.
+    assert data["environment"] == {"editor": "vim"}
     assert data["migrations"]["operator_extra"] == 1  # type: ignore[index]
     # ``migrations`` is not a model-owned block: a list an earlier release wrote is kept as it was.
     assert [m["id"] for m in data["migrations"]["applied"]] == []  # type: ignore[index]
@@ -113,14 +114,12 @@ def test_save_lets_the_model_win_for_the_fields_it_owns(tmp_path: Path) -> None:
     )
     metadata = _loaded(kdir)
     metadata.version = "new"
-    metadata.platform = "plan9"
 
     metadata.save(kdir)
 
     data = _read(kdir)
     assert data["spec_kitty"]["version"] == "new"  # type: ignore[index]
-    assert data["environment"]["platform"] == "plan9"  # type: ignore[index]
-    # The model wins for the fields it OWNS (version, environment). ``migrations``
+    # The model wins for the fields it OWNS (version). ``migrations``
     # is not model-owned, so the on-disk block is preserved untouched.
     assert [m["id"] for m in data["migrations"]["applied"]] == ["old_one", "gone_from_model"]  # type: ignore[index]
 

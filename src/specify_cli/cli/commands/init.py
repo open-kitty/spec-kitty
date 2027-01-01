@@ -786,7 +786,9 @@ def converge_existing_project(
     In order: an interrupted command delivery is finished; missing per-agent skill
     folders are restored; ``.gitignore`` and ``.gitattributes`` are brought to what a
     fresh ``init`` writes; what an earlier release left in this clone is removed where
-    Spec Kitty can prove it wrote it; generated skills and agent files are refreshed;
+    Spec Kitty can prove it wrote it; generated skills and agent files are refreshed; the
+    two retired machine values leave ``.kittify/config.yaml``, and the Python and platform
+    details leave ``.kittify/metadata.yaml`` with the release record;
     the release (and, where missing, the project schema) is recorded last, so a run that
     could not finish does not record it; this clone's merge-driver settings are installed;
     the Missions an earlier release created are counted in one notice, and the files this
@@ -830,6 +832,7 @@ def converge_existing_project(
             _restore_native_project_skills(project_path, selected)
     _converge_existing_project_git_files(project_path, report)
     _finish_existing_project_convergence(project_path, report)
+    _drop_retired_identity(project_path, report)
     if not report.resumed and not dry_run:
         _check_initialized_command_skills(project_path, selected)
     _record_release(project_path, report)
@@ -848,6 +851,60 @@ def converge_existing_project(
             assert _console is not None
             _console.print(line, markup=False, highlight=False, soft_wrap=True)
     return report
+
+
+CONFIG_RELPATH = ".kittify/config.yaml"
+
+
+def _drop_retired_identity(project_path: Path, report: ConvergenceReport) -> None:
+    """Remove the machine-derived ``node_id`` and ``build_id`` an earlier release committed (#7907).
+
+    What is not removed is named: a link is not written through, and a form Spec Kitty never
+    wrote is left as it is.
+    """
+    from specify_cli.identity.project import drop_retired_identity_keys
+
+    config_path = project_path / ".kittify" / "config.yaml"
+    linked = config_path.is_symlink() or config_path.parent.is_symlink()
+    removed, kept = drop_retired_identity_keys(config_path, write=not (report.dry_run or linked))
+    if linked:
+        removed, kept = (), removed + kept
+    if kept:
+        reason = "which is behind a link" if linked else "where they are not written the way Spec Kitty writes them"
+        names = ", ".join(f"project.{key}" for key in kept)
+        _warned(report, f"Kept {names} in .kittify/config.yaml, {reason}: nothing reads them, and you can delete them yourself.", kept=True)
+    if removed:
+        verb = "Would remove" if report.dry_run else "Removed"
+        names = ", ".join(f"project.{key}" for key in removed)
+        _changed(report, f"{verb} {names} from .kittify/config.yaml: nothing reads them, and they were derived from one person's machine.")
+
+
+def _refuse_lost_project_config(project_path: Path) -> None:
+    """Refuse a first ``init`` where the project's ``config.yaml`` is only missing from this checkout (#7907).
+
+    The file holds ``project.uuid``, the identifier other services know the repository by. Without
+    this, ``init`` took the project for a new one and gave it another.
+
+    Raises:
+        typer.Exit: the file is a link to nothing, or the current commit holds it with a uuid.
+    """
+    from specify_cli.identity.project import committed_project_uuid
+
+    config_path = project_path / CONFIG_RELPATH
+    if config_path.exists():
+        return
+    if config_path.is_symlink():
+        why = f"{CONFIG_RELPATH} is a link to a file that is not there. Restore that file, or replace the link with a plain file"
+    elif committed_project_uuid(project_path, CONFIG_RELPATH) is not None:
+        why = (
+            f"{CONFIG_RELPATH} is missing here, but the current commit holds it with this project's identifier. "
+            f"Restore it with `git checkout HEAD -- {CONFIG_RELPATH}`; to start over with a new identifier, commit its deletion first"
+        )
+    else:
+        return
+    assert _console is not None
+    _console.print(f"[red]Error:[/red] {escape(why)}. Nothing was changed.", soft_wrap=True)
+    raise typer.Exit(1)
 
 
 def _refuse_linked_file(project_path: Path, name: str) -> None:
@@ -913,7 +970,15 @@ def _agent_file_changes(prepared: PreparedUpgradeRepairs) -> frozenset[tuple[str
 
 
 def _record_release(project_path: Path, report: ConvergenceReport) -> None:
-    """Record this CLI's version, and say so. Last, so a run that could not finish does not record the release."""
+    """Record this CLI's version, and say so. Last, so a run that could not finish does not record the release.
+
+    Any save of the record drops the Python and platform details an earlier release put in it
+    (#7907). Where nothing else changes only they are taken out, but not through a link.
+    """
+    from specify_cli.core.project_metadata import drop_machine_details, records_machine_details
+
+    kittify_dir = project_path / ".kittify"
+    machine_details = records_machine_details(kittify_dir)
     stamped = _record_cli_version(project_path, write=not report.dry_run)
     if stamped is not None:
         report.version_after = stamped[1]
@@ -922,6 +987,16 @@ def _record_release(project_path: Path, report: ConvergenceReport) -> None:
     schema = _record_schema_version(project_path, write=not report.dry_run)
     if schema is not None:
         _changed(report, schema)
+    if not machine_details:
+        return
+    what = "the Python version and platform of one person's computer"
+    if stamped is None and schema is None:
+        if kittify_dir.is_symlink() or (kittify_dir / "metadata.yaml").is_symlink():
+            _warned(report, f"Kept {what} in .kittify/metadata.yaml, which is behind a link: nothing reads them, and you can delete them yourself.", kept=True)
+            return
+        if not report.dry_run:
+            drop_machine_details(kittify_dir)
+    _changed(report, f"{'Would remove' if report.dry_run else 'Removed'} {what} from .kittify/metadata.yaml: nothing reads them.")
 
 
 _SURFACE_REFRESH_FAILED = "Generated skills and agent files could not be refreshed: "
@@ -1756,9 +1831,10 @@ def _supply_requested_mission_types(project_path: Path, mission_types: list[Path
         return ()
     assert _console is not None
     from specify_cli.core.execution_grants import supply_record
+    from specify_cli.core.local_operator import local_actor
 
     try:
-        record = supply_record(trust_assets=trust_assets, actor="operator")
+        record = supply_record(trust_assets=trust_assets, actor=local_actor())
         placed = supply_definitions(project_path, [path.expanduser() for path in mission_types], record=record)
     except MissionDefinitionError as exc:
         _console.print(f"[red]Mission Types not supplied ({exc.error_code}):[/red] {escape(str(exc))}")
@@ -1873,6 +1949,7 @@ def init(  # noqa: C901
     # `spec-kitty upgrade` refuses it. Not closed: a .kittify/ with no metadata.yaml at all
     # (the FR-007 case) is not refused here; `spec-kitty upgrade` refuses it.
     _refuse_ineligible_project(project_path)
+    _refuse_lost_project_config(project_path)
     _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists(), project_path=project_path)
 
     # T004 — Idempotency check: exit 0 cleanly if already initialized.
@@ -2205,7 +2282,7 @@ def init(  # noqa: C901
                 from specify_cli.identity.project import ensure_identity
 
                 # WRITE-AUTHORIZED BOUNDARY (#2263, FR-003): project init may persist
-                # identity to .kittify/config.yaml. Do NOT swap to resolve_identity.
+                # identity to .kittify/config.yaml.
                 ensure_identity(project_path)
             except Exception as _identity_exc:  # noqa: BLE001 -- best-effort, as it always was: init does not fail on it
                 _logger.debug("Project identity not persisted at init: %s", _identity_exc)
@@ -2389,17 +2466,12 @@ def init(  # noqa: C901
 
     # Create project metadata for upgrade tracking
     try:
-        import platform as plat
-        import sys as system
         from specify_cli import __version__
         from specify_cli.core.project_metadata import ProjectMetadata
 
         metadata = ProjectMetadata(
             version=__version__,
             initialized_at=now_utc(),
-            python_version=plat.python_version(),
-            platform=system.platform,
-            platform_version=plat.platform(),
         )
         metadata.save(project_path / ".kittify")
     except Exception as e:
