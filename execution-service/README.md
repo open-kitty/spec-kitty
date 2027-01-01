@@ -8,6 +8,8 @@ It answers, over a published HTTP contract and independently of any checkout or 
 - which undertakings (today: Missions, by `mission_id`) a repository holds, on any local or remote-tracking branch;
 - which authored artefacts an undertaking holds, and their content, now or at an identified revision;
 - the revisions of an artefact;
+- what the definition an undertaking recorded expects it to hold: each declared artefact, the step that declares it,
+  the recorded template it names and the artefacts that are there, with the definition's recorded provenance;
 - for every answer, where it came from: the ref, the commit, and whether it is committed material or a working draft.
 
 By default it reads committed Git objects only and opens no file of any working tree. Uncommitted drafts are served
@@ -16,7 +18,7 @@ only by an instance started with `--working-drafts`.
 It writes nothing to the repository, executes nothing, and serves no status and no governance: those are Events' and
 Charter's.
 
-**Status: candidate.** The contract is version 0.4.0 and may change before 1.0.0. Nothing here is released.
+**Status: candidate.** The contract is version 0.5.0 and may change before 1.0.0. Nothing here is released.
 
 - What is built and why: [`docs/design-disposition.md`](docs/design-disposition.md)
 - The HTTP contract: [`contracts/undertaking-custody/openapi.yaml`](contracts/undertaking-custody/openapi.yaml) (the
@@ -94,6 +96,10 @@ follow "$ONE" | jq '{handle, source, holders: (.holders | length), links: ._link
 ARTEFACTS=$(follow "$ONE" | jq -r '._links.artefacts.href')
 follow "$ARTEFACTS" | jq '.artefacts[] | {artefactId, kind, content: ._links.content.href, revisions: ._links.revisions.href}'
 
+EXPECTED=$(follow "$ONE" | jq -r '._links.expectations.href')
+follow "$EXPECTED" | jq '.definition | {id, provenance}'       # the definition the undertaking recorded; null when none
+follow "$EXPECTED" | jq '.expectations[] | {step, direction, key, pathPattern, held, template: ._links.template.href}'
+
 follow <a content link> -D -                 # the bytes; provenance in the Custody-* headers, links in the Link header
 follow <a revisions link> | jq '.items[] | {revision, committedAt, change, content: ._links.content.href}'
 follow <the content link of an older revision>                  # the artefact as committed then
@@ -111,9 +117,28 @@ landed by squash and changed since). When that does not single one out, the serv
 `resolution: ambiguous` and the artefact routes answer `409 undertaking_source_ambiguous`; each holder of the
 undertaking, and each candidate of the refusal, links to the artefacts as that branch holds them.
 
+## Routes
+
+Listed so that a link can be recognised; a client follows links and builds none. All are `GET` under `/api/v1`, but
+the stop.
+
+| Route | Answers |
+|---|---|
+| `/` | The API root: the build, what the instance serves, and the links to start from. |
+| `/undertakings` (`?handle=`) | The undertakings, paged; with a handle, those that answer to it. |
+| `/undertakings/{undertakingId}` | One undertaking and every branch that holds it. |
+| `/undertakings/{undertakingId}/artefacts` | Its artefacts at the current source, a `ref`, a `revision` or a `workspace`. |
+| `/undertakings/{undertakingId}/artefacts/content` | One artefact's bytes. |
+| `/undertakings/{undertakingId}/artefacts/revisions` | The commits that changed one artefact. |
+| `/undertakings/{undertakingId}/expectations` | What its recorded definition expects it to hold, at the current source, a `ref` or a `revision`. |
+| `/undertakings/{undertakingId}/workspaces` | Its working places and drafts (`--working-drafts` only). |
+| `/handshake`, `/health`, `/build`, `/openapi.yaml`, `POST /shutdown` | The service itself. |
+
 ## Limits of this increment
 
-Text artefacts only, up to 2 MiB. History follows the selected ref and does not follow renames. SHA-256 repositories
+Text artefacts only, up to 2 MiB. Expectations are passed through from the definition the undertaking recorded: the
+service does not say whether an expectation is met, on which branch an artefact belongs, or what a live definition
+would say. History follows the selected ref and does not follow renames. SHA-256 repositories
 and partial clones are not supported. A revision is retrievable while a branch or remote-tracking branch reaches it;
 the service keeps nothing of its own. With `--working-drafts`: a draft is compared with the checked-out commit byte
 for byte (no line-ending conversion, no sparse-checkout awareness), a hard link in a working tree is served as the

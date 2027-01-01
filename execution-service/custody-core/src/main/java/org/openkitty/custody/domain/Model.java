@@ -252,4 +252,95 @@ public final class Model {
       workspaces = List.copyOf(workspaces);
     }
   }
+
+  /** Whether a step takes a declared artefact in or puts it out. */
+  public enum Direction implements Wire {
+    INPUT("input"),
+    OUTPUT("output");
+
+    private final String wire;
+
+    Direction(String wire) {
+      this.wire = wire;
+    }
+
+    @Override
+    public String wire() {
+      return wire;
+    }
+  }
+
+  /** What an undertaking recorded about where its definition came from. As recorded: nothing here is verified. */
+  public record DefinitionProvenance(
+      Optional<String> source,
+      Optional<String> activation,
+      Optional<String> revision,
+      Optional<String> governanceFingerprint,
+      Optional<String> sourceFingerprint,
+      Optional<String> pack,
+      Optional<String> lifecyclePack,
+      Optional<String> sha256) {
+    public DefinitionProvenance {
+      Objects.requireNonNull(source, "source");
+      Objects.requireNonNull(activation, "activation");
+      Objects.requireNonNull(revision, "revision");
+      Objects.requireNonNull(governanceFingerprint, "governanceFingerprint");
+      Objects.requireNonNull(sourceFingerprint, "sourceFingerprint");
+      Objects.requireNonNull(pack, "pack");
+      Objects.requireNonNull(lifecyclePack, "lifecyclePack");
+      Objects.requireNonNull(sha256, "sha256");
+    }
+  }
+
+  /**
+   * The definition an undertaking recorded: its name, the artefact that holds it and what was recorded about its origin.
+   * {@code served}: whether that artefact is one the service serves the content of.
+   */
+  public record DefinitionRecord(String id, String artefactId, boolean served, Optional<DefinitionProvenance> provenance) {
+    public DefinitionRecord {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(artefactId, "artefactId");
+      Objects.requireNonNull(provenance, "provenance");
+    }
+  }
+
+  /**
+   * One artefact the recorded definition declares. {@code template} is present only when the undertaking holds the declared
+   * template as an eligible file at the source. {@code held}: the artefacts at the source that the pattern names, by id,
+   * at most {@link #MAX_HELD}; {@code heldTruncated} when there are more.
+   */
+  public record Expectation(
+      String key,
+      Optional<String> category,
+      String pathPattern,
+      boolean blocking,
+      Optional<String> step,
+      Optional<Direction> direction,
+      Optional<String> template,
+      List<String> held,
+      boolean heldTruncated) {
+
+    public static final int MAX_HELD = 200;
+
+    public Expectation {
+      Objects.requireNonNull(key, "key");
+      Objects.requireNonNull(category, "category");
+      Objects.requireNonNull(pathPattern, "pathPattern");
+      Objects.requireNonNull(step, "step");
+      Objects.requireNonNull(direction, "direction");
+      Objects.requireNonNull(template, "template");
+      held = List.copyOf(held);
+    }
+  }
+
+  /** What the undertaking's recorded definition expects it to hold, at one source. No definition: no expectations. */
+  public record ExpectationListing(String undertakingId, String arrangement, Source source, Optional<DefinitionRecord> definition, List<Expectation> expectations) {
+    public ExpectationListing {
+      Objects.requireNonNull(undertakingId, "undertakingId");
+      Objects.requireNonNull(arrangement, "arrangement");
+      Objects.requireNonNull(source, "source");
+      Objects.requireNonNull(definition, "definition");
+      expectations = List.copyOf(expectations);
+    }
+  }
 }

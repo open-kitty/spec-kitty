@@ -6,6 +6,7 @@ import org.openkitty.custody.domain.CustodyException;
 import org.openkitty.custody.domain.CustodyException.Code;
 import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Content;
+import org.openkitty.custody.domain.Model.ExpectationListing;
 import org.openkitty.custody.domain.Model.RevisionPage;
 import org.openkitty.custody.domain.Model.UndertakingDetail;
 import org.openkitty.custody.domain.Model.UndertakingPage;
@@ -32,6 +33,12 @@ public interface UndertakingCustody {
   UndertakingDetail undertaking(String undertakingId);
 
   ArtefactListing artefacts(String undertakingId, Selector selector);
+
+  /**
+   * What the definition the undertaking recorded expects it to hold, at the current source, a ref or a revision. Read from
+   * the undertaking's own material at that source and from no other definition. A workspace is refused.
+   */
+  ExpectationListing expectations(String undertakingId, Selector selector);
 
   Content content(String undertakingId, String artefactId, Selector selector);
 

@@ -1,0 +1,36 @@
+title: ExpectationListing
+description: >-
+  What the definition an undertaking recorded expects the undertaking to hold, at one source.
+  Everything here is passed through from that recorded definition; the service adds no expectation
+  of its own. Relations: `self`, `undertaking`, and `artefacts` (the artefact listing at the same
+  source).
+type: object
+additionalProperties: false
+required: [undertakingId, arrangement, source, definition, expectations, _links]
+properties:
+  undertakingId:
+    $ref: UndertakingId.yaml
+    description: The undertaking the expectations are of.
+  arrangement:
+    $ref: UndertakingSummary.yaml#/properties/arrangement
+  source:
+    $ref: Source.yaml
+    description: Where the recorded definition and the artefacts were read.
+  definition:
+    oneOf:
+      - $ref: DefinitionRecord.yaml
+      - type: 'null'
+    description: >-
+      The definition the undertaking recorded at the source; null when it records none, more than
+      one, or one that cannot be understood. Never a definition from anywhere else.
+  expectations:
+    type: array
+    items:
+      $ref: Expectation.yaml
+    description: >-
+      Every artefact declaration of the recorded definition, in the order the definition declares
+      them. The same `key` can occur more than once: declared by one step as its output and by
+      another as its input. Empty when `definition` is null.
+  _links:
+    $ref: Links.yaml
+    description: '`self`, `undertaking` and `artefacts`.'

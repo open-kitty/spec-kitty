@@ -9,7 +9,11 @@ import org.openkitty.custody.application.port.in.UndertakingCustody.Selector;
 import org.openkitty.custody.domain.Model.Artefact;
 import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Change;
+import org.openkitty.custody.domain.Model.DefinitionProvenance;
+import org.openkitty.custody.domain.Model.DefinitionRecord;
 import org.openkitty.custody.domain.Model.Draft;
+import org.openkitty.custody.domain.Model.Expectation;
+import org.openkitty.custody.domain.Model.ExpectationListing;
 import org.openkitty.custody.domain.HandleLadder;
 import org.openkitty.custody.domain.Model.HandleAsked;
 import org.openkitty.custody.domain.Model.Holder;
@@ -36,6 +40,8 @@ final class Bodies {
   private static final String ARTEFACTS = "artefacts";
   private static final String CONTENT = "content";
   private static final String UNDERTAKING = "undertaking";
+  private static final String EXPECTATIONS = "expectations";
+  private static final String TEMPLATE = "template";
 
   private Bodies() {}
 
@@ -105,6 +111,7 @@ final class Bodies {
     links.put(SELF, Hrefs.link(Hrefs.undertaking(id)));
     // An ambiguous undertaking has no current artefacts; its holders each link to their own.
     summary.source().ifPresent(resolved -> links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(id, Pin.CURRENT))));
+    summary.source().ifPresent(resolved -> links.put(EXPECTATIONS, Hrefs.link(Hrefs.expectations(id, Pin.CURRENT))));
     if (workingDrafts) {
       links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
     }
@@ -155,6 +162,10 @@ final class Bodies {
     Map<String, Object> links = links();
     links.put(SELF, Hrefs.link(Hrefs.artefacts(id, Pin.of(asked))));
     links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    // Expectations are read from committed material: a working listing links to none.
+    if (listing.source().state() == MaterialState.COMMITTED) {
+      links.put(EXPECTATIONS, Hrefs.link(Hrefs.expectations(id, Pin.of(asked))));
+    }
     if (workingDrafts) {
       links.put("workspaces", Hrefs.link(Hrefs.workspaces(id)));
     }
@@ -187,6 +198,67 @@ final class Bodies {
     if (working) {
       body.put("draft", orNull(artefact.draft()));
     }
+    body.put(LINKS, links);
+    return body;
+  }
+
+  static Map<String, Object> expectations(ExpectationListing listing, Selector asked) {
+    String id = listing.undertakingId();
+    Pin pin = Pin.of(asked);
+    Pin there = Pin.of(listing.source());
+    Map<String, Object> links = links();
+    links.put(SELF, Hrefs.link(Hrefs.expectations(id, pin)));
+    links.put(UNDERTAKING, Hrefs.link(Hrefs.undertaking(id)));
+    links.put(ARTEFACTS, Hrefs.link(Hrefs.artefacts(id, pin)));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("undertakingId", id);
+    body.put("arrangement", listing.arrangement());
+    body.put("source", source(listing.source()));
+    body.put("definition", orNull(listing.definition().map(definition -> definition(id, definition, there))));
+    body.put(EXPECTATIONS, listing.expectations().stream().map(expectation -> expectation(id, expectation, there)).toList());
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> definition(String undertakingId, DefinitionRecord definition, Pin there) {
+    Map<String, Object> links = links();
+    if (definition.served()) {
+      links.put(CONTENT, Hrefs.link(Hrefs.content(undertakingId, definition.artefactId(), there)));
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("id", definition.id());
+    body.put("artefactId", definition.artefactId());
+    body.put("provenance", orNull(definition.provenance().map(Bodies::provenance)));
+    body.put(LINKS, links);
+    return body;
+  }
+
+  private static Map<String, Object> provenance(DefinitionProvenance provenance) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("source", orNull(provenance.source()));
+    body.put("activation", orNull(provenance.activation()));
+    body.put("revision", orNull(provenance.revision()));
+    body.put("governanceFingerprint", orNull(provenance.governanceFingerprint()));
+    body.put("sourceFingerprint", orNull(provenance.sourceFingerprint()));
+    body.put("pack", orNull(provenance.pack()));
+    body.put("lifecyclePack", orNull(provenance.lifecyclePack()));
+    body.put("sha256", orNull(provenance.sha256()));
+    return body;
+  }
+
+  private static Map<String, Object> expectation(String undertakingId, Expectation expectation, Pin there) {
+    Map<String, Object> links = links();
+    expectation.template().ifPresent(template -> links.put(TEMPLATE, Hrefs.link(Hrefs.content(undertakingId, template, there))));
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("key", expectation.key());
+    body.put("class", orNull(expectation.category()));
+    body.put("pathPattern", expectation.pathPattern());
+    body.put("blocking", expectation.blocking());
+    body.put("step", orNull(expectation.step()));
+    body.put("direction", orNull(expectation.direction()));
+    body.put(TEMPLATE, orNull(expectation.template()));
+    body.put("held", expectation.held());
+    body.put("heldTruncated", expectation.heldTruncated());
     body.put(LINKS, links);
     return body;
   }

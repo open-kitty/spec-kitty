@@ -2,6 +2,8 @@ files:
   - ApiRoot.root.yaml
   - ArtefactListing.committed.yaml
   - Build.build.yaml
+  - ExpectationListing.none-recorded.yaml
+  - ExpectationListing.recorded.yaml
   - Handshake.handshake.yaml
   - Health.ready.yaml
   - Problem.artefact-refused.yaml

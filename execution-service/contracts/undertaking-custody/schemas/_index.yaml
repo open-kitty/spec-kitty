@@ -7,8 +7,12 @@ files:
   - Capabilities.yaml
   - Change.yaml
   - ContentHash.yaml
+  - DefinitionProvenance.yaml
+  - DefinitionRecord.yaml
   - Draft.yaml
   - EndpointFile.yaml
+  - Expectation.yaml
+  - ExpectationListing.yaml
   - HandleAnswer.yaml
   - Handshake.yaml
   - Health.yaml

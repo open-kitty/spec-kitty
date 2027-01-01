@@ -162,3 +162,28 @@ The service answers by handle. It is the first responsibility named for transfer
   so a renamed undertaking is found by both names until the old state is gone.
 - The API root gained the templated relation `undertakings-by-handle` (`/api/v1/undertakings{?handle}`).
 - A `handle` that is empty, longer than 128 characters or holds a control character is `400 parameter_invalid`.
+
+## 0.5.0 (candidate, 1 January 2027)
+
+The service answers what an undertaking's recorded definition expects it to hold. Additive: no answer of 0.4.0 lost a
+member or changed a meaning.
+
+- New operation `GET /undertakings/{undertakingId}/expectations` (`listExpectations`), with the selectors `ref` and
+  `revision`; `workspace` is refused as on the revisions route. It answers `ExpectationListing`: the `definition` the
+  undertaking recorded (`DefinitionRecord`: `id`, `artefactId`, `provenance`, relation `content`) and its
+  `expectations` (`Expectation`), one per artefact declaration of that definition, in its order: `key`, `class`,
+  `pathPattern`, `blocking`, `step`, `direction`, `template`, `held`, `heldTruncated`, relation `template`.
+- The definition is read from the undertaking's own material at the source, and from nowhere else. An undertaking
+  that recorded none, more than one, or one that cannot be understood is answered `definition: null` with no
+  expectations, `200`. At a `revision` the answer is what was recorded then.
+- `DefinitionProvenance` (`source`, `activation`, `revision`, `governanceFingerprint`, `sourceFingerprint`, `pack`,
+  `lifecyclePack`, `sha256`) is as recorded, not verified by this service.
+- `pathPattern` is read relative to the undertaking, as an `artefactId` is. `held` names at most 200 artefacts.
+  The service does not say whether an expectation is met.
+- `Artefact.kind` is unchanged: the `key` of the first expectation whose pattern names the artefact.
+- New relation `expectations` on an undertaking (when its source is resolved) and on a committed artefact listing
+  (at the source asked for). **A consumer that validates answers strictly must tolerate the new relation in `_links`
+  and the new operation in the contract document.** `Links` already requires a client to tolerate a relation it does
+  not know.
+- The examples `ArtefactListing.committed`, `UndertakingDetail.resolved`, `UndertakingPage.first` and
+  `UndertakingPage.by-handle` gained the new relation by hand.

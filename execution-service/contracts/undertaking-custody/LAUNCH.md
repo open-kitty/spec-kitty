@@ -1,6 +1,6 @@
 # Launch contract: undertaking-custody-api
 
-CANDIDATE, version 0.4.0. The process contract around the routes of
+CANDIDATE, version 0.5.0. The process contract around the routes of
 [`openapi.yaml`](./openapi.yaml). It mirrors Events' launcher contract
 (`spec-kitty-events/contracts/service-launch/LAUNCHER.md`) so that a launcher
 that starts the Mission Status service can start this one the same way. Where
@@ -90,7 +90,7 @@ stops:
   "pid": 12345,
   "protocol_versions": [1],
   "started_at": "2026-12-30T12:00:00+00:00",
-  "contract": { "name": "undertaking-custody", "version": "0.4.0" },
+  "contract": { "name": "undertaking-custody", "version": "0.5.0" },
   "working_drafts": false
 }
 ```

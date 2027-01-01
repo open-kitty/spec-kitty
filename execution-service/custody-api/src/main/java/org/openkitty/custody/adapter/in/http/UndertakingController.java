@@ -80,6 +80,19 @@ class UndertakingController {
     return Bodies.listing(custody.artefacts(undertakingId, selector), selector, custody.workingDrafts());
   }
 
+  @GetMapping("/{undertakingId}/expectations")
+  Map<String, Object> expectations(
+      @PathVariable String undertakingId,
+      @RequestParam(required = false) String ref,
+      @RequestParam(required = false) String revision,
+      @RequestParam(required = false) String workspace) {
+    Selector selector = selector(ref, revision, workspace);
+    if (workspace != null) {
+      throw CustodyException.of(Code.SELECTOR_CONFLICT, "expectations are those of the current source, of a ref or of a revision; a workspace has none");
+    }
+    return Bodies.expectations(custody.expectations(undertakingId, selector), selector);
+  }
+
   @GetMapping("/{undertakingId}/artefacts/content")
   ResponseEntity<byte[]> content(
       @PathVariable String undertakingId,

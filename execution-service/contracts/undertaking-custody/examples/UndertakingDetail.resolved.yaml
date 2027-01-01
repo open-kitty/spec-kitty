@@ -1,4 +1,4 @@
-summary: Output of the service on the spec-kitty repository, 30 December 2026; holders shortened to two of eleven.
+summary: Output of the service on the spec-kitty repository, 30 December 2026; holders shortened to two of eleven; the expectations link of 0.5.0 was added by hand.
 value:
   undertakingId: 01MAPJKZB214Z9QNQND5MAZMGB
   arrangement: mission
@@ -31,5 +31,7 @@ value:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB
     artefacts:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/artefacts
+    expectations:
+      href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/expectations
     workspaces:
       href: /api/v1/undertakings/01MAPJKZB214Z9QNQND5MAZMGB/workspaces

@@ -1,0 +1,44 @@
+get:
+  operationId: listExpectations
+  tags: [Artefacts]
+  summary: What the undertaking's recorded definition expects it to hold.
+  description: >-
+    The artefacts the definition the undertaking recorded declares, in the order it declares them,
+    each with the template it names and the artefacts the undertaking holds that its pattern names,
+    at the current source or at the `ref` or `revision` named. The definition is read from the
+    undertaking's own material at that source, and from nowhere else: the service never answers
+    from a live definition, so at an earlier revision the answer is what the undertaking recorded
+    then. An undertaking that records no definition is answered `definition: null` and no
+    expectations. Expectations are read from committed material, so `workspace` is refused here:
+    `selector_conflict`, or `working_drafts_disabled` when the instance was started without
+    working drafts.
+  parameters:
+    - $ref: ../parameters/UndertakingId.yaml
+    - $ref: ../parameters/Ref.yaml
+    - $ref: ../parameters/Revision.yaml
+  responses:
+    '200':
+      description: The expectations at one source.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/ExpectationListing.yaml
+          examples:
+            recorded:
+              $ref: ../examples/ExpectationListing.recorded.yaml
+            none-recorded:
+              $ref: ../examples/ExpectationListing.none-recorded.yaml
+    '400':
+      $ref: ../responses/BadRequest.yaml
+    '401':
+      $ref: ../responses/TokenInvalid.yaml
+    '403':
+      $ref: ../responses/Refused.yaml
+    '404':
+      $ref: ../responses/NotFound.yaml
+    '409':
+      $ref: ../responses/SourceAmbiguous.yaml
+    '500':
+      $ref: ../responses/Failed.yaml
+    '503':
+      $ref: ../responses/Unavailable.yaml

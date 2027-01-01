@@ -46,7 +46,7 @@ class ContractRulesTest {
       assertThat(ids.add(operation.node().get("operationId").asString())).as(operation.name() + ": a unique operationId").isTrue();
       assertThat(operation.node().path("tags")).as(operation.name()).isNotEmpty();
     }
-    assertThat(ids).hasSize(12);
+    assertThat(ids).hasSize(13);
   }
 
   @Test

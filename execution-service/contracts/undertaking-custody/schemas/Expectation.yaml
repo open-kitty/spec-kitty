@@ -1,0 +1,56 @@
+title: Expectation
+description: >-
+  One artefact the recorded definition declares. Relation: `template`, the content of the template
+  the declaration names, at the listing's source; present exactly when `template` is not null.
+type: object
+additionalProperties: false
+required: [key, class, pathPattern, blocking, step, direction, template, held, heldTruncated, _links]
+properties:
+  key:
+    type: string
+    description: The name the definition gives the artefact; the `kind` of the artefacts an artefact listing names by it.
+  class:
+    type: [string, 'null']
+    description: >-
+      The class the definition gives the artefact, as declared (for a Mission, such as `input`,
+      `output`, `evidence`, `workflow` or `runtime`); null when the declaration names none.
+  pathPattern:
+    type: string
+    description: >-
+      Where the definition expects the artefact, as declared: a glob in which `*` matches within one
+      segment and `**` any number of segments, and a trailing `/` names everything below a
+      directory. The service reads it relative to the undertaking, as an `artefactId` is.
+  blocking:
+    type: boolean
+    description: Whether the definition declares the artefact as blocking; false when the declaration does not say.
+  step:
+    type: [string, 'null']
+    description: The id of the step of the definition that declares the artefact; null for a declaration of the definition as a whole.
+  direction:
+    type: [string, 'null']
+    enum: [input, output, null]
+    description: >-
+      Whether the definition declares the artefact as one the step takes in or one it puts out;
+      null when the definition says neither.
+  template:
+    oneOf:
+      - $ref: ArtefactId.yaml
+      - type: 'null'
+    description: >-
+      The artefact of the undertaking that is the recorded template the declaration names; null
+      when it names none, or names a file the undertaking does not hold at the source or the
+      service does not serve.
+  held:
+    type: array
+    maxItems: 200
+    items:
+      $ref: ArtefactId.yaml
+    description: >-
+      The artefacts the undertaking holds at the source that the pattern names, by `artefactId`, at
+      most 200. Empty when it holds none: what the definition expects is not there yet.
+  heldTruncated:
+    type: boolean
+    description: Whether the undertaking holds more such artefacts than `held` names.
+  _links:
+    $ref: Links.yaml
+    description: '`template`, when `template` is not null.'

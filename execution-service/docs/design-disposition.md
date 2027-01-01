@@ -57,6 +57,7 @@ reserves for the Architect; the build does not wait for it.
 | D13 | **An ineligible artefact is refused with its reason, not answered as absent** (Wayfinder Q8, open). | "Never a guess." A consumer shows a better message for "refused: credential name" than for "not found". The names refused are ones the listing already withholds. | One status code. |
 | D14 | **Hexagonal packages under `org.openkitty.custody`** (Operator, 30 December 2026: the root package stays `org.openkitty`): `domain` (the answers, the current-state rule, eligibility), `application` (the use cases, `port/in`, `port/out`), `adapter/out/git` (JGit), `adapter/out/mission` (the only code that knows where a Mission keeps its files), `adapter/out/workingtree`, `adapter/in/http`, `launch`, `config`. One ArchUnit test pins it. | The Events services' structure. The rules pinned are the ones whose breach would cost something: a domain that needs a framework, a second place that knows Core's directory layout, transport shapes in the domain. | Packages are names; the two Gradle modules already keep the domain free of Spring at compile time. |
 | D15 | **The API is REST with hypermedia (HATEOAS)** (Operator, 30 December 2026), in the pattern of Charter's ADR-0007: one `Link`/`Links` component, `_links` on every resource, an API root at `GET /api/v1`, and RFC 8288 `Link` headers on the raw content answers. A consumer follows links and builds no URL. | One pattern across the services. A consumer no longer needs to know which selector pins a listing to its source; the links carry it. | The link relations are contract; removing one is a breaking change. |
+| D16 | **Expectations are passed through from the definition the undertaking recorded, and from no other** (1 January 2027). `GET .../expectations` answers every artefact declaration of that definition with the step that declares it, the recorded template it names and the artefacts its pattern names at the source. See below. | Consumers (a Studio, Core's CLI) need to know what an undertaking is expected to hold and from which template without knowing Core's layout. Wayfinder's ruling of 21 December 2026 (definition continuity): running work continues under the definition recorded when it was established. | The port method `Arrangement.definitionOf` and one parser in the Mission-layout adapter. |
 
 ### What "current" means (D9)
 
@@ -261,6 +262,49 @@ stays inside the working tree, so the service refuses `--working-drafts` there
 at start (exit 1) and serves committed material only. The earlier fallback
 that walked by path and checked afterwards is removed: it was a weaker
 protection under the same name.
+
+### Expectations come from the recorded definition (D16)
+
+A Mission records its Mission Type definition under `mission-type/` when it is
+created, with its templates and a `provenance.yaml`. The expectations route
+reads that folder in the undertaking's own tree, at the source asked for, and
+answers what it declares.
+
+- **Passed through, not modelled.** The adapter collects every mapping of the
+  definition that carries an `artifact_key` and a `path_pattern` (the walk
+  `kind` already used), in document order, and reports what the mapping says:
+  key, `artifact_class`, pattern, `blocking`, `template_path`. Two facts come
+  from where the mapping sits: the `id` of the entry of `steps` or
+  `on_demand_steps` it is under (`step`), and whether its list is named
+  `expected_input_artifacts` or `expected_output_artifacts` (`direction`).
+  The service holds no list of steps, classes or templates of its own, and
+  does not say whether an expectation is met: `held` names what is there.
+  Unlike `kind`, where the first matching declaration names an artefact, every
+  declaration is listed, also the same key at two steps.
+- **The pattern is read relative to the undertaking's directory**, as an
+  `artefactId` is. The definition schema says "the mission's workspace" and
+  does not define its base. That is an upstream gap: the reading here is the
+  one under which the published patterns (`spec.md`, `tasks/WP*.md`) name
+  files that exist, and is not a ruling.
+- **No definition recorded means `definition: null` and no expectations.**
+  Also for more than one definition file, or one that cannot be parsed. The
+  service never asks Charter, a pack or the project for a definition to put
+  in its place, so at an earlier revision the answer is what was recorded
+  then.
+- **Provenance is reported as recorded and is not verified.** The values of
+  `provenance.yaml` are passed on as text. The service compares no hash and
+  asks no other service whether the activation or revision exists.
+- **A template is answered only when the undertaking holds it.** The declared
+  `template_path` is read relative to `mission-type/`; it is a template when
+  that names an eligible regular file of the undertaking at the source, so a
+  path that leaves the undertaking, a dot file and a missing file are `null`.
+- **Placement is not answered.** No definition declares on which branch an
+  artefact belongs (Core's coordination and primary partitions are code, not
+  authored material), so nothing here says so.
+- **Bounds.** At most 512 declarations are read; a pattern, key or template
+  path over 256 characters is passed over, other text is cut at 512
+  characters; `held` names at most 200 artefacts. The answer is kept by the
+  undertaking's tree id (D10).
 
 ### Two guarantees, kept apart
 

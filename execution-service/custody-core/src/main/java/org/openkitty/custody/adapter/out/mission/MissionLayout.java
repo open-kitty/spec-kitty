@@ -25,6 +25,8 @@ import org.openkitty.custody.application.port.out.Arrangement;
 import org.openkitty.custody.domain.Eligibility;
 import org.openkitty.custody.application.Lru;
 import org.openkitty.custody.domain.Located;
+import org.openkitty.custody.domain.Model.DefinitionProvenance;
+import org.openkitty.custody.domain.Model.Direction;
 import org.openkitty.custody.domain.UndertakingRecord;
 import org.openkitty.custody.application.port.out.MaterialStore;
 import org.openkitty.custody.application.port.out.MaterialStore.Entry;
@@ -49,6 +51,8 @@ public final class MissionLayout implements Arrangement {
   static final String RECORD = "meta.json";
   static final String DEFINITION_DIR = "mission-type";
   static final String DEFINITION_SUFFIX = ".mission-type.yaml";
+  /** What the Mission recorded about where its definition came from, beside the definition. */
+  static final String PROVENANCE = "provenance.yaml";
   /** Events' own records, archived in the Mission's directory by earlier releases. Custody does not serve them. */
   static final Set<String> EVENTS_RECORDS = Set.of("status.events.jsonl", "status.json", "mission-events.jsonl");
 
@@ -69,8 +73,8 @@ public final class MissionLayout implements Arrangement {
   private final Lru<String, Held> byRootTree = new Lru<>(1_024);
   private final Lru<String, Reading> byDirectory = new Lru<>(100_000);
   private final Lru<String, Reading> byRecordBlob = new Lru<>(20_000);
-  private final Lru<String, Kinds> kindsByTree = new Lru<>(20_000);
-  private final Lru<String, Kinds> kindsByDefinitionBlob = new Lru<>(256);
+  private final Lru<String, Optional<Definition>> definitionByTree = new Lru<>(20_000);
+  private final Lru<String, Optional<DeclaredArtefacts>> declaredByDefinitionBlob = new Lru<>(256);
 
   public MissionLayout(MaterialStore store) {
     this.store = Objects.requireNonNull(store, "store");
@@ -214,21 +218,66 @@ public final class MissionLayout implements Arrangement {
   }
 
   @Override
-  public Kinds kindsOf(String undertakingTreeId) {
-    return kindsByTree.get(undertakingTreeId, this::readKinds);
+  public Optional<Definition> definitionOf(String undertakingTreeId) {
+    return definitionByTree.get(undertakingTreeId, this::readDefinition);
   }
 
-  private Kinds readKinds(String undertakingTreeId) {
+  private Optional<Definition> readDefinition(String undertakingTreeId) {
     Optional<Entry> directory = store.entry(undertakingTreeId, DEFINITION_DIR).filter(entry -> entry.kind() == EntryKind.TREE);
     if (directory.isEmpty()) {
-      return Kinds.NONE;
+      return Optional.empty();
     }
-    List<Entry> definitions =
-        store.children(directory.get().id()).stream().filter(entry -> entry.kind() == EntryKind.FILE && entry.name().endsWith(DEFINITION_SUFFIX)).toList();
+    List<Entry> recorded = store.children(directory.get().id());
+    List<Entry> definitions = recorded.stream().filter(entry -> entry.kind() == EntryKind.FILE && entry.name().endsWith(DEFINITION_SUFFIX)).toList();
     if (definitions.size() != 1 || store.blobSize(definitions.get(0).id()) > Eligibility.MAX_BYTES) {
-      return Kinds.NONE; // none, or several: the Mission recorded no single definition to read a name from
+      return Optional.empty(); // none, or several: the Mission recorded no single definition to read
     }
-    return kindsByDefinitionBlob.get(definitions.get(0).id(), blobId -> DeclaredArtefacts.read(store.blob(blobId)));
+    Entry file = definitions.get(0);
+    String id = file.name().substring(0, file.name().length() - DEFINITION_SUFFIX.length());
+    // The file's name is repository content, and it becomes an artefact id and the definition's name.
+    if (id.isEmpty() || id.length() > MAX_PATTERN_LENGTH || !Eligibility.safeSegment(file.name())) {
+      return Optional.empty();
+    }
+    Optional<DefinitionProvenance> provenance =
+        recorded.stream()
+            .filter(entry -> entry.kind() == EntryKind.FILE && entry.name().equals(PROVENANCE) && store.blobSize(entry.id()) <= Eligibility.MAX_BYTES)
+            .findFirst()
+            .flatMap(entry -> provenance(store.blob(entry.id())));
+    return declaredByDefinitionBlob
+        .get(file.id(), blobId -> DeclaredArtefacts.read(store.blob(blobId)))
+        .map(declared -> new Definition(id, DEFINITION_DIR + "/" + file.name(), provenance, declared.declared(), declared));
+  }
+
+  /** The recorded provenance; empty when the file is no YAML mapping. Each value is a scalar, cut to size; anything else is left out. */
+  static Optional<DefinitionProvenance> provenance(byte[] provenanceYaml) {
+    Object document;
+    try {
+      document = new Yaml(new SafeConstructor(new LoaderOptions())).load(new String(provenanceYaml, StandardCharsets.UTF_8));
+    } catch (YAMLException | IllegalArgumentException | ClassCastException unreadable) {
+      return Optional.empty();
+    }
+    if (!(document instanceof Map<?, ?> recorded)) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new DefinitionProvenance(
+            scalar(recorded.get("source")),
+            scalar(recorded.get("activation")),
+            scalar(recorded.get("revision")),
+            scalar(recorded.get("governance_fingerprint")),
+            scalar(recorded.get("source_fingerprint")),
+            scalar(recorded.get("pack")),
+            scalar(recorded.get("lifecycle_pack")),
+            scalar(recorded.get("sha256"))));
+  }
+
+  /** A scalar of a YAML document as bounded text; empty for a blank, a collection or nothing. */
+  private static Optional<String> scalar(Object value) {
+    if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+      return Optional.empty();
+    }
+    String text = String.valueOf(value);
+    return text.isBlank() ? Optional.empty() : Optional.of(text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text);
   }
 
   @Override
@@ -279,13 +328,29 @@ public final class MissionLayout implements Arrangement {
   }
 
   /**
-   * What a recorded Mission Type definition calls the files it declares: every mapping in the document that carries an
-   * {@code artifact_key} and a {@code path_pattern} (its {@code expected_output_artifacts} and {@code expected_input_artifacts}),
-   * in document order. The service keeps no list of file kinds of its own.
+   * What a recorded Mission Type definition declares about the files of its Missions: every mapping in the document that
+   * carries an {@code artifact_key} and a {@code path_pattern} (its {@code expected_output_artifacts} and
+   * {@code expected_input_artifacts}, of the type and of each step), in document order, with what the mapping itself says
+   * and nothing added. The service keeps no list of file kinds, steps or templates of its own.
    */
   static final class DeclaredArtefacts implements Kinds {
 
-    private record Declared(String key, String[] pattern) {}
+    private static final Set<String> STEP_LISTS = Set.of("steps", "on_demand_steps");
+    private static final String INPUTS = "expected_input_artifacts";
+    private static final String OUTPUTS = "expected_output_artifacts";
+
+    /** A glob over an artefact id, in segments. */
+    private record Glob(String[] pattern) implements Matcher {
+      @Override
+      public boolean matches(String artefactId) {
+        return DeclaredArtefacts.matches(pattern, artefactId.split("/", -1));
+      }
+    }
+
+    /** Where in the document a mapping sits: below which step, and in which of a step's two lists. */
+    private record Place(Optional<String> step, Optional<Direction> direction) {
+      static final Place TOP = new Place(Optional.empty(), Optional.empty());
+    }
 
     private final List<Declared> declared;
 
@@ -293,20 +358,47 @@ public final class MissionLayout implements Arrangement {
       this.declared = declared;
     }
 
-    static Kinds read(byte[] definitionYaml) {
+    List<Declared> declared() {
+      return declared;
+    }
+
+    /** The declarations of a definition; empty when the bytes are no YAML mapping. */
+    static Optional<DeclaredArtefacts> read(byte[] definitionYaml) {
       List<Declared> declared = new ArrayList<>();
       try {
         Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(new String(definitionYaml, StandardCharsets.UTF_8));
-        collect(document, declared, Collections.newSetFromMap(new IdentityHashMap<>()));
+        if (!(document instanceof Map<?, ?> definition)) {
+          return Optional.empty();
+        }
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(definition);
+        for (Map.Entry<?, ?> member : definition.entrySet()) {
+          if (STEP_LISTS.contains(member.getKey()) && member.getValue() instanceof List<?> steps && seen.add(steps)) {
+            for (Object step : steps) {
+              Optional<String> id = step instanceof Map<?, ?> mapping && mapping.get("id") instanceof String name ? scalar(name) : Optional.empty();
+              collect(step, new Place(id, Optional.empty()), declared, seen);
+            }
+          } else {
+            collect(member.getValue(), in(Place.TOP, member.getKey()), declared, seen);
+          }
+        }
       } catch (YAMLException | IllegalArgumentException | ClassCastException unreadable) {
         // The parser lets a value that is not of the type it is tagged with escape as the converter's own exception.
-        return Kinds.NONE;
+        return Optional.empty();
       }
-      return declared.isEmpty() ? Kinds.NONE : new DeclaredArtefacts(List.copyOf(declared));
+      return Optional.of(new DeclaredArtefacts(List.copyOf(declared)));
+    }
+
+    /** The place of what a key holds: the definition's own two list names say the direction, and nothing else does. */
+    private static Place in(Place place, Object key) {
+      if (INPUTS.equals(key)) {
+        return new Place(place.step(), Optional.of(Direction.INPUT));
+      }
+      return OUTPUTS.equals(key) ? new Place(place.step(), Optional.of(Direction.OUTPUT)) : place;
     }
 
     /** @param seen the collections already read: an alias can make a document contain itself */
-    private static void collect(Object node, List<Declared> declared, Set<Object> seen) {
+    private static void collect(Object node, Place place, List<Declared> declared, Set<Object> seen) {
       if ((node instanceof Map<?, ?> || node instanceof List<?>) && !seen.add(node)) {
         return;
       }
@@ -317,19 +409,29 @@ public final class MissionLayout implements Arrangement {
             && !pattern.isBlank()
             && pattern.length() <= MAX_PATTERN_LENGTH
             && key.length() <= MAX_PATTERN_LENGTH) {
-          // A trailing slash names a directory: everything below it.
-          declared.add(new Declared(key, (pattern.endsWith("/") ? pattern + "*/**" : pattern).split("/", -1)));
+          declared.add(
+              new Declared(
+                  key,
+                  scalar(map.get("artifact_class")),
+                  pattern,
+                  Boolean.TRUE.equals(map.get("blocking")),
+                  place.step(),
+                  place.direction(),
+                  map.get("template_path") instanceof String template && !template.isBlank() && template.length() <= MAX_PATTERN_LENGTH
+                      ? Optional.of(DEFINITION_DIR + "/" + template)
+                      : Optional.empty(),
+                  // A trailing slash names a directory: everything below it.
+                  new Glob((pattern.endsWith("/") ? pattern + "*/**" : pattern).split("/", -1))));
         }
-        map.values().forEach(value -> collect(value, declared, seen));
+        map.forEach((key, value) -> collect(value, in(place, key), declared, seen));
       } else if (node instanceof List<?> list) {
-        list.forEach(value -> collect(value, declared, seen));
+        list.forEach(value -> collect(value, place, declared, seen));
       }
     }
 
     @Override
     public Optional<String> kindOf(String artefactId) {
-      String[] path = artefactId.split("/", -1);
-      return declared.stream().filter(entry -> matches(entry.pattern(), path)).map(Declared::key).findFirst();
+      return declared.stream().filter(entry -> entry.matcher().matches(artefactId)).map(Declared::key).findFirst();
     }
 
     /**

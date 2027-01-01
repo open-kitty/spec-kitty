@@ -22,6 +22,8 @@ import java.util.stream.Collectors;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.openkitty.custody.application.port.out.Arrangement.Declared;
+import org.openkitty.custody.application.port.out.Arrangement.Definition;
 import org.openkitty.custody.application.port.out.Arrangement.Kinds;
 import org.openkitty.custody.application.port.in.UndertakingCustody;
 import org.openkitty.custody.application.port.out.WorkingTrees;
@@ -42,7 +44,10 @@ import org.openkitty.custody.domain.CustodyException.Code;
 import org.openkitty.custody.domain.Model.Artefact;
 import org.openkitty.custody.domain.Model.ArtefactListing;
 import org.openkitty.custody.domain.Model.Content;
+import org.openkitty.custody.domain.Model.DefinitionRecord;
 import org.openkitty.custody.domain.Model.Draft;
+import org.openkitty.custody.domain.Model.Expectation;
+import org.openkitty.custody.domain.Model.ExpectationListing;
 import org.openkitty.custody.domain.HandleLadder;
 import org.openkitty.custody.domain.Model.HandleAsked;
 import org.openkitty.custody.domain.Model.Holder;
@@ -81,6 +86,7 @@ public final class Custody implements UndertakingCustody {
   private final Lru<Refs, Snapshot> snapshots = new Lru<>(2);
   private final Lru<String, BlobFacts> blobFacts = new Lru<>(50_000);
   private final Lru<String, List<Artefact>> listings = new Lru<>(2_000);
+  private final Lru<String, Expected> expected = new Lru<>(2_000);
 
   public Custody(MaterialStore store, Arrangement arrangement, WorkingTrees workingTrees) {
     this.store = Objects.requireNonNull(store, "store");
@@ -617,6 +623,57 @@ public final class Custody implements UndertakingCustody {
       throw CustodyException.of(Code.ARTEFACT_NOT_TEXT, "the artefact is not UTF-8 text");
     }
     return new Content(undertakingId, artefactId, bytes, Eligibility.mediaType(artefactId), Eligibility.sha256(bytes), source);
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------
+  // Expectations
+  // ------------------------------------------------------------------------------------------------------------------
+
+  /** What one undertaking tree's own recorded definition expects of it. Keyed by tree id, so it never changes. */
+  private record Expected(Optional<DefinitionRecord> definition, List<Expectation> expectations) {
+    static final Expected NOTHING = new Expected(Optional.empty(), List.of());
+  }
+
+  @Override
+  public ExpectationListing expectations(String undertakingId, Selector selector) {
+    if (selector.workspace().isPresent()) {
+      throw workingPlaces.enabled() ? CustodyException.of(Code.SELECTOR_CONFLICT, "expectations are read from committed material; a workspace has none") : WorkingTrees.disabled();
+    }
+    Origin origin = origin(undertakingId, selector);
+    Expected answer = expected.get(origin.located().treeId(), this::expectedOf);
+    return new ExpectationListing(undertakingId, arrangement.name(), origin.source(), answer.definition(), answer.expectations());
+  }
+
+  private Expected expectedOf(String undertakingTreeId) {
+    Optional<Definition> recorded = arrangement.definitionOf(undertakingTreeId);
+    if (recorded.isEmpty()) {
+      return Expected.NOTHING; // never another definition in its place: running work continues under the one it recorded
+    }
+    Definition definition = recorded.get();
+    Set<String> files = new HashSet<>();
+    for (Entry leaf : store.leaves(undertakingTreeId)) {
+      if (leaf.kind() == EntryKind.FILE && eligible(leaf.name())) {
+        files.add(leaf.name());
+      }
+    }
+    List<String> byId = files.stream().sorted().toList();
+    List<Expectation> expectations = new ArrayList<>();
+    for (Declared declared : definition.declared()) {
+      List<String> held = byId.stream().filter(declared.matcher()::matches).limit(Expectation.MAX_HELD + 1L).toList();
+      boolean truncated = held.size() > Expectation.MAX_HELD;
+      expectations.add(
+          new Expectation(
+              declared.key(),
+              declared.category(),
+              declared.pathPattern(),
+              declared.blocking(),
+              declared.step(),
+              declared.direction(),
+              declared.template().filter(files::contains),
+              truncated ? held.subList(0, Expectation.MAX_HELD) : held,
+              truncated));
+    }
+    return new Expected(Optional.of(new DefinitionRecord(definition.id(), definition.artefactId(), files.contains(definition.artefactId()), definition.provenance())), expectations);
   }
 
   // ------------------------------------------------------------------------------------------------------------------
