@@ -3843,12 +3843,14 @@ pages:
     anchors:
     - {slug: "runtime-and-installation", text: "Runtime and Installation", level: 2}
     - {slug: "spec-kitty-home", text: "SPEC_KITTY_HOME", level: 3}
+    - {slug: "spec-kitty-operator", text: "SPEC_KITTY_OPERATOR", level: 3}
     - {slug: "spec-kitty-packs-root", text: "SPEC_KITTY_PACKS_ROOT", level: 3}
     - {slug: "spec-kitty-template-root", text: "SPEC_KITTY_TEMPLATE_ROOT", level: 3}
     - {slug: "spec-kitty-pack-home", text: "SPEC_KITTY_PACK_HOME", level: 3}
     - {slug: "specify-template-repo", text: "SPECIFY_TEMPLATE_REPO", level: 3}
     - {slug: "spec-kitty-non-interactive", text: "SPEC_KITTY_NON_INTERACTIVE", level: 3}
     - {slug: "spec-kitty-worktree-removal-delay", text: "SPEC_KITTY_WORKTREE_REMOVAL_DELAY", level: 3}
+    - {slug: "spec-kitty-custody-writes", text: "SPEC_KITTY_CUSTODY_WRITES", level: 3}
     - {slug: "review-gate", text: "Review Gate", level: 2}
     - {slug: "spec-kitty-skip-pre-review-gate", text: "SPEC_KITTY_SKIP_PRE_REVIEW_GATE", level: 3}
     - {slug: "release-channel", text: "Release Channel", level: 2}
@@ -6171,15 +6173,13 @@ pages:
   - path: "docs/context/identity-fields.md"
     title: "Context: Identity Fields"
     divio_type: "explanation"
-    abstract: "Glossary context for the 3-tier identity model from mission 081: the repository, collaboration, and build/machine identity fields and their boundaries."
+    abstract: "Glossary context for the 3-tier identity model from mission 081: the repository and collaboration identity fields and their boundaries."
     anchors:
     - {slug: "context-identity-fields", text: "Context: Identity Fields", level: 2}
     - {slug: "repository-uuid", text: "repository_uuid", level: 3}
     - {slug: "repository-label", text: "repository_label", level: 3}
     - {slug: "project-uuid", text: "project_uuid", level: 3}
     - {slug: "repo-slug", text: "repo_slug", level: 3}
-    - {slug: "build-id", text: "build_id", level: 3}
-    - {slug: "node-id", text: "node_id", level: 3}
   - path: "docs/context/identity.md"
     title: "Context: Identity"
     divio_type: "explanation"
