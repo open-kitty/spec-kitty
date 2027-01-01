@@ -603,6 +603,18 @@ public final class JGitMaterialStore implements MaterialStore {
     return repository;
   }
 
+  /**
+   * Why this repository cannot be written, in words for whoever starts the service; empty when it can. A write must see
+   * every checkout of the branch it moves, and {@link #checkouts} reads them from files that this repository may not have.
+   */
+  public Optional<String> notWritable() {
+    String refStorage = repository.getConfig().getString("extensions", null, "refStorage");
+    if (refStorage != null && !refStorage.equalsIgnoreCase("files")) {
+      return Optional.of("the repository keeps its refs in another form than files (extensions.refStorage), in which the service cannot see which branch a working tree has checked out");
+    }
+    return Optional.empty();
+  }
+
   List<Checkout> checkouts() {
     List<Checkout> places = new ArrayList<>();
     if (mainWorkingTree != null) {

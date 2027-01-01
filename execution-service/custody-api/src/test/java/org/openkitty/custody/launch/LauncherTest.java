@@ -16,6 +16,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Map;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.openkitty.custody.launch.Launcher.Prepared;
@@ -101,6 +104,23 @@ class LauncherTest {
     assertThat(prepare("serve", "--root", root.toString(), "--state-dir", open.toString()).exitCode()).isEqualTo(1);
     Path link = Files.createSymbolicLink(temp.resolve("link"), Files.createDirectory(temp.resolve("target"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))));
     assertThat(prepare("serve", "--root", root.toString(), "--state-dir", link.toString()).exitCode()).isEqualTo(1);
+  }
+
+  @Test
+  void aRepositoryWhoseCheckoutsCannotAllBeSeenIsReadAndNotStartedWithWrites() throws Exception {
+    Path root = repository("repo");
+    try (Repository repository = new FileRepositoryBuilder().setGitDir(root.resolve(".git").toFile()).build()) {
+      ((FileRepository) repository).convertRefStorage("reftable", true, false); // HEAD is no longer a file that says anything
+    }
+    String[] reading = {"serve", "--root", root.toString(), "--state-dir", temp.resolve("state").toString()};
+    String[] writing = java.util.Arrays.copyOf(reading, reading.length + 1);
+    writing[reading.length] = "--writes";
+
+    assertThat(prepare(writing).exitCode()).isEqualTo(1);
+    assertThat(stderr()).contains("extensions.refStorage").doesNotContain(temp.toString());
+    Launcher.Launch launch = prepare(reading).launch().orElseThrow();
+    launch.lock().close();
+    launch.store().close();
   }
 
   @Test
