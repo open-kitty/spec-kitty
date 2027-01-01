@@ -272,6 +272,8 @@ jobs:
               - 'src/specify_cli/migration/**'
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/task_utils/**'
+              - 'src/specify_cli/_completion_manifest.json'
+              - 'src/specify_cli/completion.py'
             post_merge:
               - 'src/specify_cli/post_merge/**'
             release:

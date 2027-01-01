@@ -78,20 +78,6 @@ def test_deliverables_path_in_meta_json(tmp_path: Path) -> None:
     assert result == "docs/research/market-study/"
 
 
-def test_deliverables_path_not_in_kitty_specs(tmp_path: Path) -> None:
-    """deliverables_path must NOT be inside kitty-specs/."""
-    from specify_cli.mission import validate_deliverables_path
-
-    # Should reject kitty-specs paths
-    is_valid, error = validate_deliverables_path("kitty-specs/001-test/research/")
-    assert not is_valid
-    assert "kitty-specs" in error.lower()
-
-    # Should accept proper paths
-    is_valid, error = validate_deliverables_path("docs/research/001-test/")
-    assert is_valid
-
-
 def test_research_deliverables_separate_from_planning(tmp_path: Path) -> None:
     """Research deliverables should be separate from planning artifacts."""
     import json

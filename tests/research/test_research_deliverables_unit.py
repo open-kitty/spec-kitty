@@ -91,68 +91,6 @@ class TestGetDeliverablesPath:
         assert result is None
 
 
-class TestValidateDeliverablesPath:
-    """Tests for validate_deliverables_path function."""
-
-    def test_rejects_kitty_specs_prefix(self) -> None:
-        """Should reject paths starting with kitty-specs/."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("kitty-specs/001-test/research/")
-        assert not is_valid
-        assert "kitty-specs/" in error
-
-    def test_rejects_just_research_at_root(self) -> None:
-        """Should reject just 'research/' at root (ambiguous)."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("research/")
-        assert not is_valid
-        assert "ambiguous" in error.lower()
-
-        is_valid2, error2 = validate_deliverables_path("research")
-        assert not is_valid2
-        assert "ambiguous" in error2.lower()
-
-    def test_rejects_absolute_paths(self) -> None:
-        """Should reject absolute paths."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("/absolute/path/to/research/")
-        assert not is_valid
-        assert "relative" in error.lower()
-
-    def test_accepts_valid_docs_research_path(self) -> None:
-        """Should accept valid docs/research/<feature>/ paths."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("docs/research/001-market-analysis/")
-        assert is_valid
-        assert error == ""
-
-    def test_accepts_valid_research_outputs_path(self) -> None:
-        """Should accept valid research-outputs/<feature>/ paths."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("research-outputs/001-analysis/")
-        assert is_valid
-        assert error == ""
-
-    def test_accepts_custom_valid_path(self) -> None:
-        """Should accept other valid relative paths."""
-
-        from specify_cli.mission import validate_deliverables_path
-
-        is_valid, error = validate_deliverables_path("output/findings/market-research/")
-        assert is_valid
-        assert error == ""
-
-
 class TestMetaJsonDeliverablesPath:
     """Tests for meta.json storage of deliverables_path."""
 

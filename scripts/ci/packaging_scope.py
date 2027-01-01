@@ -145,6 +145,10 @@ def requires_build(paths: list[str], root: Path) -> bool:
     if tables is None:
         return True
     project, build = tables
+    readme = project.get("readme")
+    if isinstance(readme, str):
+        # One file path to the build backend, not a Hatch pattern: anchor it, so a namesake under docs/ is no input.
+        project = {**project, "readme": f"/{readme.lstrip('/')}"}
     inputs = list(_strings(project)) + list(_strings(build))
     return any(_references(path, declared, root) for path in rest for declared in inputs)
 

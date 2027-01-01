@@ -26,11 +26,12 @@ code change here (the "on-disk workflow SET" the task file names).
 Three invariants are pinned:
 
 * **T057/T058 — dual-mode + dispatch threading.** Every present reinstated
-  workflow declares ``workflow_dispatch``, threads a ``mode`` input
-  (``pr``/``full``, default ``pr``), and realizes PR fail-fast / full
-  run-all-regardless somewhere in its job graph (a matrix ``fail-fast``
-  keyed off ``mode``, a per-shard mode branch, or an ``if: always()``
-  terminal aggregator — the mechanism the file already uses).
+  workflow declares ``workflow_dispatch``. Every one except ``ci-nightly.yml``
+  threads a ``mode`` input (``pr``/``full``, default ``pr``), and realizes PR
+  fail-fast / full run-all-regardless somewhere in its job graph (a matrix
+  ``fail-fast`` keyed off ``mode``, a per-shard mode branch, or an
+  ``if: always()`` terminal aggregator — the mechanism the file already uses).
+  ``ci-nightly.yml`` has one mode, run-all-regardless, and declares no input.
 * **T059 — skipped != green.** The terminal aggregator's evaluation logic
   distinguishes a merely-``skipped`` dependency (not blocking) from a
   ``failure``/``cancelled``/``timed_out`` one (blocking) — proven *behaviorally*
@@ -125,6 +126,12 @@ def _mode_input(triggers: dict[str, Any], path: Path) -> dict[str, Any]:
 _PRESENT_WORKFLOW_PATHS = _present_reinstated_workflows()
 _PRESENT_WORKFLOW_IDS = [p.name for p in _PRESENT_WORKFLOW_PATHS]
 
+# ``ci-nightly.yml`` is run-all-regardless on every run: it has no second mode
+# and declares no ``mode`` input, so only the dispatch-present test covers it.
+_SINGLE_MODE_WORKFLOWS = frozenset({"ci-nightly.yml"})
+_DUAL_MODE_WORKFLOW_PATHS = [p for p in _PRESENT_WORKFLOW_PATHS if p.name not in _SINGLE_MODE_WORKFLOWS]
+_DUAL_MODE_WORKFLOW_IDS = [p.name for p in _DUAL_MODE_WORKFLOW_PATHS]
+
 
 # ---------------------------------------------------------------------------
 # Non-vacuity floor: the reinstated-workflow SET this module asserts over is
@@ -153,17 +160,17 @@ def test_every_present_reinstated_workflow_declares_workflow_dispatch(
     assert "workflow_dispatch" in triggers, f"{workflow_path.name}: missing workflow_dispatch trigger (SC-010/C-009)"
 
 
-@pytest.mark.parametrize("workflow_path", _PRESENT_WORKFLOW_PATHS, ids=_PRESENT_WORKFLOW_IDS)
+@pytest.mark.parametrize("workflow_path", _DUAL_MODE_WORKFLOW_PATHS, ids=_DUAL_MODE_WORKFLOW_IDS)
 def test_every_present_reinstated_workflow_threads_a_pr_full_mode_input(
     workflow_path: Path,
 ) -> None:
     """T057: the `mode` input (pr/full) is threaded via dispatch.
 
     The ``pr`` default (path-scoped fail-fast) is the ordinary case only for
-    PR-triggered workflows. A schedule/dispatch-only workflow (the nightly
-    ``ci-nightly.yml`` / ``sonar.yml``) never runs per-PR, so its scheduled runs
-    are full-mode *by cadence* and it may default ``mode`` to ``full``; the
-    input still offers both options either way.
+    PR-triggered workflows. A schedule/dispatch-only workflow (``sonar.yml``)
+    never runs per-PR, so it may default ``mode`` to ``full``; the input still
+    offers both options either way. ``ci-nightly.yml`` is not covered here: it
+    has a single mode and declares no input (``_SINGLE_MODE_WORKFLOWS``).
     """
     workflow = _load_workflow(workflow_path)
     triggers = _triggers(workflow, workflow_path)

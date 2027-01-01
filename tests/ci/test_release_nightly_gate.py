@@ -148,9 +148,9 @@ class FakeClient:
         self._list_index += 1
         return batch
 
-    def dispatch_nightly(self, *, ref: str, mode: str) -> None:
-        self.calls.append(("dispatch", (ref, mode)))
-        self.dispatched.append({"ref": ref, "mode": mode})
+    def dispatch_nightly(self, *, ref: str) -> None:
+        self.calls.append(("dispatch", (ref,)))
+        self.dispatched.append({"ref": ref})
         if self._perf_runs_after_dispatch is not None:
             self._perf_runs = list(self._perf_runs_after_dispatch)
 
@@ -242,12 +242,11 @@ def test_dispatch_uses_the_tag_ref_not_a_bare_sha_then_passes_on_green() -> None
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
     # The dispatch ref MUST be the tag, never the 40-hex SHA (GitHub constraint).
-    (ref, mode) = next(args for name, args in client.calls if name == "dispatch")
+    (ref,) = next(args for name, args in client.calls if name == "dispatch")
     assert ref == _TAG
     assert ref != _SHA
-    assert mode == "full"
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +264,7 @@ def test_dispatch_then_red_fails() -> None:
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is False
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 def test_dispatch_ignores_a_preexisting_red_run_and_waits_for_the_new_one() -> None:
@@ -282,7 +281,7 @@ def test_dispatch_ignores_a_preexisting_red_run_and_waits_for_the_new_one() -> N
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 def test_dispatch_baseline_excludes_preexisting_red_before_new_run_appears() -> None:
@@ -306,7 +305,7 @@ def test_dispatch_baseline_excludes_preexisting_red_before_new_run_appears() -> 
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +464,7 @@ def test_list_nightly_runs_filters_non_dict_entries_and_targets_ci_nightly(monke
     assert runs == [{"id": 1, "status": "completed"}]
 
 
-def test_dispatch_nightly_posts_the_tag_ref_and_full_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dispatch_nightly_posts_only_the_tag_ref(monkeypatch: pytest.MonkeyPatch) -> None:
     client = mod.GitHubActionsClient("spec-kitty/spec-kitty", _FAKE_TOKEN)
     seen: dict[str, Any] = {}
 
@@ -476,13 +475,39 @@ def test_dispatch_nightly_posts_the_tag_ref_and_full_mode(monkeypatch: pytest.Mo
         return None
 
     monkeypatch.setattr(mod.GitHubActionsClient, "_request", _fake_request)
-    client.dispatch_nightly(ref=_TAG, mode="full")
+    client.dispatch_nightly(ref=_TAG)
 
     assert seen["method"] == "POST"
     assert "workflows/ci-nightly.yml/dispatches" in seen["url"]
-    assert seen["payload"] == {"ref": _TAG, "inputs": {"mode": "full"}}
+    assert seen["payload"] == {"ref": _TAG}
     # The dispatched ref is the tag, not the bare SHA.
     assert seen["payload"]["ref"] != _SHA
+
+
+def test_the_dispatch_sends_only_inputs_the_nightly_workflow_declares(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub answers a dispatch that carries an undeclared input with HTTP 422,
+    which would refuse a release at publish time. The fakes above cannot see
+    that, so this reads the real workflow: every input the gate sends must be
+    one ``ci-nightly.yml`` declares under ``workflow_dispatch``."""
+    import yaml
+
+    workflow = yaml.safe_load((_REPO_ROOT / ".github" / "workflows" / mod._WORKFLOW_FILE).read_text(encoding="utf-8"))
+    # YAML 1.1 reads the bare ``on:`` key as the boolean True.
+    triggers = workflow.get("on", workflow.get(True))
+    assert "workflow_dispatch" in triggers, "the gate dispatches ci-nightly.yml, so it must declare workflow_dispatch"
+    declared = set((triggers["workflow_dispatch"] or {}).get("inputs") or {})
+
+    seen: dict[str, Any] = {}
+
+    def _fake_request(self: Any, method: str, url: str, payload: dict[str, Any] | None = None) -> Any:
+        seen["payload"] = payload
+        return None
+
+    monkeypatch.setattr(mod.GitHubActionsClient, "_request", _fake_request)
+    mod.GitHubActionsClient("spec-kitty/spec-kitty", _FAKE_TOKEN).dispatch_nightly(ref=_TAG)
+
+    sent = set(seen["payload"].get("inputs") or {})
+    assert sent <= declared, f"the gate sends inputs {sorted(sent - declared)} that ci-nightly.yml does not declare; GitHub rejects that dispatch"
 
 
 def test_redact_removes_the_token_from_diagnostics() -> None:
@@ -596,7 +621,7 @@ def test_dispatch_when_only_the_performance_verdict_is_missing_then_passes_on_th
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
     assert "run 2" in result.summary
     assert _call_names(client).count("list") == len(batches), "the gate must read the snapshot where run 2 completed"
 
@@ -724,7 +749,7 @@ def test_a_red_performance_verdict_with_dispatch_is_cleared_by_a_green_dispatche
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 def test_an_in_flight_weekday_run_without_a_performance_verdict_still_dispatches() -> None:
@@ -746,7 +771,7 @@ def test_an_in_flight_weekday_run_without_a_performance_verdict_still_dispatches
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 def test_an_in_flight_weekday_run_without_dispatch_refuses_with_the_remedy() -> None:
@@ -836,7 +861,7 @@ def test_an_older_red_run_on_the_same_commit_does_not_stand_in_for_the_awaited_o
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
     assert result.passed is True
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
 
 
 def test_one_deadline_bounds_the_wait_and_the_dispatch_together() -> None:
@@ -903,7 +928,7 @@ def test_a_refused_dispatch_names_githubs_reason_without_the_token(monkeypatch: 
     monkeypatch.setattr(mod.urllib.request, "urlopen", _forbidden)
     client = mod.GitHubActionsClient("spec-kitty/spec-kitty", _FAKE_TOKEN)
     with pytest.raises(mod.ReleaseGateError) as refused:
-        client.dispatch_nightly(ref=_TAG, mode="full")
+        client.dispatch_nightly(ref=_TAG)
 
     message = str(refused.value)
     assert "HTTP 403 for POST" in message
@@ -957,7 +982,7 @@ def test_a_cancelled_newest_covering_run_with_dispatch_dispatches_and_judges_the
     )
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
     assert result.passed is True, result.summary
     assert "run 2" in result.summary
 
@@ -1066,7 +1091,7 @@ def test_a_cancelled_awaited_same_sha_run_with_dispatch_dispatches_instead_of_re
     )
     result = mod.run_release_gate(client, tag=_TAG, dispatch=True, timeout=1000, poll_interval=10, sleep=clock.sleep, monotonic=clock.monotonic)
 
-    assert client.dispatched == [{"ref": _TAG, "mode": "full"}]
+    assert client.dispatched == [{"ref": _TAG}]
     assert result.passed is True, result.summary
 
 

@@ -378,7 +378,7 @@ def test_installed_wheel_tutorial_reaches_plan(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The canonical wheel fixture runs the public tutorial without source imports."""
+    """The canonical wheel fixture runs the public tutorial, and `upgrade` after init, without source imports."""
     python = installed_wheel_venv["python"]
     venv = installed_wheel_venv["venv_dir"].resolve()
     repo = tmp_path / "wheel-project"
@@ -416,8 +416,19 @@ def test_installed_wheel_tutorial_reaches_plan(
     _git(repo, "config", "user.name", "Test")
     initialized = _cli(repo, "init", ".", "--ai", "claude", *_SUPPLY)
     assert initialized.returncode == 0, _unwrapped(initialized)
+    # What the wheel must carry for a first project: its configuration, the skills manifest and a bundled skill.
+    for delivered in (".kittify/config.yaml", ".kittify/skills-manifest.json", ".claude/skills/spec-kitty-setup-doctor/SKILL.md"):
+        assert (repo / delivered).is_file(), f"`spec-kitty init` from the wheel did not write {delivered}"
     leftovers_committed = commit_init_leftovers(repo, "Initial commit")
     assert not leftovers_committed, "`spec-kitty init` left files uncommitted; since #7612 it makes the root commit itself"
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    # The one place `upgrade` runs from an installed wheel: on the project that wheel just
+    # initialised it has nothing to bring forward, so it changes and commits nothing.
+    upgraded = _cli(repo, "upgrade", "--yes")
+    assert upgraded.returncode == 0, _unwrapped(upgraded)
+    assert "nothing to change" in _unwrapped(upgraded), _unwrapped(upgraded)
+    assert _porcelain(repo) == "", "`spec-kitty upgrade` left changes in a project the same wheel initialised"
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == head, "`spec-kitty upgrade` committed to an up-to-date project"
     test_plan_runs_on_the_mission_the_tutorial_creates(repo)
 
 

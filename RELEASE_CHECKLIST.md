@@ -58,7 +58,7 @@ Use this checklist for releases from `main`.
     ```bash
     GH_TOKEN=<the token> gh api -X POST \
       repos/open-kitty/spec-kitty/actions/workflows/ci-nightly.yml/dispatches \
-      -f ref=main -f 'inputs[mode]=full' -i | head -1
+      -f ref=main -i | head -1
     ```
     A 403 here prints GitHub's reason; the gate now prints it too.
 - **`skip_nightly` is not a way around a fixable gate.** A release publishes

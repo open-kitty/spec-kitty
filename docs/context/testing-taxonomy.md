@@ -183,7 +183,7 @@ The categories below are listed by the question they answer.
 | **Definition** | A test that builds a wheel from the working tree, installs it into a temporary venv, and verifies the installed surface (`spec-kitty --version`, CLI commands work from a fresh install with no `SPEC_KITTY_TEMPLATE_ROOT` override, etc.). Catches the "works on developer machine, fails on PyPI install" gap. |
 | **Use when** | The test asserts an invariant about the installed package — packaged data files are present, entry points resolve, templates ship correctly. |
 | **Do NOT use when** | The test runs against the source tree without installing — that's `unit`, `integration`, or `e2e` depending on scope. |
-| **CI role** | Always paired with `slow` (wheel build + install is heavy). Excluded from the `make test-fast` tier; no CI `-m distribution` gate exists. |
+| **CI role** | Always paired with `slow` (wheel build + install is heavy). Excluded from the `make test-fast` tier. The `clean-install-verification` job of `ci-quality.yml` selects `-m distribution` on `tests/integration/test_clean_install_next.py`; no other job selects the marker, so every other carrier runs only where a job names its path. |
 | **Context** | Testing Taxonomy |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -225,7 +225,7 @@ The categories below are listed by the question they answer.
 
 | | |
 |---|---|
-| **Definition** | A test that needs functioning symlink support on the host filesystem. The marker itself skips nothing: carriers use a fixture that reports symlink support (for example `symlink_factory` in `tests/adversarial/conftest.py`) and skip themselves where symlinks are unavailable (some Windows configurations, restricted CI runners). |
+| **Definition** | A test that needs functioning symlink support on the host filesystem. The marker itself skips nothing: carriers try to create the symlink (for example `tests/unit/intake/test_traversal_symlink_block.py`) and skip themselves where symlinks are unavailable (some Windows configurations, restricted CI runners). |
 | **Use when** | The test creates or follows a symlink as part of its setup or assertion. |
 | **Do NOT use when** | The test uses only hard links, directory junctions, or path resolution. |
 | **CI role** | Runs by path in the standard suite; the test skips itself on hosts without symlink support. |

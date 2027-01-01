@@ -15,7 +15,8 @@ Contract (research.md D7 / contracts/ci-workflow-contract.md release section):
 - Otherwise, with ``--dispatch``: ``workflow_dispatch`` ``ci-nightly.yml`` **by
   the tag ref** (``ref=<release_tag>`` -- ``workflow_dispatch`` CANNOT target a
   bare 40-hex SHA; the tag points at the release SHA so the resulting run's
-  ``head_sha`` matches), input ``mode=full``; poll to terminal; exit ``0`` only
+  ``head_sha`` matches), with no inputs (the nightly declares none); poll to
+  terminal; exit ``0`` only
   if that run concluded ``success``, else non-zero.
 - An in-flight nightly for the SHA -> wait for its terminal result (don't race),
   then decide -- regardless of ``--dispatch``.
@@ -86,7 +87,6 @@ from kernel.clock import UTC, datetime, now_utc, timedelta  # noqa: E402
 
 _API_ROOT = "https://api.github.com"
 _WORKFLOW_FILE = "ci-nightly.yml"
-_NIGHTLY_MODE = "full"
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -151,7 +151,7 @@ class NightlyGateClient(Protocol):
 
     def list_nightly_runs(self, head_sha: str) -> list[dict[str, Any]]: ...
 
-    def dispatch_nightly(self, *, ref: str, mode: str) -> None: ...
+    def dispatch_nightly(self, *, ref: str) -> None: ...
 
     def list_recent_nightly_runs(self, since: datetime) -> list[dict[str, Any]]: ...
 
@@ -516,7 +516,7 @@ def run_release_gate(
         )
 
     baseline_ids = frozenset(int(run.get("id", 0)) for run in runs)
-    client.dispatch_nightly(ref=tag, mode=_NIGHTLY_MODE)
+    client.dispatch_nightly(ref=tag)
     return _poll_to_terminal(
         client,
         release_sha,
@@ -548,8 +548,8 @@ class _CachingClient:
     def list_nightly_runs(self, head_sha: str) -> list[dict[str, Any]]:
         return self._inner.list_nightly_runs(head_sha)
 
-    def dispatch_nightly(self, *, ref: str, mode: str) -> None:
-        self._inner.dispatch_nightly(ref=ref, mode=mode)
+    def dispatch_nightly(self, *, ref: str) -> None:
+        self._inner.dispatch_nightly(ref=ref)
 
     def list_recent_nightly_runs(self, since: datetime) -> list[dict[str, Any]]:
         return self._inner.list_recent_nightly_runs(since)
@@ -639,9 +639,9 @@ class GitHubActionsClient:
         runs = result.get("workflow_runs", []) if isinstance(result, dict) else []
         return [run for run in runs if isinstance(run, dict)]
 
-    def dispatch_nightly(self, *, ref: str, mode: str) -> None:
+    def dispatch_nightly(self, *, ref: str) -> None:
         url = f"{_API_ROOT}/repos/{self._repository}/actions/workflows/{_WORKFLOW_FILE}/dispatches"
-        self._request("POST", url, {"ref": ref, "inputs": {"mode": mode}})
+        self._request("POST", url, {"ref": ref})
 
     def _paged(self, url_without_page: str, key: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []

@@ -69,7 +69,6 @@ extend-exclude = [
 "src/specify_cli/skills/manifest.py" = ["F401"]
 "src/specify_cli/status/validate.py" = ["ARG001"]
 "src/specify_cli/verify_enhanced.py" = ["C901", "SIM102"]
-"tests/adversarial/test_distribution.py" = ["F401"]
 "tests/agent/cli/commands/test_tasks_helpers.py" = ["F401", "SIM117"]
 "tests/agent/cli/conftest.py" = ["SIM105"]
 "tests/agent/test_implement_command.py" = ["SIM117"]

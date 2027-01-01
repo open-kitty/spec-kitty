@@ -37,6 +37,11 @@ def test_non_input_documentation_prose_can_omit_wheel() -> None:
     assert not requires_build(["docs/development/example.md", "docs/reference/example.rst"], ROOT)
 
 
+def test_a_readme_under_docs_is_not_the_declared_readme() -> None:
+    assert not requires_build(["docs/README.md", "docs/development/README.md"], ROOT)
+    assert requires_build(["README.md"], ROOT)
+
+
 def _config(root: Path, extra: str = "") -> None:
     (root / "pyproject.toml").write_text(
         '[build-system]\nbuild-backend = "hatchling.build"\n[project]\nreadme = "README.md"\n[tool.hatch.build]\n' + extra,

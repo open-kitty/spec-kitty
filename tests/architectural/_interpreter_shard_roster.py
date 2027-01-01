@@ -208,7 +208,6 @@ INTERPRETER_SHARDS: tuple[InterpreterShard, ...] = (
     InterpreterShard(
         job_key="interpreter-matrix-shard-3",
         paths=(
-            "tests/adversarial",
             "tests/architectural",
             "tests/ast_analysis",
             "tests/consolidation",

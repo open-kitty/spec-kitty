@@ -14,17 +14,16 @@
 # no OTHER pull_request-triggered workflow selects `-m performance` / `-m e2e`
 # / an interpreter matrix, and that this file's own shape holds).
 #
-# `mode` (full|pr) is honored via `workflow_dispatch.inputs.mode`, defaulting
-# to `full` -- the OPPOSITE default of the per-PR-triggered lanes
-# (ci-modules.yml / ci-router.yml default `pr`) -- because this workflow's
-# reason to exist IS the full-mode run-all-regardless cadence (FR-018/019):
-# `fail-fast: false` on every matrix strategy plus `if: always()` on every
-# step/job that must survive an upstream red, so a nightly run always
-# surfaces the COMPLETE failure set rather than short-circuiting on the
-# first red job like the PR fail-fast lanes. `mode: pr` remains selectable via
-# manual dispatch for a fail-fast diagnostic re-run, but is never the
-# scheduled trigger's mode. The cross-cutting dual-mode contract test
-# (test_dual_mode_contract) and its dispatched-run evidence are WP11's.
+# Every run of this workflow, scheduled or dispatched, is run-all-regardless:
+# that cadence is this workflow's reason to exist (FR-018/019), unlike the
+# per-PR-triggered lanes (ci-modules.yml / ci-router.yml), which default to
+# the fail-fast `pr` mode. `fail-fast: false` on every matrix strategy plus
+# `if: always()` on every step/job that must survive an upstream red mean a
+# nightly run always surfaces the COMPLETE failure set rather than
+# short-circuiting on the first red job. `workflow_dispatch` therefore
+# declares no input: there is no second mode to select, and a dispatch that
+# sends one is rejected by GitHub (scripts/ci/release_nightly_gate.py sends
+# only the ref; tests/ci/test_release_nightly_gate.py holds the two together).
 #
 # The interpreter-matrix-shard-<N> jobs (issue #4951) together run the
 # fast/unit suite on Python 3.13 -- the ceiling ABOVE 3.12 declared by
@@ -53,15 +52,6 @@ on:
     - cron: '17 3 * * 1-6'
     - cron: '17 3 * * 0'
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'full (run-all, if: always(), the scheduled default) or pr (fail-fast diagnostic re-run).'
-        required: false
-        default: full
-        type: choice
-        options:
-          - full
-          - pr
 
 concurrency:
   group: ci-nightly-${{ github.ref }}
@@ -715,7 +705,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          uv run --frozen --python "3.13" --all-extras pytest -m "fast or unit" tests/adversarial tests/architectural tests/ast_analysis tests/consolidation tests/core tests/integration tests/invocation tests/migration tests/mission_metadata tests/post_merge tests/release tests/specify_cli/cli tests/specify_cli/config tests/specify_cli/decisions tests/specify_cli/missions tests/specify_cli/ownership tests/specify_cli/shims tests/specify_cli/skills tests/specify_cli/assets tests/specify_cli/tasks tests/specify_cli/tasks_authoring tests/specify_cli/test_acceptance_next_steps.py tests/specify_cli/test_active_mission_removal.py tests/specify_cli/test_agent_tasks_ports_write_dir.py tests/specify_cli/test_bytecode_heal.py tests/specify_cli/test_change_mode_read_boundaries.py tests/specify_cli/test_meta_read_permission_denied_regression.py tests/specify_cli/test_mission_brief_missing_vs_corrupt.py tests/specify_cli/test_mission_brief_resilient_write.py tests/specify_cli/test_mission_metadata_change_mode.py tests/specify_cli/test_no_manual_ffmerge.py tests/specify_cli/test_requirement_mapping_coord_surface.py tests/specify_cli/test_requirement_mapping_text.py tests/specify_cli/test_wp_frontmatter_fold.py tests/test_test_venv_bootstrap.py -q -n auto --dist loadfile --junitxml="out/reports/xunit-nightly-interpreter-3.13-shard-3.xml"
+          uv run --frozen --python "3.13" --all-extras pytest -m "fast or unit" tests/architectural tests/ast_analysis tests/consolidation tests/core tests/integration tests/invocation tests/migration tests/mission_metadata tests/post_merge tests/release tests/specify_cli/cli tests/specify_cli/config tests/specify_cli/decisions tests/specify_cli/missions tests/specify_cli/ownership tests/specify_cli/shims tests/specify_cli/skills tests/specify_cli/assets tests/specify_cli/tasks tests/specify_cli/tasks_authoring tests/specify_cli/test_acceptance_next_steps.py tests/specify_cli/test_active_mission_removal.py tests/specify_cli/test_agent_tasks_ports_write_dir.py tests/specify_cli/test_bytecode_heal.py tests/specify_cli/test_change_mode_read_boundaries.py tests/specify_cli/test_meta_read_permission_denied_regression.py tests/specify_cli/test_mission_brief_missing_vs_corrupt.py tests/specify_cli/test_mission_brief_resilient_write.py tests/specify_cli/test_mission_metadata_change_mode.py tests/specify_cli/test_no_manual_ffmerge.py tests/specify_cli/test_requirement_mapping_coord_surface.py tests/specify_cli/test_requirement_mapping_text.py tests/specify_cli/test_wp_frontmatter_fold.py tests/test_test_venv_bootstrap.py -q -n auto --dist loadfile --junitxml="out/reports/xunit-nightly-interpreter-3.13-shard-3.xml"
           code=$?
           echo "INTERPRETER_SHARD_3_EXIT=$code" >> "$GITHUB_ENV"
           echo "::notice::interpreter 3.13 shard 3 suite exit=$code (if: always() -- full mode never short-circuits; a red suite is surfaced by the terminal fail-loud step, #4212)"
@@ -1815,7 +1805,7 @@ jobs:
   # scenarios also carry coverage absorbed from tests/integration and tests/e2e,
   # so their red is escalated like
   # the suites it replaced: the `acceptance-bdd-escalation` job below files one
-  # deduped P0 for all three legs, and both jobs are in nightly-summary.needs.
+  # deduped P0 for all four legs, and both jobs are in nightly-summary.needs.
   # The uploaded results have no reader outside this repository: spec-kitty-qa is retired
   # (Operator, 28 December 2026); the escalation job below is their consumer.
   #
@@ -2074,7 +2064,7 @@ jobs:
   # acceptance-bdd-escalation (ADR 2026-10-15-1): one deduped P0 for a red
   # acceptance-bdd run on main, whichever legs went red. The gating scenarios
   # carry coverage absorbed from tests/integration and tests/e2e, whose nightly
-  # lanes escalate (suite keys `integration`, `e2e`); this keeps that signal.
+  # lanes escalate (suite keys `integration-next-shard-<N>`, `e2e`); this keeps that signal.
   # ONE job and ONE suite key (`acceptance-bdd`), not one per OS: a product
   # break usually reds every leg and must file one issue, and the escalation
   # script runs under a bare `python3`, which the Windows leg does not provide.
@@ -2098,7 +2088,7 @@ jobs:
           persist-credentials: false
       # The legs' JUnit XML names the failing scenarios in the P0 (#6369). One folder per
       # artifact (merge-multiple: false): Gradle writes one TEST-<class>.xml per class, so the
-      # three legs' files share names and a merged download would keep only one leg's.
+      # four legs' files share names and a merged download would keep only one leg's.
       # continue-on-error: a matrix that uploaded nothing must still escalate, without the list.
       - name: Download the acceptance-bdd results of every leg
         if: always() && github.ref == 'refs/heads/main'
