@@ -402,7 +402,10 @@ first.
   not started with `--write-default-branch` and cannot tell the default
   branch, asked at each request, refuses every write with `ref_protected` and
   offers no `record-revision` link: a repository with no remote, one whose
-  remote has no `HEAD`, and one that lost it while the service ran. Guessing
+  remote has no `HEAD`, one that lost it while the service ran, and one where
+  the `HEAD` of any remote names a branch that is gone (for reads such a
+  `HEAD` does not count beside one that is there, see D9; for protection it
+  does, because it may be the remote the work goes to). Guessing
   (`main`, `master`, the checked-out branch) was rejected: a wrong guess
   protects the wrong branch silently. `--write-default-branch` therefore
   means "nothing is protected by default; the launcher names what is".

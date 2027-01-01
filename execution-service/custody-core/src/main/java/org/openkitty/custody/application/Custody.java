@@ -246,7 +246,7 @@ public final class Custody implements UndertakingCustody {
 
   private Snapshot snapshot() {
     Refs read = store.refs();
-    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.unreadable(), read.aliases(), read.historyExtent());
+    Refs refs = new Refs(read.tips().stream().sorted(CurrentResolver.PREFERENCE).toList(), read.defaultBranchRefs(), read.defaultRemote(), read.remoteHeadsAreThere(), read.unreadable(), read.aliases(), read.historyExtent());
     return snapshots
         .peek(refs)
         .orElseGet(
@@ -907,9 +907,11 @@ public final class Custody implements UndertakingCustody {
   /**
    * Whether what says which branch is the default can be relied on to protect it. A {@code HEAD} that names a branch that
    * is gone, as after the remote renamed its default and a pruning fetch, says nothing about which branch is the default now.
+   * That holds for the {@code HEAD} of any remote: the one that is there need not be the one the repository's work goes to.
    */
   private static boolean defaultBranchKnown(Refs refs) {
     return refs.defaultBranchRefs().stream().anyMatch(ref -> ref.startsWith(LOCAL_BRANCHES))
+        && refs.remoteHeadsAreThere()
         && refs.defaultBranchRefs().stream().noneMatch(refs.unreadable()::contains);
   }
 
@@ -935,8 +937,8 @@ public final class Custody implements UndertakingCustody {
       // Asked now, not when the service started: what says which branch is the default can be removed while it runs.
       throw CustodyException.of(
           Code.REF_PROTECTED,
-          "this service protects the repository's default branch and cannot tell which branch that is (no remote names a default branch that is there), so it writes to no branch."
-              + " Make the default branch known (for example: git remote set-head origin --auto), or start the service with --write-default-branch and name"
+          "this service protects the repository's default branch and cannot tell which branch that is (no remote names a default branch, or one names a branch that is gone), so it writes to no branch."
+              + " Make the default branch known (for example: git remote set-head <remote> --auto), or start the service with --write-default-branch and name"
               + " each branch to protect with --protected-ref");
     }
     if (!targets(with, snapshot.refs).accepts(ref)) {
