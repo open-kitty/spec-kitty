@@ -28,7 +28,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, NoReturn, cast
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn, cast
 
 from mission_runtime import MissionTopology
 from specify_cli.cli.console import console
@@ -710,7 +710,7 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
     write checkout to its target (#7979); the key is absent otherwise.
     """
     feature_dir = result.feature_dir
-    spec_file = feature_dir / "spec.md"
+    spec_file = result.spec_file
     meta_file = feature_dir / "meta.json"
     payload: dict[str, object] = {
         "result": "success",
@@ -726,7 +726,8 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
         "purpose_context": str(result.meta.get("purpose_context", "")),
         "mission_dir": str(feature_dir),
         "feature_dir": str(feature_dir),  # legacy alias of mission_dir (#5206)
-        "spec_file": str(spec_file),
+        # ``None`` when the Mission's recorded definition declares no spec.md.
+        "spec_file": str(spec_file) if spec_file is not None else None,
         "meta_file": str(meta_file),
         "created_at": str(result.meta.get("created_at", "")),
         "created_files": [str(path) for path in result.created_files],
@@ -757,8 +758,12 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
         "write_mode": "update_existing_files",
         "scaffold_only": True,
         "requires_agent_authoring": True,
-        "plan_guard": "SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED",
-        "next_step": ("Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`."),
+        "plan_guard": "SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED" if spec_file is not None else None,
+        "next_step": (
+            "Created scaffold only. Run `/spec-kitty.specify <intent>` in your agent or edit and commit spec_file before `spec-kitty plan`."
+            if spec_file is not None
+            else f"Created scaffold only. Run `{_first_step_command(result)}` for the first step of this Mission."
+        ),
         # Coordination branch (WP03 / issue #1348) — top-level field so
         # downstream tooling (lane allocator, BookkeepingTransaction, merge)
         # can read the canonical ref without re-deriving it.
@@ -785,6 +790,11 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
     return payload
 
 
+def _first_step_command(result: MissionCreationResult) -> str:
+    """What starts a Mission of any type: its recorded definition, not this command, knows the first step."""
+    return f"spec-kitty next --agent <your-agent> --mission {result.mission_slug} --result success"
+
+
 def _minted_mission_branch(result: MissionCreationResult) -> str | None:
     """The protected-target mission branch the create left checked out, if one was minted."""
     minted = result.meta.get("mission_branch")
@@ -807,8 +817,10 @@ def _print_meta_outcome(result: MissionCreationResult, mission_branch: str | Non
         suffix = "; meta committed there" if meta_committed else ""
         console.print(f"   Switched checkout to {mission_branch} (was {result.current_branch}){suffix}")
     if meta_committed:
-        tail = "spec.md scaffold left untracked" if mission_branch else f"Meta committed to {result.target_branch}; spec.md scaffold left untracked"
-        console.print(f"   {tail}")
+        said = [] if mission_branch else [f"Meta committed to {result.target_branch}"]
+        said += ["spec.md scaffold left untracked"] if result.spec_file is not None else []
+        if said:
+            console.print(f"   {'; '.join(said)}")
         return
     console.print(
         f"   [yellow]Meta not committed:[/yellow] the scaffold commit to "
@@ -868,7 +880,12 @@ def _emit_create_result_phase(
         # same evidence the ``--json`` envelope discloses via
         # ``uncommitted_artifacts`` — and claiming a commit would be false.
         _print_meta_outcome(result, mission_branch)
-        console.print("   [yellow]Scaffold only:[/yellow] run [cyan]/spec-kitty.specify <intent>[/cyan] in your agent, or edit and commit spec.md before planning.")
+        if result.spec_file is not None:
+            console.print(
+                "   [yellow]Scaffold only:[/yellow] run [cyan]/spec-kitty.specify <intent>[/cyan] in your agent, or edit and commit spec.md before planning."
+            )
+        else:
+            console.print(f"   [yellow]Scaffold only:[/yellow] run [cyan]{_first_step_command(result)}[/cyan] for the first step.")
 
 
 def create_mission(
@@ -980,7 +997,7 @@ def create_mission(
             ),
         ),
     ] = False,
-) -> None:
+) -> Any:  # a MissionCreationResult: typer resolves the annotation, and that type is imported for checking only
     """Create new mission directory structure in the project root checkout.
 
     This command is designed for AI agents to call programmatically.
@@ -1073,3 +1090,4 @@ def create_mission(
         json_output=json_output,
         implied_switch=implied_switch,
     )
+    return result

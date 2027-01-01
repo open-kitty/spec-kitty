@@ -115,6 +115,15 @@ can be the default: when Linux and Windows users get it without a new Java
 requirement (below), when Windows can write to a branch a checkout holds, and
 when signing and hooks have an answer.
 
+### Any document of any Mission Type
+
+*1 January 2027:* `spec-commit` records through the service too. It takes whatever files
+the author's definition asks for, so this is the route that knows no methodology;
+`setup-plan` stays tied to `plan.md` because that command is. Core tells its own records
+from documents (`mission_records_among`: `meta.json`, `lanes.json`, `mission-type/`) and
+names no document. A batch that holds a record stays one git commit, and the command
+says so. The software-dev specify step is such a batch.
+
 ### What Core's commit calls are for
 
 `commit_for_mission` and `safe_commit` are one mechanism with several purposes. This
@@ -127,11 +136,45 @@ sorts their callers by what the commit is for; only the first row is custody.
 | Workspace preparation | `move-task` committing a lane's deliverables; the baseline test capture before a review | Code and run output, not documents; stays |
 | Operational progression | the claim commit of `implement`; `next` in an owned checkout; the verdict revert; `decision`; acceptance records in `meta.json`; the lane pin; `kitty-ops/` records | Belongs with Events and coordination. Not to be moved to custody as it is |
 | Contribution incorporation | consolidation bookkeeping (`bookkeeping_commit`, the post-consolidation write) | Stays with consolidation |
-| Mixed | `spec-commit` (`spec.md` with `meta.json`); `finalize-tasks` (documents with lanes and `meta.json`); the residual commit of `accept`; `BookkeepingTransaction`; `safe-commit` (files the user names); the `upgrade` baseline | Has to be split before its document part can move |
+| Mixed | `spec-commit` when given `meta.json` (documents alone moved); `finalize-tasks` (documents with lanes and `meta.json`); the residual commit of `accept`; `BookkeepingTransaction`; `safe-commit` (files the user names); the `upgrade` baseline | Has to be split before its document part can move |
 
-`spec.md` is the obvious next document for a reader, but not the next step: its
-commit also carries `meta.json`, which the service refuses by design because it is
-a Mission's record, not an authored document.
+`spec.md` itself still goes to git in the software-dev type, because its prompt commits
+`meta.json` beside it. The service refuses `meta.json` by design. Two commits in
+that prompt (Open Packs) would move it; Core needs no change for it.
+
+## A Mission Type it has never seen
+
+*1 January 2027,* on the Architect's clarification that the executor is independent of the
+methodology. `instrument-conservation` (`tests/_support/fixtures/workshop_pack`) has its
+own steps, events, work states, roles, artefact names, directories, formats and templates,
+and no `spec.md` or `plan.md`. `tests/cli/commands/test_unfamiliar_mission_custody_journey.py`
+runs it from supply to landing with the ordinary commands, once with git and once with the
+real service. Nothing in `src/` or in this service names the type.
+
+**The service needed no change.** What it knows of a layout is in one adapter
+(`MissionLayout`): Core's directory and Core's records. Expectations and templates are
+read from the definition the Mission recorded, at the revision asked for.
+
+**Core needed this much**, all of it a claim that was untrue for such a type: `mission create`
+reported a `spec.md` that was not there, advised `/spec-kitty.specify`, and wrote a
+`SpecifyStarted` row into the Mission's history.
+
+**Which revision applies.** The Mission keeps the definition, prompts and templates it
+recorded at its creation; a later pack release does not change them, and the service
+serves that copy. Guidance from Charter is the current one each time it is asked. Which
+guidance revision a step was given is printed and not recorded (#8808).
+
+**What still assumes a methodology**, seen on the way and not changed here:
+
+- A name table in Core decides the branch of a file (`mission_runtime/artifacts.py`). With a
+  coordination branch, an author's `traces/*.csv` is committed there while the other
+  documents of the same step go to the target branch (#8849). With git the Mission runs on.
+  Through the service such a document is refused: a separate coordination branch does not
+  hold `meta.json`, which is how the service knows a Mission on a branch.
+- Work has to be written as `tasks.md` and `tasks/WPnn-*.md`, whatever a definition calls it.
+- A definition cannot say where an artefact is kept when that is not the Mission's own
+  directory, nor whether a required output is also required when a step sends the Mission
+  back. Core requires it on every way out. Both belong in Charter's contract (spec-kitty-charter#939).
 
 ## Pinning and starting (step 1)
 

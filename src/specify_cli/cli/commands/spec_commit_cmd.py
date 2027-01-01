@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Final, cast
 
 import typer
-from specify_cli.cli.console import console
+from specify_cli.cli.console import console, err_console
 
 from kernel.resolution import resolve_commit_path
 from mission_runtime import ActionContextError, MissionArtifactKind, OwnedCheckout
@@ -39,9 +39,11 @@ from specify_cli.coordination.commit_outcome import (
     render_commit_outcome,
 )
 from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
+from specify_cli.coordination.custody_recorder import mission_records_among
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES, require_unstaged_index
 from specify_cli.git.protection_policy import ProtectionPolicy
+from specify_cli.services.custody import writes_enabled
 from specify_cli.task_utils import find_repo_root
 
 logger = logging.getLogger(__name__)
@@ -178,6 +180,26 @@ def _reject_directory_args(abs_files: list[Path], json_output: bool) -> None:
     raise typer.Exit(1)
 
 
+def _custody_records(abs_files: list[Path]) -> bool:
+    """Whether the custody service records this batch (opt-in, ``SPEC_KITTY_CUSTODY_WRITES``).
+
+    Any document of any Mission Type qualifies. A batch that also holds one of Core's own records
+    (``meta.json``) is one commit with two purposes, which the service does not take and Core does not
+    split: it is committed with git, and the command says so.
+    """
+    if not writes_enabled():
+        return False
+    records = mission_records_among(abs_files)
+    if not records:
+        return True
+    err_console.print(
+        f"Note: committed with git, not through the custody service: {', '.join(records)} is a record Spec Kitty keeps of the Mission, not a document."
+        " Commit the documents on their own to record them through the service.",
+        markup=False,
+    )
+    return False
+
+
 def _commit_spec_files(
     repo_root: Path,
     mission_slug: str,
@@ -203,6 +225,7 @@ def _commit_spec_files(
         kind=MissionArtifactKind.SPEC,
         target_branch=target_branch,
         owned=owned,
+        through_custody=_custody_records(abs_files),
     )
 
 
@@ -433,6 +456,9 @@ def _print_spec_commit_text(result: CommitRouterResult, arguments: list[dict[str
         for line in render_commit_outcome(result):
             console.print(line, markup=False)
         _print_argument_fate_lines(arguments)
+        for outcome in result.surfaces:  # on every arm: one surface can be recorded, with a warning, while another is refused
+            if outcome.status == commit_outcome.STATUS_COMMITTED and outcome.diagnostic:
+                console.print(f"Warning: {outcome.diagnostic}", markup=False)
     if result.status in (commit_outcome.STATUS_COMMITTED, commit_outcome.STATUS_UNCHANGED):
         if not result.surfaces:
             _print_legacy_success_text(result)

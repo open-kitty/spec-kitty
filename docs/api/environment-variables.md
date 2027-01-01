@@ -134,22 +134,32 @@ spec-kitty consolidate
 
 ### SPEC_KITTY_CUSTODY_WRITES
 
-Record `plan.md` through the undertaking custody service instead of with `git commit`.
+Record a Mission's documents through the undertaking custody service instead of with `git commit`.
 
 **Purpose**: Opt in with exactly `1`; any other value leaves it off, which is the default. It
-covers one command, `spec-kitty agent mission setup-plan`. Spec Kitty uses the custody service
-you address or the one running for the repository, and otherwise starts one that may write (Java 25
-or later). Your protected branches stay protected.
+covers two commands: `spec-kitty spec-commit`, for any document of a Mission of any Mission Type,
+and `spec-kitty agent mission setup-plan`, for `plan.md`. Spec Kitty uses the custody service you
+address or the one running for the repository, and otherwise starts one that may write (Java 25 or
+later). Your protected branches stay protected.
 
-When it is on, nothing falls back to git. If the service refuses, the command fails, says why, and
-the branch and your file stay as they were. If the service dies before it answers, the command
+`meta.json`, `lanes.json` and the recorded `mission-type/` folder are Spec Kitty's own records, not
+documents, and the service does not write them. When you give `spec-commit` one of them, it commits
+the whole batch with git and says so. The software-dev specify step does this: it commits `spec.md`
+together with `meta.json`.
+
+For a batch of documents nothing falls back to git. If the service refuses, the command fails, says
+why, and the branch and your files stay as they were. One `spec-commit` can write to two branches when
+the Mission has a separate coordination branch. Each is recorded or refused on its own, and the output
+lists both. The service cannot write to such a coordination branch yet, because the Mission's
+`meta.json` is not on it. If the service dies before it answers, the command
 reports `CUSTODY_OUTCOME_UNKNOWN` and says what the branch shows and what to do before you commit.
 
 It also refuses what the service would not record as git does: in a repository that signs commits or
-has its own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook, a file that git converts or that
-is executable, and a Mission that may write to a protected branch by exception. Other
-hooks, such as `post-commit` and `reference-transaction`, do not run and are not refused. The
-committer is the author, whatever `GIT_COMMITTER_*` says. On Windows the service cannot write to a branch that is checked out, so every use is
+has its own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook, a file that git converts, that is
+executable or that is not UTF-8 text (an image or a PDF), a batch that reaches outside one Mission's
+directory, and a Mission that may write to a protected branch by exception. Other hooks, such as
+`post-commit` and `reference-transaction`, do not run and are not refused. The committer is the
+author, whatever `GIT_COMMITTER_*` says. On Windows the service cannot write to a branch that is checked out, so every use is
 refused there.
 
 A service that already runs without writing is not restarted for you. Stop it with
@@ -165,7 +175,7 @@ themselves stay in the reflog. Tested on Linux only.
 **Example**:
 ```bash
 export SPEC_KITTY_CUSTODY_WRITES=1
-spec-kitty agent mission setup-plan --mission my-mission
+spec-kitty spec-commit kitty-specs/my-mission/findings.md --mission my-mission -m "Record the findings"
 ```
 
 ---
@@ -473,7 +483,7 @@ The codebase also contains test and harness overrides such as `SPEC_KITTY_TEST_M
 | `SPECIFY_TEMPLATE_REPO` | Use a custom remote template repo | `org/templates` |
 | `SPEC_KITTY_NON_INTERACTIVE` | Disable prompts | `1` |
 | `SPEC_KITTY_WORKTREE_REMOVAL_DELAY` | Delay worktree cleanup | `10` |
-| `SPEC_KITTY_CUSTODY_WRITES` | Record `plan.md` through the custody service | `1` to opt in |
+| `SPEC_KITTY_CUSTODY_WRITES` | Record a Mission's documents through the custody service | `1` to opt in |
 | `SPEC_KITTY_SKIP_PRE_REVIEW_GATE` | Skip the pre-review regression gate | `1` |
 | `SPEC_KITTY_PRERELEASE` | Opt in to the pre-release (rc) consumer channel | `1` |
 | `SPEC_KITTY_NO_NAG` | Disable upgrade notices | `1` |

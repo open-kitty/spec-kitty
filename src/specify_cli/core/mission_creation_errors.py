@@ -112,6 +112,8 @@ class MissionCreationResult:
     current_branch: str
     created_files: list[Path] = field(default_factory=list)
     uncommitted_files: list[Path] = field(default_factory=list)
+    #: The Mission's ``spec.md``; ``None`` when its recorded definition declares none.
+    spec_file: Path | None = None
     # Coordination-branch outcome (WP03 / issue #1348).  ``coordination_branch``
     # is the canonical per-mission ref ``kitty/mission-<slug>-<mid8>`` parented
     # off ``target_branch``; ``coordination_branch_created`` distinguishes a

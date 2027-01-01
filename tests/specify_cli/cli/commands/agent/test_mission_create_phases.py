@@ -35,6 +35,7 @@ def _mk_result(tmp_path: Path, **over: Any) -> Any:
         "meta": {"mission_id": "01ABC", "friendly_name": "Demo"},
         "target_branch": "main",
         "current_branch": "main",
+        "spec_file": feature_dir / "spec.md",
     }
     defaults.update(over)
     return MissionCreationResult(**defaults)

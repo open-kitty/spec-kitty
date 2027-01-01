@@ -37,7 +37,7 @@ def _emit_create_events(
     write_root: Path,
     purpose: _Purpose,
     normalized_friendly_name: str,
-    spec_file: Path,
+    spec_file: Path | None,
 ) -> None:
     """Write ``MissionCreated`` then ``SpecifyStarted`` to the Mission's ledger, as one write.
 
@@ -46,7 +46,8 @@ def _emit_create_events(
     commits, so a create whose commit then fails and keeps its scaffold is resumable (#7494); a
     create rolled back after it leaves a ledger no local Mission names (its rows cannot be taken
     back). ``SpecifyStarted`` (#1067, the specify phase entry point) rides the same write: only
-    ``MissionCreated`` starts a ledger, so it goes first. A refused or failed write fails the create
+    ``MissionCreated`` starts a ledger, so it goes first. It is not written for a Mission whose
+    definition has no ``spec.md`` (*spec_file* is ``None``): no such phase started. A refused or failed write fails the create
     (:class:`MissionCreationError`).
     """
     from specify_cli.core import mission_creation as _mc
@@ -67,10 +68,14 @@ def _emit_create_events(
             created_at=str(meta[_META_KEY_CREATED_AT]) if meta.get(_META_KEY_CREATED_AT) else None,
             actor=creation_actor,
         )
-        specify = specify_started_payload(
-            mission_slug_formatted,
-            actor="spec-kitty mission create",
-            artifact_path=(str(spec_file.relative_to(write_root)) if spec_file.is_relative_to(write_root) else "spec.md"),
+        specify = (
+            specify_started_payload(
+                mission_slug_formatted,
+                actor="spec-kitty mission create",
+                artifact_path=(str(spec_file.relative_to(write_root)) if spec_file.is_relative_to(write_root) else "spec.md"),
+            )
+            if spec_file is not None
+            else None
         )
         emit_mission_created(feature_dir, resolved_root, payload, actor=creation_actor, specify_started=specify)
     except Exception as _created_exc:  # noqa: BLE001 -- every failure of the ledger-starting write fails the create by name

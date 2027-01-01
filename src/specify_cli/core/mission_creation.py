@@ -180,6 +180,8 @@ from specify_cli.core.mission_creation_roots import (
     _resolve_create_roots as _resolve_create_roots,
 )
 from specify_cli.core.mission_creation_duplicates import (
+    _SCAFFOLD_TASK_FILES as _SCAFFOLD_TASK_FILES,
+    _has_committed_documents as _has_committed_documents,
     _list_mission_scaffolds as _list_mission_scaffolds,
     _prior_mission_is_abandoned as _prior_mission_is_abandoned,
     _minted_mission_branch_is_live as _minted_mission_branch_is_live,

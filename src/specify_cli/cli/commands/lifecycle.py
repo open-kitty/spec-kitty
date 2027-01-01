@@ -39,7 +39,12 @@ def _scaffold_next_action(mission_slug: str) -> str:
 
 
 def _with_specify_scaffold_state(payload: dict[str, object], mission_slug: str) -> dict[str, object]:
-    """Expose that direct ``spec-kitty specify`` only creates a scaffold."""
+    """Expose that direct ``spec-kitty specify`` only creates a scaffold.
+
+    Unchanged when the Mission Type has no ``spec.md``: the create already says how its Mission starts.
+    """
+    if "spec_file" in payload and payload["spec_file"] is None:
+        return payload
     enriched = dict(payload)
     enriched["scaffold_only"] = True
     enriched["spec_state"] = "scaffold_only"
@@ -183,12 +188,14 @@ def specify(
     if json_output:
         _create_mission_for_specify_json(slug, resolved_mission_type, topology)
     else:
-        agent_feature.create_mission(
+        created = agent_feature.create_mission(
             mission_slug=slug,
             mission_type=resolved_mission_type,
             topology=topology,
             json_output=False,
         )
+        if created is not None and created.spec_file is None:
+            return  # the Mission has no spec.md: the create said how it starts, and there is nothing to interview for
         _emit_scaffold_only_guidance(slug)
 
     # FR-002: Wire widen-enabled interview for the specify flow.

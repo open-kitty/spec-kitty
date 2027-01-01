@@ -1,0 +1,80 @@
+schema_version: '1.0'
+id: instrument-conservation
+title: Instrument conservation
+description: Examine a historic instrument, agree what may be done to it, treat its parts one by one, and return it with its papers.
+content: |-
+  Every intervention is reversible or justified. What is not done is recorded as carefully as what is.
+work_package_lifecycle:
+  lifecycle: bench-item
+expected_output_artifacts:
+- artifact_key: papers.return-note
+  artifact_class: output
+  path_pattern: papers/return-note.md
+  blocking: true
+steps:
+- id: examine
+  title: Examine the instrument
+  role: conservator
+  prompt_path: steps/examine.prompt.md
+  expected_output_artifacts:
+  - artifact_key: dossier.condition
+    artifact_class: evidence
+    path_pattern: dossier/condition-report.md
+    blocking: true
+    template_path: templates/forms/condition-report.md
+  - artifact_key: dossier.measurements
+    artifact_class: evidence
+    path_pattern: dossier/measurements/*.csv
+- id: agree-treatment
+  title: Agree the treatment with the keeper
+  role: keeper
+  prompt_path: steps/agree-treatment.prompt.md
+  expected_input_artifacts:
+  - artifact_key: dossier.condition
+    path_pattern: dossier/condition-report.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: agreement.signed
+    artifact_class: input
+    path_pattern: agreement.adoc
+    blocking: true
+    template_path: templates/agreement.adoc
+  transitions:
+  - to: bench-work
+    event: agreed
+  - to: examine
+    event: look-again
+- id: bench-work
+  title: Work at the bench
+  role: conservator
+  prompt_path: steps/bench-work.prompt.md
+  expected_output_artifacts:
+  - artifact_key: bench.log
+    artifact_class: evidence
+    path_pattern: bench/**/*.log.md
+  work_package_moves:
+  - transition:
+      from: shelved
+      to: on-bench
+  - transition:
+      from: on-bench
+      to: curing
+  - transition:
+      from: curing
+      to: sound
+  - transition:
+      from: shelved
+      to: left-as-found
+  completes_when:
+    work_packages_in:
+    - sound
+    - left-as-found
+- id: hand-back
+  title: Hand the instrument back
+  role: keeper
+  prompt_path: steps/hand-back.prompt.md
+  expected_output_artifacts:
+  - artifact_key: papers.return-note
+    artifact_class: output
+    path_pattern: papers/return-note.md
+    blocking: true
