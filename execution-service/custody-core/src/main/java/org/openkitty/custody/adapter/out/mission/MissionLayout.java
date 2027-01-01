@@ -11,10 +11,8 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -328,10 +326,11 @@ public final class MissionLayout implements Arrangement {
   }
 
   /**
-   * What a recorded Mission Type definition declares about the files of its Missions: every mapping in the document that
-   * carries an {@code artifact_key} and a {@code path_pattern} (its {@code expected_output_artifacts} and
-   * {@code expected_input_artifacts}, of the type and of each step), in document order, with what the mapping itself says
-   * and nothing added. The service keeps no list of file kinds, steps or templates of its own.
+   * What a recorded Mission Type definition declares about the files of its Missions: the entries that carry an
+   * {@code artifact_key} and a {@code path_pattern} in the lists Core reads (the definition's
+   * {@code expected_output_artifacts}; {@code expected_input_artifacts} and {@code expected_output_artifacts} of each
+   * entry of {@code steps} and {@code on_demand_steps}), in document order, with what the entry itself says and nothing
+   * added. The service keeps no list of file kinds, steps or templates of its own.
    */
   static final class DeclaredArtefacts implements Kinds {
 
@@ -345,11 +344,6 @@ public final class MissionLayout implements Arrangement {
       public boolean matches(String artefactId) {
         return DeclaredArtefacts.matches(pattern, artefactId.split("/", -1));
       }
-    }
-
-    /** Where in the document a mapping sits: below which step, and in which of a step's two lists. */
-    private record Place(Optional<String> step, Optional<Direction> direction) {
-      static final Place TOP = new Place(Optional.empty(), Optional.empty());
     }
 
     private final List<Declared> declared;
@@ -370,16 +364,11 @@ public final class MissionLayout implements Arrangement {
         if (!(document instanceof Map<?, ?> definition)) {
           return Optional.empty();
         }
-        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        seen.add(definition);
         for (Map.Entry<?, ?> member : definition.entrySet()) {
-          if (STEP_LISTS.contains(member.getKey()) && member.getValue() instanceof List<?> steps && seen.add(steps)) {
-            for (Object step : steps) {
-              Optional<String> id = step instanceof Map<?, ?> mapping && mapping.get("id") instanceof String name ? scalar(name) : Optional.empty();
-              collect(step, new Place(id, Optional.empty()), declared, seen);
-            }
-          } else {
-            collect(member.getValue(), in(Place.TOP, member.getKey()), declared, seen);
+          if (OUTPUTS.equals(member.getKey())) {
+            collect(member.getValue(), Optional.empty(), Direction.OUTPUT, declared);
+          } else if (STEP_LISTS.contains(member.getKey()) && member.getValue() instanceof List<?> steps) {
+            steps.forEach(step -> collectStep(step, declared));
           }
         }
       } catch (YAMLException | IllegalArgumentException | ClassCastException unreadable) {
@@ -389,21 +378,28 @@ public final class MissionLayout implements Arrangement {
       return Optional.of(new DeclaredArtefacts(List.copyOf(declared)));
     }
 
-    /** The place of what a key holds: the definition's own two list names say the direction, and nothing else does. */
-    private static Place in(Place place, Object key) {
-      if (INPUTS.equals(key)) {
-        return new Place(place.step(), Optional.of(Direction.INPUT));
-      }
-      return OUTPUTS.equals(key) ? new Place(place.step(), Optional.of(Direction.OUTPUT)) : place;
-    }
-
-    /** @param seen the collections already read: an alias can make a document contain itself */
-    private static void collect(Object node, Place place, List<Declared> declared, Set<Object> seen) {
-      if ((node instanceof Map<?, ?> || node instanceof List<?>) && !seen.add(node)) {
+    private static void collectStep(Object step, List<Declared> declared) {
+      if (!(step instanceof Map<?, ?> mapping)) {
         return;
       }
-      if (node instanceof Map<?, ?> map) {
+      Optional<String> id = mapping.get("id") instanceof String name ? scalar(name) : Optional.empty();
+      for (Map.Entry<?, ?> member : mapping.entrySet()) {
+        if (INPUTS.equals(member.getKey())) {
+          collect(member.getValue(), id, Direction.INPUT, declared);
+        } else if (OUTPUTS.equals(member.getKey())) {
+          collect(member.getValue(), id, Direction.OUTPUT, declared);
+        }
+      }
+    }
+
+    /** The declarations of one named list. Nothing below an entry is read, so a document that contains itself ends here. */
+    private static void collect(Object list, Optional<String> step, Direction direction, List<Declared> declared) {
+      if (!(list instanceof List<?> entries)) {
+        return;
+      }
+      for (Object entry : entries) {
         if (declared.size() < MAX_PATTERNS
+            && entry instanceof Map<?, ?> map
             && map.get("artifact_key") instanceof String key
             && map.get("path_pattern") instanceof String pattern
             && !pattern.isBlank()
@@ -415,17 +411,14 @@ public final class MissionLayout implements Arrangement {
                   scalar(map.get("artifact_class")),
                   pattern,
                   Boolean.TRUE.equals(map.get("blocking")),
-                  place.step(),
-                  place.direction(),
+                  step,
+                  Optional.of(direction),
                   map.get("template_path") instanceof String template && !template.isBlank() && template.length() <= MAX_PATTERN_LENGTH
                       ? Optional.of(DEFINITION_DIR + "/" + template)
                       : Optional.empty(),
                   // A trailing slash names a directory: everything below it.
                   new Glob((pattern.endsWith("/") ? pattern + "*/**" : pattern).split("/", -1))));
         }
-        map.forEach((key, value) -> collect(value, in(place, key), declared, seen));
-      } else if (node instanceof List<?> list) {
-        list.forEach(value -> collect(value, place, declared, seen));
       }
     }
 

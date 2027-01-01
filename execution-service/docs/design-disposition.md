@@ -270,13 +270,13 @@ created, with its templates and a `provenance.yaml`. The expectations route
 reads that folder in the undertaking's own tree, at the source asked for, and
 answers what it declares.
 
-- **Passed through, not modelled.** The adapter collects every mapping of the
-  definition that carries an `artifact_key` and a `path_pattern` (the walk
-  `kind` already used), in document order, and reports what the mapping says:
-  key, `artifact_class`, pattern, `blocking`, `template_path`. Two facts come
-  from where the mapping sits: the `id` of the entry of `steps` or
-  `on_demand_steps` it is under (`step`), and whether its list is named
-  `expected_input_artifacts` or `expected_output_artifacts` (`direction`).
+- **Passed through, not modelled.** The adapter reads the lists Core's
+  definition reader reads (the definition's `expected_output_artifacts`, and
+  `expected_input_artifacts` and `expected_output_artifacts` of each entry of
+  `steps` and `on_demand_steps`), in document order, and reports what each entry
+  with an `artifact_key` and a `path_pattern` says: key, `artifact_class`,
+  pattern, `blocking`, `template_path`. `kind` uses the same declarations. The
+  `id` of the step gives `step`, and the list's name gives `direction`.
   The service holds no list of steps, classes or templates of its own, and
   does not say whether an expectation is met: `held` names what is there.
   Unlike `kind`, where the first matching declaration names an artefact, every
