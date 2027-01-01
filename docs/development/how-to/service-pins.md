@@ -153,7 +153,8 @@ export SPEC_KITTY_SERVICE_UNPINNED=1   # prints a warning on every start
 
 Without `SPEC_KITTY_SERVICE_UNPINNED=1` an explicit path must still match the pinned digest. The
 opt-in is honoured only together with an explicit path (`SPEC_KITTY_<SERVICE>_BINARY`); it also works for
-a service this checkout pins no build of yet. A `.jar` runs under Java 25 or later. The start
+a service this checkout pins no build of yet. The custody service is one, and is built from this
+repository: [build and name it](../../operations/coord-worktree-missing.md#a-mission-only-its-mission-branch-holds). A `.jar` runs under Java 25 or later. The start
 timeout is `SPEC_KITTY_SERVICE_START_TIMEOUT` (seconds, default 15).
 
 ## Point the CLI at a running Events service
@@ -184,7 +185,7 @@ addressed the way Charter is (`SPEC_KITTY_CHARTER_URL`, `SPEC_KITTY_CHARTER_TOKE
 
 | Code | Meaning | What to do |
 |---|---|---|
-| `SERVICE_PIN_INVALID` | No pin for the service in this core version, or the lockfile is malformed or a placeholder. | Wait for the first release, or re-run `spec-kitty service vendor`. |
+| `SERVICE_PIN_INVALID` | No pin for the service in this core version, or the lockfile is malformed or a placeholder. | Without a pin: run a [local build](#run-a-local-build-of-a-service). A bad lockfile: re-run `spec-kitty service vendor`. |
 | `SERVICE_BINARY_MISSING` | The asset is not in the cache and cannot be fetched (offline, unreachable, or the cache is full or not writable), or the verified binary cannot be executed (no exec permission, a `noexec` mount). | Fetch while online, set `SPEC_KITTY_SERVICE_ASSET_DIR`, free space in or fix the cache, or move the cache to an exec-capable file system (set `XDG_CACHE_HOME` on Linux and macOS; on Windows the cache follows `%LOCALAPPDATA%`). |
 | `SERVICE_BINARY_DIGEST_MISMATCH` | The bytes are not the pinned bytes. | Delete the copy and fetch again; if it persists, the release or mirror does not match the pin. |
 | `SERVICE_UNSUPPORTED_PLATFORM` | The pin has no build for this host, and either no jar or no Java 25+ runtime to run the pinned jar. | Install a Java 25 runtime (`JAVA_HOME`, or an absolute `PATH` entry) when the pin has a jar, or use a supported host. |
