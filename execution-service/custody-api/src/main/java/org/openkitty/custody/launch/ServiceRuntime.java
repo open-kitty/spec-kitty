@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -21,21 +22,27 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import org.openkitty.custody.launch.Launcher.Launch;
 
 /**
  * One running instance: its identity and token, the endpoint file it publishes, and its end (LAUNCH.md "Stop"): a shutdown
- * request, the idle timeout or SIGTERM drains the reads in flight (at most 5 s), removes the endpoint file, closes the
- * application, releases the lock and exits 0.
+ * request, the idle timeout or SIGTERM drains the requests in flight (at most 5 s, or until the revision being recorded is
+ * recorded), removes the endpoint file, closes the application, releases the lock and exits 0.
  */
 public final class ServiceRuntime {
 
   public static final List<Integer> PROTOCOL_VERSIONS = List.of(1);
   public static final String CONTRACT_NAME = "undertaking-custody";
-  /** The stop as a whole takes at most {@link #STOP_BUDGET}: the reads in flight, then the application's close. */
+  /**
+   * The stop as a whole takes at most {@link #STOP_BUDGET}: the requests in flight, then the application's close. One thing
+   * is waited for however long it takes, see {@link #unlessEnding}.
+   */
   static final Duration DRAIN_BUDGET = Duration.ofSeconds(4);
   static final Duration CLOSE_BUDGET = Duration.ofMillis(800);
   static final Duration STOP_BUDGET = Duration.ofSeconds(5);
+  /** What the answer to a write that outlasted the drain is given to leave. */
+  static final Duration ANSWER_BUDGET = Duration.ofMillis(500);
 
   private static final char[] CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toCharArray();
   private static final DateTimeFormatter STARTED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
@@ -57,6 +64,10 @@ public final class ServiceRuntime {
   private final AtomicLong lastActivity = new AtomicLong(System.nanoTime());
   private final ScheduledExecutorService idleTicker =
       Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name(Launcher.PROGRAM + "-idle").daemon(true).factory());
+  /** Guards the two fields below it. */
+  private final Object repositoryUse = new Object();
+  private boolean changing;
+  private boolean noMoreChanges;
   private volatile int port = -1;
   private volatile Runnable closeApplication = () -> {};
 
@@ -86,6 +97,8 @@ public final class ServiceRuntime {
       stopping.await();
       if (!stopped.await(STOP_BUDGET.toMillis(), TimeUnit.MILLISECONDS)) {
         launch.directory().removeEndpoint(instanceId);
+        awaitLastChange();
+        stopped.await(ANSWER_BUDGET.plus(CLOSE_BUDGET).toMillis(), TimeUnit.MILLISECONDS);
       }
     } catch (InterruptedException interrupted) {
       return;
@@ -192,9 +205,60 @@ public final class ServiceRuntime {
     }
   }
 
-  /** Begins the stop on its own thread and returns; the caller's answer is one of the reads the drain waits for. */
+  /** Takes SIGTERM, SIGINT and SIGHUP from now on: each begins the stop, and one that comes during it changes nothing. */
+  public void stopOnSignals() {
+    StopSignals.take(this::stop);
+  }
+
+  /**
+   * Runs a change of the repository that the process must not end in the middle of: while it runs, neither this runtime
+   * nor its watchdog ends the process, whatever budget has passed. Empty, with nothing run, once the end no longer waits.
+   */
+  public <T> Optional<T> unlessEnding(Supplier<T> change) {
+    synchronized (repositoryUse) {
+      if (noMoreChanges) {
+        return Optional.empty();
+      }
+      if (changing) {
+        throw new IllegalStateException("changes of the repository are made one at a time");
+      }
+      changing = true;
+    }
+    try {
+      return Optional.of(change.get());
+    } finally {
+      synchronized (repositoryUse) {
+        changing = false;
+        repositoryUse.notifyAll();
+      }
+    }
+  }
+
+  /** Lets no change of the repository begin any more, and returns when the one under way is finished: whether there was one. */
+  private boolean awaitLastChange() {
+    boolean waited = false;
+    boolean interrupted = false;
+    synchronized (repositoryUse) {
+      noMoreChanges = true;
+      while (changing) {
+        waited = true;
+        try {
+          repositoryUse.wait();
+        } catch (InterruptedException notNow) {
+          interrupted = true;
+        }
+      }
+    }
+    if (interrupted) {
+      Thread.currentThread().interrupt();
+    }
+    return waited;
+  }
+
+  /** Begins the stop on its own thread and returns; the caller's answer is one of the requests the drain waits for. */
   public void stop() {
     if (draining.compareAndSet(false, true)) {
+      stopping.countDown(); // first: from here the watchdog ends the process, should the next line fail to load
       Thread.ofPlatform().name(Launcher.PROGRAM + "-drain").daemon(false).start(() -> exit.accept(end()));
     }
   }
@@ -216,7 +280,25 @@ public final class ServiceRuntime {
 
   private void endOnce() {
     idleTicker.shutdownNow();
-    long deadline = System.nanoTime() + DRAIN_BUDGET.toNanos();
+    drain(DRAIN_BUDGET);
+    launch.directory().removeEndpoint(instanceId);
+    if (awaitLastChange()) {
+      drain(ANSWER_BUDGET);
+    }
+    Thread closer = Thread.ofPlatform().name(Launcher.PROGRAM + "-close").daemon(true).start(closeApplication);
+    try {
+      closer.join(CLOSE_BUDGET);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    }
+    launch.directory().removeServerWorkDirectory();
+    launch.store().close();
+    launch.lock().close();
+  }
+
+  /** Waits until no request is in flight, or the budget has passed. */
+  private void drain(Duration budget) {
+    long deadline = System.nanoTime() + budget.toNanos();
     synchronized (inFlight) {
       while (inFlight.get() > 0 && System.nanoTime() < deadline) {
         try {
@@ -227,16 +309,6 @@ public final class ServiceRuntime {
         }
       }
     }
-    launch.directory().removeEndpoint(instanceId);
-    Thread closer = Thread.ofPlatform().name(Launcher.PROGRAM + "-close").daemon(true).start(closeApplication);
-    try {
-      closer.join(CLOSE_BUDGET);
-    } catch (InterruptedException interrupted) {
-      Thread.currentThread().interrupt();
-    }
-    launch.directory().removeServerWorkDirectory();
-    launch.store().close();
-    launch.lock().close();
   }
 
   @Override

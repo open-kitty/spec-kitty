@@ -32,10 +32,13 @@ class ProcessTest {
   @TempDir Path temp;
 
   @Test
-  void theEnvironmentConfiguresNothingAndSigtermEndsTheProcessWithExit0() throws Exception {
+  void theEnvironmentConfiguresNothingAndSigtermEndsTheProcessWithExit0OnceTheRevisionBeingRecordedIs() throws Exception {
     Path root = Files.createDirectory(temp.resolve("repo"));
+    String id = GitFixture.ulid(1);
+    String before;
     try (GitFixture git = GitFixture.init(root)) {
-      git.commit("refs/heads/main", null, Map.of("README.md", "hello\n"));
+      String main = git.commit("refs/heads/main", null, Map.of("README.md", "hello\n"));
+      before = git.commit("refs/heads/work", main, Map.of("kitty-specs/work/meta.json", GitFixture.meta(id, "work", "work", "main"), "kitty-specs/work/spec.md", "as it was\n"));
     }
     Path state = temp.resolve("state");
     Path logs = Files.createDirectory(temp.resolve("logs"));
@@ -52,7 +55,9 @@ class ProcessTest {
             "--root",
             root.toString(),
             "--state-dir",
-            state.toString());
+            state.toString(),
+            "--writes",
+            "--write-default-branch");
     Map<String, String> environment = builder.environment();
     environment.put("SERVER_TOMCAT_ACCESSLOG_ENABLED", "true");
     environment.put("SERVER_TOMCAT_ACCESSLOG_DIRECTORY", logs.toString());
@@ -93,13 +98,62 @@ class ProcessTest {
         assertThat(written.toList()).isEmpty();
       }
 
+      // A write that is held between taking the branch's lock and moving the branch: the branch's reflog is a named pipe,
+      // and a pipe that nobody reads does not open. Where there is no such thing (Windows) the stop is an idle one.
+      Path branch = root.resolve(".git/refs/heads/work");
+      Path lock = branch.resolveSibling("work.lock");
+      Path reflog = root.resolve(".git/logs/refs/heads/work");
+      boolean held = namedPipe(reflog);
+      if (held) {
+        String body =
+            "{\"ref\":\"refs/heads/work\",\"expectedRevision\":\"" + before + "\",\"message\":\"recorded during the stop\",\"author\":{\"name\":\"A\",\"email\":\"a@example.invalid\"},"
+                + "\"changes\":[{\"artefact\":\"spec.md\",\"content\":\"revised\\n\"}]}";
+        HttpClient.newHttpClient()
+            .sendAsync(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/undertakings/" + id + "/revisions"))
+                    .header("Authorization", "Bearer " + endpoint.get("token").asString())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+        for (long giveUp = System.nanoTime() + Duration.ofSeconds(30).toNanos(); !Files.exists(lock) && System.nanoTime() < giveUp; ) {
+          Thread.sleep(10);
+        }
+        assertThat(lock).exists();
+      }
+
       process.destroy(); // SIGTERM
+      if (held) {
+        process.destroy(); // and once more, which changes nothing
+        // Longer than the whole stop takes when nothing is being recorded.
+        assertThat(process.waitFor(ServiceRuntime.STOP_BUDGET.toMillis() + 1000, TimeUnit.MILLISECONDS)).as("the process waits for the write").isFalse();
+        assertThat(lock).as("the lock of the write is still the write's").exists();
+        try (var reader = Files.newInputStream(reflog)) { // the write goes on
+          reader.readAllBytes();
+        }
+      }
       assertThat(process.waitFor(15, TimeUnit.SECONDS)).isTrue();
+      if (held) {
+        assertThat(branch).as("the branch exists").exists();
+        assertThat(Files.readString(branch).trim()).as("and is at the revision that was being recorded").matches("[0-9a-f]{40}").isNotEqualTo(before);
+        assertThat(lock).doesNotExist();
+      }
       assertThat(process.exitValue()).isZero();
       assertThat(endpointFile).doesNotExist();
       assertThat(Files.readString(temp.resolve("out.txt"), StandardCharsets.UTF_8)).doesNotContain(endpoint.get("token").asString());
     } finally {
       process.destroyForcibly();
+    }
+  }
+
+  /** Puts a named pipe at the path; false where the platform has none. */
+  private static boolean namedPipe(Path path) throws Exception {
+    Files.createDirectories(path.getParent());
+    Files.deleteIfExists(path);
+    try {
+      return new ProcessBuilder("mkfifo", path.toString()).start().waitFor() == 0;
+    } catch (java.io.IOException noSuchProgram) {
+      return false;
     }
   }
 

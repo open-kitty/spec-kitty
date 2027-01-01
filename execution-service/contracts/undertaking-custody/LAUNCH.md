@@ -261,8 +261,16 @@ two seconds for its turn and is then answered 429 `too_many_writes`, unread.
 
 `POST /api/v1/shutdown` answers 202; the service finishes the reads it holds,
 removes its endpoint file and exits 0. `SIGTERM` and the idle timeout do the
-same. The whole stop takes at most 5 s: a read still held then is cut off, the
-endpoint file is removed and the process ends with exit 0.
+same, and so do `SIGINT` and `SIGHUP` where the platform has them. The whole
+stop takes at most 5 s: a read still held then is cut off, the endpoint file is
+removed and the process ends with exit 0.
+
+**A revision that is being recorded is never cut off**, however long it takes:
+the process ends when the branch, the working files and the index are done, and
+then with exit 0. The endpoint file is removed after 5 s all the same. Writes
+take milliseconds, so this shows only where the disk does not answer. A signal
+that comes during a stop changes nothing. `SIGKILL` ends the process at once,
+and leaves what "After a crash" describes.
 
 ## Exit codes
 
