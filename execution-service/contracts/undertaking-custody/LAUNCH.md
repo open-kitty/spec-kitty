@@ -77,7 +77,11 @@ repository of about 970 undertakings and 590 branches at about 520 MB resident.
   `binding.json`; the endpoint file (`writes`) and the API root
   (`capabilities.writes`) say which it is. Given twice, exit 2. The two
   switches are independent: `--writes` without `--working-drafts` records
-  revisions from inline content and serves no draft.
+  revisions from inline content and serves no draft. The switch is refused
+  with exit 1 and a message on a repository whose checkouts the service cannot
+  all see, because it would then move a branch under one of them without a
+  word: one whose refs are not stored as files (`extensions.refStorage`, such
+  as `reftable`). Without `--writes` such a repository is served.
 - `--write-default-branch`: a switch, only with `--writes` (otherwise exit 2).
   Absent, the repository's default branch is **protected**: a write to it is
   refused 403 `ref_protected`. The default branch is the one the service's
@@ -294,7 +298,7 @@ and leaves what "After a crash" describes.
 | Code | When |
 |---|---|
 | `0` | Another instance holds the state directory's lock; or the service stopped after a shutdown request, its idle timeout or `SIGTERM` |
-| `1` | The root is no repository or is a linked working tree; the state directory is refused; the endpoint file cannot be published; `--working-drafts` on a platform that cannot serve them |
+| `1` | The root is no repository or is a linked working tree; the state directory is refused; the endpoint file cannot be published; `--working-drafts` on a platform that cannot serve them; `--writes` on a repository whose checkouts cannot all be seen |
 | `2` | The command line is not the form above |
 | `3` | `STATE_DIR_ROOT_MISMATCH` |
 

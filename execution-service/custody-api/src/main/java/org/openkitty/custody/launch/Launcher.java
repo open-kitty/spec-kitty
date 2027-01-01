@@ -54,6 +54,12 @@ public final class Launcher {
         store.close();
         return exit(EXIT_FAILURE);
       }
+      Optional<String> notWritable = options.writes() ? store.notWritable() : Optional.empty();
+      if (notWritable.isPresent()) {
+        err.println(PROGRAM + ": --writes is not available on this repository: " + notWritable.get() + " (LAUNCH.md)");
+        store.close();
+        return exit(EXIT_FAILURE);
+      }
       StateDirectory directory = StateDirectory.prepare(options.stateDirectory());
       String root = posixRealPath(options.root());
       if (directory.boundElsewhere(PROGRAM, root)) {
