@@ -103,15 +103,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     conclusions = VERIFIED_CONCLUSIONS if args.success_only else FINISHED_CONCLUSIONS
+    verdict = "was green" if args.success_only else "finished"
     base: str | None = None
     try:
         base = resolve_base(_github_runs(args.repo, args.workflow, args.branch), args.head, _github_is_ancestor(args.repo, args.head), conclusions)
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"::warning title=push base::could not read the last finished run of {args.workflow} ({exc}); selecting everything")
+        print(f"::warning title=push base::could not read the last run of {args.workflow} that {verdict} ({exc}); selecting everything")
     if base is None:
-        print(f"::notice title=push base::no finished {args.workflow} run on an ancestor of {args.head[:12]}; selecting everything")
+        print(f"::notice title=push base::no run of {args.workflow} on an ancestor of {args.head[:12]} {verdict}; selecting everything")
     else:
-        print(f"::notice title=push base::{args.workflow} selects the changes since {base[:12]}, the last main commit whose run finished")
+        print(f"::notice title=push base::{args.workflow} selects the changes since {base[:12]}, the last main commit whose run {verdict}")
     _write_outputs(base)
     return 0
 
