@@ -7045,6 +7045,7 @@ pages:
     abstract: "Explain how CI reuses immutable inputs without weakening test and coverage evidence."
     anchors:
     - {slug: "one-owner-for-each-check", text: "One owner for each check", level: 2}
+    - {slug: "checks-follow-component-boundaries", text: "Checks follow component boundaries", level: 2}
     - {slug: "cache-candidates-are-not-verdicts", text: "Cache candidates are not verdicts", level: 2}
     - {slug: "shards-are-balanced-by-count", text: "Shards are balanced by count", level: 2}
     - {slug: "failure-and-coverage-truthfulness", text: "Failure and coverage truthfulness", level: 2}
@@ -8796,6 +8797,7 @@ pages:
     - {slug: "why-this-happens", text: "Why this happens", level: 2}
     - {slug: "lead-with-the-shipped-fix", text: "Lead with the shipped fix", level: 2}
     - {slug: "a-plain-directory-where-the-worktree-belongs-a-husk", text: "A plain directory where the worktree belongs (a husk)", level: 2}
+    - {slug: "a-mission-only-its-mission-branch-holds", text: "A Mission only its Mission branch holds", level: 2}
     - {slug: "if-you-don-t-want-coordination-for-this-mission", text: "If you don't want coordination for this mission", level: 2}
     - {slug: "related", text: "Related", level: 2}
   - path: "docs/operations/how-to-maintain.md"
