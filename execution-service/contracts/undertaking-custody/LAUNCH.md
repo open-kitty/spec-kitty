@@ -307,7 +307,8 @@ a lock away, or a disk that refuses the rename, at that instant can lose the
 branch's ref file or the whole index. The commits are not lost: the branch's
 reflog (`git reflog show <branch>`, or `.git/logs/refs/heads/<branch>`) names
 them, and `git branch <branch> <commit>` or `git reset` (which keeps the
-working files) puts back what is missing; what was only staged is not kept.
+working files) puts back what is missing; what was only staged is not kept. A
+proper fix is #8848.
 
 **Platforms.** Working files are written only where the platform can open a
 directory by handle (Linux, macOS). Elsewhere `--writes` is accepted and a
