@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from scripts.ci.push_base import VERIFIED_CONCLUSIONS, resolve_base
+from scripts.ci import push_base
+from scripts.ci.push_base import resolve_base
 
 pytestmark = pytest.mark.fast
 
@@ -37,9 +40,23 @@ def test_no_finished_ancestor_run_means_no_base() -> None:
     assert resolve_base([], HEAD, lambda sha: True) is None
 
 
-def test_a_caller_that_skips_work_builds_only_on_a_green_run() -> None:
-    """A red run proves nothing about its commit: with success-only it is passed over, so its changes stay in the diff."""
-    runs = [_run("r" * 40, "failure"), _run("g" * 40, "success")]
-    assert resolve_base(runs, HEAD, lambda sha: True) == "r" * 40
-    assert resolve_base(runs, HEAD, lambda sha: True, VERIFIED_CONCLUSIONS) == "g" * 40
-    assert resolve_base([_run("r" * 40, "failure")], HEAD, lambda sha: True, VERIFIED_CONCLUSIONS) is None
+@pytest.mark.parametrize(
+    ("conclusions", "flags", "written"),
+    [
+        (("failure", "success"), ["--success-only"], "base=" + "1" * 40 + "\nfull=false\n"),
+        (("failure",), ["--success-only"], "base=\nfull=true\n"),
+        (("failure", "success"), [], "base=" + "0" * 40 + "\nfull=false\n"),
+    ],
+)
+def test_a_caller_that_skips_work_builds_only_on_a_green_run(
+    conclusions: tuple[str, ...], flags: list[str], written: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A red run proves nothing about its commit: with ``--success-only`` it is passed over, so its changes stay in the diff."""
+    answer = {"workflow_runs": [_run(str(index) * 40, conclusion) for index, conclusion in enumerate(conclusions)], "status": "ahead"}
+    monkeypatch.setattr(push_base, "_gh_json", lambda path: answer)
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert push_base.main(["--workflow", "ci-windows.yml", "--head", HEAD, "--repo", "o/r", *flags]) == 0
+
+    assert output.read_text(encoding="utf-8") == written
