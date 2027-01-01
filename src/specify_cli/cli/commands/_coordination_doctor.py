@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
+from rich.markup import escape
 
 from kernel.git import GitCommandError, status_entries, tracked_paths
 from specify_cli.core.constants import KITTY_SPECS_DIR
@@ -2130,9 +2131,10 @@ def _emit_coordination_findings(findings: list[DoctorFinding], json_output: bool
             "warning": "yellow",
             "error": "red",
         }.get(f.severity, "white")
-        console.print(f"[{colour}]{f.severity}[/{colour}]: {f.message}")
+        # Messages carry text Core did not write (the custody service, Mission records): never markup.
+        console.print(f"[{colour}]{f.severity}[/{colour}]: {escape(f.message)}")
         if f.next_step:
-            console.print(f"  → {f.next_step}")
+            console.print(f"  → {escape(f.next_step)}")
 
 
 def _emit_mission_resolver_error(error_code: str, handle: str | None, json_output: bool) -> None:
@@ -2144,7 +2146,7 @@ def _emit_mission_resolver_error(error_code: str, handle: str | None, json_outpu
         payload["handle"] = handle
         console.emit_json(payload)
     else:
-        console.print(f"[red]Error:[/red] {message}")
+        console.print(f"[red]Error:[/red] {escape(message)}")
 
 
 def _refuse_unscoped_fix(fix: bool, mission: str | None, all_missions: bool, json_output: bool) -> None:
