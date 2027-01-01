@@ -124,13 +124,14 @@ write was interrupted mid-operation.
    cp .kittify/config.yaml .kittify/config.yaml.bak
    ```
 
-2. Remove and re-initialize:
+2. Take the last good version from git, or repair the file by hand if there is none:
    ```bash
-   rm .kittify/config.yaml
-   spec-kitty init . --ai <agent>
+   git log --oneline -- .kittify/config.yaml
+   git checkout <commit> -- .kittify/config.yaml
    ```
 
-3. Restore any custom settings from the backup if needed.
+3. Restore newer settings from the backup if needed. Keep `project.uuid`: other
+   services know the repository by it.
 
 ---
 

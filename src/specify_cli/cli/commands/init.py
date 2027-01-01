@@ -511,6 +511,13 @@ _GITHUB_DIFF_GITATTRIBUTES_ENTRIES = (
 _OPERATOR_AUTHORED_SUBTREES = ("missions", "memory")
 
 
+#: The way out of a floor refusal without an earlier release. The identifier comes back from the backup (#7907).
+_START_OVER = (
+    "back up .kittify/, remove it and commit that, run `spec-kitty init` again, and put `project.uuid` from the backup's config.yaml into the new one. "
+    "Do not skip that: other services know the repository by it."
+)
+
+
 def _refuse_ineligible_project(project_path: Path) -> None:
     """Exit 1 for an existing project ``spec-kitty upgrade`` would refuse: below the upgrade floor, or newer than this CLI.
 
@@ -551,7 +558,7 @@ def _refuse_ineligible_project(project_path: Path) -> None:
             f"whose metadata records no Spec Kitty version, so it cannot be shown to be at {floor} or later. "
             f"Nothing was changed. {escape(NO_RECORDED_VERSION_FIX)} If that release is older than {floor}, upgrade it through "
             f"{floor} first (install spec-kitty-cli=={floor}, run `spec-kitty upgrade` and commit, then return to this release), or "
-            "remove .kittify/ (back it up first) and run `spec-kitty init` again. "
+            f"{_START_OVER} "
             f'See "Upgrading a project older than {floor}" in the Spec Kitty upgrade guide.',
             soft_wrap=True,
         )
@@ -564,7 +571,7 @@ def _refuse_ineligible_project(project_path: Path) -> None:
         f"recorded at version {escape(recorded)}. This release upgrades only projects at {floor} or later, so it cannot "
         "initialize or upgrade this one automatically. Either upgrade it through an earlier release first "
         f"(install spec-kitty-cli=={floor}, run `spec-kitty upgrade` and commit, then return to this release), or "
-        "remove .kittify/ (back it up first) and run `spec-kitty init` again. "
+        f"{_START_OVER} "
         f'See "Upgrading a project older than {floor}" in the Spec Kitty upgrade guide.',
         soft_wrap=True,
     )
@@ -886,19 +893,20 @@ def _refuse_lost_project_config(project_path: Path) -> None:
     this, ``init`` took the project for a new one and gave it another.
 
     Raises:
-        typer.Exit: the file is a link to nothing, or the current commit holds it with a uuid.
+        typer.Exit: the file is a link to nothing, or the current commit holds it (one that is readable and records no uuid aside).
     """
-    from specify_cli.identity.project import committed_project_uuid
+    from specify_cli.identity.project import commit_holds_project_config
 
     config_path = project_path / CONFIG_RELPATH
     if config_path.exists():
         return
     if config_path.is_symlink():
         why = f"{CONFIG_RELPATH} is a link to a file that is not there. Restore that file, or replace the link with a plain file"
-    elif committed_project_uuid(project_path, CONFIG_RELPATH) is not None:
+    elif commit_holds_project_config(project_path, CONFIG_RELPATH):
         why = (
-            f"{CONFIG_RELPATH} is missing here, but the current commit holds it with this project's identifier. "
-            f"Restore it with `git checkout HEAD -- {CONFIG_RELPATH}`; to start over with a new identifier, commit its deletion first"
+            f"{CONFIG_RELPATH} is missing here, but the current commit holds it, with the identifier this project is known by. "
+            f"Restore it with `git checkout HEAD -- {CONFIG_RELPATH}` (in a sparse checkout: `git sparse-checkout add .kittify`), and if it "
+            "is damaged, repair it and keep its `project.uuid`. To start over with a new identifier, commit its deletion first"
         )
     else:
         return
@@ -991,11 +999,11 @@ def _record_release(project_path: Path, report: ConvergenceReport) -> None:
         return
     what = "the Python version and platform of one person's computer"
     if stamped is None and schema is None:
-        if kittify_dir.is_symlink() or (kittify_dir / "metadata.yaml").is_symlink():
-            _warned(report, f"Kept {what} in .kittify/metadata.yaml, which is behind a link: nothing reads them, and you can delete them yourself.", kept=True)
+        linked = kittify_dir.is_symlink() or (kittify_dir / "metadata.yaml").is_symlink()
+        if linked or not drop_machine_details(kittify_dir, write=not report.dry_run):
+            reason = "which is behind a link" if linked else "where they are not written the way Spec Kitty writes them"
+            _warned(report, f"Kept {what} in .kittify/metadata.yaml, {reason}: nothing reads them, and you can delete them yourself.", kept=True)
             return
-        if not report.dry_run:
-            drop_machine_details(kittify_dir)
     _changed(report, f"{'Would remove' if report.dry_run else 'Removed'} {what} from .kittify/metadata.yaml: nothing reads them.")
 
 

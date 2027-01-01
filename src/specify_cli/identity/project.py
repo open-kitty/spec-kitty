@@ -27,8 +27,8 @@ from uuid import UUID, uuid4
 from kernel.atomic import atomic_write
 from kernel.git import GitCommandError, blob_at, run_git
 from specify_cli.cli.console import err_console, sanitize_terminal_text
+from specify_cli.core.yaml_section_lines import cut_section_keys
 from ruamel.yaml import YAML
-from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.error import YAMLError
 
 logger = logging.getLogger(__name__)
@@ -610,20 +610,31 @@ def ensure_identity(repo_root: Path) -> ProjectIdentity:
     return identity
 
 
-def committed_project_uuid(project_path: Path, config_relpath: str) -> str | None:
-    """The ``project.uuid`` the current commit holds in *config_relpath*, or ``None``.
+def commit_holds_project_config(project_path: Path, config_relpath: str) -> bool:
+    """Whether the current commit holds *config_relpath* of this project, unless it is readable and records no uuid.
 
-    ``None`` also where there is no git repository, no commit, or nothing readable in it.
+    One that cannot be read (a conflict marker, a link) counts: it may hold the identifier.
+    False where there is no git repository or no commit. *project_path* need not exist.
     """
+    start = project_path.absolute()
+    while not start.is_dir():
+        start = start.parent
     try:
-        prefix = run_git(project_path, "rev-parse", "--show-prefix").stdout.decode().rstrip("\n")
-        blob = blob_at(project_path, "HEAD", f"{prefix}{config_relpath}")
-        document = YAML(typ="safe").load(blob.decode("utf-8")) if blob else None
-    except (GitCommandError, UnicodeDecodeError, YAMLError):
-        return None
-    section = document.get("project") if isinstance(document, dict) else None
-    uuid = section.get("uuid") if isinstance(section, dict) else None
-    return str(uuid) if uuid else None
+        prefix = run_git(start, "rev-parse", "--show-prefix").stdout.decode().rstrip("\n")
+        below = (project_path.absolute() / config_relpath).relative_to(start).as_posix()
+        blob = blob_at(start, "HEAD", f"{prefix}{below}")
+    except (GitCommandError, UnicodeDecodeError):
+        return False
+    if blob is None:
+        return False
+    try:
+        document = YAML(typ="safe").load(blob.decode("utf-8"))
+    except (UnicodeDecodeError, YAMLError):
+        return True
+    if document is None:
+        return False
+    section = document.get("project") if isinstance(document, dict) else document
+    return bool(section.get("uuid")) if isinstance(section, dict) else section is not None
 
 
 #: Keys earlier releases wrote under ``project:`` for the retired hosted sync. Nothing reads them, and
@@ -641,11 +652,9 @@ class RetiredKeys(NamedTuple):
 def drop_retired_identity_keys(config_path: Path, *, write: bool = True) -> RetiredKeys:
     """Remove the retired keys from the ``project`` section of ``config.yaml``; say which went and which stayed.
 
-    Only their own lines go, so every other byte of a file the team also edits stays, comments
-    included. The result is parsed and must hold exactly the rest of the document; otherwise
-    (several keys on one line, a value over more lines, an anchor used elsewhere) the keys are
-    kept: an unread value does no harm. With *write* false the answer is the same and nothing
-    is written.
+    Only their own lines go (:func:`~specify_cli.core.yaml_section_lines.cut_section_keys`); where
+    that is not possible the keys are kept: an unread value does no harm. With *write* false the
+    answer is the same and nothing is written.
 
     Raises:
         OSError: the file could not be read or written.
@@ -654,25 +663,8 @@ def drop_retired_identity_keys(config_path: Path, *, write: bool = True) -> Reti
         return RetiredKeys()
     with open(config_path, encoding="utf-8", newline="") as handle:
         text = handle.read()
-    try:
-        document = YAML().load(text)
-    except YAMLError:
-        return RetiredKeys()
-    project = document.get("project") if isinstance(document, dict) else None
-    if not isinstance(project, CommentedMap):
-        return RetiredKeys()
-    # Only the section's own keys: one that a merge (``<<``) brings in stands elsewhere in the file.
-    positions = project.lc.data or {}
-    found = tuple(key for key in _RETIRED_KEYS if key in positions)
-    if not found:
-        return RetiredKeys()
-    dropped = {positions[key][0] for key in found}
-    kept = "".join(line for number, line in enumerate(text.splitlines(keepends=True)) if number not in dropped)
-    expected = {**document, "project": {key: value for key, value in project.items() if key not in found}}
-    try:
-        if YAML().load(kept) != expected:
-            return RetiredKeys(kept=found)
-    except YAMLError:
+    found, kept = cut_section_keys(text, "project", _RETIRED_KEYS)
+    if kept is None:
         return RetiredKeys(kept=found)
     if write:
         atomic_write(config_path, kept)

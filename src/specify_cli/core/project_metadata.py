@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from ruamel.yaml import YAML
 
 from specify_cli.core.atomic import atomic_write
+from specify_cli.core.yaml_section_lines import cut_section_keys
 from specify_cli.migration.schema_version import METADATA_READ_ERRORS
 
 logger = logging.getLogger(__name__)
@@ -197,19 +197,21 @@ def records_machine_details(kittify_dir: Path) -> bool:
     return isinstance(data, dict) and _without_machine_details(data) != data
 
 
-def drop_machine_details(kittify_dir: Path) -> None:
-    """Take the machine details out of ``metadata.yaml`` and leave the rest of the record, comments included."""
+def drop_machine_details(kittify_dir: Path, *, write: bool = True) -> bool:
+    """Take the machine details out of ``metadata.yaml`` and leave every other byte of it; whether that is possible.
+
+    False, and nothing changed, where they are not written the way Spec Kitty wrote them.
+    With *write* false the answer is the same and nothing is written.
+    """
     path = kittify_dir / "metadata.yaml"
-    round_trip = YAML()
-    round_trip.preserve_quotes = True
-    data = round_trip.load(path.read_text(encoding="utf-8-sig"))
-    for key in _MACHINE_DETAILS:
-        data["environment"].pop(key, None)
-    if not data["environment"]:
-        del data["environment"]
-    buf = io.StringIO()
-    round_trip.dump(data, buf)
-    atomic_write(path, buf.getvalue())
+    with open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    rest = cut_section_keys(text, "environment", _MACHINE_DETAILS).text
+    if rest is None:
+        return False
+    if write:
+        atomic_write(path, rest)
+    return True
 
 
 def _without_machine_details(data: dict[str, Any]) -> dict[str, Any]:
