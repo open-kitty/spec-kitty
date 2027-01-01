@@ -533,15 +533,14 @@ def test_nightly_fail_loud_step_treats_marker_empty_exit_5_as_non_failing() -> N
                 )
 
 
-def test_nightly_workflow_declares_dispatch_and_honors_mode_input() -> None:
-    """DoD: declares `workflow_dispatch` and honors the `mode` input (FR-018/019)."""
+def test_nightly_workflow_declares_dispatch_with_no_inputs() -> None:
+    """The nightly can be dispatched by hand and offers no input: every run is
+    run-all-regardless (FR-018/019), so an input would select nothing."""
     data = yaml.safe_load(NIGHTLY_WORKFLOW.read_text(encoding="utf-8")) or {}
     on_section = data.get("on", data.get(True)) or {}
-    dispatch = on_section.get("workflow_dispatch") or {}
-    inputs = dispatch.get("inputs") or {}
-    assert "mode" in inputs
-    assert inputs["mode"].get("default") == "full"
-    assert "inputs.mode" in NIGHTLY_WORKFLOW.read_text(encoding="utf-8")
+    assert "workflow_dispatch" in on_section
+    dispatch = on_section["workflow_dispatch"] or {}
+    assert not dispatch.get("inputs"), f"ci-nightly.yml declares dispatch inputs nothing reads: {sorted(dispatch['inputs'])}"
 
 
 def _setup_python_version(job: dict[str, object]) -> str | None:

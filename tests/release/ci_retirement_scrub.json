@@ -53,7 +53,9 @@
         "src/specify_cli/invocation/**",
         "src/specify_cli/migration/**",
         "src/specify_cli/retrospective/**",
-        "src/specify_cli/task_utils/**"
+        "src/specify_cli/task_utils/**",
+        "src/specify_cli/_completion_manifest.json",
+        "src/specify_cli/completion.py"
       ],
       "cov_targets": [
         "specify_cli.mission",

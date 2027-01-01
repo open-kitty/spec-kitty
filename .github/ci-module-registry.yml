@@ -71,6 +71,8 @@ modules:
   - src/specify_cli/migration/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/task_utils/**
+  - src/specify_cli/_completion_manifest.json
+  - src/specify_cli/completion.py
   cov_targets:
   - specify_cli.mission
   - specify_cli.mission_metadata
@@ -1022,7 +1024,6 @@ out_of_matrix_test_dirs:
   - tests/_support/coverage_safety
   - tests/_support/git_template
   - tests/acceptance
-  - tests/adversarial
   - tests/ast_analysis
   - tests/cli_gate
   - tests/compat

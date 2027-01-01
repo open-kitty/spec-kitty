@@ -26,7 +26,6 @@ tests/
   next/             — next-command loop, prompt builder, runtime bridge
   cross_cutting/    — concerns that cut across multiple slices (encoding, packaging, versioning, dashboard)
   doctrine/         — schema and link-integrity validation of canonical YAML/Markdown artefacts
-  adversarial/      — security and attack-surface tests
   e2e/              — full CLI workflow smoke tests (outermost boundary)
   docs/             — documentation consistency and integrity
   release/          — release artefact validation

@@ -101,7 +101,7 @@ GROUP_MODULE_FANOUT: dict[str, frozenset[str]] = {
 }
 
 # Dependency-lock fan-out (#6238, #6605). Kept OUT of the consumer census: a lock file is not a
-# consumed src path, so GROUP_MODULE_FANOUT / FANOUT_GROUPS and the census, census-routing and census-cost
+# consumed src path, so GROUP_MODULE_FANOUT / FANOUT_GROUPS and the census and census-routing
 # machinery stay census-scoped. An Events bump (#6205) changed the reducer through uv.lock
 # alone and selected neither the upgrade nor the status shard. Operator ruling (decision
 # 01M4XV6HM7WHEB2B8QG67N29HT): pyproject.toml is deliberately NOT in the group, so a manifest rename or
@@ -132,8 +132,8 @@ DEPENDENCY_MODULE_FANOUT: dict[str, frozenset[str]]
 
 # CLI command fan-out (#6221). Outside the consumer census BY DESIGN, like DEPENDENCY_MODULE_FANOUT above:
 # these groups glob src/specify_cli/cli/commands/** files, which the consumer census does
-# not record, so they are kept OUT of GROUP_MODULE_FANOUT / FANOUT_GROUPS to leave the census,
-# census-routing and census-cost machinery census-scoped (test_fanout_derivation.py requires every
+# not record, so they are kept OUT of GROUP_MODULE_FANOUT / FANOUT_GROUPS to leave the census
+# and census-routing machinery census-scoped (test_fanout_derivation.py requires every
 # FANOUT_GROUPS member to derive >=1 census module, which a src-path group never would).
 #
 # The defect (#6221, #6166 residue): a change under cli/commands/** matches only the broad `cli` group
@@ -377,9 +377,6 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "wps.schema.json is data no src module imports (tests/specify_cli/core/test_wps_manifest.py reads it); "
         "the `ci` group that owns it is non-src by design (it gates no router job and stays out of the catch-all)"
     ),
-    "src/specify_cli/_completion_manifest.json": (
-        "no in-matrix test imports it, so no module row owns it as a root; shell-completion data read by completion.py, which no in-matrix test imports"
-    ),
     "src/specify_cli/agent_upgrade_prompt.py": (
         "no in-matrix test imports it, so no module row owns it as a root; reached only through skills/, runtime/ and template/ code"
     ),
@@ -389,7 +386,6 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
     "src/specify_cli/bytecode_heal.py": (
         "no in-matrix test imports it, so no module row owns it as a root; used by the upgrade and doctor commands and compat/planner.py"
     ),
-    "src/specify_cli/completion.py": ("no in-matrix test imports it, so no module row owns it as a root; imported only by the package root"),
     "src/specify_cli/configured_command.py": ("no in-matrix test imports it, so no module row owns it as a root; used by review/ and acceptance/"),
     "src/specify_cli/docs/**": (
         "no in-matrix test imports it, so no module row owns it as a root; used by the docs command and scripts/docs (tests/docs is out of matrix)"

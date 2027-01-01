@@ -266,7 +266,6 @@ jobs:
           TIER: ${{ inputs.tier }}
           MODULE: ${{ inputs.module }}
           MODE: ${{ inputs.mode }}
-          COV_TARGET: ${{ inputs.cov_target }}
           # Empty (no report) on every shard that did not run the pre-test step.
           SK_GATE_REUSE_REPORT: ${{ steps.select.outputs.universe == 'true' && format('{0}/universe-reuse.jsonl', runner.temp) || '' }}
         run: |
