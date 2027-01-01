@@ -94,8 +94,9 @@ hold. Core does not read the branches itself.
 
 The command uses a custody service that runs for this repository, or one you
 address. Core does not start it yet. Start one from a checkout of
-`open-kitty/spec-kitty` (a built service and Java 25 or later are needed; see
-`execution-service/README.md`):
+`open-kitty/spec-kitty`. It needs the built jar and Java 25 or later:
+`execution-service/tools/install-local.sh` builds the jar (with JDK 25) and
+installs it, and `CUSTODY_JAR` names one built elsewhere. Then:
 
 ```bash
 execution-service/tools/custody start <repo-root>
@@ -104,6 +105,13 @@ execution-service/tools/custody start <repo-root>
 Or address a running one: set `SPEC_KITTY_CUSTODY_URL` to its root
 (`http://127.0.0.1:<port>`) and `SPEC_KITTY_CUSTODY_TOKEN_FILE` to a file that
 holds its bearer token. A service of another repository is refused.
+
+Without a service, restore one Mission's worktree by hand from the repository
+root, where `<slug>` is the Mission's directory name:
+
+```bash
+git worktree add .worktrees/<slug>-coord <mission-branch>
+```
 
 | Finding | Meaning |
 |---|---|

@@ -276,6 +276,7 @@ def test_without_a_service_the_report_says_the_scan_was_not_performed(repo: Path
     assert "was NOT performed" in flat
     assert "CUSTODY_SERVICE_UNAVAILABLE" in flat
     assert "custody start" in flat and "SPEC_KITTY_CUSTODY_URL" in flat and "SPEC_KITTY_CUSTODY_TOKEN_FILE" in flat
+    assert "git worktree add .worktrees/<slug>-coord <branch>" in flat  # restoring by hand needs no service
     assert C_SLUG not in flat  # the branch is there, and Core does not read it itself
     assert code == 0
 
