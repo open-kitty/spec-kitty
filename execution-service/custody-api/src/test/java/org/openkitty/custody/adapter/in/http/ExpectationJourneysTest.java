@@ -43,13 +43,17 @@ class ExpectationJourneysTest {
       steps:
       - id: specify
         expected_output_artifacts:
-        - artifact_key: input.spec.main
+        - &spec
+          artifact_key: input.spec.main
           path_pattern: spec.md
           blocking: true
           artifact_class: input
           template_path: templates/spec-template.md
         substeps:
         - id: bootstrap
+      - id: plan
+        expected_input_artifacts:
+        - *spec
       - id: tasks
         expected_input_artifacts:
         - artifact_key: input.spec.main
@@ -166,6 +170,7 @@ class ExpectationJourneysTest {
         .containsExactly(
             "- output evidence.research",
             "specify output input.spec.main",
+            "plan input input.spec.main",
             "tasks input input.spec.main",
             "tasks output output.tasks.per_wp",
             "retrospect output evidence.retrospective");
