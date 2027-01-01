@@ -69,4 +69,4 @@ def test_a_remote_service_is_asked_through_the_proxy(proxied: list[tuple[str, st
     monkeypatch.setenv(cp.URL_ENV, "http://charter.example.test:8080")
 
     assert isinstance(_read(), gp.Unavailable)
-    assert proxied == [("http://charter.example.test:8080/api/v1/info", f"Bearer {_TOKEN}")]
+    assert proxied == [("http://charter.example.test:8080/api/v1/activations/proj", f"Bearer {_TOKEN}")]

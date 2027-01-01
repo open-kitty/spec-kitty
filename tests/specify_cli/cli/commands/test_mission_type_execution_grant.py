@@ -156,7 +156,7 @@ class _AssetsApi:
 
     @staticmethod
     def _answer(data: Any) -> Any:
-        return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": "sha256:source"}, data=data)
+        return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": "sha256:source"}, data=data, raw_data=b'{"asset": {}}')
 
     def get_pack_asset_with_http_info(self, pack: str, asset_id: str, _request_timeout: object) -> Any:
         if self.fault == "asset_no_answer":

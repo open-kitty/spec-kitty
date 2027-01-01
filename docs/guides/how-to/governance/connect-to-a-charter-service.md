@@ -3,7 +3,7 @@ title: How to Connect a Project to a Charter Service
 description: Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
 doc_status: active
 kind: How-To
-updated: '2026-12-31T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -42,9 +42,15 @@ You need:
 2. **The id of that activation**, for example `my-project`.
 3. **A file holding the service's token**, readable only by you.
 
-This Spec Kitty reads Charter `v0.3.0`, which serves contract `0.3.0`: the contract of the client it installs,
-`openkitty-charter-client` 0.3.0. It reads every final `0.3.x` release of the contract, which Charter keeps
-compatible; a service on a release candidate, or on another minor version such as `0.2` or `0.4`, is refused with `CHARTER_CONTRACT_MISMATCH`.
+Any version of the service will do, an unreleased build included: Spec Kitty compares no version. It installs the client
+`openkitty-charter-client` 0.3.0 and is tested against Charter `v0.3.0`. With a service on another version, two things can
+stop a command, and each message names what it met and the contract each side is on:
+
+- an answer the client cannot read, or one that says it is incomplete (`CHARTER_CONTRACT_MISMATCH`);
+- a Mission Type that declares something this Spec Kitty does not record, such as a field a later Charter added
+  (`CHARTER_DEFINITION_UNRECORDABLE`). It is refused by that field's name, because recording it without the field would run
+  another definition than the one Charter put in force. Mission Types that do not use the field are recorded as usual.
+
 Charter reads only packs whose `pack.yaml` declares `schema_version` `"2.0"`, which Open Packs publishes since
 v0.4.0; its foundation aggregator is named `general-purpose`, so an activation over the foundation packs names
 that.
@@ -249,8 +255,8 @@ comes first.
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, names an unknown `on_unavailable`, or holds an `activation_id` that a ledger row cannot carry. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
-| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: one on a final `0.3.x` contract, such as Charter `v0.3.0`. A release candidate, and any other minor version (`0.2`, `0.4`), is refused. |
-| `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
+| `CHARTER_CONTRACT_MISMATCH` | The service gave an answer the installed Charter client cannot read, or one that says it is incomplete. The message names the part of the answer, and the contract the service and the client are on. | If the two contracts differ, use a Spec Kitty release with a newer client, or a Charter service closer to the client's version. If they are the same, report it to Charter. |
+| `CHARTER_DEFINITION_UNRECORDABLE` | The definition declares a field this Spec Kitty does not record (the message names it), names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | For a field Spec Kitty does not record, use a release that records it, or a version of the pack that does not declare it. Otherwise report it to whoever maintains the pack that holds the Mission Type. |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. Creating a Mission of it refuses. A Mission that already exists continues under the definition recorded at its creation, with the gap stated: `next`, `agent action implement` and `agent action review` warn with this code, and the prompt says no live governance is delivered ([above](#when-the-activation-no-longer-puts-a-missions-type-in-force)). | Choose a Mission Type the activation adopts, or adopt it in Charter; adopting it again restores live governance to Missions in flight. |
 | `MISSION_DEFINITION_GOVERNED` | `mission-type add`, or `mission-type record` with a `<path>`, in a connected project: Charter supplies its Mission Type definitions, so a local one is not used. Nothing was written. | Register the pack that holds the Mission Type with Charter and put it in force in the project's activation; then `spec-kitty mission-type list` shows it. To record into a Mission, omit the path (`spec-kitty mission-type record <mission>`). |
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |

@@ -105,7 +105,7 @@ _RICH = _Service(
         ("ServiceApi", "get_service_info", (), {}),
         ("ActivationApi", "get_effective_action_context", ("proj", "checks", "specify"), {}),
         ("ActivationApi", "get_effective_consultation_context", ("proj",), {}),
-        ("ActivationApi", "get_activation", ("proj",), {}),
+        ("ActivationApi", "get_activation_with_http_info", ("proj",), {}),
         ("ActivationApi", "list_effective_artifacts_with_http_info", ("proj",), _LISTED),
         ("ActivationApi", "list_effective_artifacts_with_http_info", ("proj",), {**_LISTED, "page_cursor": "2"}),
         ("EffectiveMissionTypesApi", "get_effective_mission_type_with_http_info", ("proj", "checks"), {}),
@@ -124,7 +124,7 @@ def test_each_read_of_the_client_double_is_one_the_contract_has(service: _Servic
 def test_the_profile_read_of_the_double_is_one_the_contract_has() -> None:
     module = _with_profiles(_client_module(_Service()), _profile_read(_State.ACTIVE))
 
-    assert _call_departures(module.EffectiveAgentProfilesApi, "get_effective_agent_profile", "proj", "python-pedro") == []
+    assert _call_departures(module.EffectiveAgentProfilesApi, "get_effective_agent_profile_with_http_info", "proj", "python-pedro") == []
 
 
 def test_the_asset_read_of_the_double_is_one_the_contract_has() -> None:
