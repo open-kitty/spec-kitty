@@ -1,0 +1,1 @@
+{"agent": "reviewer-renata", "at": "2027-01-01T15:43:24.971626+00:00", "canonical_action_id": "review::review", "metadata": {"closed_by": "doctor_sweep", "closes_started_at": "2026-10-30T18:21:21.786886+00:00"}, "mission_id": "01M66YNFH7BYJSC3E7WV6QH79F", "phase": "abandoned", "reason": "abandoned by doctor ops --close-stale (older than 24h)", "wp_id": "WP01"}

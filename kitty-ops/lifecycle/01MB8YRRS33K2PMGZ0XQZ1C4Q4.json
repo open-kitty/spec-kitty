@@ -1,0 +1,1 @@
+{"agent": "claude", "at": "2027-01-01T15:43:24.971626+00:00", "canonical_action_id": "generate::generate", "metadata": {"closed_by": "doctor_sweep", "closes_started_at": "2026-11-13T14:46:54.841207+00:00"}, "mission_id": "01M7AN3N2K5Z9CGM3QWPWJ50X8", "phase": "abandoned", "reason": "abandoned by doctor ops --close-stale (older than 24h)", "wp_id": null}

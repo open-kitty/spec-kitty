@@ -1,0 +1,1 @@
+{"agent": "python-pedro", "at": "2027-01-01T15:43:24.971626+00:00", "canonical_action_id": "implement::implement", "metadata": {"closed_by": "doctor_sweep", "closes_started_at": "2026-11-03T13:14:58.404498+00:00"}, "mission_id": "01M6GRJ53BN48A5ZBCZNB8KNEC", "phase": "abandoned", "reason": "abandoned by doctor ops --close-stale (older than 24h)", "wp_id": "WP01"}
