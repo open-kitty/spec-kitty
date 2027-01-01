@@ -143,9 +143,10 @@ address or the one running for the repository, and otherwise starts one that may
 later). Your protected branches stay protected.
 
 `meta.json`, `lanes.json` and the recorded `mission-type/` folder are Spec Kitty's own records, not
-documents, and the service does not write them. When you give `spec-commit` one of them, it commits
-the whole batch with git and says so. The software-dev specify step does this: it commits `spec.md`
-together with `meta.json`.
+documents, and the service does not write them. When you give `spec-commit` one of them, or a file
+outside the Mission's directory, it commits the whole batch with git and says so. The software-dev
+specify step does this: it commits `spec.md` together with `meta.json`. `tasks.md` and the work package
+files are still committed with git too, by `finalize-tasks`.
 
 For a batch of documents nothing falls back to git. If the service refuses, the command fails, says
 why, and the branch and your files stay as they were. One `spec-commit` can write to two branches when
@@ -156,8 +157,8 @@ reports `CUSTODY_OUTCOME_UNKNOWN` and says what the branch shows and what to do 
 
 It also refuses what the service would not record as git does: in a repository that signs commits or
 has its own `pre-commit`, `prepare-commit-msg` or `commit-msg` hook, a file that git converts, that is
-executable or that is not UTF-8 text (an image or a PDF), a batch that reaches outside one Mission's
-directory, and a Mission that may write to a protected branch by exception. Other hooks, such as
+executable or that is not UTF-8 text (an image or a PDF), files of two Missions in one batch, a commit
+message of more than one line or 200 characters, and a Mission that may write to a protected branch by exception. Other hooks, such as
 `post-commit` and `reference-transaction`, do not run and are not refused. The committer is the
 author, whatever `GIT_COMMITTER_*` says. On Windows the service cannot write to a branch that is checked out, so every use is
 refused there.

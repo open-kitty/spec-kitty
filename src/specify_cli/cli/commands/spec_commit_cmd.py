@@ -39,7 +39,7 @@ from specify_cli.coordination.commit_outcome import (
     render_commit_outcome,
 )
 from specify_cli.coordination.commit_router import CommitRouterResult, commit_for_mission
-from specify_cli.coordination.custody_recorder import mission_records_among
+from specify_cli.coordination.custody_recorder import files_outside_missions, mission_records_among
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES, require_unstaged_index
 from specify_cli.git.protection_policy import ProtectionPolicy
@@ -184,16 +184,16 @@ def _custody_records(abs_files: list[Path]) -> bool:
     """Whether the custody service records this batch (opt-in, ``SPEC_KITTY_CUSTODY_WRITES``).
 
     Any document of any Mission Type qualifies. A batch that also holds one of Core's own records
-    (``meta.json``) is one commit with two purposes, which the service does not take and Core does not
-    split: it is committed with git, and the command says so.
+    (``meta.json``) or an ordinary file outside the Mission's directory is one commit with two purposes,
+    which the service does not take and Core does not split: it goes through git, and the command says so.
     """
     if not writes_enabled():
         return False
-    records = mission_records_among(abs_files)
-    if not records:
+    others = (*mission_records_among(abs_files), *files_outside_missions(abs_files))
+    if not others:
         return True
     err_console.print(
-        f"Note: committed with git, not through the custody service: {', '.join(records)} is a record Spec Kitty keeps of the Mission, not a document."
+        f"Note: this batch goes through git, not the custody service, because it holds more than the Mission's documents: {', '.join(others)}."
         " Commit the documents on their own to record them through the service.",
         markup=False,
     )

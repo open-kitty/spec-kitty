@@ -200,7 +200,7 @@ def _refuse_live_duplicate(
     base ``mission_slug`` AND same ``mission_type``) LIVE prior mission HERE
     -- before any scaffold/branch write (NFR-002: no orphan scaffold on
     refusal). "Live" excludes abandoned priors (canceled, genesis / no
-    lifecycle progress, or spec never committed, see
+    lifecycle progress and no document committed, see
     :func:`_prior_mission_is_abandoned`), so the common gave-up-and-re-ran
     path just works with no flag (FR-003). *protected_mint_applies* (#5726)
     says whether this create will run the protected mint; see
@@ -222,9 +222,9 @@ def _refuse_live_duplicate(
         f"abandoned: {duplicate_dir_name} (mid8 {duplicate_mid8}). It records type '{mission}', "
         "or a type that cannot be established (none recorded, or an unreadable meta.json). "
         "Refusing to silently create a duplicate (#4033).\n\n"
-        "If the prior mission is genuinely abandoned (canceled, or "
-        "never actually worked), re-run this create with no flag --"
-        " abandoned priors are auto-allowed.\n\n"
+        "Running this create again helps only when the prior mission was never worked: "
+        "nothing recorded for a work package and no document committed. To give it up, run "
+        f'`spec-kitty mission cancel {duplicate_dir_name} --reason "..."` and create again.\n\n'
         "To deliberately create a second mission with the same name, "
         "pass --allow-duplicate (create_mission_core(allow_duplicate=True)"
         " for programmatic callers)."
