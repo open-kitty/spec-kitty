@@ -398,9 +398,6 @@ class TestPrepareCommandsApplyPrepared:
         ProjectMetadata(
             version="3.2.7",
             initialized_at=now_utc(),
-            python_version="3.11",
-            platform="test",
-            platform_version="test",
         ).save(kittify_dir)
 
         path = _write_settings_bytes(project, _cp1252_bytes(_fixture_settings_dict()))

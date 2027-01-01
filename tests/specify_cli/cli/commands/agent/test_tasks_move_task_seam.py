@@ -210,16 +210,27 @@ def test_patched_workspace_and_ancestry_intercept_done_facts(tmp_path: Path) -> 
     assert (mode, merged, msg) == ("code_change", True, "merged via PR")
 
 
-def test_patched_detect_reviewer_intercepts_approval_facts() -> None:
-    """``tasks._detect_reviewer_name`` (module-resident def) bites through
-    ``_mt_approval_facts`` when no ``--reviewer`` is given."""
-    st = _make_state(to="approved")
-    st.target_lane = Lane.APPROVED
-    with patch(f"{_TASKS}._detect_reviewer_name", return_value="sentinel-reviewer") as detect_mock:
-        reviewer, approval_ref = tasks_move_task._mt_approval_facts(st)
-    detect_mock.assert_called_once()
-    assert reviewer == "sentinel-reviewer"
-    assert approval_ref is not None and approval_ref.startswith("auto-approval:WP01:")
+def test_approval_evidence_names_who_approved_not_the_machine_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#7907: ``--reviewer``, else ``--agent``, else who claimed this review, else the configured operator, else ``operator``; never git's name."""
+    monkeypatch.delenv("SPEC_KITTY_OPERATOR", raising=False)
+
+    monkeypatch.setattr(tasks_move_task, "_mt_resolve_active_reviewer_identity", lambda _st: "codex:gpt:rev")
+
+    def reviewer(old_lane: Lane = Lane.IN_PROGRESS, **given: str) -> str | None:
+        st = _make_state(to="approved", **given)
+        st.old_lane = old_lane
+        st.target_lane = Lane.APPROVED
+        named, approval_ref = tasks_move_task._mt_approval_facts(st)
+        assert approval_ref is not None and approval_ref.startswith("auto-approval:WP01:")
+        return named
+
+    assert reviewer(reviewer="Rae", agent="claude") == "Rae"
+    assert reviewer(agent="claude::reviewer-renata") == "claude::reviewer-renata"
+    assert reviewer(Lane.IN_REVIEW) == "codex:gpt:rev"
+    # Forced from elsewhere: the claim is of an earlier review, and that reviewer did not approve this.
+    assert reviewer() == "operator"
+    monkeypatch.setenv("SPEC_KITTY_OPERATOR", "Ann Example")
+    assert reviewer() == "Ann Example"
 
 
 def test_seam_read_dir_intercepts_issue_matrix_facts(tmp_path: Path) -> None:

@@ -130,31 +130,6 @@ def is_rewritten_lifecycle_envelope(row: Mapping[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _resolve_local_actor() -> str:
-    """Resolve the opaque actor identifier for locally emitted mission moments.
-
-    Same convention as the interview/charter ``_resolve_actor`` helpers (git
-    ``user.email``, else ``"cli"``): an identifier, never free text, recorded
-    verbatim, whatever its length. Never raises: an unresolvable identity
-    degrades to ``"cli"``.
-    """
-    import subprocess
-
-    try:
-        result = subprocess.run(
-            ["git", "config", "user.email"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        email = result.stdout.strip()
-        if email:
-            return email
-    except Exception:  # noqa: BLE001 — git may be absent or misconfigured; fall back to "cli" identity
-        pass
-    return "cli"
-
-
 def is_missing_ledger_refusal(exc: BaseException) -> bool:
     """Whether *exc* refuses a lifecycle write because the Mission has no ledger (``MISSION_LEDGER_NOT_FOUND``, FR-004).
 

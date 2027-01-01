@@ -819,8 +819,10 @@ def _persist_approved_review_cycle(st: _MoveTaskState, ports: TasksPorts) -> Ver
     #
     # Real reviewer_agent (matches ``_mt_plan_review_result``'s own
     # fallback chain) — never the literal "unknown" for a genuine
-    # approval.
-    reviewer_agent = (st.reviewer or st.agent or st.actor or "unknown").strip() or "unknown"
+    # approval. The late facts already decided who approved (#7907): a claim of an earlier
+    # review, which ``st.actor`` falls back to, is not read again here.
+    approved_by = st.request.effective_reviewer if st.request is not None else None
+    reviewer_agent = (approved_by or st.reviewer or st.agent or st.actor or "unknown").strip() or "unknown"
     # #4327: pointer-only -- ``--approval-ref`` or the synthetic ``approval:<WP>``
     # token, never the operator's ``--note`` prose (the note stays whole in the
     # emitted event's ``reason``).

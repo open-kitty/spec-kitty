@@ -39,20 +39,18 @@ pytestmark = pytest.mark.fast
 
 def test_resolve_merge_actor_prefers_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEC_KITTY_AGENT", "claude")
-    assert db._resolve_merge_actor(Path("/r")) == "claude"
+    assert db._resolve_merge_actor() == "claude"
 
 
-def test_resolve_merge_actor_falls_back_to_git_config(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_merge_actor_is_the_local_operator_without_an_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#7907: no git name and no operating-system account reaches an audit record."""
     monkeypatch.delenv("SPEC_KITTY_AGENT", raising=False)
-    with patch.object(db, "run_command", return_value=(0, "Jane Dev", "")):
-        assert db._resolve_merge_actor(Path("/r")) == "Jane Dev"
-
-
-def test_resolve_merge_actor_unknown_when_all_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    for var in ("SPEC_KITTY_AGENT", "GIT_AUTHOR_NAME", "USER", "USERNAME"):
-        monkeypatch.delenv(var, raising=False)
-    with patch.object(db, "run_command", return_value=(1, "", "")):
-        assert db._resolve_merge_actor(Path("/r")) == "<unknown>"
+    monkeypatch.delenv("SPEC_KITTY_OPERATOR", raising=False)
+    monkeypatch.setenv("USER", "account-name")
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Git Name")
+    assert db._resolve_merge_actor() == "operator"
+    monkeypatch.setenv("SPEC_KITTY_OPERATOR", "Ann Example")
+    assert db._resolve_merge_actor() == "Ann Example"
 
 
 # --- _reconcile_completed_wps_for_resume ------------------------------------

@@ -96,7 +96,6 @@ EXPECTED: dict[str, list[str]] = {
         "checkout -b kitty/mission-probe-ok-<MID8> main",
         # #7560: the mint records the start point's tip as meta.json mission_base_sha.
         "rev-parse --verify refs/heads/main",
-        "config user.email",
         "rev-parse --git-common-dir",
         "branch --show-current",
         "symbolic-ref HEAD",
@@ -257,7 +256,6 @@ _RECREATE_DOUBLE_RESOLUTION = [
     _POLICY_PROBE,
     _POLICY_PROBE,  # mint: ProtectionPolicy.resolve (second resolution)
     _PRIMARY_PROBE,  # mint: resolve_primary_branch (second resolution)
-    "config user.email",
     "rev-parse --git-common-dir",
     "branch --show-current",
     "symbolic-ref HEAD",

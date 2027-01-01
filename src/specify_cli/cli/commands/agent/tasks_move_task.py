@@ -1701,18 +1701,23 @@ def _mt_issue_matrix_facts(st: _MoveTaskState) -> str | None:
 
 
 def _mt_approval_facts(st: _MoveTaskState) -> tuple[str | None, str | None]:
-    """Late fact: auto-detected reviewer + defaulted approval reference.
+    """Late fact: the reviewer the approval's evidence names + defaulted approval reference.
+
+    The reviewer is ``--reviewer``, else ``--agent``, else the identity that claimed the review
+    this move decides, else the local operator (#7907: never the git name of whoever owns the
+    machine). A claim of an earlier review is not read: who made it did not approve this.
 
     #4327: ``--note`` never fills the approval reference — the ref slot is
     pointer-only, so it takes ``--approval-ref`` or the synthetic
     ``auto-approval:<WP>:<date>`` token, and the operator's prose stays in
     ``reason`` (the durable local slot the codec keeps off the wire).
     """
-    from specify_cli.cli.commands.agent import tasks as _tasks
+    from specify_cli.core.local_operator import local_operator
 
     if st.target_lane not in st.work.approval_states():
         return None, None
-    effective_reviewer = st.reviewer or _tasks._detect_reviewer_name()
+    claimed_by = _mt_resolve_active_reviewer_identity(st) if st.old_lane in st.work.decided_states() else None
+    effective_reviewer = st.reviewer or st.agent or claimed_by or local_operator()
     effective_approval_ref = st.approval_ref or synthetic_auto_approval_ref(st.task_id, format_stamp(now_utc(), "%Y%m%d"))
     return effective_reviewer, effective_approval_ref
 
@@ -1771,9 +1776,10 @@ def _mt_resolve_reviewer_identity(st: _MoveTaskState) -> str:
     (:func:`_mt_finalize_plan`) and the structured :class:`ReviewResult` derivation
     (:func:`_mt_plan_review_result`) so the two never diverge (the caller-declared
     ``--reviewer`` identity, when present, is authoritative over the WP *actor*
-    driving the CLI invocation).
+    driving the CLI invocation). For an approval the late facts already decided who it is.
     """
-    return (st.reviewer or st.agent or st.actor or "unknown").strip() or "unknown"
+    approved_by = st.request.effective_reviewer if st.request is not None else None
+    return (approved_by or st.reviewer or st.agent or st.actor or "unknown").strip() or "unknown"
 
 
 def _mt_resolve_active_reviewer_identity(st: _MoveTaskState) -> str | None:
@@ -2249,8 +2255,7 @@ def _transition_refusal_codes(message: str) -> tuple[str, ...]:
 # WP09 (tasks-py-degod-wave2-01KWH9EQ / FR-008, IC-07): the final
 # registration-shim sweep relocates the move_task-family stragglers that
 # remained ``tasks.py``-resident after WP05 — the event-field shaper
-# (``_status_event_result_fields``) and the reviewer detector
-# (``_detect_reviewer_name``). Moved VERBATIM except that patched seam
+# (``_status_event_result_fields``). Moved VERBATIM except that patched seam
 # symbols (``resolve_topology``, ``subprocess``, ``read_events_transactional``,
 # ``console`` — research.md D7 / the ``__all__`` seam-infra names) are now
 # routed through ``_tasks.<attr>`` (lazy in-function import) so every
@@ -2277,19 +2282,3 @@ def _status_event_result_fields(event: object | None) -> dict[str, str | None]:
         to_lane_value = raw_value if isinstance(raw_value, str) else str(raw_value)
 
     return {"event_id": event_id, "to_lane": to_lane_value}
-
-
-def _detect_reviewer_name() -> str:
-    """Detect reviewer name from git config, with safe fallback."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
-    try:
-        result = _tasks.subprocess.run(
-            ["git", "config", "user.name"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return result.stdout.strip() or "unknown"
-    except (_tasks.subprocess.CalledProcessError, FileNotFoundError):
-        return "unknown"

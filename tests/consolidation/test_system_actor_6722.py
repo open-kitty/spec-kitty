@@ -166,8 +166,8 @@ def test_skip_evidence_keeps_the_plain_string_override_slot(tmp_path: Path, monk
     assert isinstance(delta.review.actor, str)
 
 
-def test_resolved_merge_actor_is_the_identity_the_system_actor_carries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolved_merge_actor_is_the_identity_the_system_actor_carries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SPEC_KITTY_AGENT", "operator-ivan")
-    identity = _resolve_merge_actor(tmp_path)
+    identity = _resolve_merge_actor()
     assert identity == "operator-ivan"
     assert build_system_actor(identity)["tool"] == identity

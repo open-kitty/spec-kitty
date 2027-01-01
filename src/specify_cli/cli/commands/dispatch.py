@@ -10,7 +10,6 @@ routes nothing, resolves no profile and loads no governance for the Op: a
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Annotated
 
@@ -23,6 +22,7 @@ from specify_cli.cli.commands._owned_checkout import (
     resolve_owned_op_record_root,
 )
 from specify_cli.cli.op_write_refusal import exit_op_write_refused
+from specify_cli.core.local_operator import local_actor
 from specify_cli.invocation.errors import InvocationWriteError
 from specify_cli.invocation.executor import InvocationPayload, ProfileInvocationExecutor
 from specify_cli.invocation.modes import ModeOfWork, derive_mode
@@ -39,15 +39,6 @@ def _get_repo_root() -> Path:
 def _build_executor(repo_root: Path, *, record_root: Path | None = None) -> ProfileInvocationExecutor:
     """Construct the executor; ``record_root`` is the checkout that owns the Op records (#6564)."""
     return ProfileInvocationExecutor(repo_root, record_root=record_root)
-
-
-def _detect_actor() -> str:
-    """Detect caller identity from environment variables."""
-    if os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
-        return "claude"
-    if os.environ.get("CODEX_CLI"):
-        return "codex"
-    return "operator"
 
 
 def _render_rich_payload(payload: InvocationPayload) -> None:
@@ -81,7 +72,7 @@ def _dispatch_impl(
 ) -> None:
     """Open a standalone Op and emit either JSON or console output."""
     try:
-        payload = executor.invoke(request, profile_hint=profile_hint, actor=_detect_actor(), mode_of_work=mode)
+        payload = executor.invoke(request, profile_hint=profile_hint, actor=local_actor(), mode_of_work=mode)
     except OpWriteRefused as e:
         exit_op_write_refused(e, json_output=json_output)
     except InvocationWriteError as e:

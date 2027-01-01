@@ -305,7 +305,7 @@ def _record_operator_attestations(
     from specify_cli.consolidation.done_bookkeeping import _resolve_merge_actor
     from specify_cli.core.authority import AuthorityNotHeld
 
-    actor = _resolve_merge_actor(main_repo)
+    actor = _resolve_merge_actor()
     try:
         requested: tuple[str, ...] = validate_attestation_request(wp_ids, reason, acceptably_canceled=acceptably_canceled)
         decisions = authorise_attestations(requested, actor, main_repo)
@@ -372,7 +372,7 @@ def _run_retarget_pair(main_repo: Path, canonical_id: str, retarget_record: Mapp
     return str(retarget_record["from"]), str(retarget_record["to"])
 
 
-def _build_retarget_record(main_repo: Path, pair: tuple[str, str] | None, reason: str | None) -> dict[str, Any] | None:
+def _build_retarget_record(pair: tuple[str, str] | None, reason: str | None) -> dict[str, Any] | None:
     """The run record's ``retarget`` for an admitted retarget, else ``None`` (#7692, FR-012: equal targets give none).
 
     ``actor`` is the merge actor, ``at`` the kernel clock, and ``reason`` defaults to the
@@ -386,7 +386,7 @@ def _build_retarget_record(main_repo: Path, pair: tuple[str, str] | None, reason
     return {
         "from": source,
         "to": to,
-        "actor": _resolve_merge_actor(main_repo),
+        "actor": _resolve_merge_actor(),
         "at": now_utc_iso(),
         "reason": (reason or "").strip() or f"operator retarget via spec-kitty consolidate --target {to} --retarget",
         "committed": False,
@@ -552,7 +552,7 @@ def _run_lane_based_consolidation_locked(
         dependency_refs=tuple(state.dependency_refs),
         dependency_ref_pins=dict(state.dependency_ref_pins),
         recorded_attestations=recorded_attestations,
-        lost_window_attestation=LostWindowAttestation(frozenset(attest_lost_window), attest_reason or "", _resolve_merge_actor(main_repo)),
+        lost_window_attestation=LostWindowAttestation(frozenset(attest_lost_window), attest_reason or "", _resolve_merge_actor()),
         own_pre_claim_moves=own_pre_claim_moves,
         # L4: the resume's SAVED inputs built above; the claim phase reuses their frozen anchor set.
         claim_inputs=resume_inputs if is_resume else None,
@@ -950,7 +950,7 @@ def _run_lane_based_consolidation(
         repo_root=main_repo,
         command="spec-kitty consolidate",
         override_flag=allow_sparse_checkout,
-        actor=_resolve_merge_actor(main_repo),
+        actor=_resolve_merge_actor(),
         mission_slug=mission_slug,
         mission_id=_preflight_mission_id,  # WP04: str | None; slug fallback removed
     )
@@ -1090,7 +1090,7 @@ def _run_lane_based_consolidation(
             attest_reason=attest_reason,
             attest_lost_window=attest_lost_window,
             dependency_refs=dependency_refs,
-            retarget_record=_build_retarget_record(main_repo, retarget_pair, retarget_reason),
+            retarget_record=_build_retarget_record(retarget_pair, retarget_reason),
         )
     finally:
         release_merge_lock(_GLOBAL_MERGE_LOCK_ID, main_repo)

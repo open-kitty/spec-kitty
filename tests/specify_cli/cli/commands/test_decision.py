@@ -1324,3 +1324,19 @@ def test_closing_a_decision_on_a_mission_without_a_ledger_moves_nothing(tmp_path
     assert result.exit_code == 1
     assert json.loads(result.stderr)["code"] == "MISSION_LEDGER_NOT_FOUND"
     assert _store.index_path(mission_dir).read_bytes() == before
+
+
+def test_who_opened_a_decision_is_the_configured_operator_unless_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#7907: without ``--actor`` the record names who is working here, not the word ``cli``."""
+    for name in ("CLAUDE_CODE_ENTRYPOINT", "CODEX_CLI"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SPEC_KITTY_OPERATOR", "Ann Example")
+    mission_dir = _setup_mission(tmp_path)
+
+    def opened_by(step: str, *actor: str) -> str | None:
+        args = ["decision", "open", "--mission", MISSION_SLUG, "--flow", "specify", "--input-key", step, "--question", "Q?", "--step-id", step, *actor]
+        decision_id = _parse_open_output(_invoke(args, cwd=tmp_path).stdout)["decision_id"]  # type: ignore[attr-defined]
+        return next(entry.opened_by for entry in _store.load_index(mission_dir).entries if entry.decision_id == decision_id)
+
+    assert opened_by("step-1") == "Ann Example"
+    assert opened_by("step-2", "--actor", "codex") == "codex"

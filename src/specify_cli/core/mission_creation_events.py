@@ -50,9 +50,10 @@ def _emit_create_events(
     (:class:`MissionCreationError`).
     """
     from specify_cli.core import mission_creation as _mc
-    from specify_cli.status import _resolve_local_actor, emit_mission_created, specify_started_payload
+    from specify_cli.core.local_operator import local_operator
+    from specify_cli.status import emit_mission_created, specify_started_payload
 
-    creation_actor = _resolve_local_actor()
+    creation_actor = local_operator()
     try:
         payload = _mc.build_mission_created_payload(
             mission_slug=mission_slug_formatted,

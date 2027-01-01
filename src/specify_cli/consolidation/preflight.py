@@ -464,7 +464,7 @@ def _record_review_artifact_skip_evidence(
     from specify_cli.consolidation.done_bookkeeping import _resolve_merge_actor
     from specify_cli.status import ReviewOverride, WPInnerStateDelta
 
-    actor = _resolve_merge_actor(repo_root)
+    actor = _resolve_merge_actor()
     timestamp = now_utc_iso()
     console.print("[yellow]⚠️  Review-artifact consistency gate BYPASSED via --skip-review-artifact-check.[/yellow]")
     console.print(f"    Reason (recorded as override evidence): {note}")

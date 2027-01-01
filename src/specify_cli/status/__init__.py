@@ -338,7 +338,6 @@ from .lifecycle_events import (
     wp_created_fact,
     has_non_bootstrap_status_history,
     is_rewritten_lifecycle_envelope,
-    _resolve_local_actor,
 )
 from .served_status import follow_served_rows, served_rows
 from .tail_reader import (
@@ -851,7 +850,6 @@ __all__ = [
     "cancelled_mission_refusal",
     "emit_mission_cancelled",
     "emit_mission_reopened",
-    "_resolve_local_actor",
     "emit_reviewer_self_approval",
     "record_lifecycle_facts_once",
     "wp_created_fact",

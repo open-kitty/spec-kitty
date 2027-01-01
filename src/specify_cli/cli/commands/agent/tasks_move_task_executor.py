@@ -134,7 +134,7 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
     st.evidence_dict = decision.evidence_dict
     st.note_text = decision.note_text
     # #4670/FR-005: an agent-driven completion that omits --agent no longer
-    # silently attributes the verdict to the git user -- it resolves the
+    # silently attributes the verdict to "user" -- it resolves the
     # identity that actually claimed the review (for_review -> in_review)
     # from the event log first. A WP with no recorded review claim (or a
     # claim genuinely made by a human) falls through to "user" unchanged
