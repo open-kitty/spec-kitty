@@ -150,6 +150,16 @@ class TestDoctorEnvFileCli:
         assert payload["claudeignored"] is False
         assert len(payload["issues"]) == 2
 
+    def test_an_operator_name_that_is_not_used_is_an_issue(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """#7907: a command run with ``--json`` does not show the warning, so the doctor says it."""
+        monkeypatch.setattr(_env_file_doctor, "locate_project_root", lambda *a, **k: tmp_path)
+        monkeypatch.setenv("SPEC_KITTY_OPERATOR", "x:y")
+
+        result = runner.invoke(doctor_module.app, ["env-file", "--json"])
+
+        assert result.exit_code == 1, result.output
+        assert "SPEC_KITTY_OPERATOR is not used" in " ".join(json.loads(result.output)["issues"])
+
     def test_the_printed_fix_clears_the_issues(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """The fix names the ignore line to add, and adding it clears the check.
 
@@ -186,7 +196,8 @@ class TestDoctorEnvFileCli:
         result = runner.invoke(doctor_module.app, ["env-file"])
 
         assert result.exit_code == 0, result.output
-        assert "not provisioned" in result.output.lower()
+        assert "not provisioned" not in result.output
+        assert "): none" in result.output
 
 
 # ---------------------------------------------------------------------------

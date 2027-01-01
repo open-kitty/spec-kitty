@@ -3,7 +3,7 @@ title: Configuration Reference
 description: Reference for Spec Kitty configurations. Explore parameters for meta.json, work package frontmatter, the docsite build, config.yaml's env_file pointer, and agent settings.
 doc_status: active
 kind: Reference
-updated: '2026-12-15T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - api/agent-subcommands
 - api/cli-commands
@@ -20,19 +20,19 @@ This document describes all configuration files used by Spec Kitty.
 
 ## env_file Pointer
 
-`.kittify/config.yaml` carries a single top-level pointer key:
+`.kittify/config.yaml` can carry a single top-level pointer key:
 
 ```yaml
 env_file: ${SPEC_KITTY_HOME}/.kitty.env
 ```
 
-This is the **one** place a project registers where its operator env-file lives. It is
+It is optional: a project sets it when its operator env-file lives somewhere else. It is
 resolved **once**, at bootstrap, through the kernel's `${VAR}` expansion seam
 (`src/kernel/env_expand.py`) — the default value points at the home-tier
 `.kitty.env` (`${SPEC_KITTY_HOME}/.kitty.env`), which is then overridden by the per-repo
 tier `<repo>/.kittify/.kitty.env` if that file exists. See [Environment Variables
 Reference § The `.kitty.env` file](environment-variables.md#the-kittyenv-file) for the
-full loader mechanism (two-tier precedence, fail policy, provisioning), and [ADR: operator
+full loader mechanism (two-tier precedence, fail policy, ignore rule), and [ADR: operator
 config env-expansion seam](../adr/3.x/2026-08-16-5-operator-config-env-expansion-seam.md)
 for the design rationale.
 
@@ -46,9 +46,11 @@ There is no separate `CONFIG_HOME`-style variable — the pointer is always anch
 existing `SPEC_KITTY_HOME` locator, which itself cannot be redefined from inside the file
 it locates.
 
-**Provisioning**: `spec-kitty upgrade` provisions this key (idempotently) for projects that
-predate the mechanism, alongside creating the per-repo `.kitty.env` scaffold and the
-matching `.gitignore` / `.claudeignore` entries.
+**When to set it**: only when the home file is somewhere else. Without the key, the location
+above is used, and no command adds the key. `.kittify/config.yaml` is committed and shared, so
+write the location with a variable, never as a path on one person's computer. Personal settings,
+such as [`SPEC_KITTY_OPERATOR`](environment-variables.md#spec_kitty_operator), belong in the file
+it points at.
 
 ---
 

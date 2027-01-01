@@ -62,6 +62,7 @@ _DEFAULT_ENV_FILE_TEMPLATE = f"${{SPEC_KITTY_HOME}}/{_ENV_FILENAME}"
 #: Every name is on ``core.secret_redaction``'s printable allowlist.
 GOVERNED_OPERATOR_VARS: tuple[str, ...] = (
     "SPEC_KITTY_HOME",
+    "SPEC_KITTY_OPERATOR",
     "SPEC_KITTY_NON_INTERACTIVE",
     "SPEC_KITTY_FORCE_INTERACTIVE",
     "SPEC_KITTY_SKIP_PRE_REVIEW_GATE",
@@ -188,11 +189,20 @@ def _governed_var_reports(repo_values: dict[str, str], home_values: dict[str, st
     return reports
 
 
+def _operator_name_issues(governed: list[GovernedVarReport]) -> list[str]:
+    """Say that a configured name is not used: a command run with ``--json`` does not show its warning (#7907)."""
+    from specify_cli.core.local_operator import OPERATOR_ENV_VAR, operator_name_problem
+
+    problems = (operator_name_problem(report.value) for report in governed if report.name == OPERATOR_ENV_VAR and report.value)
+    return [problem for problem in problems if problem]
+
+
 def run_env_file_health(repo_root: Path, *, json_output: bool) -> None:
     """Entry point for ``doctor env-file``.
 
     Advisory (matches ``doctor provenance``'s informational shape): exits 1
-    when a coverage issue is found (present-but-ungitignored/unclaudeignored)
+    when an issue is found (present-but-ungitignored/unclaudeignored, or an
+    operator name that is not used)
     so CI can gate on it if desired, but never mutates anything -- the fix it
     prints is adding the ignore line by hand.
     """
@@ -214,6 +224,9 @@ def run_env_file_health(repo_root: Path, *, json_output: bool) -> None:
     if repo_exists and not claudeignored:
         issues.append(f"{_ENV_FILE_IGNORE_ENTRY} exists but is not covered by .claudeignore (C-SEC-2)")
 
+    ignore_line_missing = bool(issues)
+    issues.extend(_operator_name_issues(governed))
+
     if json_output:
         payload = {
             "repo_env_file": {"path": str(repo_env_path), "exists": repo_exists},
@@ -227,13 +240,13 @@ def run_env_file_health(repo_root: Path, *, json_output: bool) -> None:
         raise typer.Exit(1 if issues else 0)
 
     console.print("\n[bold]Env-file health[/bold]\n")
-    repo_status = "[green]exists[/green]" if repo_exists else "[dim]not provisioned[/dim]"
+    repo_status = "[green]exists[/green]" if repo_exists else "[dim]none[/dim]"
     console.print(f"  Repo tier   ({repo_env_path}): {repo_status}")
     if repo_exists:
         gi_status = "[green]yes[/green]" if gitignored else "[red]no[/red]"
         ci_status = "[green]yes[/green]" if claudeignored else "[red]no[/red]"
         console.print(f"    gitignored: {gi_status}    claudeignored: {ci_status}")
-    console.print(f"  Home tier   ({home_env_path}): {'[green]exists[/green]' if home_exists else '[dim]not provisioned[/dim]'} [dim]({home_source})[/dim]")
+    console.print(f"  Home tier   ({home_env_path}): {'[green]exists[/green]' if home_exists else '[dim]none[/dim]'} [dim]({home_source})[/dim]")
 
     console.print("\n  Governed vars:")
     for report in governed:
@@ -248,7 +261,8 @@ def run_env_file_health(repo_root: Path, *, json_output: bool) -> None:
         console.print("\n[bold yellow]Issue(s):[/bold yellow]")
         for issue in issues:
             console.print(f"  • [yellow]{issue}[/yellow]")
-        console.print(f"\n  [dim]Fix with:[/dim] add the line {_ENV_FILE_IGNORE_ENTRY} to every ignore file named above\n")
+        if ignore_line_missing:
+            console.print(f"\n  [dim]Fix with:[/dim] add the line {_ENV_FILE_IGNORE_ENTRY} to every ignore file named above\n")
         raise typer.Exit(1)
 
     console.print()

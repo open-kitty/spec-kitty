@@ -3,7 +3,7 @@ title: Environment Variables Reference
 description: Environment variable reference for Spec Kitty 3.2 runtime, CI, tracker, and test configuration.
 doc_status: active
 kind: Reference
-updated: '2026-10-22T00:00:00Z'
+updated: '2027-01-01T00:00:00Z'
 related:
 - api/cli-commands
 - api/configuration
@@ -37,6 +37,35 @@ defining it there is dropped with a warning (locator-recursion guard).
 export SPEC_KITTY_HOME="$HOME/.spec-kitty-dev"
 spec-kitty verify-setup
 ```
+
+### SPEC_KITTY_OPERATOR
+
+The name Spec Kitty records for you, the person running the commands.
+
+**Purpose**: Say who did something where a record is kept: who created a Mission, answered an
+interview question, accepted or landed a Mission, or supplied a Mission Type. Any name will do:
+your own, a role or a handle. It is not taken from git, the computer or your user account, so if
+you do not set it you are recorded as `operator`.
+
+Set it in a [`.kitty.env` file](#the-kittyenv-file) that is your own. The home file covers all
+your projects:
+
+```bash
+# ${SPEC_KITTY_HOME}/.kitty.env (by default ~/.spec-kitty/.kitty.env)
+SPEC_KITTY_OPERATOR="Robin"
+```
+
+- An option or variable that names the actor for one command, such as `accept --actor`,
+  `move-task --agent` or `SPEC_KITTY_AGENT` for a landing, goes before it.
+- Where Spec Kitty recognizes the agent it runs in (Claude Code, Codex), `dispatch`, the
+  `mission` commands that cancel or reopen a Mission, `agent decision`, `agent tasks discontinue`
+  and the commands that supply a Mission Type record that agent.
+- It is what you say about yourself, not a proof of identity, and it gives no extra rights. It
+  does not replace `--agent`: a review still has to name its reviewer.
+- A name that holds a `:` or an unprintable character is not used, and `operator` is recorded.
+  `spec-kitty doctor env-file` tells you when that is so.
+- A Mission's records are permanent and may be shared, so the name stays in them. Changing the
+  setting changes only what is recorded from then on.
 
 ### SPEC_KITTY_PACKS_ROOT
 
@@ -171,9 +200,8 @@ loaded, so a value in `.kitty.env` has no effect. Set it in the shell environmen
 | Repo | `<repo>/.kittify/.kitty.env` | This repository only — overrides the home tier |
 
 Precedence is **real shell env > per-repo tier > home tier**: an already-exported shell
-variable always wins over anything in either file. `.kittify/config.yaml` carries the single
-pointer `env_file: ${SPEC_KITTY_HOME}/.kitty.env`, resolved once at bootstrap; there is no
-separate `CONFIG_HOME`-style variable.
+variable always wins over anything in either file. `.kittify/config.yaml` can
+hold a single pointer, `env_file:`, for a home file that is somewhere else; there is no separate `CONFIG_HOME`-style variable.
 
 **Format** is plain `KEY=VALUE`, one per line; `#` comments and blank lines are ignored; an
 optional leading `export ` is stripped so the file stays shell-sourceable; one layer of
@@ -197,10 +225,16 @@ trust footing as a variable they exported themselves. Check `.kittify/.kitty.env
 freshly cloned, unreviewed repository before running `spec-kitty` there (`spec-kitty doctor
 env-file` shows what each tier supplies). Tracked as #289.
 
-**Provisioning**: `spec-kitty upgrade` runs an idempotent migration that creates the
-per-repo scaffold, registers the `env_file` pointer, and adds `.kitty.env` to both
-`.gitignore` and `.claudeignore` — it never seeds `SPEC_KITTY_PACKS_ROOT` (see that
-variable's entry above) and never writes a secret *value*.
+**Keeping it out of the repository**: `spec-kitty init` and `spec-kitty upgrade` add
+`.kittify/.kitty.env` to `.gitignore`, so several people can work in one repository with their
+own settings. You write the file yourself: no command creates it, and none adds the `env_file`
+pointer, which is only needed when the home file is somewhere else than in the table above. If
+`.kittify/.kitty.env` was committed before, the ignore rule does not remove it: run
+`git rm --cached .kittify/.kitty.env`.
+
+**Linked worktrees**: git does not copy an ignored file to a linked worktree, and Spec Kitty
+reads the repo tier of the checkout you run it in. Put a setting that must hold in every
+worktree, such as `SPEC_KITTY_OPERATOR`, in the home file.
 
 **Check health**:
 ```bash
@@ -393,6 +427,7 @@ The codebase also contains test and harness overrides such as `SPEC_KITTY_TEST_M
 | Variable | Purpose | Example Value |
 |----------|---------|---------------|
 | `SPEC_KITTY_HOME` | Override shared runtime home; locates the home-tier `.kitty.env` | `$HOME/.spec-kitty-dev` |
+| `SPEC_KITTY_OPERATOR` | Your name in the records Spec Kitty keeps (default `operator`) | `Robin` |
 | `SPEC_KITTY_PACKS_ROOT` | Override built-in pack root resolution (never seeded by the `.kitty.env` scaffold) | `/opt/spec-kitty-packs` |
 | `SPEC_KITTY_TEMPLATE_ROOT` | Use a local template checkout | `/path/to/spec-kitty` |
 | `SPECIFY_TEMPLATE_REPO` | Use a custom remote template repo | `org/templates` |
