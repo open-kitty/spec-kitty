@@ -36,6 +36,7 @@ from typing import Any
 from kernel.clock import datetime, parse_iso
 
 from specify_cli.decisions.models import (
+    ActorType,
     DecisionStatus,
     IndexEntry,
     OriginFlow,
@@ -119,6 +120,7 @@ def build_opened_entry(
     options: tuple[str, ...],
     created_at: datetime,
     opened_by: str,
+    opened_by_type: ActorType,
     mission_id: str,
     mission_slug: str,
 ) -> IndexEntry:
@@ -141,6 +143,7 @@ def build_opened_entry(
         status=DecisionStatus.OPEN,
         created_at=created_at,
         opened_by=opened_by,
+        opened_by_type=opened_by_type,
         mission_id=mission_id,
         mission_slug=mission_slug,
     )
@@ -221,6 +224,7 @@ def _opened_entry(openings: Sequence[Any]) -> IndexEntry:
         options=tuple(payload.options),
         created_at=parse_iso(payload.state_entered_at),
         opened_by=payload.actor_id,
+        opened_by_type=ActorType(payload.actor_type),
         mission_id=first.mission_id,
         mission_slug=payload.mission_slug,
     )

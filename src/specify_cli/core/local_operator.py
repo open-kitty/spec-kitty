@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 import warnings
 
-__all__ = ["NEUTRAL_OPERATOR", "OPERATOR_ENV_VAR", "local_actor", "local_operator", "operator_name_problem"]
+__all__ = ["NEUTRAL_OPERATOR", "OPERATOR_ENV_VAR", "local_actor", "local_operator", "operator_name_problem", "recognised_agent"]
 
 OPERATOR_ENV_VAR = "SPEC_KITTY_OPERATOR"
 
@@ -49,10 +49,15 @@ def local_operator() -> str:
     return name
 
 
-def local_actor() -> str:
-    """The agent harness this command runs in, where it can be recognised, else :func:`local_operator`."""
+def recognised_agent() -> str | None:
+    """The agent harness this command runs in, or ``None`` where none can be recognised."""
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
         return "claude"
     if os.environ.get("CODEX_CLI"):
         return "codex"
-    return local_operator()
+    return None
+
+
+def local_actor() -> str:
+    """The agent harness this command runs in, where it can be recognised, else :func:`local_operator`."""
+    return recognised_agent() or local_operator()

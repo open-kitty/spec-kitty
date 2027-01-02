@@ -109,3 +109,11 @@ def test_rows_of_other_types_and_decisions_are_grouped_apart() -> None:
 
     assert sorted(grouped) == sorted([DID, other])
     assert all(len(rows) == 1 for rows in grouped.values())
+
+
+@pytest.mark.parametrize("actor_type", ["human", "llm", "service"])
+def test_the_kind_of_opener_survives_the_fold(actor_type: str) -> None:
+    """#8870: an index rebuilt from the ledger must re-send the opening with the type the row holds."""
+    entry = _fold(served_row("DecisionPointOpened", MISSION_ID, opened_payload(DID, actor_id="claude", actor_type=actor_type)))
+
+    assert entry.opened_by_type == actor_type

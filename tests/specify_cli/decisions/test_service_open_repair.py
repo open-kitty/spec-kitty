@@ -222,3 +222,16 @@ def test_open_retry_rewrites_a_missing_artifact(tmp_path: Path) -> None:
 
     assert retry.idempotent is True
     assert Path(retry.artifact_path).exists()
+
+
+def test_an_opening_recorded_before_the_opener_type_is_resent_as_it_was(tmp_path: Path, decision_ledger: PredeterminedLedger) -> None:
+    """A decision an agent opened before #8870 went out as ``human``; its re-send keeps that, or the keyed write would conflict."""
+    mission_dir = decision_mission(tmp_path, MISSION_SLUG)
+    opened = open_decision(tmp_path, MISSION_SLUG, origin_flow=OriginFlow.SPECIFY, step_id="s1", input_key="db", question="Q?", actor="claude")
+    assert "opened_by_type" not in json.loads(_store.index_path(mission_dir).read_text(encoding="utf-8"))["entries"][0]
+
+    resolve_decision(tmp_path, MISSION_SLUG, decision_id=opened.decision_id, final_answer="pg", actor="bob")
+
+    first, resent, _close = sent_decision_rows(decision_ledger)
+    assert first.payload["actor_type"] == "human"
+    assert (resent.idempotency_key, resent.payload) == (first.idempotency_key, first.payload)

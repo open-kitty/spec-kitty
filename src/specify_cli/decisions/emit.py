@@ -17,7 +17,6 @@ to find out.
 Values applied when the IndexEntry doesn't supply a value:
     - ``phase``:        ``entry.origin_flow.value.upper()``   (e.g. "SPECIFY")
     - ``run_id``:       ``decision_id``                       (no run context in V1)
-    - ``actor_type``:   ``"human"``
     - ``mission_type``: the Mission Type recorded in ``meta.json`` (never assumed)
     - ``step_id`` (wire): ``entry.step_id`` if set, else ``entry.slot_key``
     - ``rationale`` of a deferral or cancellation: ``"no rationale"`` when the entry records none
@@ -49,8 +48,6 @@ __all__ = [
 
 #: The surface every decision Core opens comes from (the contract's ``origin_surface`` value).
 ORIGIN_SURFACE = "planning_interview"
-#: The kind of actor that opens a decision (the contract's ``actor_type`` value).
-_ACTOR_TYPE = "human"
 #: The ``terminal_outcome`` a ``DecisionPointResolved`` row carries (always ``resolved`` under Events 13).
 _RESOLVED_OUTCOME = "resolved"
 #: A deferral or cancellation needs a rationale on the wire; the entry may record none.
@@ -161,7 +158,7 @@ def emit_decision_opened(
         "input_key": entry.input_key,
         "step_id": entry.step_id if entry.step_id is not None else (entry.slot_key or ""),
         "actor_id": actor,
-        "actor_type": _ACTOR_TYPE,
+        "actor_type": entry.opened_by_type.value,
         "state_entered_at": at,
     }
     from specify_cli.status import MissionRowType
