@@ -891,7 +891,7 @@ class TestStatusCanonicalStaleFields:
         with setup_mocked_env(tmp_path, mission_slug=mission_slug):
             result = runner.invoke(app, ["status", "--mission", mission_slug])
         assert result.exit_code == 0, f"CLI error: {result.output}"
-        assert "stale: n/a (repo-root planning work)" in result.output
+        assert "stale: n/a (shared checkout)" in result.output
 
     def test_status_json_falls_back_only_for_missing_lanes(
         self,

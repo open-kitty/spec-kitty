@@ -1054,7 +1054,8 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(
     with patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
         retry = runner.invoke(mission_app, create_args)
     assert retry.exit_code == 0, retry.output
-    assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
+    folders = [meta.parent for checkout in (tmp_path, *(tmp_path / ".worktrees").glob("*")) for meta in (checkout / "kitty-specs").glob("*/meta.json")]
+    assert len(folders) == 1, folders
 
 
 @pytest.mark.parametrize(
@@ -1089,7 +1090,8 @@ def test_interrupt_after_the_scaffold_commit_leaves_one_mission_on_retry(tmp_pat
 
     assert interrupted.exit_code != 0, interrupted.output
     assert retry.exit_code == 0, retry.output
-    assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
+    folders = [meta.parent for checkout in (tmp_path, *(tmp_path / ".worktrees").glob("*")) for meta in (checkout / "kitty-specs").glob("*/meta.json")]
+    assert len(folders) == 1, folders
 
 
 @pytest.mark.parametrize("commit_it", [False, True], ids=["staged", "committed"])

@@ -18,7 +18,7 @@ from specify_cli.cli.commands._owned_checkout import (
 )
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit, show_banner
-from specify_cli.context.mission_resolver import mission_not_found_message
+from specify_cli.context.mission_resolver import mission_lookup_refusal
 from specify_cli.core.paths import UnsafePathSegmentError
 from specify_cli.mission import get_mission_type
 from specify_cli.missions._substantive import describe_plan_gap
@@ -261,7 +261,7 @@ def research(
     # filesystem left byte-for-byte unchanged (NFR-001). The path-safety refusal
     # for ``../x`` stays a distinct error (raised inside the resolver, C2).
     if not feature_dir.exists():
-        console.print(f"[red]Error:[/red] {mission_not_found_message(mission_slug)}")
+        console.print(f"[red]Error:[/red] {mission_lookup_refusal(repo_root, mission_slug)}")
         raise typer.Exit(1)
     # F-001: re-key to the canonical directory name. `--mission` accepts
     # handles (bare mid8, numeric prefix); the resolver canonicalizes the

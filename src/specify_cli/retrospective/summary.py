@@ -250,7 +250,7 @@ def iter_mission_instance_dirs(project_path: Path) -> Generator[Path, None, None
     support siblings (``doctrine``, ``charter``, ``glossaries``, …) as missions.
 
     A directory qualifies as a mission instance when it lives directly under
-    ``<project>/kitty-specs/`` and carries a ``meta.json`` or a
+    ``<project>/kitty-specs/``, or there in the Mission's own worktree, and carries a ``meta.json`` or a
     ``retrospective.yaml``. The ``.kittify`` tree is intentionally never
     scanned here — legacy in-registry records are resolved by
     :func:`_resolve_summary_record_path` via ``mission_id`` instead.
@@ -259,12 +259,11 @@ def iter_mission_instance_dirs(project_path: Path) -> Generator[Path, None, None
     discovery sites (C-005 / NFR-004): ``build_summary`` and the
     ``retrospect summary`` per-mission table.
     """
+    from specify_cli.context.mission_resolver import mission_folders_off_root
+
     specs_root = project_path / KITTY_SPECS_DIR
-    if not safe_is_dir(specs_root):
-        return
-    for entry in sorted(specs_root.iterdir()):
-        if not safe_is_dir(entry):
-            continue
+    in_root = [entry for entry in specs_root.iterdir() if safe_is_dir(entry)] if safe_is_dir(specs_root) else []
+    for entry in sorted([*in_root, *mission_folders_off_root(project_path)], key=lambda folder: folder.name):
         if (entry / META_FILENAME).exists() or (entry / RETROSPECTIVE_FILENAME).exists():
             yield entry
 

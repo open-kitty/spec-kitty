@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from specify_cli.status.mission_rows import MissionRowType, mission_history
+from tests._support.mission_layout import mission_dir_of
 
 __all__ = ["events_taken", "progression_rows", "refused_transitions"]
 
@@ -24,7 +25,7 @@ def refused_transitions(repo: Path, mission_slug: str) -> list[dict[str, Any]]:
 
 
 def _rows(repo: Path, mission_slug: str, types: tuple[MissionRowType, ...]) -> list[tuple[str, dict[str, Any]]]:
-    meta = json.loads((repo / "kitty-specs" / mission_slug / "meta.json").read_text(encoding="utf-8"))
+    meta = json.loads((mission_dir_of(repo, mission_slug) / "meta.json").read_text(encoding="utf-8"))
     rows = (item.row.actual_instance for item in mission_history(repo, meta["mission_id"], types).rows)
     return [(str(row.event_type), row.payload.to_dict()) for row in rows]
 

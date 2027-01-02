@@ -40,6 +40,7 @@ from rich.markup import escape
 from runtime.next.mission_definition import MissionDefinitionError
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
+    MissionCheckout,
     _inject_branch_contract,
     _resolve_feature_target_branch,
     resolve_planning_checkout_verdict,
@@ -451,6 +452,7 @@ def _emit_check_prerequisites_result(
     target_branch: str,
     current_branch: str,
     expected_checkout_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
 ) -> None:
     """Emit prerequisite-check output in JSON or human form."""
     if json_output:
@@ -461,6 +463,7 @@ def _emit_check_prerequisites_result(
                 target_branch=target_branch,
                 current_branch=current_branch,
                 expected_checkout_branch=expected_checkout_branch,
+                mission_checkout=mission_checkout,
             )
         )
         return
@@ -661,6 +664,7 @@ def check_prerequisites(
             target_branch=verdict.target_branch,
             current_branch=verdict.current_branch,
             expected_checkout_branch=verdict.expected_checkout_branch,
+            mission_checkout=verdict.mission_checkout,
         )
 
     except typer.Exit:

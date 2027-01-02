@@ -17,6 +17,7 @@ import pytest
 
 from specify_cli.services.custody import CUSTODY_ADDRESS_ENV, CUSTODY_SERVICE, WRITES_ENV
 from specify_cli.services.launcher import ServiceLauncher
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.custody_jar import custody_jar, custody_java
 from tests.integration.cli_mission_fixture_7545 import dirty, flat, git, init_repo, json_of, run_sk
 
@@ -59,7 +60,7 @@ class _Workshop:
         return self.run("next", "--agent", "claude", "--mission", self.slug, "--json", "--result", "success", *event, fails=fails)
 
     def write(self, name: str, text: str) -> str:
-        path = self.repo / "kitty-specs" / self.slug / name
+        path = mission_dir_of(self.repo, self.slug) / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         return f"kitty-specs/{self.slug}/{name}"
@@ -68,8 +69,8 @@ class _Workshop:
         """Record documents the author declared, and say who made the commit."""
         said = self.run("spec-commit", *names, "--mission", self.slug, "-m", "Record the papers", "--json")
         assert said["committed"] is True
-        assert git(self.repo, "show", "--name-only", "--format=", "HEAD").splitlines() == sorted(names)
-        return git(self.repo, "show", "-s", "--format=%(trailers:key=Recorded-By,valueonly)", "HEAD")
+        assert git(checkout_of(self.repo, self.slug), "show", "--name-only", "--format=", "HEAD").splitlines() == sorted(names)
+        return git(checkout_of(self.repo, self.slug), "show", "-s", "--format=%(trailers:key=Recorded-By,valueonly)", "HEAD")
 
     def move(self, wp: str, state: str) -> None:
         self.run("agent", "tasks", "move-task", wp, "--to", state, "--mission", self.slug, "--agent", "claude", "--note", state)
@@ -111,7 +112,7 @@ def _create(workshop: _Workshop) -> dict[str, object]:
 def test_an_unfamiliar_mission_type_runs_from_supply_to_landing(workshop: _Workshop, request: pytest.FixtureRequest) -> None:
     recorder = "undertaking-custody-api" if "custody" in request.node.callspec.id else ""
     created = _create(workshop)
-    mission_dir = workshop.repo / "kitty-specs" / workshop.slug
+    mission_dir = mission_dir_of(workshop.repo, workshop.slug)
 
     # Nothing of another methodology is put there, claimed or recommended.
     assert (created["spec_file"], created["plan_guard"], created["uncommitted_artifacts"]) == (None, None, [])
@@ -164,16 +165,17 @@ def test_a_batch_that_holds_more_than_documents_is_not_sent_to_custody(workshop:
     """``meta.json`` or an ordinary project file beside a document: git makes the commit, and the user is told. No service is asked."""
     _create(workshop)
     workshop.env[WRITES_ENV] = "1"
-    meta = workshop.repo / "kitty-specs" / workshop.slug / "meta.json"
+    held = checkout_of(workshop.repo, workshop.slug)
+    meta = mission_dir_of(workshop.repo, workshop.slug) / "meta.json"
     meta.write_text(meta.read_text(encoding="utf-8").replace('"viola"', '"viola d\'amore"'), encoding="utf-8")
     agreement = workshop.write("agreement.adoc", "= Treatment agreement\n")
-    (workshop.repo / "opening-hours.md").write_text("# Opening hours\n", encoding="utf-8")
-    batch = (agreement, str(meta.relative_to(workshop.repo)), "opening-hours.md")
+    (held / "opening-hours.md").write_text("# Opening hours\n", encoding="utf-8")
+    batch = (agreement, str(meta.relative_to(held)), "opening-hours.md")
 
     proc = run_sk(workshop.repo, workshop.env, "spec-commit", *batch, "--mission", workshop.slug, "-m", "All", "--json")
 
-    assert json_of(proc)["committed"] is True
-    assert "Recorded-By" not in git(workshop.repo, "show", "-s", "--format=%B", "HEAD")
+    assert json_of(proc)["committed"] is True, flat(proc)
+    assert "Recorded-By" not in git(held, "show", "-s", "--format=%B", "HEAD")
     assert "goes through git, not the custody service" in flat(proc) and "meta.json, opening-hours.md" in flat(proc)
 
 

@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.mission_definition import supply_mission_types
 
 # Each case drives ~50 real CLI calls over four work packages plus a consolidation; the default
@@ -156,7 +157,7 @@ def setup_mission(tmp_path: Path, planning_owned: str) -> _Mission:
     )
     slug = json.loads(created.stdout)["mission_slug"]
     owned = planning_owned.format(slug=slug)
-    fd = repo / "kitty-specs" / slug
+    fd = mission_dir_of(repo, slug)
     (fd / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n", encoding="utf-8")
     (fd / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (fd / "tasks").mkdir(exist_ok=True)
@@ -165,9 +166,9 @@ def setup_mission(tmp_path: Path, planning_owned: str) -> _Mission:
     (fd / "tasks.md").write_text(f"# Tasks\n\n{sections}", encoding="utf-8")
     for wp, subtask, path in wps:
         (fd / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp, subtask, path, planning=wp == "WP02"), encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "planning")
-    mission_branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "planning")
+    mission_branch = _git(checkout_of(repo, slug), "rev-parse", "--abbrev-ref", "HEAD")
     _sk((repo, env), "agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     mission = _Mission(repo, env, slug, mission_branch, _checkout_of(repo, mission_branch))
     meta = json.loads((mission.feature_dir / "meta.json").read_text(encoding="utf-8"))

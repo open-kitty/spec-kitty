@@ -625,6 +625,7 @@ jobs:
               - '**/specify_cli/mission_metadata.py'
               - '**/specify_cli/frontmatter.py'
               - '**/specify_cli/context/mission_resolver.py'
+              - '**/specify_cli/missions/_read_path_resolver.py'
               - '**/specify_cli/core/paths.py'
               - '**/specify_cli/core/utils.py'
               - '**/specify_cli/core/constants.py'

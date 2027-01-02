@@ -289,7 +289,7 @@ def _compute_and_write_lanes(
     try:
         lanes_path, lanes_manifest = compute_and_write_lanes(
             planning_dir,
-            repo_root,
+            planning_dir.parent.parent,
             mission_slug,
             wp_manifests,
             wp_dependencies,

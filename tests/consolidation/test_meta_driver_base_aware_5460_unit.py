@@ -227,6 +227,8 @@ def test_mission_to_target_merge_sets_the_two_way_opt_out_and_lane_to_mission_do
             seen.append(dict(kwargs["env"]))
         if cmd[:2] == ["git", "rev-parse"] and "--verify" in cmd:
             return subprocess.CompletedProcess(cmd, 1, "", "")  # no such branch: the holder probe finds no creation event
+        if "for-each-ref" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")  # type: ignore[arg-type]  # ``kernel.git`` reads bytes; no branch records the Mission
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(lanes_consolidation.subprocess, "run", fake_run)

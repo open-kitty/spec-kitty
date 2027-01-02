@@ -22,6 +22,7 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
+from tests._support.mission_layout import move_to_root
 from tests._support.status_seed import status_rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -48,6 +49,7 @@ class DefaultMission:
     slug: str
     topic: str
     return_branch: str
+    #: The Mission's directory in the checkout that holds it.
     root_mission_dir: Path
 
     @property
@@ -95,8 +97,13 @@ def make_default_mission(
     standing_on: str = "main",
     planning: Sequence[int] = (),
     explicit: str | None = None,
+    own_worktree: bool = False,
 ) -> DefaultMission:
-    """A Mission created with no ``--topology`` (or *explicit*), with its WPs committed and ready to finalize."""
+    """A Mission created with no ``--topology`` (or *explicit*), with its WPs committed and ready to finalize.
+
+    A default Mission is in the root layout of a release up to 4.0.0, which every release keeps
+    supporting, unless *own_worktree* leaves it where ``mission create`` puts it now (#7909).
+    """
     from mission_runtime import MissionTopology
     from specify_cli.core.mission_creation import create_mission_core
     from specify_cli.meta_keys import TopologySource
@@ -114,16 +121,17 @@ def make_default_mission(
         topology_source=source,
         mission="software-dev",
     )
-    _write_wps(result.feature_dir, owned, planning=planning)
-    git(root, "add", "kitty-specs")
-    git(root, "commit", "-qm", "tasks")
-    meta = json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8"))
+    mission_dir = result.feature_dir if explicit or own_worktree else move_to_root(root, result.mission_slug)
+    _write_wps(mission_dir, owned, planning=planning)
+    git(mission_dir, "add", ".")
+    git(mission_dir, "commit", "-qm", "tasks")
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
     return DefaultMission(
         root=root,
         slug=result.mission_slug,
         topic=str(meta.get("mission_branch") or ""),
         return_branch=str(meta.get("create_return_branch") or standing_on),
-        root_mission_dir=result.feature_dir,
+        root_mission_dir=mission_dir,
     )
 
 

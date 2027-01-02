@@ -276,10 +276,10 @@ def _walk_classifier(repo_root: Path, *, residue_aware: bool) -> Callable[[Path]
 
 
 def _kitty_specs_children(repo_root: Path) -> list[Path]:
-    """The doctor audits' one raw walk (:func:`~specify_cli.context.mission_resolver.iter_kitty_specs_children`)."""
-    from specify_cli.context.mission_resolver import iter_kitty_specs_children
+    """The doctor audits' one raw walk (:func:`~specify_cli.context.mission_resolver.iter_mission_folders`)."""
+    from specify_cli.context.mission_resolver import iter_mission_folders
 
-    return iter_kitty_specs_children(repo_root)
+    return iter_mission_folders(repo_root)
 
 
 def audit_repo(repo_root: Path, *, residue_aware: bool = False) -> list[IdentityState]:

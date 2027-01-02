@@ -338,7 +338,7 @@ def _ms_commit(st: _MarkStatusState, ports: TasksPorts) -> None:
         )
         if router_result.status == "committed":
             if not st.json_output:
-                _tasks.console.print(f"[cyan]→ Committed subtask changes to {st.target_branch} branch[/cyan]")
+                _tasks.console.print(f"[cyan]→ Committed subtask changes to {router_result.placement_ref} branch[/cyan]")
         elif not st.json_output:
             _tasks.console.print("[yellow]Warning:[/yellow] Failed to auto-commit subtask changes")
     except Exception as e:

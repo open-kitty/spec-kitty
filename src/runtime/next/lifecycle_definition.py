@@ -1009,10 +1009,15 @@ def recorded_mission_work(mission_dir: Path) -> MissionWork:
 
 def _require_recorded(mission_dir: Path, definition: MissionDefinition | None) -> MissionDefinition:
     """``definition``, or ``MISSION_DEFINITION_NOT_FOUND`` naming ``mission_dir`` when it recorded none."""
+    from mission_runtime import missing_mission_worktree
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionNotFoundError  # imports this module
+    from specify_cli.core.paths import get_main_repo_root
 
     if definition is None and not (mission_dir / "meta.json").is_file():
         # Not a Mission that recorded nothing: its files are not in this checkout.
+        missing = missing_mission_worktree(get_main_repo_root(mission_dir.parent.parent), mission_dir.name)
+        if missing is not None:
+            raise MissionDefinitionNotFoundError(str(missing))
         raise MissionDefinitionNotFoundError(
             f"MISSION_DEFINITION_NOT_FOUND: {mission_dir.name} is not in this checkout ({mission_dir / 'meta.json'} is absent), "
             "so its recorded definition cannot be read"

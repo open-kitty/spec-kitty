@@ -83,18 +83,28 @@ def _resolve_feature_target_branch(feature_dir: Path, repo_root: Path) -> str:
 
 
 @dataclass(frozen=True)
+class MissionCheckout:
+    """The checkout that holds a Mission's files, and the branch checked out there (#7909)."""
+
+    path: Path
+    branch: str
+
+
+@dataclass(frozen=True)
 class PlanningCheckoutVerdict:
     """The one planning checkout verdict that ``setup-plan`` and ``check-prerequisites`` report (#7594).
 
     ``current_branch`` is the invoking checkout's HEAD, ``target_branch`` the landing target
     from ``meta.json``, and ``expected_checkout_branch`` the branch the Mission's planning
-    partition writes to. ``branch_matches_target`` in the branch contract compares the first
-    with the last.
+    partition writes to. ``mission_checkout`` is the Mission's own worktree when it has one
+    (#7909). ``branch_matches_target`` in the branch contract compares the last with the branch
+    of that worktree, else with ``current_branch``.
     """
 
     current_branch: str
     target_branch: str
     expected_checkout_branch: str
+    mission_checkout: MissionCheckout | None = None
 
 
 def resolve_planning_checkout_verdict(
@@ -149,7 +159,17 @@ def resolve_planning_checkout_verdict(
         if not read_only:
             raise
         return silent_match
-    return PlanningCheckoutVerdict(current_branch=current, target_branch=str(target), expected_checkout_branch=str(expected))
+    return PlanningCheckoutVerdict(
+        current_branch=current, target_branch=str(target), expected_checkout_branch=str(expected), mission_checkout=_own_checkout(repo_root, mission_slug)
+    )
+
+
+def _own_checkout(repo_root: Path, mission_slug: str) -> MissionCheckout | None:
+    """The Mission's own worktree and the branch it is on, or ``None`` when its files are in the repository root checkout."""
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
+
+    held = primary_partition_checkout(repo_root, mission_slug)
+    return None if held is None else MissionCheckout(path=held, branch=get_current_branch(held) or "(detached HEAD)")
 
 
 def _branch_identity_root(invoking_root: Path, repo_root: Path) -> Path:
@@ -171,6 +191,7 @@ def _inject_branch_contract(
     primary_branch: str | None = None,
     expected_checkout_branch: str | None = None,
     workflow_start_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
 ) -> dict[str, object]:
     """Attach deterministic branch/runtime aliases for templates and agents.
 
@@ -194,6 +215,11 @@ def _inject_branch_contract(
     ``workflow_start_branch`` is the branch the checkout was on when the command began,
     for a command that switches it (``mission create``, #7909); the summary then names
     both. Omitted, the command did not switch and ``current_branch`` is that branch.
+
+    ``mission_checkout`` is the Mission's own worktree (#7909). The verdict is then about that
+    checkout, not about the caller's, which is free to be on any branch; the payload names its
+    folder and the summary says where the Mission's files are. ``current_branch`` stays the
+    caller's real branch.
     """
     enriched = dict(payload)
     raw_runtime_vars = enriched.get("runtime_vars", {})
@@ -203,12 +229,13 @@ def _inject_branch_contract(
     planning_base_branch = target_branch
     merge_target_branch = target_branch
     expected_checkout = expected_checkout_branch or target_branch
-    branch_matches_target = resolved_current_branch == expected_checkout
+    branch_matches_target = (mission_checkout.branch if mission_checkout is not None else resolved_current_branch) == expected_checkout
     started_on = workflow_start_branch or resolved_current_branch
     moved = f"The checkout is now on: {resolved_current_branch}. " if started_on != resolved_current_branch else ""
+    held = f"The Mission's files are in {mission_checkout.path}, on branch {mission_checkout.branch}. " if mission_checkout is not None else ""
     branch_strategy_summary = (
         f"Current branch at workflow start: {started_on}. "
-        f"{moved}"
+        f"{moved}{held}"
         f"Planning/base branch for this mission: {planning_base_branch}. "
         f"Completed changes must merge into {merge_target_branch}."
     )
@@ -232,6 +259,9 @@ def _inject_branch_contract(
         "branch_strategy_summary": branch_strategy_summary,
     }
 
+    if mission_checkout is not None:
+        branch_context_block["mission_checkout"] = str(mission_checkout.path)
+        enriched["mission_checkout"] = str(mission_checkout.path)
     enriched["current_branch"] = resolved_current_branch
     enriched["CURRENT_BRANCH"] = resolved_current_branch
     enriched["target_branch"] = target_branch

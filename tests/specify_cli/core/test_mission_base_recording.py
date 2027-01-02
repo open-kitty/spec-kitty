@@ -98,7 +98,7 @@ def test_failed_tip_read_records_nothing(tmp_path: Path, monkeypatch: pytest.Mon
     repo_root = _repo(tmp_path)
     monkeypatch.setattr("specify_cli.core.mission_creation_protected_mint.capture_branch_tip", lambda *_a, **_k: None)
 
-    meta = _meta(_create(repo_root, monkeypatch))
+    meta = _meta(_create(repo_root, monkeypatch, "--topology", "single_branch"))
 
     assert "mission_branch" in meta
     assert MISSION_BASE_SHA_KEY not in meta

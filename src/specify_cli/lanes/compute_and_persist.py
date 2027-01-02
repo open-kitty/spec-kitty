@@ -178,7 +178,7 @@ def compute_and_write_lanes(
         planning_dir: The mission's primary-partition directory
             (``kitty-specs/<mission_slug>/``) -- where ``lanes.json`` is
             written.
-        repo_root: Repository root, for glob resolution.
+        repo_root: The checkout the work is done in, whose files *owned_files* name.
         mission_slug: Mission identifier.
         wp_manifests: WP id -> ``OwnershipManifest``.
         wp_dependencies: WP id -> list of dependency WP ids.

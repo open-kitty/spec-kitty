@@ -1024,6 +1024,8 @@ def _validate_repo_root_workspace(
     """
     if workspace_override is not None or not hands_in or getattr(workspace, "branch_name", None) is None:
         return True, []
+    if _is_one_branch_planning_work(workspace, main_repo_root, mission_slug):
+        return True, []
 
     from specify_cli.lanes.for_review_gate import evaluate_for_review_gate
 
@@ -1031,6 +1033,18 @@ def _validate_repo_root_workspace(
     if decision.passed:
         return True, []
     return False, [decision.reason]
+
+
+def _is_one_branch_planning_work(workspace: ResolvedWorkspace, main_repo_root: Path, mission_slug: str) -> bool:
+    """Whether the WP is planning work of a ``single_branch`` Mission, which this check leaves to the lifecycle's own guards.
+
+    In the repository root checkout such a WP has no branch of its own; in the Mission's own worktree
+    (#7909) it names the Mission branch, and is judged the same.
+    """
+    from mission_runtime import is_single_branch, resolve_topology
+    from specify_cli.ownership.models import WorkProductKind
+
+    return getattr(workspace, "execution_mode", None) == WorkProductKind.PLANNING_ARTIFACT and is_single_branch(resolve_topology(main_repo_root, mission_slug))
 
 
 def _lane_ref_gate_verdict(main_repo_root: Path, mission_slug: str, wp_id: str, *, hands_in: bool) -> tuple[bool, list[str]] | None:
@@ -1298,10 +1312,13 @@ def _validate_ready_for_review(
     # Detect mission type from feature's meta.json
     mission_type = get_mission_type(feature_dir)
 
-    # Check 1: Uncommitted research artifacts in planning repo (applies to ALL missions)
-    # Research artifacts live in kitty-specs/ which is in the planning repo, not worktrees
+    # Check 1: Uncommitted research artifacts (applies to ALL missions), in the checkout that holds
+    # the Mission's folder: the repository root checkout, or a default Mission's own worktree (#7909).
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
+
+    artifact_checkout = owned.owned_root if owned is not None else primary_partition_checkout(main_repo_root, mission_slug) or main_repo_root
     research_guidance = _validate_research_artifacts(
-        main_repo_root=owned.owned_root if owned is not None else main_repo_root,
+        main_repo_root=artifact_checkout,
         feature_dir=feature_dir,
         mission_slug=mission_slug,
         wp_id=wp_id,

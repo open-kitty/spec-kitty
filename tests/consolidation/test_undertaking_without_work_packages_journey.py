@@ -36,6 +36,7 @@ from typing import Any
 import pytest
 
 from specify_cli.status.mission_rows import MissionRowType, record_mission_events
+from tests._support.mission_layout import checkout_of, mission_dir_of, worktree_of
 from tests._support.in_process_cli import run_cli
 from tests._support.events_services import new_mission_id
 from tests._support.progression import progression_rows
@@ -122,14 +123,15 @@ class _Project:
         return _json(self.ok(*args))
 
     def produce(self, name: str) -> None:
-        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n", encoding="utf-8")
+        (mission_dir_of(self.repo, self.slug) / name).write_text(f"# {name}\n", encoding="utf-8")
 
     def commit(self, message: str) -> None:
-        self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", message)
+        for checkout in {self.repo, checkout_of(self.repo, self.slug)} if self.slug else {self.repo}:
+            self.git("-C", str(checkout), "add", "-A")
+            self.git("-C", str(checkout), "commit", "-q", "--allow-empty", "-m", message)
 
     def accepted_commit(self) -> str:
-        meta = json.loads((self.repo / "kitty-specs" / self.slug / "meta.json").read_text(encoding="utf-8"))
+        meta = json.loads((mission_dir_of(self.repo, self.slug) / "meta.json").read_text(encoding="utf-8"))
         assert meta.get("accepted_at"), meta
         return str(meta["accept_commit"])
 
@@ -197,21 +199,23 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
 
     # Content changed on the Mission branch after acceptance: refused until accepted again.
     project.produce("report.md")
-    (project.repo / "kitty-specs" / project.slug / "report.md").write_text("# report, revised after acceptance\n", encoding="utf-8")
+    (mission_dir_of(project.repo, project.slug) / "report.md").write_text("# report, revised after acceptance\n", encoding="utf-8")
     project.commit("revise the report after acceptance")
     project.refused("ACCEPTED_CONTENT_CHANGED", *land)
     project.ok(*accept)
     assert project.accepted_commit() != first_acceptance
 
     # A dirty checkout refuses the landing before anything moves.
-    (project.repo / "notes.md").write_text("# Project notes\n\nan uncommitted edit\n", encoding="utf-8")
-    project.refused("LANDING_CHECKOUT_DIRTY", *land)
-    # The dry run says every condition holds only when the landing itself would proceed.
-    project.refused("LANDING_CHECKOUT_DIRTY", *land, "--dry-run")
-    assert project.git("branch", "--show-current").strip() != "main"
-    project.git("checkout", "--", "notes.md")
+    own = worktree_of(project.repo, project.slug)
+    for checkout, code in ((own, "LANDING_CHECKOUT_DIRTY"), (project.repo, "LANDING_REFUSED")):
+        (checkout / "notes.md").write_text("# Project notes\n\nan uncommitted edit\n", encoding="utf-8")
+        project.refused(code, *land)
+        # The dry run says every condition holds only when the landing itself would proceed.
+        project.refused(code, *land, "--dry-run")
+        project.git("-C", str(checkout), "checkout", "--", "notes.md")
 
-    project.ok(*land)
+    said = project.ok(*land)
+    assert f"git worktree remove {own}" in " ".join(said.split()), said
     assert project.git("branch", "--show-current").strip() == "main"
     # A Mission lands once.
     project.refused("ALREADY_LANDED", *land)
@@ -228,6 +232,21 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
     assert _json(project.ok("agent", "status", "lifecycle", "--mission", project.slug, "--json"))["state"] == "recently_completed"
     assert _json(project.ok("mission", "close", "--mission", project.slug, "--json"))["result"] == "closed"
     project.ok("archive", "create", project.slug, "--by", "qa", "--reason", "published", "--json")
+
+
+def test_a_step_prompt_names_the_missions_own_checkout_as_the_place_for_the_work(project: _Project) -> None:
+    """#7909: a step text may still send the work to the root checkout, which is on the user's branch."""
+    own = worktree_of(project.repo, project.slug)
+    prompt = Path(project.advance()["prompt_file"]).read_text(encoding="utf-8")
+    assert f"Mission checkout: {own} (branch kitty/mission-{project.slug})" in prompt
+    assert f"commands from {project.repo}, and leave that checkout" in prompt
+    early = project.sk("retrospect", "create", "--mission", project.slug)
+    assert early.returncode != 0 and f"has not landed: its files are in {own}" in " ".join((early.stdout + early.stderr).split())
+
+    project.commit("run records")
+    created = project.ok("agent", "mission", "create", "in-place", "--mission-type", _TYPE, "--topology", "single_branch", "--json")
+    project.slug = _json(created)["mission_slug"]
+    assert "Mission checkout:" not in Path(project.advance()["prompt_file"]).read_text(encoding="utf-8")
 
 
 _ACCEPT = ("accept", "--mission", "{slug}", "--mode", "local", "--json")
@@ -253,7 +272,7 @@ def _record_run_under_a_new_id(project: _Project, *payloads: tuple[MissionRowTyp
     """Give the Mission an id whose ledger holds *payloads*: what a ledger put back, or joined from two clones, serves.
 
     With *ledger* false the id has no ledger at all."""
-    mission_dir = project.repo / "kitty-specs" / project.slug
+    mission_dir = mission_dir_of(project.repo, project.slug)
     meta = _meta(project)
     (mission_dir / "meta.json").write_text(json.dumps(meta | {"mission_id": new_mission_id()}, indent=2) + "\n", encoding="utf-8")
     index = project.repo / ".kittify" / "runtime" / "feature-runs.json"
@@ -269,7 +288,7 @@ def _second_run(project: _Project) -> None:
     """The Mission's ledger holds a second ``MissionRunStarted``, as two ledgers joined would."""
     started = next(payload for kind, payload in _rows(project) if kind == MissionRowType.MISSION_RUN_STARTED)
     second = (MissionRowType.MISSION_RUN_STARTED, started | {"run_id": "second-run-of-another-clone"})
-    record_mission_events(project.repo / "kitty-specs" / project.slug, project.repo, [second], actor="fixture")
+    record_mission_events(mission_dir_of(project.repo, project.slug), project.repo, [second], actor="fixture")
 
 
 def _rows(project: _Project) -> list[tuple[MissionRowType, dict[str, Any]]]:
@@ -278,7 +297,7 @@ def _rows(project: _Project) -> list[tuple[MissionRowType, dict[str, Any]]]:
 
 def _meta(project: _Project, ref: str | None = None) -> dict[str, Any]:
     if ref is None:
-        loaded: dict[str, Any] = json.loads((project.repo / "kitty-specs" / project.slug / "meta.json").read_text(encoding="utf-8"))
+        loaded: dict[str, Any] = json.loads((mission_dir_of(project.repo, project.slug) / "meta.json").read_text(encoding="utf-8"))
         return loaded
     shown: dict[str, Any] = json.loads(project.git("show", f"{ref}:kitty-specs/{project.slug}/meta.json"))
     return shown
@@ -354,10 +373,12 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
     land = ("consolidate", "--mission", project.slug)
     _run_to_end(project)
     project.ok(*_accept(project))
-    branch = project.git("branch", "--show-current").strip()
-    accepted = project.git("rev-parse", "HEAD").strip()
+    own = str(checkout_of(project.repo, project.slug))
+    branch = project.git("-C", own, "branch", "--show-current").strip()
+    accepted = project.git("-C", own, "rev-parse", "HEAD").strip()
+    project.git("switch", "-q", "--detach")  # so the test can move the target
     main = project.git("rev-parse", "main").strip()
-    meta_path = project.repo / "kitty-specs" / project.slug / "meta.json"
+    meta_path = mission_dir_of(project.repo, project.slug) / "meta.json"
 
     def commit_meta(message: str, **changes: str) -> None:
         meta = _meta(project)
@@ -366,7 +387,7 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
         project.commit(message)
 
     def restore() -> None:
-        project.git("reset", "-q", "--hard", accepted)
+        project.git("-C", own, "reset", "-q", "--hard", accepted)
         project.git("branch", "-f", "main", main)
 
     # An accepted commit that is not on the Mission branch accepted nothing that lands.
@@ -398,6 +419,7 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
 def _target_checkout(project: _Project) -> tuple[Path, Any]:
     """A checkout of the target, ``main``, beside the repository, and a git runner for it."""
     target = project.repo.parent / "target"
+    project.git("switch", "-q", "--detach")
     project.git("worktree", "add", "-q", str(target), "main")
 
     def git(*args: str) -> str:

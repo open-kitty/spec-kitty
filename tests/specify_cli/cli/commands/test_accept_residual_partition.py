@@ -755,6 +755,7 @@ def test_residual_commit_files_defensive_guard_when_coord_worktree_root_vanishes
     files = _residual_commit_files(
         repo_root,
         _SLUG,
+        primary_root=repo_root,
         primary_dirty=[f"kitty-specs/{_SLUG}/spec.md"],
         coord_dirty=[f"kitty-specs/{_SLUG}/status.events.jsonl"],
         owned=None,

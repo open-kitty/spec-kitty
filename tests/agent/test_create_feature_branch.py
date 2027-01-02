@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import supply_mission_types
+from tests._support.mission_layout import mission_dir_of
 from specify_cli.core.git_ops import run_command
 
 pytestmark = pytest.mark.git_repo
@@ -49,14 +50,13 @@ def _setup_kittify(repo: Path) -> None:
 
 def _read_meta(repo: Path, mission_slug: str) -> dict:
     """Read and return meta.json for a mission."""
-    meta_file = repo / "kitty-specs" / mission_slug / "meta.json"
+    meta_file = mission_dir_of(repo, mission_slug) / "meta.json"
     return json.loads(meta_file.read_text(encoding="utf-8"))
 
 
 def _get_mission_slugs(repo: Path) -> list[str]:
-    """Get list of mission directory names from kitty-specs/."""
-    kitty_specs = repo / "kitty-specs"
-    return sorted(d.name for d in kitty_specs.iterdir() if d.is_dir() and not d.name.startswith("."))
+    """The names of the Missions that have a worktree of their own."""
+    return sorted(d.name.removesuffix("-coord") for d in (repo / ".worktrees").iterdir())
 
 
 # ============================================================================

@@ -461,6 +461,11 @@ def _mt_warn_worktree_kitty_specs(st: _MoveTaskState) -> None:
             st.mission_slug,
         )
         return
+    from specify_cli.coordination.planning_commit import primary_partition_checkout
+
+    held = primary_partition_checkout(st.main_repo_root, st.mission_slug)
+    if held is not None and held.resolve() == worktree_kitty.parent.resolve():
+        return  # not a copy: the Mission's own worktree (#7909)
     if (worktree_kitty / st.mission_slug / "tasks").exists():
         _tasks.console.print(f"[dim]Note: Using planning repo's kitty-specs/ on {st.target_branch} (worktree copy ignored)[/dim]")
 

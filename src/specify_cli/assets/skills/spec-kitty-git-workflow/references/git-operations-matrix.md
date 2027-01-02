@@ -7,6 +7,8 @@ command agents are expected to run.
 
 | Command | When | Source File | Function |
 |---|---|---|---|
+| `git branch --no-track <mission-branch> <target-sha>` | `spec-kitty agent mission create` without `--topology` | `core/mission_creation_own_worktree.py` | `open_own_worktree()` |
+| `git worktree add <path> <mission-branch>` (`.worktrees/<slug>-<mid8>-coord`) | The same create, before the Mission's first file is written | `coordination/workspace.py` | `CoordinationWorkspace.resolve()` |
 | `git branch <mission-branch> <target-branch>` | First lane allocation for a feature | `lanes/worktree_allocator.py` | `_ensure_mission_branch()` |
 | `git worktree add -b <lane-branch> <path> <mission-branch>` | `spec-kitty implement WP##` when lane worktree missing | `lanes/worktree_allocator.py` | `_create_lane_worktree()` |
 | `safe_commit(paths=[<each file under kitty-specs/<mission>/>])` (exact files; a directory is refused) | Before worktree creation (auto-commit) | `cli/commands/implement_planning_commit.py`, `git/commit_helpers.py` | `BookkeepingTransaction` / `safe_commit()` |
@@ -40,7 +42,8 @@ command agents are expected to run.
 | Anti-Pattern | Why Not |
 |---|---|
 | `git worktree add` (manual) | No workspace context, wrong lane assignment, wrong branch naming |
-| `git commit` in repository root checkout during implementation | Implementation belongs in worktree |
+| `git commit` in repository root checkout during implementation | Implementation belongs in the workspace `spec-kitty implement` names |
+| `git switch <mission-branch>` in the repository root checkout | The Mission's own worktree holds that branch, and the root checkout is the user's |
 | `git push` without user request | Never auto-push |
 | `git checkout` in worktree to another branch | Breaks worktree isolation |
 | Edit `.git/hooks/` | Spec Kitty owns scoped commit-guard hooks; repair through CLI |

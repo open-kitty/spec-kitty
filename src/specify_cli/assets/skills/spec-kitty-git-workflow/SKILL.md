@@ -28,7 +28,8 @@ conflict resolution.
 
 | Git Operation | Who Does It | When |
 |---|---|---|
-| `git worktree add` | Python | `spec-kitty implement WP##` |
+| `git branch` and `git worktree add` (the Mission's own) | Python | `spec-kitty agent mission create` without `--topology` |
+| `git worktree add` (a lane) | Python | `spec-kitty implement WP##` |
 | `git commit` (planning artifacts) | Python | Before worktree creation |
 | `git commit` (the claim's own files) | Python | `spec-kitty implement WP##` |
 | `git commit` (the Mission ledgers, on their own branch `kitty/ledgers`) | Python | As each command that recorded something ends |
@@ -46,7 +47,18 @@ conflict resolution.
 
 ### 1. Worktree Creation
 
-When you run `spec-kitty implement WP01`, Python:
+`spec-kitty agent mission create` without `--topology` cuts the Mission branch
+and checks it out in `.worktrees/<slug>-<mid8>-coord`. The Mission's files are
+written and committed there. The repository root checkout stays on the user's
+branch, with the user's uncommitted changes, until the Mission lands; never
+switch it. `mission_checkout` in the command's JSON names the worktree. Run the
+Spec Kitty commands from the repository root checkout; edit the Mission's files
+in its worktree.
+
+A Mission that stays small (`single_branch`) runs its work packages in that
+worktree, one at a time. A Mission that settles with lanes keeps it as the
+coordination worktree, and each lane gets a worktree of its own. When you run
+`spec-kitty implement WP01` for such a Mission, Python:
 
 ```
 git worktree add -b kitty/mission-042-mission-lane-a .worktrees/042-mission-lane-a kitty/mission-042-mission
@@ -72,8 +84,8 @@ This reuses the lane worktree instead of creating a second workspace:
 
 ### 2. Planning Artifact Auto-Commits
 
-Before creating a worktree, Python checks if `kitty-specs/042-mission/` has
-uncommitted changes on the primary branch. If so, it commits through
+Before creating a lane worktree, Python checks if `kitty-specs/042-mission/` has
+uncommitted changes in the checkout that holds the Mission's planning branch. If so, it commits through
 `BookkeepingTransaction` and `safe_commit`, which takes exact file paths and refuses a
 directory (`SAFE_COMMIT_DIRECTORY_ARGUMENT`); the `spec-kitty safe-commit <dir>` CLI expands one:
 
@@ -246,8 +258,8 @@ edit `.git/hooks/` by hand; use the CLI repair path when hook state is stale.
    canonical workspace context, or proper branch naming.
 
 2. **Agent commits in the repository root checkout during implementation** — Implementation
-   commits belong in the worktree, not in the repository root checkout. The repository root checkout is
-   for planning artifacts only.
+   commits belong in the workspace `spec-kitty implement` names. That is the repository root
+   checkout only for a Mission created with `--topology single_branch` (or by release 4.0.0).
 
 3. **Agent pushes without being asked** — Never auto-push. Only push when
    the user explicitly requests it.

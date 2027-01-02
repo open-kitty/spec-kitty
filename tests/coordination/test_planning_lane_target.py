@@ -136,7 +136,7 @@ def test_an_uncoordinated_default_mission_off_its_branch_gets_the_switch_remedy(
     """Review cycle 3: a default ``single_branch`` Mission whose root checkout left its Mission branch."""
     repo = tmp_path / "repo"
     _init(repo)
-    meta = _default_meta() | {"topology": "single_branch"}
+    meta = _default_meta() | {"topology": "single_branch", "create_return_branch": _TARGET}
     del meta["coordination_branch"]
     _commit_meta(repo, meta)
 

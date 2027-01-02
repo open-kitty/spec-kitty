@@ -23,7 +23,6 @@ from rich.table import Table
 
 from kernel.git import GitCommandError
 from mission_runtime import MissionArtifactKind, placement_seam
-from specify_cli.core.constants import KITTY_SPECS_DIR
 
 from ._doctor_shared import console
 
@@ -314,7 +313,7 @@ def run_identity_audit(repo_root: Path, json_output: bool, mission: str | None, 
             raise  # a timeout is not a broken index
         raise _git_index_unreadable(exc, json_output=json_output) from exc
     if audited is None:
-        console.print(f"[red]Error:[/red] Mission not found: {mission!r}")
+        console.print(f"[red]Error:[/red] {escape(_why_not_listed(repo_root, mission))}", soft_wrap=True)
         raise typer.Exit(1)
     all_states, dup_prefixes = audited
 
@@ -461,12 +460,9 @@ def _collect_topology_rows(repo_root: Path, mission: str | None) -> list[dict[st
     read-side residue, not a Mission, so it gets no row (a ``null`` topology, no
     finding, no remedy is noise, not a report). ``spec-kitty doctor identity`` is the
     surface that reports such a folder, with its reason and remedy. The walk is the
-    shared fail-soft one (:func:`~specify_cli.context.mission_resolver.iter_kitty_specs_children`)
+    shared fail-soft one (:func:`~specify_cli.context.mission_resolver.iter_mission_folders`)
     with one per-walk ``TrackedMissionPaths`` memo, so the git probe runs at most once.
     """
-    specs_dir = repo_root / KITTY_SPECS_DIR
-    if not specs_dir.is_dir():
-        return []
     if mission is not None:
         # read-surface-ssot-closeout WP05 / FR-001 / NFR-001: the kind-aware
         # seam (see ``_scope_to_mission`` above for the full rationale) --
@@ -477,13 +473,11 @@ def _collect_topology_rows(repo_root: Path, mission: str | None) -> list[dict[st
     from specify_cli.context.mission_resolver import (
         TrackedMissionPaths,
         is_selectable_mission_dir,
-        iter_kitty_specs_children,
+        iter_mission_folders,
     )
 
     tracked = TrackedMissionPaths(repo_root)
-    return [
-        _read_stored_topology(entry) for entry in iter_kitty_specs_children(repo_root) if is_selectable_mission_dir(entry, repo_root=repo_root, tracked=tracked)
-    ]
+    return [_read_stored_topology(entry) for entry in iter_mission_folders(repo_root) if is_selectable_mission_dir(entry, repo_root=repo_root, tracked=tracked)]
 
 
 def _print_topology_human(rows: list[dict[str, object | None]]) -> None:
@@ -507,13 +501,21 @@ def _print_topology_human(rows: list[dict[str, object | None]]) -> None:
             console.print(f"\n[bold]Remedy[/bold] for {row['slug']} ({row['finding']}): {row['remedy']}", soft_wrap=True)
 
 
+def _why_not_listed(repo_root: Path, mission: str | None) -> str:
+    """Why the audit has no row for *mission*: its worktree or branch is not checked out (#7909), or there is no such Mission."""
+    from mission_runtime import missing_mission_worktree
+
+    missing = missing_mission_worktree(repo_root, mission) if mission else None
+    return f"Mission not found: {mission!r}" if missing is None else str(missing)
+
+
 def run_topology_audit(repo_root: Path, json_output: bool, mission: str | None) -> None:
     """Entry point for ``doctor topology`` — preserves the original exit contract.
 
     *repo_root* is resolved + injected by the ``doctor.py`` command shell.
     """
     if mission is not None and not _collect_topology_rows(repo_root, mission):
-        console.print(f"[red]Error:[/red] Mission not found: {mission!r}")
+        console.print(f"[red]Error:[/red] {escape(_why_not_listed(repo_root, mission))}", soft_wrap=True)
         raise typer.Exit(1)
 
     rows = _collect_topology_rows(repo_root, mission)

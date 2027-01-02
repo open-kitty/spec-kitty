@@ -373,7 +373,7 @@ def test_a_resumed_claim_resolves_to_and_prints_the_mission_branch_checkout(tmp_
     )
     printed = capsys.readouterr().out
     assert f"📍 Workspace: cd {resolved.worktree_path}" in printed
-    assert f"the Mission branch {_MISSION_BRANCH} (the coordination branch)" in printed
+    assert f"the Mission branch {_MISSION_BRANCH}" in printed
 
 
 # --- T007/T008: the readers of the new kind ---------------------------------------------------
@@ -440,7 +440,7 @@ def test_the_dependency_alert_names_the_mission_branch_checkout_and_no_rebase(tm
 
     line = "".join(_dependent_rebase_lines(_PLANNING_WP, _mission_branch_workspace(tmp_path), _mission_branch_workspace(tmp_path, _CODE_WP), **_ALERT_ARGS))
 
-    assert f"the Mission branch {_MISSION_BRANCH} (the coordination branch)" in line
+    assert f"the Mission branch {_MISSION_BRANCH}" in line
     assert str(tmp_path) in line
     assert "git rebase" not in line
 
@@ -632,9 +632,7 @@ def test_the_topology_names_the_mission_branch_for_the_planning_entry(tmp_path: 
     topology = FeatureTopology(mission_type="software-dev", mission_slug=_SLUG, target_branch=_TARGET, mission_branch=_MISSION_BRANCH, entries=[entry])
 
     assert topology.get_actual_base_for_wp(_PLANNING_WP) == "abc123"
-    assert (
-        _topology_note(entry, _PLANNING_WP) == f"{_PLANNING_WP} runs in the planning workspace on the Mission branch {_MISSION_BRANCH} (the coordination branch)."
-    )
+    assert _topology_note(entry, _PLANNING_WP) == f"{_PLANNING_WP} runs in the checkout of the Mission branch {_MISSION_BRANCH}."
     payload = json.loads(render_topology_json(topology, _PLANNING_WP)[1])
     assert payload["diff_command"] == "git diff abc123..HEAD -- kitty-specs/x.md"
 
@@ -659,7 +657,7 @@ def test_the_next_prompt_names_the_mission_branch(tmp_path: Path) -> None:
 
     header = "\n".join(_workspace_header_lines("implement", _PLANNING_WP, "claude", _SLUG, "software-dev", workspace, None))
     assert f"Workspace: {tmp_path}" in header
-    assert f"Workspace branch: the Mission branch {_MISSION_BRANCH} (the coordination branch)" in header
+    assert f"Workspace branch: the Mission branch {_MISSION_BRANCH}" in header
 
 
 @pytest.mark.integration
@@ -677,7 +675,7 @@ def test_the_implement_banner_names_the_mission_branch_checkout(tmp_path: Path) 
         implement_module._print_workspace_ready_banner(result, tmp_path, None)
     printed = captured.get()
 
-    assert f"committed on the Mission branch {_MISSION_BRANCH} (the coordination branch)" in printed
+    assert f"committed on the Mission branch {_MISSION_BRANCH}" in printed
     assert f"cd {tmp_path}" in printed
     assert "spec-kitty consolidate" in printed
     assert "repository root" not in printed
@@ -762,10 +760,9 @@ def test_move_task_pre_review_workspace_fails_closed_when_the_coordination_workt
 def test_move_task_without_the_coordination_worktree_refuses_without_a_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A no-traceback guard on the refusal ``agent tasks move-task`` already gives.
 
-    With the Mission's only checkout removed, move-task refuses on the Mission handle
-    (``MISSION_NOT_FOUND``) before it resolves any workspace, as it did before #7860. This path
-    never reaches the workspace resolver, so it is not evidence for ``PLANNING_CHECKOUT_MISSING``;
-    that evidence is
+    With the Mission's only checkout removed, the lookup of the Mission handle itself refuses
+    with ``PLANNING_CHECKOUT_MISSING`` and its remedy (#7909), before any workspace is resolved.
+    The workspace resolver's own refusal is covered by
     ``test_move_task_pre_review_workspace_fails_closed_when_the_coordination_worktree_is_gone``.
     """
     from typer.testing import CliRunner
@@ -783,4 +780,4 @@ def test_move_task_without_the_coordination_worktree_refuses_without_a_traceback
     assert result.exception is None or isinstance(result.exception, SystemExit)
     payload = json.loads(result.output.strip().splitlines()[-1])
     assert payload["success"] is False
-    assert payload["error_code"] == "MISSION_NOT_FOUND"
+    assert payload["error_code"] == "PLANNING_CHECKOUT_MISSING"

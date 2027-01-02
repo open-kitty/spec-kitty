@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_layout import checkout_of, mission_dir_of
 from tests._support.mission_definition import supply_mission_types
 from tests._support.status_seed import recorded_facts, status_rows
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
@@ -54,7 +55,7 @@ def _setup(tmp_path: Path, wps: tuple[str, ...] = _WPS) -> _Mission:
         check=True,
     )
     slug = json.loads(created.stdout)["mission_slug"]
-    feature_dir = repo / "kitty-specs" / slug
+    feature_dir = mission_dir_of(repo, slug)
     (feature_dir / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (feature_dir / "tasks").mkdir(exist_ok=True)
@@ -63,12 +64,12 @@ def _setup(tmp_path: Path, wps: tuple[str, ...] = _WPS) -> _Mission:
         tasks += f"## Work Package {wp}: {wp}\n\n**Dependencies**: None\n\nRequirement refs: FR-001\n\n- [ ] T{index} do\n\n"
         (feature_dir / "tasks" / f"{wp}-m{index}.md").write_text(_wp_file(wp, f"T{index}", f"src/m{index}/**"), encoding="utf-8")
     (feature_dir / "tasks.md").write_text(tasks, encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "planning")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-qm", "planning")
     _sk(_Mission(repo, env, slug, feature_dir), "agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     (tmp_path / "analysis.md").write_text("# Analysis\n\nNo blocking findings.\n", encoding="utf-8")
     _sk(_Mission(repo, env, slug, feature_dir), "agent", "mission", "record-analysis", "--mission", slug, "--input-file", str(tmp_path / "analysis.md"))
-    _commit_specs(repo)
+    _commit_specs(checkout_of(repo, slug))
     if len(wps) == 1:
         assert json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))["topology"] == "single_branch"
         return _Mission(repo, env, slug, feature_dir)
@@ -118,7 +119,7 @@ def _accept(mission: _Mission, landing: str) -> dict[str, list[str]]:
 
 def _landed(mission: _Mission) -> set[str]:
     """The work packages the ledger records as landed: a landing on ``main``, and the move it performed taken into done."""
-    feature_dir = mission.repo / "kitty-specs" / mission.slug
+    feature_dir = mission_dir_of(mission.repo, mission.slug)
     landed = {fact["wp_id"] for fact in recorded_facts(feature_dir, "landing") if fact["target"] == "main"}
     taken = {fact["wp_id"] for fact in recorded_facts(feature_dir, "progression_outcome") if (fact["result"], fact["transition"]["to"]) == ("taken", "done")}
     assert landed == taken
@@ -187,9 +188,9 @@ def test_a_single_branch_merge_commit_landing_is_recorded_only_while_the_target_
         *("--actor", "operator", "--evidence", "qa"),
         check=True,
     )
-    _commit_specs(mission.repo)
-    mission_branch = _git(mission.repo, "rev-parse", "--abbrev-ref", "HEAD")
-    _git(mission.repo, "checkout", "-q", "main")
+    own = checkout_of(mission.repo, mission.slug)
+    _commit_specs(own)
+    mission_branch = _git(own, "rev-parse", "--abbrev-ref", "HEAD")
     _git(mission.repo, "merge", "-q", "--no-ff", mission_branch, "-m", "Merge pull request: mission")
     landing = _git(mission.repo, "rev-parse", "HEAD")
     if later == "reverted":
@@ -198,7 +199,6 @@ def test_a_single_branch_merge_commit_landing_is_recorded_only_while_the_target_
         (mission.repo / "src" / "m1" / "real.py").write_text("EDITED = True\n", encoding="utf-8")
         _git(mission.repo, "commit", "-qam", "someone else's later change")
     target = _git(mission.repo, "rev-parse", "HEAD")
-    _git(mission.repo, "checkout", "-q", mission_branch)
 
     _accept(mission, landing)
     if later == "reverted":
@@ -249,7 +249,7 @@ def test_a_squash_landing_whose_branches_were_deleted_is_recorded_by_the_documen
     _git(mission.repo, "branch", "-D", mission_branch, *(f"{mission_branch}-{lane}" for lane in _LANES))
 
     _git(mission.repo, "branch", mission_branch, head)
-    rows = status_rows(mission.repo / "kitty-specs" / mission.slug)
+    rows = status_rows(mission_dir_of(mission.repo, mission.slug))
     approved_at = {row["wp_id"]: row["policy_metadata"]["lane_head"] for row in rows if row.get("to_lane") == "approved"}
     for wp, lane in zip(_WPS, _LANES, strict=True):
         _git(mission.repo, "branch", f"{mission_branch}-{lane}", approved_at[wp])

@@ -11,16 +11,20 @@ the run's first status write and before any work package is claimed:
   ``lanes_with_coord`` with the topic branch as the coordination branch, on every
   target. It answers ``None`` for every settled Mission (FR-054 / FR-057).
 * :func:`settle_topology` applies the decision. ``single_branch`` writes only the
-  settled keys. ``lanes_with_coord`` runs a plan of reversible steps (FR-055):
-  commit the Mission directory on the topic branch, move the repository root
+  settled keys. ``lanes_with_coord`` runs a plan of reversible steps (FR-055). When the
+  Mission's own worktree holds the topic branch (#7909, every default Mission created since
+  Amendment 2027-01-02), that worktree becomes the coordination worktree: commit the Mission
+  directory there, re-stamp ``meta.json``, write ``lanes.json``; no checkout moves and none is
+  removed by an undo. When the repository root checkout holds it (a Mission created by an
+  earlier release): commit the Mission directory on the topic branch, move the repository root
   checkout to ``create_return_branch``, materialize the coordination worktree on
   the topic branch, re-stamp ``meta.json`` there and write ``lanes.json``. Any
   failure runs the undo stack in reverse and raises
   :class:`TopologySettlementRefused` (FR-056 / NFR-003): ``meta.json``
-  byte-identical, every branch tip unchanged, no coordination worktree, the root
-  checkout back on the topic branch.
+  byte-identical, every branch tip unchanged, and the checkouts as they were (in the second
+  case: no coordination worktree, the root checkout back on the topic branch).
 
-Git forbids one branch checked out in two worktrees, so the root checkout moves
+In the second case, git forbids one branch checked out in two worktrees, so the root checkout moves
 before the coordination worktree is added. The ``meta.json`` re-stamp therefore
 runs in the coordination worktree, the only checkout of the topic branch once the
 root has moved; the finalize commit later carries it.
@@ -29,6 +33,7 @@ root has moved; the finalize commit later carries it.
 from __future__ import annotations
 
 import logging
+import shlex
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -303,7 +308,14 @@ class _SettlementContext:
     mission_dir_name: str
     mid8: str
     topic: str
-    return_branch: str
+    #: ``None`` when the Mission's own worktree holds the topic branch: nothing moves back.
+    return_branch: str | None
+    #: The checkout that holds the topic branch: the root checkout or the Mission's worktree.
+    write_root: Path
+
+    @property
+    def in_own_worktree(self) -> bool:
+        return self.return_branch is None
 
     @property
     def mission_rel(self) -> str:
@@ -322,15 +334,20 @@ def _required_text(meta: Mapping[str, object], key: str, dir_name: str) -> str:
 
 
 def _context_from(repo_root: Path, planning_dir: Path, meta: Mapping[str, object]) -> _SettlementContext:
+    from specify_cli.core.paths import is_main_repo_root
     from specify_cli.mission_metadata import recorded_mid8
 
     dir_name = planning_dir.name
+    topic = _required_text(meta, "mission_branch", dir_name)
+    holders = _checkouts_holding(repo_root, topic)
+    in_own_worktree = bool(holders) and not is_main_repo_root(holders[0], repo_root)
     return _SettlementContext(
         repo_root=repo_root,
         mission_dir_name=dir_name,
         mid8=recorded_mid8(meta),
-        topic=_required_text(meta, "mission_branch", dir_name),
-        return_branch=_required_text(meta, "create_return_branch", dir_name),
+        topic=topic,
+        return_branch=None if in_own_worktree else _required_text(meta, "create_return_branch", dir_name),
+        write_root=holders[0] if in_own_worktree else repo_root,
     )
 
 
@@ -340,32 +357,38 @@ def _check_write_checkout(ctx: _SettlementContext) -> None:
     from specify_cli.core.write_checkout_switch import dirty_paths_outside
     from specify_cli.lanes.checkout_occupancy import in_progress_wps_in_write_checkout
 
-    occupants = in_progress_wps_in_write_checkout(ctx.repo_root, ctx.repo_root)
+    occupants = in_progress_wps_in_write_checkout(ctx.repo_root, ctx.write_root)
     if occupants:
         named = ", ".join(f"{slug}/{wp_id}" for slug, wp_id in occupants)
         raise WriteCheckoutSwitchOccupiedError(
             f"{WriteCheckoutSwitchOccupiedError.error_code}: cannot settle the topology: {named} is in_progress in the write checkout "
-            f"{ctx.repo_root}. Finish or move that work package first, then retry."
+            f"{ctx.write_root}. Finish or move that work package first, then retry."
         )
-    dirty = dirty_paths_outside(ctx.repo_root, (ctx.mission_rel,))
+    dirty = dirty_paths_outside(ctx.write_root, (ctx.mission_rel,))
     if dirty:
         raise WriteCheckoutSwitchDirtyError(
-            f"{WriteCheckoutSwitchDirtyError.error_code}: cannot settle the topology: the write checkout {ctx.repo_root} has "
+            f"{WriteCheckoutSwitchDirtyError.error_code}: cannot settle the topology: the write checkout {ctx.write_root} has "
             f"uncommitted changes: {', '.join(dirty)}. Commit or discard them, then retry."
         )
 
 
 def _check_branches(ctx: _SettlementContext) -> None:
-    if _current_branch(ctx.repo_root) != ctx.topic:
-        raise _refuse(f"the repository root checkout is not on the Mission topic branch {ctx.topic!r}. Check it out, then retry.")
-    if _branch_tip(ctx.repo_root, ctx.return_branch) is None:
-        raise _refuse(f"create_return_branch {ctx.return_branch!r} does not exist. Recreate it (git branch {ctx.return_branch} <commit>), then retry.")
-    holders = _checkouts_holding(ctx.repo_root, ctx.return_branch)
-    if holders:
-        raise _refuse(f"create_return_branch {ctx.return_branch!r} is checked out in {holders[0]}. Switch that checkout to another branch, then retry.")
+    if ctx.return_branch is not None:
+        _check_root_layout_branches(ctx, ctx.return_branch)
     lane_refs = _git_ok(ctx.repo_root, "for-each-ref", "--format=%(refname)", lane_branch_ref_glob(ctx.topic))
     if lane_refs:
         raise _refuse(f"lane branches already exist for {ctx.topic!r} ({lane_refs.splitlines()[0]}); a started Mission never re-settles.")
+
+
+def _check_root_layout_branches(ctx: _SettlementContext, return_branch: str) -> None:
+    """The root checkout holds the topic branch and can move back to *return_branch*."""
+    if _current_branch(ctx.repo_root) != ctx.topic:
+        raise _refuse(f"the repository root checkout is not on the Mission topic branch {ctx.topic!r}. Check it out, then retry.")
+    if _branch_tip(ctx.repo_root, return_branch) is None:
+        raise _refuse(f"create_return_branch {return_branch!r} does not exist. Recreate it (git branch {return_branch} <commit>), then retry.")
+    holders = _checkouts_holding(ctx.repo_root, return_branch)
+    if holders:
+        raise _refuse(f"create_return_branch {return_branch!r} is checked out in {holders[0]}. Switch that checkout to another branch, then retry.")
 
 
 def _check_not_started(planning_dir: Path) -> None:
@@ -377,12 +400,20 @@ def _check_not_started(planning_dir: Path) -> None:
         raise _refuse(f"work packages already moved past {initial} ({', '.join(started)}); a started Mission never re-settles.")
 
 
-def _check_coord_worktree_absent(ctx: _SettlementContext) -> None:
+def _check_coord_worktree(ctx: _SettlementContext) -> None:
+    """The coordination path is free, or it is the Mission's own worktree."""
     from specify_cli.coordination.workspace import CoordinationWorkspace
 
     path = CoordinationWorkspace.worktree_path(ctx.repo_root, ctx.mission_dir_name, ctx.mid8)
+    if ctx.in_own_worktree:
+        if ctx.write_root.resolve() != path.resolve():
+            move = f"mkdir -p {shlex.quote(str(path.parent))} && git worktree move {shlex.quote(str(ctx.write_root))} {shlex.quote(str(path))}"
+            raise _refuse(f"the Mission branch {ctx.topic!r} is checked out in {ctx.write_root}, not in {path}. Run `{move}`, then retry.")
+        return
     if path.exists():
-        raise _refuse(f"a coordination worktree already exists at {path}. Remove it (spec-kitty context cleanup), then retry.")
+        if (path / ".git").exists():
+            raise _refuse(f"a coordination worktree already exists at {path}. Remove it (`git worktree remove {shlex.quote(str(path))}`), then retry.")
+        raise _refuse(f"{path} already exists and is no worktree. Move it out of the way, then retry.")
 
 
 # ---------------------------------------------------------------------------
@@ -406,10 +437,10 @@ class _CoordPlan:
         from mission_runtime import MissionArtifactKind, placement_seam
         from specify_cli.git.commit_helpers import safe_commit
 
-        root = self.ctx.repo_root
-        self.topic_tip_before = _git_ok(root, "rev-parse", "HEAD")
+        root, checkout = self.ctx.repo_root, self.ctx.write_root
+        self.topic_tip_before = _git_ok(checkout, "rev-parse", "HEAD")
         changed: dict[str, None] = {}
-        for entry in status_entries(root, pathspecs=(self.ctx.mission_rel,), untracked="all"):
+        for entry in status_entries(checkout, pathspecs=(self.ctx.mission_rel,), untracked="all"):
             changed[str(entry.path)] = None
             if entry.orig_path is not None:
                 changed[str(entry.orig_path)] = None
@@ -423,7 +454,7 @@ class _CoordPlan:
             raise _refuse(f"the Mission's planning artifacts resolve to {target.ref!r}, not its topic branch {self.ctx.topic!r}.")
         result = safe_commit(
             repo_root=root,
-            worktree_root=root,
+            worktree_root=checkout,
             target=target,
             message=f"chore({self.ctx.mission_dir_name}): planning state before topology settlement",
             paths=tuple(Path(rel) for rel in changed),
@@ -450,11 +481,12 @@ class _CoordPlan:
             except RefRestoreError as exc:
                 raise _refuse(f"the topic branch {self.ctx.topic!r} moved during the undo; it was kept ({exc}).") from exc
             self.committed = False
-        _git_ok(root, "reset", "-q")
+        _git_ok(self.ctx.write_root, "reset", "-q")
 
     def move_root_checkout(self) -> None:
         from specify_cli.core.write_checkout_switch import switch_write_checkout
 
+        assert self.ctx.return_branch is not None  # a step of the root layout only
         switch_write_checkout(
             self.ctx.repo_root,
             self.ctx.return_branch,
@@ -515,12 +547,18 @@ class _CoordPlan:
         return self.coord_dir
 
     def steps(self) -> list[SettlementStep]:
-        return [
-            SettlementStep("commit", self.commit_mission_dir, self.uncommit_mission_dir),
-            SettlementStep("root_checkout_move", self.move_root_checkout, self.return_root_checkout),
-            SettlementStep("coord_worktree_materialize", self.materialize_coord_worktree, self.remove_coord_worktree),
+        commit = SettlementStep("commit", self.commit_mission_dir, self.uncommit_mission_dir)
+        record = [
             SettlementStep("meta_restamp", self.restamp_meta, self.restore_meta),
             SettlementStep("lanes_json_write", self.write_lanes_json, self.restore_lanes_json),
+        ]
+        if self.ctx.in_own_worktree:
+            return [commit, *record]
+        return [
+            commit,
+            SettlementStep("root_checkout_move", self.move_root_checkout, self.return_root_checkout),
+            SettlementStep("coord_worktree_materialize", self.materialize_coord_worktree, self.remove_coord_worktree),
+            *record,
         ]
 
 
@@ -562,11 +600,15 @@ def settle_topology(
         return _settle_single_branch(planning_dir, decision)
     ctx = _context_from(repo_root, planning_dir, meta)
     _check_branches(ctx)
-    _check_coord_worktree_absent(ctx)
+    _check_coord_worktree(ctx)
     _check_not_started(planning_dir)
     _check_write_checkout(ctx)
-    plan = _CoordPlan(ctx=ctx, decision=decision, write_lanes=write_lanes)
-    remedy = f"The Mission stays provisional and the repository root checkout is back on {ctx.topic!r}; fix the cause and re-run finalize-tasks."
+    plan = _CoordPlan(ctx=ctx, decision=decision, write_lanes=write_lanes, coord_dir=planning_dir if ctx.in_own_worktree else None)
+    checkout = f"in its worktree {ctx.write_root}" if ctx.in_own_worktree else f"and the repository root checkout is back on {ctx.topic!r}"
+    remedy = f"The Mission stays provisional {checkout}; fix the cause and re-run finalize-tasks."
     applied = run_settlement_plan(plan.steps(), remedy=remedy)
     coord_dir = plan._coord_dir()
-    return SettlementHandle(decision=decision, planning_dir=coord_dir, applied=applied, coord_snapshot=_snapshot_dir(coord_dir))
+    # The Mission's own worktree is its only folder, and others write in it: the finalize undo
+    # restores just this run's writes there, and no snapshot overwrites theirs.
+    snapshot = None if ctx.in_own_worktree else _snapshot_dir(coord_dir)
+    return SettlementHandle(decision=decision, planning_dir=coord_dir, applied=applied, coord_snapshot=snapshot)

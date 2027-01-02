@@ -256,7 +256,7 @@ def resolve_mission_handle(
                 data={"handle": exc.handle},
             )
         elif own_code is not None:
-            _err_console.print(f"[red]Error:[/red] {escape(str(exc))}")
+            _err_console.print(f"[red]Error:[/red] {escape(str(exc))}", soft_wrap=True)  # it names a command to copy
         else:
             _err_console.print(
                 f'[red]Error:[/red] No mission found for handle "{exc.handle}". Check that the handle is correct and that the mission exists in kitty-specs/.'

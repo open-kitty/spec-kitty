@@ -285,6 +285,19 @@ def _persist_retrospective(
     )
 
 
+def remove_mission_worktree(repo_root: Path, mission_slug: str, mid8: str) -> None:
+    """Remove a one-branch Mission's own worktree (#7909); every failure propagates.
+
+    For the landing and the discard, which then delete the branch checked out there. Nothing is
+    persisted first: the retrospective of such a Mission is on its branch, which has landed or is
+    being discarded. Raises the guard's refusal when the worktree holds the only copy of files,
+    and :class:`RuntimeError` when git does not remove it.
+    """
+    from specify_cli.coordination.workspace import CoordinationWorkspace  # noqa: PLC0415
+
+    CoordinationWorkspace.teardown(repo_root, mission_slug, mid8)
+
+
 def _destroy_coordination_worktree(repo_root: Path, mission_slug: str, mid8: str) -> bool:
     """Destroy the coordination worktree (best-effort). Returns ``True`` on success.
 

@@ -1,10 +1,11 @@
-"""Drive a default-topology Mission through the real CLI, in subprocesses, with nothing mocked.
+"""Drive a default-topology Mission through the real CLI, with nothing mocked.
+
+Each command is a child process, unless the journey is ``in_process``: then the coverage gate counts it.
 
 ``start_default_mission`` runs ``init``, ``agent mission create`` (no ``--topology``), commits a
 spec, a plan and one code work package per entry of *owned*, then runs ``finalize-tasks`` and
-``record-analysis``. Three or more code work packages settle the Mission ``lanes_with_coord``:
-the repository root checkout returns to ``main`` and the Mission's files live in the coordination
-worktree. No ``--force`` and no protected-branch override is used anywhere.
+``record-analysis``. The Mission's files live in its own worktree from create on, and the repository
+root checkout stays on ``main``; three or more code work packages settle it ``lanes_with_coord``. No ``--force`` and no protected-branch override is used anywhere.
 """
 
 from __future__ import annotations
@@ -18,9 +19,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tests._support.default_ledger import use_real_services
+from tests._support.in_process_cli import run_cli
 from tests._support.mission_definition import supply_mission_types
+from tests._support.mission_layout import move_to_root, worktree_of
 
-__all__ = ["Journey", "git", "start_default_mission"]
+__all__ = ["Journey", "git", "start_default_mission", "start_project"]
 
 #: The child inherits the run's ``PYTHONPATH``, which lists this checkout's ``src`` first
 #: (``tests/_support/checkout_pythonpath.py``): it never imports a stale install.
@@ -58,6 +61,7 @@ class Journey:
     repo: Path
     env: dict[str, str]
     slug: str
+    in_process: bool = False
 
     @property
     def mission_dir(self) -> Path:
@@ -66,7 +70,11 @@ class Journey:
 
     def sk(self, *args: str, cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
         """Run ``spec-kitty <args>`` from *cwd* (default: the repository root checkout)."""
-        proc = subprocess.run([*_CLI, *args], cwd=cwd or self.repo, env=self.env, capture_output=True, text=True, timeout=400)
+        where = cwd or self.repo
+        if self.in_process:
+            proc = run_cli(where, self.env, *args)
+        else:
+            proc = subprocess.run([*_CLI, *args], cwd=where, env=self.env, capture_output=True, text=True, timeout=400)
         if check and proc.returncode != 0:
             raise AssertionError(f"journey step failed: spec-kitty {' '.join(args)}\nrc={proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
         return proc
@@ -109,14 +117,8 @@ def _wp_file(wp: str, subtask: str, owned: str) -> str:
     )
 
 
-def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_files: Mapping[str, str] | None = None) -> Journey:
-    """A finalized default Mission with one code work package per ``{wp_id: owned glob}`` entry.
-
-    Work package ``WPnn`` carries the single subtask ``Tn``. The repository holds one tracked
-    file no work package owns, ``src/shared.py``, plus *base_files* (``{path: text}``), all
-    committed on ``main`` before the Mission is created. The CLI children read back the status they
-    record, so the test runs on the real Events services.
-    """
+def start_project(tmp_path: Path, *, base_files: Mapping[str, str] | None = None) -> Journey:
+    """An initialized repository on ``main`` with no Mission in it; ``slug`` is empty."""
     use_real_services()
     env = _isolated_env(tmp_path)
     repo = tmp_path / "repo"
@@ -135,6 +137,20 @@ def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_file
         (repo / rel).write_text(text, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "init")
+    return bootstrap
+
+
+def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_files: Mapping[str, str] | None = None, root_layout: bool = False) -> Journey:
+    """A finalized default Mission with one code work package per ``{wp_id: owned glob}`` entry.
+
+    Work package ``WPnn`` carries the single subtask ``Tn``. The repository holds one tracked
+    file no work package owns, ``src/shared.py``, plus *base_files* (``{path: text}``), all
+    committed on ``main`` before the Mission is created. The CLI children read back the status they
+    record, so the test runs on the real Events services. *root_layout* makes it the Mission a release
+    up to 4.0.0 created, with its branch checked out in the repository root checkout (#7909).
+    """
+    bootstrap = start_project(tmp_path, base_files=base_files)
+    repo, env = bootstrap.repo, bootstrap.env
     created = bootstrap.sk(
         *("agent", "mission", "create", "fx", "--mission-type", "software-dev", "--branch-strategy", "already-confirmed"),
         *("--target-branch", "main", "--friendly-name", "fx", "--purpose-tldr", "fx", "--purpose-context", "QA fixture.", "--json"),
@@ -142,7 +158,7 @@ def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_file
     )
     slug = str(json.loads(created.stdout)["mission_slug"])
     journey = Journey(repo, env, slug)
-    planning = repo / "kitty-specs" / slug
+    planning = move_to_root(repo, slug) if root_layout else worktree_of(repo, slug) / "kitty-specs" / slug
     (planning / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n", encoding="utf-8")
     (planning / "plan.md").write_text("# Plan\n\nModules.\n", encoding="utf-8")
     (planning / "tasks").mkdir(exist_ok=True)
@@ -150,8 +166,8 @@ def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_file
     (planning / "tasks.md").write_text(f"# Tasks\n\n{sections}", encoding="utf-8")
     for wp, glob in owned.items():
         (planning / "tasks" / f"{wp}-work.md").write_text(_wp_file(wp, f"T{int(wp[2:])}", glob), encoding="utf-8")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "planning")
+    git(planning, "add", "-A")
+    git(planning, "commit", "-qm", "planning")
     journey.sk("agent", "mission", "finalize-tasks", "--mission", slug, "--json", check=True)
     analysis = tmp_path / "analysis.md"
     analysis.write_text("# Analysis\n\nNo blocking findings.\n", encoding="utf-8")

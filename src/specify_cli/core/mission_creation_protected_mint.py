@@ -466,17 +466,3 @@ def _resolve_planning_branch(write_root: Path, target_branch: str | None, curren
             "the Missions' branches could be resolved. Pass --target-branch <branch>."
         )
     return chosen, TargetReplacement(replaced_branch=current_branch, owning_mission=owning_mission, target_branch=chosen)
-
-
-def _record_create_return_branch(meta: dict[str, Any], *, minted_branch: str | None, return_branch: str | None) -> None:
-    """Record ``create_return_branch`` for a default create that switched the write checkout.
-
-    Written only when the topic branch was minted and the checkout was on a branch
-    (never a detached ``HEAD``); settlement to ``lanes_with_coord`` moves the
-    repository root checkout back to it (ADR 2026-11-06-3 Decision 3).
-    """
-    from specify_cli.meta_keys import CREATE_RETURN_BRANCH_KEY
-
-    if minted_branch is None or not return_branch or return_branch == "HEAD":
-        return
-    meta[CREATE_RETURN_BRANCH_KEY] = return_branch

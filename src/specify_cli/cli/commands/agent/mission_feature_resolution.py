@@ -30,9 +30,9 @@ from specify_cli.version_utils import cli_version
 from specify_cli.context.mission_resolver import (
     TrackedMissionPaths,
     is_selectable_mission_dir,
+    iter_mission_folders,
     mission_not_found_message,
 )
-from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import get_main_repo_root
 
 # WP03 (FR-002/FR-003): the marker prefix ``_find_feature_directory`` raises for
@@ -345,7 +345,7 @@ def _primary_anchored_feature_dir(repo_root: Path, explicit_feature: str | None)
 def _list_mission_spec_candidates(repo_root: Path) -> list[dict[str, object]]:
     """List candidate Missions with absolute spec.md paths for remediation output.
 
-    A ``kitty-specs/`` child is a candidate only when
+    A Mission folder (:func:`iter_mission_folders`) is a candidate only when
     :func:`is_selectable_mission_dir` accepts it (a ``meta.json`` on disk and
     ``is_mission_dir``, #5875), the same predicate as
     ``list_missions_for_selection``, so the two never disagree on the count.
@@ -353,15 +353,9 @@ def _list_mission_spec_candidates(repo_root: Path) -> list[dict[str, object]]:
     carries a ``mission_id``.
     """
     main_repo_root = get_main_repo_root(repo_root)
-    mission_specs_dir = main_repo_root / KITTY_SPECS_DIR
-    if not mission_specs_dir.is_dir():
-        return []
-
     tracked = TrackedMissionPaths(main_repo_root)
     candidates: list[dict[str, object]] = []
-    for feature_dir in sorted(mission_specs_dir.iterdir()):
-        if not feature_dir.is_dir():
-            continue
+    for feature_dir in iter_mission_folders(main_repo_root):
         if not is_selectable_mission_dir(feature_dir, repo_root=main_repo_root, tracked=tracked):
             continue
         spec_file = feature_dir / "spec.md"
@@ -445,6 +439,17 @@ def _build_setup_plan_detection_error(
     """
     explicit_handle = mission_flag.strip() if mission_flag else ""
     if explicit_handle and _NOT_FOUND_HANDLE_MARKER in _base_error:
+        from mission_runtime import missing_mission_worktree
+
+        missing = missing_mission_worktree(get_main_repo_root(repo_root), explicit_handle)
+        if missing is not None:  # #7909: the Mission exists; its own worktree is gone
+            return {
+                "error_code": missing.error_code,
+                "mission_flag": mission_flag,
+                "spec_kitty_version": cli_version(),
+                "error": str(missing),
+                "remediation": "Restore the Mission's worktree with the command in the error, then retry.",
+            }
         return {
             "error_code": error_code,
             "mission_flag": mission_flag,

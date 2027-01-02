@@ -147,7 +147,35 @@ def _resolve_commit_inputs(
         abs_files = [resolve_commit_path(repo_root, path) for path in files]
     except OSError as exc:
         raise ValueError(f"Symlink loop while resolving file argument: {exc}") from exc
-    return mission_slug, abs_files
+    return mission_slug, _in_mission_checkout(repo_root, abs_files, mission_slug)
+
+
+def _mission_checkout(repo_root: Path, abs_files: list[Path], mission_slug: str | None) -> Path | None:
+    """The worktree holding the Mission this batch is about (#7909); ``None`` when the repository root checkout has its files."""
+    from specify_cli.missions._read_path_resolver import default_mission_topic_dir
+
+    specs_dir = repo_root.resolve() / KITTY_SPECS_DIR
+    named = (path.relative_to(specs_dir).parts[0] for path in abs_files if specs_dir in path.parents)
+    for folder in dict.fromkeys((*named, *([mission_slug] if mission_slug else []))):
+        held = default_mission_topic_dir(repo_root, specs_dir / folder)
+        if held is not None:
+            return held.parents[1]
+    return None
+
+
+def _in_mission_checkout(repo_root: Path, abs_files: list[Path], mission_slug: str | None) -> list[Path]:
+    """*abs_files*, each one the repository root checkout has no copy of taken from the worktree that holds the Mission.
+
+    A Mission's files live in its own worktree until it lands (#7909), and a path relative to the
+    project root is how every command names them. A copy that does exist in the root checkout is left
+    as named: the commit router compares it with the Mission's own copy.
+    """
+    root = repo_root.resolve()
+    absent = {path for path in abs_files if path.is_relative_to(root) and not path.exists() and not path.is_symlink()}
+    checkout = _mission_checkout(repo_root, abs_files, mission_slug) if absent else None
+    if checkout is None:
+        return abs_files
+    return [checkout / path.relative_to(root) if path in absent and not path.is_relative_to(checkout.resolve()) else path for path in abs_files]
 
 
 #: The ``context`` of this command's C2 owned refusal (ADR 2026-10-27-2): nothing was committed.
@@ -465,9 +493,9 @@ def _print_spec_commit_text(result: CommitRouterResult, arguments: list[dict[str
         return
     if result.status == commit_outcome.STATUS_NO_OP_WRONG_SURFACE:
         actionable = result.diagnostic or "Artifact absent at resolved placement."
-        console.print(f"[red]Error:[/red] {actionable}")
+        console.print(f"[red]Error:[/red] {actionable}", soft_wrap=True)
         return
-    console.print(f"[red]Error:[/red] {result.diagnostic or 'Commit failed.'}")
+    console.print(f"[red]Error:[/red] {result.diagnostic or 'Commit failed.'}", soft_wrap=True)
 
 
 def _render_spec_commit_result(
@@ -577,14 +605,14 @@ def spec_commit_command(
         if json_output:
             print(json.dumps(payload))
         else:
-            console.print(f"[red]{exc.code}:[/red] {exc}")
+            console.print(f"[red]{exc.code}:[/red] {exc}", soft_wrap=True)
         raise typer.Exit(1) from exc
     except (RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         payload = _payload(success=False, error=str(exc))
         if json_output:
             print(json.dumps(payload, indent=2))
         else:
-            console.print(f"[red]Error:[/red] {exc}")
+            console.print(f"[red]Error:[/red] {exc}", soft_wrap=True)
         raise typer.Exit(1) from exc
 
 
@@ -592,4 +620,4 @@ def _err(json_output: bool, message: str) -> None:
     if json_output:
         print(json.dumps(_payload(success=False, error=message), indent=2))
     else:
-        console.print(f"[red]Error:[/red] {message}")
+        console.print(f"[red]Error:[/red] {message}", soft_wrap=True)

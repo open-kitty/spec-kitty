@@ -227,6 +227,11 @@ _PUBLIC_SURFACE = sorted(
         "open_consolidation_record_after_landing",
         "placement_seam",
         "planning_write_ref",
+        # #7909: coordination.planning_commit names the Mission's own worktree in the same remedy.
+        "missing_mission_worktree",
+        # #7909: the topic-holder locator asks it about a retained worktree's pre-landing copy.
+        "landed_on_its_target",
+        "mission_worktree_restore",
         # settled-placement-surface (#7595): core/paths.py and core/git_ops.py read a
         # Mission's target branch through it from the package root.
         "read_dir_for",

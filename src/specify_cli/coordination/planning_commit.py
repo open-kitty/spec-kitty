@@ -17,6 +17,7 @@ from mission_runtime import (
     ActionContextError,
     CommitTarget,
     MissionArtifactKind,
+    mission_worktree_restore,
     placement_seam,
     resolve_action_context,
     resolve_topology,
@@ -300,7 +301,8 @@ def planning_lane_target(repo_root: Path, mission_slug: str, target_branch: str)
     if ref.follows_holder:
         raise mission_runtime.PlanningCheckoutMissing.for_explicit_target(mission_slug, ref.branch)
     coordinated = routes_through_coordination(resolve_topology(repo_root, mission_slug))
-    raise mission_runtime.PlanningCheckoutMissing(mission_slug, ref.branch, coordinated=coordinated)
+    restore = mission_worktree_restore(main_root, load_primary_anchored_mission_meta(repo_root, mission_slug) or {}, mission_slug)
+    raise mission_runtime.PlanningCheckoutMissing(mission_slug, ref.branch, coordinated=coordinated, worktree_restore=restore)
 
 
 def planning_artifact_source_dir(repo_root: Path, feature_dir: Path, mission_slug: str) -> Path:

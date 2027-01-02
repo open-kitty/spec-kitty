@@ -251,6 +251,8 @@ def _pre_mutation_safety_preflight(
     if resume_state is not None:
         _assert_mission_checkouts_clean(main_repo, lanes_manifest, resume_state, context=base_context)
 
+    _assert_own_worktree_clean(main_repo, lanes_manifest, base_context, removed=teardown_coordination, resuming=resume_state is not None)
+
     if not remove_worktree:
         return
 
@@ -283,6 +285,34 @@ def _pre_mutation_safety_preflight(
         # holds the ONLY copy of operator files is decided where it is destroyed -- the teardown guard, after the
         # landing was verified, judges it COORDINATION and keeps the whole triple (#5965, operator decision A).
         assert_worktree_clean(coord_worktree, context=_as_mission_checkout(base_context), treat_untracked_as_dirty=True)
+        _print_ignored_files(coord_worktree)
+
+
+def _print_ignored_files(worktree: Path) -> None:
+    """Name the ignored files that go when the run removes the Mission's *worktree* (#7909)."""
+    from specify_cli.lanes.single_branch_landing import ignored_files_notice
+
+    notice = ignored_files_notice(worktree)
+    if notice is not None:
+        console.print(f"Note: {notice} Keep them with --keep-worktree.", markup=False, soft_wrap=True)
+
+
+def _assert_own_worktree_clean(
+    main_repo: Path, lanes_manifest: LanesManifest, context: ResidueContext | NothingIsResidue, *, removed: bool, resuming: bool
+) -> None:
+    """Refuse uncommitted work in the worktree a one-branch Mission lands from (#7909): the landing would leave it out.
+
+    With *removed* the run deletes that worktree, so an untracked file counts too, and the ignored
+    files that go with it are named. A resume that keeps it has its own leg
+    (:func:`_assert_mission_checkouts_clean`).
+    """
+    from specify_cli.lanes.single_branch_landing import lands_from_own_worktree
+
+    worktree = lands_from_own_worktree(main_repo, lanes_manifest)
+    if worktree is not None and (removed or not resuming):
+        assert_worktree_clean(worktree, context=context.for_checkout(main_repo, worktree), treat_untracked_as_dirty=removed)
+        if removed:
+            _print_ignored_files(worktree)
 
 
 def _as_mission_checkout(context: ResidueContext | NothingIsResidue) -> ResidueContext | NothingIsResidue:

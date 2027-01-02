@@ -99,8 +99,8 @@ def _read_meta(feature_dir: Path) -> dict[str, object]:
 
 
 def _only_feature_dir(repo: Path) -> Path:
-    specs = repo / "kitty-specs"
-    dirs = [p for p in specs.iterdir() if p.is_dir()]
+    """The one Mission's folder: in the repository root checkout, or in the Mission's own worktree (a default Mission)."""
+    dirs = [meta.parent for specs in (repo, *(repo / ".worktrees").glob("*")) for meta in (specs / "kitty-specs").glob("*/meta.json")]
     assert len(dirs) == 1, f"expected exactly one mission dir, found {dirs!r}"
     return dirs[0]
 
@@ -257,7 +257,8 @@ def test_specify_omitted_topology_on_non_primary_branch_is_provisional_single_br
     assert meta["topology"] == "single_branch", meta
     assert meta["topology_source"] == "default", meta
     assert meta["topology_settled"] is False, meta
-    assert meta.get("create_return_branch") == "feat/non-primary-change", meta
+    assert "create_return_branch" not in meta, meta  # create moved no checkout, so there is none to return
+    assert _git(repo, "branch", "--show-current").stdout.strip() == "feat/non-primary-change"
     assert "coordination_branch" not in meta, f"a default create must NOT mint a coordination branch before settlement (got {meta.get('coordination_branch')!r})"
 
 

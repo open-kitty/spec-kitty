@@ -41,6 +41,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app as mission_app
+from tests._support.mission_layout import checkout_of
 from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -139,7 +140,7 @@ def _create_pr_bound(repo: Path, slug: str) -> dict[str, object]:
 
 def _kitty_branches(repo: Path) -> list[str]:
     out = _git(repo, "branch", "--list", "kitty/*").stdout
-    return [line.strip().lstrip("* ").strip() for line in out.splitlines() if line.strip()]
+    return [line.strip().lstrip("*+ ").strip() for line in out.splitlines() if line.strip()]
 
 
 def _assert_topic_branch_only(payload: dict[str, object]) -> None:
@@ -171,10 +172,11 @@ def test_two_concurrent_pr_bound_missions_strand_no_coord_branch(tmp_path: Path)
     _init_repo_unprotected(tmp_path)
 
     first = _create_pr_bound(tmp_path, "no-strand-concurrent-a")
-    # The first create left the checkout on its topic branch with the spec
-    # scaffold untracked; commit it, as /spec-kitty.specify would.
-    _git(tmp_path, "add", "-A")
-    _git(tmp_path, "commit", "-q", "-m", "spec")
+    # The first create left the spec scaffold untracked in the Mission's worktree;
+    # commit it, as /spec-kitty.specify would.
+    own = checkout_of(tmp_path, str(first["mission_slug"]))
+    _git(own, "add", "-A")
+    _git(own, "commit", "-q", "-m", "spec")
     second = _create_pr_bound(tmp_path, "no-strand-concurrent-b")
 
     for payload in (first, second):

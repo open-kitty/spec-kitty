@@ -87,13 +87,13 @@ class TestFullCLIWorkflow:
         (feature_dir / "spec.md").write_text(SUBSTANTIVE_SPEC, encoding="utf-8")
         subprocess.run(
             ["git", "add", "."],
-            cwd=e2e_project,
+            cwd=feature_dir,
             check=True,
             capture_output=True,
         )
         subprocess.run(
             ["git", "commit", "-m", "Author configured-template smoke spec"],
-            cwd=e2e_project,
+            cwd=feature_dir,
             check=True,
             capture_output=True,
         )

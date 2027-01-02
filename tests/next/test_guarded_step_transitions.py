@@ -28,6 +28,7 @@ from typing import Any
 
 import pytest
 
+from tests._support.mission_layout import checkout_of
 from tests._support.in_process_cli import run_cli
 from tests._support.progression import progression_rows, refused_transitions
 
@@ -167,8 +168,8 @@ def _create(tmp_path: Path, to_revisit: str, to_conclude: str) -> _Mission:
     proc = _run(repo, env, "agent", "mission", "create", "settle", "--mission-type", _TYPE, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     slug = _json(proc.stdout)["mission_slug"]
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    _git(checkout_of(repo, slug), "add", "-A")
+    _git(checkout_of(repo, slug), "commit", "-q", "--allow-empty", "-m", "create")
     return _Mission(repo, env, slug)
 
 

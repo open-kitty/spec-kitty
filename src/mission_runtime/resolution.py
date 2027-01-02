@@ -19,9 +19,11 @@ work package, workspace path, and any action-specific commands to run.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, get_args, runtime_checkable
 
@@ -734,6 +736,11 @@ def _resolve_mission_slug(
         # error code (MISSION_AMBIGUOUS_SELECTOR) — never a silent fallback.
         raise ActionContextError(exc.error_code, str(exc)) from exc
     if not feature_dir.exists():
+        from specify_cli.core.paths import get_main_repo_root
+
+        missing = missing_mission_worktree(get_main_repo_root(repo_root), slug)
+        if missing is not None:
+            raise ActionContextError(missing.error_code, str(missing))
         raise ActionContextError(
             _MISSION_CONTEXT_UNRESOLVED_CODE,
             f"Mission directory not found: {feature_dir}. Check that '{slug}' is the correct mission slug.",
@@ -1306,25 +1313,31 @@ class PlanningCheckoutMissing(RuntimeError):
     planning work of a default Mission that has not landed belongs on its Mission branch. When
     the branch exists only as a remote-tracking ref (*remote* set, e.g. a fresh clone), the
     remedy first creates the local branch. A *coordinated* Mission (one that records a
-    coordination branch) is restored through the coordination doctor; any other default Mission
-    (settled ``single_branch``) writes in the repository root checkout, which is switched back to
-    its Mission branch.
+    coordination branch) is restored through the coordination doctor. Any other Mission writes
+    where create put its Mission branch: *worktree_restore* (:func:`mission_worktree_restore`)
+    gets the Mission's own worktree back (#7909); without it, the repository root checkout is
+    switched back to the branch.
     """
 
     error_code = PLANNING_CHECKOUT_MISSING
 
-    def __init__(self, mission_slug: str, mission_branch: str, *, remote: str | None = None, coordinated: bool = True) -> None:
+    def __init__(self, mission_slug: str, mission_branch: str, *, remote: str | None = None, coordinated: bool = True, worktree_restore: str | None = None) -> None:
         from mission_runtime.coord_remedy import coordination_doctor_command
 
         self.mission_slug = mission_slug
         self.mission_branch = mission_branch
         self.remote = remote
         self.coordinated = coordinated
-        where = f"exists only as {remote}/{mission_branch}" if remote else "is not checked out anywhere"
+        self.in_own_worktree = worktree_restore is not None
+        unheld = "is not checked out anywhere" if coordinated or worktree_restore is None else "is not checked out in the Mission's worktree"
+        where = f"exists only as {remote}/{mission_branch}" if remote else unheld
         first = f"create it with `git branch {mission_branch} {remote}/{mission_branch}`, then " if remote else ""
         if coordinated:
             branch = f"the Mission branch {mission_branch} (the coordination branch)"
             restore = f"To restore the coordination worktree, {first}run {coordination_doctor_command(mission_slug)}"
+        elif worktree_restore is not None:
+            branch = f"the Mission branch {mission_branch}"
+            restore = worktree_restore.replace("{first}", first)
         else:
             branch = f"the Mission branch {mission_branch}"
             restore = f"Its planning work is done in the repository root checkout: {first}run `git switch {mission_branch}` there"
@@ -1382,6 +1395,32 @@ class _ClaimingBranch:
     branch: str
     remote: str | None
     coordinated: bool
+    worktree_restore: str | None
+
+
+def mission_worktree_restore(repo_root: Path, meta: Mapping[str, Any], mission_dir_name: str) -> str | None:
+    """How to get the Mission's own worktree back on its branch, or ``None`` for a Mission created in the root checkout (#7909).
+
+    Only asked when no checkout holds the Mission branch any more, so git cannot answer.
+    Release 4.0.0 recorded ``create_return_branch`` exactly when its create moved the root checkout, and only a
+    default Mission (``topology_source: default``) gets a worktree of its own.
+    """
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+
+    mid8 = resolve_mid8(mission_dir_name, mission_id=meta.get("mission_id"))
+    if not mid8 or meta.get("topology_source") != "default" or meta.get("create_return_branch"):
+        return None
+    branch = str(meta.get("mission_branch"))
+    path = CoordinationWorkspace.worktree_path(Path(), mission_dir_name, mid8).as_posix()
+    elsewhere = _other_checkout_holding(repo_root, branch)
+    if elsewhere is not None and Path(elsewhere).is_dir():
+        move = f"mkdir -p .worktrees && git worktree move {shlex.quote(elsewhere)} {path}"
+        return f"Its worktree was moved to {elsewhere}: run `{move}` in the repository root checkout"
+    if (repo_root / path / ".git").exists():
+        return f"Its worktree {path} is no longer on that branch: {{first}}run `git -C {path} switch {branch}` in the repository root checkout"
+    leftover = f"move the folder {path} out of the way, then " if (repo_root / path).is_dir() and any((repo_root / path).iterdir()) else ""
+    add = f"git worktree add {path} {branch}"
+    return f"To restore its worktree, {{first}}{leftover}run `git worktree prune` and `{add}` in the repository root checkout"
 
 
 def _branch_and_remote(refname: str) -> tuple[str, str | None] | None:
@@ -1450,7 +1489,8 @@ def _branch_claiming_mission(repo_root: Path, mission_slug: str) -> _ClaimingBra
             if not _claims_default_mission(meta, branch):
                 continue
             coordinated = _meta_routes_through_coordination(meta or {})
-            claim = _ClaimingBranch(branch=branch, remote=remote, coordinated=coordinated)
+            restore = mission_worktree_restore(repo_root, meta or {}, mission_slug)
+            claim = _ClaimingBranch(branch=branch, remote=remote, coordinated=coordinated, worktree_restore=restore)
             if remote is None:
                 return claim
             remote_claim = remote_claim or claim
@@ -1461,6 +1501,8 @@ def _branch_claiming_mission(repo_root: Path, mission_slug: str) -> _ClaimingBra
 
 #: Every local branch and every remote-tracking ref: a Mission's target branch has no namespace.
 _ALL_BRANCH_PATTERNS = ("refs/heads/", "refs/remotes/")
+#: The branches create mints for a Mission, local or remote-tracking.
+_MINTED_BRANCH_PATTERNS = (f"refs/heads/{_MISSION_BRANCH_PREFIX}*", f"refs/remotes/**/{_MISSION_BRANCH_PREFIX}*")
 _KITTY_SPECS_TREE = "kitty-specs/"
 _LOCAL_REFS = "refs/heads/"
 
@@ -1518,7 +1560,7 @@ def _root_checkout_folder(main_root: Path, handle: str, *, resolver: MissionReso
         return False, True
 
 
-def _refs_recording_mission(repo_root: Path, handle: str) -> tuple[_RecordingRef, ...]:
+def _refs_recording_mission(repo_root: Path, handle: str, patterns: tuple[str, ...] = _ALL_BRANCH_PATTERNS) -> tuple[_RecordingRef, ...]:
     """Every local or remote-tracking ref that commits a ``meta.json`` for a Mission *handle* names (#8176).
 
     Directory names are read off each ref (one ``ls-tree`` per ref, one blob read per match),
@@ -1532,7 +1574,7 @@ def _refs_recording_mission(repo_root: Path, handle: str) -> tuple[_RecordingRef
     found: list[_RecordingRef] = []
     refname = "the ref listing"
     try:
-        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", *_ALL_BRANCH_PATTERNS).stdout
+        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", *patterns).stdout
         for refname in listing.decode("utf-8", errors="replace").split():
             for entry in tree_entries(repo_root, refname, pathspecs=(_KITTY_SPECS_TREE,)):
                 name = entry.path.name
@@ -1562,14 +1604,20 @@ def _writes_on_its_mission_branch(meta: Mapping[str, Any], branch: str) -> bool:
     return meta.get("mission_branch") == branch and not _records_landing(meta) and stored_topology(meta) is MissionTopology.SINGLE_BRANCH
 
 
-def _mission_branch_refusal(recorded: Sequence[_RecordingRef]) -> PlanningCheckoutMissing | None:
+def _mission_branch_refusal(repo_root: Path, recorded: Sequence[_RecordingRef]) -> PlanningCheckoutMissing | None:
     """The refusal naming the Mission branch a recorded Mission is written on; a local branch wins over a remote-tracking one."""
     remote_refusal: PlanningCheckoutMissing | None = None
     for record in recorded:
         parsed = _branch_and_remote(record.refname)
         if parsed is None or not _writes_on_its_mission_branch(record.meta, parsed[0]):
             continue
-        refusal = PlanningCheckoutMissing(record.directory, parsed[0], remote=parsed[1], coordinated=_meta_routes_through_coordination(record.meta))
+        refusal = PlanningCheckoutMissing(
+            record.directory,
+            parsed[0],
+            remote=parsed[1],
+            coordinated=_meta_routes_through_coordination(record.meta),
+            worktree_restore=mission_worktree_restore(repo_root, record.meta, record.directory),
+        )
         if parsed[1] is None:
             return refusal
         remote_refusal = remote_refusal or refusal
@@ -1719,6 +1767,65 @@ def _local_target_vetoes_landing(repo_root: Path, recorded: Sequence[_RecordingR
         if not _is_behind_its_landed_remote_copy(repo_root, record, recorded):
             return True
     return False
+
+
+def landed_on_its_target(repo_root: Path, directory: str, meta: Mapping[str, Any]) -> bool:
+    """Whether the Mission's own target branch records its landing, for a copy of *meta* that does not say so (#7909).
+
+    ``consolidate --keep-worktree`` leaves the Mission's worktree with its pre-landing
+    ``meta.json``. Taken at its word, that copy sends every later record to the retained Mission
+    branch, which nothing lands again. Same authority as :func:`_landed_refusal`, asked of the
+    target's refs only. A Mission reopened since has no landing record any more, but it still
+    lives on its target (:func:`_returned_to_target`).
+
+    Raises:
+        PlanningWriteRefUnavailable: git could not read a ref of the target that exists.
+    """
+    from kernel.git import blob_at, ref_exists
+    from kernel.git.read_cache import cached_ref_read
+    from kernel.meta_decode import MetaDecodeError, decode_meta
+
+    target = meta.get("target_branch")
+    if not isinstance(target, str) or not target:
+        return False
+    path = f"{_KITTY_SPECS_TREE}{directory}/meta.json"
+
+    def committed_copy(refname: str) -> bytes | None:
+        return blob_at(repo_root, refname, path) if ref_exists(repo_root, refname) else None
+
+    recorded: list[_RecordingRef] = []
+    try:
+        for refname in _landing_carrier_refs(repo_root, target):
+            # Every lookup of the Mission's folder asks this, hundreds of times in one command.
+            raw = cached_ref_read(repo_root, refname, ("blob", path), partial(committed_copy, refname))
+            copy = decode_meta(raw) if raw is not None else None
+            if copy:
+                recorded.append(_RecordingRef(refname, directory, copy))
+    except (GitCommandError, MetaDecodeError) as exc:
+        raise PlanningWriteRefUnavailable(directory, f"could not read the target branch {target} ({exc})") from exc
+    if _returned_to_target(recorded) is not None:
+        return True
+    return _landing_carrier(repo_root, recorded) is not None and not _local_target_vetoes_landing(repo_root, recorded)
+
+
+def _returned_to_target(recorded: Sequence[_RecordingRef]) -> _RecordingRef | None:
+    """The local target's record of a Mission that landed and was reopened: it names no Mission branch (#7909).
+
+    The landing of a one-branch Mission removes ``mission_branch`` from the target's copy, and
+    ``mission reopen`` then clears ``merged_at``. Work on it goes to the target from there on,
+    also while ``--keep-worktree`` left the old branch, whose copy still names itself.
+    """
+    return next((record for record in recorded if _is_local_target_record(record) and not record.meta.get("mission_branch")), None)
+
+
+def _reopened_refusal(repo_root: Path, recorded: Sequence[_RecordingRef]) -> PlanningCheckoutMissing | None:
+    """The refusal naming the target branch of a reopened default Mission whose old Mission branch was kept (#7909)."""
+    returned = _returned_to_target(recorded)
+    if returned is None or not any(
+        (parsed := _branch_and_remote(record.refname)) is not None and _claims_default_mission(record.meta, parsed[0]) for record in recorded
+    ):
+        return None
+    return _target_branch_refusal(repo_root, returned.directory, _short_branch_name(returned.refname))
 
 
 def _unowned_landing_refusal(repo_root: Path, recorded: Sequence[_RecordingRef]) -> MissionMetadataAbsent | None:
@@ -1932,7 +2039,8 @@ def refuse_unplaced_mission(main_root: Path, mission_slug: str, *, resolver: Mis
     refusal = (
         _landed_refusal(main_root, recorded)
         or _unowned_landing_refusal(main_root, recorded)
-        or _mission_branch_refusal(recorded)
+        or _reopened_refusal(main_root, recorded)
+        or _mission_branch_refusal(main_root, recorded)
         or _planned_on_target_refusal(main_root, recorded)
     )
     if refusal is not None:
@@ -1947,6 +2055,29 @@ def refuse_unplaced_mission(main_root: Path, mission_slug: str, *, resolver: Mis
         )
     if refuse_unrecorded:
         raise MissionMetadataAbsent(mission_slug, MISSION_METADATA_UNRECORDED, _UNRECORDED_FOLDER if folder_in_root else _UNRECORDED_HANDLE)
+
+
+def missing_mission_worktree(main_root: Path, handle: str) -> PlanningCheckoutMissing | None:
+    """Why a reader found no files of the one default Mission *handle* names (#7909).
+
+    The refusal names how to restore the Mission's worktree, or, once it has landed, the branch
+    that holds its files. ``None`` when no branch records such a Mission, the handle names several, or
+    git cannot say: the reader then keeps its own not-found answer. Reads branches only, never
+    the Mission lookup, so that lookup may ask it. Every mistyped handle comes here, so the
+    Missions' own branches are read first and all others only when one of those answers.
+    """
+    try:
+        on_mission_branches = _refs_recording_mission(main_root, handle, _MINTED_BRANCH_PATTERNS)
+        refusal = _mission_branch_refusal(main_root, on_mission_branches)
+        if refusal is None or not (refusal.in_own_worktree or refusal.coordinated):
+            return None
+        recorded = _refs_recording_mission(main_root, handle)
+        if len(_recorded_missions(recorded)) != 1:
+            return None
+        landed = _landed_refusal(main_root, recorded) or _reopened_refusal(main_root, recorded)
+        return landed or (None if _unowned_landing_refusal(main_root, recorded) else refusal)
+    except PlanningWriteRefUnavailable:
+        return None
 
 
 def planning_write_ref(repo_root: Path, mission_slug: str, target_branch: str, *, resolver: MissionResolver | None = None) -> PlanningWriteRef:
@@ -1987,7 +2118,9 @@ def planning_write_ref(repo_root: Path, mission_slug: str, target_branch: str, *
     if read is None:
         claimed = _branch_claiming_mission(main_root, mission_slug)
         if claimed is not None:
-            raise PlanningCheckoutMissing(mission_slug, claimed.branch, remote=claimed.remote, coordinated=claimed.coordinated)
+            raise PlanningCheckoutMissing(
+                mission_slug, claimed.branch, remote=claimed.remote, coordinated=claimed.coordinated, worktree_restore=claimed.worktree_restore
+            )
         return PlanningWriteRef(branch=fallback, on_mission_branch=False, landed=False)
     meta, landed = read
     mission_branch = meta.get("mission_branch")

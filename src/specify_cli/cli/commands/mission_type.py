@@ -23,6 +23,7 @@ import json
 import shlex
 
 from kernel.git import GitCommandError, is_object_id, status_entries
+from specify_cli.context.mission_resolver import MissionWorktreeMissingError
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.errors import StructuredError
 from specify_cli.core.local_operator import local_actor
@@ -38,12 +39,13 @@ from specify_cli.git.destructive_guard import (
 from specify_cli.git.remote_probes import RemoteLookup, remote_branch_lookup
 from specify_cli.mission_metadata import load_meta, recorded_mid8
 from specify_cli.missions._read_path_resolver import resolve_feature_dir_for_mission
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
-from mission_runtime import MissionArtifactKind, placement_seam
+from mission_runtime import ActionContextError, MissionArtifactKind, placement_seam
 from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
@@ -195,6 +197,9 @@ def current_cmd(
         if not integrity.matches:
             console.print(f"[red]{MissionDefinitionAlteredError.error_code}:[/red] {altered_message(feature_dir / FROZEN_DEFINITION_DIRNAME, integrity)}")
 
+    except ActionContextError as exc:
+        console.print(f"[red]Error:[/red] {escape(str(exc))}", soft_wrap=True)
+        raise typer.Exit(1) from exc
     except MissionDefinitionError as exc:
         console.print(f"[red]Failed to read the Mission's recorded definition:[/red] {exc}")
         raise typer.Exit(1) from exc
@@ -431,14 +436,18 @@ def close_cmd(
     # migration, mirroring `decision.py::_resolve_repo_root_and_slug`):
     # `test_mission_close_unresolvable_handle_keeps_structured_error` /
     # `test_mission_close_ambiguous_handle_propagates_structured_error` pin
-    # that an unresolvable/ambiguous `--mission` handle here RAISES the
-    # structured `ActionContextError` from `resolve_action_context` (never a
+    # that an unresolvable/ambiguous `--mission` handle here refuses with the code of the
+    # `ActionContextError` from `resolve_action_context` (never a
     # silent "Mission not found" or a wrong-mission pick). Both `read_dir(kind)`
     # partition legs are lenient by design (`primary_feature_dir_for_mission`
     # is deliberately topology-blind; `candidate_feature_dir_for_mission`
     # never raises on an unresolvable directory) and would swallow that
     # contract, so this keeps calling the richer resolver directly.
-    feature_dir = resolve_feature_dir_for_mission(repo_root, mission_slug)
+    try:
+        feature_dir = resolve_feature_dir_for_mission(repo_root, mission_slug)
+    except ActionContextError as exc:
+        _emit_mission_error(f"[red]Error:[/red] {escape(str(exc))}", code=exc.code, json_output=json_output)
+        raise typer.Exit(1) from exc
     if not feature_dir.exists():
         _emit_mission_error(
             f"[red]Mission not found:[/red] {mission_slug}",
@@ -619,9 +628,10 @@ def _discard_mission_steps(
     target = _discard_target_branch(meta_path, lanes_manifest)
     minted = _minted_branch_for_discard(repo_root, mission_slug, target)
     _announce_discard_loss(repo_root, mission_slug, minted, lanes_manifest)
+    _announce_ignored_files(repo_root, minted or _coordination_branch_for_discard(mission_slug, mid8_value))
     _confirm_discard(mission_slug, force=force, single_branch=minted is not None)
     if minted is not None:
-        _discard_minted_single_branch(repo_root, mission_slug, minted, target, lanes_manifest)
+        _discard_minted_single_branch(repo_root, mission_slug, mid8_value, minted, target, lanes_manifest)
         return minted
     # Remove ALL worktrees BEFORE deleting their branches (#2120): a branch that
     # is checked out in a worktree cannot be `git branch -D`'d, so the prior
@@ -666,6 +676,12 @@ def _require_mission_on_checkout(repo_root: Path, mission_slug: str, meta_path: 
     """
     if meta_path.is_file():
         return
+    from mission_runtime import missing_mission_worktree
+
+    missing = missing_mission_worktree(repo_root, mission_slug)
+    if missing is not None:
+        console.print(f"[red]Error:[/red] cannot discard {mission_slug}: {missing}")
+        raise typer.Exit(1)
     console.print(
         f"[red]Error:[/red] cannot discard {mission_slug}: {meta_path} is not present on the current checkout "
         f"(branch {_current_branch(repo_root)!r}). A protected single_branch mission lives on its own minted "
@@ -689,22 +705,50 @@ def _minted_branch_for_discard(repo_root: Path, mission_slug: str, target: str) 
     return minted_mission_branch(repo_root, mission_slug, target) if target else None
 
 
-def _discard_minted_single_branch(repo_root: Path, mission_slug: str, minted: str, target: str, lanes_manifest: Any | None) -> None:
-    """Discard a protected single_branch mission: leave the minted branch, then delete it.
+def _uncommitted_worktree_files(worktree: Path, entries: Sequence[str]) -> str:
+    """Why the Mission's worktree was not removed, and what to do with the files in it."""
+    return (
+        f"its worktree {worktree} holds files that are not committed: {escape(', '.join(entries))}. "
+        "Move the ones you want to keep out of it, delete the rest, then run the same command again. Nothing was removed."
+    )
 
-    The write checkout sits ON the minted branch, and ``git branch -D`` refuses a
-    checked-out branch, so the checkout returns to the target first (refusing on a
-    dirty tree before anything destructive runs). The mission's files exist only on
+
+def _discard_minted_single_branch(repo_root: Path, mission_slug: str, mid8: str, minted: str, target: str, lanes_manifest: Any | None) -> None:
+    """Discard a one-branch Mission: leave the minted branch, then delete it.
+
+    ``git branch -D`` refuses a checked-out branch. A Mission in its own worktree
+    (#7909) loses that worktree first, through the destructive guard, and the root
+    checkout is not touched. Otherwise the root checkout sits ON the branch and
+    returns to the target first. Either refuses on uncommitted work before anything
+    destructive runs. The mission's files exist only on
     the branch being deleted, so nothing — retrospective included — is persisted to
     it, and there is no coordination worktree to tear down.
     """
-    from specify_cli.lanes.single_branch_landing import leave_mission_branch_for_discard
+    from specify_cli.coordination.teardown import remove_mission_worktree
+    from specify_cli.lanes.single_branch_landing import leave_mission_branch_for_discard, mission_worktree_holding
 
-    try:
-        leave_mission_branch_for_discard(repo_root, minted, target)
-    except RuntimeError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
-        raise typer.Exit(1) from exc
+    worktree = mission_worktree_holding(repo_root, minted)
+    if worktree is not None:
+        try:
+            remove_mission_worktree(repo_root, mission_slug, mid8)
+        except DestructiveOpRefused as refusal:
+            if not refusal.dirty_entries:
+                raise
+            console.print(
+                f"[red]Error:[/red] cannot discard {mission_slug}: {_uncommitted_worktree_files(worktree, refusal.dirty_entries)}",
+                soft_wrap=True,
+            )
+            raise typer.Exit(1) from refusal
+        except RuntimeError as exc:
+            console.print(f"[red]Error:[/red] cannot discard {mission_slug}: {exc}. Nothing was removed.")
+            raise typer.Exit(1) from exc
+        console.print(f"  Removed the Mission's worktree {worktree}")
+    else:
+        try:
+            leave_mission_branch_for_discard(repo_root, minted, target)
+        except RuntimeError as exc:
+            console.print(f"[red]Error:[/red] {exc}")
+            raise typer.Exit(1) from exc
     if lanes_manifest is not None:
         _discard_lanes(repo_root, lanes_manifest)
         _delete_discarded_mission_branch(repo_root, lanes_manifest)
@@ -1013,6 +1057,22 @@ def _announce_discard_loss(repo_root: Path, mission_slug: str, minted: str | Non
         console.print(f"  Branch {branch} (tip {tip[:12]}){note}")
 
 
+def _coordination_branch_for_discard(mission_slug: str, mid8: str) -> str | None:
+    from specify_cli.coordination.workspace import CoordinationWorkspace
+
+    return CoordinationWorkspace.branch_name(mission_slug, mid8) if mid8 else None
+
+
+def _announce_ignored_files(repo_root: Path, branch: str | None) -> None:
+    """Name the ignored files that go with the worktree holding the Mission's *branch* (#7909), before the confirmation."""
+    from specify_cli.lanes.single_branch_landing import ignored_files_notice, mission_worktree_holding
+
+    worktree = mission_worktree_holding(repo_root, branch) if branch is not None else None
+    notice = ignored_files_notice(worktree) if worktree is not None else None
+    if notice is not None:
+        console.print(f"  {notice}", markup=False, soft_wrap=True)
+
+
 def _confirm_discard(mission_slug: str, *, force: bool, single_branch: bool = False) -> None:
     if force:
         return
@@ -1158,11 +1218,13 @@ def _teardown_coordination_worktree(
     # shared machine-contract helper rather than left to crash with a raw
     # traceback; no partial teardown (the abort runs before any mutation).
     from specify_cli.coordination.teardown import (
+        CoordTeardownKeptOnlyCopy,
         ProjectionTeardownAbort,
         teardown_coordination_topology,
     )
     from specify_cli.coordination.workspace import CoordinationWorkspace
     from specify_cli.lanes.branch_naming import coord_mission_dir_name
+    from specify_cli.retrospective.writer import resolve_retrospective_home
 
     try:
         teardown_coordination_topology(
@@ -1171,9 +1233,19 @@ def _teardown_coordination_worktree(
             mid8_value,
             provenance_kind=provenance_kind,
             destination_ref=destination_ref,
+            # A discarded Mission that never reached the user's branch has no lasting home for the
+            # record: its files go with its branch (#7909), as a one-branch Mission's do.
+            persist=provenance_kind != "runtime_abandoned" or resolve_retrospective_home(repo_root, mission_slug).is_dir(),
         )
     except ProjectionTeardownAbort as exc:
         _emit_mission_error(f"[red]Error:[/red] {exc}", code=exc.error_code, json_output=quiet)
+        raise typer.Exit(1) from exc
+    except CoordTeardownKeptOnlyCopy as exc:
+        _emit_mission_error(
+            f"[red]Error:[/red] cannot close {mission_slug}: {_uncommitted_worktree_files(exc.worktree_path, exc.kept_files)}",
+            code=exc.error_code,
+            json_output=quiet,
+        )
         raise typer.Exit(1) from exc
     if quiet:
         # ``--json`` mode (FR-013): the caller emits a single structured
@@ -1340,6 +1412,9 @@ def _resolve_mission_handle(repo_root: Path, handle: str) -> _ResolvedMissionHan
 
     try:
         resolved = resolve_mission(handle, repo_root)
+    except MissionWorktreeMissingError:
+        # #7909: the Mission exists and the refusal names what brings its files back.
+        raise
     except AmbiguousHandleError as exc:
         # Re-raise as the canonical structured selector error (no silent fallback).
         raise MissionSelectorAmbiguous(
@@ -1426,7 +1501,7 @@ def _emit_mission_error(message: str, *, code: str, json_output: bool) -> None:
     if json_output:
         console.emit_json(json_error(code, Text.from_markup(message).plain))
     else:
-        console.print(message)
+        console.print(message, soft_wrap=True)  # a wrapped line would break a printed command
 
 
 def _emit_selector_error(exc: Exception, *, json_output: bool = False) -> None:
@@ -1485,6 +1560,9 @@ def cancel_cmd(
         resolved = _resolve_mission_handle(repo_root, handle)
     except MissionSelectorAmbiguous as exc:
         _emit_selector_error(exc, json_output=json_output)
+        raise typer.Exit(1) from exc
+    except MissionWorktreeMissingError as exc:
+        _emit_mission_error(f"[red]Error:[/red] {escape(str(exc))}", code=exc.error_code, json_output=json_output)
         raise typer.Exit(1) from exc
     slug = resolved.mission_slug
     if has_active_consolidation(repo_root, resolved.mission_id):
@@ -1559,6 +1637,9 @@ def reopen_cmd(
         resolved = _resolve_mission_handle(repo_root, handle)
     except MissionSelectorAmbiguous as exc:
         _emit_selector_error(exc, json_output=json_output)
+        raise typer.Exit(1) from exc
+    except MissionWorktreeMissingError as exc:
+        _emit_mission_error(f"[red]Error:[/red] {escape(str(exc))}", code=exc.error_code, json_output=json_output)
         raise typer.Exit(1) from exc
 
     # Fail-closed predicate (a): meta.json absent / corrupt (no resolvable mission_id).
@@ -1736,6 +1817,9 @@ def follow_up_cmd(
         resolved = _resolve_mission_handle(repo_root, handle)
     except MissionSelectorAmbiguous as exc:
         _emit_selector_error(exc, json_output=json_output)
+        raise typer.Exit(1) from exc
+    except MissionWorktreeMissingError as exc:
+        _emit_mission_error(f"[red]Error:[/red] {escape(str(exc))}", code=exc.error_code, json_output=json_output)
         raise typer.Exit(1) from exc
 
     if not resolved.mission_id:

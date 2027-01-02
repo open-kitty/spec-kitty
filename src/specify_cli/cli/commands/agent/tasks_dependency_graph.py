@@ -339,9 +339,8 @@ def _dependent_rebase_lines(
     printing a command.
     """
     if dep_workspace.resolution_kind == MISSION_BRANCH_CHECKOUT_KIND:
-        # #7860: a default Mission's planning lane works on its Mission branch, in the checkout
-        # holding it; it has no lane worktree of its own to rebase.
-        return [f"     {dep}: planning-lane workspace on {dep_workspace.planning_branch_label} ({dep_workspace.worktree_path}) — no rebase needed"]
+        # #7860, #7909: worked in the checkout holding the Mission branch; no lane worktree to rebase.
+        return [f"     {dep}: works on {dep_workspace.planning_branch_label} ({dep_workspace.worktree_path}) — no rebase needed"]
     if dep_workspace.branch_name is None:
         # Planning-lane WP: operates in the repository root checkout, no worktree
         # to rebase. The planning workspace is up to date with the target branch.

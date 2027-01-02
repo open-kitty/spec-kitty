@@ -79,7 +79,7 @@ def test_create_rollback_is_not_refused_by_a_coordination_only_ledger(tmp_path: 
             mission_slug_formatted=fixture.mission_dir_name,
             mid8=fixture.mid8,
             coordination_branch=fixture.coordination_branch,
-            coordination_branch_created=True,
+            coordination_branch_created=False,
         )
     )
 

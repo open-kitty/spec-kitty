@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import subprocess
+
 import pytest
 
 from specify_cli.lanes.compute import PLANNING_LANE_ID
@@ -30,7 +32,7 @@ from specify_cli.workspace.context import (
     save_context,
 )
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.git_repo]
 
 MISSION_SLUG = "001-feature"
 
@@ -38,6 +40,7 @@ MISSION_SLUG = "001-feature"
 @pytest.fixture
 def kittify_project(tmp_path: Path) -> Path:
     (tmp_path / ".kittify" / "workspaces").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     return tmp_path
 
 

@@ -139,7 +139,7 @@ def test_pre_mutation_safety_preflight_refuses_before_coord_worktree_check(tmp_p
     fixture = make_fork_fixture(tmp_path, "ledger_only_on_coordination", MissionTopology.COORD)
     from types import SimpleNamespace
 
-    lanes_manifest = SimpleNamespace(lanes=[])
+    lanes_manifest = SimpleNamespace(mission_slug=fixture.mission_dir_name, target_branch=fixture.target_branch, lanes=[])
 
     with (
         patch.object(entry_preflight, "assert_checkout_on_target"),

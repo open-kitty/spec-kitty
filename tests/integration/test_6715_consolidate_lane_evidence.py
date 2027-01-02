@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from tests._meta_write_support import accept_before_consolidate
+from tests._support.mission_layout import checkout_of
 from tests._support.mission_definition import supply_mission_types
 
 # Each case drives ~50 real CLI calls over four work packages; the default 240 s budget is too
@@ -134,11 +135,11 @@ def setup_mission(tmp_path: Path, topology: str, *, planning_glob: str = "resear
 
 
 def _workspace_for(mission: _Mission, wp: str) -> Path:
-    """The checkout a WP's implementation is committed in: its lane worktree, or the repository root for the planning lane."""
+    """The checkout a WP's implementation is committed in: its lane worktree, or the checkout holding the Mission for the planning lane."""
     manifest = json.loads((mission.feature_dir / "lanes.json").read_text(encoding="utf-8"))
     lane_id = next(lane["lane_id"] for lane in manifest["lanes"] if wp in lane["wp_ids"])
     worktree = mission.repo / ".worktrees" / f"{mission.slug}-{lane_id}"
-    return worktree if worktree.is_dir() else mission.repo
+    return worktree if worktree.is_dir() else checkout_of(mission.repo, mission.slug)
 
 
 def _commit_owned(mission: _Mission, wp: str, relpath: str) -> None:
@@ -165,7 +166,7 @@ def drive(mission: _Mission, wp: str, subtask: str, *, implementer: str, reviewe
     _sk(mission, "agent", "tasks", "move-task", wp, "--to", "for_review", "--agent", implementer, "--note", "done", "--force", "--mission", slug, check=True)
     _sk(mission, "agent", "action", "review", wp, "--agent", reviewer, "--mission", slug, check=True)
     _sk(mission, "agent", "tasks", "move-task", wp, "--to", "approved", "--agent", reviewer, "--note", "lgtm", "--force", "--mission", slug, check=True)
-    _commit_specs(mission.repo)
+    _commit_specs(checkout_of(mission.repo, slug))
 
 
 def lanes_of(mission: _Mission) -> dict[str, str]:

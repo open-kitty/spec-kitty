@@ -128,6 +128,9 @@ class MissionCreationResult:
     #: S7 #7282 IC-13: set when the create replaced an implicit target that was
     #: another Mission's branch (``None`` otherwise).
     target_replacement: TargetReplacement | None = None
+    #: The checkout that holds the Mission's files: its own worktree for a default create
+    #: (#7909), else the checkout the create wrote in.
+    mission_checkout: Path | None = None
 
 
 # Report the façade as home, as before #5634 (tracebacks, repr, pickling). Set

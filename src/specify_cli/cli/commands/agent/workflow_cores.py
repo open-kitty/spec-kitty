@@ -190,6 +190,13 @@ def shared_artifact_guidance(workspace: ResolvedWorkspace, repo_root: Path, miss
     Mission lands, its planning artifacts are on the Mission branch, not in the
     repository root checkout).
     """
+    from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND
+
+    if workspace.resolution_kind == MISSION_BRANCH_CHECKOUT_KIND:
+        return [
+            "📚 PLANNING ARTIFACTS:",
+            f"   Spec, plan and tasks are in this checkout: {workspace.worktree_path}/kitty-specs/{mission_slug}/",
+        ]
     if workspace.lane_id:
         return [
             "📚 SHARED MISSION ARTIFACTS:",

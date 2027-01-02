@@ -460,7 +460,7 @@ _PRE_REVIEW_NO_CHANGED_FILES_REASON = "no changed files detected for this WP —
 #: from the empty-diff short-circuit, so a planning-lane WP with uncommitted
 #: deliverables keeps today's dispatch behaviour.
 _PRE_REVIEW_PLANNING_LANE_REASON = (
-    "planning-lane WP — committed diff not inspected (a planning_artifact WP commits in the repository root checkout, "
+    "planning-lane WP — committed diff not inspected (a planning_artifact WP commits in a shared checkout, "
     "on the branch the gate diffs against, so no workspace diff exists)"
 )
 

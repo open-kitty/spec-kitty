@@ -400,7 +400,7 @@ def _ft_apply_writes(st: _FinalizeState) -> None:
         try:
             compute_and_write_lanes(
                 st.primary_feature_dir,
-                st.main_repo_root,
+                st.primary_feature_dir.parent.parent,
                 st.mission_slug,
                 wp_manifests,
                 st.dependencies_map,

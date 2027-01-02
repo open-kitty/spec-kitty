@@ -51,6 +51,7 @@ from specify_cli.core.paths import read_target_branch_from_meta
 
 from specify_cli.cli.commands.agent.unrecorded_rows import note_unrecorded_rows
 from specify_cli.cli.commands.agent.mission_branch_context import (
+    MissionCheckout,
     _inject_branch_contract,
     resolve_planning_checkout_verdict,
 )
@@ -374,6 +375,7 @@ def _enforce_spec_gate(
     target_branch: str,
     current_branch: str,
     expected_checkout_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
     json_output: bool,
 ) -> bool:
     """Issue #846 entry gate: spec must exist + be committed + substantive.
@@ -390,6 +392,7 @@ def _enforce_spec_gate(
         target_branch=target_branch,
         current_branch=current_branch,
         expected_checkout_branch=expected_checkout_branch,
+        mission_checkout=mission_checkout,
     )
     if outcome is None:
         return False
@@ -411,6 +414,7 @@ def _evaluate_spec_gate(
     target_branch: str,
     current_branch: str,
     expected_checkout_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
 ) -> tuple[SetupPlanLocalOutcome | None, str | None]:
     """Build, but do not report, the authoritative local spec-gate result."""
     if not spec_file.exists():
@@ -474,6 +478,7 @@ def _evaluate_spec_gate(
         target_branch=target_branch,
         current_branch=current_branch,
         expected_checkout_branch=expected_checkout_branch,
+        mission_checkout=mission_checkout,
     )
     return (
         SetupPlanLocalOutcome(rendered_payload, 0, "blocked"),
@@ -1062,6 +1067,7 @@ def _build_setup_plan_result(
     target_branch: str,
     current_branch: str,
     expected_checkout_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
     plan_scaffold_only: bool = False,
     requirement_id_warnings: Sequence[Mapping[str, object]] = (),
 ) -> SetupPlanLocalOutcome:
@@ -1114,6 +1120,7 @@ def _build_setup_plan_result(
         target_branch=target_branch,
         current_branch=current_branch,
         expected_checkout_branch=expected_checkout_branch,
+        mission_checkout=mission_checkout,
     )
     render_kind: Literal["success", "scaffold", "blocked", "error"] = "scaffold" if plan_scaffold_only else "success" if plan_is_substantive else "blocked"
     return SetupPlanLocalOutcome(result, 0, render_kind)
@@ -1133,6 +1140,7 @@ def _emit_setup_plan_result(
     target_branch: str,
     current_branch: str,
     expected_checkout_branch: str | None = None,
+    mission_checkout: MissionCheckout | None = None,
     json_output: bool,
     plan_scaffold_only: bool = False,
     owned: OwnedCheckout | None = None,
@@ -1153,6 +1161,7 @@ def _emit_setup_plan_result(
         target_branch=target_branch,
         current_branch=current_branch,
         expected_checkout_branch=expected_checkout_branch,
+        mission_checkout=mission_checkout,
         plan_scaffold_only=plan_scaffold_only,
         requirement_id_warnings=requirement_id_warnings,
     )
@@ -1351,6 +1360,7 @@ def setup_plan(
         )
         current_branch = verdict.current_branch
         expected_checkout_branch = verdict.expected_checkout_branch
+        mission_checkout = verdict.mission_checkout
         contract_target_branch = verdict.target_branch
 
         if _enforce_spec_gate(
@@ -1361,6 +1371,7 @@ def setup_plan(
             target_branch=contract_target_branch,
             current_branch=current_branch,
             expected_checkout_branch=expected_checkout_branch,
+            mission_checkout=mission_checkout,
             json_output=json_output,
         ):
             return
@@ -1406,6 +1417,7 @@ def setup_plan(
             target_branch=contract_target_branch,
             current_branch=current_branch,
             expected_checkout_branch=expected_checkout_branch,
+            mission_checkout=mission_checkout,
             json_output=json_output,
             plan_scaffold_only=plan_scaffold_only,
             owned=owned,

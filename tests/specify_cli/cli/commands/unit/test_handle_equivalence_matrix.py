@@ -947,51 +947,36 @@ def test_mission_close_discard_removes_lane_branch_and_worktree_across_handles(r
 
 
 def test_mission_close_unresolvable_handle_keeps_structured_error(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Unresolvable handles keep the established structured error contract
-    (ActionContextError from resolve_action_context) — re-keying happens only
-    after a successful dir resolution and must not soften or reroute it."""
+    """An unresolvable handle is refused by the resolver's own code, without a traceback:
+    re-keying happens only after a successful dir resolution and must not soften or reroute it."""
     from typer.testing import CliRunner
 
-    from mission_runtime import ActionContextError
     from specify_cli.cli.commands import mission_type
 
     monkeypatch.chdir(repo)
-    with pytest.raises(ActionContextError, match="no-such-mission"):
-        CliRunner().invoke(
-            mission_type.app,
-            ["close", "--mission", "no-such-mission", "--discard", "--force"],
-            catch_exceptions=False,
-        )
+    command = ["close", "--mission", "no-such-mission", "--discard", "--force", "--json"]
+    refused = CliRunner().invoke(mission_type.app, command, catch_exceptions=False)
+
+    assert refused.exit_code == 1
+    assert "no-such-mission" in refused.stdout and "mission_not_found" not in refused.stdout, refused.stdout
 
 
 def test_mission_close_ambiguous_handle_propagates_structured_error(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """C-CTX-4: an ambiguous numeric-prefix handle raises a structured ambiguity
-    error carrying MISSION_AMBIGUOUS_SELECTOR — never a silent pick of one
+    """C-CTX-4: an ambiguous numeric-prefix handle is refused with MISSION_AMBIGUOUS_SELECTOR — never a silent pick of one
     candidate to discard (deleting branches/worktrees of the WRONG mission).
 
-    Mission 01KVGCE8 / FR-005: the ``mission close`` path resolves through the
-    ``mission_runtime`` boundary (``resolve_action_context``), which now
-    translates the raw ``MissionSelectorAmbiguous`` into an
-    ``ActionContextError`` carrying the same ``MISSION_AMBIGUOUS_SELECTOR``
-    code. Either form satisfies the no-silent-pick guarantee; assert on the
-    stable code rather than the exact exception class.
+    Mission 01KVGCE8 / FR-005: assert on the stable code the user sees.
     """
     from typer.testing import CliRunner
 
-    from mission_runtime import ActionContextError
     from specify_cli.cli.commands import mission_type
-    from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous
 
     _seed_mission(repo, slug="083-rival-mission", mission_id="01KTZYXW0000000000000000GH")
     monkeypatch.chdir(repo)
-    with pytest.raises((MissionSelectorAmbiguous, ActionContextError)) as excinfo:
-        CliRunner().invoke(
-            mission_type.app,
-            ["close", "--mission", "083", "--discard", "--force"],
-            catch_exceptions=False,
-        )
-    code = getattr(excinfo.value, "code", None) or getattr(excinfo.value, "error_code", None)
-    assert code == "MISSION_AMBIGUOUS_SELECTOR", f"ambiguous handle must surface MISSION_AMBIGUOUS_SELECTOR, got {code!r} from {type(excinfo.value).__name__}"
+    refused = CliRunner().invoke(mission_type.app, ["close", "--mission", "083", "--discard", "--force", "--json"], catch_exceptions=False)
+
+    assert refused.exit_code == 1
+    assert "MISSION_AMBIGUOUS_SELECTOR" in refused.stdout, refused.stdout
 
 
 # ---------------------------------------------------------------------------

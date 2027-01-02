@@ -56,12 +56,15 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from kernel.git import GitCommandError, is_tracked, run_git, tracked_paths
 from mission_runtime import MissionResolver
 from specify_cli.lanes.branch_naming import human_slug_for_own_mid8, resolve_mid8, strip_numeric_prefix
 from specify_cli.mission_metadata import load_meta
+
+if TYPE_CHECKING:
+    from mission_runtime import PlanningCheckoutMissing
 
 _logger = logging.getLogger(__name__)
 
@@ -107,6 +110,19 @@ def mission_not_found_message(handle: str) -> str:
     (Sonar S1192); the *handle* is inserted verbatim.
     """
     return MISSION_NOT_FOUND_MESSAGE.format(handle=handle)
+
+
+def mission_lookup_refusal(repo_root: Path, handle: str) -> str:
+    """Why a command found no files for *handle*: the Mission's own worktree is gone (#7909), or no such Mission.
+
+    The first names the command that brings the worktree back; the second is
+    :func:`mission_not_found_message`.
+    """
+    from mission_runtime import missing_mission_worktree
+    from specify_cli.core.paths import get_main_repo_root
+
+    missing = missing_mission_worktree(get_main_repo_root(repo_root), handle)
+    return mission_not_found_message(handle) if missing is None else str(missing)
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +245,15 @@ class MissionNotFoundError(Exception):
         )
 
 
+class MissionWorktreeMissingError(MissionNotFoundError):
+    """A lookup of a default Mission whose branch exists while its own worktree does not (#7909); names the restoring command."""
+
+    def __init__(self, handle: str, source: PlanningCheckoutMissing) -> None:
+        super().__init__(handle)
+        self.error_code = source.error_code
+        self.args = (str(source),)
+
+
 # ---------------------------------------------------------------------------
 # Internal: index construction
 # ---------------------------------------------------------------------------
@@ -300,6 +325,25 @@ def iter_kitty_specs_children(repo_root: Path) -> list[Path]:
         if is_dir:
             children.append(entry)
     return children
+
+
+def iter_mission_folders(repo_root: Path) -> list[Path]:
+    """Every folder :func:`iter_kitty_specs_children` walks, plus each Mission only its own worktree holds (#7909), by name.
+
+    For a survey of the project's Missions. A caller that repairs or writes the repository root
+    checkout's own files uses the raw walk.
+    """
+    children = iter_kitty_specs_children(repo_root)
+    return sorted([*children, *mission_folders_off_root(repo_root)], key=lambda folder: folder.name)
+
+
+def mission_folders_off_root(repo_root: Path) -> list[Path]:
+    """The folder of each Mission the repository root checkout has none of: only its own worktree holds it (#7909)."""
+    from specify_cli.missions._read_path_resolver import coord_worktree_mission_names
+
+    entries = [repo_root / KITTY_SPECS_DIR / name for name in coord_worktree_mission_names(repo_root)]
+    held = [_topic_holder_or(repo_root, entry) for entry in entries if not entry.exists()]
+    return [folder for folder in held if folder.is_dir()]
 
 
 _MISSION_MARKER_FILES = ("spec.md", "meta.json")
@@ -1075,6 +1119,15 @@ def _with_explicit_holder(resolved: ResolvedMission, repo_root: Path) -> Resolve
     return resolved if held is None else replace(resolved, feature_dir=held)
 
 
+def _refuse_missing_mission_worktree(handle: str, repo_root: Path) -> None:
+    """Raise :class:`MissionWorktreeMissingError` when *handle* names a default Mission whose own worktree is gone (#7909)."""
+    from mission_runtime import missing_mission_worktree
+
+    missing = missing_mission_worktree(repo_root, handle)
+    if missing is not None:
+        raise MissionWorktreeMissingError(handle, missing)
+
+
 def _resolve_root_less_explicit(handle: str, repo_root: Path) -> ResolvedMission:
     """The lookup miss path for a covered explicit Mission with no root copy (#7980, C1).
 
@@ -1087,6 +1140,7 @@ def _resolve_root_less_explicit(handle: str, repo_root: Path) -> ResolvedMission
 
     match = root_less_match(repo_root, handle)
     if match is None:
+        _refuse_missing_mission_worktree(handle, repo_root)
         raise MissionNotFoundError(handle)
     dir_name, verdict = match
     if verdict.kind is HolderKind.HELD and verdict.held_dir is not None:

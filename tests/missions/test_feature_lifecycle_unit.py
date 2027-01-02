@@ -218,7 +218,8 @@ def test_merge_command_auto_retry_logic(
     mock_locate.return_value = repo_root
     mock_get_branch.return_value = "main"  # Not a feature branch
     mock_find_feature_worktree.return_value = latest_worktree
-    mock_subprocess.return_value = MagicMock(returncode=0, stdout="", stderr="")
+    # The lookup of an unknown handle lists the Mission branches (#7909), which reads bytes.
+    mock_subprocess.side_effect = lambda argv, *_a, **_k: MagicMock(returncode=0, stdout=b"" if "for-each-ref" in argv else "", stderr="")
 
     from specify_cli.cli.commands.agent.mission import merge_feature
 

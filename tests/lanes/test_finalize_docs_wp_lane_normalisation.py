@@ -123,8 +123,8 @@ def make_mission(tmp_path: Path, wps: Sequence[WorkPackage]) -> Mission:
         mission="software-dev",
     )
     _write_wps(result.feature_dir, result.mission_slug, wps)
-    git(root, "add", "kitty-specs")
-    git(root, "commit", "-qm", "tasks")
+    git(result.feature_dir, "add", ".")
+    git(result.feature_dir, "commit", "-qm", "tasks")
     meta = json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8"))
     return Mission(root=root, slug=result.mission_slug, topic=str(meta.get("mission_branch") or ""), root_mission_dir=result.feature_dir)
 

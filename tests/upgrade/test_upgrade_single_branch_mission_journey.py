@@ -34,6 +34,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests._support.mission_layout import mission_dir_of, move_to_root
 from tests._meta_write_support import record_fixture_acceptance
 from tests._support.mission_definition import supply_mission_types
 from tests._support.status_seed import status_rows
@@ -115,6 +116,7 @@ def _create_default_mission(root: Path) -> str:
     assert created.returncode == 0, created.stdout + created.stderr
     payload = json.loads(created.stdout[created.stdout.index("{") :])
     assert payload["topology"] == "single_branch"
+    move_to_root(root, str(payload["mission_slug"]))  # the refusal this file tests is for a root checkout on the Mission branch
     assert _git(root, "branch", "--show-current") == payload["mission_branch"]
     return str(payload["mission_slug"])
 
@@ -170,7 +172,7 @@ def test_the_printed_recovery_gets_a_planning_phase_mission_through_the_gate_to_
     assert _schema(project) == 3
     _ok(_mission_command(project, slug))
 
-    mission_dir = project / "kitty-specs" / slug
+    mission_dir = mission_dir_of(project, slug)
     (mission_dir / "spec.md").write_text(_SPEC, encoding="utf-8")
     _git(project, "add", "-A")
     _git(project, "commit", "-q", "-m", "spec")

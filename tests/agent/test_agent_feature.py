@@ -12,6 +12,7 @@ import pytest
 from typer.testing import CliRunner
 
 
+from tests._support.mission_layout import mission_dir_of
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, supply_mission_types, write_definition
 from tests._support.served_rows import state_created_ledger
 from specify_cli.cli.commands.agent.mission import CommitToBranchResult, app
@@ -28,10 +29,10 @@ _ULID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 def _sole_mission_identity(repo: Path) -> tuple[str, str]:
     """``(mission_id, mid8)`` of the one mission the create minted (the real mint).
 
-    The mission directory is the only entry under ``kitty-specs/``; its ``meta.json``
+    The mission directory is the only one in the Mission's own worktree; its ``meta.json``
     carries the ULID ``mission_id`` whose first 8 characters name the directory.
     """
-    [feature_dir] = list((repo / "kitty-specs").iterdir())
+    [feature_dir] = [meta.parent for meta in (repo / ".worktrees").glob("*/kitty-specs/*/meta.json")]
     mission_id = str(json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))["mission_id"])
     assert _ULID_RE.match(mission_id), mission_id
     return mission_id, mission_id[:8]
@@ -355,8 +356,8 @@ class TestCreateFeatureCommand:
         assert output["mission_slug"] == f"test-feature-{mid8}"
         assert "feature_dir" in output
         # #7276/#7282 (ADR 2026-11-06-3): a default create mints the Mission topic
-        # branch and checks it out in the write checkout; the target stays main.
-        assert output["current_branch"] == f"kitty/mission-test-feature-{mid8}"
+        # branch, checked out in the Mission's own worktree (#7909); the target stays main.
+        assert output["current_branch"] == "main"
         assert output["mission_branch"] == f"kitty/mission-test-feature-{mid8}"
         assert output["topology"] == "single_branch"
         assert output["topology_source"] == "default"
@@ -371,7 +372,7 @@ class TestCreateFeatureCommand:
         assert "origin_binding" not in output  # retired with the tracker integration (ADR 2026-12-17-1)
 
         # Verify feature directory was created
-        feature_dir = tmp_path / "kitty-specs" / f"test-feature-{mid8}"
+        feature_dir = mission_dir_of(tmp_path, f"test-feature-{mid8}")
         assert feature_dir.exists()
         assert (feature_dir / "spec.md").exists()
 

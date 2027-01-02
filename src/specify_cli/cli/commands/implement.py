@@ -141,7 +141,7 @@ def _json_safe_output(func: Callable[..., Any]) -> Callable[..., Any]:
 def _complete_validate_step(tracker: StepTracker, lane: Any) -> None:
     """Complete the ``validate`` tracker step with the selected lane."""
     if lane is None:
-        tracker.complete("validate", "Execution: repository root planning workspace")
+        tracker.complete("validate", "Execution: shared checkout, no lane worktree")
     else:
         tracker.complete("validate", f"Lane: {lane.lane_id}")
 
@@ -308,7 +308,7 @@ def _report_workspace_created(tracker: StepTracker, result: Any, workspace_path:
     if result.mission_branch:
         console.print(f"[cyan]→ Mission branch: {result.mission_branch}[/cyan]")
     if _in_mission_branch_checkout(result):
-        console.print(f"[cyan]→ Workspace contract: planning workspace on {mission_branch_label(result.branch_name, follows_holder=result.follows_holder)}[/cyan]")
+        console.print(f"[cyan]→ Workspace contract: shared checkout of {mission_branch_label(result.branch_name, follows_holder=result.follows_holder)}[/cyan]")
     elif result.branch_name:
         console.print(f"[cyan]→ Lane branch: {result.branch_name}[/cyan]")
     else:
@@ -316,22 +316,22 @@ def _report_workspace_created(tracker: StepTracker, result: Any, workspace_path:
 
 
 def _in_mission_branch_checkout(result: Any) -> bool:
-    """Whether *result* is a default Mission's planning workspace on its Mission branch (#7860)."""
+    """Whether *result* is the checkout holding a default Mission's branch (#7860, #7909)."""
     return getattr(result, "resolution_kind", None) == MISSION_BRANCH_CHECKOUT_KIND
 
 
 def _print_mission_branch_checkout_banner(result: Any, workspace_path: Path) -> None:
-    """The "workspace ready" banner of a default Mission's planning WP (#7860, FR-002, contract C1)."""
-    console.print("\n[bold green]✓ Planning workspace ready[/bold green]")
+    """The "workspace ready" banner of a WP worked in the checkout holding its Mission's branch (#7860, FR-002, contract C1)."""
+    console.print("\n[bold green]✓ Workspace ready[/bold green]")
     console.print()
     console.print(_BANNER_OPEN + "=" * 72 + _BANNER_CLOSE)
     label = mission_branch_label(result.branch_name, follows_holder=result.follows_holder)
-    console.print(_BANNER_OPEN + f"Planning-artifact work for this WP is committed on {label}" + _BANNER_CLOSE)
+    console.print(_BANNER_OPEN + f"Work for this WP is committed on {label}" + _BANNER_CLOSE)
     console.print(_BANNER_OPEN + "=" * 72 + _BANNER_CLOSE)
     console.print()
     console.print(f"  [bold]cd {workspace_path}[/bold]")
     console.print()
-    console.print("[dim]Commit your planning-artifact changes there; `spec-kitty consolidate` lands them on the target branch.[/dim]")
+    console.print("[dim]Commit your changes there; `spec-kitty consolidate` lands them on the target branch.[/dim]")
 
 
 def _print_workspace_ready_banner(result: Any, workspace_path: Path, lane_test_invocation: _InvocationOutcome = None) -> None:
