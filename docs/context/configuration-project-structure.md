@@ -50,7 +50,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | Holds the Git worktrees a Mission's execution lanes use: one lane worktree per lane (`.worktrees/<slug>-lane-<id>`) and, for a coordination topology, the coordination worktree (`<Mission directory>-coord`). A `single_branch` Mission has no lane worktree: its work packages run in the write checkout. |
+| **Definition** | Holds the Git worktrees of Missions. A Mission created without `--topology` has its own worktree, `<Mission directory>-coord`, from create until it lands: its files are there, and it becomes the coordination worktree when the Mission is settled with lanes. An explicit coordination topology has the same worktree. Each code lane adds `.worktrees/<slug>-lane-<id>`. A `single_branch` Mission has no lane worktree: its work packages run in the [write checkout](./topology.md#write-checkout). |
 | **Context** | Configuration & Project Structure |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |

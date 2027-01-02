@@ -113,7 +113,7 @@ The refusal prints the right command for the way your branch is checked out. Use
 
 | Your case | What the refusal prints |
 |---|---|
-| A lane with its own worktree | `git -C <lane-worktree> reset --keep <verified-tip>` |
+| A lane, or a Mission branch, with its own worktree | `git -C <worktree> reset --keep <verified-tip>` |
 | A Mission without lanes (`single_branch`), Mission branch checked out in the repository root | `git switch <target>` and then `git branch -f <mission-branch> <verified-tip>` |
 | The same, but another worktree already holds the target branch | `git reset --keep <verified-tip>` |
 | The work branch is not checked out anywhere | `git branch -f <work-branch> <verified-tip>` |

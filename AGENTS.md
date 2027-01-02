@@ -461,8 +461,8 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   There is no `-WP##` fallback.
 - **`single_branch` has no lanes** ([topology glossary](docs/context/topology.md)). Its
   `lanes.json` is a one-lane repo-root manifest (`lane-planning`). Its WPs run
-  sequentially in the *write checkout* (the repository root checkout, or a
-  validated owned checkout), stamped `execution_mode: direct_repo`. There is no lane
+  sequentially in the *write checkout* (the checkout holding the Mission branch: a default
+  Mission's own worktree, else the repository root checkout, or a validated owned checkout), stamped `execution_mode: direct_repo`. There is no lane
   worktree and no dependency merge. `implement` refuses with
   `WRITE_CHECKOUT_WRONG_BRANCH`, `WRITE_CHECKOUT_OCCUPIED` (another WP is
   `in_progress` in the same write checkout, for a mission whose write branch is
@@ -472,20 +472,27 @@ Follow [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for releases. A release is
   detached HEAD -- still counts on every branch, #5550) or `WRITE_CHECKOUT_DIRTY` (a resume is exempt), all in
   `src/specify_cli/lanes/implement_support.py`.
 - **Create-time topology (size default, ADR `2026-11-06-3`).** `agent mission create`
-  without `--topology` mints exactly one Mission topic branch on every target and no
-  worktree, and records `topology: single_branch`, `topology_source: default`,
-  `topology_settled: false` (plus `create_return_branch`). The first `finalize-tasks`
-  settles the topology once, by size (`lanes/topology_settlement.py`): at most two WPs, or at
+  without `--topology` mints exactly one Mission topic branch on every target and checks it
+  out in a worktree of its own, `.worktrees/<slug>-<mid8>-coord`
+  (`core/mission_creation_own_worktree.py`, #7909, Amendment 2027-01-02): the Mission's files
+  are written and committed there, and the repository root checkout keeps its branch, commit,
+  index and files until the landing. It records `topology: single_branch`,
+  `topology_source: default`, `topology_settled: false`. Which checkout holds the Mission is read
+  from git (the checkout of the Mission branch); there is no `meta.json` key for it, and create no
+  longer writes `create_return_branch`. A Mission whose topic
+  branch the repository root checkout holds (created by release 4.0.0) keeps working there. The
+  first `finalize-tasks` settles the topology once, by size (`lanes/topology_settlement.py`): at most two WPs, or at
   most one code lane, stays `single_branch`; otherwise `lanes_with_coord`, on protected and
   unprotected targets alike, with the topic branch as its coordination branch (the
-  coordination branch shares the Mission branch's name). `--validate-only` only previews;
+  coordination branch shares the Mission branch's name) and that worktree as its coordination
+  worktree. `--validate-only` only previews;
   a later finalize failure undoes the settlement; refusals are `WRITE_CHECKOUT_OCCUPIED`,
   `WRITE_CHECKOUT_DIRTY` and `TOPOLOGY_SETTLEMENT_REFUSED`. Until the landing, a default
   Mission's PRIMARY-partition artifacts live on the topic branch; once `consolidate` records
   the landing, the placement seam resolves them on `target_branch`. Before a default Mission
   lands, its planning lane writes to the Mission branch too (#7860, `mission_runtime.planning_write_ref`,
-  the one write-branch rule): `implement` names the checkout holding that branch (the coordination
-  worktree once settled, resolution kind `mission_branch_checkout`), the claim base is recorded there,
+  the one write-branch rule): `implement` names the checkout holding that branch (the Mission's own worktree, resolution kind
+  `mission_branch_checkout`), the claim base is recorded there,
   and a Mission branch no checkout holds refuses with `PLANNING_CHECKOUT_MISSING` (remedy:
   `spec-kitty doctor coordination --mission <slug> --fix`) instead of falling back to the repository root checkout; the reconciliation claim reads that lane's authorship from the Mission-branch window, crediting each approved work package only for its own `owned_files` and only from where its recorded work window opens (`wp_evidence.planning_evidence_window`); the lane authors nothing when any planning work package is not approved (canceled or in flight: the claim admits by path, not by author; a canceled one with a still-valid `--attest-canceled-superseded` attestation is left out of the scope instead and credits nothing of its own, operator ruling 2026-12-28), when an `owned_files` list is unreadable or every list is empty, when a pattern has fewer than two literal leading segments and names no top-level file, such as `src/**`, `src/*`, `src` or `docs/*.md`, or when a work window cannot be read; it admits by SHA or patch-id only commits that change nothing outside the credited paths and Mission bookkeeping (`consolidation/planning_lane_walk.py::_planning_scope`, `_scoped_commits`), and credits a file's final content only when every change to it since the recorded Mission base (`mission_base_sha`, written at create; the planning commit and every commit before it included), and to a file a credited commit renamed or copied it from, is credited (`_scoped_final_walk`, `_taint_spine`); a Mission with no recorded base, or one that is not a commit on the target (`_taint_base`: a derived base is not trusted), or one that is otherwise unusable, authors nothing too. `lanes` and `coord` are
   explicit-only (`--topology`); `single_branch` also comes from `--owned-checkout`. An explicit `lanes` create on a target the status-write guard protects refuses before any write with `LANES_PROTECTED_TARGET_REFUSED` (remedies: an unprotected target, or `lanes_with_coord`; #7632, ADR `2026-11-06-3` Amendment 2026-11-13).

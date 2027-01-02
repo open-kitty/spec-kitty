@@ -134,14 +134,18 @@ This means Agent A can have uncommitted changes to `config.py` without affecting
 
 Worktree isolation covers **lanes within one mission** — each lane worktree
 has its own HEAD, index, and working directory, so parallel WPs in the same
-mission cannot collide. It does **not** cover **two different missions
-sharing the same primary checkout**. Mission-lifecycle commands (`mission
-create`, `finalize-tasks`, backfill-topology) run against the
-primary checkout's HEAD, branch, and index — the same ones every worktree's
-`.git` file ultimately points back to — and there is no cross-mission lock
-around those mutations. Two mission drivers issuing git operations from the
-same primary checkout at the same time can interleave commits onto each
-other's branch tips or strand commits on the wrong branch.
+mission cannot collide. Two Missions created without `--topology` do not share a
+checkout either: each one is created, planned and finalized in a worktree of
+its own, `.worktrees/<slug>-<mid8>-coord`, and the repository root checkout
+keeps its branch and files.
+
+It does **not** cover two Missions that both use the repository root checkout:
+Missions created with an explicit `--topology`, or by release 4.0.0. Their
+commands run against that checkout's HEAD, branch and index, and no lock spans
+two Missions. Two drivers issuing git operations there at the same time can
+interleave commits onto each other's branches or strand commits on the wrong
+one. Every Mission also still lands through the target branch and the one
+`.git` they share.
 
 `mission create` refuses to run inside a worktree unless you name that
 worktree with `spec-kitty agent mission create --owned-checkout <path>`. The
@@ -219,10 +223,11 @@ git worktree prune
 
 | Checkout | What it holds | Disposable? |
 |----------|---------------|-------------|
-| Repository root checkout | The operator's working copy; for a default Mission before settlement, the write checkout on the [topic branch](../context/topology.md#topic-branch) | No |
-| Write checkout | The one checkout a `single_branch` Mission writes code and status into | No while a WP is `in_progress` |
+| Repository root checkout | The operator's working copy. A default Mission does not touch it before the landing | No |
+| The Mission's own worktree (`.worktrees/<slug>-<mid8>-coord`) | A default Mission's [topic branch](../context/topology.md#topic-branch), from create until it lands: its files, and its code while it is `single_branch` | No: it holds the Mission until `consolidate` or a discard removes it |
+| Write checkout | The one checkout a `single_branch` Mission writes its code and files into: its own worktree, the repository root checkout, or an owned checkout | No while a WP is `in_progress` |
 | Lane worktree (`.worktrees/<slug>-lane-<id>`) | One code lane's branch; no status files | Yes: `consolidate` removes it as its last step |
-| Coordination worktree | The coordination branch: review cycles, traces and the gate matrices | Yes: torn down with the coordination branch and marker as one unit |
+| Coordination worktree (for a default Mission, its own worktree) | The coordination branch: review cycles, traces and the gate matrices | Yes: torn down with the coordination branch and marker as one unit |
 | Merge scratch worktree (`.kittify/runtime/merge/<id>/workspace`) | Consolidation's internal scratch tree | Always cleaned up |
 
 Status is never read from a worktree: it is in the Mission's ledger. Every reader goes through the one status read door (`status/read_surface.py::resolve_status_read`, ADR [4.x `2026-11-06-2`](../adr/4.x/2026-11-06-2-one-status-read-contract.md)); from the CLI, use `spec-kitty agent tasks status`.

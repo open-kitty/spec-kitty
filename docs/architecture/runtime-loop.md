@@ -99,7 +99,7 @@ Every query envelope keeps `kind: "query"`, and `mission_state` keeps its values
 
 Use advancing mode when an agent is actively executing the loop. In this mode, `--result` reports the outcome of the previous issued step and the runtime may advance mission state.
 
-Planning-artifact work packages follow the same runtime loop, but they execute in repository root outside the lane graph. Their workspace is the main checkout rather than a lane worktree.
+Planning-artifact work packages follow the same runtime loop, but they execute outside the lane graph. Their workspace is the checkout that holds the Mission's planning branch: the Mission's own worktree for a Mission created without `--topology`, otherwise the repository root checkout.
 
 ## What the Runtime Consumes: a Single Resolved Mission Type
 

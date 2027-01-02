@@ -157,6 +157,9 @@ delete the only copy.
 
 ## If you don't want coordination for this mission
 
+> **Not for a Mission created without `--topology`.** Its `-coord` worktree and its
+> `kitty/mission-<mission>` branch hold all of its files. Removing them deletes the Mission.
+
 If you never intended to use the coordination worktree (all planning already
 lives on a plain feature branch), flatten instead of recreating: remove any
 already-materialized coord worktree, then drop the `coordination_branch` key

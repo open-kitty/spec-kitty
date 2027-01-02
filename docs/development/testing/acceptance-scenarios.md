@@ -82,18 +82,17 @@ state, the Mission history on the ledger branch included.
 
 Since [#7282](https://github.com/open-kitty/spec-kitty/pull/7282) (ADR 2026-11-06-3),
 `agent mission create` without `--topology` records an unsettled `single_branch` Mission: it
-switches the checkout onto a Mission topic branch and makes no coordination branch and no lane
-worktree. A builder that means a coordination Mission therefore asks for one:
+makes a Mission topic branch in a worktree of its own (`.worktrees/<slug>-<mid8>-coord`), leaves
+the checkout as it is, and makes no coordination branch and no lane worktree. A builder that means a coordination Mission therefore asks for one:
 `MissionLifecycle.planMission` and `createMission`, and `MissionFixture.createMission`, pass
 `--topology lanes_with_coord` (`MissionLifecycle.COORDINATION_TOPOLOGY`), and
 `planSingleBranchMission` passes `--topology single_branch`. A scenario about the size default
-itself must call `mission create` with no `--topology` explicitly, and must commit or discard each
-Mission's `spec.md` scaffold before the next create: a default create refuses a dirty checkout
-with `WRITE_CHECKOUT_DIRTY`, by design, so one Mission's untracked scaffold never follows the
-checkout onto another Mission's branch. A Python acceptance helper
+itself must call `mission create` with no `--topology` explicitly, and look for the Mission's files
+in its worktree. An explicit `single_branch` create on a protected target still switches the
+checkout and refuses a dirty one with `WRITE_CHECKOUT_DIRTY`: there, commit or discard each
+Mission's `spec.md` scaffold before the next create. A Python acceptance helper
 that pins `SPEC_KITTY_HOME` puts the home beside the project checkout, never inside it: cache
-files written there would dirty the write checkout, and the Mission-branch switch refuses a
-dirty one ([#7342](https://github.com/open-kitty/spec-kitty/issues/7342)).
+files written there would dirty that checkout ([#7342](https://github.com/open-kitty/spec-kitty/issues/7342)).
 
 ## Tags
 

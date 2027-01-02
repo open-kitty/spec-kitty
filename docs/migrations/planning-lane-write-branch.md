@@ -22,9 +22,11 @@ when that Mission is already in flight.
 
 ## What changed
 
-A default Mission mints one Mission branch. When `finalize-tasks` settles it `lanes_with_coord`,
-that branch becomes its coordination branch and is checked out in the coordination worktree
-(`.worktrees/<slug>-coord`), while the repository root checkout returns to the target branch.
+A default Mission mints one Mission branch, checked out in the Mission's own worktree
+(`.worktrees/<slug>-<mid8>-coord`). When `finalize-tasks` settles it `lanes_with_coord`, that
+branch becomes its coordination branch and that worktree its coordination worktree. (For a Mission
+created by release 4.0.0 the repository root checkout holds the branch until then, and returns to
+the target branch.)
 
 Before this change, three surfaces disagreed about where a planning work package's work belongs:
 
@@ -163,9 +165,12 @@ written, reviewed and evidenced (operator ruling A', recorded on #7860):
 
   Then run `consolidate` again.
 
-Nothing changes for an explicit-topology Mission (`--topology ...`), a Mission whose landing is
-recorded, a `single_branch` Mission or a code lane: their planning work is still worked in the
-repository root checkout and judged against the target branch.
+Nothing changes for an explicit-topology Mission (`--topology ...`, `single_branch` included), a
+Mission whose landing is recorded, or a code lane: their planning work is still worked in the
+repository root checkout and judged against the target branch, or against the Mission branch that
+an explicit `single_branch` create made on a protected target. A Mission created without
+`--topology` that settles to `single_branch` does all its work in its own worktree, on the Mission
+branch.
 
 No migration runs, and no second evidence rule is kept for in-flight Missions (operator ruling
 "guidance only").
@@ -206,13 +211,15 @@ done` included. An omitted key declares nothing.
 ## `PLANNING_CHECKOUT_MISSING`
 
 `implement` refuses with `PLANNING_CHECKOUT_MISSING` when the planning work package must be worked
-on the Mission branch but no checkout holds it (the coordination worktree was removed, or the
-branch exists only on a remote). It never falls back to the repository root checkout. Restore
-the coordination worktree, then retry:
+on the Mission branch but no checkout holds it (the Mission's worktree was removed, or the
+branch exists only on a remote). It never falls back to the repository root checkout. Run
+the command the refusal prints, then retry. For a Mission settled with lanes that is:
 
 ```bash
 spec-kitty doctor coordination --mission <slug> --fix
 ```
+
+For a Mission on one branch it is a `git worktree add .worktrees/<slug>-<mid8>-coord <mission-branch>`.
 
 When the branch exists only as a remote-tracking ref, create the local branch first
 (`git branch <mission-branch> <remote>/<mission-branch>`); the refusal prints that command.

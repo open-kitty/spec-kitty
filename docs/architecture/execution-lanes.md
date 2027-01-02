@@ -47,8 +47,9 @@ missions require a computed `lanes.json`; a mission that hasn't run
 `finalize-tasks` cannot resolve a workspace at all. A `SINGLE_BRANCH` mission
 also needs its `lanes.json`, but that manifest is not computed from
 dependencies: it is a one-lane repo-root manifest (`lane-planning`) whose WPs all
-resolve to the write checkout (the repository root checkout, or a validated owned
-checkout) with `execution_mode: direct_repo`. It has no lane worktree, no lane
+resolve to the write checkout (the Mission's own worktree for a Mission created without
+`--topology`, else the repository root checkout or a validated owned checkout) with
+`execution_mode: direct_repo`. It has no lane worktree, no lane
 branch and no dependency merge. See the
 [topology glossary](../context/topology.md). (An earlier revision of
 this repo's `AGENTS.md` claimed such a fallback existed; that claim was

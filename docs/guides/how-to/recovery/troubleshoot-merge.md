@@ -115,7 +115,7 @@ Refusing destructive operation (MERGE_UNSAFE_PRIMARY_DIRTY).
 Refusing destructive operation (MERGE_UNSAFE_WORKTREE_DIRTY).
 ```
 
-The first code names the repository root checkout. The second names a lane worktree or the coordination worktree. The refusal lists the worktree and its dirty entries. Commit, stash or revert the changes in that worktree, then resume.
+The first code names the repository root checkout. The second names a lane worktree or the Mission's own (coordination) worktree. The refusal lists the worktree and its dirty entries. Commit, stash or revert the changes in that worktree, then resume.
 
 A lane worktree is checked only when the run is going to remove it. With `--keep-worktree`, a dirty lane worktree does not stop the run.
 

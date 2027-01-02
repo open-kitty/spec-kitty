@@ -23,7 +23,8 @@ Understanding this boundary matters because crossing it causes breakage. An agen
 
 | Git Operation | Who | When |
 |---|---|---|
-| `git worktree add` | Python | `spec-kitty agent action implement WP## --agent <name>` |
+| `git branch`, `git worktree add` (the Mission's own branch and worktree) | Python | `spec-kitty agent mission create` without `--topology` |
+| `git worktree add` (a lane) | Python | `spec-kitty agent action implement WP## --agent <name>` |
 | `git commit` (planning artifacts) | Python | Before worktree creation |
 | `git commit` (the claim's own files) | Python | `spec-kitty implement WP##` claims a work package |
 | `git commit` (the Mission ledgers, on the branch `kitty/ledgers`) | Python | As each command that recorded something ends |
@@ -119,7 +120,7 @@ Spec Kitty auto-commits in two situations. Both are controlled by the `auto_comm
 
 ### Planning Artifact Commits
 
-Before creating a worktree, Python checks whether `kitty-specs/<mission>/` has uncommitted changes on the primary branch. If so, it commits them automatically:
+Before creating a worktree, Python checks whether `kitty-specs/<mission>/` has uncommitted changes in the checkout that holds the Mission. If so, it commits them automatically:
 
 ```
 chore: Planning artifacts for 042-feature
@@ -237,7 +238,7 @@ git add src/new-feature.py
 git commit -m "feat: new feature"
 ```
 
-The repository root checkout is for planning artifacts only. Implementation commits belong in the worktree. Committing code in the repository root checkout will create merge conflicts when the worktree branches are merged back.
+The repository root checkout is yours: a Mission created without `--topology` writes nothing there before it lands. Its planning files and its code belong in the worktree `implement` names. Code committed in the repository root checkout is not part of the Mission, and can conflict with it when it lands. (A Mission created with `--topology single_branch` is the exception: there `implement` names the repository root checkout.)
 
 ### Pushing Without Being Asked
 

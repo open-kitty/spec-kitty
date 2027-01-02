@@ -72,13 +72,13 @@ Until full smoke evidence lands, treat Letta Code as a **partial-tier** host and
    ```
 3. Answer the Spec Kitty interview prompts inline.
 4. When asked for a kebab-case slug, supply something short, e.g. `hello-world-page`.
-5. The mission spec lands at `kitty-specs/hello-world-page-<mid8>/spec.md`.
+5. The mission spec lands at `.worktrees/hello-world-page-<mid8>-coord/kitty-specs/hello-world-page-<mid8>/spec.md`.
 
 If Letta does not expose the command in your installed version, the artifacts remain harness-agnostic:
 
 1. Drive the mission lifecycle through another configured harness.
-2. The mission spec lands at `kitty-specs/hello-world-page-<mid8>/spec.md` on disk.
-3. Open Letta Code against the same project directory and inspect the `kitty-specs/` tree as plain files.
+2. The mission spec lands at `.worktrees/hello-world-page-<mid8>-coord/kitty-specs/hello-world-page-<mid8>/spec.md` on disk.
+3. Open Letta Code against the same project directory and inspect the files in that worktree as plain files.
 
 ## Troubleshooting
 

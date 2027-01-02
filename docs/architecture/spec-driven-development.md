@@ -69,7 +69,7 @@ This becomes critical in parallel development where multiple AI agents implement
 
 Each phase produces artifacts that feed into the next phase.
 
-Planning location and branch intent are separate. The planning phase runs in the repository root checkout, while the mission target branch can be the current branch or an explicit branch chosen during mission creation.
+Where you plan and where the work lands are separate. You run the planning commands from the repository root checkout, and they write in the Mission's own worktree. The Mission's target branch is the current branch, or one you name when you create the Mission.
 
 ## How It Differs from Traditional Development
 

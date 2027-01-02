@@ -35,6 +35,7 @@ object as before: the leaves that log pin its name, and the façade re-exports i
 | `mission_creation_roots` | repository root, write root and current branch | `_CreateRoots`, `_resolve_create_roots` |
 | `mission_creation_duplicates` | live-duplicate detection over `kitty-specs/` | `_list_mission_scaffolds`, `_find_live_duplicate_mission`, `_refuse_live_duplicate` |
 | `mission_creation_protected_mint` | the protected-target mission-branch mint for `single_branch` | `_ProtectionProbe` (the per-create protection decision), `_refuse_protected_recreate`, `_mint_protected_branch_for_topology` |
+| `mission_creation_own_worktree` | the branch and worktree of a Mission created without `--topology` (#7909) | see the module |
 | `mission_creation_scaffold` | the mission directory scaffold, tasks README and create-time governance | `render_tasks_readme_content`, `_resolve_create_governance`, `_scaffold_mission_dir` |
 | `mission_creation_meta` | `meta.json` assembly, the coordination-branch mint, and the `meta.json` write | `_MetaBuild`, `_build_create_meta`, `_write_create_meta` |
 | `mission_creation_events` | creation events and the coordination status seed | `_emit_create_events`, `_commit_coord_create_events`, `_seed_coord_surface_for_create` |
@@ -49,7 +50,9 @@ before the split; `tests/core/test_mission_creation_family.py` pins that list.
 `_build_create_meta` (which mints the coordination branch), the protected-target
 mint `_mint_protected_branch_for_topology`, then `_write_create_meta`. The mint
 is called from the orchestration, not from the meta builder, and it runs before
-the write because it can set `meta["mission_branch"]`.
+the write because it can set `meta["mission_branch"]`. A create without
+`--topology` does not use that mint: it makes the Mission branch and its worktree
+before the scaffold, and the later steps write there.
 
 ## The patch-routing rule
 

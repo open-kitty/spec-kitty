@@ -871,8 +871,8 @@ _Mission lifecycle commands for AI agents_
 │                      write seam.                                             │
 │ branch-context       Return deterministic branch contract for planning-stage │
 │                      prompts.                                                │
-│ create               Create new mission directory structure in the project   │
-│                      root checkout.                                          │
+│ create               Create a Mission: its branch, its folder in             │
+│                      kitty-specs/ and its first commit.                      │
 │ check-prerequisites  Validate mission structure and prerequisites.           │
 │ setup-plan           Scaffold an implementation plan template in the         │
 │                      repository root checkout or an owned checkout.          │
@@ -1165,10 +1165,15 @@ _Mission lifecycle commands for AI agents_
 ```
  Usage: spec-kitty agent mission create [OPTIONS] {mission_slug}
 
- Create new mission directory structure in the project root checkout.
+ Create a Mission: its branch, its folder in kitty-specs/ and its first commit.
 
- This command is designed for AI agents to call programmatically.
- Creates mission directory in kitty-specs/ and commits to the current branch.
+ This command is designed for AI agents to call programmatically. Without
+ --topology
+ the Mission gets a worktree of its own under .worktrees/ and your checkout is
+ left
+ as it is; the output names the folder. With --topology the files are written
+ in
+ your checkout.
 
  Examples:
      spec-kitty agent mission create dashboard --mission-type software-dev
@@ -1219,16 +1224,17 @@ _Mission lifecycle commands for AI agents_
 │                                                            lanes_with_coord. │
 │                                                            Default (no       │
 │                                                            --topology):      │
-│                                                            create mints one  │
-│                                                            Mission topic     │
-│                                                            branch            │
+│                                                            create makes one  │
+│                                                            Mission branch    │
 │                                                            (kitty/mission-<… │
-│                                                            and checks it     │
-│                                                            out, on any       │
-│                                                            target, with no   │
-│                                                            lanes, worktrees  │
-│                                                            or coordination   │
-│                                                            branch; the first │
+│                                                            on any target,    │
+│                                                            and checks it out │
+│                                                            in the Mission's  │
+│                                                            own worktree      │
+│                                                            (.worktrees/<slu… │
+│                                                            your checkout     │
+│                                                            stays as it is.   │
+│                                                            The first         │
 │                                                            finalize-tasks    │
 │                                                            then settles the  │
 │                                                            shape by size:    │
@@ -1245,7 +1251,19 @@ _Mission lifecycle commands for AI agents_
 │                                                            coord are         │
 │                                                            produced only by  │
 │                                                            an explicit       │
-│                                                            --topology. An    │
+│                                                            --topology. To    │
+│                                                            work in your own  │
+│                                                            checkout instead, │
+│                                                            pass --topology   │
+│                                                            single_branch: on │
+│                                                            a protected       │
+│                                                            target it         │
+│                                                            switches the      │
+│                                                            checkout to a     │
+│                                                            Mission branch,   │
+│                                                            on any other it   │
+│                                                            writes straight   │
+│                                                            to the target. An │
 │                                                            explicit value    │
 │                                                            always wins and   │
 │                                                            is settled at     │

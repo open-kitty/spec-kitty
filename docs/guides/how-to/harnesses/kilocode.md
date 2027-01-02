@@ -54,7 +54,7 @@ If your installed Kilo Code version uses a different workflow-invocation convent
    ```
 3. Spec Kitty's interview prompts appear — answer them inline.
 4. When asked for a kebab-case slug, supply something short, e.g. `hello-world-page`.
-5. The mission spec lands at `kitty-specs/hello-world-page-<mid8>/spec.md`.
+5. The mission spec lands at `.worktrees/hello-world-page-<mid8>-coord/kitty-specs/hello-world-page-<mid8>/spec.md`.
 
 ## Troubleshooting
 

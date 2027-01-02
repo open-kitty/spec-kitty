@@ -112,10 +112,13 @@ kitty-specs/
 
 ## .worktrees/ Directory (0.11.0+)
 
-Contains Git worktrees for implementation. Features create one shared workspace per execution lane.
+Contains the Git worktrees of Missions. A Mission created without `--topology` has one of its own from the start; a larger Mission adds one per execution lane.
 
 ```
 .worktrees/
+├── docs-site-01M20JM4-coord/     # The Mission's own worktree (on the Mission branch)
+│   ├── kitty-specs/              # Its planning files, until it lands
+│   └── .git                      # Pointer to main .git
 ├── 014-documentation-lane-a/     # Lane A workspace (shared by sequential WPs)
 │   ├── src/                      # Code (on lane branch)
 │   ├── docs/                     # Documentation
@@ -126,18 +129,18 @@ Contains Git worktrees for implementation. Features create one shared workspace 
 
 ### Key Points
 
-- Features create **one worktree per execution lane**
-- Each lane worktree has its own branch: `<feature-slug>-lane-<id>`
+- The Mission's own worktree, `.worktrees/<slug>-<id>-coord`, holds the branch `kitty/mission-<slug>-<id>`. `spec-kitty agent mission create` makes it
+- A Mission that settles with lanes adds **one worktree per execution lane**, each on its own branch: `kitty/mission-<slug>-lane-<id>`. `spec-kitty implement WP##` makes them
+- A small Mission has no lane worktree: its work packages run in the Mission's own worktree
 - Worktrees share the `.git` database with the repository root checkout
-- Created by `spec-kitty implement WP##`
-- Removed after merge with `git worktree remove`
+- `spec-kitty consolidate` removes them as its last step
 
 ### Worktree vs repository root checkout
 
 | Location | When to Use |
 |----------|-------------|
-| repository root checkout (`my-project/`) | Planning: `/spec-kitty.specify`, `/spec-kitty.plan`, `/spec-kitty.tasks` |
-| Worktree (`.worktrees/...`) | Implementation: `/spec-kitty.implement`, coding, testing in the resolved execution workspace |
+| repository root checkout (`my-project/`) | Run `/spec-kitty.specify`, `/spec-kitty.plan`, `/spec-kitty.tasks` and the landing here. It stays on your branch |
+| Worktree (`.worktrees/...`) | The files those commands write, and implementation: coding and testing in the workspace `implement` names |
 
 ---
 

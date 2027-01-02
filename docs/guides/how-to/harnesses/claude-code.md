@@ -56,7 +56,7 @@ The command name is the filename stem under `.claude/commands/`. Arguments after
    ```
 3. Spec Kitty's interview prompts appear — answer them inside the chat.
 4. When asked for a kebab-case slug, supply something short, e.g. `hello-world-page`.
-5. The mission spec lands at `kitty-specs/hello-world-page-<mid8>/spec.md` and the kanban moves the mission into the `planned` lane.
+5. The mission spec lands at `.worktrees/hello-world-page-<mid8>-coord/kitty-specs/hello-world-page-<mid8>/spec.md` and the kanban moves the mission into the `planned` lane.
 
 ## Troubleshooting
 

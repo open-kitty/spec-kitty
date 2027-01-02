@@ -4373,13 +4373,15 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 │                         rd|lanes_with_coord>      single_branch | lanes |    │
 │                                                   coord | lanes_with_coord.  │
 │                                                   Default (no --topology):   │
-│                                                   create mints one Mission   │
-│                                                   topic branch               │
+│                                                   create makes one Mission   │
+│                                                   branch                     │
 │                                                   (kitty/mission-<slug>-<mi… │
-│                                                   and checks it out, on any  │
-│                                                   target, with no lanes,     │
-│                                                   worktrees or coordination  │
-│                                                   branch; the first          │
+│                                                   on any target, and checks  │
+│                                                   it out in the Mission's    │
+│                                                   own worktree               │
+│                                                   (.worktrees/<slug>-<mid8>… │
+│                                                   your checkout stays as it  │
+│                                                   is. The first              │
 │                                                   finalize-tasks then        │
 │                                                   settles the shape by size: │
 │                                                   single_branch for at most  │
@@ -4390,7 +4392,15 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 │                                                   coordination branch. lanes │
 │                                                   and coord are produced     │
 │                                                   only by an explicit        │
-│                                                   --topology. An explicit    │
+│                                                   --topology. To work in     │
+│                                                   your own checkout instead, │
+│                                                   pass --topology            │
+│                                                   single_branch: on a        │
+│                                                   protected target it        │
+│                                                   switches the checkout to a │
+│                                                   Mission branch, on any     │
+│                                                   other it writes straight   │
+│                                                   to the target. An explicit │
 │                                                   value always wins and is   │
 │                                                   settled at create          │
 │                                                   (--owned-checkout implies  │

@@ -61,11 +61,12 @@ Three words are used precisely here:
 - **The `merge` command is now `consolidate`.** The command that lands a Mission, and the agent command of the
   same name, were called `merge` in 3.2.7. Use `spec-kitty consolidate` and `/spec-kitty.consolidate`. The old
   name is refused as an unknown command (exit 2), so change scripts that call it.
-- **Creating a Mission moves your checkout to a Mission branch.** `spec-kitty agent mission create` makes a
-  branch for the Mission, named `kitty/mission-<name>-<id>` (for example `kitty/mission-my-mission-01MB6BF5`), and
-  checks it out. 3.2.7 left the checkout on the branch it was on. The Mission's documents are committed on that
-  branch, and `spec-kitty consolidate` lands the Mission on its target branch. `git branch --show-current` shows
-  where you are.
+- **A Mission has a branch and a worktree of its own.** `spec-kitty agent mission create` makes a branch for the
+  Mission, named `kitty/mission-<name>-<id>` (for example `kitty/mission-my-mission-01MB6BF5`), and checks it out in
+  `.worktrees/<name>-<id>-coord`. Your own checkout stays on the branch it was on, with its uncommitted changes. The
+  Mission's documents are written and committed in that worktree, and `spec-kitty consolidate` lands the Mission on
+  its target branch. Release 4.0.0 itself switched your checkout to the Mission branch instead. A Mission it created
+  that way goes on working there.
 - **Two diagnostics lost options and keys.** `spec-kitty verify-setup` no longer has `--check-files`, and its
   output no longer has the `file_integrity` key; the `spec-kitty agent status doctor` JSON no longer has `global_runtime`.
 
@@ -363,7 +364,7 @@ definition Charter supplies instead (`spec-kitty mission-type record <mission>`,
 | `MISSION_ALREADY_RECORDED` | The Mission records a definition already. |
 | `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition: see [A Mission at a step the definition does not declare](#a-mission-at-a-step-the-definition-does-not-declare). |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id is not the Mission's type. |
-| `MISSION_NOT_FOUND` | No Mission with that handle exists, or it lives only on its Mission branch. In the second case the message names the branch: run `git switch <branch>`, then record it there. |
+| `MISSION_NOT_FOUND` | No Mission with that handle exists, or it lives only on its Mission branch. In the second case the message names the branch: run the command in the worktree that holds it, or check it out with `git switch <branch>` first. |
 
 #### A Mission with work packages but no recorded position
 

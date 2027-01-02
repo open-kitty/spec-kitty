@@ -16,7 +16,7 @@ Blend Anthropic Claude and Cursor to accelerate delivery while maintaining Spec 
 ## Objective
 - Claude specializes in discovery, planning, and narrative-heavy tasks.
 - Cursor executes implementation prompts with tight IDE integration.
-- Both agents operate inside `.worktrees/<feature>` and respect the kanban workflow.
+- Both agents run the commands from the repository root checkout, edit the files in the worktree each step names, and respect the kanban workflow.
 
 ## Collaboration Pattern
 
@@ -42,13 +42,10 @@ Build a user authentication system with email/password login,
 password reset, and session management.
 ```
 
-**Result:** Creates `.worktrees/001-auth-system/` and feature branch
+**Result:** Creates the Mission's branch and a worktree for it, `.worktrees/<slug>-<id>-coord`
 
-### 2. Switch to Feature Worktree (Claude)
-```bash
-cd .worktrees/001-auth-system
-claude  # Restart Claude in the feature worktree
-```
+### 2. Stay in the Repository Root Checkout (Both Agents)
+Run the Spec Kitty commands from the project directory. It stays on your branch; the Mission's files are in its worktree.
 
 ### 3. Planning (Claude)
 Claude executes `/spec-kitty.plan` and updates plan.md.
@@ -87,7 +84,7 @@ JWT tokens for sessions, bcrypt for password hashing.
 
 ## Coordination Tips
 - Keep a shared log in `kitty-specs/<feature>/collaboration-notes.md`
-- Use git worktree status (`git worktree list`) to confirm both agents operate in the same branch
+- Use git worktree status (`git worktree list`) to see which worktree holds which branch
 - When switching ownership, use `spec-kitty agent action implement WP##` to update lane and shell PID metadata
 - Run `spec-kitty agent tasks status` to see which agent is working on which task
 

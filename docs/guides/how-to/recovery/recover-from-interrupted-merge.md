@@ -114,8 +114,8 @@ repository root, in order:
    of your own on the moved tip, so nothing is lost when the work branch moves back. If this
    command fails, stop: step 2 would leave those commits on no branch. (If it fails only because
    that branch already exists from an earlier attempt, go on.)
-2. **Put the work branch back at its verified tip.** For a lane this is
-   `git -C <lane worktree> reset --keep <verified tip>`. For a `single_branch` Mission whose
+2. **Put the work branch back at its verified tip.** For a lane, or a
+   Mission branch in a worktree of its own, this is `git -C <worktree> reset --keep <verified tip>`. For a `single_branch` Mission whose
    Mission branch is checked out in the repository root, it is `git switch <target>` followed by
    `git branch -f <mission branch> <verified tip>`; when another worktree holds the target, git
    refuses that switch, and the printed step is `git reset --keep <verified tip>` instead. Git

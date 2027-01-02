@@ -5,12 +5,12 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-11-06'
-updated: '2026-12-04T00:00:00Z'
+updated: '2027-01-02T00:00:00Z'
 ---
 
 # A default Mission topology is settled once, by size, at the first finalize
 
-**Status:** Accepted (2026-11-24; proposed 2026-11-06). Acceptance record: [operator acceptance on PR #7840](https://github.com/spec-kitty/spec-kitty/pull/7840#issuecomment-7139051264). Amendment 2026-11-25 accepted 2026-11-28 (#7860; [operator ruling on PR #7894](https://github.com/spec-kitty/spec-kitty/pull/7894#issuecomment-7244324247)). Amendment 2026-12-03 accepted 2026-12-04 (#7979, #7980; operator Decision Moments `01M8XDG1A0BSKD4VCHPK0P9GF1`, `01M8XDG371Q2NZ3DE6JCGBXKCC`, `01M9072XQSQNHTR11PVRRYKBBE` in Mission `explicit-topology-planning-branch-01M8XDDP`).
+**Status:** Accepted (2026-11-24; proposed 2026-11-06). Acceptance record: [operator acceptance on PR #7840](https://github.com/spec-kitty/spec-kitty/pull/7840#issuecomment-7139051264). Amendment 2026-11-25 accepted 2026-11-28 (#7860; [operator ruling on PR #7894](https://github.com/spec-kitty/spec-kitty/pull/7894#issuecomment-7244324247)). Amendment 2026-12-03 accepted 2026-12-04 (#7979, #7980; operator Decision Moments `01M8XDG1A0BSKD4VCHPK0P9GF1`, `01M8XDG371Q2NZ3DE6JCGBXKCC`, `01M9072XQSQNHTR11PVRRYKBBE` in Mission `explicit-topology-planning-branch-01M8XDDP`). Amendment 2027-01-02 carries out an operator ruling of 2026-12-21 (#7909) and changes Decisions 1, 3, 4 and 7.
 
 **Date:** 2026-11-06
 
@@ -295,3 +295,18 @@ Operator ruling, 29 December 2026 ("Refuse early + fix in events"), for Mission 
 ## Amendment 2026-12-30 (Accepted): the ledger refusal is retired
 
 The ledgers left the repository root checkout for a worktree and a branch of their own ([`2026-10-29-1`](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-30), so no checkout switch can reach them. The first two rules of Amendment 2026-12-29 are withdrawn: `LEDGER_COMMITTED_ON_MISSION_BRANCH` no longer exists, and `kitty-events/` in a checkout is an ordinary folder for every dirtiness and evidence check. Its third rule, finding the planning branch without the root, stands.
+
+## Amendment 2027-01-02 (Accepted): a default Mission lives in a worktree of its own from create
+
+Operator ruling, 21 December 2026, on [#7909](https://github.com/open-kitty/spec-kitty/issues/7909): Core mints the topic branch without switching the human's checkout. The ruling covers create (#7909) and the settlement in `finalize-tasks` ([#7919](https://github.com/open-kitty/spec-kitty/issues/7919)), decides the shared-checkout case of [#7974](https://github.com/open-kitty/spec-kitty/issues/7974) the same way, and amends FR-051 and Decision 3. Mission `mission-work-leaves-root-checkout-01MBANT1`.
+
+- **The gap.** Create switched the repository root checkout to the topic branch and left it there. The next commit the user made in that checkout landed on the Mission's branch. Two sessions that shared the checkout moved each other, and uncommitted work made create refuse.
+- **Create, amending Decision 1.** Create without `--topology` still mints one topic branch, and no lane and no separate coordination branch. It now also checks that branch out in `.worktrees/<slug>-<mid8>-coord`, the path the coordination worktree already had, and writes and commits the Mission's files only there. The repository root checkout keeps its branch, commit, index and files, and uncommitted changes in it are no reason to refuse. A create that fails removes the branch and the worktree it made.
+- **Settlement, amending Decisions 3 and 7.** A Mission that settles to `single_branch` is finalized and implemented in that worktree. One that settles to `lanes_with_coord` keeps it as its coordination worktree: settlement commits the Mission directory there, re-stamps `meta.json` and writes `lanes.json`, and moves no checkout. The undo never removes the worktree, which holds the Mission's only files.
+- **No new stored key, amending Decision 4.** Which checkout holds the Mission is a fact git records: the checkout that has the topic branch. Create no longer writes `create_return_branch`; it is read for Missions that release 4.0.0 created.
+- **Missions created by 4.0.0.** Where the repository root checkout holds the topic branch, every command works there as before, the settlement that moves that checkout back to `create_return_branch` included. Nothing converts such a Mission.
+- **Using the repository root checkout by choice.** `--topology single_branch` does this, as it did before; there is no new option. On a protected target it mints the Mission branch and switches the root checkout. On any other target it writes to the target directly.
+- **Landing.** `consolidate` and `accept` read uncommitted work in the checkout that holds the Mission. After the verified landing, `consolidate` removes the worktree under the destructive-operation guard and then the branch at its recorded tip; keeping either keeps both. Git's removal of a worktree also deletes the ignored files in it, so `consolidate` and a discard name them first.
+- **Unchanged.** The size rule, the single settlement, where the Mission lands, and every explicit topology, whose create may still switch the checkout to its target (Amendment 2026-12-03).
+
+Two drawbacks listed under "Negative" no longer hold for a Mission created from here on: create no longer moves the repository root checkout, and `create_return_branch` can no longer be missing at settlement. Another takes their place: the Mission's files are not visible in the user's checkout before the landing, and a tool that needs installed dependencies needs them in the worktree too.
